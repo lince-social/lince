@@ -12,6 +12,22 @@ use lince_karma::{
     TimerPolicy, TimestampMs, TzdbRevision, TzdbVersion, WeekdaySet, canonical_hash,
 };
 
+#[test]
+fn civil_month_policy_preserves_wire_values_and_cadence_behavior() {
+    use lince_karma::calendar::InvalidMonthDayPolicy;
+
+    for (form, expected) in [
+        ("skip", InvalidDay::Skip),
+        ("clamp-to-last-day", InvalidDay::Clamp),
+        ("pause", InvalidDay::Pause),
+    ] {
+        let value = serde_json::json!(form);
+        let rule: InvalidMonthDayPolicy = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(InvalidDay::from(rule), expected);
+        assert_eq!(serde_json::to_value(rule).unwrap(), value);
+    }
+}
+
 #[derive(Debug)]
 struct FakeTimeZoneProvider {
     revision: TzdbRevision,

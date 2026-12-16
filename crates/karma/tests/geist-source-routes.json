@@ -1,0 +1,297 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "735288b520efa59ec9387d6dde9c000a37b0bdf1e3e521bf7553eb5252f7d523",
+      "at": "karma/src/program/ast/state.rs::LateEventPolicy",
+      "role": "parameter",
+      "members": [
+        "Ignore",
+        "Recompute",
+        "Compensate",
+        "Reject"
+      ],
+      "via": [
+        "karma/src/program/evaluate/control.rs::ignore_late"
+      ],
+      "reason": "A node's late input policy is consulted by the evaluator when input arrives out of order.",
+      "parents": [
+        [
+          "engine",
+          "create-karma-program"
+        ],
+        [
+          "engine",
+          "revise-karma-program"
+        ]
+      ]
+    },
+    {
+      "source": "47d522bb89545eceae99379868fd9431552457a14ad107dabddb90efbbc3ebd9",
+      "at": "karma/src/program/ast/state.rs::SimulationStatePolicy",
+      "role": "parameter",
+      "members": [
+        "Clone",
+        "Reset"
+      ],
+      "via": [
+        "karma/src/program/dsl/parse/program.rs::parse_state_contract",
+        "karma/src/program/dsl/format/program.rs::format_state_contract"
+      ],
+      "reason": "Clone and reset are values in the saved state contract. This route verifies their authoring and serialization only.",
+      "parents": [
+        [
+          "engine",
+          "create-karma-program"
+        ],
+        [
+          "engine",
+          "revise-karma-program"
+        ]
+      ]
+    },
+    {
+      "source": "d685c1e85949fdf3283aaa7b781695ad52b8521f5914686fb7b8fbefa3f13038",
+      "at": "karma/src/program/ast/state.rs::StateMigrationPolicy",
+      "role": "parameter",
+      "members": [
+        "Reset",
+        "RequireExplicit",
+        "CompatibleTypeOnly"
+      ],
+      "via": [
+        "store/src/karma/runs.rs::freeze_program_state"
+      ],
+      "reason": "The program contract chooses whether a revised node resets, migrates compatible types or requires a separate migration.",
+      "parents": [
+        [
+          "engine",
+          "create-karma-program"
+        ],
+        [
+          "engine",
+          "revise-karma-program"
+        ]
+      ]
+    },
+    {
+      "source": "1adda7f3bbd8d21b7b71e69ab21ddd5dccc003bd2cef4f7a02b3dcc1edcd545a",
+      "at": "karma/src/program/ast/state.rs::StateResetPolicy",
+      "role": "parameter",
+      "members": [
+        "Never",
+        "Manual",
+        "OnRevisionChange",
+        "OnProgramActivation"
+      ],
+      "via": [
+        "store/src/karma/runs.rs::freeze_program_state"
+      ],
+      "reason": "The state contract sets when an installed node forgets a previous value. Its choices accompany the program definition.",
+      "parents": [
+        [
+          "engine",
+          "create-karma-program"
+        ],
+        [
+          "engine",
+          "revise-karma-program"
+        ]
+      ]
+    },
+    {
+      "source": "5254a684882dd7a86ac51d8a1f1c95fe95cd06f808895c86e6b328e5ad0dfe48",
+      "at": "karma/src/program/durable.rs::FrequencyMutationAction",
+      "role": "outcome",
+      "members": [
+        "Create",
+        "Revise",
+        "Activate",
+        "SetParameters",
+        "ResetParameters",
+        "Pause"
+      ],
+      "via": [
+        "store/src/karma/frequencies.rs::action_name"
+      ],
+      "reason": "The receipt identifies which Frequency edit produced its revision and activation status.",
+      "parents": []
+    },
+    {
+      "source": "51bdcaefa037a55229a8b056890a3dd8b2b817e67a8a645ba2ee8ef9184659ad",
+      "at": "karma/src/program/durable.rs::ProgramMutationAction",
+      "role": "outcome",
+      "members": [
+        "Create",
+        "Revise",
+        "Activate",
+        "Pause"
+      ],
+      "via": [
+        "store/src/karma/programs.rs::action_name"
+      ],
+      "reason": "The program mutation receipt names the action that produced its revision and activation status.",
+      "parents": []
+    },
+    {
+      "source": "97412aa84cce1af9c7b10c24b5c70bac86a5d48bf66758679bed1217c929e9d8",
+      "at": "karma/src/program/execution/candidate.rs::CandidateReviewAction",
+      "role": "parameter",
+      "members": [
+        "Accept",
+        "Dismiss",
+        "Snooze"
+      ],
+      "via": [
+        "store/src/karma/candidates.rs::respond"
+      ],
+      "reason": "The authorized review supplies the disposition for the same candidate and expected revision.",
+      "parents": [
+        [
+          "engine",
+          "respond-karma-candidate"
+        ]
+      ]
+    },
+    {
+      "source": "9ddfe4957f03a308409284b085e6d413aff462dfae4690207f6df76e93046cea",
+      "at": "karma/src/scheduling/calendar.rs::InvalidMonthDayPolicy",
+      "role": "payload",
+      "members": [
+        "Skip",
+        "ClampToLastDay",
+        "Pause"
+      ],
+      "via": [
+        "karma/src/scheduling/calendar.rs::from",
+        "karma/src/scheduling/calendar/advance.rs::next_after"
+      ],
+      "reason": "MonthlyAt retains the civil rule's three wire spellings. Conversion preserves skip, month-end clamping or pausing in the active cadence evaluator.",
+      "parents": []
+    },
+    {
+      "source": "b3eee816dfa335dab4c776199cd6e52eeec7581db48715ff398401eeca0ccc84",
+      "at": "karma/src/scheduling/calendar/timezone.rs::FoldPolicy",
+      "role": "parameter",
+      "members": [
+        "First",
+        "Second",
+        "Both",
+        "Pause"
+      ],
+      "via": [
+        "karma/src/scheduling/calendar/advance.rs::next_after"
+      ],
+      "reason": "This calendar setting chooses which occurrences to admit when a civil time repeats.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    },
+    {
+      "source": "68d55b5637334f14821ac6844e0f221ae39036d05907ade89fb184ee2980bb91",
+      "at": "karma/src/scheduling/calendar/timezone.rs::GapPolicy",
+      "role": "parameter",
+      "members": [
+        "Skip",
+        "ShiftForward",
+        "Pause"
+      ],
+      "via": [
+        "karma/src/scheduling/calendar/advance.rs::next_after"
+      ],
+      "reason": "The calendar decides what to do when no instant matches the selected civil time.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    },
+    {
+      "source": "6bff8c508189cf57b3f62c879952fee2cf3febf7963374c56f1bb97d7b1277e1",
+      "at": "karma/src/scheduling/schedule/policy.rs::InactiveGapPolicy",
+      "role": "parameter",
+      "members": [
+        "SkipToNextAnchor",
+        "ReplayByMissedPolicy"
+      ],
+      "via": [
+        "karma/src/scheduling/schedule/elapsed/advance.rs::reactivate"
+      ],
+      "reason": "The saved schedule specifies the treatment of an interval spent inactive.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    },
+    {
+      "source": "4c8cbfd07e3db21ff7a7baf507ee3e29f5bb94e9da72287a6be863e6d7c12c7e",
+      "at": "karma/src/scheduling/schedule/policy.rs::MissedPolicy",
+      "role": "parameter",
+      "members": [
+        "Skip",
+        "Coalesce",
+        "Replay",
+        "PauseOnLag"
+      ],
+      "via": [
+        "karma/src/scheduling/schedule/elapsed/advance.rs::advance",
+        "karma/src/scheduling/calendar_runtime/catch_up.rs::advance_calendar_cursor"
+      ],
+      "reason": "The schedule records how its elapsed or calendar cursor handles overdue occurrences.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    },
+    {
+      "source": "5321c47ebe495d2e505dc0d69a0226c1137db622d1921a14c4d334c4bf7ba21d",
+      "at": "karma/src/scheduling/schedule/policy.rs::OverloadPolicy",
+      "role": "parameter",
+      "members": [
+        "PauseAndAsk",
+        "RejectActivation",
+        "DegradeWithinGrant"
+      ],
+      "via": [
+        "karma/src/scheduling/dispatcher/admission.rs::overload_admission"
+      ],
+      "reason": "The dispatcher's admission decision depends on the schedule's declared capacity policy.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    },
+    {
+      "source": "15d2df129c167609117a8d139063ae6155230a46eaa1aeef15d063b954df81b8",
+      "at": "karma/src/scheduling/schedule/policy.rs::RephasePolicy",
+      "role": "parameter",
+      "members": [
+        "PreserveAnchor",
+        "FromLastIntended",
+        "FromChange",
+        "ImmediateIfOverdue"
+      ],
+      "via": [
+        "karma/src/scheduling/schedule/elapsed/advance.rs::rephase"
+      ],
+      "reason": "The setting controls how a revised timer selects its new anchor.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-schedule"
+        ]
+      ]
+    }
+  ]
+}

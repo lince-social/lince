@@ -256,6 +256,44 @@
         "content/src/behavior.rs::perform_action"
       ]
     },
+    "look.operator": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The operator uses the mounted panel directly. The control catalogue excludes the geist-authority subtree including capture, output, credentials, requests and physical edits.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action",
+        "interface/src/geist/control.rs::catalog"
+      ]
+    },
+    "look.capture": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Connect and Enable capture require the operator. Disconnect and Disable capture share this loop and remain reviewable through the same mounted controls.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action",
+        "interface/src/geist/control.rs::catalog"
+      ]
+    },
     "look.make_button": {
       "cases": {
         "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
@@ -403,22 +441,22 @@
     {"source":"cfeca4709868765fdaf83313042d53d8012aa2b1fd59bbf0da1acfaddc911749","at":"interface/src/canvas_host/kanban/remote.rs::login_button#2","targets":{"look::make_button":"look.make_button"}},
     {"source":"21ecc3a7fb17e64b77d191a0146b01f9a0d34750b2bb6fcd12e5dce50daac024","at":"interface/src/canvas_host/kanban/remote.rs::declare#3","targets":{"ui::button":"sync.button"}},
     {"source":"cf1a24bbef55fdb7aa7ffae6d3a20d09546cf416495d4fee5e34501ecefcf95e","at":"interface/src/canvas_host/native_parts.rs::decorate#0","targets":{"Action::Fn":"node.click"}},
-    {"source":"c08e1290155f3ec18018dc7b799e4118e64a697edd9c11b68826dfcb01b569c7","at":"interface/src/canvas_host/physical/panel.rs::open#0","targets":{"look::button":"look.button"}},
-    {"source":"4971d3d30d9613b6355157fe992948c30a28c4c0288e1e9172165156e64821cc","at":"interface/src/canvas_host/physical/panel.rs::open#1","targets":{"look::button":"look.button"}},
-    {"source":"396e6306d9bbf761ddddf73c9206fc2c4b6ad65e82c75e27e3c0455b0581cac9","at":"interface/src/canvas_host/physical/panel.rs::open#2","targets":{"look::button":"look.button"}},
-    {"source":"818d9ddcb3c5b0786ffaa91168b663f621effffa540268896905eb45afd3d41d","at":"interface/src/canvas_host/physical/panel.rs::open#3","targets":{"look::button":"look.button"}},
-    {"source":"974e5c76f3ab17433e52ff41b260f6d38ebd3ba57a1b3da48780a454b70ea5f7","at":"interface/src/canvas_host/physical/panel.rs::open#4","targets":{"look::button":"look.button"}},
-    {"source":"93dda9b9386ef8d6e909f609b0fca22def9020c3b980f0d5182de55420d47e96","at":"interface/src/canvas_host/physical/panel.rs::open#5","targets":{"look::button":"look.button"}},
-    {"source":"feb4f1f632633698803bd1caa71110b9d15fee9b9afbd8ae09bf8c05e46f0aeb","at":"interface/src/canvas_host/physical/panel.rs::open#6","targets":{"look::button":"look.button"}},
-    {"source":"fe5e905bbe28139b59c383ea266b7ef23da7a9e0b55bde24916de0a5fba0fd28","at":"interface/src/canvas_host/physical/panel.rs::open#7","targets":{"look::button":"look.button"}},
-    {"source":"59c350b5a1c5e551c371f3a9b70364654ca5d8d7ae55526627845a71bcb36ff5","at":"interface/src/canvas_host/physical/panel.rs::open#8","targets":{"look::button":"look.button"}},
-    {"source":"698a47e5a694f6e122af4967275cb898646260d485651f8fdcd2f08714f719db","at":"interface/src/canvas_host/physical/panel.rs::open#9","targets":{"look::button":"look.button"}},
-    {"source":"548b52e948202e9d114c5a92eb0e59e168707ee202c0b18d8e89236c5a9754d8","at":"interface/src/canvas_host/physical/panel.rs::open#10","targets":{"look::button":"look.button"}},
-    {"source":"b9def2b5d60d30c06d23dc721579b6b8fe12657413d81d1fb2e32910fe9ef21b","at":"interface/src/canvas_host/physical/panel.rs::open#11","targets":{"look::button":"look.button"}},
-    {"source":"ea744610e640af75d8b21ed01801f774844622107aa42cf22bf38e77fdaf460b","at":"interface/src/canvas_host/physical/panel.rs::open#12","targets":{"look::button":"look.button"}},
-    {"source":"fcdd233dbfbac1d50fb54ef8add1921b97e397a354bc36e614adf8184f68afc2","at":"interface/src/canvas_host/physical/panel.rs::open#13","targets":{"look::button":"look.button"}},
-    {"source":"150c3fab7efbd2d9127462e47a93144b6b276ffcd659318a8b47b9915ff5de9a","at":"interface/src/canvas_host/physical/panel.rs::open#14","targets":{"look::button":"look.button"}},
-    {"source":"10703c91a322c475e01079527b0d1b63b4dc80bc2bd4be83d2e2db65aff79c7b","at":"interface/src/canvas_host/physical/panel.rs::open#15","targets":{"look::button":"look.button"}},
+    {"source":"6287d352e86315ab03537032de1643142bdf37f9427fe79e02cebd1efa1ef203","at":"interface/src/canvas_host/physical/panel.rs::open#0","targets":{"look::button":"look.button"}},
+    {"source":"b3e8aab83274dbd02ddcc6087e7be0e257efd640d93ac98548e484bae3f9b664","at":"interface/src/canvas_host/physical/panel.rs::open#1","targets":{"look::button":"look.operator"}},
+    {"source":"4dc810e43c217eca0b9abc3e8afbfb9c69bd50270073561e821c4de4f84cd804","at":"interface/src/canvas_host/physical/panel.rs::open#2","targets":{"look::button":"look.capture"}},
+    {"source":"159b686cd3c00216ca2000be22a1a2c0d3b16dff278b1925879ef0323656aa6f","at":"interface/src/canvas_host/physical/panel.rs::open#3","targets":{"look::button":"look.operator"}},
+    {"source":"ef3785cb727bfe7982c7bd491ad11cc53703362e2f7ec5e7622694a39599cc00","at":"interface/src/canvas_host/physical/panel.rs::open#4","targets":{"look::button":"look.operator"}},
+    {"source":"f7bcf3d4b504a39004fb5e6b3bfd580325a05f88dabe0ae72e9ef67f27ce8127","at":"interface/src/canvas_host/physical/panel.rs::open#5","targets":{"look::button":"look.operator"}},
+    {"source":"0b64a981eb277b5287058e5bf36e0089d7cbba2d583172bb0018134eccfa2d03","at":"interface/src/canvas_host/physical/panel.rs::open#6","targets":{"look::button":"look.button"}},
+    {"source":"b10530fc809a38b7758aef2ac2ba9a99d27f1828f7ca8acabfc4372fbd866e32","at":"interface/src/canvas_host/physical/panel.rs::open#7","targets":{"look::button":"look.operator"}},
+    {"source":"7af34c52ec470d734d82a8c1f2bfee180dd4b87c33aa1aa7d505ccdded39c6d5","at":"interface/src/canvas_host/physical/panel.rs::open#8","targets":{"look::button":"look.operator"}},
+    {"source":"9abc596af7f0816ae3d50cbc13a92c6568bdb8c95067e876915159818cbc7764","at":"interface/src/canvas_host/physical/panel.rs::open#9","targets":{"look::button":"look.operator"}},
+    {"source":"6c515f2a1086d201741d555b3822541d8b969f47a77775b447d0ef1d8d7ed1b9","at":"interface/src/canvas_host/physical/panel.rs::open#10","targets":{"look::button":"look.button"}},
+    {"source":"c9b459d39ff0f695ceb0c388763daaeebe2a35c98f6be407617ebda8af63d2fe","at":"interface/src/canvas_host/physical/panel.rs::open#11","targets":{"look::button":"look.operator"}},
+    {"source":"3b81a7e404504e263863e404df012094eb9c6812017337c4407aa6cd3840ced1","at":"interface/src/canvas_host/physical/panel.rs::open#12","targets":{"look::button":"look.button"}},
+    {"source":"c827af28b77b7fa400b614426be156c8f621204f70e282b05b5bd5ae088d1ab5","at":"interface/src/canvas_host/physical/panel.rs::open#13","targets":{"look::button":"look.operator"}},
+    {"source":"48d0a17113a19e15f276d481579d0ebe1367300e8a88125795705c864c581eb3","at":"interface/src/canvas_host/physical/panel.rs::open#14","targets":{"look::button":"look.button"}},
+    {"source":"cb78d9c3b327d2faa83bd5859ba929fd1ae2be4271fddf84b64fd085b7d67d94","at":"interface/src/canvas_host/physical/panel.rs::open#15","targets":{"look::button":"look.operator"}},
     {"source":"32f19144d612f6438fae7989ec01f3ede23ccec8d730e8ca6c0029fef9a1c0cf","at":"interface/src/canvas_host/topology/controls.rs::button#0","targets":{"look::button":"look.button"}},
     {"source":"01458e85d216bccacecabe7a285ff52c7801533226204d2a859ee5f5394825f6","at":"interface/src/canvas_host/topology/controls.rs::panel#1","targets":{"look::button":"look.button"}},
     {"source":"14b3278fa19dfd59ed1ae8eb43832cf00827b2180dfc80fb7703784c44e92ce3","at":"interface/src/canvas_host/topology/controls.rs::panel#2","targets":{"look::button":"look.button"}},

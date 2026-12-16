@@ -149,18 +149,54 @@ def bind_fiote_authority(reviewed, routes, links, suite):
             or "operator_button" not in handlers.get(panel, [])
             or "interface/src/geist/control.rs::catalog" not in mapping.get("via", [])):
         raise ValueError("The Fiote operator button must retain its private catalogue guard")
-    name = "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls"
-    file = "interface/src/geist/coverage_tests/voice_tests.rs"
-    case = "geist::coverage_tests::voice_tests::" + name
+    proof = operator_proof("Fiote", "voice_tests",
+                           "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls",
+                           links, suite)
+    aliases[0]["authority"] = dict(delegable=False, **proof)
+
+
+def operator_proof(owner, module, name, links, suite):
+    file = f"interface/src/geist/coverage_tests/{module}.rs"
+    case = f"geist::coverage_tests::{module}::{name}"
     program = "test-interface-lince_interface"
     runs = [run for run in suite.get("runs", []) if run["case"] == program]
     if (name not in links.get("case_sources", {}).get(file, [])
             or len(runs) != 1 or runs[0].get("outcome") != "pass"
             or runs[0].get("cases", {}).get(case) != "ok"
             or not re.fullmatch("[0-9a-f]{64}", runs[0].get("log_sha256", ""))):
-        raise ValueError("Missing the mounted Fiote operator-only refusal case")
-    aliases[0]["authority"] = dict(delegable=False, guard="geist-authority",
-        case=case, program=program, source=file, log_sha256=runs[0]["log_sha256"])
+        raise ValueError(f"Missing the mounted {owner} operator-only refusal case")
+    return dict(guard="geist-authority", case=case, program=program,
+                source=file, log_sha256=runs[0]["log_sha256"])
+
+
+def bind_physical_authority(reviewed, routes, links, suite):
+    # Reconcile the reviewed syntax and the real mounted test. One loop
+    # emits both permission-granting and stop buttons from the same site.
+    panel = "interface/src/canvas_host/physical/panel.rs"
+    prefix = panel + "::open#"
+    sites = [item for item in reviewed.values() if item["at"].startswith(prefix)]
+    by_site = {item["at"]: item for item in sites}
+    handlers = routes.get("controls", {}).get("handlers", {})
+    if (len(sites) != 16 or set(by_site) != {prefix + str(n) for n in range(16)}
+            or "open" not in handlers.get(panel, [])):
+        raise ValueError("Missing the reviewed Physical Workspace panel")
+    proof = operator_proof("Physical Workspace", "physical_tests",
+                           "physical_credentials_capture_and_external_requests_stay_with_the_operator",
+                           links, suite)
+    protected = (1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 15)
+    for n in protected:
+        mapping = by_site[prefix + str(n)]["targets"].get("look::button")
+        if (not isinstance(mapping, dict) or mapping.get("family") != "controls"
+                or mapping.get("member") != "activate"
+                or "interface/src/geist/control.rs::catalog" not in mapping.get("via", [])):
+            raise ValueError(f"Missing Physical Workspace catalogue guard at site {n}")
+    for n in protected:
+        item = by_site[prefix + str(n)]
+        if n == 2:
+            item["authority"] = dict(operator_only=["Connect", "Enable capture"],
+                                     reviewable=["Disconnect", "Disable capture"], **proof)
+        else:
+            item["authority"] = dict(delegable=False, **proof)
 
 
 def revision():
@@ -544,6 +580,10 @@ def report():
     if actual.keys() != identities.keys():
         reasons.append("missing operation evidence")
     review = reconcile_sources(linked_candidates, identities, actual, functions, routes, links, suite, reasons)
+    try:
+        bind_physical_authority(review["sources"], routes, links, suite)
+    except ValueError as exc:
+        reasons.append(str(exc))
     save(OUT / "reviewed-sources.json", dict(revision=head, **review))
     reviewed = review["sources"]
     supporting = review["supporting_types"]

@@ -72,6 +72,7 @@ JOINS = {
            "registered_action_accepts_button_rule_and_model_and_checks_its_units",
            "drives_independent_native_contracts_and_records_exact_owner_receipts",
            "attached_desktop_reports_only_observed_native_receipts",
+           "physical_credentials_capture_and_external_requests_stay_with_the_operator",
            "closing_the_focus_proposes_only_one_program_window",
            "mounted_file_change_waits_for_review_and_commits_once_through_the_cell",
            "dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity",

@@ -84,6 +84,48 @@ class PrivateButton(unittest.TestCase):
         self.assertIn("The Fiote operator button must retain its private catalogue guard", self.reasons)
 
 
+class PhysicalPanel(unittest.TestCase):
+    def setUp(self):
+        panel = "interface/src/canvas_host/physical/panel.rs"
+        file = Path(__file__).resolve().parents[2] / "crates/interface/tests/geist-source-routes.json"
+        entries = API["source_routes"](API["load"](file))
+        self.reviewed = {int(record["at"].split("#")[-1]): record for record in entries
+                         if record["at"].startswith(panel + "::open#")}
+        self.routes = {"controls": {"handlers": {panel: ["open"]}}}
+        name = "physical_credentials_capture_and_external_requests_stay_with_the_operator"
+        self.links = {"case_sources": {"interface/src/geist/coverage_tests/physical_tests.rs": [name]}}
+        self.run = dict(case="test-interface-lince_interface", outcome="pass", log_sha256="c" * 64,
+                        cases={"geist::coverage_tests::physical_tests::" + name: "ok"})
+
+    def reconcile(self):
+        API["bind_physical_authority"](self.reviewed, self.routes, self.links, {"runs": [self.run]})
+
+    def test_shared_capture_loop_does_not_certify_a_permission_grant(self):
+        self.reconcile()
+        permissions = self.reviewed[2]["authority"]
+        self.assertEqual(permissions["operator_only"], ["Connect", "Enable capture"])
+        self.assertEqual(permissions["reviewable"], ["Disconnect", "Disable capture"])
+        self.assertEqual(permissions["log_sha256"], self.run["log_sha256"])
+        for site in (1, 3, 4, 5, 7, 8, 9, 11, 13, 15):
+            self.assertIs(self.reviewed[site]["authority"]["delegable"], False)
+        for site in (0, 6, 10, 12, 14):
+            self.assertNotIn("authority", self.reviewed[site])
+
+    def test_activation_pair_without_the_operator_refusals_is_insufficient(self):
+        self.run["cases"].clear()
+        with self.assertRaisesRegex(ValueError, "operator-only refusal"):
+            self.reconcile()
+
+    def test_missing_credential_guard_or_source_blocks_the_panel(self):
+        self.reviewed[9]["targets"]["look::button"]["via"] = []
+        with self.assertRaisesRegex(ValueError, "catalogue guard"):
+            self.reconcile()
+        self.assertFalse(any("authority" in row for row in self.reviewed.values()))
+        del self.reviewed[9]
+        with self.assertRaisesRegex(ValueError, "reviewed Physical Workspace panel"):
+            self.reconcile()
+
+
 class Standalone(unittest.TestCase):
     def test_protocol_review_requires_a_library_without_resolved_consumers(self):
         check = API["check_standalone"]

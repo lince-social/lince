@@ -19,6 +19,7 @@ mod media_controls_tests;
 mod sync_tests;
 mod spaces_tests;
 mod preferences_tests;
+mod physical_tests;
 mod files_tests;
 mod insight_tests;
 mod voice_tests;

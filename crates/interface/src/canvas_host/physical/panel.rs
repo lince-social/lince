@@ -69,14 +69,18 @@ impl Controls {
 }
 fn input(w: &mut World, parent: NodeIdx, label: &str, default: &str) -> NodeIdx {
     look::label(w, parent, look::SMALL, look::MUTED, label);
-    look::input(
+    let field = look::input(
         w,
         parent,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         label,
         default,
         65536,
-    )
+    );
+    // A generic control review covers only its own row. A delegated edit to a
+    // selector must not redirect a later manual capture or provider request.
+    w.part_key(field, "geist-authority");
+    field
 }
 pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
     let body = w.node(
@@ -107,13 +111,16 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
         config,
         busy: w.signal(false),
     };
-    look::status(w, body, "Installation", move |w| w.get(p.status));
+    // The status includes private request IDs and replies.
+    let status = look::status(w, body, "Installation", move |w| w.get(p.status));
+    w.part_key(status, "geist-authority");
     let row = look::row(w, body, 4.);
     look::button(w, row, "Refresh", move |w| p.send(w, Op::Show));
-    look::button(w, row, "Register calibration", move |w| {
+    let register = look::button(w, row, "Register calibration", move |w| {
         let v = look::field_text(w, config);
         p.send(w, Op::Configure(v));
     });
+    w.part_key(register, "geist-authority");
     let dev = input(w, body, "Device ID", "");
     let surf = input(w, body, "Surface ID", "");
     for (label, action) in [
@@ -122,7 +129,7 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
         ("Enable capture", 2),
         ("Disable capture", 3),
     ] {
-        look::button(w, body, label, move |w| {
+        let button = look::button(w, body, label, move |w| {
             let d = look::field_text(w, dev);
             p.send(
                 w,
@@ -134,56 +141,67 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
                 },
             );
         });
+        if matches!(action, 0 | 2) {
+            w.part_key(button, "geist-authority");
+        }
     }
-    look::button(w, body, "Assign selected placements", move |w| {
+    let assign = look::button(w, body, "Assign selected placements", move |w| {
         let s = look::field_text(w, surf);
         p.send(w, Op::Bind(s));
     });
-    look::button(w, body, "Preview calibration pattern", move |w| {
+    w.part_key(assign, "geist-authority");
+    let pattern = look::button(w, body, "Preview calibration pattern", move |w| {
         let surface = look::field_text(w, surf);
         p.send(w, Op::Calibration(surface));
     });
+    w.part_key(pattern, "geist-authority");
     for (label, pattern) in [
         ("Open projector output", false),
         ("Calibrate projector output", true),
     ] {
-        look::button(w, body, label, move |w| {
+        let output = look::button(w, body, label, move |w| {
             let id = look::field_text(w, surf);
             p.send(w, Op::Output(id, pattern));
         });
+        w.part_key(output, "geist-authority");
     }
     look::button(w, body, "Close projector output", move |w| {
         let id = look::field_text(w, surf);
         p.send(w, Op::CloseOutput(id));
     });
     let index = input(w, body, "Camera index", "0");
-    look::button(w, body, "Capture one frame", move |w| {
+    let capture = look::button(w, body, "Capture one frame", move |w| {
         let surface = look::field_text(w, surf);
         match look::field_text(w, index).parse() {
             Ok(i) => p.send(w, Op::Sample(surface, i)),
             Err(_) => w.set(p.status, "Enter a camera index.".into()),
         }
     });
-    look::button(w, body, "Start local hardware adapter", move |w| {
+    w.part_key(capture, "geist-authority");
+    let start = look::button(w, body, "Start local hardware adapter", move |w| {
         let Some(service) = w.ext::<Service>() else {
             return;
         };
         let s = look::field_text(w, surf);
         p.send(w, Op::StartAdapter(s, service.0.clone()));
     });
-    look::button(w, body, "Copy adapter descriptor", move |w| {
+    w.part_key(start, "geist-authority");
+    // The descriptor contains the private token for the active adapter.
+    let copy = look::button(w, body, "Copy adapter descriptor", move |w| {
         if let Some(s) = w.peek(p.descriptor).filter(|s| !s.is_empty()) {
             w.copy_text(&s);
         }
     });
+    w.part_key(copy, "geist-authority");
     look::button(w, body, "Stop adapters", move |w| {
         w.set(p.descriptor, "".into());
         p.send(w, Op::StopAdapter);
     });
     let row = look::row(w, body, 4.);
-    look::button(w, row, "Show assigned surface preview", move |w| {
+    let show = look::button(w, row, "Show assigned surface preview", move |w| {
         p.send(w, Op::Blank(false))
     });
+    w.part_key(show, "geist-authority");
     look::button(w, row, "Blank surfaces", move |w| {
         p.send(w, Op::Blank(true))
     });
@@ -193,6 +211,7 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
         LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fit),
         Visual::NONE,
     );
+    w.part_key(preview, "geist-authority");
     w.effect(move |w| {
         if let Some(key) = w.get(p.image) {
             w.image(
@@ -206,11 +225,12 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
             );
         }
     });
-    look::status(w, body, "Projected corners", move |w| w.get(p.projection));
+    let corners = look::status(w, body, "Projected corners", move |w| w.get(p.projection));
+    w.part_key(corners, "geist-authority");
     let thread = input(w, body, "Fiote conversation UID", "");
     let prompt = input(w, body, "Request", "");
     for (name, frame) in [("Ask Fiote", false), ("Ask with captured frame", true)] {
-        look::button(w, body, name, move |w| {
+        let ask = look::button(w, body, name, move |w| {
             let surface = look::field_text(w, surf);
             let thread = look::field_text(w, thread);
             let prompt = look::field_text(w, prompt);
@@ -224,6 +244,7 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
                 },
             );
         });
+        w.part_key(ask, "geist-authority");
     }
     let id = input(w, body, "Physical request ID", "");
     for (label, cancel) in [("Cancel request", true), ("Dismiss result", false)] {
@@ -239,9 +260,10 @@ pub(super) fn open(w: &mut World, parent: NodeIdx, owner: Pid) {
             );
         });
     }
-    look::button(w, body, "Undo last physical edit", move |w| {
+    let undo = look::button(w, body, "Undo last physical edit", move |w| {
         p.send(w, Op::Undo)
     });
+    w.part_key(undo, "geist-authority");
     if let Some(service) = w.ext::<Service>() {
         w.on_cleanup(move |_| {
             let _ = service.0.try_send(topology::Job::Physical(Request {

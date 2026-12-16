@@ -241,3 +241,126 @@ async fn independent_hillside_users_keep_identical_products_through_fiote_and_bo
     assert_eq!(traces[0]["evidence"],traces[2]["evidence"]);
     println!("GEIST_HILLSIDE {}",json!(traces));
 }
+
+fn saved_study(label: &str) {
+    use lince_laboratory::geist::wind::Mode;
+    std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let data = root.join("geist");
+    let mut editor = Editor::open(root, None);
+    let scope = editor.press(label);
+    assert!(scope.starts_with("Draft "), "{scope}");
+    assert_eq!(editor.press("Show scope"), scope);
+    let first = editor.press("Run experiment");
+    if label == "Wind" {
+        let mut viewed = std::collections::BTreeSet::new();
+        for _ in 0..4 {
+            let summary = editor.press("Next result");
+            let mode = summary.lines().find_map(|line| line.strip_prefix("→ ")).unwrap();
+            viewed.insert(mode.split_whitespace().next().unwrap().to_owned());
+        }
+        let expected = ["Passive", "Motion", "Design", "Open"].map(str::to_owned);
+        assert_eq!(viewed, std::collections::BTreeSet::from(expected));
+    }
+    assert_eq!(Branch::open(&data).unwrap().head().unwrap(), None);
+    assert!(editor.press("Keep result").starts_with("Kept "));
+    editor.0.w().remove_item(1);
+    drop(editor);
+
+    let head = {
+        let branch = Branch::open(&data).unwrap();
+        let head = branch.head().unwrap().unwrap();
+        let manifest = branch.manifest(head).unwrap();
+        let capture = archive::reopen(&branch, head).unwrap();
+        let report = &capture.report;
+        let product = |kind| {
+            let bytes = branch.product(head, kind).unwrap();
+            assert_eq!(digest(&bytes), manifest.products[&kind]);
+            bytes
+        };
+        assert!(report.feasible && report.steps > 0);
+        assert_eq!(manifest.source, report.source);
+        let selected: usize = serde_json::from_slice(&product(Artifact::Selection)).unwrap();
+        assert_eq!(selected, capture.initial_selection());
+        match (label, &capture.input.subject, &report.evidence) {
+            ("Wind", Subject::Wind, Evidence::Wind(wind)) => {
+                assert_eq!(wind.candidates.len(), 4);
+                for mode in [Mode::Passive, Mode::Motion, Mode::Design, Mode::Open] {
+                    let case = wind.candidates.iter().find(|c| c.mode == mode).unwrap();
+                    assert_eq!(case.results.len(), 3);
+                    // The display trace samples the reference gust only. The
+                    // two held-out gusts retain full-rate score measurements.
+                    let trace = &case.results[0].trace;
+                    assert_eq!(trace.len(), 100);
+                    assert!(trace.iter().enumerate().all(|(i, &(t, _, _, torque))|
+                        t == (i as u64 + 1) * 100_000_000 && torque.abs() <= 0.5));
+                    assert!(case.results.iter().all(|r|
+                        r.angle_rad.is_finite() && r.rate_rad_s.is_finite() && r.work_j.is_finite()));
+                    if !mode.controlled() {
+                        assert!(case.results.iter().all(|r| r.interventions == 0));
+                    }
+                }
+                let chosen = &wind.candidates[selected];
+                assert!(wind.frontier.contains(&selected) && chosen.score.feasible());
+                assert_eq!(product(Artifact::Scene), serde_json::to_vec(&chosen.design).unwrap());
+                assert_eq!(product(Artifact::State), serde_json::to_vec(&chosen.results).unwrap());
+                for kind in [Artifact::Policy, Artifact::Binding] {
+                    assert_eq!(manifest.products.contains_key(&kind), chosen.mode.controlled());
+                }
+            }
+            ("Working clock", Subject::Clock, Evidence::Clock(clock)) => {
+                assert!(first.contains("Baseline") && first.contains("peak frame angle"));
+                assert!(clock.working && clock.periods.len() >= 9);
+                assert_eq!(clock.peaks.len(), 2 * clock.periods.len());
+                assert!(clock.periods.iter().all(|p| (p / clock.period_s - 1.).abs() <= 0.01));
+                assert!(clock.peaks.iter().all(|a|
+                    (a.abs() - clock.amplitude_rad).abs() <= 0.05 * clock.amplitude_rad));
+                assert!(clock.drift_s < 0.05 * clock.period_s);
+                assert_eq!(product(Artifact::State), serde_json::to_vec(&report.evidence).unwrap());
+            }
+            ("Inspect design", Subject::Engineering, Evidence::Engineering(design)) => {
+                assert!(first.contains("Board movement 1.000 mm"));
+                assert!(first.contains("509.500 Ω") && first.contains("sweep gap"));
+                assert_eq!(design.strip_ohm, 504.);
+                assert!(design.operating_point.as_ref().unwrap().verified());
+                assert_eq!(design.board.x_nm - design.board.original_x_nm, 1_000_000);
+                assert_ne!(design.board.before_ohm, design.board.after_ohm);
+                assert_eq!(design.bolts[0].length_mm, 45.);
+                assert_eq!(design.bolts[1].length_mm, 40.);
+                assert!(design.fit.as_ref().unwrap().holds_under_assumptions);
+                assert_eq!(product(Artifact::Scene), design.board.bytes);
+                assert_eq!(product(Artifact::Layout), serde_json::to_vec(&design.layout).unwrap());
+                assert_eq!(product(Artifact::State),
+                    serde_json::to_vec(&(&design.bolts, &design.links, design.jaw_m)).unwrap());
+            }
+            _ => panic!("The Studio reopened a different subject for {label}"),
+        }
+        head
+    };
+    let mut offline = Editor::open(root, None);
+    let reopened = offline.press("Reopen result");
+    assert!(reopened.starts_with("Reopened ") && reopened.ends_with(first.as_ref()), "{reopened}");
+    assert!(offline.press("Replay result").starts_with("Replayed offline"));
+    assert!(offline.press("Keep result").ends_with("unchanged"));
+    assert_eq!(Branch::open(&data).unwrap().head().unwrap(), Some(head));
+    offline.0.w().remove_item(1);
+}
+
+#[test]
+#[ignore = "requires the prebuilt bounded worker"]
+fn native_studio_wind_compares_all_branches_and_reopens_the_selected_pair() {
+    saved_study("Wind");
+}
+
+#[test]
+#[ignore = "requires the prebuilt bounded worker"]
+fn native_studio_clock_replays_the_kept_frame_and_bob_trace() {
+    saved_study("Working clock");
+}
+
+#[test]
+#[ignore = "requires the prebuilt bounded worker"]
+fn native_studio_engineering_replays_board_die_and_single_fastener() {
+    saved_study("Inspect design");
+}

@@ -83,12 +83,15 @@ JOINS = {
            "root_area_and_drive_share_the_same_bound_with_or_without_named_fields",
            "root_spatial_loads_require_a_coupled_joint_unless_excluded",
            "swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision"),
-    "04": ("coupled_redesign_keeps_the_offset_hinge_zero_and_publishes_projected_rates",
+    "04": ("native_studio_wind_compares_all_branches_and_reopens_the_selected_pair",
+           "native_studio_clock_replays_the_kept_frame_and_bob_trace",
+           "coupled_redesign_keeps_the_offset_hinge_zero_and_publishes_projected_rates",
            "gusts_drive_four_candidates_and_a_stopped_clock_fails",
            "wind_permission_method_product_and_step_limits_are_independent",
            "narrow_a_running_redesign_before_the_worker_delivers_then_cancel_the_replacement",
            "rejected_contact_growth_preserves_the_running_world_and_pending_boundary"),
-    "05": ("die_acceptance_requires_the_stack_and_both_independent_references",
+    "05": ("native_studio_engineering_replays_board_die_and_single_fastener",
+           "die_acceptance_requires_the_stack_and_both_independent_references",
            "editable_native_board_round_trips_as_a_worker_candidate",
            "assembly_keeps_the_actual_layout_and_fails_a_severed_sheet",
            "extraction_reports_both_reference_match_and_disagreement",
@@ -886,7 +889,10 @@ def main():
                     status["build"] = build["programs"][name]
                 if (bundle / "xkb").is_dir():
                     env["XKB_CONFIG_ROOT"] = str(bundle / "xkb")
-                env["LINCE_GEIST_TEST_WORKER"] = str(worker)
+                # Only the desktop owns the world importer. Keep standalone
+                # Laboratory comparisons on the chosen worker.
+                mounted = name == "test-interface-lince_interface" and not args.worker
+                env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince" if mounted else worker)
                 if "lince" in build["programs"]:
                     env["LINCE_MCP_TEST_BIN"] = str(bundle / "lince")
                 if argv:

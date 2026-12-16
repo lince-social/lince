@@ -139,7 +139,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" | "engineering"
         | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" | "laboratory-members" => "laboratory",
         "aggregates" | "grouping" | "link-endpoints" | "link-directions" | "date-fields" | "date-comparisons" => "protein",
-        "services" | "replies" => "services",
+        "services" | "services.command" | "replies" => "services",
         "engine" | "canvas" | "mutation" | "scene" | "canvas-settings" | "canvas-components"
         | "scene-operations" | "karma" | "triggers" | "inputs" | "karma-inputs" | "karma-actions" => "engine",
         _ => return Err(format!("Unclassified native family {name}")),
@@ -225,6 +225,8 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                     "owner_schemas":{"bench/target":owner["bench"]["target_arguments"]}}),
             );
         }
+        "services.command" => return Some(json!({"enum":owner["commands"],
+            "owner_arguments":owner["command_parameters"]})),
         "services" | "replies" => {
             let arguments=if name=="services" {"parameters"} else {"reply_parameters"};
             return Some(json!({"enum":owner[name],"owner_arguments":owner[arguments]}));

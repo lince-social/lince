@@ -409,6 +409,7 @@ fn main() {
             "NodeOperation",
         ),
         ("services", "transport/src/protocol.rs", "ClientMessage"),
+        ("services.command", "transport/src/command.rs", "Request"),
         ("replies", "transport/src/protocol.rs", "ServerMessage"),
         ("geist", "nucleus/src/geist.rs", "Request"),
         ("document", "workspace/src/scene.rs", "Command"),
@@ -523,6 +524,9 @@ fn main() {
             "content":attribute(&item.attrs,"content"),"fields":entries,"metadata":metadata});
         if let Some((operation, path)) = nested.get(family) {
             row["parent"] = json!({"family":"engine","member":operation,"path":path});
+        }
+        if family=="services.command" {
+            row["parent"] = json!({"family":"services","member":"command","path":"/request"});
         }
         assert!(
             result.insert(family.into(), row).is_none(),
@@ -921,6 +925,8 @@ fn handlers(sources: &mut Sources) -> Value {
         ("services", "engine/src/component_presentation.rs", "with_component_receipt present_component"),
         ("services", "engine/src/lib.rs", "notifications"),
         ("services", "transport/src/protocol/arguments.rs", "frame_arguments"),
+        ("services", "transport/src/terminal/commands.rs", "request handle start active"),
+        ("engine", "engine/src/commands.rs", "save_command command_definition"),
         ("geist", "cell/src/geist/composition.rs", "read check apply"),
         (
             "services",

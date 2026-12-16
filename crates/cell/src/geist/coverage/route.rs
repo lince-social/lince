@@ -123,6 +123,7 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "site" | "site-edits" => "private site branch",
         "jobs" | "methods" => "training job",
         "replies" if member=="notifications" => "local operator, empty subject",
+        "services.command" => "local Command Record and its private run journal",
         "services" | "replies" => "service stream",
         "engine" => "native Action subject",
         _ => family,
@@ -256,6 +257,15 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     if owner=="services" {
         add("transport signature","transport/src/protocol/arguments.rs::frame_arguments")?;
     }
+    if family=="services.command" {
+        add("check command","transport/src/terminal/commands.rs::request")?;
+        add("operation","transport/src/terminal/commands.rs::handle")?;
+        if member=="run" { add("launch","transport/src/terminal/commands.rs::start")?; }
+    }
+    if family=="engine.command-configuration" {
+        add("configuration","engine/src/commands.rs::save_command")?;
+        add("readback","engine/src/commands.rs::command_definition")?;
+    }
     if matches!(family,"media-request"|"speech"|"video"|"call"|"call-start") {
         add("mounted owner","media-components/src/mounted.rs::route")?;
         if family=="call-start" { add("explicit inputs","media-components/src/calls.rs::reviewed")?; }
@@ -345,7 +355,9 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         add("restore", "interface/src/store.rs::declare_base")?;
         add("withdraw", "interface/src/store.rs::forget")?;
     }
-    let nested = &declaration["parent"]["member"];
+    // Only nested Engine actions are routed through dispatch_action.
+    // Services resolve their request through the linked transport owner.
+    let nested = if owner=="engine" { &declaration["parent"]["member"] } else { &Value::Null };
     let dispatch = if let Some(name) = nested.as_str() {
         &inventory()["engine"]["metadata"][name]["dispatch"]
     } else { &native["dispatch"] };

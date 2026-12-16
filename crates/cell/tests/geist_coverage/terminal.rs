@@ -23,10 +23,75 @@ pub(crate) async fn exercise(out: &mut Receipts) {
     let replies: Receipts = serde_json::from_slice(&child.stdout).unwrap();
     for member in ["services/terminal_open", "services/terminal_input",
         "services/terminal_resize", "services/terminal_close",
-        "replies/terminal_opened", "replies/terminal_data", "replies/terminal_exit"] {
+        "replies/terminal_opened", "replies/terminal_data", "replies/terminal_exit",
+        "services.command/run","services.command/resize","services.command/input",
+        "services.command/read","services.command/stop","services.command/history"] {
         assert!(replies.contains_key(member), "{member}");
     }
-    out.extend(replies);
+    // The main service fixture owns the command envelope and history
+    // operation, including the direct/event response equivalence check.
+    out.extend(replies.into_iter().filter(|(key,_)|
+        !matches!(key.as_str(),"services/command"|"services.command/history")));
+}
+
+async fn command(owner:&dyn Owner, out:&mut Receipts, payload:Value) -> Value {
+    let args=json!({"id":nucleus::new_uid("r"),"request":payload});
+    request(owner,out,"journal","command",args).await["result"].clone()
+}
+
+// Unlike a saved Karma command definition, a terminal run belongs to a
+// Command Record. Exercise each operation on that same isolated journal.
+async fn journal(engine:&Engine,owner:&dyn Owner,out:&mut Receipts) {
+    let script=r#"IFS= read -r value
+printf 'journal-%s\n' "$value"
+IFS= read -r rest"#;
+    let uid=engine.act(Action::CreateRecord{slug:None,kind:nucleus::RecordKind::Command,
+        head:"Private journal".into(),body:script.into(),quantity:0.},None)
+        .await.unwrap().created.unwrap();
+    let started=command(owner,out,json!({"operation":"run","command":uid,"script":script,
+        "cwd":std::env::current_dir().unwrap()})).await;
+    let run=started["run"]["id"].as_str().unwrap();
+    assert_eq!(started["run"]["command"],uid);
+    command(owner,out,json!({"operation":"resize","command":uid,"run":run,
+        "cols":113,"rows":43})).await;
+    command(owner,out,json!({"operation":"input","command":uid,"run":run,
+        "data_base64":STANDARD.encode(b"verified\r")})).await;
+    let read=json!({"operation":"read","command":uid,"run":run,"offset":0});
+    tokio::time::timeout(Duration::from_secs(10),async {
+        loop {
+            let page=command(owner,out,read.clone()).await;
+            let events=page["events"].as_array().unwrap();
+            assert_eq!(events[0]["event"],"started");
+            assert!(events.iter().any(|e|e["event"]=="resize" && e["cols"]==113 && e["rows"]==43));
+            let mut bytes=Vec::new();
+            for row in events.iter().filter(|e|e["event"]=="output") {
+                bytes.extend(STANDARD.decode(row["data_base64"].as_str().unwrap()).unwrap());
+            }
+            if String::from_utf8_lossy(&bytes).contains("journal-verified") { break; }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }).await.expect("Command journal did not record the script's output");
+    let stop=json!({"operation":"stop","command":uid,"run":run});
+    command(owner,out,stop.clone()).await;
+    tokio::time::timeout(Duration::from_secs(10),async {
+        loop {
+            let page=command(owner,out,read.clone()).await;
+            if page["complete"]==true {
+                let last=page["events"].as_array().unwrap().last().unwrap();
+                assert_eq!(last["event"],"finished");
+                assert_eq!(last["error"],"Stopped by user");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }).await.expect("Command cancellation did not close its journal");
+    let history=command(owner,out,json!({"operation":"history","command":uid})).await;
+    assert_eq!(history["runs"][0]["id"],run);
+    assert!(history["runs"][0]["finished_ms"].is_number());
+    let closed=call("journal","command",json!({"id":"retired","request":stop}));
+    let guard=owner.handle(None,Intent::Check(closed.clone())).await.unwrap();
+    assert!(owner.handle(None,apply(&closed,guard["guard"].clone())).await.is_err());
+    owner.handle(None,Intent::Release(binding("journal"))).await.unwrap();
 }
 
 async fn send(owner: &dyn Owner, out: &mut Receipts, member: &str, args: Value) {
@@ -78,6 +143,7 @@ pub(crate) async fn child() {
     assert!(owner.handle(None, apply(&closed, guard["guard"].clone())).await.is_err());
     owner.handle(None, Intent::Release(binding("shell"))).await.unwrap();
     assert_eq!(owner.handle(None, Intent::Read(query)).await.unwrap()["rows"], json!([]));
+    Box::pin(journal(cell.engine(),owner,&mut out)).await;
     drop(service);
     cell.shutdown().await;
     println!("{}", serde_json::to_string(&out).unwrap());

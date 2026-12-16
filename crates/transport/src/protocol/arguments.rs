@@ -27,6 +27,15 @@ macro_rules! frames {
 pub fn frame_arguments() -> &'static Value {
     static FRAMES: OnceLock<Value> = OnceLock::new();
     FRAMES.get_or_init(|| {
+        use super::command::Request as CommandRequest;
+        let commands = frames!(CommandRequest {
+            "run" => Run {command:String, script:String, cwd:String},
+            "history" => History {command:String},
+            "read" => Read {command:String, run:String, offset:u64},
+            "input" => Input {command:String, run:String, data_base64:String},
+            "resize" => Resize {command:String, run:String, cols:u16, rows:u16},
+            "stop" => Stop {command:String, run:String},
+        });
         let services = frames!(ClientMessage {
             "workspace_subscribe" => WorkspaceSubscribe {id:String, workspace:String, client:workspace_sync::Client},
             "description_asset" => DescriptionAsset {id:String, request:description_asset::Request},
@@ -107,6 +116,7 @@ pub fn frame_arguments() -> &'static Value {
             "terminal_data" => TerminalData {id:String, data_base64:String},
             "terminal_exit" => TerminalExit {id:String, exit_code:Option<u32>},
         });
-        Value::Object([("services".into(),services),("replies".into(),replies)].into_iter().collect())
+        Value::Object([("services".into(),services),("replies".into(),replies),
+            ("commands".into(),commands)].into_iter().collect())
     })
 }

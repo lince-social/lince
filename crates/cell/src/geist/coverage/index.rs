@@ -146,6 +146,8 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "link-directions" => "Protein query where[].relation.direction",
         "date-fields" => "Protein query where[].work_date.field",
         "date-comparisons" => "Protein query where[].work_date.op",
+        "services.command" => "services command args.request.operation, with matching Command and run identifiers",
+        "engine.command-configuration" => "engine save-karma-command args.configuration.kind",
         "replies" => "events or direct operator notifications read",
         _ => family,
     };
@@ -212,6 +214,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             ("input", "value", "permitted projection", "native read"),
         "replies" if member=="notifications" => ("output", "value", "local operator, empty subject and part", "pending notifications"),
         "replies" => ("output", "event", "private service session", "service events"),
+        "services.command" => ("input", "event", "local operator, session and review", "Command terminal"),
         "services" => ("input", "event", "service session and review", "service message"),
         "karma" => ("transform", "occurrence", "approved Program and typed inputs", "frozen evaluator"),
         "inputs" => ("input", "value", "declared Program read and current grant", "frozen Program input"),
@@ -254,6 +257,9 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             let annotations = &inventory()[family]["metadata"][member]["fields"][name];
             let bounds = match (family, name.as_str()) {
                 ("video","0") if member=="Seek" => json!({"min":0,"max":i64::MAX as u64 / 1_000_000}),
+                ("services.command","cols") => json!({"min":10,"max":240}),
+                ("services.command","rows") => json!({"min":4,"max":100}),
+                ("services.command","script") => json!({"min_bytes":1,"max_bytes":65_536}),
                 ("media","max_age_ms") => json!({"min":1,"max":500}),
                 ("media","frames") => json!({"min":1,"max":36000}),
                 ("media","size") => json!({"min":[8,8],"max":[1920,1080]}),

@@ -63,6 +63,11 @@ async fn check_period(engine: &Engine, handle: &FrequencyHandleRow, expected: i6
 pub(super) async fn exercise(receipts: &mut Receipts) {
     let (engine, _home) = host().await;
     signed_cell::authorize(&engine).await;
+    engine.install_karma_runtime_config(
+        engine::karma_runtime::KarmaDeadlineDirectorConfig::for_host(
+            "private-frequency-coverage".into(),
+        ).unwrap(),
+    ).unwrap();
     let created = change(&engine, receipts, Action::CreateKarmaFrequency {
         request_id: "private-create".into(), frequency: definition(60_000),
         owner_person_uid: None,

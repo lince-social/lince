@@ -42,6 +42,14 @@ fn evidence(out:&mut Receipts,family:&str,member:&str,observed:&Value) {
 async fn request(owner:&dyn Owner,out:&mut Receipts,stream:&str,member:&str,args:Value)->Value {
     let call=call(stream,member,args);
     let checked=owner.handle(None,Intent::Check(call.clone())).await.unwrap();
+    if member=="command" {
+        assert_eq!(checked["review"],true);
+        assert!(owner.handle(Some("guest"),Intent::Check(call.clone())).await.is_err());
+        assert!(owner.handle(Some("guest"),apply(&call,checked["guard"].clone())).await.is_err());
+        let mut invalid=call.clone();
+        invalid.args["request"]["extra"]=json!("undeclared");
+        assert!(owner.handle(None,Intent::Check(invalid)).await.is_err());
+    }
     let mut invalid=call.clone();
     invalid.args["type"]=json!("act");
     assert!(owner.handle(None,Intent::Check(invalid)).await.is_err());
@@ -58,6 +66,20 @@ async fn request(owner:&dyn Owner,out:&mut Receipts,stream:&str,member:&str,args
         evidence(out,"replies",kind,row);
     }
     evidence(out,"services",member,&result);
+    if member=="command" {
+        let operation=call.args["request"]["operation"].as_str().unwrap();
+        let expected=match operation {
+            "run"=>"started","history"=>"history","read"=>"output",
+            "input"|"resize"|"stop"=>"ok",_=>panic!("Unexpected command request"),
+        };
+        assert_eq!(result["id"],call.args["id"]);
+        assert_eq!(result["result"]["result"],expected);
+        out.entry(format!("services.command/{operation}")).or_insert_with(||json!({
+            "kind":"private Command service",
+            "digest":nucleus::json::sha256_hex(&(&call.args,&result)).unwrap(),
+            "refusal":"remote actor refused at check and apply, undeclared argument and retired stream"
+        }));
+    }
     let operation = match member {
         "call" => {
             let command=&call.args["operation"];

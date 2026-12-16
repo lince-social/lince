@@ -19,6 +19,7 @@ macro_rules! nested_actions {
             ("visibility", "nucleus/src/visibility.rs", "Command", nucleus::visibility::Command, "visibility", "/request"),
             ("audience", "nucleus/src/visibility/plan.rs", "Command", nucleus::visibility::plan::Command, "audience", "/request"),
             ("workspace-sync", "engine/src/workspace_sync.rs", "Command", engine::workspace_sync::Command, "workspace", "/request/command"),
+            ("command-configuration", "nucleus/src/command.rs", "Command", nucleus::command::Command, "save-karma-command", "/configuration"),
             ("sand-package", "nucleus/src/sand_package.rs", "Command", nucleus::sand_package::Command, "sand-package", "/request"),
             ("social", "nucleus/src/social.rs", "Command", nucleus::social::Command, "social", "/request"),
             ("record-change", "engine/src/record_change.rs", "Mutation", engine::record_change::Mutation, "change-record", "/request/mutation"),

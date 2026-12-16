@@ -110,6 +110,15 @@ fn message(call: &Call) -> Result<Message, String> {
     if args.keys().any(|key| !declared.contains_key(key)) {
         return Err("Undeclared service argument".into());
     }
+    if call.member=="command" {
+        let request=args.get("request").and_then(Value::as_object).ok_or("Choose a Command request")?;
+        let op=request.get("operation").and_then(Value::as_str).ok_or("Choose a Command operation")?;
+        let fields=transport::protocol::frame_arguments()["commands"].get(op)
+            .and_then(Value::as_object).ok_or("Unknown Command operation")?;
+        if request.keys().any(|key|key!="operation" && !fields.contains_key(key)) {
+            return Err("Undeclared Command argument".into());
+        }
+    }
     args.insert("type".into(), json!(call.member));
     let m = serde_json::from_value(fields).map_err(error)?;
     match m {
@@ -155,6 +164,7 @@ fn describe(member: Option<String>) -> Result<Value, String> {
     Ok(
         json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
         "replies":names("replies"),"parameters":schema,"reply_parameters":source["replies"],
+        "commands":names("commands"),"command_parameters":source["commands"],
         "reads":["events","notifications"],"review":"Required for service effects",
         "notifications":"Local operator only, empty subject and part, null args",
         "subject":"Private stream name. Use a distinct name for each behavior.",

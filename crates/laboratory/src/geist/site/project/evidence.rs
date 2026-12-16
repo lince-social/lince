@@ -254,7 +254,8 @@ impl SiteIndex {
                         let free = grams.checked_sub(held).ok_or("Overdrawn hold")?;
                         visit(EvidenceRow::Lot {
                             id: lot.id, location: lot.at, holder: place.custodian,
-                            position_mm: place.east_north_mm, grams, uncertainty_g: lot.uncertainty_g,
+                            position_mm: place.east_north_mm, grams,
+                            uncertainty_g: ledger.portion_uncertainty_g(lot,grams)?,
                             standing, reserved_g: at_s.is_none().then_some(held),
                             available_g: at_s.is_none().then_some(if standing {0} else {free}),
                         })?;

@@ -73,7 +73,8 @@ pub struct Lot {
     pub name: String,
     pub at: u64,
     pub grams: BTreeMap<Component, u64>,
-    /// Measurement uncertainty is separate from exact arithmetic closure.
+    /// Absolute measurement bound at issuance. For the remaining fraction
+    /// use Ledger::portion_uncertainty_g, independently of spend order.
     pub uncertainty_g: u64,
 }
 
@@ -220,6 +221,10 @@ mod total {
 struct Book {
     /// Spent lots retain their identity with an empty composition.
     lots: BTreeMap<u64, Lot>,
+    /// Original nominal masses of uncertain lots. Reconstruct from immutable
+    /// opening balances and first receipts. Never trust an imported cache.
+    #[serde(skip)]
+    issued_g: BTreeMap<u64,u64>,
     used: BTreeMap<u64, u64>,
     postings: Vec<Receipt>,
     transactions: BTreeMap<u64, usize>,
@@ -294,7 +299,13 @@ struct SavedLedger {
 
 impl TryFrom<SavedLedger> for Ledger {
     type Error = String;
-    fn try_from(s: SavedLedger) -> Result<Self, String> {
+    fn try_from(mut s: SavedLedger) -> Result<Self, String> {
+        let mut issued_g=BTreeMap::new();
+        let products=s.book.postings.iter().flat_map(|r|&r.change.outputs).map(|p|&p.lot);
+        for lot in s.opening.iter().chain(products).filter(|l|l.uncertainty_g>0) {
+            issued_g.entry(lot.id).or_insert(lot.mass()?);
+        }
+        Arc::make_mut(&mut s.book).issued_g=issued_g;
         let ledger = Self {
             history: s.history,
             time_s: s.time_s,
@@ -391,9 +402,14 @@ impl Ledger {
         }
         let mut lots = BTreeMap::new();
         let mut used = BTreeMap::new();
+        let mut issued_g=BTreeMap::new();
         for lot in &opening {
             let location = locations.get(&lot.at).ok_or("missing opening location")?;
-            add(&mut used, lot.at, lot.mass()?)?;
+            let mass=lot.mass()?;
+            if lot.uncertainty_g>0 {
+                issued_g.insert(lot.id,mass);
+            }
+            add(&mut used, lot.at, mass)?;
             if used[&lot.at] > location.capacity_g || lots.insert(lot.id, lot.clone()).is_some() {
                 return Err("opening capacity or duplicate lot".into());
             }
@@ -411,6 +427,7 @@ impl Ledger {
             exports: false,
             book: Arc::new(Book {
                 lots,
+                issued_g,
                 used,
                 postings: Vec::new(),
                 transactions: BTreeMap::new(),
@@ -616,6 +633,18 @@ impl Ledger {
             .fold(total, |n, p| n.saturating_sub(p.grams))
     }
 
+    /// A partial draw changes stock, not the denominator of its original
+    /// measurement. Otherwise committing one reservation could invalidate
+    /// an independent reservation for the very same remaining grams.
+    pub(super) fn portion_uncertainty_g(&self,lot:&Lot,grams:u64)->Result<u64,String> {
+        if lot.uncertainty_g==0 {
+            return Ok(0);
+        }
+        let original=*self.book.issued_g.get(&lot.id).ok_or("missing measurement basis")?;
+        let weight=u128::from(lot.uncertainty_g)*u128::from(grams);
+        u64::try_from(weight.div_ceil(u128::from(original))).map_err(|_|"uncertainty overflow".into())
+    }
+
     /// The measured mass error follows all components in proportion to
     /// their nominal source mass. Sum absolute bounds across inputs, rounding
     /// each outwards. Unlike quantities these bounds do not represent stock.
@@ -624,10 +653,8 @@ impl Ledger {
             let lot = self
                 .lot(source.lot)
                 .ok_or("unavailable uncertainty source")?;
-            let weight = u128::from(lot.uncertainty_g) * u128::from(source.grams);
-            let bound = weight.div_ceil(u128::from(lot.mass()?));
             total
-                .checked_add(u64::try_from(bound).map_err(|_| "uncertainty overflow")?)
+                .checked_add(self.portion_uncertainty_g(lot,source.grams)?)
                 .ok_or_else(|| "uncertainty overflow".to_string())
         })
     }
@@ -871,8 +898,12 @@ impl Ledger {
         }
         for out in &c.outputs {
             let l = &out.lot;
+            let grams=l.grams.values().sum::<u64>();
+            if l.uncertainty_g>0 {
+                book.issued_g.entry(l.id).or_insert(grams);
+            }
             book.lots.insert(l.id, l.clone());
-            *book.used.entry(l.at).or_default() += l.grams.values().sum::<u64>();
+            *book.used.entry(l.at).or_default() += grams;
             for p in &out.from {
                 if l.id != p.lot {
                     book.parents.entry(l.id).or_default().insert(p.lot);
@@ -1082,4 +1113,49 @@ pub fn allocate(total: u64, weights: &[(u64, u64)]) -> Result<BTreeMap<u64, u64>
         *result.entry(id).or_default() += 1;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod measurement_tests {
+    use super::*;
+
+    fn draw(id:u64,grams:u64,error:u64)->Change {
+        let mut output=Lot::single(id,"Measured beam",1,Component::DryWood,grams);
+        output.uncertainty_g=error;
+        let product=Product::split(1,output);
+        Change{
+            transaction:id,holder:1,geometry:1,until_s:60,
+            inputs:product.from.clone(),outputs:vec![product],boundary:Boundary::Internal,
+        }
+    }
+
+    #[test]
+    fn disjoint_reservations_keep_their_measurement_basis_across_restart() {
+        let place=Location{name:"Store".into(),east_north_mm:[0,0],capacity_g:1000,custodian:1};
+        let mut stock=Lot::single(1,"Stock",1,Component::DryWood,1000);
+        stock.uncertainty_g=40;
+        let original=Ledger::new(1,1,[(1,place)].into(),vec![stock]).unwrap();
+        for order in [[draw(2,200,8),draw(3,500,20)],[draw(3,500,20),draw(2,200,8)]] {
+            let mut ledger=original.clone();
+            ledger.reserve(0,0,order[0].clone()).unwrap();
+            ledger.reserve(1,0,order[1].clone()).unwrap();
+            ledger.commit(&order[0],1,1).unwrap();
+            ledger.audit().unwrap();
+            let encoded=serde_json::to_vec(&ledger).unwrap();
+            let mut reopened:Ledger=serde_json::from_slice(&encoded).unwrap();
+            assert_eq!(reopened,ledger);
+            reopened.commit(&order[1],1,2).unwrap();
+            reopened.audit().unwrap();
+            assert_eq!(reopened.available(1,Component::DryWood),300);
+            let remaining=reopened.lot(1).unwrap();
+            assert_eq!(reopened.portion_uncertainty_g(remaining,remaining.mass().unwrap()).unwrap(),12);
+            assert_eq!(reopened.portion_uncertainty_g(remaining,1).unwrap(),1);
+            assert!(reopened.reserve(4,3,draw(4,300,11)).is_err());
+            reopened.reserve(4,3,draw(4,300,12)).unwrap();
+            reopened.commit(&draw(4,300,12),1,4).unwrap();
+            assert_eq!(reopened.destinations(1),[2,3,4]);
+            assert_eq!(reopened.origins(4),[1]);
+            reopened.audit().unwrap();
+        }
+    }
 }

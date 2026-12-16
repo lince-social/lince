@@ -184,6 +184,7 @@ JOINS = {
            "desktop_shares_the_native_candidate_and_rechecks_generation_and_release"),
     "13": ("corrections_preserve_prior_receipts_and_never_consume_a_hold_twice",
            "recovery_has_one_visible_decision",
+           "disjoint_reservations_keep_their_measurement_basis_across_restart",
            "measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit",
            "native_model_weighing_recovery_and_undo_share_one_publication"),
     "14": ("ranker_is_advisory_and_rejects_stale_revisions",

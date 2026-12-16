@@ -147,7 +147,7 @@ impl World {
                                 _ => on_hand,
                             }
                         }
-                        Quantity::Uncertainty { .. } => stock.uncertainty_g,
+                        Quantity::Uncertainty { .. } => ledger.portion_uncertainty_g(stock,stock.mass()?)?,
                         _ => stock.mass()?,
                     };
                     (

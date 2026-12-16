@@ -35,9 +35,10 @@ fn choose(scene: &Reply, brief: &mut PartBrief) {
     };
     assert_eq!(layouts.candidates.len(), 1);
     let layout = &layouts.candidates[0];
+    let donor = brief.donors[0].part;
     assert_eq!(
         layout.edit.remove,
-        BTreeMap::from([(71, scene.world.parts[&71].revision)])
+        BTreeMap::from([(donor, scene.world.parts[&donor].revision)])
     );
     assert_eq!(layout.cuts[0].from, 42);
     brief.brief.select = Some(layout.choice);
@@ -307,18 +308,22 @@ fn split_merge_and_reconnect_keep_the_selected_override() {
 
 #[test]
 fn native_model_weighing_recovery_and_undo_share_one_publication() {
-    use lince_scene::doc::{DocOp, Occurrence};
+    use crate::geist::site::context::{Host, Question};
+    use lince_journal::model::query::{Bounds, Fields, Grant, Server, Source as AccessSource};
+    use lince_scene::doc::DocOp;
     let model = tempfile::tempdir().unwrap();
     let mut store = ModelStore::create_dir(model.path(), Document::new()).unwrap();
     let initial = tempfile::tempdir().unwrap();
     let start = Request::new(
         World::empty("prior owner", "orchard", 1),
-        vec![Operation::Edit(Geometry::place(Part::proxy(
-            1,
-            "previous stock",
-            [2.3, 1., 0.05],
-            [4.5, 0.1, 0.1],
-        )))],
+        vec![
+            Operation::Edit(Geometry::place(Part::proxy(
+                1, "previous stock", [2.3, 1., 0.05], [4.5, 0.1, 0.1],
+            ))),
+            Operation::Edit(Geometry::place(Part::proxy(
+                2, "outside the chosen region", [18., 17., 1.], [1., 1., 1.],
+            ))),
+        ],
     );
     let actor = [18; 32];
     {
@@ -330,24 +335,39 @@ fn native_model_weighing_recovery_and_undo_share_one_publication() {
             .unwrap();
     }
     let before = store.document().clone();
-    let slot = *before.placements.keys().next().unwrap();
-    let mut world = World::empty("site choice", "orchard", 1);
-    let mut p = Part::proxy(71, "selected member", [0.; 3], [1.; 3]);
-    p.origin = Origin::Document {
-        revision: store.revision().0,
-        occurrence: [3; 32],
+    assert_eq!(before.placements.len(), 2);
+    let principal = "local-design";
+    let mut server = Server::new(4.);
+    server.grant(&before, principal, Grant::new(
+        before.definitions.values().map(AccessSource::of), Fields::POSE.with(Fields::NAME),
+    ));
+    let question = Question {
+        task: [3; 32], objectives: "Find the measured stock in the selected rack",
+        tools: &[], images: &[], cap: 32768, token_limit: 32768, reply_tokens: 0,
     };
-    world.parts.insert(71, p);
-    let mut selection = Selection {
-        world,
-        seen: store.seen(),
-        occurrences: BTreeMap::from([(71, Occurrence::top(slot))]),
+    let task = question.task;
+    // Native metres use Y up and Z south. Only the near rack is in scope.
+    let capture = Host::new(principal).capture_store(
+        &server, &store,
+        Bounds { min: [0., -1., -2.], max: [5., 1., 0.] },
+        256, question, |bytes| Some(bytes.len()),
+    ).unwrap();
+    let project = |who| {
+        capture.project(&store, &server, who, task, |_| Some([1.; 3]))
     };
+    assert!(project("visitor").is_err());
+    let mut selection = project(principal).unwrap();
+    assert_eq!(selection.world.parts.len(), 1);
+    let part = *selection.world.parts.keys().next().unwrap();
+    let slot = selection.occurrence(part).unwrap().placement;
+    let outside = *before.placements.keys().find(|s| **s != slot).unwrap();
     selection.measure(&before).unwrap();
+    let dimensions = selection.world.parts[&part].extent_m;
+    assert!(dimensions.iter().zip([4.5, 0.1, 0.1]).all(|(a, b)| (a - b).abs() < 1e-6));
     let mut stock = ModelInventory {
         inventory: inventory(),
         bindings: vec![ModelReading {
-            part: 71,
+            part,
             revision: 1,
             lot: 42,
             evidence: [0; 32],
@@ -364,7 +384,7 @@ fn native_model_weighing_recovery_and_undo_share_one_publication() {
     stock.bindings[0].evidence = [51; 32];
     let mut ops = vec![
         Operation::SurveyTerrain(Box::new(SiteSurvey {
-            frame: "orchard".into(),
+            frame: selection.world.frame.clone(),
             terrain: terrain(),
             elevations: Elevations::Raster {
                 report: [29; 32],
@@ -375,6 +395,7 @@ fn native_model_weighing_recovery_and_undo_share_one_publication() {
     ];
     let opening = execute_ok(&Request::new(selection.world.clone(), ops.clone()));
     let mut brief = harvest(&opening.world);
+    brief.donors[0].part = part;
     choose(&opening, &mut brief);
     ops.push(Operation::PlanFromParts(Box::new(brief)));
     let input = Request::new(selection.world.clone(), ops);
@@ -406,7 +427,15 @@ fn native_model_weighing_recovery_and_undo_share_one_publication() {
         })
         .unwrap();
     assert!(!store.document().placements.contains_key(&slot));
+    assert_eq!(store.document().placements[&outside], before.placements[&outside]);
+    assert!(!capture.current_for(&store, &server, principal, task));
+    drop(branch);
+    drop(store);
+    let (mut store, _) = ModelStore::open_dir(model.path()).unwrap();
+    let mut branch = Branch::open_model(site.path(), &store).unwrap();
+    assert_eq!(branch.head().unwrap(), Some(head));
     let kept = Reply::load(&branch, head).unwrap();
+    assert_eq!(digest(&kept.world).unwrap(), digest(&reply.world).unwrap());
     assert_eq!(kept.world.ledger.unwrap().postings().len(), 1);
     NativeReview::undo(&branch, &store, head, actor, [3; 32])
         .unwrap()

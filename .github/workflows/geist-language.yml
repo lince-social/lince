@@ -1,0 +1,141 @@
+name: Geist isolated language trial
+on:
+  workflow_dispatch:
+
+permissions: {}
+jobs:
+  binary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 320
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_TERM_COLOR: never
+      RUST_MIN_STACK: "33554432"
+      LINCE_CI_LINKER: mold
+      LINCE_BUILD_ENVIRONMENT: "1"
+      LINCE_REVISION: ${{ github.sha }}
+      GIT_REVISION: ${{ github.sha }}
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: toolchain
+        uses: ./.github/actions/rust-version
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - id: cache
+        uses: ./.github/actions/rust-artifacts
+        with:
+          scope: geist-language
+      - name: Build the trial and its registered worker
+        run: cargo build --locked --release -p lince-cell --example geist_language
+      - id: seal
+        name: Seal the executable and its dynamic libraries
+        run: |
+          set -euo pipefail
+          bin=target/release/examples/geist_language
+          root=target/isolated
+          install -Dm755 "$bin" "$root/app/experiment"
+          printf '%s\n' "$GITHUB_SHA" > "$root/app/revision"
+          ldd "$bin" > target/libraries
+          ! grep -q 'not found' target/libraries
+          # The container starts from an empty filesystem. Include the
+          # program interpreter as well as the transitive linker inputs.
+          awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' target/libraries |
+            while read -r file; do
+              install -Dm755 "$file" "$root$file"
+            done
+          test -x "$root/lib64/ld-linux-x86-64.so.2"
+          tar -C "$root" --owner=0 --group=0 -cf - . | pigz -1 > target/runtime.tar.gz
+          digest=$(sha256sum target/runtime.tar.gz | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Runtime SHA256 $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geist-language-runtime
+          path: target/runtime.tar.gz
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
+
+  inference:
+    runs-on: ubuntu-24.04
+    needs: binary
+    timeout-minutes: 25
+    # No checkout, repository token, service account, external inference
+    # endpoint, owner profile, or model-provider credentials in this job.
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: geist-language-runtime
+          path: target
+      - name: Verify the prebuilt runtime
+        env:
+          EXPECTED: ${{ needs.binary.outputs.digest }}
+        run: |
+          set -euo pipefail
+          printf '%s  target/runtime.tar.gz\n' "$EXPECTED" | sha256sum -c -
+          test "$(tar -xOzf target/runtime.tar.gz ./app/revision)" = "$GITHUB_SHA"
+          docker import target/runtime.tar.gz local/experiment:sealed
+      - name: Verify the two inert Qwen3 artifacts in Fiote's Apache 2.0 manifest
+        run: |
+          set -euo pipefail
+          # Public immutable artifacts only. No model scripts or remote code.
+          fetch() {
+            local path="target/weights/$1-$3/$4"
+            mkdir -p "$(dirname "$path")"
+            curl -q --silent --show-error --fail --location \
+              --proto '=https' --proto-redir '=https' --retry 4 \
+              --connect-timeout 20 --max-time 360 --max-filesize "$5" \
+              --output "$path" "https://huggingface.co/Qwen/$2/resolve/$3/$4"
+            test "$(stat -c%s "$path")" = "$5"
+            printf '%s  %s\n' "$6" "$path" | sha256sum -c -
+          }
+          fetch qwen3-decision Qwen3-0.6B-GGUF 23749fefcc72300e3a2ad315e1317431b06b590a \
+            Qwen3-0.6B-Q8_0.gguf 639446688 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+          fetch qwen3-decision-tokenizer Qwen3-0.6B c1899de289a04d12100db370d81485cdf75e47ca \
+            tokenizer.json 11422654 aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+          chmod -R a+rX target/weights
+      - name: Run synthetic Fiote and operator comparisons offline at zero provider spend
+        run: |
+          set -euo pipefail
+          # Docker inherits no runner environment. The private Cell and model
+          # state live only until exit. No network, host home or writable mount.
+          timeout -k 15s 360s docker run --rm --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 \
+            --user 65534:65534 --memory 6g --tmpfs /tmp:rw,nosuid,nodev,size=1024m,mode=1777 \
+            --mount "type=bind,src=$PWD/target/weights,dst=/weights,readonly" \
+            -e HOME=/tmp/home -e XDG_RUNTIME_DIR=/tmp/runtime -e XDG_DATA_HOME=/tmp/data \
+            -e XDG_STATE_HOME=/tmp/state -e XDG_CACHE_HOME=/tmp/cache -e XDG_CONFIG_HOME=/tmp/config \
+            -e RUST_MIN_STACK=33554432 -e RAYON_NUM_THREADS=4 -e TOKENIZERS_PARALLELISM=false \
+            -e GEIST_LANGUAGE_ISOLATED=synthetic-zero -e GITHUB_ACTIONS=true \
+            -e "LINCE_REVISION=$GITHUB_SHA" local/experiment:sealed /app/experiment \
+            > target/receipt.json
+          jq -e -s --arg revision "$GITHUB_SHA" '
+            length == 1 and (.[0] | .revision == $revision and .worker_admissions == 5 and
+              .active_after == 0 and .inference_spend_usd == 0 and (.direct|length) == 2 and
+              [.fiote[].choice.selected] == [1,2,2] and
+              .fiote[0].proof == .direct[0] and .fiote[1].proof == .direct[0] and
+              .fiote[2].proof == .direct[1])' target/receipt.json
+          sha256sum target/receipt.json >> "$GITHUB_STEP_SUMMARY"
+          jq -c '.fiote[] | {ticket,choice,observed:.proof.observed,enforcement}' target/receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geist-language-evidence
+          path: target/receipt.json
+          retention-days: 14
+          if-no-files-found: error

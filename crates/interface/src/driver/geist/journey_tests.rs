@@ -11,7 +11,10 @@ use lince_laboratory::geist::{
 };
 use nucleus::json::sha256_hex;
 use serde_json::{Value, json};
-use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}, time::{Duration, Instant}};
+use std::{
+    collections::BTreeSet, fs, path::Path, sync::atomic::{AtomicUsize, Ordering},
+    time::{Duration, Instant},
+};
 use transport::fiote::Service;
 
 const SUGGESTION: &str = r#"{"study":"hillside","plots":{"bounds":"1 2 17 9","sun":"2.75"}}"#;
@@ -124,6 +127,8 @@ fn saved(path: &Path) -> (u64, Value) {
     assert_eq!(study.brief.min_hours,2.75);
     assert_eq!(study.sites,vec![[2,3],[11,3]]);
     assert!(designs.alternatives.len()>=2);
+    assert_eq!(choice,capture.initial_selection());
+    assert_eq!(designs.frontier.first(),Some(&choice));
     let plan = &designs.alternatives[choice];
     let tree = plan.members[0].tree;
     let source = study.trees.iter().find(|t|t.id==tree).unwrap();
@@ -142,6 +147,13 @@ fn saved(path: &Path) -> (u64, Value) {
     }
     // Elapsed time, matrix rows and the local publication transaction may
     // differ. Every semantic product and the complete report evidence agree.
+    let continuation = json!({
+        "study":digest(&serde_json::to_vec(study).unwrap()),
+        "source":designs.source,"capture":study.capture.digest,
+        "grant":study.grant,"calibration":study.calibration,"index":choice,
+        "choice":digest(&serde_json::to_vec(&(designs.source,plan)).unwrap()),
+        "ledger":digest(&serde_json::to_vec(&plan.ledger).unwrap())
+    });
     (tree,json!({
         "task":task.id().unwrap(),"draft":sha256_hex(task.draft()).unwrap(),
         "offer":sha256_hex(task.offer()).unwrap(),"source":manifest.source,
@@ -151,13 +163,12 @@ fn saved(path: &Path) -> (u64, Value) {
         "trial":report.ticket.trial,"steps":report.steps,"index":choice,
         "alternatives":designs.alternatives.len(),"sun_hours":plan.garden_hours,
         "cost_minor":plan.cost_minor,"mask":sha256_hex(&source.primitives).unwrap(),
-        "motion_and_geometry":sha256_hex(&report.evidence).unwrap(),"products":products
+        "motion_and_geometry":sha256_hex(&report.evidence).unwrap(),"products":products,
+        "continuation":continuation
     }))
 }
 
-async fn finish(mode: &str) -> Value {
-    let scratch = tempfile::tempdir().unwrap();
-    let root = scratch.path();
+async fn finish(mode: &str, root: &Path) -> Value {
     let data = root.join("geist");
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
     let operator = engine.act(engine::actions::Action::CreateRecord {
@@ -201,12 +212,21 @@ async fn finish(mode: &str) -> Value {
     assert_eq!(editor.press("Show scope"),preview);
     assert_eq!(Branch::open(&data).unwrap().head().unwrap(),None);
     let first = editor.press("Run experiment");
-    let second = editor.press("Next result");
-    assert_ne!(first,second);
-    assert!(first.contains("Garden") && second.contains("Garden"));
+    let mut next = editor.press("Next result");
+    assert_ne!(first,next);
+    // The mounted editor cycles forward. Compare every choice, then keep
+    // the initial frontier entry that the household worker can continue.
+    let mut visited = BTreeSet::from([first.clone()]);
+    assert!(first.contains("Garden"));
+    while next != first {
+        assert!(next.contains("Garden") && visited.insert(next));
+        next = editor.press("Next result");
+    }
     let kept = editor.press("Keep result");
     assert!(kept.starts_with("Kept "));
+    let head = Branch::open(&data).unwrap().head().unwrap().unwrap();
     let (tree,outcome) = saved(&data);
+    assert_eq!(outcome["alternatives"],visited.len());
     editor.field("Inventory · stock, lot 4, tree 4, area house, step 3, costs or furniture",
         &format!("tree {tree}"));
     let survey = editor.press("Inspect inventory");
@@ -219,10 +239,11 @@ async fn finish(mode: &str) -> Value {
     assert!(offline.press("Reopen result").starts_with("Reopened "));
     assert!(offline.press("Replay result").starts_with("Replayed offline"));
     assert_eq!(saved(&data).1,outcome);
+    assert_eq!(Branch::open(&data).unwrap().head().unwrap(),Some(head));
     offline.0.w().remove_item(1);
     let calls = provider.0.load(Ordering::Relaxed);
     assert_eq!(calls,usize::from(mode=="fiote"));
-    json!({"route":mode,"synthetic_operator":sha256_hex(&operator).unwrap(),
+    json!({"route":mode,"head":head,"synthetic_operator":sha256_hex(&operator).unwrap(),
         "provider_requests":calls,"evidence":outcome})
 }
 
@@ -230,10 +251,38 @@ async fn finish(mode: &str) -> Value {
 #[ignore = "requires the prebuilt bounded worker"]
 async fn independent_hillside_users_keep_identical_products_through_fiote_and_both_editors() {
     std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
-    let mut users = std::collections::BTreeSet::new();
+    // The joined suite passes the saved branches to a separate Laboratory
+    // process. Standalone runs continue to discard each private workspace.
+    let handoff = std::env::var_os("LINCE_GEIST_HILLSIDE_HANDOFF").map(|dir| {
+        let path = Path::new(&dir);
+        assert!(path.is_absolute());
+        let meta = fs::symlink_metadata(path).unwrap();
+        assert!(meta.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(meta.uid(),rustix::process::getuid().as_raw());
+            assert_eq!(meta.mode() & 0o077,0,"Expected a private handoff directory");
+        }
+        assert!(fs::read_dir(path).unwrap().next().is_none(),"Expected an empty handoff directory");
+        path.to_owned()
+    });
+    let mut users = BTreeSet::new();
     let mut traces = Vec::new();
     for path in ["fiote","direct","expert"] {
-        let trace = Box::pin(finish(path)).await;
+        let scratch;
+        let root = if let Some(base) = &handoff {
+            let root = base.join(path);
+            let mut builder = fs::DirBuilder::new();
+            #[cfg(unix)]
+            std::os::unix::fs::DirBuilderExt::mode(&mut builder,0o700);
+            builder.create(&root).unwrap();
+            root
+        } else {
+            scratch = tempfile::tempdir().unwrap();
+            scratch.path().to_owned()
+        };
+        let trace = Box::pin(finish(path,&root)).await;
         assert!(users.insert(trace["synthetic_operator"].as_str().unwrap().to_owned()));
         traces.push(trace);
     }

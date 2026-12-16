@@ -35,7 +35,7 @@ fn launcher(scratch: &std::path::Path) -> Result<lince_worker::Launcher, String>
         let path = std::path::Path::new(&worker);
         if !path.is_absolute() || !path.is_file()
             || !matches!(path.file_name().and_then(|x| x.to_str()),
-                Some("lince-laboratory-worker" | "lince-interface"))
+                Some("lince-laboratory-worker" | "lince-interface" | "lince"))
         {
             return Err("Select a prebuilt Laboratory worker or the packaged interface.".into());
         }

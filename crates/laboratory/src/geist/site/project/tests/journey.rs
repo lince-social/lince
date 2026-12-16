@@ -1,6 +1,7 @@
 //! Continuous F fixture. One selected plan and its actual furnishing shipment
 //! survive the native publication boundary and a new process. All sources are
 //! generated. No owner account, live camera or desktop is needed.
+mod handoff;
 use super::*;
 use crate::geist::{
     adoption::Phase, archive, goals::Session, runtime::{VisitTrial,Will},
@@ -51,13 +52,19 @@ fn site() -> Study {
     study
 }
 
-fn launch(study:&Study, width:usize) -> (Reply,Trial) {
-    let plan=|| {
+fn launch(study:&Study, width:usize) -> (Reply,Trial,Vec<&'static str>) {
+    let (event,events)=std::sync::mpsc::channel();
+    let plan=|after:Option<std::sync::mpsc::Receiver<()>>| {
         let dir=tempfile::tempdir().unwrap();
         let request=Request::homestead(OWNER,study.clone()).unwrap();
         let response=run(&worker_at(dir.path()),&request,&Cancel::new().unwrap()).unwrap();
+        // Both subprocesses can compute concurrently. Gate the independent
+        // verification of the plan so the occupied result really completes
+        // first in the second schedule, regardless of process wake order.
+        if let Some(after)=after { after.recv().unwrap(); }
         let direct=execute_ok(&request);
         assert_eq!(digest(&direct).unwrap(),digest(&response).unwrap());
+        event.send("plan").unwrap();
         response
     };
     let occupied=|| {
@@ -65,17 +72,29 @@ fn launch(study:&Study, width:usize) -> (Reply,Trial) {
         let subject=Subject::Household(Box::new(study.clone()));
         let draft=subject.draft();
         let mut session=Session::new(subject.resolve(draft.clone()).unwrap()).unwrap();
-        jobs::dispatch(&worker_at(dir.path()),&mut session,subject,draft,&Cancel::new().unwrap()).unwrap()
+        let result=jobs::dispatch(&worker_at(dir.path()),&mut session,subject,draft,&Cancel::new().unwrap()).unwrap();
+        event.send("room").unwrap();
+        result
     };
-    if width==1 { return (plan(),occupied()); }
-    // Reverse delivery to the owner while keeping input, ticket and seed
-    // stable. The executor may complete either process first.
-    std::thread::scope(|s| {
-        let later=s.spawn(plan);
-        let first=s.spawn(occupied);
-        let room=first.join().unwrap();
-        (later.join().unwrap(),room)
-    })
+    let (drawings,room)=if width==1 {
+        (plan(None),occupied())
+    } else {
+        assert_eq!(width,2);
+        std::thread::scope(|s| {
+            let (ready,after)=std::sync::mpsc::channel();
+            let later=s.spawn(move || plan(Some(after)));
+            let first=s.spawn(move || {
+                let finished=occupied();
+                ready.send(()).unwrap();
+                finished
+            });
+            (later.join().unwrap(),first.join().unwrap())
+        })
+    };
+    drop(event);
+    let delivery:Vec<_>=events.into_iter().collect();
+    assert_eq!(delivery,if width==1 {["plan","room"]} else {["room","plan"]});
+    (drawings,room,delivery)
 }
 
 fn projection(reply:&Reply, head:Digest, study:&Study) {
@@ -121,7 +140,19 @@ fn check_live(study:&Study, plan:&Reply, room:&Trial) -> BTreeMap<u64,[f64;3]> {
     assert!(house.clock.working && house.visit.checkpoint_equal && house.visit.replay_equal);
     let first=admission::preview().unwrap();
     let second=admission::preview().unwrap();
+    let before=admission::pressure();
+    assert_eq!(before.active,2);
     assert!(admission::reconstruction().is_err());
+    let training=Subject::Epoch(crate::geist::learning::Study::Swing {
+        seed:7, epochs:1, reinforcement:false,
+    });
+    let draft=training.draft();
+    let mut session=Session::new(training.resolve(draft.clone()).unwrap()).unwrap();
+    let budget=session.remaining();
+    let dir=tempfile::tempdir().unwrap();
+    assert!(jobs::dispatch(&worker_at(dir.path()),&mut session,training,draft,&Cancel::new().unwrap()).is_err());
+    assert_eq!(session.remaining(),budget);
+    assert_eq!(admission::pressure().refused,before.refused+2);
     projection(plan,plan.source,study);
     let mut stopped=VisitTrial::reopen(&house.visit.checkpoint).unwrap();
     stopped.release();
@@ -275,6 +306,7 @@ fn reopen(root:&Path,mode:&str) -> Value {
     fs::write(root.join("offline.json"),serde_json::to_vec(&archive).unwrap()).unwrap();
     let exported:Value=serde_json::from_slice(&public).unwrap();
     json!({"head":head,"reply":digest(&reply).unwrap(),"room":digest(&room.report).unwrap(),
+           "continuation":handoff::identity(study,&house.site,house.index),
            "ledger":digest(ledger).unwrap(),"visitor":digest(&exported).unwrap(),
            "impulses":source.impulses,"flashes":4,"checkpoint_ns":"3150000000",
            "remaining_edges":source.override_edges.len()-5,"places":reply.world.parts.len(),
@@ -282,7 +314,7 @@ fn reopen(root:&Path,mode:&str) -> Value {
 }
 
 fn exercise(study:&Study, width:usize,phase:Phase) -> Value {
-    let (plan,room)=launch(study,width);
+    let (plan,room,delivery)=launch(study,width);
     let extents=check_live(study,&plan,&room);
     let scratch=tempfile::tempdir().unwrap();
     let input=Request::occupied(OWNER,&room,&extents).unwrap();
@@ -372,7 +404,7 @@ fn exercise(study:&Study, width:usize,phase:Phase) -> Value {
         assert_eq!(store.document().placements[&slot].pose,Pose::IDENTITY);
     }
     idle();
-    json!({"workers":width,"delivery":if width==1 {["plan","room"]} else {["room","plan"]},
+    json!({"workers":width,"delivery":delivery,
         "recovery":recovery,"owner":owner,"exported":exported,
         "undo":if committed {"applied"} else {"conflict"}})
 }
@@ -385,13 +417,26 @@ fn captured_site_through_a_fresh_occupied_branch_and_authorized_undo() {
         println!("REOPENED_F {}",reopen(Path::new(&dir),mode.to_str().unwrap()));
         return;
     }
-    let study=site();
+    let refreshed=site();
+    let (study, mounted)=match env::var_os("LINCE_GEIST_HILLSIDE_HANDOFF") {
+        Some(path) => {
+            let (study, receipt)=handoff::consume(Path::new(&path));
+            assert_eq!(study.capture.digest,refreshed.capture.digest);
+            (study,Some(receipt))
+        }
+        None => (refreshed,None),
+    };
     let first=exercise(&study,1,Phase::BeforeJournal);
     let second=exercise(&study,2,Phase::AfterJournal);
-    for key in ["room","reply","ledger","places","visitor"] {
+    for key in ["room","reply","ledger","places","visitor","continuation"] {
         assert_eq!(first["owner"][key],second["owner"][key],"Schedule changed {key}");
     }
+    if let Some(ref receipt)=mounted {
+        assert_eq!(receipt["continuation"],first["owner"]["continuation"],
+            "Occupied replay changed the plan selected in the mounted editor");
+    }
     println!("GEIST_JOURNEY {}",json!({"kind":"occupied","source":"generated calibrated views",
+        "mounted":mounted,
         "calibration":study.calibration,"source_digest":study.capture.digest,
         "schedules":[first,second],"idle":admission::pressure().active==0}));
 }

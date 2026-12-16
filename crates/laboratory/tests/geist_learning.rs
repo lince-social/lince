@@ -749,6 +749,8 @@ fn check_bell_calibration(data: &Value) {
     let mut probabilities = [0.; 2];
     let mut covered = 0;
     let mut brier = 0.;
+    let mut base_rate = 0_f64;
+    let mut base_loss = 0.;
     let mut total_error = 0.;
     let mut bad_contact = 0;
     let mut bad_count = 0;
@@ -812,6 +814,7 @@ fn check_bell_calibration(data: &Value) {
                 total_error += residual;
                 covered += u32::from(residual <= radius);
                 brier += (probabilities[bin] - f64::from(u8::from(eligible))).powi(2);
+                base_loss += (base_rate - f64::from(u8::from(eligible))).powi(2);
                 if predicted.feasible() && !eligible {
                     bad_contact += u32::from(clearance <= 0.);
                     bad_count += u32::from(strikes != 1);
@@ -824,6 +827,8 @@ fn check_bell_calibration(data: &Value) {
         assert_eq!(data[label]["false_safe"], bins[1] - successes[1]);
         assert_eq!(data[label]["missed"], successes[0]);
         if validation {
+            base_rate = f64::from(1 + successes[0] + successes[1]) / (rows.len() as f64 + 2.);
+            close(&stats["validation_base_rate"], base_rate);
             for i in 0..2 {
                 probabilities[i] = f64::from(successes[i] + 1) / f64::from(bins[i] + 2);
                 close(
@@ -840,6 +845,8 @@ fn check_bell_calibration(data: &Value) {
         }
     }
     close(&stats["held_brier_score"], brier / 76.);
+    close(&stats["held_base_rate_brier"], base_loss / 76.);
+    assert!(brier < base_loss);
     close(&stats["held_clearance_mae_rad"], total_error / 76.);
     assert_eq!(stats["held_clearance_covered"], covered);
     close(&stats["held_clearance_coverage"], f64::from(covered) / 76.);
@@ -852,6 +859,48 @@ fn check_bell_calibration(data: &Value) {
     );
 }
 
+fn check_bell_abstention(probe: &Value) {
+    let start: Bell = serde_json::from_value(probe["start"].clone()).unwrap();
+    assert_eq!((start.tick, start.strikes, start.last_push), (99, 0, None));
+    assert_eq!(start.motion, Motion::default());
+    assert!(!start.contact && start.first_strike_ms.is_none());
+    // With only one interval left there is no room for a delayed pulse.
+    // Roll the three legal choices independently at physics resolution.
+    let plans = predict::plans();
+    let checked = probe["checked"].as_array().unwrap();
+    assert_eq!(checked.len(), 3);
+    let model = Pendulum::default();
+    let mut verified = Vec::new();
+    for (score, sign) in checked.iter().zip([0_i8, -1, 1]) {
+        let plan = plans.iter().find(|p| p.pushes == [sign, 0, 0]).unwrap();
+        assert_eq!(score["plan"], serde_json::json!(plan));
+        verified.push(plan.id);
+        let mut motion = start.motion;
+        if sign != 0 {
+            model.impulse(&mut motion, f64::from(sign) * 0.2).unwrap();
+        }
+        let mut clearance = 0.08_f64;
+        for _ in 0..20 {
+            model.step(&mut motion, 0., 1_000_000).unwrap();
+            assert!(motion.angle < 0.05 && motion.angle > -0.08);
+            clearance = clearance.min(motion.angle + 0.08);
+        }
+        assert_eq!(score["strikes"], 0);
+        assert_eq!(score["contact"], false);
+        close(&score["clearance_rad"], clearance);
+    }
+    let comparison = &probe["comparison"];
+    assert_eq!(comparison["verified_ids"], serde_json::json!(verified));
+    for key in ["owner", "shortlist", "unavailable"] {
+        assert_eq!(comparison.get(key), Some(&Value::Null));
+    }
+    assert_eq!(probe["abstained"], true);
+    assert_eq!(probe["command"], 0);
+    let expected = Bell { tick: 100, ..start };
+    assert_eq!(probe["settled"], serde_json::json!(expected));
+    close(&probe["clearance_rad"], 0.08);
+}
+
 #[test]
 #[ignore = "Complete JEPA shadow fit and 100 exhaustive replans"]
 fn bell_predictions_never_replace_owner_contact_measurements() {
@@ -861,6 +910,7 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     let report = result(&capture);
     assert!(report.feasible && report.artifact.is_none());
     check_bell_calibration(&report.evidence);
+    check_bell_abstention(&report.evidence["abstention_probe"]);
     assert_eq!(report.evidence["held_out"]["false_safe"], 0);
     assert_eq!(report.evidence["held_out"]["missed"], 0);
     assert_eq!(report.evidence["event_calibration"]["held_recall"], 1.0);

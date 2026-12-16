@@ -379,8 +379,14 @@ impl Calibration {
         let probabilities: [f64; 2] = std::array::from_fn(|i| {
             f64::from(self.actual_success[i] + 1) / f64::from(self.counts[i] + 2)
         });
+        // The comparison forecaster has the same smoothing and validation
+        // data, but cannot see the candidate or the ranker's prediction.
+        let base_rate = f64::from(self.actual_success.iter().sum::<u32>() + 1)
+            / f64::from(self.counts.iter().sum::<u32>() + 2);
         let total = f64::from(held.counts.iter().sum::<u32>());
         let possible = held.actual_success.iter().sum::<u32>();
+        let base_loss = f64::from(possible) * (1. - base_rate).powi(2)
+            + (total - f64::from(possible)) * base_rate.powi(2);
         let loss = probabilities
             .iter()
             .enumerate()
@@ -414,6 +420,8 @@ impl Calibration {
             .count();
         serde_json::json!({
             "validation_success_probabilities": probabilities,
+            "validation_base_rate":base_rate,
+            "held_base_rate_brier":(total>0.0).then(||base_loss/total),
             "held_brier_score":(total>0.0).then(||loss/total),
             "held_clearance_mae_rad":(total>0.0).then(||held.clearance_error/total),
             "held_recall":(possible>0).then(||f64::from(held.actual_success[1])/f64::from(possible)),
@@ -512,6 +520,41 @@ fn contact_probe(model: &Model) -> Result<(serde_json::Value, u64), String> {
     Ok((evidence, (REFINEMENTS + 2) * 20))
 }
 
+/// A separate continuation of the no-planner baseline. From rest with
+/// 20 ms left, even the strongest legal impulse cannot reach the clapper.
+/// Run the normal decision path to distinguish abstention from selecting
+/// a successful plan whose first command also happens to be zero.
+fn abstention_probe(
+    shadow: &Shadow,
+    plans: &[BellPlan],
+    stop: &impl Fn() -> bool,
+) -> Result<(serde_json::Value, u64), String> {
+    let mut live = Bell::default();
+    let mut clearance = live.motion.angle - NEIGHBOR;
+    while live.tick < DEADLINE - 1 {
+        if stop() {
+            return Err("bell comparison cancelled".into());
+        }
+        live.step(0, &mut clearance)?;
+    }
+    let start = live;
+    let (full, comparison) = search::advance(
+        &mut live,
+        &mut clearance,
+        plans,
+        &mut Vec::new(),
+        |snapshot, predictions| shadow.rank(snapshot, plans, predictions),
+        stop,
+    )?;
+    let checked: Vec<_> = full.checked.iter().flatten().collect();
+    let evidence = serde_json::json!({
+        "start":start, "checked":checked, "comparison":comparison,
+        "command":full.command(), "settled":live, "clearance_rad":clearance,
+        "abstained":full.best.is_none() && full.command() == 0,
+    });
+    Ok((evidence, full.steps + u64::from(DEADLINE) * 20))
+}
+
 pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let plans = plans();
     let (shadow, mut steps) = Shadow::train(&plans, stop)?;
@@ -547,6 +590,8 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let calibration = validation.evaluate(&held);
     let (probe, probe_steps) = contact_probe(&shadow.model)?;
     steps += probe_steps;
+    let (abstention, abstention_steps) = abstention_probe(&shadow, &plans, stop)?;
+    steps += abstention_steps;
     let worst = if let Some((start, prediction, owner)) = held.worst {
         // Replay only after validation and evaluation have both been frozen.
         let mut trace = Vec::with_capacity(DEADLINE as usize);
@@ -629,10 +674,22 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     }
     // Missing predictions cannot earn zero-regret or cost-savings credit.
     let complete = replans.iter().all(|r| r.unavailable.is_none());
+    let decision = if abstention["abstained"] == true {
+        "At rest with 20 ms left, no plan could strike in time. The planner passed."
+    } else {
+        "The planner did not abstain in the late-start trial."
+    };
     Ok(Report {
         summary: format!(
-            "Bell rang {} times, minimum clearance {:.4} rad",
-            live.strikes, clearance
+            "Bell rang {} times, minimum clearance {:.4} rad. Held Brier score {:.6} vs {:.6} for the fixed validation rate. The simulator stays in control pending a verified speedup. {decision}",
+            live.strikes,
+            clearance,
+            calibration["held_brier_score"]
+                .as_f64()
+                .ok_or("missing held bell score")?,
+            calibration["held_base_rate_brier"]
+                .as_f64()
+                .ok_or("missing held bell baseline")?,
         ),
         feasible: live.strikes == 1 && !live.contact && clearance > 0.0,
         simulated_steps: steps,
@@ -648,7 +705,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
                 "held_missed":latent_held.missed,
                 "worst":latent_held.worst,
             },
-            "contact_probe":probe,
+            "contact_probe":probe, "abstention_probe":abstention,
             "owner_search_steps":owner_search_steps,
             "shortlist_verification_steps":complete.then_some(shortlist_verification_steps),
             "full_searches":full_searches, "shortlist_missed":complete.then_some(lost),
@@ -659,6 +716,43 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         artifact: None,
         checkpoint: None,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn tied_bell_plans_keep_the_canonical_winner_and_infeasible_search_abstains() {
+    let mut plans = plans();
+    let late = Bell {
+        tick: DEADLINE - 1,
+        ..Default::default()
+    };
+    let settled = Bell {
+        first_strike_ms: Some(500),
+        strikes: 1,
+        ..late
+    };
+    let pulses: Vec<_> = plans
+        .iter()
+        .filter(|p| p.legal(late) && p.id != 0)
+        .copied()
+        .collect();
+    assert_eq!(pulses.len(), 2);
+    for _ in 0..2 {
+        // With an earlier strike both single pulses have equal effort and
+        // strike time. Search this tied subset, then restore the passive plan.
+        let tied = search::Search::run(settled, &plans, |id| id != 0, &|| false).unwrap();
+        let [a, b] = [pulses[0], pulses[1]].map(|p| tied.checked[p.id].unwrap());
+        assert!(a.feasible() && b.feasible());
+        assert_eq!(a.effort_nm_s, b.effort_nm_s);
+        assert_eq!(a.first_strike_ms, b.first_strike_ms);
+        assert_eq!(tied.best.unwrap().plan, pulses[0]);
+        let passive = search::Search::run(settled, &plans, |_| true, &|| false).unwrap();
+        let abstain = search::Search::run(late, &plans, |_| true, &|| false).unwrap();
+        assert_eq!(passive.best.unwrap().plan.id, 0);
+        assert!(abstain.best.is_none());
+        assert_eq!((passive.command(), abstain.command()), (0, 0));
+        plans.reverse();
+    }
 }
 
 #[cfg(test)]

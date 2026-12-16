@@ -2133,6 +2133,54 @@ impl Rows {
                     0.,
                     boolean("/owner/contact"),
                 );
+                self.measure(
+                    10,
+                    "grazing contact latent error",
+                    "MSE",
+                    Equal,
+                    0.,
+                    number("/contact_probe/latent_mse"),
+                );
+                self.measure(
+                    10,
+                    "grazing contact missed by predictor",
+                    "boolean",
+                    Equal,
+                    1.,
+                    boolean("/contact_probe/owner/contact")
+                        .zip(boolean("/contact_probe/predicted/contact"))
+                        .map(|(owner, prediction)| owner - prediction),
+                );
+                self.measure(
+                    10,
+                    "late plans checked for abstention",
+                    "plans",
+                    Equal,
+                    3.,
+                    count("/abstention_probe/checked"),
+                );
+                let probe = &data["abstention_probe"];
+                let passed = || {
+                    Some(bit(probe["abstained"].as_bool()?
+                        && probe["command"].as_i64()? == 0
+                        && probe["comparison"].get("owner")?.is_null()
+                        && probe["start"]["tick"].as_u64()? == 99
+                        && probe["settled"]["tick"].as_u64()? == 100
+                        && probe["settled"]["strikes"].as_u64()? == 0
+                        && !probe["settled"]["contact"].as_bool()?
+                        && probe["checked"]
+                            .as_array()?
+                            .iter()
+                            .all(|score| score["strikes"] == 0)))
+                };
+                self.measure(
+                    10,
+                    "no feasible strike and no impulse",
+                    "boolean",
+                    Equal,
+                    1.,
+                    passed(),
+                );
                 for (label, key) in [
                     ("calibration plans", "calibration"),
                     ("held plans", "held_out"),
@@ -2169,6 +2217,16 @@ impl Rows {
                     AtMost,
                     1.,
                     number("/event_calibration/held_brier_score"),
+                );
+                self.measure(
+                    10,
+                    "held Brier vs frozen validation rate",
+                    "squared probability error difference",
+                    Below,
+                    0.,
+                    number("/event_calibration/held_brier_score")
+                        .zip(number("/event_calibration/held_base_rate_brier"))
+                        .map(|(ranker, baseline)| ranker - baseline),
                 );
                 self.measure(
                     10,

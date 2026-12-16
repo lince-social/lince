@@ -935,7 +935,7 @@ def main():
         if program == "lingua":
             plan_dir = Path("institute/trails/geist")
             for operation in ("check", "fmt"):
-                for plan in (plan_dir / "Geist.lingua", plan_dir):
+                for plan in (plan_dir / "Geist.lingua", plan_dir, plan_dir.with_name("geist-reference")):
                     stage(f"lingua-{operation}-{plan.name}", [bundle / "lingua", operation, plan])
         else:
             stage(program, [bundle / program])

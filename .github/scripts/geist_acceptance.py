@@ -216,7 +216,7 @@ def regular_cases(programs):
     required = {"protein", "particle", "upgrade", "provider", "worker", "scheduler", "headless",
                 "geist", "interface", "study-restarts", "test-laboratory-geist_plan", TRIAL}
     required.update(f"lingua-{op}-{name}" for op in ("check", "fmt")
-                    for name in ("Geist.lingua", "geist"))
+                    for name in ("Geist.lingua", "geist", "geist-reference"))
     required.update(k for k in programs if k.startswith("test-")
                     and k not in {"test-laboratory-" + t for t in METERS})
     return required

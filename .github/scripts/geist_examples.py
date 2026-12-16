@@ -9,9 +9,13 @@ import re
 
 if os.environ.get("GITHUB_ACTIONS") != "true":
     raise SystemExit("Generate plan tests only in the disposable Actions checkout")
-sources = sorted(Path("institute/trails/geist").glob("[0-9][0-9]-*.lingua"))
+# Retiring a stage removes it from the work list. Its executable
+# specification must continue to run, exactly once, at its original number.
+sources = sorted((path for folder in ("geist", "geist-reference")
+                  for path in (Path("institute/trails") / folder).glob("[0-9][0-9]-*.lingua")),
+                 key=lambda path: path.name)
 if [p.name[:2] for p in sources] != [f"{n:02}" for n in range(1, 17)]:
-    raise SystemExit("Incomplete Geist plan")
+    raise SystemExit("Missing or duplicate Geist specification")
 modules = []
 for path in sources:
     code = "\n".join(re.findall(r"^`{3}rust\n(.*?)^`{3}$", path.read_text(), re.M | re.S))

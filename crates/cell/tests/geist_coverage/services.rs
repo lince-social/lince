@@ -8,6 +8,8 @@ use nucleus::geist::{Call,Revision};
 mod calls;
 #[path = "documents.rs"]
 mod documents;
+#[path = "service_hosts.rs"]
+mod hosts;
 
 fn call(stream:&str,member:&str,args:Value)->Call {
     Call {owner:"services".into(),subject:stream.into(),part:vec![],version:1,member:member.into(),args}
@@ -140,7 +142,7 @@ async fn lanes(owner:&dyn Owner,out:&mut Receipts) {
 pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut Vec<String>) {
     std::fs::create_dir(&directory).unwrap();
     let cell=Box::pin(cell::Cell::open_command(cell::CellOptions{
-        data_dir:Some(directory),..Default::default()
+        data_dir:Some(directory.clone()),..Default::default()
     })).await.unwrap();
     let engine=cell.engine();
     let service=engine.behaviors.owner("services").unwrap();
@@ -161,6 +163,8 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     assert_eq!(queried["id"],"check");
     assert_eq!(queried["result"]["result"],"history");
     assert_eq!(queried["result"]["runs"],json!([]));
+    let frame = documents::event(owner,out,"private","command",Some("check")).await;
+    assert_eq!(queried, json!({"id":frame["id"],"result":frame["response"]}));
     let operation=Action::CreateRecord{slug:None,kind:nucleus::RecordKind::Plain,
         head:"Service owner".into(),body:String::new(),quantity:3.};
     let args=json!({"id":"edit","action":operation});
@@ -183,6 +187,8 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
         }};
     }
     run!(subscriptions,proofs,subscriptions(owner,&mut proofs,uid));
+    run!(workspace,proofs,hosts::workspace(engine,owner,&mut proofs));
+    run!(assistant,proofs,hosts::assistant(cell.runtime(),&directory,&mut proofs));
     run!(lanes,proofs,lanes(owner,&mut proofs));
     run!(assets,proofs,documents::attachments(owner,&mut proofs,uid));
     run!(documents,proofs,documents::exercise(engine,owner,&mut proofs,uid));
@@ -198,7 +204,7 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     }
     let previous=owner.handle(None,Intent::Check(local.clone())).await.unwrap();
     assert!(previous["guard"].is_string());
-    for stream in ["feed","sender","listener","private","assets","reader","writer","host","guest"] {
+    for stream in ["feed","sender","listener","private","assets","reader","writer","host","guest","space"] {
         owner.handle(None,Intent::Release(binding(stream))).await.unwrap();
     }
     assert!(owner.handle(None,apply(&local,previous["guard"].clone())).await.is_err());

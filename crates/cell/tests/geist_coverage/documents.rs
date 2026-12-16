@@ -5,7 +5,7 @@ use base64::{Engine as _,engine::general_purpose::STANDARD};
 use engine::record_change::{Mutation,Request as Edit};
 use transport::text_replica::{TextField,TextReplica};
 
-async fn event(owner:&dyn Owner,out:&mut Receipts,stream:&str,kind:&str,id:Option<&str>)->Value {
+pub(super) async fn event(owner:&dyn Owner,out:&mut Receipts,stream:&str,kind:&str,id:Option<&str>)->Value {
     let query=call(stream,"events",json!({"after":0}));
     let event=tokio::time::timeout(std::time::Duration::from_secs(5),async {
         loop {

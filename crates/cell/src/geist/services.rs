@@ -18,11 +18,19 @@ struct Services {
     streams: Sessions,
 }
 
+impl CellRuntime {
+    /// Provide the same scoped transport boundary to a hosted Cell and to
+    /// an isolated runtime whose local hosts have been explicitly supplied.
+    pub fn geist_service_owner(&self) -> Arc<dyn Owner> {
+        Arc::new(Services {
+            runtime: self.clone(),
+            streams: Default::default(),
+        })
+    }
+}
+
 pub(crate) fn attach(runtime: &CellRuntime) -> Result<tokio::task::JoinHandle<()>, String> {
-    let service = Arc::new(Services {
-        runtime: runtime.clone(),
-        streams: Default::default(),
-    });
+    let service = runtime.geist_service_owner();
     let lease = runtime
         .engine
         .behaviors
@@ -279,6 +287,7 @@ impl Services {
                 session,
                 runtime,
                 pty: terminal::TerminalHost::new(),
+                events: log.clone(),
                 out,
                 done,
                 rooms: BTreeMap::new(),
@@ -328,6 +337,7 @@ struct Client {
     session: Session,
     runtime: CellRuntime,
     pty: terminal::TerminalHost,
+    events: Arc<Mutex<Events>>,
     out: mpsc::Sender<ServerMessage>,
     done: mpsc::Sender<String>,
     rooms: BTreeMap<String, tokio::task::JoinHandle<()>>,
@@ -350,7 +360,15 @@ impl Client {
                     .commands
                     .request(&self.runtime.engine, request)
                     .await?;
-                return Ok(json!({"id":id,"result":result}));
+                // Retain the original direct response for existing callers.
+                // Subscriptions see the canonical command frame in their
+                // own bounded log, just like every other service event.
+                let frame = serde_json::to_value(ServerMessage::Command {
+                    id, response: result,
+                }).map_err(error)?;
+                let direct = json!({"id":frame["id"],"result":frame["response"]});
+                self.events.lock().unwrap_or_else(|e| e.into_inner()).push(frame);
+                return Ok(direct);
             }
             Message::TerminalOpen {
                 id,

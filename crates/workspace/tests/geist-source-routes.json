@@ -69,6 +69,278 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "document.accepted": {
+      "cases": {
+        "positive": "0ca40921c4444f4a11525555478f28c7d0e6788f526adc6ad791f73014acaac5/positive",
+        "refusal": "0ca40921c4444f4a11525555478f28c7d0e6788f526adc6ad791f73014acaac5/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "accepted",
+      "operation": "0ca40921c4444f4a11525555478f28c7d0e6788f526adc6ad791f73014acaac5",
+      "reason": "The active document routes the typed accepted request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/accepted.rs::run"
+      ]
+    },
+    "document.library": {
+      "cases": {
+        "positive": "d4cab902485fd6f155d8eff7d7734ad35798d51bbcea80722fdea701152ada95/positive",
+        "refusal": "d4cab902485fd6f155d8eff7d7734ad35798d51bbcea80722fdea701152ada95/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "library",
+      "operation": "d4cab902485fd6f155d8eff7d7734ad35798d51bbcea80722fdea701152ada95",
+      "reason": "The active document routes the typed library request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/library.rs::run"
+      ]
+    },
+    "document.one-store": {
+      "cases": {
+        "positive": "1c9f2480b862fa1072f7d4b8d2dedfcd70b170594f4489ff698143fc71cc9444/positive",
+        "refusal": "1c9f2480b862fa1072f7d4b8d2dedfcd70b170594f4489ff698143fc71cc9444/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "one-store",
+      "operation": "1c9f2480b862fa1072f7d4b8d2dedfcd70b170594f4489ff698143fc71cc9444",
+      "reason": "The active document routes the typed one-store request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/one_store.rs::run"
+      ]
+    },
+    "document.assembly": {
+      "cases": {
+        "positive": "b48ddaf1764638cacf7cf60e655a01e66579d7fdf9456cb28e6eda6e47b8d02a/positive",
+        "refusal": "b48ddaf1764638cacf7cf60e655a01e66579d7fdf9456cb28e6eda6e47b8d02a/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "assembly",
+      "operation": "b48ddaf1764638cacf7cf60e655a01e66579d7fdf9456cb28e6eda6e47b8d02a",
+      "reason": "The active document routes the typed assembly request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/assembly.rs::run"
+      ]
+    },
+    "document.mount": {
+      "cases": {
+        "positive": "881cda467dd84e6bbfbff32b10e90827096979a761765270cc29e96750e147a7/positive",
+        "refusal": "881cda467dd84e6bbfbff32b10e90827096979a761765270cc29e96750e147a7/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "mount",
+      "operation": "881cda467dd84e6bbfbff32b10e90827096979a761765270cc29e96750e147a7",
+      "reason": "The active document routes the typed mount request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/mount.rs::run"
+      ]
+    },
+    "document.authorized": {
+      "cases": {
+        "positive": "2a97e0839d187e2b55f4285a4755fa755f9827f82fb9e36898c380f4edcb2ab9/positive",
+        "refusal": "2a97e0839d187e2b55f4285a4755fa755f9827f82fb9e36898c380f4edcb2ab9/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "authorized",
+      "operation": "2a97e0839d187e2b55f4285a4755fa755f9827f82fb9e36898c380f4edcb2ab9",
+      "reason": "The active document routes the typed authorized request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/authorized.rs::run"
+      ]
+    },
+    "document.named-selection": {
+      "cases": {
+        "positive": "598727e0edc409cbfbd3330d703fa0b77de01df9030ff8a6691f5114f8e40550/positive",
+        "refusal": "598727e0edc409cbfbd3330d703fa0b77de01df9030ff8a6691f5114f8e40550/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "named-selection",
+      "operation": "598727e0edc409cbfbd3330d703fa0b77de01df9030ff8a6691f5114f8e40550",
+      "reason": "The active document routes the typed named-selection request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/named_selection.rs::run"
+      ]
+    },
+    "document.second-writer": {
+      "cases": {
+        "positive": "ea846db62f978f1ba8f32977a165de496c93d8d938c130e36b786be5239596bf/positive",
+        "refusal": "ea846db62f978f1ba8f32977a165de496c93d8d938c130e36b786be5239596bf/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "second-writer",
+      "operation": "ea846db62f978f1ba8f32977a165de496c93d8d938c130e36b786be5239596bf",
+      "reason": "The active document routes the typed second-writer request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/second_writer.rs::run"
+      ]
+    },
+    "document.behavior": {
+      "cases": {
+        "positive": "b8308fa616027b5244c7dd879daa4b45065ac9a8ffd1e2e0a704944bf445bc0e/positive",
+        "refusal": "b8308fa616027b5244c7dd879daa4b45065ac9a8ffd1e2e0a704944bf445bc0e/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "behavior",
+      "operation": "b8308fa616027b5244c7dd879daa4b45065ac9a8ffd1e2e0a704944bf445bc0e",
+      "reason": "The active document routes the typed behavior request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/behavior.rs::run"
+      ]
+    },
+    "document.invite": {
+      "cases": {
+        "positive": "b937b3e2158efdb8cf84c0fe30a21b0e034febc960e63f2dab76f725348c824e/positive",
+        "refusal": "b937b3e2158efdb8cf84c0fe30a21b0e034febc960e63f2dab76f725348c824e/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "invite",
+      "operation": "b937b3e2158efdb8cf84c0fe30a21b0e034febc960e63f2dab76f725348c824e",
+      "reason": "The active document routes the typed invite request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/invite.rs::run"
+      ]
+    },
+    "document.presence": {
+      "cases": {
+        "positive": "0eba7eee3567162d6f46ad4954441768f81e5a202688dd987fc5e254f29eb180/positive",
+        "refusal": "0eba7eee3567162d6f46ad4954441768f81e5a202688dd987fc5e254f29eb180/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "presence",
+      "operation": "0eba7eee3567162d6f46ad4954441768f81e5a202688dd987fc5e254f29eb180",
+      "reason": "The active document routes the typed presence request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/presence.rs::run"
+      ]
+    },
+    "document.delegation": {
+      "cases": {
+        "positive": "f1fee6a57831fcfd31722647dd5a174f09e402285ec780dec35169193c095a4c/positive",
+        "refusal": "f1fee6a57831fcfd31722647dd5a174f09e402285ec780dec35169193c095a4c/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "delegation",
+      "operation": "f1fee6a57831fcfd31722647dd5a174f09e402285ec780dec35169193c095a4c",
+      "reason": "The active document routes the typed delegation request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/delegation.rs::run"
+      ]
+    },
+    "document.frames": {
+      "cases": {
+        "positive": "d7c08f6698d64297c9381fec5e637108ca8e7f46fbcf75d68f91dc7037f40fcb/positive",
+        "refusal": "d7c08f6698d64297c9381fec5e637108ca8e7f46fbcf75d68f91dc7037f40fcb/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "frames",
+      "operation": "d7c08f6698d64297c9381fec5e637108ca8e7f46fbcf75d68f91dc7037f40fcb",
+      "reason": "The active document routes the typed frames request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/frames.rs::run"
+      ]
+    },
+    "document.fiote-context": {
+      "cases": {
+        "positive": "1811ef430407d370f15ac961edfdfe9ffd6d5fa548870080b784975db6660e90/positive",
+        "refusal": "1811ef430407d370f15ac961edfdfe9ffd6d5fa548870080b784975db6660e90/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "fiote-context",
+      "operation": "1811ef430407d370f15ac961edfdfe9ffd6d5fa548870080b784975db6660e90",
+      "reason": "The active document routes the typed fiote-context request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/fiote_context.rs::run"
+      ]
+    },
+    "document.views": {
+      "cases": {
+        "positive": "a9c0f4055cda209661d0331de00b0a0cd204c46ea12d22e18648fb093e097f12/positive",
+        "refusal": "a9c0f4055cda209661d0331de00b0a0cd204c46ea12d22e18648fb093e097f12/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "views",
+      "operation": "a9c0f4055cda209661d0331de00b0a0cd204c46ea12d22e18648fb093e097f12",
+      "reason": "The active document routes the typed views request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/views.rs::run"
+      ]
+    },
+    "document.presentations": {
+      "cases": {
+        "positive": "b82c308a13a43d27ec01585c6d744bd8239a74fa7f0b740fbed8b2ab58252f10/positive",
+        "refusal": "b82c308a13a43d27ec01585c6d744bd8239a74fa7f0b740fbed8b2ab58252f10/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "document",
+      "handler": "interface/src/geist/document.rs::invoke",
+      "member": "presentations",
+      "operation": "b82c308a13a43d27ec01585c6d744bd8239a74fa7f0b740fbed8b2ab58252f10",
+      "reason": "The active document routes the typed presentations request to its private journal worker. Each arm must return an individual result and reject a stale review.",
+      "via": [
+        "interface/src/scene_doc.rs::review",
+        "interface/src/scene_doc.rs::command",
+        "interface/src/scene_doc/presentations.rs::run"
+      ]
     }
   },
   "sources": [
@@ -394,6 +666,23 @@
     {"source":"bad4df3a33966588c0a25d2973cf74d671c5dd04eaec0a12e8be1fc7ada83fc2","at":"workspace/src/tutorial.rs::card#8","targets":{"look::button":"look.button"}},
     {"source":"d0e7d667f7cc05f76d70d3823be26cf46cac75f907403f0c582331e946ee12fd","at":"workspace/src/tutorial.rs::card#9","targets":{"look::button":"look.button"}},
     {"source":"2cf3ac740f05c294eac89ec71300a4f0c1c9c88590912562435bd410a3932a9c","at":"workspace/src/tutorial.rs::card#10","targets":{"look::button":"look.button"}},
-    {"source":"b878a1be626c8f4e6ba52bd4c71cd4eeaf36258447669ce4b0c150fc900ddb1c","at":"workspace/src/tutorial.rs::start_another#11","targets":{"Action::Fn":"node.click"}}
+    {"source":"b878a1be626c8f4e6ba52bd4c71cd4eeaf36258447669ce4b0c150fc900ddb1c","at":"workspace/src/tutorial.rs::start_another#11","targets":{"Action::Fn":"node.click"}},
+    {"source":"e7a3d0e9a6f00e43881b980bb5c0f1689e69e235e1363b544147b044f9c4c4db","at":"workspace/src/scene/accepted.rs::Action","targets":{"Find":"document.accepted","Recover":"document.accepted","Move":"document.accepted","Copy":"document.accepted","Undo":"document.accepted","Measure":"document.accepted","Interrupt":"document.accepted","Retry":"document.accepted","Hold":"document.accepted","Deliver":"document.accepted","Cancel":"document.accepted"}},
+    {"source":"d76a3d2c3eb69811d8b5f63ce6ab6284b01801ecaf2d043d2c8aa744631c944d","at":"workspace/src/scene/library.rs::Action","targets":{"Browse":"document.library","Review":"document.library","Import":"document.library","Inspect":"document.library","Place":"document.library","Require":"document.library","SetLocalOnly":"document.library","Example":"document.library"}},
+    {"source":"39110f53f9c858f25591cddb4c290bb9ecb61b4ddc7cf1017593947ac17ab513","at":"workspace/src/scene/one_store.rs::Action","targets":{"Fill":"document.one-store","Move":"document.one-store","Interrupt":"document.one-store","Reopen":"document.one-store"}},
+    {"source":"4f7ede8a2fa8d99778923c6425722ed06b3e500ece8c891f426b9c02a227142b","at":"workspace/src/scene/assembly.rs::Action","targets":{"Open":"document.assembly","Select":"document.assembly","Turn":"document.assembly","Undo":"document.assembly","Redo":"document.assembly","Reopen":"document.assembly","Link":"document.assembly"}},
+    {"source":"a5ab7e7914f4af5afd27f001ec5888a82584ac48c211203ab35fc9638ca509cc","at":"workspace/src/scene/mount.rs::Action","targets":{"Open":"document.mount","Mount":"document.mount","Place":"document.mount","TurnWall":"document.mount","Retriangulate":"document.mount","Remove":"document.mount","PutBack":"document.mount","Repair":"document.mount","Undo":"document.mount","Redo":"document.mount","Reopen":"document.mount"}},
+    {"source":"637edf9ae0d6a785f0c1cf25562dad8ceb3b4022a332830f3aa1a235bf06f819","at":"workspace/src/scene/authorized.rs::Action","targets":{"Load":"document.authorized","AskAs":"document.authorized","Query":"document.authorized","Next":"document.authorized","Narrow":"document.authorized","Hide":"document.authorized","Capture":"document.authorized","Check":"document.authorized","Late":"document.authorized"}},
+    {"source":"ee3e6b786c539030f37dd9f5a04b449214e6bc2780dc9566266355c28e8a67d0","at":"workspace/src/scene/named_selection.rs::Action","targets":{"Open":"document.named-selection","Reopen":"document.named-selection","Name":"document.named-selection","Select":"document.named-selection","Reorder":"document.named-selection","Split":"document.named-selection","Repair":"document.named-selection","Undo":"document.named-selection","Redo":"document.named-selection"}},
+    {"source":"3150c78049182ce6d766e006968b018f473cadaf12da11c0db99d5cdd453c874","at":"workspace/src/scene/second_writer.rs::Action","targets":{"Open":"document.second-writer","Move":"document.second-writer","Publish":"document.second-writer","Disconnect":"document.second-writer","Reconnect":"document.second-writer","DiscardKept":"document.second-writer"}},
+    {"source":"3cdae8edaefc0f950dd0b0e1ff86b2560ee865fdc3c676fb184b851019b72416","at":"workspace/src/scene/behavior.rs::Action","targets":{"Open":"document.behavior","Select":"document.behavior","Choose":"document.behavior","Parameters":"document.behavior","Undo":"document.behavior","Redo":"document.behavior","Reopen":"document.behavior","UpdateSource":"document.behavior"}},
+    {"source":"97f4dd5e4dee3b6062604da56f13f48d44fe6a4a0ab0b3437e03787e5f228214","at":"workspace/src/scene/invite.rs::Action","targets":{"Host":"document.invite","InviteEditor":"document.invite","Visitors":"document.invite","InviteVisitor":"document.invite","EditorMove":"document.invite","EditorMoveOther":"document.invite","EditorBind":"document.invite","EditorTen":"document.invite","VisitorMove":"document.invite","Disconnect":"document.invite","Reconnect":"document.invite","Revoke":"document.invite","Delayed":"document.invite","Preflight":"document.invite","Budget":"document.invite","JoinGuest":"document.invite","GuestRetry":"document.invite"}},
+    {"source":"68deeb4b29c966df12898f3fc435f704dde036de9db79d47d1dc3e9b14164db5","at":"workspace/src/scene/presence.rs::Action","targets":{"Host":"document.presence","EditorShare":"document.presence","EditorStop":"document.presence","EditorMove":"document.presence","Glide":"document.presence","VisitorShare":"document.presence","VisitorView":"document.presence","Disconnect":"document.presence","Reconnect":"document.presence","End":"document.presence"}},
+    {"source":"bf397e9781518d6e1cca8179a5e4c7e9d88162df6ff784b410c77e4a9f3a6cd7","at":"workspace/src/scene/delegation.rs::Action","targets":{"Open":"document.delegation","Ask":"document.delegation","Deliver":"document.delegation","Cancel":"document.delegation","Revoke":"document.delegation","Provider":"document.delegation","Move":"document.delegation","Undo":"document.delegation","Reopen":"document.delegation"}},
+    {"source":"36600bacac4c3b9f2ca0ef56a5643382135272483d49f98037cb630f33425237","at":"workspace/src/scene/delegation.rs::Intent","targets":{"PlaceCopy":"document.delegation","MoveCopy":"document.delegation","MoveOutside":"document.delegation"}},
+    {"source":"a3df41ed792b8e61a91a59a5e61363264359b5939a0b4c46a6f53491d726f513","at":"workspace/src/scene/frames.rs::Action","targets":{"Open":"document.frames","Reopen":"document.frames","Select":"document.frames","Declare":"document.frames","MoveParent":"document.frames","Calibrate":"document.frames","Chain":"document.frames","MeasureRoot":"document.frames","Undo":"document.frames","Redo":"document.frames"}},
+    {"source":"d7428883cd921d54396e56c8926fb7e9aeb99ce906132c7010807869429ff748","at":"workspace/src/scene/fiote_context.rs::Action","targets":{"Load":"document.fiote-context","ReadAs":"document.fiote-context","Select":"document.fiote-context","Whole":"document.fiote-context","Since":"document.fiote-context","Next":"document.fiote-context","Move":"document.fiote-context","Hand":"document.fiote-context"}},
+    {"source":"cc0861886ffb3282e277779d0a5e62d66ee60f911053db24fe63c01299721e6b","at":"workspace/src/scene/views.rs::Action","targets":{"Open":"document.views","Reopen":"document.views","PickAt":"document.views","Pick":"document.views","Show":"document.views","Type":"document.views","Reexpress":"document.views","Undo":"document.views","Redo":"document.views"}},
+    {"source":"885916678888e4cff4e8907c5dea164f1e7b1a36bd023726b8beb18e3ee6c944","at":"workspace/src/scene/presentations.rs::Action","targets":{"Open":"document.presentations","Reopen":"document.presentations","Present":"document.presentations","Close":"document.presentations","Select":"document.presentations","Input":"document.presentations","Type":"document.presentations","Population":"document.presentations","Cameras":"document.presentations"}}
   ]
 }

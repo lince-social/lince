@@ -85,6 +85,9 @@ pub struct Store {
 pub struct ViewLines {
     #[serde(skip)]
     pub picture: Arc<lince_content::media::ScaleView>,
+    /// Normalized point on the visible occurrence, in the space PickAt accepts.
+    /// Absent for hidden, clipped or occluded selections.
+    pub selection_at: Option<[f32; 2]>,
     /// "Orthographic view".
     pub name: Arc<str>,
     /// Its root, render unit, what it draws and where it draws the selection, a line each.

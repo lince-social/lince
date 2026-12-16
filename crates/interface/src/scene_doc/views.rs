@@ -197,6 +197,9 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             at,
             revision,
         } => {
+            if !at.iter().all(|u| (0.0..=1.0).contains(u)) {
+                return Err(view::NOTHING_PICKED.into());
+            }
             let store = s.store.as_ref().ok_or(view::NO_SPECIMEN)?;
             if store.revision().short().as_str() != revision.as_ref() {
                 return Err("The specimen changed. Pick it again.".into());
@@ -370,8 +373,15 @@ fn view_lines(doc: &Document, seen: &Inspection, selected: Option<SlotId>) -> Ve
             );
             lines.push(format!("Cell {} · near plane {}", length(64. * picture.metres_per_unit),
                 length(picture.near as f64 * picture.metres_per_unit)));
+            let selection_at = selected.and_then(|slot| {
+                let pixel = seen.pixel_of(i, slot)?;
+                let at = std::array::from_fn(|k| 0.5 + pixel[k] / picture.size[k] as f32);
+                (at.iter().all(|v| (0.0..=1.0).contains(v)) && seen.pick_ray(i, at) == Some(slot))
+                    .then_some(at)
+            });
             view::ViewLines {
                 picture,
+                selection_at,
                 name: shot.name.as_str().into(),
                 lines: lines.into_iter().map(std::sync::Arc::from).collect(),
             }

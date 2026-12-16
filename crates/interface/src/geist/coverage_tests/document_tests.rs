@@ -8,6 +8,32 @@ use lince_scene::{NewWorkspace, Scene, SceneOp};
 use lince_workspace::scene::{self as ui, Command};
 use std::path::Path;
 
+mod collaboration;
+mod geometry;
+mod journals;
+
+fn selected<'a>(view: &'a Value, field: &str, value: &str) -> &'a Value {
+    view.as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v[field] == value)
+        .unwrap_or_else(|| panic!("Missing {field} = {value} in {view}"))
+}
+
+fn argument(view: &Value) -> std::sync::Arc<str> {
+    view.as_str().unwrap().into()
+}
+
+fn arm(wire: &str) -> String {
+    wire.split('-')
+        .map(|word| {
+            let mut letters = word.chars();
+            let lead = letters.next().unwrap().to_ascii_uppercase();
+            format!("{lead}{}", letters.as_str())
+        })
+        .collect()
+}
+
 struct Mounted {
     stage: StageDouble,
     input: Rc<Inputs>,
@@ -27,6 +53,8 @@ impl Mounted {
     async fn request(&mut self, cases: &mut Cases, command: Command) -> Value {
         let wire = json!(command);
         let name = wire["op"].as_str().unwrap();
+        let action = wire["args"]["op"].as_str();
+        let label = format!("{name}/{}", action.unwrap_or("root"));
         let mut call = desktop(&format!("document/{name}"), wire["args"].clone());
         call.subject = self.subject.clone();
         call.part = vec![self.item.clone()];
@@ -56,7 +84,7 @@ impl Mounted {
         })
         .await
         .unwrap_or_else(|_| panic!("document worker stalled on {name}"))
-        .unwrap_or_else(|e| panic!("native document {name}: {e}"));
+        .unwrap_or_else(|e| panic!("native document {label}: {e}"));
         let observed = self.read();
         assert_eq!(observed["status"], status);
         assert!(
@@ -64,9 +92,22 @@ impl Mounted {
             "reused old revision after {name}"
         );
         assert_eq!(self.input.take(), None);
-        cases.save("document",name,json!({"kind":"mounted journal worker",
-            "receipt":nucleus::json::sha256_hex(&(&reply,&status,&observed)).unwrap(),
-            "refusal":"replacing the review or submitting it while busy or after completion refused the request"}));
+        let digest = nucleus::json::sha256_hex(&(&wire, &reply, &status, &observed)).unwrap();
+        let refusal = "replacing the review or submitting it while busy or after completion refused the request";
+        let receipt=cases.receipts.entry(("document".into(),name.into())).or_insert_with(||
+            json!({"kind":"mounted journal worker","receipt":digest,"refusal":refusal,"operations":{}}));
+        if let Some(action) = action {
+            let operations = receipt["operations"].as_object_mut().unwrap();
+            operations
+                .entry(arm(action))
+                .or_insert_with(|| json!({"digest":digest,"refusal":refusal}));
+            if name == "delegation" && action == "ask" {
+                let intent = wire["args"]["args"].as_str().expect("delegated intent");
+                operations
+                    .entry(arm(intent))
+                    .or_insert_with(|| json!({"digest":digest,"refusal":refusal}));
+            }
+        }
         observed["view"].clone()
     }
 
@@ -120,32 +161,46 @@ impl Mounted {
         let open = self.request(cases, Command::Open).await;
         assert_eq!(open["directory"], "first.workspace");
         assert_eq!(open["parts"][0]["placements"].as_array().unwrap().len(), 2);
-        self.request(cases, Command::Accepted(ui::accepted::Action::Copy))
-            .await;
+        // Keep every independent sub-editor's diagnostics even when one fails.
+        let mut failures = Vec::new();
+        macro_rules! part {
+            ($name:ident $(,$arg:expr)*) => {{
+                let task=async {
+                    let mut part=Cases::default();
+                    Box::pin(self.$name(&mut part $(,$arg)*)).await;
+                    part
+                };
+                match run_group(stringify!($name),task).await {
+                    Ok(part)=>for ((family,member),receipt) in part.receipts{
+                        cases.save(&family,&member,receipt);
+                    },
+                    Err(why)=>failures.push(format!("{}: {}",stringify!($name),why))
+                }
+            }};
+        }
+        part!(accepted);
         self.request(cases, Command::Link).await;
         self.request(cases, Command::Example).await;
-        self.request(cases, Command::Library(ui::library::Action::Example))
-            .await;
-        self.input.offer(dir.join("one-store"));
-        self.request(cases, Command::OneStore(ui::one_store::Action::Fill))
-            .await;
-        for command in [
-            Command::Assembly(ui::assembly::Action::Open),
-            Command::Authorized(ui::authorized::Action::Load),
-            Command::Mount(ui::mount::Action::Open),
-            Command::NamedSelection(ui::named_selection::Action::Open),
-            Command::Behavior(ui::behavior::Action::Open),
-            Command::SecondWriter(ui::second_writer::Action::Open),
-            Command::Delegation(ui::delegation::Action::Open),
-            Command::Views(ui::views::Action::Open),
-            Command::FioteContext(ui::fiote_context::Action::Load),
-            Command::Frames(ui::frames::Action::Open),
-            Command::Presentations(ui::presentations::Action::Open),
-            Command::Invite(ui::invite::Action::Host),
-            Command::Presence(ui::presence::Action::Host),
-        ] {
-            self.request(cases, command).await;
-        }
+        part!(library, dir);
+        part!(one_store, dir);
+        part!(assembly);
+        part!(authorized);
+        part!(mount);
+        part!(named_selection);
+        part!(behavior);
+        part!(second_writer);
+        part!(delegation);
+        part!(views);
+        part!(fiote_context);
+        part!(frames);
+        part!(presentations);
+        part!(invite);
+        part!(presence);
+        assert!(
+            failures.is_empty(),
+            "Document failures: {}",
+            failures.join(", ")
+        );
     }
 }
 

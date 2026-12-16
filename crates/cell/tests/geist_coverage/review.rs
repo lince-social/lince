@@ -81,7 +81,7 @@ impl Principal {
             },
             "trust-analysis"=>args["person"]=json!(self.person),
             "workspace"=>args["request"]["client"]=json!(engine::workspace_sync::Client::default()),
-            "preview-karma-reading"=>args["source"]=json!("value(@receipt-sample)"),
+            "preview-karma-reading"=>args["source"]=json!("@receipt-sample + 1"),
             "preview-karma-habit"=>args["input"]=json!(engine::karma_habits::Input::default()),
             "preview-karma-schedule-dates"=>{
                 args["timezone"]=json!("UTC");

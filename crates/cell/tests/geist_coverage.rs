@@ -50,6 +50,8 @@ mod identity;
 mod program;
 #[path = "geist_coverage/karma.rs"]
 mod karma;
+#[path = "geist_coverage/frequencies.rs"]
+mod frequencies;
 #[path = "geist_coverage/review.rs"]
 mod review;
 #[path = "geist_coverage/services.rs"]
@@ -157,6 +159,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(karma_routing,out,Box::pin(karma::routing(&mut out)).await);
     group!(quantity_preview,out,Box::pin(karma::quantity_preview(&mut out)).await);
     group!(karma_signal,out,Box::pin(karma::signal(&mut out)).await);
+    group!(frequencies,out,Box::pin(frequencies::exercise(&mut out)).await);
     group!(karma_schedule,out,Box::pin(karma::schedule(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(karma_laboratory,out,Box::pin(karma::laboratory(&mut out)).await);

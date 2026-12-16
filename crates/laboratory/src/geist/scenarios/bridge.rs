@@ -5,10 +5,20 @@ use crate::geist::site::stock::{Boundary, Change, Component, Ledger, Location, L
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod planning;
+
 const G: f64 = 9.81;
 const STEP_S: f64 = 0.020;
 const SIGNAL_S: f64 = 0.100;
-const LANES: [f64; 3] = [-0.4, 0., 0.4];
+const REFERENCE_OFFSETS_M: [f64; 2] = [0., 0.15];
+
+fn original_approach() -> f64 {
+    0.16
+}
+
+fn is_original_approach(height: &f64) -> bool {
+    *height == original_approach()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stone {
@@ -25,13 +35,6 @@ impl Stone {
     fn kg(self) -> f64 {
         self.size.iter().product::<f64>() * self.density_kg_m3
     }
-
-    fn eligible(self, channel_m: f64) -> bool {
-        self.size[0] >= channel_m + 0.4 - 1e-9
-            && (self.size[1] - 0.4).abs() < 1e-9
-            && (self.size[2] - 0.16).abs() < 1e-9
-            && self.friction > 0.
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,6 +42,13 @@ pub struct Stream {
     pub stones: Vec<Stone>,
     pub width_m: f64,
     pub bank_height_m: f64,
+    /// Approach surface above the supporting banks. Prior captures used
+    /// 160 mm and did not encode it. It is independent of the proposed slabs.
+    #[serde(
+        default = "original_approach",
+        skip_serializing_if = "is_original_approach"
+    )]
+    pub approach_m: f64,
     pub water_depth_m: f64,
     pub slope: f64,
     pub roughness: f64,
@@ -83,6 +93,7 @@ impl Stream {
             stones,
             width_m: 2.,
             bank_height_m: 0.8,
+            approach_m: original_approach(),
             water_depth_m: 0.5,
             slope: 0.001,
             roughness: 0.03,
@@ -115,6 +126,7 @@ impl Stream {
             || ![
                 self.width_m,
                 self.bank_height_m,
+                self.approach_m,
                 self.water_depth_m,
                 self.track_m,
                 self.wheelbase_m,
@@ -169,140 +181,22 @@ fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// The central planner searches ordered, distinct assignments. It does not
-/// know any privileged slab IDs. Equal-cost matches use stable ID order.
-fn central(stream: &Stream) -> Vec<(u64, usize)> {
-    let mut usable: Vec<_> = stream
-        .stones
-        .iter()
-        .filter(|s| s.eligible(stream.width_m))
-        .collect();
-    usable.sort_by_key(|s| s.id);
-    let mut best = Vec::new();
-    let mut cost = f64::INFINITY;
-    for a in &usable {
-        for b in &usable {
-            for c in &usable {
-                if a.id == b.id || a.id == c.id || b.id == c.id {
-                    continue;
-                }
-                let trial = [a, b, c];
-                let work: f64 = trial
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| {
-                        (distance(s.initial, [0., LANES[i]]) * s.friction + 0.2) * s.kg() * G
-                    })
-                    .sum();
-                if work < cost {
-                    cost = work;
-                    best = trial.iter().enumerate().map(|(i, s)| (s.id, i)).collect();
-                }
-            }
-        }
-    }
-    best
-}
-
-#[derive(Clone, Copy)]
-struct Message {
-    due: u16,
-    recipient: u64,
-    payload: [u8; 16],
-}
-
-/// Only the facilitator knows global positions. The controller receives a
-/// direction across the channel, its own shape and the delivered 16-byte
-/// beacons of at most four neighbours within three metres.
-fn local(stream: &Stream, delay: u8, drop: Option<u64>) -> (Vec<(u64, usize)>, u64, u64, u16) {
-    let mut neighbors = BTreeMap::new();
-    let mut mail: Vec<Message> = Vec::new();
-    let mut heard = BTreeMap::<u64, BTreeSet<u64>>::new();
-    let mut messages = 0;
-    let mut lost = 0;
-    for s in &stream.stones {
-        let mut nearest: Vec<_> = stream
-            .stones
-            .iter()
-            .filter(|t| t.id != s.id)
-            .map(|t| (distance(s.initial, t.initial), t.id))
-            .filter(|(d, _)| *d <= 3.)
-            .collect();
-        nearest.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        nearest.truncate(4);
-        neighbors.insert(s.id, nearest);
-        if s.eligible(stream.width_m) {
-            heard.insert(s.id, BTreeSet::from([s.id]));
-        }
-    }
-    // Keep only mutual channels. Without this filter one popular transmitter
-    // could have arbitrarily many recipients despite the four-neighbour limit.
-    let proposed = neighbors.clone();
-    for (&id, peers) in &mut neighbors {
-        peers.retain(|&(_, other)| proposed[&other].iter().any(|&(_, p)| p == id));
-    }
-    // A delayed beacon must actually arrive before it counts.
-    for tick in 0u16..=8 {
-        for m in mail.iter().filter(|m| m.due == tick) {
-            let id = u64::from_le_bytes(m.payload[..8].try_into().expect("message header"));
-            let width = u64::from_le_bytes(m.payload[8..].try_into().expect("message body"));
-            if width > 0
-                && let Some(peers) = heard.get_mut(&m.recipient)
-            {
-                peers.insert(id);
-            }
-        }
-        if (!heard.is_empty() && heard.values().all(|ids| ids.len() >= 3)) || tick == 8 {
-            let claims = heard
-                .into_iter()
-                .filter_map(|(id, peers)| {
-                    // Stable rank is a function of the locally heard set only.
-                    let rank = peers.iter().position(|&p| p == id)?;
-                    (rank < LANES.len()).then_some((id, rank))
-                })
-                .collect();
-            return (claims, messages, lost, tick);
-        }
-        for (&recipient, peers) in &neighbors {
-            if heard.get(&recipient).is_some_and(|peers| peers.len() >= 3) {
-                continue;
-            }
-            for &(_, sender) in peers {
-                messages += 1;
-                if drop == Some(sender) {
-                    lost += 1;
-                    continue;
-                }
-                let mut payload = [0u8; 16];
-                payload[..8].copy_from_slice(&sender.to_le_bytes());
-                let width_mm: u64 = if heard.contains_key(&sender) { 400 } else { 0 };
-                payload[8..].copy_from_slice(&width_mm.to_le_bytes());
-                mail.push(Message {
-                    due: tick + 1 + u16::from(delay),
-                    recipient,
-                    payload,
-                });
-            }
-        }
-    }
-    unreachable!("bounded controller always returns at the final tick")
-}
-
+/// Use the standard centred and offset load cases. Editable experiments
+/// plan against their own requested offsets through the same owner.
 pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
+    plan_for(stream, policy, &REFERENCE_OFFSETS_M)
+}
+
+fn plan_for(stream: &Stream, policy: Policy, offsets: &[f64]) -> Result<Arrangement, String> {
     stream.validate()?;
-    let (mut claims, messages, lost, ticks) = match policy {
-        Policy::Central => (central(stream), 0, 0, 1),
-        Policy::Neighbours {
-            delay_ticks,
-            drop_sender,
-        } => {
-            if drop_sender.is_some_and(|id| !stream.stones.iter().any(|s| s.id == id)) {
-                return Err("Unknown signal sender".into());
-            }
-            local(stream, delay_ticks, drop_sender)
-        }
-    };
-    claims.sort_by_key(|&(id, lane)| (lane, id));
+    let planning::Plan {
+        claims,
+        messages,
+        lost,
+        ticks,
+        collisions,
+        unresolved,
+    } = planning::assign(stream, policy, offsets)?;
     let mut locations = BTreeMap::new();
     let mut lots = Vec::new();
     for s in &stream.stones {
@@ -323,12 +217,12 @@ pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
             (s.kg() * 1000.).round() as u64,
         ));
     }
-    for (i, y) in LANES.iter().enumerate() {
+    for (i, claim) in claims.iter().enumerate() {
         locations.insert(
             10_000 + i as u64,
             Location {
                 name: format!("Span {}", i + 1),
-                east_north_mm: [0, (y * 1000.).round() as i64],
+                east_north_mm: claim.centre.map(|v| (v * 1000.).round() as i64),
                 custodian: 1,
                 capacity_g: u64::MAX,
             },
@@ -337,21 +231,16 @@ pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
     lots.sort_by_key(|l| l.id);
     let mut ledger = Ledger::new(1, 1, locations, lots)?;
     let mut placements = Vec::new();
-    let mut occupied = BTreeSet::new();
-    let mut collisions = 0;
     let mut work_j = 0.;
     let mut elapsed = f64::from(ticks) * SIGNAL_S;
-    for (id, lane) in claims {
-        if !occupied.insert(lane) {
-            collisions += 1;
-            continue;
-        }
+    for (lane, claim) in claims.into_iter().enumerate() {
+        let id = claim.id;
         let s = stream
             .stones
             .iter()
             .find(|s| s.id == id)
             .ok_or("unknown stone")?;
-        let centre = [0., LANES[lane]];
+        let centre = claim.centre;
         let movement = distance(s.initial, centre);
         // The synthetic mover pays sliding and a 0.2 m lift for rotation and
         // clearance. Movements are serialized so loads do not pass through peers.
@@ -360,7 +249,7 @@ pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
         placements.push(Placement {
             stone: id,
             centre,
-            quarter_turn: true,
+            quarter_turn: claim.quarter_turn,
             bottom_m: stream.bank_height_m,
             held: false,
         });
@@ -382,7 +271,7 @@ pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
     ledger.audit()?;
     Ok(Arrangement {
         policy,
-        unresolved: LANES.len() - placements.len(),
+        unresolved,
         placements,
         messages,
         lost,
@@ -534,6 +423,19 @@ fn traversal_times(stream: &Stream, spans: &[Span]) -> Result<Vec<(f64, f64)>, S
         .collect())
 }
 
+impl Stream {
+    /// Exact, bounded observation grid in seconds, including interior
+    /// samples and the end of travel. This never runs the physical solver.
+    pub fn traversal_times(&self, placements: &[Placement]) -> Result<Vec<f64>, String> {
+        self.validate()?;
+        let deck = spans(self, placements, false)?;
+        Ok(traversal_times(self, &deck)?
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect())
+    }
+}
+
 /// The cart is supported on flush bank approaches until each wheel enters
 /// the channel. Quasi-static bearing reactions and stresses are recomputed
 /// from individual wheel locations, including the two-bank transition.
@@ -589,7 +491,8 @@ pub fn cross(
                 let index = spans.iter().position(|s| {
                     (x - s.x - s.shift).abs() <= s.length * 0.5
                         && (y - s.y).abs() <= s.width * 0.5
-                        && (s.bottom + s.thickness - stream.bank_height_m - 0.16).abs() <= 0.01
+                        && (s.bottom + s.thickness - stream.bank_height_m - stream.approach_m).abs()
+                            <= 0.01
                 });
                 if let Some(i) = index {
                     wheels[i].push(x);
@@ -688,6 +591,66 @@ pub struct Trial {
     pub centered: Crossing,
     pub offset: Crossing,
     pub released: Crossing,
+    /// Earlier captures have only the loss of a span on the central deck.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal: Option<Removal>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Removal {
+    pub stone: u64,
+    /// Take a slab out of the completed deck without moving its neighbours.
+    pub interrupted: Crossing,
+    /// Separately start from the original bank with that slab unavailable.
+    pub replanned: Replan,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Replan {
+    /// No arrangement is possible if the bank has no remaining stones.
+    pub arrangement: Option<Arrangement>,
+    /// Independently scored, unassisted traversals in the requested order.
+    pub released: Vec<Crossing>,
+}
+
+/// Called after validating the removed placements. Erase the physical
+/// inventory before building radio links or allocating any lots to spans.
+pub(super) fn replan(
+    stream: &Stream,
+    policy: Policy,
+    offsets: &[f64],
+    removed: &[u64],
+) -> Result<Replan, String> {
+    let mut remaining = stream.clone();
+    remaining.stones.retain(|s| !removed.contains(&s.id));
+    let policy = match policy {
+        Policy::Neighbours {
+            delay_ticks,
+            drop_sender,
+        } => Policy::Neighbours {
+            delay_ticks,
+            drop_sender: drop_sender.filter(|id| !removed.contains(id)),
+        },
+        Policy::Central => Policy::Central,
+    };
+    let (source, arrangement) = if remaining.stones.is_empty() {
+        // Use only the original channel and cart to check the empty gap.
+        (stream, None)
+    } else {
+        (&remaining, Some(plan_for(&remaining, policy, offsets)?))
+    };
+    let deck = arrangement
+        .as_ref()
+        .map(|a| a.placements.as_slice())
+        .unwrap_or_default();
+    let released = offsets
+        .iter()
+        .map(|&d| cross(source, deck, d, true))
+        .collect::<Result<_, _>>()?;
+    Ok(Replan {
+        arrangement,
+        released,
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -715,10 +678,27 @@ impl Comparison {
             None => std::borrow::Cow::Owned(Stream::reference_v1()),
         }
     }
+
+    /// Compare an older report using its complete original set of trials.
+    /// Never borrow a score, step count or geometry from the saved output.
+    pub(crate) fn replay_format(&mut self, saved: &Self) {
+        if saved.trials.iter().all(|t| t.removal.is_none()) {
+            self.simulated_steps = self.missing.steps + self.assisted.steps + self.withdrawn.steps;
+            for trial in &mut self.trials {
+                trial.removal = None;
+                self.simulated_steps +=
+                    trial.centered.steps + trial.offset.steps + trial.released.steps;
+            }
+            if saved.stream.is_none() && self.stream.as_ref() == Some(&Stream::reference_v1()) {
+                self.stream = None;
+            }
+        }
+    }
 }
 
 pub fn compare() -> Result<Comparison, String> {
     let stream = Stream::reference_v1();
+    let lost_stone = 3;
     let mut trials = Vec::new();
     let mut simulated_steps = 0;
     for policy in [
@@ -738,20 +718,42 @@ pub fn compare() -> Result<Comparison, String> {
     ] {
         let arrangement = plan(&stream, policy)?;
         let p = &arrangement.placements;
-        let centered = cross(&stream, p, 0., false)?;
-        let offset = cross(&stream, p, 0.15, false)?;
-        let released = cross(&stream, p, 0., true)?;
-        simulated_steps += centered.steps + offset.steps + released.steps;
+        let [straight, displaced] = REFERENCE_OFFSETS_M;
+        let centered = cross(&stream, p, straight, false)?;
+        let offset = cross(&stream, p, displaced, false)?;
+        let released = cross(&stream, p, straight, true)?;
+        let damaged: Vec<_> = p
+            .iter()
+            .copied()
+            .filter(|s| s.stone != lost_stone)
+            .collect();
+        let interrupted = cross(&stream, &damaged, straight, true)?;
+        let replanned = replan(&stream, policy, &REFERENCE_OFFSETS_M, &[lost_stone])?;
+        simulated_steps += centered.steps
+            + offset.steps
+            + released.steps
+            + interrupted.steps
+            + replanned.released.iter().map(|x| x.steps).sum::<u64>();
         trials.push(Trial {
             arrangement,
             centered,
             offset,
             released,
+            removal: Some(Removal {
+                stone: lost_stone,
+                interrupted,
+                replanned,
+            }),
         });
     }
-    let mut removed = trials[0].arrangement.placements.clone();
-    removed.retain(|p| p.stone != 3);
-    let missing = cross(&stream, &removed, 0., true)?;
+    // Keep the original summary and matrix field without charging a second
+    // traversal for the same observation.
+    let missing = trials[0]
+        .removal
+        .as_ref()
+        .expect("recorded above")
+        .interrupted
+        .clone();
     let mut held = trials[0].arrangement.placements.clone();
     for placement in &mut held {
         placement.held = true;
@@ -759,7 +761,7 @@ pub fn compare() -> Result<Comparison, String> {
     }
     let assisted = cross(&stream, &held, 0., false)?;
     let withdrawn = cross(&stream, &held, 0., true)?;
-    simulated_steps += missing.steps + assisted.steps + withdrawn.steps;
+    simulated_steps += assisted.steps + withdrawn.steps;
     let passive = trials
         .iter()
         .filter(|t| {
@@ -773,8 +775,21 @@ pub fn compare() -> Result<Comparison, String> {
             && t.offset.outcome == Outcome::Passive
             && t.released.outcome == Outcome::Passive
             && t.arrangement.unresolved == 0
-    }) && missing.outcome == Outcome::Incomplete
-        && assisted.outcome == Outcome::Assisted
+    }) && trials.iter().all(|t| {
+        t.removal.as_ref().is_some_and(|r| {
+            t.arrangement.placements.iter().any(|p| p.stone == r.stone)
+                && r.interrupted.outcome == Outcome::Incomplete
+                && r.interrupted.wheel_drops > 0
+                && r.replanned
+                    .arrangement
+                    .as_ref()
+                    .is_some_and(|a| a.unresolved > 0 && a.ledger.lot(r.stone).is_none())
+                && r.replanned
+                    .released
+                    .iter()
+                    .all(|x| x.outcome == Outcome::Incomplete)
+        })
+    }) && assisted.outcome == Outcome::Assisted
         && withdrawn.outcome == Outcome::Incomplete;
     Ok(Comparison {
         stream: Some(stream),
@@ -858,13 +873,17 @@ pub fn inspect_crossing(
     offsets_m: &[f64],
     removed: &[u64],
 ) -> Result<(Option<Arrangement>, Vec<[Crossing; 2]>), String> {
-    if offsets_m.is_empty() || offsets_m.len() > 8 || removed.len() > stream.stones.len()
+    if offsets_m.is_empty()
+        || offsets_m.len() > 8
+        || removed.len() > stream.stones.len()
         || policy.is_some() == placements.is_some()
     {
-        return Err("Supply either a planner or explicit placements and one to eight traversals".into());
+        return Err(
+            "Supply either a planner or explicit placements and one to eight traversals".into(),
+        );
     }
     stream.validate()?;
-    let arrangement = policy.map(|p| plan(stream, p)).transpose()?;
+    let arrangement = policy.map(|p| plan_for(stream, p, offsets_m)).transpose()?;
     let mut selected = match &arrangement {
         Some(a) => a.placements.clone(),
         None => placements.ok_or("Missing placements")?,

@@ -390,7 +390,7 @@
       ]
     },
     {
-      "source": "bd353fba564c2a8fde73079b92828b46fe80c5e3264e62c1582a0985ddc27d3c",
+      "source": "2d78371872ee56feb5cbe2f5415009455a66af3a134a3742571de3ba941b3237",
       "at": "laboratory/src/geist/scenarios/bridge.rs::Policy",
       "role": "parameter",
       "members": [

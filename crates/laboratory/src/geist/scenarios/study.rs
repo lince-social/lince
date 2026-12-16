@@ -93,8 +93,12 @@ impl Study {
                 let (arrangement, comparisons) = bridge::inspect_crossing(
                     &stream, policy, placements, &offsets_m, &removed,
                 )?;
-                Ok(json!({"stream":stream, "arrangement":arrangement, "removed":removed,
-                    "columns":["requested","restraints_released"],"traversals":comparisons}))
+                let mut result = json!({"stream":stream, "arrangement":arrangement, "removed":removed,
+                    "columns":["requested","restraints_released"],"traversals":comparisons});
+                if let Some(policy) = policy && !removed.is_empty() {
+                    result["replanned"] = json!(bridge::replan(&stream, policy, &offsets_m, &removed)?);
+                }
+                Ok(result)
             }
             Self::Contact { design, response, pushes } => {
                 if pushes.is_empty() || pushes.len() > 32 {

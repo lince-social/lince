@@ -18,6 +18,170 @@ fn evaluate(request: Value) -> Result<Value, String> {
     study.evaluate()
 }
 
+const BRIDGE_PLANNERS: [Policy; 2] = [
+    Policy::Central,
+    Policy::Neighbours {
+        delay_ticks: 0,
+        drop_sender: None,
+    },
+];
+
+fn crossing(stream: &Stream, policy: Policy, offsets: &[f64], removed: &[u64]) -> Value {
+    evaluate(json!({"crossing":{
+        "stream":stream, "policy":policy, "offsets_m":offsets, "removed":removed
+    }}))
+    .unwrap()
+}
+
+#[test]
+fn bridge_planners_screen_weak_stock_and_replan_real_removals() {
+    for policy in BRIDGE_PLANNERS {
+        let mut stream = Stream::default();
+        // A fourth slab costs less to move than any of the working set.
+        // Its tensile limit is insufficient even under its own weight.
+        stream.stones[3] = stream.stones[0];
+        stream.stones[3].id = 4;
+        stream.stones[3].initial = [-1.25, 0.];
+        stream.stones[3].tensile_pa = 1.;
+        let good = plan(&stream, policy).unwrap();
+        assert_eq!(good.unresolved, 0);
+        assert_eq!(good.placements.len(), 3);
+        assert!(good.placements.iter().all(|p| p.stone != 4));
+        let removed = good.placements[2].stone;
+        for offset in [0., 0.15] {
+            let load = cross(&stream, &good.placements, offset, true).unwrap();
+            assert_eq!(load.outcome, Outcome::Passive);
+            assert_eq!(load.restraint_ns, 0.);
+        }
+        // The owner scores a manually proposed weak substitute independently.
+        let mut unsafe_deck = good.placements.clone();
+        unsafe_deck[2].stone = 4;
+        let fracture = cross(&stream, &unsafe_deck, 0., true).unwrap();
+        assert_eq!(fracture.outcome, Outcome::Incomplete);
+        assert!(fracture.peak_stress_pa > stream.stones[3].tensile_pa);
+        assert_eq!(fracture.wheel_drops, 0);
+        let denied = crossing(&stream, policy, &[0., 0.15], &[removed]);
+        let attempt = &denied["replanned"];
+        let damaged: Arrangement = serde_json::from_value(attempt["arrangement"].clone()).unwrap();
+        assert_eq!(damaged.placements.len(), 2);
+        assert_eq!(damaged.unresolved, 1);
+        assert!(damaged.ledger.lot(removed).is_none());
+        assert_eq!(damaged.ledger.lot(4).unwrap().at, 4);
+        assert_eq!(attempt["released"][0]["outcome"], "Incomplete");
+
+        // A sound replacement further along the same bank is available to
+        // both planners. The already-damaged deck still fails on its own.
+        stream.stones[3].tensile_pa = 2e6;
+        stream.stones[3].initial = [-3.8, 0.];
+        let recovered = crossing(&stream, policy, &[0., 0.15], &[removed]);
+        let replacement = &recovered["replanned"];
+        let fixed: Arrangement =
+            serde_json::from_value(replacement["arrangement"].clone()).unwrap();
+        assert_eq!(fixed.policy, policy);
+        assert_eq!(fixed.unresolved, 0);
+        assert!(fixed.ledger.lot(removed).is_none());
+        assert!(fixed.ledger.lot(4).unwrap().at >= 10_000);
+        assert_eq!(fixed.placements.len(), 3);
+        assert!(fixed.work_j > good.work_j);
+        fixed.ledger.audit().unwrap();
+        let mut reduced = stream.clone();
+        reduced.stones.retain(|s| s.id != removed);
+        assert_eq!(json!(plan(&reduced, policy).unwrap()), json!(fixed));
+        for (i, d) in [0., 0.15].into_iter().enumerate() {
+            assert_eq!(recovered["traversals"][i][1]["outcome"], "Incomplete");
+            let check = cross(&reduced, &fixed.placements, d, true).unwrap();
+            assert_eq!(check.outcome, Outcome::Passive);
+            assert_eq!(replacement["released"][i], json!(check));
+        }
+    }
+}
+
+#[test]
+fn bridge_layout_uses_the_requested_path_and_local_survey() {
+    let mut stream = Stream {
+        track_m: 0.72,
+        approach_m: 0.19,
+        ..Stream::default()
+    };
+    stream.stones.truncate(3);
+    for (i, s) in stream.stones.iter_mut().enumerate() {
+        s.initial[0] *= -1.; // opposite bank
+        s.id += 80;
+        s.size = [2.45, [0.50, 0.49, 0.44][i], 0.19];
+    }
+    stream.stones[1].size.swap(0, 1);
+    stream.stones.reverse();
+    let offsets = [0., 0.2, -0.2];
+    for policy in BRIDGE_PLANNERS {
+        let narrow = crossing(&stream, policy, &[0.], &[]);
+        assert_eq!(
+            narrow["arrangement"]["placements"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(narrow["traversals"][0][1]["outcome"], "Passive");
+        let wide = crossing(&stream, policy, &offsets, &[]);
+        let layout: Arrangement = serde_json::from_value(wide["arrangement"].clone()).unwrap();
+        assert_eq!(layout.placements.len(), 3);
+        assert_eq!(layout.unresolved, 0);
+        assert_eq!(wide["stream"]["approach_m"], 0.19);
+        assert_eq!(layout.collisions, 0);
+        for p in &layout.placements {
+            assert!(p.centre[0].abs() < 1e-12);
+            assert_eq!(p.quarter_turn, p.stone != 82);
+        }
+        assert!(layout.placements[0].centre[1] < -0.4);
+        for (i, offset) in offsets.iter().enumerate() {
+            let run = cross(&stream, &layout.placements, *offset, true).unwrap();
+            assert_eq!(run.outcome, Outcome::Passive);
+            assert_eq!(wide["traversals"][i][1], json!(run));
+        }
+        // A physically changed channel invalidates the old placement. No
+        // replacement receives a lot if the measured conditions preclude it.
+        for revised in [
+            Stream {
+                slope: 0.,
+                ..stream.clone()
+            },
+            Stream {
+                water_depth_m: 0.75,
+                ..stream.clone()
+            },
+            Stream {
+                width_m: 2.2,
+                ..stream.clone()
+            },
+            Stream {
+                approach_m: 0.16,
+                ..stream.clone()
+            },
+        ] {
+            let invalid = cross(&revised, &layout.placements, 0., true).unwrap();
+            assert_eq!(invalid.outcome, Outcome::Incomplete);
+            let refused = crossing(&revised, policy, &offsets, &[]);
+            assert_eq!(refused["arrangement"]["placements"], json!([]));
+            assert_eq!(refused["arrangement"]["work_j"], 0.);
+            assert_eq!(refused["traversals"][0][1]["outcome"], "Incomplete");
+        }
+    }
+    // Only the centralized planner can see a third compatible strip after
+    // it moves beyond radio range. A local agent cannot read the catalogue.
+    stream.stones[0].initial = [20., 0.];
+    let central = crossing(&stream, BRIDGE_PLANNERS[0], &offsets, &[]);
+    let local = crossing(&stream, BRIDGE_PLANNERS[1], &offsets, &[]);
+    assert_eq!(central["traversals"][1][1]["outcome"], "Passive");
+    assert!(local["arrangement"]["unresolved"].as_u64().unwrap() > 0);
+    assert!(
+        local["traversals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row[1]["outcome"] == "Incomplete")
+    );
+}
+
 #[test]
 fn a_fast_cart_must_touch_the_deck_between_integration_ticks() {
     // The front axle is inside the channel at (0, 10) ms and the rear at
@@ -36,6 +200,12 @@ fn a_fast_cart_must_touch_the_deck_between_integration_ticks() {
     assert_eq!(missing.outcome, Outcome::Incomplete);
     assert_eq!(missing.wheel_drops, 4);
     assert!((0.0..0.01).contains(&missing.first_failure_s.unwrap()));
+    let times = stream.traversal_times(&[]).unwrap();
+    assert_eq!(times.len() as u64, missing.steps);
+    assert_eq!(Some(times[1]), missing.first_failure_s);
+    assert!((times[1] - 0.005).abs() < 1e-12);
+    assert!(times.iter().any(|t| (*t - 0.045).abs() < 1e-12));
+    assert!((*times.last().unwrap() - 0.05).abs() < 1e-12);
 
     // A held deck can span the usual 20 ms grid and still have a 20 mm gap.
     stream.width_m = 2.;
@@ -54,6 +224,14 @@ fn a_fast_cart_must_touch_the_deck_between_integration_ticks() {
     let gap = cross(&stream, &[left, slab(2, 0.555)], 0., false).unwrap();
     assert_eq!(gap.outcome, Outcome::Incomplete);
     assert!(gap.wheel_drops >= 4);
+    let times = stream.traversal_times(&[left, slab(2, 0.555)]).unwrap();
+    assert_eq!(times.len() as u64, gap.steps);
+    assert!(times.contains(&gap.first_failure_s.unwrap()));
+    assert!(stream.traversal_times(&[left, left]).is_err());
+    stream.width_m = 20.;
+    stream.speed_m_s = 0.01;
+    assert!(stream.traversal_times(&[]).is_err());
+    assert!(cross(&stream, &[], 0., true).is_err());
 }
 
 #[test]
@@ -129,12 +307,36 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
             .unwrap();
         archive::reopen(&branch, head)
     };
-    let mut legacy = capture.clone();
+    let mut source_only = capture.clone();
+    let Evidence::Bridge(report) = &mut source_only.report.evidence else {
+        panic!()
+    };
+    // Before per-policy disturbances there were 4 × 3 ordinary runs,
+    // one missing slab and two restraint cases, each with 561 samples.
+    for t in &mut report.trials {
+        t.removal = None;
+    }
+    report.simulated_steps = 15 * 561;
+    source_only.report.steps = 15 * 561;
+    assert!(restore(&source_only).unwrap().replay().unwrap());
+
+    let mut legacy = source_only.clone();
     let Evidence::Bridge(report) = &mut legacy.report.evidence else {
         panic!()
     };
     let original = report.stream.take().unwrap();
     assert!(json!(&*report).get("stream").is_none());
+    // BLAKE3 of the complete original Bridge evidence, including both
+    // planners' allocations and costs, in Actions 49704206558 / 47486e37d.
+    let wire = serde_json::to_vec(&legacy.report.evidence).unwrap();
+    assert_eq!(wire.len(), 46_250);
+    assert_eq!(
+        digest(&wire),
+        [
+            238, 72, 31, 204, 24, 93, 181, 247, 176, 230, 12, 134, 23, 92, 228, 109, 208, 135, 212,
+            233, 106, 241, 158, 22, 124, 72, 141, 167, 234, 243, 114, 196,
+        ]
+    );
     let restored = restore(&legacy).unwrap();
     assert!(restored.replay().unwrap());
     let Evidence::Bridge(older) = &restored.report.evidence else {
@@ -144,8 +346,8 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     assert_eq!(older.inspection_stream().as_ref(), &original);
 
     // Internally consistent hashes cannot certify a forged outcome in
-    // either format, or a changed density even on a stone left on shore.
-    for mut forged in [legacy, capture.clone()] {
+    // any format, or a changed density even on a stone left on shore.
+    for mut forged in [legacy, source_only, capture.clone()] {
         let Evidence::Bridge(report) = &mut forged.report.evidence else {
             panic!()
         };
@@ -158,6 +360,15 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     };
     report.stream.as_mut().unwrap().stones[29].density_kg_m3 += 1.;
     assert!(restore(&changed).is_err());
+    let Evidence::Bridge(report) = &mut changed.report.evidence else {
+        panic!()
+    };
+    report.stream = Some(original);
+    report.trials[1].removal = None;
+    assert!(
+        restore(&changed).is_err(),
+        "Partial loss cannot identify an old capture"
+    );
 }
 
 fn reopen_bridge(path: &Path) {
@@ -190,6 +401,25 @@ fn reopen_bridge(path: &Path) {
         assert!(!pose.held && pose.quarter_turn);
     }
     assert!(report.stream.is_some());
+    assert_eq!(report.simulated_steps, (4 * 6 + 2) * 561);
+    for trial in &report.trials {
+        let loss = trial.removal.as_ref().unwrap();
+        assert_eq!(loss.stone, 3);
+        assert_eq!(loss.interrupted.outcome, Outcome::Incomplete);
+        assert!(loss.interrupted.wheel_drops > 0);
+        let attempt = loss.replanned.arrangement.as_ref().unwrap();
+        assert!(attempt.ledger.lot(loss.stone).is_none());
+        assert!(attempt.unresolved > 0);
+        assert_eq!(loss.replanned.released.len(), 2);
+        assert!(
+            loss.replanned
+                .released
+                .iter()
+                .all(|c| c.outcome == Outcome::Incomplete
+                    && c.wheel_drops > 0
+                    && c.restraint_ns == 0.)
+        );
+    }
     let mut stream = report.inspection_stream().into_owned();
     assert_eq!(stream.stones.len(), 30);
     assert_eq!(stream.width_m, 2.);

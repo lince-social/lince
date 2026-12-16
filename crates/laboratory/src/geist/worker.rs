@@ -882,14 +882,13 @@ impl Capture {
             self.checkpoint(),
             self.input.draft.budget.material_g,
         )?;
-        // Legacy named bridges omitted the stream. Require the original
-        // fixture and compare the full report in its original wire format.
+        // Earlier bridge captures omitted the stream or per-plan removals.
+        // Compare every observation in the archive's original wire format.
         if let (Evidence::Bridge(saved), Evidence::Bridge(fresh)) =
             (&self.report.evidence, &mut replayed.evidence)
-            && saved.stream.is_none()
-            && fresh.stream.as_ref() == Some(saved.inspection_stream().as_ref())
         {
-            fresh.stream = None;
+            fresh.replay_format(saved);
+            replayed.steps = fresh.simulated_steps;
         }
         Ok(encode(&replayed)? == encode(&self.report)?)
     }

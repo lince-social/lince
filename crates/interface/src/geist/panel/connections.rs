@@ -191,23 +191,15 @@ pub(super) fn controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx,uid:Option<&
         when(w,p,e,call,selected.clone());
         accordion(w,p,"geist-live-media","Allow a live media operation",move|w,p|{
             look::paragraph(w,p,look::BODY,look::INK,
-                "Review the pending ticket and its exact call in Discovered features. Check the devices, recipients and destinations. Permission applies once to this binding revision and ticket for 60 seconds. Approve the ticket separately. Stop capture from the mounted panel.");
-            let row = look::wrap_row(w,p);
-            w.part_key(row,"geist-authority");
-            look::button(w,row,"Allow this media operation once",move|w| {
-                let allow = |w: &mut World| -> Result<(),String> {
+                "Propose or replay the pending decision. Review its exact call in Discovered features including devices, recipients and destinations. Allow each operation once, then approve separately before expiry. Permission lasts up to 60 seconds. Stop capture from the mounted panel.");
+            crate::geist::media_controls::buttons(w,p,
+                move |w| {
                     let call = serde_json::from_value(parse(w,call)?).map_err(|e|e.to_string())?;
                     let binding = serde_json::from_value(parse(w,e.binding)?).map_err(|e|e.to_string())?;
                     let ticket = look::field_text(w,e.ticket);
-                    crate::geist::media_controls::permit(w,&call,binding,ticket)
-                };
-                let message = allow(w).err().unwrap_or_else(|| "Allowed once for 60 seconds. Approve the reviewed ticket to run.".into());
-                e.say(w,message);
-            });
-            look::button(w,row,"Revoke pending permission",move|w| {
-                crate::geist::media_controls::revoke(w);
-                e.say(w,"Pending media permission cleared.");
-            });
+                    let reply = w.peek(e.reply).ok_or("Open a pending proposal first")?;
+                    Ok((call,binding,ticket,reply))
+                }, move |w,message| e.say(w,message));
         });
         accordion(w,p,"geist-owner-trigger","Events from registered features",move|w,p|{
             let event=input(w,p,"Event name","");

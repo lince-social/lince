@@ -4,7 +4,7 @@
 use super::*;
 use lince_media_components::{Request, calls, mounted, speech, video};
 use nucleus::geist::Revision;
-use std::{cell::RefCell, time::Instant};
+use std::{cell::RefCell, collections::BTreeMap, time::Instant};
 mod validate;
 
 pub(super) fn describe() -> Value {
@@ -31,41 +31,88 @@ pub(super) fn handles(member: &str) -> bool {
 struct Permit {
     guard: Value,
     binding: Revision,
-    ticket: String,
     until: Instant,
+    expires_at_ms: i64,
 }
 
 #[derive(Default)]
-struct Permission(RefCell<Option<Permit>>);
+struct Permission(RefCell<BTreeMap<String,Permit>>);
 
 pub(super) fn revoke(w: &World) {
-    if let Some(perm) = w.ext::<Permission>() { perm.0.take(); }
+    if let Some(perm) = w.ext::<Permission>() { perm.0.borrow_mut().clear(); }
 }
 
-pub(super) fn permit(w: &mut World, call:&Call, binding:Revision, ticket:String) -> Result<(),String> {
-    if ticket.trim().is_empty() || ticket.len() > 512 || binding.uid.is_empty() || binding.revision == 0 {
-        return Err("Choose a pending ticket and binding revision".into());
+pub(super) fn buttons(
+    w:&mut World, parent:NodeIdx,
+    request:impl Fn(&mut World)->Result<(Call,Revision,String,Arc<Value>),String>+'static,
+    notice:impl Fn(&mut World,String)+Copy+'static,
+) {
+    use lince_controls::look;
+    let row = look::wrap_row(w,parent);
+    w.part_key(row,"geist-authority");
+    look::button(w,row,"Allow this media operation once",move|w| {
+        let grant = request(w).and_then(|(call,binding,ticket,reply)|
+            permit(w,&call,binding,ticket,&reply));
+        notice(w,grant.err().unwrap_or_else(||
+            "Allowed once until the proposal expires, up to 60 seconds. Approve separately.".into()));
+    });
+    look::button(w,row,"Revoke pending permission",move|w| {
+        revoke(w);
+        notice(w,"Pending media permissions cleared.".into());
+    });
+}
+
+pub(super) fn permit(w: &mut World, call:&Call, binding:Revision, ticket:String, reply:&Value) -> Result<(),String> {
+    let trace = reply.get("trace").unwrap_or(reply);
+    let now = nucleus::execution::now().timestamp_millis();
+    let expires_at_ms = trace["expires_at_ms"].as_i64().ok_or("Load the pending proposal first")?;
+    if ticket.trim().is_empty() || ticket.len() > 512 || binding.uid.is_empty() || binding.revision == 0
+        || trace["status"]!="proposed" || trace["ticket"]!=ticket || trace["binding"]!=json!(binding)
+        || expires_at_ms <= now {
+        return Err("Choose the current, unexpired proposal and binding revision".into());
     }
+    let actions = trace["decision"]["actions"].as_array().ok_or("Missing proposed actions")?;
+    let mut matching = actions.iter().enumerate().filter(|(_,action)| action[1]==true &&
+        serde_json::from_value::<Call>(action[0].clone()).is_ok_and(|c| &c==call));
+    let (index,_) = matching.next().ok_or("Select the exact proposed operation including its inputs")?;
+    if matching.next().is_some() { return Err("Use separate proposals for identical operations".into()); }
     let check = invoke(w,call,true,false)?;
     if check["live_permission"] != true {
         return Err("This operation needs ordinary review only".into());
     }
+    if trace["guards"][index] != check["guard"] { return Err("The mounted target changed".into()); }
+    // A graph supplies destination keys. Direct Rules derive the child key
+    // from the binding, parent ticket and ordinal, exactly as owners::apply.
+    let key = if trace["children"].is_array() {
+        let target = &trace["children"][index];
+        if target["withdrawn"] == true || !target["receipt"].is_null() ||
+            target["payload"] != nucleus::json::sha256_hex(call).map_err(|e|e.to_string())? {
+            return Err("The proposed media delivery changed".into());
+        }
+        target["key"].as_str().ok_or("Missing delivery key")?.to_owned()
+    } else {
+        nucleus::json::sha256_hex(&(&binding,&ticket,index)).map_err(|e| e.to_string())?
+    };
     let permission = w.ext::<Permission>().unwrap_or_else(|| {
         let permission = Rc::new(Permission::default());
         w.set_ext(permission.clone());
         permission
     });
-    permission.0.replace(Some(Permit {
-        guard:check["guard"].clone(), binding, ticket, until:Instant::now()+Duration::from_secs(60),
-    }));
+    let mut permits = permission.0.borrow_mut();
+    permits.retain(|_,p| p.until>Instant::now() && p.expires_at_ms>now);
+    if permits.len()>=64 { return Err("Revoke unused media permissions first".into()); }
+    permits.insert(key,Permit {
+        guard:check["guard"].clone(), binding, expires_at_ms, until:Instant::now()+Duration::from_secs(60),
+    });
     Ok(())
 }
 
 pub(super) fn consume(w: &World, check:&Value, binding:&Revision, ticket:&str) -> Result<(),String> {
     if check["live_permission"] != true { return Ok(()); }
-    let permit = w.ext::<Permission>().and_then(|p| p.0.take())
+    let permit = w.ext::<Permission>().and_then(|p| p.0.borrow_mut().remove(ticket))
         .ok_or("Allow this exact media operation once before approving the ticket")?;
-    if permit.until <= Instant::now() || &permit.binding != binding || permit.ticket != ticket ||
+    if permit.until <= Instant::now() || permit.expires_at_ms <= nucleus::execution::now().timestamp_millis()
+        || &permit.binding != binding ||
         permit.guard != check["guard"] {
         return Err("Media permission expired or the operation changed".into());
     }

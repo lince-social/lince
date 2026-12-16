@@ -8,6 +8,7 @@ use lince_content::{
 use lince_media_components::{self as panels, calls, speech, video};
 use std::sync::mpsc;
 mod calls_tests;
+mod permission_tests;
 
 const ITEM:ItemId = 71;
 
@@ -70,12 +71,15 @@ fn submit(cases:&mut Cases,w:&mut World,family:&str,name:&str,args:Value) -> Val
         let binding = Revision {uid:"mounted".into(),revision:1};
         assert!(handle(w,Intent::Check(call.clone()),false).is_err());
         assert!(handle(w,apply(&call,guard.clone()),true).is_err());
-        media_controls::permit(w,&call,binding.clone(),"other-ticket".into()).unwrap();
+        let proposal = json!({"binding":binding,"ticket":"pending","status":"proposed",
+            "expires_at_ms":i64::MAX,"guards":[guard],"decision":{"actions":[[call,true]]},
+            "children":[{"key":"private","payload":nucleus::json::sha256_hex(&call).unwrap()}]});
+        assert!(media_controls::permit(w,&call,binding.clone(),"other-ticket".into(),&proposal).is_err());
         assert!(handle(w,apply(&call,guard.clone()),true).is_err());
-        media_controls::permit(w,&call,binding.clone(),"private".into()).unwrap();
+        media_controls::permit(w,&call,binding.clone(),"pending".into(),&proposal).unwrap();
         media_controls::revoke(w);
         assert!(handle(w,apply(&call,guard.clone()),true).is_err());
-        media_controls::permit(w,&call,binding,"private".into()).unwrap();
+        media_controls::permit(w,&call,binding,"pending".into(),&proposal).unwrap();
     }
     assert_eq!(w.store.out.len(),before);
     let reply = handle(w,apply(&call,guard.clone()),true).unwrap();

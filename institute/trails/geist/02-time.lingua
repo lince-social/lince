@@ -37,7 +37,7 @@ Select one occurrence of a carriage in a user-built assembly. Show its parent, r
 
 An unconstrained visual asset may expose only placement. A rail without a motor may expose position and a force input. Show what is missing for target control and let the person add a drive or bind an explicit feedback controller. Never substitute a pose edit for a failed motor request. A presentation-only animation has its own destination and leaves physical readings unchanged.
 
-Use the axes, rates, forces, torques and impulses in `crates/laboratory/src/geist/control/scene/motion.rs` for the numerical mapping. Apply the same offer to hand control, a Karma Rule and a learned controller. Respect manual takeover, resolve competing writers through [03](03-areas.lingua) and invalidate stale commands if a joint changes during a run. Preserve normal mechanics when an influence ends.
+Use the axes, rates, forces, torques and impulses in `crates/laboratory/src/geist/control/scene/motion.rs` for the numerical mapping. Apply the same offer to hand control, a Karma Rule and a learned controller. Respect manual takeover, resolve competing writers through [03](../geist-reference/03-areas.lingua) and invalidate stale commands if a joint changes during a run. Preserve normal mechanics when an influence ends.
 
 ### Two reusable motion operations
 
@@ -48,7 +48,7 @@ These signatures illustrate what the action picker needs to express. Resolve the
 | `moveObject(target, coordinates, angle, duration)` | Choose absolute or relative coordinates, frame, axis of rotation, angle units, interpolation and clock. For a simulated path require a positive duration and declare how contacts, interruption and final velocity are handled. Changing a saved placement or teleporting needs a separate choice. |
 | `addMomentum(target, impulse, point)` | Apply a vector impulse in N·s once at a specified point in a named frame. At the centre of mass of a free body it changes linear momentum by that vector. An offset can also change angular momentum. Show the effect of constraints, contacts and any enforced bound. |
 
-One accepted request may schedule a finite sequence. The motion owner interpolates it on the declared clock. A Frequency can start a sequence without issuing each frame. Record what happens if a new request arrives during a move. Resolve manual takeover, cancellation and priority through [03](03-areas.lingua). Never run two independent pose writers or silently discard the momentum of a free body when changing modes.
+One accepted request may schedule a finite sequence. The motion owner interpolates it on the declared clock. A Frequency can start a sequence without issuing each frame. Record what happens if a new request arrives during a move. Resolve manual takeover, cancellation and priority through [03](../geist-reference/03-areas.lingua). Never run two independent pose writers or silently discard the momentum of a free body when changing modes.
 
 ### How long an action lasts
 
@@ -207,7 +207,7 @@ A wire delivers changed levels. Direct inputs in separate batches can carry equa
 The checked implementation copies domain state into checkpoints, constructs writer sets and allocates staging storage. Keep it as the reference for arbitrary topology and fallible owners. Prepare the frequent path once per topology and binding revision.
 
 1. Resolve typed port indices, one-writer checks, dependency order, feedthrough, affected domains, deadlines and fixed-size undo storage. Require cheap identity and revision reads on each numerical owner. A fallback that rebuilds a schema each tick must stay off this path.
-2. At a due time gather into contiguous per-role arrays, run only ready controllers and stage bounded proposals. Split `Controller::tick` at the proposal boundary for shared targets. Its live path currently calls `Feature::apply` directly. Arbitrate all proposals in [03](03-areas.lingua) before the single owner write. Expire the old claim before deciding, then publish the resulting value once after arbitration and settling.
+2. At a due time gather into contiguous per-role arrays, run only ready controllers and stage bounded proposals. Split `Controller::tick` at the proposal boundary for shared targets. Its live path currently calls `Feature::apply` directly. Arbitrate all proposals in [03](../geist-reference/03-areas.lingua) before the single owner write. Expire the old claim before deciding, then publish the resulting value once after arbitration and settling.
 3. Reserve all changes first. Commit once through infallible prepared operations or use preallocated rollback state for every affected domain, wire, timer and policy. Restore the last complete point on any error. Leave fallible unbounded work on the checked path. Time that path separately and refuse a real-time guarantee it cannot meet.
 4. Keep the same ordering, guard limits, observations and receipts on both paths. Record compact numeric dispositions in reserved storage. Format messages and persist permitted captures off the stepping thread. Compare a paused domain, simultaneous edges, failed second writer, repeated impulse and topology change against the checked reference.
 

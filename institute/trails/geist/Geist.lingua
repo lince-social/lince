@@ -83,7 +83,7 @@ The [binding in 01](01-controls.lingua) is the shared definition. Resolve roles,
 | What happens | Who runs it | What crosses to another path |
 | --- | --- | --- |
 | A button activates or a Rule admits an occurrence | The interface owns input. [Karma](08-karma.lingua) owns durable evaluation and recovery. | A typed request with an occurrence key. Repeated delivery returns its prior disposition. |
-| A solver reaches a decision boundary | The [simulation](02-time.lingua) runs prepared local computations and resolves [competing claims](03-areas.lingua) once. | Bounded proposals in, observations and selected events out. One effective write per receiver and microstep. |
+| A solver reaches a decision boundary | The [simulation](02-time.lingua) runs prepared local computations and resolves [competing claims](../geist-reference/03-areas.lingua) once. | Bounded proposals in, observations and selected events out. One effective write per receiver and microstep. |
 | An image, audio block or model answer arrives | The [media service and workers](09-deployment.lingua) align samples and run compatible processors. | Immutable data or expiring leases. A slow result may supply a new target if it is still valid. |
 | A trial changes a design or inventory | The [experiment](06-goals.lingua) prepares an alternative. The [owner](../geist-reference/04-redesign.lingua) decides publication. | A validated candidate, expected reads and a durable receipt when kept. |
 
@@ -161,7 +161,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | --- | --- | --- |
 | 01 | Extend | **Generate the model offer, Karma choices and interface Behaviors from the same readings, events and operations.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
 | 02 | Extend | **Separate placement, timed motion, targets and impulses on user assemblies.** Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
-| 03 | Integrate | Resolve shared writers and retire only the affected memberships. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
 | 05 | Integrate | Drive part and joint coordinates, inspect loaded reach, rebuild a fastener and edit board and die candidates. See `engineering/`, `ecad/src/`, `study.rs` and `interface/src/geist/panel/engineering.rs`. |
 | 06 | Extend | **Bind interface events directly to actions. Edit connections from a selection, Square, Rule or saved Command.** Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
 | 07 | Extend | **Train and evaluate a torque-only return to rest through the deployed mapping.** Prepare recorded and corrected examples, select a local or external trainer, pause, resume, compare and export. See `control/project.rs`, `control/train/`, `control/jobs/` and `cell/src/geist/lab/training.rs`. |
@@ -189,7 +188,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 
 - [01 Existing controls and delegated decisions](01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
 - [02 Motion and signal timing](02-time.lingua) works through the pendulum, four flashes, floating circuit board, clock and replay.
-- [03 Group behavior and spatial fields](03-areas.lingua) defines group memory, spatial membership, water, overlapping influences and editable Areas.
 - [05 Detailed control of engineered things](05-engineering.lingua) descends to individual degrees of freedom, CAD features, fasteners, electronics and silicon layout.
 
 ### How a solution is found and used

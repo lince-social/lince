@@ -101,6 +101,7 @@ jobs:
           assemble build -p geist --example particle || failed=1
           assemble build -p lingua || failed=1
           if [[ "${{ inputs.measurement }}" == "true" ]]; then
+            assemble build --release -p lince-laboratory --bin lince-laboratory-worker || failed=1
             assemble test --release --no-run -p lince-laboratory --lib --test geist_timing --test geist_allocations --test geist_seeds || failed=1
           fi
           exit "$failed"

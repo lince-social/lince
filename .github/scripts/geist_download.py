@@ -19,6 +19,7 @@ import zipfile
 
 API = "repos/lince-social/lince/actions"
 ROOT = Path("target/geist-audit")
+FOCUSED_BINARIES = {"focus-host", "focus-placement"}
 
 
 def require(condition, reason):
@@ -104,7 +105,7 @@ def binaries(directory, lane, revision, expected):
         for program, meta in suite["programs"].items():
             require(Path(program).name == program and program in hashes and os.access(dest / program, os.X_OK),
                     f"Missing executable {program}")
-            if lane in {"release", "focus-host"}:
+            if lane == "release" or lane in FOCUSED_BINARIES:
                 require(meta["profile"]["opt_level"] == "3" and not meta["profile"]["debug_assertions"],
                         f"Unoptimized executable {program}")
     actual = {p.relative_to(dest).as_posix(): digest(p) for p in dest.rglob("*")
@@ -119,6 +120,7 @@ def main():
     parser.add_argument("lane", help="release, suite, display, evidence[-lane] or focus-lane")
     parser.add_argument("revision", help="expected local commit")
     parser.add_argument("--archive-sha256", help="tarball digest published by the producing job")
+    parser.add_argument("--resume-from", type=Path, help="Reuse an interrupted bundle.zip for this run and lane")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9-]{0,60}", args.lane), "Invalid lane")
     revision = subprocess.check_output(
@@ -131,17 +133,33 @@ def main():
     archive = out / "bundle.zip"
     print(f"Downloading {info['name']} to {out}", flush=True)
     with archive.open("xb") as stream:
-        subprocess.run(["gh", "api", "--allow-escape-sequences", f"{API}/artifacts/{info['id']}/zip"],
-                       stdout=stream, check=True, timeout=1800)
+        if args.resume_from:
+            previous = args.resume_from.resolve(strict=True)
+            require(previous.parent.parent == folder.resolve() and previous.name == "bundle.zip"
+                    and previous.parent.name.startswith(args.lane + "-") and previous.is_file()
+                    and previous != archive.resolve(), "Expected an earlier download of this run and lane")
+            # Never append to the original evidence. Only the combined digest
+            # supplied by Actions can authorize extraction.
+            with previous.open("rb") as prefix:
+                shutil.copyfileobj(prefix, stream, length=1024 * 1024)
+        offset = stream.tell()
+        remaining = info["size_in_bytes"] - offset
+        require(remaining >= 0, "Archive prefix exceeds Actions artifact size")
+        if remaining:
+            headers = ["-H", f"Range: bytes={offset}-"] if offset else []
+            stream.flush()
+            subprocess.run(["gh", "api", "--allow-escape-sequences", *headers,
+                            f"{API}/artifacts/{info['id']}/zip"], stdout=stream,
+                           check=True, timeout=max(1800, remaining // 400_000))
     require(archive.stat().st_size == info["size_in_bytes"] and
             "sha256:" + digest(archive) == info["digest"], "Outer artifact digest mismatch")
     payload = out / "payload"
     payload.mkdir()
     unpack_zip(archive, payload)
     info.update(run=args.run, revision=revision)
-    if args.lane == "focus-host":
-        require((payload / "revision").read_text().strip() == revision, "Wrong host revision")
-    if args.lane in {"release", "suite", "display", "focus-host"}:
+    if args.lane in FOCUSED_BINARIES:
+        require((payload / "revision").read_text().strip() == revision, "Wrong focused revision")
+    if args.lane in {"release", "suite", "display"} or args.lane in FOCUSED_BINARIES:
         info.update(binaries(payload, args.lane, revision, args.archive_sha256))
     elif args.lane.startswith("focus-"):
         require((payload / "revision").read_text().strip() == revision, "Wrong focused revision")

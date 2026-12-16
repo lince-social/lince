@@ -30,6 +30,7 @@ DISPATCH = "test-cell-geist_dispatch"
 COVERAGE = "test-cell-geist_coverage"
 JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
 HOST = "test-laboratory-geist_host"
+INTERFACE = "test-interface-lince_interface"
 HOST_PROBE = runpy.run_path(str(Path(__file__).with_name("geist_host.py")))
 METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 MEASURE = METERS | {"test-laboratory-geist_seeds"}
@@ -191,7 +192,9 @@ JOINS = {
            "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
-    "10": ("mounted_placement_survives_refinement_simulation_and_private_adoption",
+    "10": ("placement_percentiles_exclude_the_cold_press_and_keep_sample_order",
+           "fewer_verified_steps_cannot_hide_a_slow_or_disagreeing_bell_decision",
+           "mounted_placement_survives_refinement_simulation_and_private_adoption",
            "tied_bell_plans_keep_the_canonical_winner_and_infeasible_search_abstains",
            "a_passive_or_actuated_simulation_feeds_the_same_prediction_project",
            "predictor_uses_applied_values_and_refuses_stale_or_missing_event_inputs",
@@ -234,7 +237,10 @@ JOINS = {
            "hauling_a_log_requires_a_clear_loading_cell_after_felling",
            "moved_retained_tree_invalidates_access_but_not_the_timber_batch",
            "a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell"),
-    "15": ("a_fast_cart_must_touch_the_deck_between_integration_ticks",
+    "15": ("bridge_preview_uses_captured_water_depth_and_marks_reconstructed_scenes",
+           "a_jump_uses_the_entered_floor_and_a_triangle_ignores_it",
+           "action_fields_are_independent_and_converted_to_owner_units",
+           "a_fast_cart_must_touch_the_deck_between_integration_ticks",
            "a_kept_local_bridge_reopens_and_survives_only_the_supported_changes",
            "saved_chair_repeats_the_floor_exam_without_any_controller",
            "the_nine_scale_drawings_face_the_declared_perturbations",
@@ -524,6 +530,7 @@ def external_connection(send, job, schema):
     """Reopen the candidate after the independent trainer has exited."""
     artifact = job["artifact"]
     portable = send("model", task={"export": artifact})
+    require(portable["version"] == 1 and portable["payload_bytes"] > 0, "Invalid policy envelope")
     imported = send("model", task={"Import": {"Portable": json.dumps(portable, allow_nan=False)}})
     require(imported["artifact"] == artifact, "Reimport changed the trained model identity")
 
@@ -537,14 +544,23 @@ def external_connection(send, job, schema):
     changed = dict(schema, inputs=[dict(schema["inputs"][0], unit="m")])
     wrong = policy(changed)
     require(wrong["compatibility"] == "incompatible" and wrong["differences"], wrong)
-    require(policy(schema, period=2000000)["compatibility"] == "incompatible",
-            "A new decision interval needs an explicit mapping")
+    slower = policy(schema, period=2000000)
+    require(slower["compatibility"] == "incompatible" and slower["differences"], slower)
     card = policy(schema, connect=True)
     require(card["present"] and card["compatibility"] == "same-interface", card)
     link = card["connection"]
     require(link["inert"] and link["period_ns"] == 1000000 and not link["prediction"], link)
-    kernel = link["draft"]["runtime"]["graph"]["nodes"][link["node"]]["processor"]
-    require(kernel["artifact"] == artifact and kernel["kind"] == "model", kernel)
+    node = link["draft"]["runtime"]["graph"]["nodes"][link["node"]]
+    kernel = node["processor"]
+    require(kernel["artifact"] == artifact and kernel["kind"] == "model"
+            and kernel["inputs"] == ["x0"] and kernel["outputs"] == ["y0"]
+            and node["inputs"]["x0"]["source"] == {"from":"event", "path":"/observations/signal"}
+            and link["projections"] == {"answer":"command0"}, link)
+    # The library compares interfaces. The runtime must separately deny
+    # missing observations and wrong shapes before running a model.
+    missing = send("preview", draft=link["draft"], event={}, refuse="Missing input x0")
+    wrong_shape = send("preview", draft=link["draft"], event={"observations":{"signal":[0.25]}},
+                       refuse="Invalid input x0")
     # Exercise the same prepared kernel as the connected graph. These
     # cache assertions make no latency claim about the test machine.
     runtime = {"model":dict(artifact=artifact, inputs=[], outputs=kernel["outputs"])}
@@ -557,8 +573,11 @@ def external_connection(send, job, schema):
     output, _ = send("model", task=dict(task, input=[0.25], state=[]))
     require(len(output) == 1 and math.isfinite(output[0]), output)
     return dict(connection=link, score=output[0], card=card["card"], job=job["id"],
-                artifact=artifact, cache_hits=[first["cache_hit"], second["cache_hit"]],
-                mismatch=wrong["differences"])
+                training=job["training"], trainer=job["trainer"], artifact=artifact,
+                imported=imported["artifact"], cache_hits=[first["cache_hit"], second["cache_hit"]],
+                compatibility=card["compatibility"], period_ns=link["period_ns"],
+                mismatch=dict(unit=wrong["differences"], period=slower["differences"]),
+                refusals=dict(missing=missing, shape=wrong_shape))
 
 
 def control_record(send, artifact, *, external=None):
@@ -608,26 +627,33 @@ def control_record(send, artifact, *, external=None):
                        actions=[dict(call=dict(write, args=dict(amount=before)), review=True)])
         current = enable(restore)
         link = external["connection"]
+        # Connect the card's single declared observation to the native
+        # quantity. Re-sample it for every decision, including after a write.
         draft = dict(link["draft"], name="Independent policy", budget_ms=60000,
                      reads={"current":observation}, actions=[action], result=score)
-        draft["runtime"]["graph"]["retain"] = True  # Synthetic evidence for offline replay.
-        event = {"observations":{"signal":float(before)}}
+        graph = draft["runtime"]["graph"]
+        graph["retain"] = True  # Synthetic evidence for offline replay.
+        graph["nodes"][link["node"]]["inputs"]["x0"]["source"] = {
+            "from":"formula", "expr":{"to-real":actual}}
         preview = send("preview", draft=draft, event=event)
         require(math.isclose(preview["decision"]["result"], external["score"], abs_tol=1e-6)
                 and readback(observation) == before, preview)
         plan = send("revision-plan", binding=current, draft=draft)
         require(plan["changed"]["runtime"] and not plan["starts_enabled"], plan)
-        send("switch", binding=current, draft=draft, approval="0" * 64, refuse="Approval expired")
+        refusals = external["refusals"]
+        refusals["approval"] = send("switch", binding=current, draft=draft, approval="0" * 64,
+                                    refuse="Approval expired")
         installed = send("switch", binding=current, draft=draft, approval=plan["approval"])
         ref = installed["binding"]
         require(installed["status"] == "inert" and ref["uid"] == current["uid"]
                 and ref["revision"] == current["revision"] + 1, installed)
-        send("invoke", binding=ref, event=event, ticket="inert", refuse="Binding inactive")
+        refusals["inert"] = send("invoke", binding=ref, event=event, ticket="inert",
+                                 refuse="Binding inactive")
         send("change", binding=ref, change="enable")
         declined = dict(binding=ref, ticket="declined")
         require(send("invoke", event=event, **declined)["status"] == "proposed", declined)
         require(send("review", accept=False, **declined)["status"] == "declined", declined)
-        send("review", accept=True, **declined, refuse="already decided")
+        refusals["declined"] = send("review", accept=True, **declined, refuse="already decided")
         require(readback(observation) == before, "Declining a proposal changed the owner")
     else:
         ref = enable(draft)
@@ -641,14 +667,17 @@ def control_record(send, artifact, *, external=None):
     if external:
         require(math.isclose(accepted["decision"]["result"], external["score"], abs_tol=1e-6),
                 "Applied a different policy from the preview")
-        send("review", accept=True, **ticket, refuse="already decided")
+        refusals["duplicate"] = send("review", accept=True, **ticket, refuse="already decided")
         late = dict(binding=ref, ticket="withdrawn")
-        require(send("invoke", event=event, **late)["status"] == "proposed", late)
+        after_write = send("invoke", event=event, **late)
+        require(after_write["status"] == "proposed" and
+                after_write["reads"]["current"][0]["quantity"] == expected, after_write)
     released = send("change", binding=ref, change="release")
     if external:
         require(released["status"] == "released" and released["pending"] is None, released)
-        send("review", accept=True, **late, refuse="Proposal withdrawn")
-        send("invoke", binding=ref, event=event, ticket="after-release", refuse="Binding inactive")
+        refusals["withdrawn"] = send("review", accept=True, **late, refuse="Proposal withdrawn")
+        refusals["released"] = send("invoke", binding=ref, event=event, ticket="after-release",
+                                    refuse="Binding inactive")
     offline = send("replay", **ticket)
     require(offline["matches"] and not offline["external_calls"], offline)
     require(readback(observation) == expected, "Release or replay changed the native owner")
@@ -895,10 +924,13 @@ def journey(lince, env, directory, output):
                     job_id = {"id": job["id"]}
                     send("train", provider="teacher", operation={"Start": job_id})
                     trained = train({"Wait": job_id})
-                    require(trained["status"] == "Completed", trained)
+                    require(trained["status"] == "Completed" and trained["id"] == job["id"]
+                            and trained["method"] == "Provider" and trained["epoch"] > 0, trained)
                     external_artifact = send("model", task={"job": job["id"]})["artifact"]
                     require(len(external_artifact) == 64, "No external artifact")
-                    external_job.update(id=job["id"], artifact=external_artifact)
+                    external_job.update(id=job["id"], artifact=external_artifact, trainer=description,
+                                        training={key:trained[key] for key in
+                                                  ("id", "method", "status", "epoch", "epochs")})
                     candidate = dict(name="live provider", reads={}, budget_ms=5000,
                                      runtime={"service": dict(provider="teacher",
                                               inputs=[{"read":"/event/x"}], outputs=["y"])},
@@ -971,6 +1003,8 @@ def main():
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--performance", action="store_true",
                         help="Run the optimized training comparison and release meters from a measurement bundle")
+    parser.add_argument("--placement", action="store_true",
+                        help="Measure the private mounted placement workflow alone in the desktop suite")
     parser.add_argument("--relocate", action="store_true")
     parser.add_argument("--worker", type=Path,
                         help="Use another prebuilt Lince executable as the bounded study worker")
@@ -983,13 +1017,18 @@ def main():
     args = parser.parse_args()
     if args.plan_stage:
         args.only.append(PLAN)
+    if args.placement:
+        require(not (args.full or args.performance or args.only or args.worker or args.compare_matrix)
+                and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
+                "Run --placement alone with LINCE_GEIST_EXCLUSIVE=1 and the bundled desktop worker")
+        args.only.append(INTERFACE)
     bundle = args.bundle.resolve()
     output = args.output.resolve()
     require(output.is_relative_to(Path("target").resolve()), "Write evidence under target/")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
-    meters = MEASURE
+    meters = {INTERFACE} if args.placement else MEASURE
     if HOST in args.only:
         require(args.performance and args.only == [HOST]
                 and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
@@ -999,20 +1038,29 @@ def main():
         require(args.only == [DISPATCH] and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
                 "Run dispatch timing alone with LINCE_GEIST_EXCLUSIVE=1")
         meters = {DISPATCH}
-    if args.performance:
-        require(meters.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
-        for name in meters:
+    worker_name = "lince-laboratory-worker"
+    if args.performance and worker_name + "-release" in build["programs"]:
+        worker_name += "-release"
+    if args.performance or args.placement:
+        expected_programs = meters | ({"lince"} if args.placement else set())
+        if args.performance and (not args.only or "test-laboratory-geist_timing" in args.only):
+            require(args.worker is None, "Controller timing requires the bundled release worker")
+            expected_programs.add(worker_name)
+        require(expected_programs.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
+        for name in expected_programs:
             profile = build["programs"][name]["profile"]
             require(not profile["debug_assertions"] and profile["opt_level"] == "3",
                     f"Expected an optimized release meter for {name}")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
     prepare(build, bundle, args.relocate)
-    worker = args.worker.resolve() if args.worker else bundle / "lince-laboratory-worker"
+    worker = args.worker.resolve() if args.worker else bundle / worker_name
     report = {"revision":build["revision"], "machine":platform.platform(),
               "hardware_budgets":"unmeasured", "full":args.full, "only":args.only, "runs":[],
               "suite_sha256":digest(bundle / "suite.json")}
-    if args.worker:
+    if args.worker or (args.performance and worker.is_file()):
         report["worker_sha256"] = digest(worker)
+    elif args.placement:
+        report["worker_sha256"] = digest(bundle / "lince")
     def stage(name, argv=None):
         if args.only and name not in args.only:
             return
@@ -1039,7 +1087,7 @@ def main():
                     env["LINCE_GEIST_COVERAGE_CASES"] = str(output / "coverage-cases.jsonl")
                 if name == "test-interface-lince_interface":
                     env["LINCE_GEIST_DESKTOP_CASES"] = str(output / "desktop-cases.json")
-                if name in {DISPATCH, HOST} and name in meters:
+                if name in {DISPATCH, HOST, INTERFACE} and name in meters:
                     env["LINCE_GEIST_EXCLUSIVE"] = "1"
                 if name in meters:
                     measurement = output / (name + ".json")
@@ -1108,6 +1156,10 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
+        if name == INTERFACE and args.placement:
+            stage(name, [bundle / name, *flags, "--ignored", "--show-output",
+                         "isolated_placement_milestones"])
+            continue
         if name == HOST:
             if args.performance and name in meters:
                 stage(name, [bundle / name, *flags, "--ignored", "--show-output",
@@ -1176,7 +1228,7 @@ def main():
                                      bundle / "lince", "--output", output / "study-restarts.json",
                                      "--training", output / "training-labels.json"])
     measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
-    if args.performance and (meters - {"test-laboratory-geist_seeds"}):
+    if args.placement or (args.performance and (meters - {"test-laboratory-geist_seeds"})):
         report["measured_programs"] = sorted(meters & measured)
         report["hardware_budgets"] = "review the individual measured budgets on this host"
     if args.compare_matrix and (output / "matrix.json").is_file():

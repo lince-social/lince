@@ -34,13 +34,14 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     elif target["name"] in {"lince", "lince-laboratory-worker", "lingua", "particle"}:
         name = target["name"]
         # Building the extra meters in a regular checkout links a release
-        # worker too. Retain the regular worker beside the regular harness.
+        # worker too. Keep it separate from the regular harness worker.
         if (name == "lince-laboratory-worker" and "--measurements" not in sys.argv
                 and "release" in path.parts):
-            continue
+            name = "lince-laboratory-worker-release"
         if name == "lince":
             if "ui" in obj["features"]:
-                path = root.parent / "lince-desktop"
+                if "--placement-only" not in sys.argv:
+                    path = root.parent / "lince-desktop"
             else:
                 name = "lince-headless"
     else:
@@ -50,7 +51,13 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     shutil.copy2(path,root / name)
 
 required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
-if "--host-only" in sys.argv:
+if "--placement-only" in sys.argv:
+    required = {"lince", "test-interface-lince_interface"}
+    if set(manifest["programs"]) != required or any(
+            item["profile"]["opt_level"] != "3" or item["profile"]["debug_assertions"]
+            for item in manifest["programs"].values()):
+        raise SystemExit("Expected only the release desktop and placement harness")
+elif "--host-only" in sys.argv:
     required = {"test-laboratory-geist_host"}
     if set(manifest["programs"]) != required:
         raise SystemExit("Expected exactly the optimized host library")

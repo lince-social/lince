@@ -131,6 +131,17 @@ python3 -IB crates/laboratory/tests/geist_studies.py "$desktop_program" \
   --host headless --output target/geist-rendered-studies.json
 ```
 
+### Private placement timing
+
+Run the `placement` lane of the [focused workflow](../../.github/workflows/geist-focus.yml). Download its `focus-placement` archive with the [verified downloader](../../.github/scripts/geist_download.py). Set `placement_bundle` to the fresh `payload/programs/geist-suite` directory. The release harness uses the desktop from the same build as its worker. Give this trial the machine to itself.
+
+```sh
+LINCE_GEIST_EXCLUSIVE=1 python3 -IB crates/laboratory/tests/geist_product.py "$placement_bundle" \
+  --placement --revision "$revision" --output target/geist-placement --relocate
+```
+
+Read `test-interface-lince_interface.json` together with the test log. The clock covers submission through the private mounted preview, editable geometry, the dynamics check and adoption. It excludes physical scanout. A separate functional check exercises the same authoring path during ordinary CI.
+
 ### Isolated host profiles
 
 On the reference machine, use the verified optimized suite for the three host cases. Keep the output on the local SSD under `target/`. The runner places the private adoption branch under the same directory so that commits exercise the actual disk. Use a fresh extraction when relocating the shipped loader. Run each profile on its own while the other agents and downloads are idle.

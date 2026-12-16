@@ -113,7 +113,8 @@ def verify_suite(folder, flavor):
     for name, program in programs.items():
         require(Path(name).name == name and name in hashes and os.access(folder / name, os.X_OK),
                 f"Not a verified executable: {name}")
-        optimized = flavor == "release" or name in {"test-laboratory-" + t for t in METERS}
+        optimized = (flavor == "release" or name == "lince-laboratory-worker-release"
+                     or name in {"test-laboratory-" + t for t in METERS})
         profile = program["profile"]
         if optimized:
             require(profile["opt_level"] == "3" and not profile["debug_assertions"],

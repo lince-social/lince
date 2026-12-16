@@ -23,6 +23,7 @@ case "$LANE" in
     python3 -IB .github/scripts/geist_inventory.py changes
     ;;
   core)
+    exercise -p lince-worker --test b53 -- cancellation_after_dispatch --test-threads=1
     exercise -p nucleus --test geist_graph -- --test-threads=1
     exercise -p nucleus --lib -- trust_analysis::remote::tests --test-threads=1
     exercise -p engine --test command_queries --test karma_geist -- --test-threads=1
@@ -82,6 +83,21 @@ PY
     export LINCE_GEIST_MEASUREMENT="$PWD/target/geist-focus/seeds.json"
     exercise --release -p lince-laboratory --test geist_seeds -- --ignored --test-threads=1
     ;;
+  placement)
+    export CARGO_PROFILE_RELEASE_LTO=thin
+    bash .github/actions/linux-build/ubuntu.sh patchelf
+    # Link the actual desktop worker and the mounted test. Only the functional
+    # case runs here. The separate latency trial requires an idle reference host.
+    cargo build --locked --release -p lince --bin lince \
+      --message-format=json-render-diagnostics > target/placement.jsonl
+    cargo test --locked --release -p lince-interface --lib --features placement-test --no-run \
+      --message-format=json-render-diagnostics >> target/placement.jsonl
+    python3 -IB .github/scripts/geist_bundle.py target/placement.jsonl --placement-only
+    LINCE_GEIST_TEST_WORKER="$PWD/target/geist-suite/lince" \
+      target/geist-suite/test-interface-lince_interface mounted_placement_survives \
+        --ignored --test-threads=1 | tee target/geist-focus/rehearsal.log
+    grep -q 'test result: ok. 1 passed;' target/geist-focus/rehearsal.log
+    ;;
   host)
     # Rebuild and exercise only the optimized library needed for the
     # reference disk and idle profiles. Its release flags match integration.
@@ -92,9 +108,6 @@ PY
       | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
     python3 -IB .github/scripts/geist_bundle.py target/host.jsonl --host-only
     target/geist-suite/test-laboratory-geist_host geist::adoption:: --test-threads=1
-    tar -C target -cf - geist-suite | pigz -1 > target/geist-focus/geist-focus-host.tar.gz
-    (cd target/geist-focus && sha256sum geist-focus-host.tar.gz > geist-focus-host.tar.gz.sha256)
-    cat target/geist-focus/geist-focus-host.tar.gz.sha256 >> "$GITHUB_STEP_SUMMARY"
     ;;
   cell)
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
@@ -112,4 +125,10 @@ PY
     ;;
   *) echo "Unknown Geist test group" >&2; exit 2 ;;
 esac
+if [[ "$LANE" == placement || "$LANE" == host ]]; then
+  archive="geist-focus-$LANE.tar.gz"
+  tar -C target -cf - geist-suite | pigz -1 > "target/geist-focus/$archive"
+  (cd target/geist-focus && sha256sum "$archive" > "$archive.sha256")
+  cat "target/geist-focus/$archive.sha256" >> "$GITHUB_STEP_SUMMARY"
+fi
 exit "$failed"

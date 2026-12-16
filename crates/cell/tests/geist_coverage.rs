@@ -112,6 +112,14 @@ async fn isolate<T>(
 // Keep the private service path runnable without the larger physics,
 // collaboration and knowledge fixtures, particularly after a host change.
 async fn reviewed_service_forms_reach_local_hosts_only() {
+    // Cell's data root is fixed for the lifetime of the process. Give
+    // this independent test a separate process, just like the PTY case.
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--private-service-forms").status().unwrap();
+    assert!(result.success(), "Private service exercise failed: {result}");
+}
+
+async fn service_forms_child() {
     let root = tempfile::tempdir().unwrap();
     let mut receipts = management::Receipts::new();
     let mut failures = Vec::new();
@@ -459,6 +467,11 @@ async fn extension_receipts() -> management::Receipts {
 // Enter the child protocol before creating a runtime, just as Lince does.
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
+    if std::env::args().nth(1).as_deref() == Some("--private-service-forms") {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(service_forms_child());
+        return ExitCode::SUCCESS;
+    }
     #[cfg(target_os="linux")]
     if std::env::args().nth(1).as_deref() == Some(services::login::CHILD) {
         services::login::child();

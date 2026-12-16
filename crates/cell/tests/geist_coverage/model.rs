@@ -56,6 +56,9 @@ async fn artifacts(s:&mut Suite<'_>) {
     let verified=s.exercise("Verify",json!({"Verify":src}),"/Verify/version",
         json!(65535),"unrecognized policy version").await;
     assert_eq!(verified["artifact"],imported["artifact"]);
+    assert_eq!(verified["result"]["Policy"]["requirements"],
+               json!(src.prepare().unwrap().requirements()));
+    assert!(imported["result"]["Policy"].get("requirements").is_none());
     let rule=s.exercise("rule",json!({"rule":"0.5*x0","inputs":1,"outputs":1}),
         "/rule",json!("x1"),"reading outside the declared input width").await;
     let id=&rule["artifact"];
@@ -181,9 +184,18 @@ async fn simulation(s:&mut Suite<'_>) {
     let forecast=s.exercise("Forecast",json!({"Forecast":{"data":observations,"config":config(),
         "model":readout["model"],"horizon":2,"event":null,"plan":null}}),
         "/Forecast/horizon",json!(0),"empty prediction horizon").await;
-    let horizons=forecast["result"]["Forecast"]["horizons"].as_array().unwrap();
+    let prediction=&forecast["result"]["Forecast"];
+    assert_eq!(prediction["invariant_inputs"],json!([2,3]));
+    let horizons=prediction["horizons"].as_array().unwrap();
     assert_eq!(horizons.len(),2);
-    assert!(horizons[1]["test"]["samples"].as_u64().unwrap()>0);
+    for horizon in horizons {
+        assert!(horizon["test"]["samples"].as_u64().unwrap()>0);
+        // The latent encoder is already four layers deep. Neither the target
+        // nor wind may drift while it predicts the two moving coordinates.
+        for i in [2,3] {
+            assert_eq!(horizon["test"]["rmse"][i].as_f64(),Some(0.));
+        }
+    }
 }
 
 async fn verify_plan(s:&mut Suite<'_>) {

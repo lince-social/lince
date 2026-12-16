@@ -149,7 +149,14 @@ pub enum ResultData {
     ExperimentCost(campaign::Reservation),
     Transfer(Box<super::project::transfer::Report>),
     OfflineRule(Box<crate::geist::learning::karma::offline::Report>),
-    Policy { model: Model, description: String },
+    Policy {
+        model: Model,
+        description: String,
+        /// A verified program can reserve its host lanes before preparing
+        /// them. Older verification replies and imports have no admission data.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        requirements: Option<model::Requirements>,
+    },
     Inference { output: Vec<f64>, state: Vec<f64> },
     Comparison(Comparison),
     Pair(Box<PairReport>),
@@ -218,6 +225,7 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
     if stop() {
         return Err("Cancelled".into());
     }
+    let verifying = matches!(&task, Task::Verify(_));
     let (model, description) = match task {
         Task::AdmitCampaign(r) => return Ok(ResultData::ExperimentCost(r.reserve()?)),
         Task::Campaign(r) => return Ok(ResultData::Campaign(Box::new(r.run(stop)?))),
@@ -369,8 +377,19 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
     let prepared = model.prepare()?;
     let r = prepared.requirements();
     let (i, o) = prepared.shape();
+    let description = match model.retained_inputs() {
+        [] => description,
+        columns if columns.len() <= 16 => format!(
+            "{description}\nOutputs {columns:?} copy the matching current inputs (zero-based)"
+        ),
+        columns => format!(
+            "{description}\n{} outputs copy matching current inputs. See retained_inputs in the package.",
+            columns.len()
+        ),
+    };
     Ok(ResultData::Policy {
         model,
+        requirements: verifying.then_some(r),
         description: format!(
             "{description}\n{i} inputs → {o} outputs · {} parameters · {} operations · {} scratch bytes · {} registers · period {:?} ns",
             r.parameters, r.work, r.scratch_bytes, r.registers, r.period_ns

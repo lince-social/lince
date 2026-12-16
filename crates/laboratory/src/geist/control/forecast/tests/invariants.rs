@@ -141,6 +141,11 @@ fn trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export() {
         // must have exactly the same executable weights and projections.
         let scenario = data.scenario(model.clone(), &config.splits, &[], period).unwrap();
         assert_eq!(fingerprint(&scenario, 32 << 20).unwrap().0, report.model);
+        let ResultData::Policy { model: checked, description, requirements } =
+            call(Task::Verify(scenario.clone())) else { panic!("Missing verified transition") };
+        assert_eq!(checked.retained_inputs(), [2]);
+        assert!(description.contains("Outputs [2] copy the matching current inputs"));
+        assert_eq!(requirements, Some(scenario.prepare().unwrap().requirements()));
         let mut project = data.project(config.clone()).unwrap();
         project.install(data.transition_model(model).unwrap(), String::new()).unwrap();
         let bytes = Package::export(&project, &project.preview().unwrap()).unwrap();

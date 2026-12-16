@@ -101,6 +101,12 @@ For a new owner, **Operations** supplies the templates. **Browse** supplies subj
 
 A client using a separate Linux worker needs bridge version 2 on both ends and a private worker directory for each principal. Keep the original client state to resume a channel. The client resolves local demonstrations and sends the selected numerical rows, masks and episode assignments. It revalidates authority between training blocks. An interrupted exchange is reconciled with the worker cursor. Look for a paused job before resuming.
 
+### Read a forecast
+
+A hover trial keeps its target fixed. A hinge trial keeps both target and wind fixed. The simulator declares these channels when it records a trial. At each predicted step the model copies them from the current inputs. It never reads a future observation. In the portable model, `retained_inputs` lists the matching input and output positions starting at zero. The same mapping applies to evaluation, planning and the exported candidate. A change to either fixed value requires a new scenario. Imported recordings without this declaration keep their original behavior.
+
+When opening a verified numerical model, Lince reserves memory for the model and both execution lanes. A request can be refused while active decisions hold the available memory. Existing decisions keep their reservations. Retry after they finish or release an unused controller.
+
 ## Review a private engineering change
 
 **Engineering studies** offers a blank board, die layout, fastener, body, beam and loaded reach. Use a saved board as `source`, copy its `revision`, and supply `edits`, selected pins, net IDs, limits and an optional stackup. **Use revised board** loads an inspected small result into the next private request. It leaves the original untouched. **Add study action** allows the same worker operation in a rule. Keep its method and enforcement fixed. Map a dimension such as `/input/json/length_m` to a bounded model output.

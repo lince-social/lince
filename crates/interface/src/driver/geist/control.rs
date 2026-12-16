@@ -337,7 +337,7 @@ impl Workshop {
     }
     fn imported(&mut self, t: Task, stop: &Stop) -> Result<String, String> {
         let answer = call(t, stop)?;
-        let ResultData::Policy { model, description } = answer.result else {
+        let ResultData::Policy { model, description, .. } = answer.result else {
             return Err("Expected a model".into());
         };
         self.model(model, format!("{description} · {}", answer.enforcement))

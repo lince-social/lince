@@ -249,7 +249,7 @@ impl Run {
             model
         };
         let verified = worker::dispatch_in(slot, Task::Verify(model), cancel)?;
-        let ResultData::Policy { model, description } = verified.result else {
+        let ResultData::Policy { model, description, .. } = verified.result else {
             return Err("Unexpected import result".into());
         };
         let (rows, config) = Self::cohort(p, false);

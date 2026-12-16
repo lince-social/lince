@@ -1,0 +1,76 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "3db716d299f44eda5e8320a597c18fc2305c9153721848e0f0499de661895070",
+      "at": "dynamics/src/areas.rs::Effect",
+      "role": "payload",
+      "members": [
+        "Force",
+        "Sort",
+        "Scale",
+        "Shield",
+        "Layout"
+      ],
+      "via": [
+        "dynamics/src/areas.rs::affects"
+      ],
+      "reason": "The area filter checks which force, sorting, scale, shield or layout effect applies to a given member.",
+      "parents": []
+    },
+    {
+      "source": "e29d40860bd239952dbf18fe48b4f975020596438471494b1a4ec8c4118ee406",
+      "at": "dynamics/src/articulation.rs::LinkPort",
+      "role": "internal protocol",
+      "members": [
+        "Target",
+        "TargetRate",
+        "Angle",
+        "Rate"
+      ],
+      "via": [
+        "dynamics/src/articulation.rs::link_port"
+      ],
+      "reason": "Encodes the four fixed input and output offsets for an articulated link in a kernel PortId.",
+      "parents": []
+    },
+    {
+      "source": "0b9e75af3fcf78075b752db446e2c8da6f28de10aa89cc96c080503c8bb27709",
+      "at": "dynamics/src/material_transition.rs::Decision",
+      "role": "outcome",
+      "members": [
+        "Original",
+        "Pending",
+        "Transferred",
+        "Restarted",
+        "Deferred",
+        "Pinned",
+        "Stale",
+        "Unsupported"
+      ],
+      "via": [
+        "dynamics/src/world.rs::adopt_material"
+      ],
+      "reason": "Reports active revision transfer, pinning, deferral or refusal after the world processes material adoption.",
+      "parents": []
+    },
+    {
+      "source": "c8367c2814aa800b7fee86c43b6dbcca95f52835e68bb4206ea8072e61b27dc8",
+      "at": "dynamics/src/triggers.rs::Decision",
+      "role": "outcome",
+      "members": [
+        "Nothing",
+        "Write",
+        "Suspend",
+        "Pause",
+        "Defer"
+      ],
+      "via": [
+        "dynamics/src/triggers.rs::decide"
+      ],
+      "reason": "A movement rule returns the chosen change, conflict suspension, pause, deferral or no change.",
+      "parents": []
+    }
+  ]
+}

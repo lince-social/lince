@@ -1,0 +1,39 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "b133d6c4954c3cc88a02aad4f84c36818331108fcf073ba44cfd741264f81443",
+      "at": "network-solver/src/domains/mod.rs::Domain",
+      "role": "payload",
+      "members": [
+        "Electrical",
+        "Thermal",
+        "Rotation",
+        "Translation",
+        "Hydraulic",
+        "Stock",
+        "Signal"
+      ],
+      "via": [
+        "network-solver/src/domains/mod.rs::ports"
+      ],
+      "reason": "Each model declares its physical domain to identify compatible effort and flow ports.",
+      "parents": []
+    },
+    {
+      "source": "bf79079fe7b1c710787c60b46f5483b9c06201f149e22cb76b55855910434e84",
+      "at": "network-solver/src/electrothermal.rs::Event",
+      "role": "payload",
+      "members": [
+        "Load",
+        "Switch"
+      ],
+      "via": [
+        "network-solver/src/electrothermal.rs::run"
+      ],
+      "reason": "A protocol supplies timed changes in load resistance or switch state to the simulation solver.",
+      "parents": []
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "573de4d68e37ac4ff84a219cf3fd5be747d666e6b8ec00c6458c21d6e24d4ce8",
+      "at": "incremental/src/placements.rs::Selector",
+      "role": "payload",
+      "members": [
+        "OfDefinition",
+        "Explicit"
+      ],
+      "via": [
+        "incremental/src/placements.rs::compute"
+      ],
+      "reason": "A stored named selection defines its members by definition identity or an explicit element list.",
+      "parents": []
+    }
+  ]
+}

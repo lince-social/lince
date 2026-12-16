@@ -1,0 +1,21 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "3f9cf9844b0e8652d3bb67c311110fa4a69b0e16a273a0d96177dc489b1ba1fd",
+      "at": "network-instruments/src/watch.rs::Reading",
+      "role": "outcome",
+      "members": [
+        "Valid",
+        "Stale",
+        "Unavailable"
+      ],
+      "via": [
+        "network-instruments/src/watch.rs::reading"
+      ],
+      "reason": "Voltage and current observations carry freshness or indicate that no reading is available.",
+      "parents": []
+    }
+  ]
+}

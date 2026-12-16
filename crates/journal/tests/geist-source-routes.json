@@ -1,0 +1,22 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "cf2a7e5bed1c93cadbb8075abe41f478801181971bb0f4c77b6e97ca9014609b",
+      "at": "journal/src/service.rs::Event",
+      "role": "outcome",
+      "members": [
+        "SaveFailed",
+        "Rejected",
+        "Snapshot",
+        "SnapshotSlow"
+      ],
+      "via": [
+        "journal/src/service.rs::poll_event"
+      ],
+      "reason": "The journal worker reports save failures, rejected writes, completed snapshots or slow snapshots to the client.",
+      "parents": []
+    }
+  ]
+}

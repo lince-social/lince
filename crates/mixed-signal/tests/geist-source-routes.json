@@ -1,0 +1,24 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "105dd63ba5c2e83a02eed9d652d5221e2f10c5c5ed68701b2daa9fbed54ac55d",
+      "at": "mixed-signal/src/i2c.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Start",
+        "Address",
+        "Byte",
+        "Stop",
+        "Unknown",
+        "Incomplete"
+      ],
+      "via": [
+        "mixed-signal/src/i2c.rs::decode"
+      ],
+      "reason": "The decoder reconstructs timestamped bus events and incomplete or unknown observations from line samples.",
+      "parents": []
+    }
+  ]
+}

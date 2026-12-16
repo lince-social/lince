@@ -176,6 +176,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(karma_routing,out,Box::pin(karma::routing(&mut out)).await);
     group!(quantity_preview,out,Box::pin(karma::quantity_preview(&mut out)).await);
     group!(karma_signal,out,Box::pin(karma::signal(&mut out)).await);
+    #[cfg(target_os = "linux")]
+    group!(terminal,out,Box::pin(services::pty::exercise(&mut out)).await);
     group!(record_move,out,Box::pin(previews::record_move(&mut out)).await);
     group!(instinct,out,previews::instinct(&mut out).await);
     group!(frequencies,out,Box::pin(frequencies::exercise(&mut out)).await);
@@ -420,6 +422,12 @@ fn main() -> std::process::ExitCode {
     #[cfg(target_os="linux")]
     if std::env::args().nth(1).as_deref() == Some(lince_worker::CHILD_COMMAND) {
         return lince_worker::child::main_with(lince_laboratory::METHODS);
+    }
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some(services::pty::CHILD) {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(services::pty::child());
+        return ExitCode::SUCCESS;
     }
     if std::env::args().nth(1).as_deref() == Some(previews::INSTINCT_CHILD) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

@@ -1,6 +1,6 @@
 //! Use the service owner attached to a private command Cell. Observe typed
 //! replies, subscription state and native events without connecting peers,
-//! starting a provider or launching a shell.
+//! starting a provider or accessing the owner’s shell.
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Call,Revision};
@@ -10,6 +10,9 @@ mod calls;
 mod documents;
 #[path = "service_hosts.rs"]
 mod hosts;
+#[cfg(target_os = "linux")]
+#[path = "terminal.rs"]
+pub(super) mod pty;
 
 fn call(stream:&str,member:&str,args:Value)->Call {
     Call {owner:"services".into(),subject:stream.into(),part:vec![],version:1,member:member.into(),args}

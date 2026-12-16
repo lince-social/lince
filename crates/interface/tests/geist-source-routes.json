@@ -367,6 +367,25 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "look.operator": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The operator can press this button in the mounted panel. The control catalogue excludes the entire geist-authority subtree before exposing any activation. A behavior cannot arm or confirm its own grant.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action",
+        "interface/src/geist/control.rs::catalog"
+      ]
     }
   },
   "sources": [
@@ -582,7 +601,6 @@
     {"source":"579c7826da2ff898158486d31c39474e78310148eb7147e72a68b1e505f64b89","at":"interface/src/driver/object_hatch.rs::controls#3","targets":{"look::button":"look.button"}},
     {"source":"8e0bac12e1c27362d1720c3ab81082c99950c9b4bda93d7c4d8a01fc34253a2b","at":"interface/src/driver/object_hatch/fragment.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"5772536d17e71b0decaf096e24867ff970940f7a96125cc4321c4bb27768c46a","at":"interface/src/driver/object_hatch/pulse.rs::controls#0","targets":{"look::button":"look.button"}},
-    {"source":"e5475b14f37a15b89e052829d15b0dfd013f28f0ce5f710a34963faa3f97dc45","at":"interface/src/driver/observed_layer/promotion.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"8f4394c832e949e7fcab95a2bb3755da9033602225ff69fb7b33e881a3e82472","at":"interface/src/driver/panel.rs::builder#0","targets":{"look::make_button":"look.make_button"}},
     {"source":"5be04c531c050b62ab063dc9e3dbebb52554e3f91a45ed362ee7a9394cd648cd","at":"interface/src/driver/panel.rs::builder#1","targets":{"look::button":"look.button"}},
     {"source":"fcd30aae0227fc5468929db8e22fd51206c607f398ef04f9bf25b60ef5837554","at":"interface/src/driver/panel.rs::builder#2","targets":{"look::button":"look.button"}},
@@ -807,7 +825,7 @@
     {"source":"f016a5c706b28261f36c96669c9d74cf9e769f2c1da871533bf5081a7b2b4761","at":"interface/src/driver/workflow_record.rs::#5","targets":{"look::button":"look.button"}},
     {"source":"66ffa39038c21760f79246a3ec0a5a82abc6daf907d046aec83637c86e9ad9b7","at":"interface/src/effects/mesh.rs::preview#0","targets":{"look::button":"look.button"}},
     {"source":"a8d8339854a0bfd8d66ef0903ea97183680bc1071a47406594cae08a5eee520b","at":"interface/src/fiote.rs::install#0","targets":{"lince_controls::look::button":"look.button"}},
-    {"source":"9e43e9d350fbe3f3542478ebf19f442c09e5ea8cb7c2b2a01b7e0ab414e101d4","at":"interface/src/geist/media/permission.rs::protected#0","targets":{"look::button":"look.button"}},
+    {"source":"9e43e9d350fbe3f3542478ebf19f442c09e5ea8cb7c2b2a01b7e0ab414e101d4","at":"interface/src/geist/media/permission.rs::protected#0","targets":{"look::button":"look.operator"}},
     {"source":"39f43c91060cac122ec2e8272247249aae24ec222f36d95ce7935e2c2b1137ef","at":"interface/src/geist/panel.rs::command#0","targets":{"look::button":"look.button"}},
     {"source":"1ebb405ee0bb4be527bcc328bbe69ba0bcc6f83478fda9cbdd07deb19a8b0b92","at":"interface/src/geist/panel.rs::response#1","targets":{"look::button":"look.button"}},
     {"source":"545bec1f5ad61164ca8bcbc98fe56990367a0847e1cb1c30a56670bbf9912c7f","at":"interface/src/geist/panel.rs::browse#2","targets":{"look::button":"look.button"}},
@@ -1085,6 +1103,10 @@
     {"at":"interface/src/geist/panel/connections.rs::karma#20","source":"4c518555c79f03de81854ab9f1fc55f28f275ac3705ffa66f284b34b6c4acc43","targets":{"look::button":"look.button"}},
     {"at":"interface/src/geist/panel/engineering.rs::controls#0","source":"518b7cc3421b864bd37ba266d76db91f1450416f3d69955a84aaeb2e38fd575a","targets":{"look::button":"look.button"}},
     {"at":"interface/src/geist/panel/engineering.rs::controls#1","source":"6f1435e2b994ef20bdefb1337d7871b5435baaf951208bd15691aa071f25c693","targets":{"look::button":"look.button"}},
-    {"at":"interface/src/geist/panel/engineering.rs::controls#2","source":"6b09049f5311d9ec07ffc5bfafd2f6e6b2fe36e98363c2dde60c15aa9e30f56f","targets":{"look::button":"look.button"}}
+    {"at":"interface/src/geist/panel/engineering.rs::controls#2","source":"6b09049f5311d9ec07ffc5bfafd2f6e6b2fe36e98363c2dde60c15aa9e30f56f","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/driver/observed_layer/promotion.rs::controls#0","source":"e4687500a2f371e1ac1755088133033263fdbb2e4afc7d92cd9f7c38791c4167","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/geist/sync.rs::mount#0","source":"b1fb2293e6268ceadb5c20e925b765804bc28ba2e90d453fda3a077926309e87","targets":{"look::button":"look.operator"}},
+    {"at":"interface/src/geist/sync.rs::mount#1","source":"84096d537dadee26630e7ad0788847cc8a59375a5955455696d2489bd7d64c42","targets":{"look::button":"look.operator"}},
+    {"at":"interface/src/geist/sync.rs::mount#2","source":"115a7a0013a52b366ff66c72174b6bc1cc4163abd6448894fb8c74fc7c5f9ec5","targets":{"look::button":"look.operator"}}
   ]
 }

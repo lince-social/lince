@@ -25,7 +25,7 @@ Treat the whole product as the source of the inventory. A feature owner is the c
 | `nucleus/src/canvas.rs`, `interface/src/canvas_host`, `scene`, `journal`, `editor` | Canvas registry, inspection, mutations, receipts, history, documents, placements, nested occurrences, cameras, layers and model editors | Extend the native requests, guarded operations and undo. Keep presentation, data, individual occurrence and shared definition distinct. |
 | `presentation-models` and client-specific feature owners | Interaction intents, workflows, maps, knowledge and presentations | Resolve intents at the client boundary. Route shared operations to the same owner. Support operations unique to a client. |
 | `nucleus`, `engine/src/actions.rs`, `engine/src/actions/dispatch.rs`, `facade`, `cell`, `store` | All Action variants and nested commands, queries, subscriptions, service methods, administrative workflows, Records, Facts, assertions, Transfers, identity, visibility, contacts, messages, files, resources, location and settings | Generate descriptors from authoritative definitions. Call the normal authorized entry point with a typed request and its expected reads. Include asynchronous result and recovery paths. |
-| `karma`, `protein`, `protein-authority`, `fiote`, `sync`, `transport`, `plugin` and service hosts | Rules, Signals, Frequencies, views, filters, streams, provider tools, collaboration, plugins, integrations and jobs with no presentation | Subscribe at the owner. Expose real trigger, configuration and invocation operations. Route durable automation through [08](08-karma.lingua), with or without a connected Workspace. |
+| `karma`, `protein`, `protein-authority`, `fiote`, `sync`, `transport`, `plugin` and service hosts | Rules, Signals, Frequencies, views, filters, streams, provider tools, collaboration, plugins, integrations and jobs with no presentation | Subscribe at the owner. Expose real trigger, configuration and invocation operations. Route durable automation through [08](../geist-reference/08-karma.lingua), with or without a connected Workspace. |
 | `kernel`, `wire/src/stepping.rs`, `simulation`, `world`, domain solvers, instruments, media and device owners | Domain parameters, states, events, ports, solver operations, time controls, observations, actuation and the capabilities in 02–05 and 10–15 | Resolve controls to the owning clock, physical units and validation. Changes to fixed parameters require the owner's rebuild path. Physical effects use the separate live grant. |
 | `laboratory`, `worker`, Geist and all other product registrations | Studies, goals, candidate artifacts, jobs, datasets, experiments, measurements and operation families discovered during implementation | Expose the lifecycle and results through the same contract. Enforce a shared budget across nested invocations and forbid recursive self-authorization. |
 
@@ -63,7 +63,7 @@ Generate the Karma reading picker, Consequence editor, interface event and actio
 
 | Owner declaration | What follows automatically once the shared editors and host are in place |
 | --- | --- |
-| Observation or result | Offer the field as a typed source, including its valid [numeric projections](08-karma.lingua) for equations. List missing adapters explicitly. |
+| Observation or result | Offer the field as a typed source, including its valid [numeric projections](../geist-reference/08-karma.lingua) for equations. List missing adapters explicitly. |
 | Event | Offer a trigger with a stable source, occurrence identity, time and typed payload. Distinct presses remain distinct even when their values match. |
 | Writable operation | Offer the same versioned target, arguments, bounds, lifetime, confirmation and recovery from each permitted caller. Support operations that take no arguments. |
 
@@ -79,7 +79,7 @@ At `e29466e33`, `crates/nucleus/src/geist.rs` has named reads, expressions, runt
 
 ## Binding format and validation
 
-The following schema defines the proposed second binding format. Generate its decoder, validation errors, editor fields and protocol examples from the Nucleus definitions. Keep one representation of each fact. An experiment in [06](../geist-reference/06-goals.lingua) pins a binding and fills its roles. A Rule in [08](08-karma.lingua) references an installed revision. A simple inline action can generate this reference automatically. Keep one immutable graph for that revision.
+The following schema defines the proposed second binding format. Generate its decoder, validation errors, editor fields and protocol examples from the Nucleus definitions. Keep one representation of each fact. An experiment in [06](../geist-reference/06-goals.lingua) pins a binding and fills its roles. A Rule in [08](../geist-reference/08-karma.lingua) references an installed revision. A simple inline action can generate this reference automatically. Keep one immutable graph for that revision.
 
 | Saved value | Required fields and references |
 | --- | --- |
@@ -299,7 +299,7 @@ fn stale_answer_cannot_cancel_new_work() {
 
 ### One occurrence, several effects
 
-Give a logical invocation a stable key under [08](08-karma.lingua). For direct inputs use the source instance, its generation, the native event ID and the installation revision. Give each destination a child key by group, action key, resolved member and emission ordinal. For a sequence include its edge index. Keep a payload digest beside each key. The ticket above correlates one *attempt*. A retry of recoverable work after restart uses a fresh ticket and the same logical keys. A live event tied to a retired incarnation expires. A new intentional Start or button activation uses new keys.
+Give a logical invocation a stable key under [08](../geist-reference/08-karma.lingua). For direct inputs use the source instance, its generation, the native event ID and the installation revision. Give each destination a child key by group, action key, resolved member and emission ordinal. For a sequence include its edge index. Keep a payload digest beside each key. The ticket above correlates one *attempt*. A retry of recoverable work after restart uses a fresh ticket and the same logical keys. A live event tied to a retired incarnation expires. A new intentional Start or button activation uses new keys.
 
 An atomic group has one commit decision in a shared owner transaction as in [04](../geist-reference/04-redesign.lingua). Independent destinations each reach their own disposition. If the first succeeds and the second times out, retain the first receipt, reconcile the second and retry only proven unapplied, retryable work. Report a partial outcome. A required review pins the payload and guards and takes no live lease while waiting. Recheck everything on approval. Never infer an external effect from a successful process exit or from silence.
 

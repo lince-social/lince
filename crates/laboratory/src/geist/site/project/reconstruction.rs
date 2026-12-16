@@ -14,6 +14,47 @@ use lince_world::{
 
 const CAMERA: &str = "workshop";
 
+#[test]
+fn seeded_registration_keeps_checkpoints_out_of_the_fit_and_reports_coverage() {
+    use crate::geist::site::survey::{Landmark, Registration};
+    let mut seed = 7_u32;
+    let mut observe = |[x, y, z]: [f64; 3]| {
+        let target_m = [10. - 2. * y, 20. + 2. * x, 3. + 2. * z].map(|metres| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            metres + 0.01 * (f64::from(seed) / f64::from(u32::MAX) - 0.5)
+        });
+        Landmark { local: [x, y, z], target_m, sigma_m: 0.01 }
+    };
+    let mut survey = Registration {
+        frame: "independent survey".into(),
+        vertical_datum: "bench".into(),
+        revision: 1,
+        controls: [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+            .map(&mut observe).to_vec(),
+        checks: [[1., 1., 1.], [-1., 2., 0.]].map(observe).to_vec(),
+    };
+    let (fit, accuracy) = survey.fit().unwrap();
+    let [a, b] = std::array::from_fn(|i| {
+        let check = &survey.checks[i];
+        let p = fit.apply(check.local.into());
+        (0..3).map(|axis| (p[axis] - check.target_m[axis]).powi(2)).sum::<f64>().sqrt()
+    });
+    let rms = a.hypot(b) / 2_f64.sqrt();
+    assert!((accuracy.rms_m - rms).abs() < 1e-12 && rms > 0.);
+    assert!((accuracy.worst_m - a.max(b)).abs() < 1e-12 && accuracy.worst_m < 0.03);
+    assert_eq!(accuracy.within_3sigma, 2);
+    // A bad check must lower confidence without pulling the fitted frame
+    // towards the bad measurement or concealing its metre-scale error.
+    survey.checks[1].target_m[2] += 1.;
+    let (same, outlier) = survey.fit().unwrap();
+    assert_eq!(fit.apply([1., 1., 1.].into()), same.apply([1., 1., 1.].into()));
+    assert_eq!(outlier.within_3sigma, 1);
+    assert!(outlier.worst_m > 0.97);
+    println!("GEIST_REGISTRATION {}", serde_json::json!({
+        "seed":7,"noisy":accuracy,"failed_control":outlier
+    }));
+}
+
 fn view(t: u64, chair: bool) -> Operation {
     let mut regions = vec![Region {
         name: "sealed motor".into(),

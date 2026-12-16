@@ -605,10 +605,12 @@ impl Source {
             None if observed => "Measured footprint · height unknown".into(),
             None => "Removed in this branch · no proxy".into(),
         };
+        // Show the coarser cut at a wider field of view. Its aggregate keys
+        // must obey the same replacement mask as the close-up samples.
         let view = if book.overhead {
-            scene.view(SIZE, [2., -2.55, 6.6], middle, 0.82)
+            scene.view(SIZE, [2., -2.55, 6.6], middle, if book.coarse { 1.02 } else { 0.82 })
         } else {
-            scene.view(SIZE, [5.7, -7.4, 4.5], middle, 0.78)
+            scene.view(SIZE, [5.7, -7.4, 4.5], middle, if book.coarse { 0.98 } else { 0.78 })
         };
         let mut status = format!(
             "Scenario {} · revision {} · A {:?} · B {:?}\n{} · {} · generation {} · {} µs · {:.1}% outside coverage\nCapture {} · entry {} · slot {}\nSurvey east, north, up {} m · 1σ {:.3} × {:.3} m\n{pick}\n{detail} cut · {} drawn · {} masked · pick at source {} · {} scenario contacts",
@@ -752,6 +754,9 @@ pub fn controls(w: &mut World, page: NodeIdx) {
         },
     );
 }
+
+#[cfg(test)]
+mod pixels;
 
 #[cfg(test)]
 mod tests {

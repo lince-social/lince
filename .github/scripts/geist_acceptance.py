@@ -342,10 +342,13 @@ def aggregate(source, destination):
                           desktop_sha256=meta.get("desktop_sha256"))
             runs = report["runs"]
             if lane == "regular":
+                # The worker comparison needs the authentic trial matrix even
+                # if the independent inventory check rejects an owner case.
+                # Preserve both results without granting software acceptance.
+                record["matrix"] = trials(folder / "matrix.json")
                 implementation = load(folder / "implementation.json")
                 require(implementation.get("revision") == status["revision"]
-                        and implementation.get("operations") and not implementation.get("gaps"),
-                        "Incomplete source inventory or linked cases")
+                        and implementation.get("operations"), "Stale or missing source inventory")
                 record["source_review"] = {
                     "declarations": implementation["operations"],
                     "direct_fixture": implementation.get("verified_fixture"),
@@ -356,8 +359,9 @@ def aggregate(source, destination):
                     "verified": implementation["native_coverage_complete"],
                     "sha256": digest(folder / "implementation.json")
                 }
-                record.update(desktop=meta["software_desktop"], matrix=trials(folder / "matrix.json"),
-                              unconfirmed=report["unconfirmed_cases"])
+                record["source_review"]["case_gaps"] = implementation["gaps"]
+                require(not implementation["gaps"], "Incomplete source inventory or linked cases")
+                record.update(desktop=meta["software_desktop"], unconfirmed=report["unconfirmed_cases"])
                 required = regular_cases(meta["programs"])
                 # Negative control: removing a required program must leave an explicit gap.
                 filtered = [r for r in runs if r["case"] != TRIAL]
@@ -383,6 +387,7 @@ def aggregate(source, destination):
                 required = {TRIAL}
                 record.update(matrix=trials(folder / "matrix.json"), comparison=report["comparison"])
                 comparison = record["comparison"]
+                require("matrix" in outputs["regular"], "No validated regular matrix for comparison")
                 require(report["full"] and comparison["reference_sha256"] == outputs["regular"]["matrix"]["sha256"]
                         and comparison["actual_sha256"] == record["matrix"]["sha256"]
                         and comparison["trials"] == record["matrix"]["trials"]

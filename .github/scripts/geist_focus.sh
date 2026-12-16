@@ -101,6 +101,10 @@ PY
       target/geist-suite/test-interface-lince_interface mounted_placement_survives \
         --ignored --test-threads=1 | tee target/geist-focus/rehearsal.log
     grep -q 'test result: ok. 1 passed;' target/geist-focus/rehearsal.log
+    target/geist-suite/test-interface-lince_interface --test-threads=1 --exact \
+      geist::media::permission::source_memory::recorded_media_checks_distinct_frames_patch_and_pcm \
+      | tee target/geist-focus/recorded-media.log
+    grep -q 'test result: ok. 1 passed;' target/geist-focus/recorded-media.log
     ;;
   host)
     # Rebuild and exercise only the optimized library needed for the

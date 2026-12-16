@@ -39,7 +39,9 @@ STAGES = [f"{n:02}" for n in range(1, 17)]
 # Require real owner and integration cases independently of the extracted
 # reference examples. Each name must resolve to one retained Rust verdict.
 JOINS = {
-    "01": ("manual_and_welcome_reuse_one_selected_joint_without_resetting_its_cooldown",
+    "01": ("engine_selectors_stay_fixed_while_the_record_value_can_change",
+           "canvas_slots_move_the_selected_placement_without_retargeting_the_request",
+           "manual_and_welcome_reuse_one_selected_joint_without_resetting_its_cooldown",
            "selected_joint_reads_actions_keep_and_release_are_distinct",
            "the_same_move_has_the_same_effect_native_or_delegated",
            "revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_continues",
@@ -174,7 +176,14 @@ JOINS = {
            "typed_events_have_stable_identity_and_match_only_their_declared_sources",
            "geist_preview_requires_a_recorded_reply_and_never_changes_live_state",
            "karma_is_a_self_contained_wind_product_after_reopening"),
-    "09": ("each_audio_edge_runs_one_saved_karma_rule_even_without_a_display",
+    "09": ("clockwise_angles_wrap_at_the_half_open_boundary",
+           "import_refuses_unsupported_operations_and_bad_shapes_before_runtime",
+           "internal_export_is_independent_of_training_state",
+           "independently_fitted_onnx_matches_workers_decoding_masks_and_offline_reload",
+           "local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",
+           "engine_selectors_stay_fixed_while_the_record_value_can_change",
+           "recorded_media_checks_distinct_frames_patch_and_pcm",
+           "each_audio_edge_runs_one_saved_karma_rule_even_without_a_display",
            "saved_behavior_reuses_training_coordinates_and_bounds_the_decoded_proposal",
            "geist_command_uses_stdin_keeps_private_output_out_of_history_and_checks_pins",
            "replacement_with_an_identical_guard_cannot_adopt_or_release_old_work",
@@ -193,7 +202,9 @@ JOINS = {
            "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
-    "10": ("placement_percentiles_exclude_the_cold_press_and_keep_sample_order",
+    "10": ("rankings_require_consistent_scores_winner_and_trajectory_before_preview",
+           "same_hover_request_compares_native_learned_and_withdrawn_predictions",
+           "placement_percentiles_exclude_the_cold_press_and_keep_sample_order",
            "fewer_verified_steps_cannot_hide_a_slow_or_disagreeing_bell_decision",
            "mounted_placement_survives_refinement_simulation_and_private_adoption",
            "tied_bell_plans_keep_the_canonical_winner_and_infeasible_search_abstains",
@@ -238,7 +249,11 @@ JOINS = {
            "hauling_a_log_requires_a_clear_loading_cell_after_felling",
            "moved_retained_tree_invalidates_access_but_not_the_timber_batch",
            "a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell"),
-    "15": ("bridge_preview_uses_captured_water_depth_and_marks_reconstructed_scenes",
+    "15": ("mutual_radios_use_distance_then_id_and_wait_for_actual_delivery",
+           "crossing_replay_uses_the_captured_approach_and_actual_last_sample",
+           "bridge_planners_screen_weak_stock_and_replan_real_removals",
+           "bridge_layout_uses_the_requested_path_and_local_survey",
+           "bridge_preview_uses_captured_water_depth_and_marks_reconstructed_scenes",
            "a_jump_uses_the_entered_floor_and_a_triangle_ignores_it",
            "action_fields_are_independent_and_converted_to_owner_units",
            "a_fast_cart_must_touch_the_deck_between_integration_ticks",
@@ -263,7 +278,8 @@ JOINS = {
            "contact_reversal_measures_the_hidden_maximum_and_opposing_work",
            "experiment_uses_site_material_and_only_keeps_authorized_commands",
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
-    "16": ("equal_dispatch_outputs_and_release",
+    "16": ("recorded_media_checks_distinct_frames_patch_and_pcm",
+           "equal_dispatch_outputs_and_release",
            JOURNEY,
            "independent_hillside_users_keep_identical_products_through_fiote_and_both_editors",
            "occupied_review_has_a_separate_authorized_visit",
@@ -469,6 +485,61 @@ def compare_matrices(first, second):
 def require(condition, detail):
     if not condition:
         raise AssertionError(str(detail))
+
+
+def recorded_media_memory(data):
+    """Recompute the decoded-source and plateau limits from measured observations."""
+    require(data["version"] == 1 and data["case"] == "recorded-media-memory"
+            and data["worker_processes"] == data["gpu_bytes"] == 0
+            and data["exclusive"] is True and data["warm_opens"] == 4, "Wrong memory fixture")
+    source = data["source"]
+    video = 4 * 1920 * 1080 * 4
+    photo = 1024 * 1024 * 4
+    sound = 19200 * 2 * 2
+    total = video + photo + sound
+    require(source["gif_size"] == [1920, 1080] and source["gif_frames"] == 4
+            and source["gif_frame_ms"] == 100 and source["photo_size"] == [1024, 1024]
+            and source["audio_rate"] == 48000 and source["audio_frames"] == 19200
+            and source["audio_channels"] == 2 and source["audio_sample_bytes"] == 2,
+            "Unexpected media fixture dimensions or duration")
+    require((source["gif_decoded_bytes"], source["photo_decoded_bytes"],
+             source["audio_decoded_bytes"], source["decoded_bytes"]) == (video, photo, sound, total),
+            "Count each decoded source exactly once")
+    expected = source["expected_video_blake3"]
+    def valid_hash(value):
+        return re.fullmatch("[0-9a-f]{64}", value)
+
+    require(len(expected) == len(set(expected)) == 4 and all(map(valid_hash, expected))
+            and set(source["encoded"]) == {"gif", "png", "wav"}
+            and all(r["bytes"] > 0 and valid_hash(r["blake3"]) for r in source["encoded"].values()),
+            "Missing file identity or distinct expected pictures")
+    cycles = data["cycles"]
+    peak, baseline = data["peak_kib"], data["baseline_kib"]
+    require(len(cycles) == 10 and 0 < baseline <= data["startup_peak_kib"] <= peak
+            and 0 < data["final_kib"] <= peak, "Missing open, close or baseline")
+    previous = data["startup_peak_kib"]
+    reserved = 6 * (1920 * 1080 * 4 + 3200) + photo
+    for i, row in enumerate(cycles, 1):
+        require(row["generation"] == i and row["released"] is True and row["reserved_bytes"] == reserved
+                and row["photo_blake3"] == source["encoded"]["png"]["blake3"]
+                and row["windows"] == 24 and row["pulses"] == 2 and row["pcm_frames"] == 19200
+                and row["verified_video_bytes"] == 24 * 1920 * 1080 * 4
+                and row["video_blake3"] == expected, f"Missing decoded media or release in cycle {i}")
+        require(previous <= row["peak_kib"] <= peak
+                and all(0 < row[k] <= row["peak_kib"] for k in ("open_kib", "closed_kib")),
+                f"Inconsistent memory observations in cycle {i}")
+        previous = row["peak_kib"]
+    growth = (peak - baseline) * 1024
+    limit = total * 4
+    require((data["growth_bytes"], data["limit_bytes"]) == (growth, limit), "Wrong source window")
+    plateau = all(4 * max(r[k] for r in cycles[4:]) <= 5 * max(r[k] for r in cycles[:4])
+                  for k in ("open_kib", "closed_kib"))
+    checks = dict(source_pass=growth <= limit, application_pass=peak <= 8192 * 1024,
+                  plateau_pass=plateau)
+    require(all(data[k] is v for k, v in checks.items())
+            and data["budget_pass"] is all(checks.values()), "Mismatched resident memory verdicts")
+    return dict(decoded_bytes=total, growth_bytes=growth, limit_bytes=limit,
+                misses=[k for k, v in checks.items() if not v])
 
 
 def host_counters():
@@ -1009,8 +1080,11 @@ def main():
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--performance", action="store_true",
                         help="Run the optimized training comparison and release meters from a measurement bundle")
-    parser.add_argument("--placement", action="store_true",
-                        help="Measure the private mounted placement workflow alone in the desktop suite")
+    desktop = parser.add_mutually_exclusive_group()
+    desktop.add_argument("--placement", action="store_true",
+                         help="Measure the private mounted placement workflow alone in the desktop suite")
+    desktop.add_argument("--media-memory", action="store_true",
+                         help="Measure resident memory through private recorded media opens and closes")
     parser.add_argument("--relocate", action="store_true")
     parser.add_argument("--worker", type=Path,
                         help="Use another prebuilt Lince executable as the bounded study worker")
@@ -1023,10 +1097,13 @@ def main():
     args = parser.parse_args()
     if args.plan_stage:
         args.only.append(PLAN)
-    if args.placement:
+    desktop_meter = ("geist::media::permission::source_memory::isolated_recorded_media_memory"
+                     if args.media_memory else "geist::panel::site::generation::journey::isolated_placement_milestones"
+                     if args.placement else None)
+    if desktop_meter:
         require(not (args.full or args.performance or args.only or args.worker or args.compare_matrix)
                 and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
-                "Run --placement alone with LINCE_GEIST_EXCLUSIVE=1 and the bundled desktop worker")
+                "Run one desktop measurement alone with LINCE_GEIST_EXCLUSIVE=1 and the bundled desktop worker")
         args.only.append(INTERFACE)
     bundle = args.bundle.resolve()
     output = args.output.resolve()
@@ -1034,7 +1111,7 @@ def main():
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
-    meters = {INTERFACE} if args.placement else MEASURE
+    meters = {INTERFACE} if desktop_meter else MEASURE
     if HOST in args.only:
         require(args.performance and args.only == [HOST]
                 and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
@@ -1047,8 +1124,8 @@ def main():
     worker_name = "lince-laboratory-worker"
     if args.performance and worker_name + "-release" in build["programs"]:
         worker_name += "-release"
-    if args.performance or args.placement:
-        expected_programs = meters | ({"lince"} if args.placement else set())
+    if args.performance or desktop_meter:
+        expected_programs = meters | ({"lince"} if desktop_meter else set())
         if args.performance and (not args.only or "test-laboratory-geist_timing" in args.only):
             require(args.worker is None, "Controller timing requires the bundled release worker")
             expected_programs.add(worker_name)
@@ -1065,7 +1142,8 @@ def main():
               "suite_sha256":digest(bundle / "suite.json")}
     if args.worker or (args.performance and worker.is_file()):
         report["worker_sha256"] = digest(worker)
-    elif args.placement:
+    elif desktop_meter:
+        report["desktop_meter"] = desktop_meter
         report["worker_sha256"] = digest(bundle / "lince")
     def stage(name, argv=None):
         if args.only and name not in args.only:
@@ -1123,10 +1201,14 @@ def main():
                     if name in meters and measurement.exists():
                         status["measurement"] = measurement.name
                         status["measurement_sha256"] = digest(measurement)
+                        if args.media_memory:
+                            status["memory"] = recorded_media_memory(json.loads(measurement.read_bytes()))
                     if name.startswith("test-"):
                         collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
                     require(not status.get("host_failures"), status.get("host_failures"))
+                    if args.media_memory:
+                        require(not status["memory"]["misses"], status["memory"]["misses"])
                     if name in meters:
                         expected = len(HOST_PROBE["CASES"]) if name == HOST else 1
                         require("measurement" in status and status["tests"]["passed"] == expected,
@@ -1162,9 +1244,8 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
-        if name == INTERFACE and args.placement:
-            stage(name, [bundle / name, *flags, "--ignored", "--show-output",
-                         "isolated_placement_milestones"])
+        if name == INTERFACE and desktop_meter:
+            stage(name, [bundle / name, *flags, "--ignored", "--show-output", "--exact", desktop_meter])
             continue
         if name == HOST:
             if args.performance and name in meters:
@@ -1214,9 +1295,10 @@ def main():
         if args.full and name.startswith(("test-laboratory-", "test-interface-")):
             flags += ["--include-ignored", "--show-output"]
         if args.full and name == "test-interface-lince_interface":
-            # The same authoring route runs above as a correctness case. Its
-            # wall-clock trial needs the reference machine to itself.
-            flags += ["--skip", "isolated_placement_milestones"]
+            # The functional cases run in the regular suite. Each resource
+            # or wall-clock measurement has its own isolated invocation.
+            flags += ["--skip", "isolated_placement_milestones", "--skip", "isolated_recorded_media_memory",
+                      "--skip", "decode_and_drain_private_recording_child"]
         if args.full and name == "test-transport-transport":
             flags.append("--include-ignored")
         stage(name, [bundle / name, *flags])
@@ -1234,7 +1316,7 @@ def main():
                                      bundle / "lince", "--output", output / "study-restarts.json",
                                      "--training", output / "training-labels.json"])
     measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
-    if args.placement or (args.performance and (meters - {"test-laboratory-geist_seeds"})):
+    if desktop_meter or (args.performance and (meters - {"test-laboratory-geist_seeds"})):
         report["measured_programs"] = sorted(meters & measured)
         report["hardware_budgets"] = "review the individual measured budgets on this host"
     if args.compare_matrix and (output / "matrix.json").is_file():

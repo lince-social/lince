@@ -68,7 +68,7 @@ elif "--measurements" in sys.argv:
     required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations",
                      "test-laboratory-geist_seeds", "test-laboratory-geist_host", "test-cell-geist_dispatch"})
 else:
-    required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince", "lince-headless",
+    required.update({"test-laboratory-geist_contracts", "lingua", "particle", "lince", "lince-headless",
                      "test-cell-geist", "test-engine-karma_geist", "test-cell-geist_karma",
                      "test-engine-command_queries", "test-interface-geist_fixtures",
                      "test-cell-geist_coverage",

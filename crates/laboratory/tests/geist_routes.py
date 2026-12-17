@@ -221,7 +221,7 @@ JOURNEYS = {
     "F6": "record provider release identity extension karma occupied design",
 }
 SUPPORT = ("protein", "headless", "provider", "worker", "scheduler", "upgrade",
-           "geist", "interface", "study-restarts", "test-laboratory-geist_plan",
+           "geist", "interface", "study-restarts", "test-laboratory-geist_contracts",
            "test-cell-geist_coverage", "test-interface-geist_fixtures", "test-interface-lince_interface",
            "test-engine-command_queries")
 ARTIFACTS = ("engineering.json", "private-experiment.json", "membership.json",

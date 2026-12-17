@@ -13,7 +13,6 @@ exercise() {
 }
 case "$LANE" in
   compile)
-    python3 -IB .github/scripts/geist_examples.py
     python3 -IB .github/scripts/geist_acceptance_cases.py
     export LINCE_GEIST_SOURCE_AUDIT="$GITHUB_SHA"
     python3 -IB .github/scripts/geist_inventory_cases.py
@@ -72,8 +71,7 @@ PY
     ;;
   laboratory)
     exercise -p geist --lib -- --test-threads=1
-    python3 -IB .github/scripts/geist_examples.py
-    exercise -p lince-laboratory --lib --test geist --test geist_plan --test geist_control --test geist_project --test geist_learning -- --test-threads=1
+    exercise -p lince-laboratory --lib --test geist --test geist_contracts --test geist_control --test geist_project --test geist_learning -- --test-threads=1
     ;;
   learning)
     export CARGO_PROFILE_RELEASE_LTO=thin

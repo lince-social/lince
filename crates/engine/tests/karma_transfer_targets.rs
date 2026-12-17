@@ -187,6 +187,8 @@ fn request_conflicts_and_another_persons_agreement_are_refused() {
             .act(action(&transfer, &a, "target", 1, None), None)
             .await
             .unwrap();
+        let accepted = guard(&engine, &transfer, &a).await;
+        assert_eq!(accepted.level, 1);
         let before = engine.store.state_hash().await.unwrap();
         assert!(
             engine
@@ -221,6 +223,7 @@ fn request_conflicts_and_another_persons_agreement_are_refused() {
                 .await
                 .is_err()
         );
+        assert_eq!(guard(&engine, &transfer, &a).await, accepted);
         assert_eq!(engine.store.state_hash().await.unwrap(), before);
     });
 }

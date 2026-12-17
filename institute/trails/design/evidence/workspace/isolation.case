@@ -1,0 +1,185 @@
+case design-area-isolation
+# Baseline on 6b62be13b975. This test reproduces the defect, including the zero counts.
+# Original above, added copy below. Each pair has the same text and Square target.
+# Date containment is a separate control. Restore it before exercising Area immunity.
+output 2380x1200
+timeout 3
+camera -175 0
+settle 0.4
+place "Editable text"
+settle 0.5
+click field "Editable text in Sand"
+key Ctrl+A
+type "Scan options"
+camera 175 0
+settle 0.4
+place "Editable text"
+settle 0.5
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Camera number"
+camera 0 0
+settle 0.5
+edit on
+wait for group "Edit panel"
+click group "Editable text" #2
+settle 0.5
+wheel button "World pin" 104
+settle 0.6
+click field "Square name"
+type "audit-camera-016"
+settle 0.3
+expect field "Square name" value "audit-camera-016"
+click group "Editable text" #1
+settle 0.5
+wheel button "World pin" 104
+settle 0.6
+click field "Square name"
+type "Scan options"
+expect field "Square name" value "Scan options"
+click field "Shows or hides Squares named"
+type "audit-camera-016"
+settle 0.4
+expect field "Shows or hides Squares named" value "audit-camera-016"
+expect field "Event sent on click" value ""
+edit off
+wait gone group "Edit panel"
+settle 0.5
+expect group "audit-camera-016" showing 1
+expect button "Scan options" shown
+click button "Scan options"
+settle 0.5
+expect group "audit-camera-016" showing 0
+click button "Scan options"
+settle 0.5
+expect group "audit-camera-016" showing 1
+
+camera 600 0
+settle 0.5
+place "Custom Castles"
+settle 0.5
+camera 0 0
+settle 0.5
+edit on
+wait for group "Edit panel"
+click field "Custom Castle name"
+settle 0.5
+click button "Pin to screen / Unpin from screen" #1
+settle 0.5
+edit off
+wait gone group "Edit panel"
+settle 0.5
+click field "Custom Castle name"
+type "Scan disclosure"
+press Ctrl+F11
+settle 0.15
+right-drag group "Editable text" #1 from -25 -20 to 615 205 over 0.4
+release F11
+settle 0.5
+click button "Save selected group as a custom Castle"
+wait for button "Add Scan disclosure"
+camera 0 385
+settle 0.6
+click button "Add Scan disclosure"
+settle 0.9
+camera 0 188
+settle 0.5
+
+# The date control on the lower group leaves the named broadcast intact.
+edit on
+wait for group "Edit panel"
+settle 0.5
+press Ctrl+F11
+right-drag group "Editable text" #3 from -25 -20 to 615 205 over 0.4
+release F11
+settle 0.4
+tree
+click button "Group"
+settle 0.4
+tree
+click button "Date events can leave this group. Click to keep them inside."
+settle 0.4
+tree
+expect button "Date events stay in this group. Click to let them leave." shown
+snapshot "date-group"
+edit off
+wait gone group "Edit panel"
+camera 0 188
+settle 0.6
+tree
+snapshot "before-group"
+expect group "audit-camera-016" showing 2
+click button "Scan options" #2
+settle 0.5
+tree
+snapshot "after-group"
+expect group "audit-camera-016" showing 0
+click button "Scan options" #2
+settle 0.5
+expect group "audit-camera-016" showing 2
+
+edit on
+wait for group "Edit panel"
+click button "Scan options" #2
+settle 0.5
+click button "Date events stay in this group. Click to let them leave."
+settle 0.4
+expect button "Date events can leave this group. Click to keep them inside." shown
+click button "Ungroup this component"
+settle 0.5
+edit off
+wait gone group "Edit panel"
+settle 0.5
+
+# Resize the Area to enclose both upper pieces and neither lower piece.
+camera -160 0
+settle 0.3
+edit on
+wait for group "Edit panel"
+settle 0.3
+click button "Areas of influence"
+settle 0.3
+click button "Create Area"
+settle 0.3
+click button "Add square"
+settle 0.4
+click button "Presentation and sound"
+settle 0.3
+wheel button "Presentation and sound" 10
+settle 0.4
+click combo "Immunity mode"
+settle 0.5
+click button "Isolation"
+settle 0.4
+expect combo "Immunity mode" value "Isolation"
+tree
+drag group "Area Square area 1" from 318 164 to 658 164 over 0.45
+settle 0.4
+tree
+expect group "Area Square area 1" value "Square area 1 · No force · Immunity: Isolation"
+snapshot "immunity"
+edit off
+wait gone group "Edit panel"
+camera 0 188
+settle 0.6
+tree
+snapshot "separate"
+expect group "audit-camera-016" showing 2
+click button "Scan options" #1
+settle 0.5
+tree
+snapshot "inside"
+expect group "audit-camera-016" showing 0
+click button "Scan options" #1
+settle 0.5
+expect group "audit-camera-016" showing 2
+
+# The outside trigger reaches the inside as well.
+click button "Scan options" #2
+settle 0.5
+tree
+snapshot "outside"
+expect group "audit-camera-016" showing 0
+click button "Scan options" #2
+settle 0.5
+expect group "audit-camera-016" showing 2

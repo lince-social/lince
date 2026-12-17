@@ -1,0 +1,18 @@
+case design_undo_clear
+tags design
+output 800x1080
+timeout 4
+place "Cell garden"
+wait for label "Cell garden status" value "Paused · generation 0 · 53 live"
+click button "Step"
+wait for label "Cell garden status" value "Paused · generation 1 · *"
+click button "Clear"
+wait for label "Cell garden status" value "Paused · generation 0 · 0 live"
+click button "Undo"
+wait for label "Cell garden status" value "Paused · generation 1 · *"
+click button "Reset"
+wait for label "Cell garden status" value "Paused · generation 0 · 53 live"
+click button "Clear"
+wait for label "Cell garden status" value "Paused · generation 0 · 0 live"
+click button "Undo"
+wait for label "Cell garden status" value "Paused · generation 0 · 53 live"

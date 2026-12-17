@@ -208,6 +208,7 @@ pub(crate) fn submit(
             if let Some(reply) = reply {
                 let _ = reply.send(response.map(|done| done.reply));
             } else {
+                let applied = response.is_ok();
                 let status: Arc<str> = match response {
                     Ok(done) => done.status.into(),
                     Err(e) => e.into(),
@@ -219,10 +220,12 @@ pub(crate) fn submit(
                     && let Some(target) = w.peek(st.target).flatten()
                     && (target == item || Some(target) == current)
                 {
-                    w.set(st.target, current);
                     w.set(st.status, status);
-                    let next = w.peek(st.rev).unwrap_or(0).wrapping_add(1);
-                    w.set(st.rev, next);
+                    if applied {
+                        w.set(st.target, current);
+                        let next = w.peek(st.rev).unwrap_or(0).wrapping_add(1);
+                        w.set(st.rev, next);
+                    }
                 } else {
                     w.notices.push(status);
                 }

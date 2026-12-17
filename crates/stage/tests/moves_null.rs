@@ -293,6 +293,7 @@ fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not
             command: to_b,
             to: b,
             to_pid: Some(b_pid),
+            landing: None,
             placements: vec![MovedPlacement {
                 what: Moved::Item(e1),
                 pid: Some(e1_pid)

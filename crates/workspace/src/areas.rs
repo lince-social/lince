@@ -20,6 +20,7 @@
 pub mod changes;
 pub mod creation;
 mod game;
+pub mod navigation;
 pub mod page;
 pub mod view;
 
@@ -231,9 +232,12 @@ pub struct Spec {
     /// The force's target as an offset from the Area's centre, in workspace units. `None`: the
     /// centre.
     pub target: Option<[f32; 2]>,
+    pub navigation: lince_content::vocab::AreaNavigation,
     pub sort: Option<Sorting>,
     pub scale: f32,
     pub immunity: Immunity,
+    /// Older files only shielded Area effects. New Isolation also fences UI delivery.
+    pub isolate_ui: bool,
     /// The Protein query of the Records the force moves (R44). Empty: no filter — the force
     /// moves nothing, while sorting, the size multiplier and immunity take every item.
     pub filter: Arc<str>,
@@ -282,6 +286,9 @@ pub fn graph_ok(g: &GraphLayout) -> bool {
 }
 
 impl Spec {
+    fn blocks_ui_events(&self) -> bool {
+        self.enabled && self.immunity == Immunity::Isolation && self.isolate_ui
+    }
     pub fn new(outline: Outline) -> Spec {
         Spec {
             name: Arc::from(UNNAMED),
@@ -291,9 +298,11 @@ impl Spec {
             enabled: true,
             pull: None,
             target: None,
+            navigation: Default::default(),
             sort: None,
             scale: 1.0,
             immunity: Immunity::None,
+            isolate_ui: false,
             filter: Arc::from(""),
             changes: changes::Changes::default(),
             changes_on: true,
@@ -351,11 +360,25 @@ impl Spec {
                 if p.newtonian { " · Newtonian" } else { "" }
             ),
         });
+        if self.navigation.destination.is_some() {
+            parts.push("Portal".to_string());
+        }
+        if self.navigation.linear.is_some()
+            || self.navigation.angular.is_some()
+            || self.navigation.rotation.is_some()
+        {
+            parts.push("Player motion".to_string());
+        }
         if let Some(s) = self.sort {
             parts.push(format!("Sorting {}", sort_arrow(s)));
         }
         if self.immunity != Immunity::None {
-            parts.push(format!("Immunity: {}", immunity_name(self.immunity)));
+            let name = if self.immunity == Immunity::Isolation && !self.isolate_ui {
+                "Isolation (effects only)"
+            } else {
+                immunity_name(self.immunity)
+            };
+            parts.push(format!("Immunity: {name}"));
         }
         if (self.scale - 1.0).abs() > 1e-4 {
             parts.push(format!("Size ×{}", number(self.scale)));
@@ -860,6 +883,18 @@ impl Areas {
             }));
         });
         w.set_ext(a.clone());
+        w.set_ext(Rc::new(lince_content::world::EventFence {
+            allows: Self::allows_event,
+            watch: |w| {
+                if let Some(areas) = w.ext::<Areas>() {
+                    w.get(areas.membership_revision);
+                    w.get(areas.generation);
+                    for e in areas.entries.borrow().iter() {
+                        w.with(e.spec, |_| ());
+                    }
+                }
+            },
+        }));
         a
     }
 
@@ -1170,6 +1205,28 @@ impl Areas {
         true
     }
 
+    /// Compare both endpoints, not just their nearest containing Area. Two outlines
+    /// can overlap without either being a parent of the other.
+    fn allows_event(w: &World, from: Option<ItemId>, to: Option<ItemId>) -> bool {
+        let Some(areas) = w.ext::<Self>() else {
+            return true;
+        };
+        let inside = areas.inside.borrow();
+        let containing = |item: Option<ItemId>| item.and_then(|i| inside.get(&i));
+        let a = containing(from);
+        let b = containing(to);
+        if a == b {
+            return true;
+        }
+        areas.entries.borrow().iter().all(|e| {
+            let Some(id) = w.area_id(e.item, 0) else {
+                return true;
+            };
+            let same = a.is_some_and(|v| v.contains(&id)) == b.is_some_and(|v| v.contains(&id));
+            same || !w.peek(e.spec).is_some_and(|s| s.blocks_ui_events())
+        })
+    }
+
     pub fn entry(&self, item: ItemId) -> Option<Entry> {
         self.entries
             .borrow()
@@ -1367,6 +1424,13 @@ mod tests {
         });
         s.immunity = Immunity::Isolation;
         s.scale = 1.5;
+        assert_eq!(
+            s.effects(),
+            "Attract 800 · Newtonian · Sorting ↓ · Immunity: Isolation (effects only) · Size ×1.5"
+        );
+        assert!(!s.blocks_ui_events());
+        s.isolate_ui = true;
+        assert!(s.blocks_ui_events());
         assert_eq!(
             s.effects(),
             "Attract 800 · Newtonian · Sorting ↓ · Immunity: Isolation · Size ×1.5"

@@ -1,0 +1,579 @@
+use super::*;
+use crate::adding::{NewItem, new_placement};
+use lince_scene::{NewPlacement, NewWorkspace, PlacementValue, Value as Setting, Workspace, ZAt};
+
+struct Desktop {
+    scene: Scene,
+    view: View,
+    version: u64,
+    interrupt: Option<Arc<AtomicBool>>,
+}
+impl edits::Canvas for Desktop {
+    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+        Ok((self.view.clone(), self.version, self.scene.clone()))
+    }
+    fn commit(
+        &mut self,
+        version: u64,
+        ops: Vec<SceneOp>,
+        _: Vec<NewItem>,
+        _: &Scene,
+        live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<bool, String> {
+        if let Some(stop) = self.interrupt.take() {
+            stop.store(false, Ordering::Release);
+        }
+        if !live() || version != self.version {
+            return Err("interrupted".into());
+        }
+        for op in ops {
+            self.scene.apply(&op).unwrap();
+        }
+        self.scene.check().unwrap();
+        self.version += 1;
+        Ok(true)
+    }
+}
+fn setup() -> (Desktop, Session) {
+    let mut scene = Scene::new();
+    let ws = Pid::generate();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(ws, "Daily", 0),
+            settings: vec![],
+        })))
+        .unwrap();
+    let mut organ = new_placement(
+        Content::Native {
+            kind: crate::sync::ORGAN.kind.into(),
+        },
+        [0., 0.],
+        [520., 540.],
+        "Organ Castle",
+    );
+    organ.workspace = ws;
+    let subject = organ.pid;
+    scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: organ,
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })))
+        .unwrap();
+    let view = View {
+        active: Some(ws),
+        selected: BTreeSet::from([subject]),
+        locked: false,
+    };
+    let grant = Grant {
+        ws,
+        subject: Some(subject),
+        existing: Default::default(),
+        label: "Organ".into(),
+        editable: false,
+        live: Arc::new(AtomicBool::new(true)),
+        images: Default::default(),
+        generation: Default::default(),
+    };
+    let mut pieces = Pieces::default();
+    pieces.ids.insert("subject".into(), subject);
+    let session = Session {
+        grant,
+        origin: edits::free(&scene, ws, Some(subject), [360., 480.]),
+        pieces,
+        files: Default::default(),
+        receipts: Default::default(),
+    };
+    (
+        Desktop {
+            scene,
+            view,
+            version: 1,
+            interrupt: None,
+        },
+        session,
+    )
+}
+fn change(d: &mut Desktop, s: &mut Session, lib: &castles::Library, mut r: Value) -> Answer {
+    if r.get("revision").is_none() {
+        r["revision"] = json!(s.inspect(&d.scene)?["revision"]);
+    }
+    let (reply, _rx) = tokio::sync::oneshot::channel();
+    let call = WorkspaceCall {
+        record: "fiote".into(),
+        thread: "here".into(),
+        request: r,
+        live: Arc::new(AtomicBool::new(true)),
+        reply,
+    };
+    let work = Work {
+        call,
+        grant: s.grant.clone(),
+        generation: s.grant.generation.load(Ordering::Acquire),
+    };
+    let scene = d.scene.clone();
+    s.change(d, &work, d.version, &scene, lib)
+}
+
+#[test]
+fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let selection = d.view.selected.clone();
+    let original = d.scene.placements.clone();
+    let make = json!({"op":"edit","request_id":"make","pieces":[
+        {"kind":"note","id":"first","text":"Two routes","x":0,"y":-180},
+        {"kind":"note","id":"second","text":"Label the next step","x":0,"y":-40},
+        {"kind":"text","id":"title","text":"Add contact","x":0,"y":80,"tone":"paper","group":"entry"},
+        {"kind":"square","id":"scan","text":"Scan","x":0,"y":144,"target":"camera","tone":"accent","group":"entry"},
+        {"kind":"text","id":"camera","text":"Camera number","x":0,"y":216,"group":"entry"}]});
+    let r = change(&mut d, &mut s, &library, make).unwrap();
+    assert_eq!(r["verified"], true);
+    assert_eq!(d.scene.placements.len(), 6);
+    assert_eq!(r["pieces"].as_array().unwrap().len(), 6);
+    let mut selection_view = d.view.clone();
+    selection_view.selected = ["title", "scan", "camera"]
+        .map(|name| s.pieces.ids[name])
+        .into();
+    let options = candidates(&d.scene, &selection_view, s.grant.ws, None).unwrap();
+    assert_eq!(options.len(), 1);
+    assert_eq!(options[0].existing.as_ref().unwrap().ids.len(), 3);
+    selection_view.selected.remove(&s.pieces.ids["camera"]);
+    let partial = candidates(&d.scene, &selection_view, s.grant.ws, None).unwrap();
+    assert!(partial.iter().all(|c| c.existing.is_none()));
+    let scan = s.pieces.ids["scan"];
+    let title = s.pieces.ids["title"];
+    let note = s.pieces.ids["first"];
+    let mine = PlacementValue::Pos(lince_scene::WorldPos::from_units([354., 117., 0.]));
+    d.scene
+        .apply(&SceneOp::SetPlacement {
+            pid: title,
+            value: mine,
+        })
+        .unwrap();
+    let mut corrected = sands::sand_def(sands::EDITABLE, &saved(&d.scene, note).unwrap().settings);
+    corrected.areas[0].text = "Human correction".into();
+    let text = sands::sand_settings(&corrected)
+        .into_iter()
+        .find(|(k, _)| &**k == sands::key::AREAS)
+        .unwrap();
+    d.scene
+        .apply(&SceneOp::Setting {
+            pid: note,
+            key: text.0,
+            value: Some(text.1),
+        })
+        .unwrap();
+    let mut up = json!({"op":"edit","request_id":"up","revision":r["revision"],"pieces":[{"id":"scan","y":130}]});
+    assert!(change(&mut d, &mut s, &library, up.clone()).is_err());
+    up["revision"] = json!(s.revision(&d.scene));
+    let before = d.scene.placements[&scan].pos;
+    change(&mut d, &mut s, &library, up.clone()).unwrap();
+    assert_ne!(before, d.scene.placements[&scan].pos);
+    assert_eq!(
+        change(&mut d, &mut s, &library, up).unwrap()["replayed"],
+        true
+    );
+    // Moving focus to the critique must not redirect a named group save.
+    d.view.selected = BTreeSet::from([note]);
+    let save = json!({"op":"save","request_id":"save","group":"entry","name":"Contact entry"});
+    assert_eq!(
+        change(&mut d, &mut s, &library, save.clone()).unwrap()["count"],
+        3
+    );
+    assert_eq!(
+        change(&mut d, &mut s, &library, save).unwrap()["replayed"],
+        true
+    );
+    assert_eq!(library.list().unwrap().len(), 1);
+    assert_eq!(d.view.selected, BTreeSet::from([note]));
+    d.view.selected = selection.clone();
+    change(
+        &mut d,
+        &mut s,
+        &library,
+        json!({"op":"add","request_id":"copy","name":"Contact entry"}),
+    )
+    .unwrap();
+    assert_eq!(d.scene.placements.len(), 9);
+    let reopened =
+        lince_journal::snapshot::decode(&lince_journal::snapshot::encode(&d.scene, 0, 0))
+            .unwrap()
+            .scene;
+    let mut links = BTreeSet::new();
+    for p in reopened
+        .placements
+        .values()
+        .filter(|p| kind(p) == Some(sands::SQUARE))
+    {
+        let Setting::Pid(t) = reopened.settings[&(p.pid, sands::key::LOCAL_TARGET.into())] else {
+            panic!()
+        };
+        assert_eq!(reopened.placements[&t].group, p.group);
+        assert!(
+            reopened
+                .settings
+                .contains_key(&(p.pid, crate::theme::ITEM_KEY.into()))
+        );
+        links.insert(t);
+    }
+    assert_eq!(links.len(), 2);
+    let undo = json!({
+        "op": "undo", "request_id": "revert", "receipt": "up",
+        "revision": s.revision(&d.scene)
+    });
+    change(&mut d, &mut s, &library, undo.clone()).unwrap();
+    let after_undo = d.version;
+    assert_eq!(
+        change(&mut d, &mut s, &library, undo).unwrap()["replayed"],
+        true
+    );
+    assert_eq!(d.version, after_undo);
+    assert_eq!(d.scene.placements[&scan].pos, before);
+    assert_eq!(d.scene.placements[&title].pos.to_units(), [354., 117., 0.]);
+    assert_eq!(
+        sands::sand_def(sands::EDITABLE, &saved(&d.scene, note).unwrap().settings),
+        corrected
+    );
+    for (id, p) in original {
+        assert_eq!(d.scene.placements[&id], p);
+    }
+    assert_eq!(d.view.selected, selection);
+}
+
+#[test]
+fn refused_edits_leave_the_desktop_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = castles::Library::new(dir.path());
+    let (mut d, mut s) = setup();
+    let initial = s.revision(&d.scene);
+    for piece in [
+        json!({"id":"subject","x":1}),
+        json!({"id":"arm","kind":"square","target":"subject"}),
+        json!({"id":"arm","kind":"square","target":"missing"}),
+        json!({"id":"arm","kind":"square","action":"send"}),
+    ] {
+        assert!(
+            change(
+                &mut d,
+                &mut s,
+                &library,
+                json!({"op":"edit","request_id":"bad","pieces":[piece]})
+            )
+            .is_err()
+        );
+    }
+    d.interrupt = Some(s.grant.live.clone());
+    assert!(change(&mut d,&mut s,&library,json!({"op":"edit","request_id":"race","pieces":[{"id":"note","kind":"note","text":"late"}]})).is_err());
+    assert_eq!(s.revision(&d.scene), initial);
+    assert_eq!(d.scene.placements.len(), 1);
+    assert!(s.receipts.is_empty());
+}
+
+#[test]
+fn verified_organ_tabs_reacquire_the_draft_without_pairing() {
+    use crate::geist::control::workspace_controls;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        reactive::RtExt,
+        vocab::Lod,
+    };
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [1024., 768.]);
+    let w = stage.w();
+    crate::geist::install(w);
+    let scope = w.kept_scope(1);
+    let panel = w.within(scope, |w| {
+        lince_sync::Panel::new(w, 1, lince_sync::Page::Organs)
+    });
+    w.add_item(1, "Organ Castle", panel.builder(false));
+    stage.place(1, [0., 0.], [520., 540.], Lod::Live);
+    stage.pump();
+    stage.attach();
+    stage.pump();
+    let list = workspace_controls(stage.w(), 1, None).unwrap();
+    let tabs = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["navigate"].is_string())
+        .collect::<Vec<_>>();
+    assert_eq!(tabs.len(), 3);
+    assert!(!list.to_string().contains("Prepare next action"));
+    assert!(!crate::geist::control::list(stage.w(), 1).unwrap().to_string().contains("Add contact"));
+    assert!(
+        tabs.iter()
+            .all(|t| t["persistent"] == true && t["canvas_part"].is_string())
+    );
+    for unsafe_action in ["Reconnect", "Add known contact", "Scan"] {
+        assert!(workspace_controls(stage.w(), 1, Some(unsafe_action)).is_err());
+    }
+    workspace_controls(stage.w(), 1, Some("Add contact")).unwrap();
+    stage.pump();
+    let w = stage.w();
+    let name = *w
+        .fields
+        .keys()
+        .find(|n| {
+            w.rows.semantics.get(*n).and_then(|s| s.name.as_deref()) == Some("Local contact name")
+        })
+        .unwrap();
+    w.set_field_text(name, "Luna");
+    let code = w
+        .rows
+        .part_keys
+        .iter()
+        .find_map(|(&n, k)| (&**k == "organ-pairing-code").then_some(n))
+        .unwrap();
+    w.set_field_text(code, "lince1|private");
+    for page in ["Nearby", "Add contact"] {
+        workspace_controls(stage.w(), 1, Some(page)).unwrap();
+        stage.pump();
+    }
+    let list = workspace_controls(stage.w(), 1, None).unwrap();
+    assert!(!list.to_string().contains("lince1|private"));
+    assert!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["name"] == "Local contact name" && v["value"] == "Luna")
+    );
+}
+
+#[tokio::test]
+async fn local_engine_grant_is_scoped_to_one_conversation_and_survives_the_next_turn() {
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use lince_journal::{Journal, Options};
+    use std::{rc::Rc, time::Duration};
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+    let cell = cell::CellRuntime {
+        speech: None,
+        commands: Default::default(),
+        engine: engine.clone(),
+        store: engine.store.clone(),
+        lanes: Default::default(),
+        wire: Default::default(),
+        information: None,
+        fiote: None,
+    };
+    let (journal, _, mut senders) =
+        Journal::open(&dir.path().join("journal"), Options::default()).unwrap();
+    let mut writer = senders.remove(0);
+    let lane = crate::adding::SharedSink::new(Box::new(senders.remove(0)));
+    let (send, _content, _dynamics) = lince_wire::channels().unwrap();
+    let ws = Pid::generate();
+    let (runner, _, adder) =
+        lince_stage::harness::spawn_null_with(Default::default(), send, move |s| {
+            let canvas = s.add_workspace();
+            let view = s.add_view(0, canvas);
+            s.set_camera(view, [0., 0.], 1.);
+            s.set_workspace_pid(canvas, ws);
+            let (mut ext, adder) = crate::adding::Ext::new(None, canvas, ws, Some(lane)).unwrap();
+            ext.spaces_mut()
+                .placed(ws, canvas, lince_scene::Cameras::default());
+            ext.spaces_mut().set_order(s, &[ws]);
+            (adder, ext)
+        })
+        .unwrap();
+    let mut scene = Scene::new();
+    let op = SceneOp::AddWorkspace(Box::new(NewWorkspace {
+        workspace: Workspace::new(ws, "Studio", 0),
+        settings: vec![],
+    }));
+    scene.apply(&op).unwrap();
+    writer.push(lince_scene::Batch {
+        group: 0,
+        ops: vec![op],
+    });
+    writer.flush_blocking(Duration::from_secs(5)).unwrap();
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [1200., 700.]);
+    let w = stage.w();
+    crate::geist::install(w);
+    let workspace = lince_workspace::Workspace::install(w, Default::default());
+    let feed = crate::workspace::Feed::from_scene(
+        &scene,
+        ws,
+        crate::commands::table(),
+        dir.path().join("interface.lingua"),
+    );
+    let _command = crate::workspace::install(w, &workspace, feed, adder.clone());
+    let (_send, rx) = tokio::sync::mpsc::channel(16);
+    let service = super::super::start(
+        &tokio::runtime::Handle::current(),
+        cell,
+        adder,
+        ws,
+        writer,
+        rx,
+        Some(w.poster()),
+        dir.path().into(),
+        dir.path().join("assets"),
+        None,
+    )
+    .unwrap();
+    w.add_item(
+        1,
+        "Conversation",
+        Rc::new(|w, _, root| {
+            w.set_layout(root, lince_controls::look::column_layout());
+            controls(w, root, ("fiote".into(), "here".into()));
+        }),
+    );
+    stage.place(1, [0., 0.], [1100., 260.], Lod::Live);
+    stage.attach();
+    stage.pump();
+    let approve = engine.ask_workspace("agent", "fiote", "here", json!({"op":"inspect"}));
+    tokio::pin!(approve);
+    let mut clicks = 0;
+    let result=tokio::time::timeout(Duration::from_secs(12),async{
+        loop{
+            tokio::select!{
+                reply=&mut approve=>break reply,
+                _=tokio::time::sleep(Duration::from_millis(2))=>{
+                    stage.pump();
+                    if stage.find(Role::Button,"Allow here").is_some(){
+                        let exposed=crate::geist::control::workspace_controls(stage.w(),1,None).unwrap();
+                        assert!(!exposed.to_string().contains("Allow here"));
+                        stage.click(Role::Button,"Allow here").unwrap();
+                        stage.pump();
+                        clicks+=1;
+                    }
+                }
+            }
+        }
+    }).await.unwrap().unwrap();
+    assert_eq!(clicks, 1);
+    let edit = json!({"op":"edit","revision":result["revision"],"request_id":"first","pieces":[{"kind":"note","text":"Real journal","id":"note"}]});
+    assert!(
+        engine
+            .ask_workspace("agent", "fiote", "other", edit.clone())
+            .await
+            .is_err()
+    );
+    let done = engine
+        .ask_workspace("agent", "fiote", "here", edit.clone())
+        .await
+        .unwrap();
+    assert_eq!(done["pieces"][0]["text"], "Real journal");
+    assert_eq!(done["verified"], true);
+    let made = engine.ask_workspace("agent", "fiote", "here", json!({
+        "op":"edit","revision":done["revision"],"request_id":"group",
+        "pieces":[
+            {"kind":"square","id":"scan","text":"Scan","group":"entry","y":120,"target":"detail"},
+            {"kind":"text","id":"detail","text":"Camera","group":"entry","y":180,"tone":"ink"}
+        ]
+    })).await.unwrap();
+    assert_eq!(made["verified"], true);
+    let saved = engine
+        .ask_workspace(
+            "agent",
+            "fiote",
+            "here",
+            json!({
+                "op":"save","revision":made["revision"],"request_id":"publish",
+                "group":"entry","name":"Contact entry"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["count"], 2);
+    let copy = engine.ask_workspace("agent", "fiote", "here", json!({
+        "op":"add","revision":saved["revision"],"request_id":"instance","name":"Contact entry"
+    })).await.unwrap();
+    assert_eq!(copy["verified"], true);
+    assert_eq!(copy["pieces"].as_array().unwrap().len(), 5);
+    stage.pump();
+    stage.click(Role::Button, "Revoke access").unwrap();
+    stage.pump();
+    assert!(
+        engine
+            .ask_workspace("agent", "fiote", "here", edit)
+            .await
+            .is_err()
+    );
+    service.abort();
+    let _ = service.await;
+    runner.stop().unwrap();
+    drop(senders);
+    journal.close();
+    let (journal, read, senders) =
+        Journal::open(&dir.path().join("journal"), Options::default()).unwrap();
+    assert_eq!(read.scene.placements.len(), 5);
+    assert_eq!(read.scene.groups.len(), 2);
+    for p in read
+        .scene
+        .placements
+        .values()
+        .filter(|p| kind(p) == Some(sands::SQUARE))
+    {
+        let Setting::Pid(target) = read.scene.settings[&(p.pid, sands::key::LOCAL_TARGET.into())]
+        else {
+            panic!("missing local detail")
+        };
+        assert_eq!(p.group, read.scene.placements[&target].group);
+    }
+    drop(senders);
+    journal.close();
+}
+
+#[test]
+fn a_workspace_switch_or_stop_invalidates_even_a_dispatched_write() {
+    let (_, s) = setup();
+    let (reply, _answer) = tokio::sync::oneshot::channel();
+    let work = Work {
+        call: WorkspaceCall {
+            record: "fiote".into(),
+            thread: "here".into(),
+            request: json!({"op":"edit"}),
+            live: Arc::new(AtomicBool::new(true)),
+            reply,
+        },
+        grant: s.grant.clone(),
+        generation: 0,
+    };
+    assert!(work.live());
+    let at_writer = work.guard();
+    s.grant.interrupt();
+    assert!(!at_writer());
+    assert!(!work.live());
+    assert!(s.grant.live.load(Ordering::Acquire));
+}
+
+#[test]
+fn explicit_selection_disambiguates_two_castles_without_revealing_a_neighbor() {
+    let (mut d, s) = setup();
+    let first = s.grant.subject.unwrap();
+    let mut second = d.scene.placements[&first].clone();
+    second.pid = Pid::generate();
+    d.scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: second,
+            at: ZAt::Top,
+            area: None,
+            settings: vec![],
+        })))
+        .unwrap();
+    let ws = s.grant.ws;
+    let selected = candidates(&d.scene, &d.view, ws, Some("Organ")).unwrap();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].pid, first);
+    assert!(!selected[0].editable);
+    d.view.selected.clear();
+    assert_eq!(
+        candidates(&d.scene, &d.view, ws, Some("Organ"))
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(candidates(&d.scene, &d.view, ws, Some("Wrong subject")).is_err());
+}

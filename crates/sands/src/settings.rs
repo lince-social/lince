@@ -26,6 +26,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
+use lince_controls::{DropdownDef, dropdown};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
@@ -174,6 +175,166 @@ fn typed(
     });
 }
 
+fn caption(def: &SandDef) -> String {
+    def.areas
+        .iter()
+        .map(|a| a.text.trim())
+        .find(|t| !t.is_empty())
+        .unwrap_or(if def.name.is_empty() {
+            "Square"
+        } else {
+            &def.name
+        })
+        .lines()
+        .next()
+        .unwrap_or("Square")
+        .chars()
+        .take(30)
+        .collect()
+}
+
+fn target_picker(
+    w: &mut World,
+    parent: NodeIdx,
+    store: &Rc<Store>,
+    item: ItemId,
+    def: &SandDef,
+    rev: Signal<u32>,
+) {
+    let parent = look::column(w, parent, 6.);
+    let broadcast = w.signal(!def.toggles.is_empty());
+    let local = def.local_target;
+    let s = store.clone();
+    look::status(w, parent, "Show or hide", move |w| {
+        if w.get(broadcast) {
+            "Show or hide · all matching names".into()
+        } else {
+            "Show or hide · this copy".into()
+        }
+    });
+    w.effect(move |w| {
+        s.watch_inventory(w);
+        let all = w.get(broadcast);
+        let targets = s.targets(item);
+        let mut choices = vec![Arc::<str>::from("No local target")];
+        let mut selected = local.is_none().then_some(0);
+        let labels: Vec<_> = targets
+            .iter()
+            .map(|&(id, _)| {
+                s.watch_settings(w, id)
+                    .map(|d| caption(&d))
+                    .unwrap_or_else(|| "Missing".to_string())
+            })
+            .collect();
+        let mut counts = std::collections::HashMap::new();
+        for name in &labels {
+            *counts.entry(name).or_insert(0usize) += 1;
+        }
+        for (&(id, pid), name) in targets.iter().zip(&labels) {
+            if local == Some(pid) {
+                selected = Some(choices.len());
+            }
+            choices.push(if counts[name] > 1 {
+                format!("{name} · {id}").into()
+            } else {
+                Arc::from(name.as_str())
+            });
+        }
+        let last = choices.len();
+        if all {
+            selected = Some(last);
+        }
+        choices.push("All matching names".into());
+        let preview = targets.clone();
+        let highlight: dropdown::PreviewChoice = Rc::new(move |w, index| {
+            let target = index
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| preview.get(i))
+                .and_then(|&(id, _)| {
+                    let [x, y] = w.items.get(&id)?.size;
+                    Some((id, 0, [0., 0., x, y]))
+                });
+            w.highlight(target);
+        });
+        let show = highlight.clone();
+        let store = s.clone();
+        let menu = dropdown::with_preview(
+            w,
+            parent,
+            DropdownDef {
+                name: "Local target",
+                placeholder: "Missing target · reconnect",
+            },
+            move |_| choices.clone(),
+            move |_| selected,
+            move |w, index| {
+                if index == last {
+                    if local.is_some() {
+                        store.change(w, item, |d| d.local_target = None);
+                    }
+                    w.set(broadcast, true);
+                    return;
+                }
+                let target = index
+                    .checked_sub(1)
+                    .and_then(|i| targets.get(i))
+                    .map(|(_, pid)| *pid);
+                if index != 0 && target.and_then(|p| store.target(item, p)).is_none() {
+                    w.notices.push("Target changed. Choose again.".into());
+                } else {
+                    store.change(w, item, |d| {
+                        d.local_target = target;
+                        d.toggles = "".into();
+                    });
+                }
+                mark(w, rev);
+            },
+            Some(show),
+        );
+        w.on_hover(menu, move |w, _, on| {
+            highlight(w, if on { selected } else { None })
+        });
+        w.on_cleanup(|w| w.highlight(None));
+    });
+    let s = store.clone();
+    w.effect(move |w| {
+        if !w.get(broadcast) {
+            return;
+        }
+        let current = s.settings(w, item).unwrap_or_default();
+        typed(
+            w,
+            parent,
+            &s,
+            item,
+            TOGGLES,
+            &current.toggles,
+            MAX_NAME_BYTES,
+            |d, t| d.toggles = sand::name(t),
+        );
+        let s = s.clone();
+        look::status(w, parent, "Broadcast recipients", move |w| {
+            s.watch_inventory(w);
+            let Some(d) = s.watch_settings(w, item).filter(|d| !d.toggles.is_empty()) else {
+                return "".into();
+            };
+            if let Some(fence) = w.ext::<lince_content::world::EventFence>() {
+                (fence.watch)(w);
+            }
+            let mut hits = Vec::new();
+            for id in s.items() {
+                if let Some(t) = s.watch_settings(w, id)
+                    && t.name == d.toggles
+                    && lince_content::reactive::Host::allows_delivery(w, Some(item), Some(id))
+                {
+                    hits.push(format!("{} · {id}", caption(&t)));
+                }
+            }
+            format!("{} matching · {}", hits.len(), hits.join(", ")).into()
+        });
+    });
+}
+
 /// A button that changes the Sand's settings and builds these rows again.
 fn changing(
     w: &mut World,
@@ -215,6 +376,7 @@ fn build(
         MAX_NAME_BYTES,
         |d, t| d.name = sand::name(t),
     );
+    target_picker(w, holder, store, item, def, rev);
     typed(
         w,
         holder,
@@ -224,16 +386,6 @@ fn build(
         &def.event,
         MAX_NAME_BYTES,
         |d, t| d.event = sand::name(t),
-    );
-    typed(
-        w,
-        holder,
-        store,
-        item,
-        TOGGLES,
-        &def.toggles,
-        MAX_NAME_BYTES,
-        |d, t| d.toggles = sand::name(t),
     );
     changing(
         w,

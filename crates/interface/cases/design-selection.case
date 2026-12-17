@@ -1,0 +1,39 @@
+case design_save_selection
+tags design
+output 2220x1280
+timeout 4
+camera -340 -225
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Sketch 01"
+camera -25 -225
+settle 0.4
+place "Square"
+settle 0.6
+camera 0 0
+settle 0.5
+edit on
+wait for group "Edit panel"
+settle 0.4
+press Ctrl+F11
+right-drag group "Editable text" from -22 -24 to 596 204 over 0.4
+release F11
+settle 0.5
+click button "Save as Custom Castle"
+settle 0.6
+expect label "Castle contents" value "2 items · Local library"
+key Escape
+settle 0.3
+expect field "Castle name" absent
+key Ctrl+Shift+S
+wait for field "Castle name"
+settle 0.45
+type "Direct"
+key Enter
+settle 0.8
+click button "Add copy"
+settle 0.8
+expect field "Editable text in Sand" count 2

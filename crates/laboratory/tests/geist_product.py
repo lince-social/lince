@@ -26,7 +26,7 @@ def digest(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-PLAN = "test-laboratory-geist_plan"
+CONTRACTS = "test-laboratory-geist_contracts"
 DISPATCH = "test-cell-geist_dispatch"
 COVERAGE = "test-cell-geist_coverage"
 JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
@@ -37,7 +37,7 @@ HOST_PROBE = runpy.run_path(str(Path(__file__).with_name("geist_host.py")))
 METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 MEASURE = METERS | {"test-laboratory-geist_seeds"}
 STAGES = [f"{n:02}" for n in range(1, 17)]
-# Require real owner and integration cases independently of the extracted
+# Require real owner and integration cases independently of the
 # reference examples. Each name must resolve to one retained Rust verdict.
 JOINS = {
     "01": ("desktop_catalogue_preserves_history_and_projects_declared_aliases",
@@ -382,7 +382,7 @@ def collect_tests(status, output, report, selected):
     require(status["tests"]["passed"], f"{program} selected no passing tests")
     require(len({k for k, v in outcomes if v == "ok"}) == status["tests"]["passed"],
             "Missing or ambiguous case results")
-    if program == PLAN:
+    if program == CONTRACTS:
         for stage in ([selected] if selected and selected != "16" else STAGES):
             require(any(k.startswith("g" + stage + "::") and v == "ok" for k, v in outcomes),
                     "No passing reference case for stage " + stage)
@@ -1164,11 +1164,11 @@ def run_suite(handoff):
                         help="Require the full trial traces to match another build of this revision")
     parser.add_argument("--revision")
     parser.add_argument("--only", action="append", default=[])
-    parser.add_argument("--plan-stage", choices=STAGES,
-                        help="Run the designated examples only. Stage 16 joins all stages.")
+    parser.add_argument("--contract", "--plan-stage", choices=STAGES,
+                        help="Run one group of contract tests. Group 16 runs all groups.")
     args = parser.parse_args()
-    if args.plan_stage:
-        args.only.append(PLAN)
+    if args.contract:
+        args.only.append(CONTRACTS)
     desktop_meter = ("geist::media::permission::source_memory::isolated_recorded_media_memory"
                      if args.media_memory else "geist::panel::site::generation::journey::isolated_placement_milestones"
                      if args.placement else None)
@@ -1297,7 +1297,7 @@ def run_suite(handoff):
                         if args.placement:
                             status["placement"] = recorded_placement(json.loads(measurement.read_bytes()))
                     if name.startswith("test-"):
-                        collect_tests(status, output, report, args.plan_stage)
+                        collect_tests(status, output, report, args.contract)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
                     require(not status.get("host_failures"), status.get("host_failures"))
                     if args.media_memory:
@@ -1329,10 +1329,10 @@ def run_suite(handoff):
         if program not in build["programs"]:
             continue
         if program == "lingua":
-            plan_dir = Path("institute/trails/geist")
+            design = Path("institute/trails/design")
             for operation in ("check", "fmt"):
-                for plan in (plan_dir / "Geist.lingua", plan_dir, plan_dir.with_name("geist-reference")):
-                    stage(f"lingua-{operation}-{plan.name}", [bundle / "lingua", operation, plan])
+                for record in ("Design.lingua", "24-Verification.lingua"):
+                    stage(f"lingua-{operation}-{record}", [bundle / "lingua", operation, design / record])
         else:
             stage(program, [bundle / program])
     for name, meta in sorted(build["programs"].items()):
@@ -1359,8 +1359,8 @@ def run_suite(handoff):
             if args.performance:
                 stage(name, [bundle / name, *flags, "--ignored"])
             continue
-        if name == PLAN and args.plan_stage and args.plan_stage != "16":
-            flags.append("g" + args.plan_stage + "::")
+        if name == CONTRACTS and args.contract and args.contract != "16":
+            flags.append("g" + args.contract + "::")
         if meta["kind"] != "test":
             filters = {
                 # AV owns camera grants and frame leases, in modules named by

@@ -391,11 +391,13 @@ pub mod command {
     pub const CAMERA_TURN_RIGHT: u32 = 0x0001_0207;
     pub const CAMERA_TURN_UP: u32 = 0x0001_0208;
     pub const CAMERA_TURN_DOWN: u32 = 0x0001_0209;
+    pub const CAMERA_ROLL_LEFT: u32 = 0x0001_020a;
+    pub const CAMERA_ROLL_RIGHT: u32 = 0x0001_020b;
 
     /// The bit of a held camera command in `CameraInput::held` (`1 << (cmd − CAMERA_FORWARD)`),
     /// `None` for any other command.
     pub const fn camera_bit(cmd: u32) -> Option<u16> {
-        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_TURN_DOWN {
+        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_ROLL_RIGHT {
             Some(1 << (cmd - CAMERA_FORWARD))
         } else {
             None

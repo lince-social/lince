@@ -379,6 +379,8 @@ pub struct World {
     /// built-in code asks through the World's typed calls, so no code outside the core can send
     /// the Stage a request the core has not vetted (a picker's choice, a gate, a removal).
     pub(crate) shell: Vec<ShellRequest>,
+    // (request index, control) for popups opened before this turn's layout.
+    popup_anchors: Vec<(usize, NodeIdx)>,
     pub now_ns: u64,
     /// The step in progress (a turn with the input before it, C-123): when it began (0: no step,
     /// no limit), the list rows it built and the time building them took.
@@ -726,7 +728,21 @@ pub struct Early {
     pub demand: Option<Lod>,
 }
 
+/// Installed by the workspace. None is the canvas outside every Area.
+pub struct EventFence {
+    pub allows:fn(&World, Option<ItemId>, Option<ItemId>) -> bool,
+    /// Track membership and policy changes when previewing named recipients.
+    pub watch:fn(&mut World),
+}
+
 impl Host for World {
+    fn allows_delivery(&self, from: Option<ItemId>, to: Option<ItemId>) -> bool {
+        from == to
+            || self
+                .ext::<EventFence>()
+                .is_none_or(|f| (f.allows)(self, from, to))
+    }
+
     fn rt(&mut self) -> &mut Rt<World> {
         &mut self.rt
     }
@@ -858,6 +874,7 @@ impl World {
             pastes: FxHashMap::default(),
             next_selection: 1,
             shell: Vec::new(),
+            popup_anchors: Vec::new(),
             now_ns: 0,
             step_started: 0,
             step_rows: 0,
@@ -1006,6 +1023,7 @@ impl World {
         };
         let root_scope = self.rt.root();
         let scope = self.new_scope_in(root_scope);
+        self.rt.mark_item(scope, id);
         if self.cell_source(id).is_some() {
             self.store.cell_scopes.insert(scope, id);
         }
@@ -1104,6 +1122,7 @@ impl World {
         }
         let root = self.rt.root();
         let s = self.new_scope_in(root);
+        self.rt.mark_item(s, item);
         if self.cell_source(item).is_some() {
             self.store.cell_scopes.insert(s, item);
         }
@@ -2318,6 +2337,7 @@ impl World {
             return false;
         };
         self.immediate.insert(popup);
+        self.popup_anchors.push((self.shell.len(), anchor));
         self.shell.push(ShellRequest::Popup {
             popup,
             anchor: item,
@@ -2329,6 +2349,23 @@ impl World {
         });
         self.gate_popup_opened(popup, anchor);
         true
+    }
+
+    /// Initial focus can open a popup while the anchor still has a zero box.
+    /// Resolve both its space and its bounds after layout without changing request order.
+    pub(crate) fn resolve_popup_anchors(&mut self) {
+        while let Some((index, node)) = self.popup_anchors.pop() {
+            let region = self.region_of(node);
+            if let Some(ShellRequest::Popup {
+                anchor, slot, rect, ..
+            }) = self.shell.get_mut(index)
+                && let Some((item, space, bounds)) = region
+                && *anchor == item
+            {
+                *slot = space;
+                *rect = bounds;
+            }
+        }
     }
 
     /// Whether `item` is built as soon as a view asks for it (`on`), with no promotion dwell:

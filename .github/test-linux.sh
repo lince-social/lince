@@ -13,6 +13,9 @@ export RUST_MIN_STACK=33554432
 
 if (( $# )); then
     "$1" drive --suite all --host headless
+    # "all" selects interface cases only. Keep the saved-scene pairs in
+    # one design run so each readback sees the preceding case's data.
+    "$1" drive --suite design --host headless
     "$1" drive --suite geist --host headless --limit 600
     "$1" drive --suite health --host null
     python3 crates/radio/tests/serial.py "$1"
@@ -20,7 +23,7 @@ if (( $# )); then
 fi
 
 case "${TEST_SUITE:-all}" in
-    all|components|engine|store|maps) ;;
+    all|components|design|engine|store|maps) ;;
     *) echo "Unknown test suite" >&2; exit 2 ;;
 esac
 selected() { [[ ${TEST_SUITE:-all} == all || $TEST_SUITE == "$1" ]]; }
@@ -30,8 +33,28 @@ if selected components; then
     cargo test --locked -p nucleus --lib transfer
     cargo test --locked -p lince-presentation-models -p lince-sync -p lince-spaces --lib
 fi
+if selected design; then
+    # Local fixtures only. The signed-in Fiote session remains a separate review.
+    cargo test --locked -p lince-interface --lib -- \
+        canvas_host::desk::tests:: driver::compare_behaviors::tests:: \
+        driver::steady_heat::tests:: region_review::tests:: \
+        selected_option_contrast_does_not_regress_in_the_preset_themes
+    cargo test --locked -p lince-records --test create
+    cargo test --locked -p lince-stage --lib --test select_null -- \
+        size_steps_in_edit_check_the_selection toolbar_width_steps
+    cargo test --locked -p lince-workspace --lib --test palette -- \
+        component::tests:: completion_names_the_consequence op_enter_on_an_exact_slug \
+        op_arrows_tab_and_clicks_complete_without_running
+fi
 if selected engine; then
     cargo test --locked -p engine --test '*transfer*' --test transport_journey --test map_geometry
+    cargo test --locked -p engine --test file_sync_lingua --test workspace_sync \
+        --test karma_actions --test karma_editor -- \
+        an_existing_record_without_a_baseline_requires_explicit_import \
+        admission_separate_views_revocation_and_review_are_explicit \
+        durable_history_receipts_and_inert_personal_drafts_survive_reopening \
+        typed_program_actions_preserve_replay_actor_and_stale_cas \
+        castle_commands_still_require_organ_authority
 fi
 if selected store; then
     cargo test --locked -p store --test 'transfer_*' --test transport

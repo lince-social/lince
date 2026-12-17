@@ -727,6 +727,18 @@ pub fn keep_settings(w: &mut World, pid: Pid) {
     }
 }
 
+/// Windows travel separately from native items in a selection. Their titles
+/// belong in the local save preview only, never in the Castle file.
+pub(crate) fn selected_windows(w:&World)->Vec<(u32,Arc<str>)>{
+    let Some(shared)=w.ext::<Shared>() else{return vec![]};
+    let model=shared.components.model();
+    let windows=w.peek(model.windows).unwrap_or_default();
+    w.peek(model.selection_windows).unwrap_or_default().into_iter().map(|id|{
+        let title=windows.iter().find(|(window,_)|*window==id).map_or_else(||Arc::from("Program window"),|(_,name)|name.clone());
+        (id,title)
+    }).collect()
+}
+
 /// The saved workspace the first output's canvas shows.
 pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
@@ -966,6 +978,7 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     crate::boards::shown(w, ws);
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
+        crate::canvas_host::desk::switched(w);
         adder.save_camera(left);
         if let Some(p) = w.ext::<crate::store::Placing>() {
             p.canvas.set(ws);
@@ -1457,6 +1470,7 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
                 let _ = logout.send(());
             }
         }
+        "item.save-castle" => lince_components::castles::selection::from_keyboard(w),
         "item.behavior" => {
             if let Err(reason) = lince_workspace::item::controls::open_behavior(w) {
                 w.notices.push(reason.into());

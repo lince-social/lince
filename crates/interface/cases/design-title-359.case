@@ -1,0 +1,12 @@
+case design_title_359
+tags design
+output 740x850
+timeout 4
+record plain "Night shift" "Inspect the tracking camera"
+place "Record Castle"
+settle 0.6
+drag field "Title" from 359 17 to 360 17
+type "Night"
+expect field "Title" value "Night"
+key Escape
+expect field "Title" value "Night"

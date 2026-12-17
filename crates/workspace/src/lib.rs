@@ -365,7 +365,17 @@ impl Workspace {
         items: Vec<ItemId>,
         windows: Vec<lince_content::vocab::WindowId>,
     ) {
-        if let Some(d) = self.first(|k| k == Kind::DeleteDialog) {
+        // A modal on a hidden workspace cannot be answered.
+        let shown = self.shared.model.notice_workspace(w);
+        let dialog = self
+            .shared
+            .declared
+            .borrow()
+            .iter()
+            .filter(|(kind, item, _)| *kind == Kind::DeleteDialog && w.items.contains_key(item))
+            .max_by_key(|(_, _, workspace)| *workspace == shown)
+            .map(|(_, item, _)| *item);
+        if let Some(d) = dialog {
             self.request_delete_all(w, d, items, windows);
         }
     }

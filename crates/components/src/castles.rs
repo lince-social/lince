@@ -10,6 +10,8 @@
 //! Program drains [`Castles::take_ops`] in its turn-end hook, does the work off the Content thread
 //! and answers through `World::poster` with [`Castles::set_list`] and [`Castles::done`].
 
+pub mod selection;
+
 use lince_content::jobs::Poster;
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -82,6 +84,7 @@ pub struct Castles {
     pub busy: Signal<bool>,
     /// The selection, as the Stage last said (`ShellEvent::Selection`).
     pub selection: Signal<Vec<ItemId>>,
+    draft: Signal<Arc<str>>,
     /// Where the Program keeps the files (the info of the old Custom heading and each entry).
     pub directory: Signal<Option<Arc<str>>>,
     ops: RefCell<Vec<CastleOp>>,
@@ -105,6 +108,7 @@ impl Castles {
             status: w.signal(None),
             busy: w.signal(false),
             selection: w.signal(Vec::new()),
+            draft: w.signal("".into()),
             directory: w.signal(None),
             ops: RefCell::new(vec![CastleOp::Refresh]),
         });
@@ -324,21 +328,23 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
         }
         lince_controls::look::tip(w, name, "Custom Castle name", false);
         let c = castles.clone();
-        let save = move |w: &mut World| {
-            let typed = w.field_text(name).unwrap_or("").to_string();
-            let items = w.peek(c.selection).unwrap_or_default();
-            match c.save(w, &typed, items) {
-                Ok(()) => w.set_field_text(name, ""),
-                Err(why) => w.set(c.status, Some(Arc::from(why))),
-            }
-        };
-        icon::icon_button(
+        let save = selection::library(w, name, c);
+        let via_key = save.clone();
+        if let Some(f) = w.fields.get_mut(&name) {
+            f.on_submit = Some(lince_content::rows::Action::Fn(Rc::new(move |w, _| {
+                via_key(w)
+            })));
+        }
+        let disk = icon::icon_button(
             w,
             row,
             Icon::Save,
             "Save selected group as a custom Castle",
-            save,
+            move |w| save(w),
         );
+        for node in [name, disk] {
+            w.rows.handlers.entry(node).or_default().keep_selection = true;
+        }
         let message = w.node(
             col,
             NodeKind::Box,

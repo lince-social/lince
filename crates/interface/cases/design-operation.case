@@ -1,0 +1,15 @@
+case design_operation_completion
+tags design
+output 1024x800
+timeout 4
+record plain "Test stock" "Disposable" slug "stock-audit" quantity 8
+place "Operation"
+wait for field "Operation: enter @slug or /command"
+click field "Operation: enter @slug or /command"
+type "@stock-aud"
+wait for row "@stock-audit — Test stock"
+key Tab
+expect field "Operation: enter @slug or /command" value "@stock-audit"
+expect label "Operation status" value "Enter sets the quantity of @stock-audit to zero."
+key Enter
+wait for label "Operation status" value "@stock-audit: quantity set to zero."

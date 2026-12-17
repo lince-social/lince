@@ -122,6 +122,16 @@ struct ThreadAgent {
     source: Option<Text>,
 }
 impl lince_boards::threads::ThreadAgent for ThreadAgent {
+    fn workspace_turn(&self, w: &mut World, stop: bool) {
+        if self.source.is_none() {
+            crate::canvas_host::desk::turn(w, self.panel.target(), stop);
+        }
+    }
+    fn workspace_access(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        if self.source.is_none() {
+            crate::canvas_host::desk::controls(w, parent, self.panel.target());
+        }
+    }
     fn watch(&self, w: &mut World) {
         self.panel.watch(w);
     }

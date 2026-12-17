@@ -8,6 +8,7 @@
 //! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
 //! is not accepted stays in its field, marked, and nothing is changed.
 
+use super::Immunity;
 use super::{
     Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, PreviewScope, Pull, Reach,
     Sorting, Spec, Tool,
@@ -255,8 +256,8 @@ fn value_field(
     name: &'static str,
     refusal: &'static str,
     max_chars: usize,
-    read: fn(&Spec) -> String,
-    write: fn(&mut Spec, &str) -> bool,
+    read: impl Fn(&Spec) -> String + Copy + 'static,
+    write: impl Fn(&mut Spec, &str) -> bool + 'static,
 ) -> NodeIdx {
     look::label(w, parent, SMALL, MUTED, name);
     let start = w.peek(e.spec).map(|s| read(&s)).unwrap_or_default();
@@ -419,10 +420,31 @@ fn subheading(w: &mut World, parent: NodeIdx, s: &str) {
     look::label(w, parent, SECTION, INK, s);
 }
 
-/// The settings of Area `item`, under `parent`, in the old tab's collapsible sections (General,
-/// Protein — the Area's Protein and relation colour rules, when their component is installed —,
-/// Matching Sands, Presentation and sound, Forces and reach, Shape and position, Record changes,
-/// Record creation), each kept open or closed per Area; then "Delete Area". Returns their column.
+fn navigation(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    look::paragraph(
+        w,
+        col,
+        SMALL,
+        MUTED,
+        "These effects act once when you fly into the Area. A Sand dropped into the Area also uses its destination. Clear a field to turn its effect off.",
+    );
+    for (_, field) in super::navigation::FIELDS {
+        value_field(
+            w,
+            col,
+            areas,
+            e,
+            field.label(),
+            "Not saved. Check the format and use nonzero divisors.",
+            128,
+            move |s| field.read(&s.navigation),
+            move |s, text| field.write(&mut s.navigation, text),
+        );
+        look::label(w, col, SMALL, MUTED, field.help());
+    }
+}
+
+/// The chosen Area's collapsible settings sections and delete control.
 fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> NodeIdx {
     let col = look::column(w, parent, 8.0);
     let Some(e) = areas.entry(item) else {
@@ -433,12 +455,13 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         clippy::type_complexity,
         reason = "each section's key, title and builder"
     )]
-    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 9] = [
+    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 10] = [
         ("general", "General", general),
         ("kamalie", "Kamalie trial", super::game::section),
         ("matching", "Matching Sands", matching),
         ("effects", "Presentation and sound", effects),
         ("forces", "Forces and reach", forces),
+        ("navigation", "Portals and player motion", navigation),
         ("graph", GRAPH, graph),
         ("shape", "Shape and position", shape),
         ("changes", super::changes::HEADING, super::changes::section),
@@ -1105,7 +1128,8 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
         },
     );
     look::label(w, col, BODY, INK, "Immunity");
-    let names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
+    let mut names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
+    names.push("Isolation (effects only)");
     choice(
         w,
         col,
@@ -1114,13 +1138,31 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
         "Immunity mode",
         &names,
         |s| {
+            if s.immunity == Immunity::Isolation && !s.isolate_ui {
+                return IMMUNITIES.len();
+            }
             IMMUNITIES
                 .iter()
                 .position(|(m, _)| *m == s.immunity)
                 .unwrap_or(0)
         },
-        |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m),
+        |s, i| {
+            s.immunity = IMMUNITIES.get(i).map_or(Immunity::Isolation, |(m, _)| *m);
+            s.isolate_ui = s.immunity == Immunity::Isolation && i < IMMUNITIES.len();
+        },
     );
+    let spec = e.spec;
+    look::status(w, col, "Square events", move |w| {
+        w.with(spec, |s| {
+            Arc::from(
+                if s.enabled && s.isolate_ui && s.immunity == Immunity::Isolation {
+                    "Square events stay on their side of the outline"
+                } else {
+                    "Square events can cross this outline"
+                },
+            )
+        })
+    });
     look::label(w, col, BODY, INK, "Size multiplier");
     value_field(
         w,

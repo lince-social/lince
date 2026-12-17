@@ -1,0 +1,13 @@
+case design_find_organ
+tags design
+output 1024x900
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+key Ctrl+A
+type "contact"
+wait for button "Organ Castle"
+key Ctrl+A
+type "pair"
+wait for button "Organ Castle"

@@ -69,6 +69,8 @@ pub mod hit_flags {
     /// The scroller clips all its moving content to its viewport. A wheel step
     /// there can damage just that rectangle.
     pub const CLIPPED_SCROLL: u32 = 1 << 17;
+    /// A control that operates on the current selection (e.g. the Castle name and Save).
+    pub const KEEP_SELECTION: u32 = 1 << 18;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

@@ -2,7 +2,7 @@
 //! cross the mailbox. Re-resolve the placement and part on every call.
 pub(crate) mod area;
 pub(crate) mod canvas;
-mod control;
+pub(crate) mod control;
 pub(crate) mod design;
 mod display;
 mod document;

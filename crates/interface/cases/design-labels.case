@@ -1,0 +1,14 @@
+case design_study_labels
+tags design
+output 1024x800
+place "Electrothermal feedback"
+wait for label "Voltage (V)"
+expect field "Voltage (V)" value "5"
+expect label "Duration (s)" count 1
+expect field "Duration (s)" value "5"
+click field "Duration (s)"
+key Ctrl+A
+type "12"
+expect label "Duration (s)" count 1
+expect field "Duration (s)" value "12"
+expect field "Voltage (V)" value "5"

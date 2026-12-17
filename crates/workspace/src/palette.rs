@@ -373,6 +373,8 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 msg
             } else if loading {
                 Arc::from(LOADING)
+            } else if t.trim().starts_with('@') && v.iter().any(|s| &*s.text == t.trim()) {
+                format!("Enter sets the quantity of {} to zero.", t.trim()).into()
             } else if v.is_empty() && !t.trim().is_empty() {
                 Arc::from(NO_MATCHES)
             } else {

@@ -1,0 +1,62 @@
+case design-save-pinned
+output 2220x1280
+timeout 3
+camera -340 -225
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Sketch 01"
+camera -25 -225
+settle 0.4
+place "Square"
+settle 0.6
+camera 480 0
+settle 0.4
+place "Custom Castles"
+settle 0.6
+camera 0 0
+settle 0.5
+edit on
+wait for group "Edit panel"
+click field "Custom Castle name"
+settle 0.5
+click button "Pin to screen / Unpin from screen" #1
+settle 0.5
+tree
+snapshot "pin"
+edit off
+wait gone group "Edit panel"
+settle 0.45
+click field "Custom Castle name"
+type "Audit probe"
+press Ctrl+F11
+right-drag group "Editable text" from -22 -24 to 596 204 over 0.4
+release F11
+settle 0.5
+tree
+snapshot "select"
+click button "Save selected group as a custom Castle"
+settle 0.9
+tree
+snapshot "saved"
+wait for button "Add Audit probe"
+camera -135 221
+settle 0.6
+click button "Add Audit probe"
+settle 0.9
+camera 0 0
+settle 0.5
+tree
+expect field "Editable text in Sand" count 2
+expect label "Added “Audit probe”: 2 items" shown
+expect field "Editable text in Sand" #1 value "Sketch 01"
+expect field "Editable text in Sand" #2 value "Sketch 01"
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Sketch 02"
+settle 0.5
+expect field "Editable text in Sand" #2 value "Sketch 02"
+expect field "Editable text in Sand" #1 value "Sketch 01"
+snapshot "copy"

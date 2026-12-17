@@ -3551,12 +3551,15 @@ impl<H: Host> Stage<H> {
         };
         let view = hit.view();
         let ppu = self.shell.views[view as usize].px_per_unit() as f32;
+        let keep_selection = !self.seat.selection.rows().is_empty()
+            && matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. }
+            if flags & hit_flags::KEEP_SELECTION != 0);
         let under = match hit {
             Hit::Background { .. } => Under::Background,
             Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
                 let h = self.shell.placements.half_ext[row as usize];
                 let s = self.shell.placements.resolved[row as usize].scale;
-                let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (self.shell.views[view as usize].kind == crate::shell::view::ViewKind::Overlay || self.has_edit_body(o, item)));
+                let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (keep_selection || self.shell.views[view as usize].kind == crate::shell::view::ViewKind::Overlay || self.has_edit_body(o, item)));
                 Under::Item {
                     size: [2.0 * h[0], 2.0 * h[1]],
                     at: local,
@@ -3616,7 +3619,8 @@ impl<H: Host> Stage<H> {
         self.press_selection(
             g,
             pressed_row,
-            self.shell.views[view as usize].is_overlay(),
+            self.shell.views[view as usize].is_overlay()
+                || (keep_selection && matches!(g, Gesture::Content)),
             btn,
         );
         self.input_seq += 1;
@@ -3918,6 +3922,9 @@ impl<H: Host> Stage<H> {
                     return;
                 }
                 self.release_body(row);
+                if btn != 0 && self.seat.moving.is_empty() && !self.is_spatial(view) {
+                    self.portal_sand_drop(row, [start[0], start[1]]);
+                }
                 for k in 0..self.seat.moving.len() {
                     let r = self.seat.moving[k].0;
                     self.release_body(r);

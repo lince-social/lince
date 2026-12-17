@@ -1,0 +1,305 @@
+//! Operator decisions live only on the Content thread. A request may wait for a
+//! human without occupying the journal worker or holding the canvas lock.
+use super::*;
+use lince_content::{
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    world::World,
+};
+use lince_controls::look;
+use std::{cell::RefCell, rc::Rc};
+
+#[derive(Clone)]
+pub(super) struct Candidate {
+    pub pid: Pid,
+    pub title: String,
+    pub editable: bool,
+    pub existing: Option<Arc<Pieces>>,
+}
+
+pub(super) struct Prompt {
+    pub work: Work,
+    pub choices: Vec<Candidate>,
+    pub workspace_name: String,
+    pub send: tokio::sync::mpsc::Sender<Work>,
+}
+
+struct Banner {
+    pending: Option<Prompt>,
+    text: String,
+    grant: Grant,
+}
+
+struct Access {
+    subjects: RefCell<BTreeMap<Key, (Pid, BTreeSet<Pid>)>>,
+    rows: RefCell<BTreeMap<Key, Banner>>,
+    changed: Signal<u64>,
+}
+fn state(w: &mut World) -> Rc<Access> {
+    if let Some(s) = w.ext::<Access>() {
+        return s;
+    }
+    let changed = w.within(w.rt.root(), |w| w.signal(0));
+    let s = Rc::new(Access {
+        subjects: RefCell::default(),
+        rows: RefCell::default(),
+        changed,
+    });
+    w.set_ext(s.clone());
+    s
+}
+fn bump(w: &mut World, s: &Access) {
+    let n = w.peek(s.changed).unwrap_or(0);
+    w.set(s.changed, n.wrapping_add(1));
+}
+
+/// Freeze the user's selection at Send, before the first provider round trip.
+/// This is context for a local decision only, never permission in itself.
+pub(crate) fn turn(w: &mut World, key: Key, stop: bool) {
+    let s = state(w);
+    if stop {
+        if s.rows
+            .borrow()
+            .get(&key)
+            .is_some_and(|b| b.pending.is_some())
+        {
+            reject(w, &key);
+        } else if let Some(b) = s.rows.borrow_mut().get_mut(&key) {
+            b.grant.interrupt();
+            b.text = "Stopped · completed edits kept".into();
+            bump(w, &s);
+        }
+        return;
+    }
+    if let Some(ws) = crate::workspace::active(w) {
+        let selected = w
+            .ext::<lince_components::castles::Castles>()
+            .and_then(|c| w.peek(c.selection))
+            .unwrap_or_default();
+        let map = w.ext::<crate::areas::Placed>();
+        let ids = selected
+            .into_iter()
+            .filter_map(|id| map.as_ref()?.pid_of(id))
+            .collect();
+        s.subjects.borrow_mut().insert(key, (ws, ids));
+    }
+}
+
+/// Called on the Content thread on an actual primary workspace change.
+pub(crate) fn switched(w: &mut World) {
+    let Some(s) = w.ext::<Access>() else { return };
+    let current = crate::workspace::active(w);
+    s.rows.borrow_mut().retain(|_, b| {
+        if Some(b.grant.ws) != current {
+            b.grant.interrupt();
+            b.grant.images.store(false, Ordering::Release);
+            if let Some(p) = b.pending.take() {
+                b.grant.revoke();
+                p.work
+                    .fail("Workspace changed while waiting for permission");
+                return false;
+            }
+            b.text = "Paused · workspace changed".into();
+        }
+        true
+    });
+    bump(w, &s);
+}
+
+pub(super) fn subject(w: &mut World, key: &Key) -> Option<(Pid, BTreeSet<Pid>)> {
+    state(w).subjects.borrow().get(key).cloned()
+}
+
+pub(super) fn offer(w: &mut World, p: Prompt) {
+    let s = state(w);
+    let key = p.work.key();
+    if !p.work.live() || w.gated() || crate::workspace::active(w) != Some(p.work.grant.ws) {
+        p.work
+            .fail("The workspace changed or locked. Inspect again.");
+        return;
+    }
+    let mut rows = s.rows.borrow_mut();
+    if rows
+        .get(&key)
+        .is_some_and(|b| b.pending.as_ref().is_some_and(|p| p.work.live()))
+    {
+        p.work.fail("A decision is already pending in this thread");
+        return;
+    }
+    let grant = p.work.grant.clone();
+    if let Some(old) = rows.insert(
+        key,
+        Banner {
+            pending: Some(p),
+            grant,
+            text: String::new(),
+        },
+    ) {
+        old.grant.revoke();
+    }
+    drop(rows);
+    bump(w, &s);
+}
+
+pub(super) fn status(w: &mut World, key: Key, grant: &Grant, text: String) {
+    let s = state(w);
+    if let Some(b) = s.rows.borrow_mut().get_mut(&key)
+        && Arc::ptr_eq(&b.grant.live, &grant.live)
+    {
+        b.text = text;
+    }
+    bump(w, &s);
+}
+
+fn reject(w: &mut World, key: &Key) {
+    let s = state(w);
+    if let Some(b) = s.rows.borrow_mut().remove(key) {
+        b.grant.revoke();
+        if let Some(p) = b.pending {
+            p.work.fail("The operator declined workspace access");
+        }
+    }
+    bump(w, &s);
+}
+fn allow(w: &mut World, key: &Key, choice: Option<&Candidate>) {
+    let s = state(w);
+    if w.gated() {
+        return;
+    }
+    let mut rows = s.rows.borrow_mut();
+    let Some(b) = rows.get_mut(key) else { return };
+    let Some(mut p) = b.pending.take() else {
+        return;
+    };
+    if !p.work.live() || crate::workspace::active(w) != Some(b.grant.ws) {
+        p.work.fail("Request expired or workspace changed");
+        drop(rows);
+        reject(w, key);
+        return;
+    }
+    b.grant.subject = choice.filter(|c| c.existing.is_none()).map(|c| c.pid);
+    b.grant.existing = choice.and_then(|c| c.existing.clone()).unwrap_or_default();
+    b.grant.editable = choice.is_some_and(|c| c.editable);
+    b.grant.label = choice.map_or_else(|| p.workspace_name.clone(), |c| c.title.clone());
+    p.work.grant = b.grant.clone();
+    b.text = "Inspecting…".to_owned();
+    if let Err(e) = p.send.try_send(p.work) {
+        b.grant.revoke();
+        b.text = "Desktop unavailable".to_owned();
+        e.into_inner().fail("Workspace unavailable");
+    }
+    drop(rows);
+    bump(w, &s);
+}
+
+pub(crate) fn controls(w: &mut World, parent: NodeIdx, key: Key) {
+    let s = state(w);
+    w.effect(move |w| {
+        w.get(s.changed);
+        let rows = s.rows.borrow();
+        let Some(b) = rows.get(&key) else { return };
+        w.untrack(|w| {
+            let row = look::wrap_row(w, parent);
+            // Omit the whole decision subtree from the delegated Geist catalog.
+            w.part_key(row, "geist-authority");
+            if let Some(p) = &b.pending {
+                let editable = p.choices.iter().any(|c| c.editable);
+                let scope = if p.choices.iter().any(|c| c.existing.is_some()) {
+                    "Read and edit selected group"
+                } else if editable {
+                    "Read and edit chosen Sand"
+                } else if p.choices.is_empty() {
+                    "Start here"
+                } else {
+                    "Inspect and visit tabs"
+                };
+                look::label(
+                    w,
+                    row,
+                    look::BODY,
+                    look::INK,
+                    &format!(
+                        "{} · {scope} · create, edit and save sketches",
+                        p.workspace_name
+                    ),
+                );
+                let many = p.choices.len() > 1;
+                let choices: Vec<_> = if p.choices.is_empty() {
+                    vec![None]
+                } else {
+                    p.choices.iter().cloned().map(Some).collect()
+                };
+                for choice in choices {
+                    let pid = choice.as_ref().map(|c| c.pid);
+                    let label = choice.as_ref().map_or_else(
+                        || "Allow here".to_string(),
+                        |c| format!("Allow here · {}", c.title),
+                    );
+                    let k = key.clone();
+                    let n = look::button(w, row, &label, move |w| allow(w, &k, choice.as_ref()));
+                    if let Some(h) = w.rows.handlers.get_mut(&n) {
+                        h.keep_selection = true;
+                    }
+                    if let Some(pid) = pid {
+                        w.on_hover(n, move |w, _, over| {
+                            let target = w
+                                .ext::<crate::areas::Placed>()
+                                .and_then(|map| map.item_of(pid))
+                                .and_then(|id| {
+                                    let [x, y] = w.items.get(&id)?.size;
+                                    Some((id, 0, [0., 0., x, y]))
+                                });
+                            w.highlight(if over { target } else { None });
+                        });
+                    }
+                }
+                if many {
+                    look::label(w, row, look::SMALL, look::MUTED, "Hover to locate");
+                }
+            } else {
+                look::label(
+                    w,
+                    row,
+                    look::BODY,
+                    look::INK,
+                    &format!("{} · {}", b.grant.label, b.text),
+                );
+                let on = b.grant.images.load(Ordering::Acquire);
+                let g = b.grant.clone();
+                let st = s.clone();
+                let n = look::button(
+                    w,
+                    row,
+                    if on {
+                        "Stop sharing view"
+                    } else {
+                        "Share sketch view"
+                    },
+                    move |w| {
+                        g.images.store(!on, Ordering::Release);
+                        bump(w, &st);
+                    },
+                );
+                look::tip(w, n, "Share sketch pieces, the capture-enabled subject and their open popups with this conversation on request.", false);
+                if let Some(h) = w.rows.handlers.get_mut(&n) {
+                    h.keep_selection = true;
+                }
+            }
+            let k = key.clone();
+            let n = look::button(
+                w,
+                row,
+                if b.pending.is_some() {
+                    "Decline"
+                } else {
+                    "Revoke access"
+                },
+                move |w| reject(w, &k),
+            );
+            if let Some(h) = w.rows.handlers.get_mut(&n) {
+                h.keep_selection = true;
+            }
+            w.on_cleanup(|w| w.highlight(None));
+        });
+    });
+}

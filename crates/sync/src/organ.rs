@@ -121,7 +121,7 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
     let tabs = look::wrap_row(w, root);
     for (i, name) in TABS.into_iter().enumerate() {
         let (drafts, shown_body) = (drafts.clone(), shown_body.clone());
-        button(w, tabs, name, move |w| {
+        let tab = look::button(w, tabs, name, move |w| {
             if let (Some(body), Some(was)) = (shown_body.get(), w.peek(page)) {
                 for (k, n) in editors(w, body).into_iter().enumerate() {
                     drafts
@@ -130,6 +130,16 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
                 }
             }
             w.set(page, i);
+        });
+        w.part_key(tab, format!("organ-page-{i}"));
+        if matches!(i, 1..=3) {
+            w.set_navigates(tab, true);
+        }
+        w.effect(move |w| {
+            let selected = w.get(page) == i;
+            if let Some(sem) = w.rows.semantics.get_mut(&tab) {
+                sem.selected = Some(selected);
+            }
         });
     }
     button(w, tabs, "Reconnect", move |w| {

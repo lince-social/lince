@@ -428,6 +428,7 @@ impl<H: Host> Stage<H> {
                 command: 0,
                 to,
                 to_pid: Some(to_pid),
+                landing: None,
                 placements: vec![MovedPlacement {
                     what,
                     pid: Some(pid),

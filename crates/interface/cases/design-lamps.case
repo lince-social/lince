@@ -1,0 +1,32 @@
+case design_lamp_edits
+tags design
+output 1024x800
+data "lamp-edits"
+timeout 4
+place "Compare lamp behaviors"
+settle 0.6
+click field "Hold in milliseconds" #1
+key Ctrl+A
+type "750"
+click button "Preview variant" #1
+click button "Adopt this variant" #1
+expect label "Behavior comparison status" value "Adopted Lamp A · 750 ms."
+click field "Hold in milliseconds" #1
+key Ctrl+A
+type "1200"
+click button "Adopt this variant" #1
+click button "Discard comparison"
+expect field "Hold in milliseconds" #1 value "1200"
+expect field "Hold in milliseconds" #2 value "550"
+click field "Appearance output" #1
+key Ctrl+A
+type "dim"
+click button "Adopt this variant" #1
+expect label "Behavior comparison status" value "Broken output link Lamp.dim*"
+expect field "Appearance output" #1 value "dim"
+click button "Repair appearance link" #1
+expect field "Appearance output" #1 value "lit"
+click button "Preview variant" #1
+expect label "Behavior comparison status" value "*hold A 1200 ms, B 550 ms."
+click button "Adopt this variant" #1
+settle 0.8

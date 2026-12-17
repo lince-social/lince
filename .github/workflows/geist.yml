@@ -77,7 +77,6 @@ jobs:
           python3 -IB .github/scripts/geist_inventory_cases.py
           python3 -IB .github/scripts/geist_acceptance_cases.py
           python3 -IB .github/scripts/geist_inventory.py plan
-          python3 -I -B .github/scripts/geist_examples.py
           packages=(-p lince --features lince/facade,lince/park
                     -p lince-cell -p engine -p lince-laboratory -p nucleus
                     -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics

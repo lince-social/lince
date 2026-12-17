@@ -6,6 +6,7 @@ mod apply;
 mod authoring;
 pub(crate) mod balloon;
 pub(crate) mod compose;
+pub(crate) mod desk;
 mod factories;
 mod history;
 pub(crate) mod inspector;
@@ -31,7 +32,7 @@ use tokio::{runtime::Handle, task::JoinHandle};
 
 /// The whole-state history of before stage 005d: read once for recovery, then cleared.
 const STATE: &str = "canvas.action-history";
-const SAVED_ID: &str = "canvas.placement-id";
+pub(crate) const SAVED_ID: &str = "canvas.placement-id";
 const COMPONENT: &str = "canvas.component";
 const METADATA: &str = "canvas.metadata";
 
@@ -78,6 +79,8 @@ pub(crate) fn start(
     home: Pid,
     writer: Sender,
     mut panel: tokio::sync::mpsc::Receiver<topology::Job>,
+    poster: Option<lince_content::jobs::Poster>,
+    data: std::path::PathBuf,
     assets: std::path::PathBuf,
     output_display: Option<physical::Display>,
 ) -> Result<JoinHandle<()>, String> {
@@ -88,6 +91,7 @@ pub(crate) fn start(
         registry.clone(),
     )?;
     let mut presentations = cell.engine.subscribe_components();
+    let (mut requests, mut approved, mut desktop) = desk::open(&cell.engine, poster, data);
     let mut host = Host {
         adder,
         writer,
@@ -105,6 +109,8 @@ pub(crate) fn start(
         physical_ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let request = tokio::select! {
+                Some(call) = requests.recv() => Input::Access(call),
+                Some(work) = approved.recv() => Input::Work(work),
                 Some(job) = panel.recv() => Input::Ui(job),
                 _ = physical_ticks.tick(), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
@@ -127,6 +133,8 @@ pub(crate) fn start(
                     Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
                     Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
                     Input::Tick=>physical::tick(&mut host),
+                    Input::Access(call)=>desktop.request(&mut host,call),
+                    Input::Work(work)=>desktop.handle(&mut host,work),
                     Input::Action(call) => {
                         let response = host.action(&call);
                         if let Ok(call) = Arc::try_unwrap(call) { let _ = call.complete(response); }
@@ -135,15 +143,17 @@ pub(crate) fn start(
                         eprintln!("lince-interface: could not present the component: {e}");
                     },
                 }
-                host
+                (host,desktop)
             });
             let Ok(next) = task.await else { return };
-            host = next;
+            (host,desktop) = next;
         }
     }))
 }
 
 enum Input {
+    Access(engine::canvas::WorkspaceCall),
+    Work(desk::Work),
     Ui(topology::Job),
     Tick,
     Action(Arc<engine::canvas::Call>),
@@ -305,6 +315,15 @@ impl Host {
         if call.is_cancelled() {
             return Err("Canvas request expired.".into());
         }
+        if call.context.origin.is_some()
+            && self.cell.engine.workspace_attached()
+            && !matches!(
+                &call.request,
+                api::Request::Registry | api::Request::Receipt { .. }
+            )
+        {
+            return Err("Use lince_workspace with the operator's desktop permission.".into());
+        }
         if let api::Request::Scene { workspace, query } = &call.request {
             call.request.validate()?;
             let (view, _, scene) = self.read()?;
@@ -415,6 +434,18 @@ impl Host {
                 native_parts::validate(&parts, edits)?;
             }
             let mut changes = apply::plan(&scene, &mut index, &before, &next.snapshot)?;
+            if let api::Request::Mutate {
+                mutation:
+                    api::Mutation::Duplicate {
+                        placement, copy, ..
+                    },
+                ..
+            } = &request
+                && let (Some(&source), Some(&target)) =
+                    (index.items.get(placement), index.items.get(copy))
+            {
+                apply::duplicate_sand(&scene, source, target, &mut changes);
+            }
             let mut normalized = scene.clone();
             for op in &changes.ops {
                 normalized.apply(op).map_err(|e| e.to_string())?;

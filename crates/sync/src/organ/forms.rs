@@ -208,7 +208,6 @@ pub(super) fn form_then(
                 inputs.push((path, Input::Scope(mode, text)));
             }
             kind => {
-                line(w, field, &caption);
                 let initial = match &kind {
                     Kind::DateTime => value
                         .as_i64()

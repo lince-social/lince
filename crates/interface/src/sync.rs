@@ -42,7 +42,7 @@ pub const ORGAN: Entry = Entry {
     ..entry(
         "sync.organs",
         "Organ Castle",
-        "Manage nearby Organs, pairing, discovery and social activity.",
+        "Manage contacts, nearby Organs, pairing, discovery and social activity.",
     )
 };
 pub const LOCATION: Entry = entry(

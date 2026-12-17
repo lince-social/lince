@@ -1,0 +1,20 @@
+case design_heat_report
+tags design
+output 1024x800
+place "Steady heat flow"
+wait for button "Solve"
+click button "Solve"
+expect label "Left fixed 400 · Right film 300 20 0"
+click field "Left boundary"
+key Ctrl+A
+type "fixed 600"
+expect label "Left fixed 400 · Right film 300 20 0"
+click button "Solve"
+expect label "Left fixed 600 · Right film 300 20 0"
+expect label "Left fixed 400 · Right film 300 20 0" absent
+click field "Axial cells"
+key Ctrl+A
+type "oops"
+click button "Solve"
+expect label "Edit refused · Axial cells*"
+expect field "Axial cells" value "oops"

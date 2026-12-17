@@ -795,6 +795,8 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node) {
         None,
     );
     if let Some(&invite) = editors.first() {
+        // The field can stay legible to the operator without sharing its code.
+        w.part_key(invite, "organ-pairing-code");
         scanner(p, w, root, invite);
     }
 }
@@ -817,7 +819,6 @@ fn scanner(p: &Rc<Panel>, w: &mut W, root: Node, target: Node) {
             );
         },
     );
-    line(w, root, "Camera number");
     let camera = crate::field(w, root, "Camera number", "0", 4);
     let panel = p.clone();
     button(w, root, "Scan with camera", move |w| {
@@ -1226,6 +1227,26 @@ pub(super) fn mail(p: &Rc<Panel>, w: &mut W, root: Node) {
 mod tests {
     use super::*;
     use crate::organ::testing::double;
+
+    #[test]
+    fn contact_fields_have_one_caption_and_a_matching_name() {
+        let d = double(|w, item, root| {
+            let p = Panel::new(w, item, Page::Organs);
+            add_contact(&p, w, root);
+        });
+        for caption in ["Pairing code", "Local contact name", "Camera number"] {
+            for role in [Role::Label, Role::TextInput] {
+                let count =
+                    d.c.w
+                        .rows
+                        .semantics
+                        .values()
+                        .filter(|s| s.role == role && s.name.as_deref() == Some(caption))
+                        .count();
+                assert_eq!(count, 1, "{caption} {role:?}");
+            }
+        }
+    }
 
     #[test]
     fn shared_workspaces_opens_a_sync_castle_on_the_contact_organ() {

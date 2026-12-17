@@ -63,7 +63,7 @@ def files(folder):
 
 
 def targets():
-    # The generated plan and new owner-side integration programs enter the same
+    # The contract tests and new owner-side integration programs enter the same
     # unfiltered pass. The meters belong exclusively to optimized builds.
     programs = [p for p in sorted(Path("crates").glob("*/tests/*geist*.rs"))
                 if p.stem not in METERS]
@@ -81,7 +81,7 @@ def cargo_arguments(packages):
             print("-p", owner, sep="\n")
             selected.add(owner)
         names.add(test.stem)
-    require("geist_plan" in names, "Generate the reference test before enumerating targets")
+    require("geist_contracts" in names, "Missing Geist contract tests")
     for name in sorted(names):
         print("--test", name, sep="\n")
 
@@ -102,7 +102,7 @@ def verify_suite(folder, flavor):
     required = {TRIAL, "lince-laboratory-worker", "test-laboratory-geist_learning"}
     if flavor == "regular":
         required.update({"lince", "lince-headless", "particle", "lingua",
-                         "test-laboratory-geist_plan", "test-laboratory-geist_project",
+                         "test-laboratory-geist_contracts", "test-laboratory-geist_project",
                          "test-laboratory-geist_control"})
         required.update(f"test-{p.parts[1]}-{p.stem}" for p in targets())
     elif flavor == "release":
@@ -216,9 +216,9 @@ def incomplete(required, runs):
 
 def regular_cases(programs):
     required = {"protein", "particle", "upgrade", "provider", "worker", "scheduler", "headless",
-                "geist", "interface", "study-restarts", "test-laboratory-geist_plan", TRIAL}
+                "geist", "interface", "study-restarts", "test-laboratory-geist_contracts", TRIAL}
     required.update(f"lingua-{op}-{name}" for op in ("check", "fmt")
-                    for name in ("Geist.lingua", "geist", "geist-reference"))
+                    for name in ("Design.lingua", "24-Verification.lingua"))
     required.update(k for k in programs if k.startswith("test-")
                     and k not in {"test-laboratory-" + t for t in METERS})
     return required

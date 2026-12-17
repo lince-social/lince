@@ -233,6 +233,29 @@ fn rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice() {
 }
 
 #[test]
+fn delete_uses_the_dialog_on_the_shown_workspace() {
+    let (mut rig, ws, _) = start();
+    let second = lince_controls::screen::next_item();
+    ws.declare(
+        rig.w(),
+        second,
+        lince_workspace::Kind::DeleteDialog,
+        "Delete",
+        2,
+    );
+    rig.d.send(lince_wire::UiEvent::WorkspaceShown {
+        output: 0,
+        workspace: 2,
+    });
+    rig.d.send(lince_wire::UiEvent::DeleteRequest {
+        items: vec![41],
+        windows: vec![],
+    });
+    rig.pump();
+    assert_eq!(rig.modal, [second]);
+}
+
+#[test]
 fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     let (mut rig, ws, items) = start();
     let m = ws.model();

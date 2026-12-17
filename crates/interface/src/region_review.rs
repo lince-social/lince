@@ -41,8 +41,10 @@ fn parse<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
 fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     let mut next = v.to_vec();
     if action == "Cancel preview" {
-        next[3] = "[]".into();
-        return Ok((next, "Pending products cleared.".into()));
+        return Ok((
+            next,
+            "Preview cancelled. Candidate products retained.".into(),
+        ));
     }
     if action == "Undo replacement" {
         let old: Value = parse(&v[5])?;
@@ -244,6 +246,22 @@ fn survey(products: &[Value], probes: &[[f64; 2]]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelling_a_preview_preserves_inputs_and_the_previous_checkpoint() {
+        let inputs: Vec<_> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        let (preview, report) = apply("Preview region", &inputs).unwrap();
+        let (restored, _) = apply("Cancel preview", &preview).unwrap();
+        assert_eq!(restored, inputs);
+        assert_eq!(apply("Preview region", &restored).unwrap().1, report);
+        let (committed, _) = apply("Commit region", &restored).unwrap();
+        let (cancelled, _) = apply("Cancel preview", &committed).unwrap();
+        let (undone, _) = apply("Undo replacement", &cancelled).unwrap();
+        assert_eq!(
+            parse::<Value>(&undone[0]).unwrap(),
+            parse::<Value>(&inputs[0]).unwrap()
+        );
+    }
+
     #[test]
     fn priority_masks_every_level_and_support_replacement_is_independent() {
         let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();

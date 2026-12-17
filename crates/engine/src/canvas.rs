@@ -155,6 +155,7 @@ struct Receipt {
 #[derive(Default)]
 pub(crate) struct Broker {
     hosts: Mutex<BTreeMap<String, Host>>,
+    workspace: Mutex<Option<mpsc::Sender<WorkspaceCall>>>,
     receipts: Mutex<BTreeMap<String, Receipt>>,
     pending: Mutex<Vec<(Context, std::sync::Weak<AtomicBool>)>>,
 }
@@ -410,7 +411,82 @@ impl Broker {
     }
 }
 
+/// The local desktop is the sole authority for workspace tools. Only the
+/// in-process Fiote service supplies identity. Nothing here is a wire action.
+pub struct WorkspaceCall {
+    pub record: String,
+    pub thread: String,
+    pub request: serde_json::Value,
+    pub live: Arc<AtomicBool>,
+    pub reply: oneshot::Sender<Result<serde_json::Value, String>>,
+}
+
 impl Engine {
+    pub fn attach_workspace(&self) -> mpsc::Receiver<WorkspaceCall> {
+        let (tx, rx) = mpsc::channel(16);
+        *self
+            .canvas
+            .workspace
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tx);
+        rx
+    }
+
+    pub fn workspace_attached(&self) -> bool {
+        self.canvas
+            .workspace
+            .lock()
+            .is_ok_and(|slot| slot.as_ref().is_some_and(|tx| !tx.is_closed()))
+    }
+
+    pub async fn ask_workspace(
+        &self,
+        agent: &str,
+        record: &str,
+        thread: &str,
+        request: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let tx = self
+            .canvas
+            .workspace
+            .lock()
+            .map_err(|_| "No desktop")?
+            .clone()
+            .ok_or("No desktop")?;
+        let live = Arc::new(AtomicBool::new(true));
+        let _pending = Pending(live.clone());
+        {
+            let mut calls = self.canvas.pending.lock().map_err(|_| "No desktop")?;
+            calls.retain(|(_, flag)| flag.strong_count() > 0);
+            if calls.len() >= 64 {
+                return Err("The desktop is busy".into());
+            }
+            calls.push((
+                Context {
+                    actor: None,
+                    origin: Some(nucleus::component::composition::Origin {
+                        agent: agent.into(),
+                        thread: thread.into(),
+                    }),
+                },
+                Arc::downgrade(&live),
+            ));
+        }
+        let (reply, rx) = oneshot::channel();
+        tx.try_send(WorkspaceCall {
+            record: record.into(),
+            thread: thread.into(),
+            request,
+            live,
+            reply,
+        })
+        .map_err(|_| "The desktop is unavailable")?;
+        tokio::time::timeout(Duration::from_secs(120), rx)
+            .await
+            .map_err(|_| "Workspace request expired")?
+            .map_err(|_| "Workspace closed")?
+    }
+
     pub fn register_canvas(
         &self,
         id: String,

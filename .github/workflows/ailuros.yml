@@ -1,0 +1,228 @@
+name: Ailuros tests
+
+# Builds and runs the Ailuros plan's tests, one parallel job per crate group, and keeps the
+# compiled test binaries. Dispatch only: it is the build/test half of the Ailuros fix cycle.
+#
+#   gh workflow run ailuros.yml --ref main -f groups=ecad,project
+#
+# `build_root` builds at that absolute path instead of the runner's workspace, so paths the
+# binaries were compiled with (`env!("CARGO_MANIFEST_DIR")`) also hold in a checkout there.
+
+on:
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: Comma-separated groups to run; empty runs every group
+        type: string
+        default: ''
+      build_root:
+        description: Absolute path to build at; empty builds in the workspace
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ailuros-${{ github.ref }}-${{ inputs.groups }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  plan:
+    name: Select groups
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        env:
+          GROUPS: ${{ inputs.groups }}
+        shell: python3 {0}
+        run: |
+          import json, os
+          # name: (packages, cargo test arguments after the package list)
+          groups = {
+              "ecad": ("lince-ecad", ""),
+              "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", ""),
+              "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen", ""),
+              "motion": ("lince-dynamics lince-world lince-worker lince-hand-input lince-av", ""),
+              "laboratory": ("lince-laboratory lingua lince-ide", ""),
+              "engine": ("engine", "--lib ailuros"),
+              "cell": ("lince-cell", "--test geist_coverage"),
+              "interface": ("lince-interface", "--lib"),
+          }
+          wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
+          unknown = sorted(set(wanted) - set(groups))
+          if unknown:
+              raise SystemExit(f"Unknown groups: {unknown}; known: {sorted(groups)}")
+          include = [{"group": g, "packages": groups[g][0], "args": groups[g][1]} for g in wanted]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"matrix={json.dumps({'include': include})}", file=out)
+
+  test:
+    needs: plan
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose the build path
+        env:
+          ROOT: ${{ inputs.build_root }}
+        run: |
+          if [[ -z $ROOT ]]; then
+            echo "BUILD_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            exit
+          fi
+          [[ $ROOT == /* && $ROOT != *..* ]] || { echo 'build_root must be an absolute path' >&2; exit 1; }
+          sudo mkdir -p "$ROOT"
+          sudo mount --bind "$GITHUB_WORKSPACE" "$ROOT"
+          echo "BUILD_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: ailuros-${{ matrix.group }}
+
+      - name: Build and run the tests
+        working-directory: ${{ env.BUILD_ROOT }}
+        env:
+          PACKAGES: ${{ matrix.packages }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          set -uo pipefail
+          out=$RUNNER_TEMP/out
+          mkdir -p "$out"
+          # Tests run against empty application data, as in .github/test-linux.sh.
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          scratch=$(mktemp -d)
+          export HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
+          export RUST_MIN_STACK=33554432
+          read -ra args <<< "$ARGS"
+          for package in $PACKAGES; do
+            echo "::group::$package"
+            cargo test --locked -p "$package" "${args[@]}" --no-fail-fast 2>&1 | tee "$out/$package.log"
+            echo "$package ${PIPESTATUS[0]}" >> "$out/status.txt"
+            cargo test --locked -p "$package" "${args[@]}" --no-run --message-format=json \
+              > "$out/$package.json" 2>/dev/null || true
+            echo "::endgroup::"
+          done
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.BUILD_ROOT }}
+        shell: python3 {0}
+        run: |
+          import os, re
+          from pathlib import Path
+          out = Path(os.environ["RUNNER_TEMP"]) / "out"
+          lines = [f"# {os.environ['GROUP']} at {os.environ['GITHUB_SHA'][:9]}", ""]
+          for row in (out / "status.txt").read_text().split("\n"):
+              if not row.strip():
+                  continue
+              package, code = row.split()
+              log = (out / f"{package}.log").read_text(errors="replace")
+              passed = sum(int(n) for n in re.findall(r"test result: \w+\. (\d+) passed", log))
+              failed = sum(int(n) for n in re.findall(r"; (\d+) failed", log))
+              ignored = sum(int(n) for n in re.findall(r"; (\d+) ignored", log))
+              compile_errors = re.findall(r"^error(?:\[E\d+\])?: (?!could not compile|test failed|\d+ target)(.*)$", log, re.M)
+              failing = sorted(set(re.findall(r"^---- (\S+) stdout ----$", log, re.M)))
+              state = "ok" if code == "0" else ("does not compile" if compile_errors and not passed else "fails")
+              lines.append(f"## {package}: {state} (exit {code}) — {passed} passed, {failed} failed, {ignored} ignored")
+              lines += [f"- compile: {e}" for e in compile_errors[:40]]
+              lines += [f"- FAILED {t}" for t in failing]
+              lines.append("")
+          text = "\n".join(lines)
+          (out / "summary.md").write_text(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(text)
+        env:
+          GROUP: ${{ matrix.group }}
+
+      - name: Package the test binaries
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.BUILD_ROOT }}
+        shell: python3 {0}
+        run: |
+          import json, os, subprocess
+          from pathlib import Path
+          out = Path(os.environ["RUNNER_TEMP"]) / "out"
+          root = Path.cwd()
+          manifest, files = [], []
+          for messages in out.glob("*.json"):
+              for line in messages.read_text(errors="replace").splitlines():
+                  try:
+                      m = json.loads(line)
+                  except ValueError:
+                      continue
+                  if m.get("reason") != "compiler-artifact" or not m.get("profile", {}).get("test") or not m.get("executable"):
+                      continue
+                  executable = Path(m["executable"])
+                  manifest.append({
+                      "package": m["package_id"],
+                      "target": m["target"]["name"],
+                      "kind": m["target"]["kind"],
+                      "executable": str(executable.relative_to(root)),
+                      "manifest_dir": str(Path(m["manifest_path"]).parent.relative_to(root)),
+                  })
+                  files.append(str(executable.relative_to(root)))
+          (root / "target" / "ailuros-tests.json").write_text(json.dumps(manifest, indent=1))
+          files.append("target/ailuros-tests.json")
+          subprocess.run(["tar", "-I", "zstd -T0 -3", "-cf", str(out / "binaries.tar.zst"), *files], check=True)
+          print(f"{len(manifest)} test executables packaged")
+
+      - name: Upload test binaries
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-binaries-${{ matrix.group }}
+          path: ${{ runner.temp }}/out/binaries.tar.zst
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload logs and summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/status.txt
+            ${{ runner.temp }}/out/summary.md
+          retention-days: 14
+
+      - name: Save compiled test inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+
+      - name: Fail when a package failed
+        run: |
+          status=$RUNNER_TEMP/out/status.txt
+          [[ -s $status ]] && ! grep -qv ' 0$' "$status"

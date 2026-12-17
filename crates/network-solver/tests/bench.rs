@@ -7,8 +7,9 @@
 
 use lince_network_solver::{
     Element, Error, Group, Model, Monitor,
-    equivalent::{self, Output},
+    equivalent::{self, Measured, Output, Work},
     groups,
+    transition::Fidelity,
 };
 use std::collections::BTreeSet;
 
@@ -151,10 +152,29 @@ fn divider_equivalent_replaces_only_the_terminals() {
     close(substitute.amps(generated.id).unwrap(), 0., 1e-6);
     assert!(!thevenin.supplies(Output::SourceCurrent));
 
-    // Stale evidence after a resistor edit: the equivalent names the revision it was taken at.
+    // Requesting battery current must select a model that preserves it: the output-only
+    // equivalent cannot, so the selection falls to the original, which delivers the 2.5 mA.
+    assert_eq!(
+        thevenin.select(&[Output::TerminalVoltage, Output::TerminalCurrent]),
+        Fidelity::Reduced
+    );
+    assert_eq!(
+        thevenin.select(&[Output::TerminalVoltage, Output::SourceCurrent]),
+        Fidelity::Detailed
+    );
+    assert_eq!(
+        thevenin.missing(&[Output::TerminalVoltage, Output::SourceCurrent]),
+        [Output::SourceCurrent]
+    );
+    assert_eq!(thevenin.select(&[Output::InternalNode]), Fidelity::Detailed);
+
+    // Stale evidence after a resistor edit: the equivalent names the revision it was taken at,
+    // and it is refused whether the caller names the old revision or the current one.
+    assert_eq!(thevenin.revision, 1);
     let mut edited = divider();
     let stale = edited.revision();
     edited.edit(stale, LOWER, r(2000.)).unwrap();
+    let before = edited.fingerprint();
     assert_eq!(
         equivalent::substitute(&mut edited, stale, &inner, &thevenin),
         Err(Error::StaleRevision {
@@ -162,10 +182,86 @@ fn divider_equivalent_replaces_only_the_terminals() {
             found: stale,
         })
     );
+    let current = edited.revision();
+    assert_eq!(
+        equivalent::substitute(&mut edited, current, &inner, &thevenin),
+        Err(Error::StaleRevision {
+            expected: stale + 1,
+            found: stale,
+        }),
+        "old evidence offered at the current revision is still old evidence"
+    );
+    assert_eq!(edited.fingerprint(), before, "a refusal changes nothing");
+    assert_eq!(edited.elements().len(), 3);
     // Re-extracting from the edited divider gives different evidence.
     let again = equivalent::extract(&edited, [SENSE, RET]).unwrap();
     close(again.open_volts, 5. * 2000. / 3000., 1e-3);
     close(again.ohms, 1000. * 2000. / 3000., 1e-6);
+}
+
+/// A ladder of `sections` series-and-shunt 1 kΩ pairs behind the 5 V source, ending at SENSE.
+fn ladder(sections: u64) -> Group {
+    let mut parts = vec![element(SUPPLY, 100, RET, Model::Voltage { volts: 5. })];
+    for k in 0..sections {
+        let (from, to) = (100 + k, if k + 1 == sections { SENSE } else { 101 + k });
+        parts.push(element(1000 + 2 * k, from, to, r(1000.)));
+        parts.push(element(1001 + 2 * k, to, RET, r(1000.)));
+    }
+    groups(13, 1, &parts, &[RET]).unwrap().remove(0)
+}
+
+#[test]
+fn divider_equivalent_measures_work_before_claiming_a_saving() {
+    // The divider: a correct substitute, and no saving. Its source, internal node and branch
+    // current become the equivalent's source, internal node and branch current.
+    let original = divider();
+    let thevenin = equivalent::extract(&original, [SENSE, RET]).unwrap();
+    let mut substitute = divider();
+    let inner = BTreeSet::from([SUPPLY, UPPER, LOWER]);
+    equivalent::substitute(&mut substitute, 1, &inner, &thevenin).unwrap();
+    let measured = Measured::of(&original, &substitute);
+    assert_eq!(measured.original.unknowns, 3, "VIN, SENSE and the source current");
+    assert_eq!(measured.substitute.unknowns, 3);
+    assert_eq!(measured.original.elements, 3);
+    assert_eq!(measured.substitute.elements, 2);
+    assert_eq!(measured.switch, measured.original, "one solve of the original's size");
+    assert_eq!(
+        measured.saving(),
+        None,
+        "no saving is claimed where the unknowns did not shrink"
+    );
+
+    // Ten sections: the substitute is measurably smaller, and the saving is the measured
+    // difference. Both answer the same terminal question within 1 mV and 1 µA.
+    let original = ladder(10);
+    let thevenin = equivalent::extract(&original, [SENSE, RET]).unwrap();
+    let mut substitute = ladder(10);
+    let inner: BTreeSet<u64> = substitute.elements().iter().map(|e| e.id).collect();
+    equivalent::substitute(&mut substitute, 1, &inner, &thevenin).unwrap();
+    let measured = Measured::of(&original, &substitute);
+    assert_eq!(measured.original, Work::of(&original));
+    assert_eq!(
+        measured.original.unknowns, 12,
+        "ten ladder nodes, SENSE and the source current"
+    );
+    assert_eq!(measured.original.elements, 21);
+    let saving = measured.saving().expect("a measured saving");
+    assert_eq!(saving.unknowns, 9);
+    assert_eq!(saving.elements, 19);
+    assert!(saving.retained_bytes > 0);
+    let mut plain = ladder(10);
+    for (load, ohms) in [(LOAD, 2000.), (METER, 1000.)] {
+        for group in [&mut plain, &mut substitute] {
+            group
+                .insert(group.revision(), element(load, SENSE, RET, r(ohms)))
+                .unwrap();
+        }
+        close(substitute.volts(SENSE).unwrap(), plain.volts(SENSE).unwrap(), 1e-3);
+        close(substitute.amps(load).unwrap(), plain.amps(load).unwrap(), 1e-6);
+        for group in [&mut plain, &mut substitute] {
+            group.remove(group.revision(), load).unwrap();
+        }
+    }
 }
 
 /// The lamp of `Blink.lingua` with its driver high: a 5 V driver at VIN, the feedback leg

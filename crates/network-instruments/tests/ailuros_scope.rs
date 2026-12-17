@@ -10,7 +10,8 @@ use lince_kernel::{Master, Stepping};
 use lince_network_instruments::solver::{Element, Group, Model, groups};
 use lince_network_instruments::{
     Bench, Capture, Circuit, Class, Damage, Edge, Event, EventKind, Fault, Kind, Part, PartModel,
-    Phase, Probe, ProbeId, Rated, Rating, Reduction, Setup, SetupError, Trigger, Verdict, evaluate,
+    Phase, Policy, Probe, ProbeId, Rated, Rating, Reduction, Setup, SetupError, Trigger, Verdict,
+    Watch, evaluate,
 };
 
 const AUTHORITY: u64 = 117;
@@ -548,4 +549,103 @@ fn a_capture_read_from_a_snapshot_keeps_its_events_and_its_circuit() {
         at_ns: capture.trigger_ns().unwrap(),
         kind: EventKind::Trigger,
     }));
+}
+
+/// The lamp of `Blink.lingua` while its trigger output Q is high: Q = 1 at the 5 V rail, R1 to
+/// the 10 µF capacitor at SENSE = 2 starting at 5/3 V, and R2 = 300 Ω to the LED anode = 3, whose
+/// exponential diode (0.10 V, `0.01 / (exp(20) − 1)` A) stands at 2 V and 10 mA. R2 dissipates
+/// (5 − 2)² / 300 = 30 mW. R2 carries a synthetic continuous power rating of `limit_watts` for
+/// 10 ms and no damage state: a rating check alone predicts no temperature and no failure.
+fn rated_lamp(limit_watts: f64) -> Circuit {
+    const R2: u64 = 3;
+    Circuit {
+        authority: AUTHORITY,
+        parts: vec![
+            Part::native(0, "Battery", 1, 0, Model::Voltage { volts: 5. }),
+            Part::native(1, "R1", 1, 2, r(72_134.752)),
+            Part::native(
+                2,
+                "C1",
+                2,
+                0,
+                Model::Capacitor {
+                    farads: 10e-6,
+                    initial_volts: 5. / 3.,
+                },
+            ),
+            Part::native(R2, "R2", 1, 3, r(300.)).rated(Rating {
+                rated: Rated::Power,
+                limit: limit_watts,
+                dwell_ns: 10_000_000,
+                damage: None,
+            }),
+            Part::native(
+                4,
+                "LED",
+                3,
+                0,
+                Model::Diode {
+                    saturation_amps: 0.01 / (20_f64.exp() - 1.),
+                    thermal_volts: 0.10,
+                },
+            ),
+        ],
+        references: vec![0],
+    }
+}
+
+#[test]
+fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
+    const R2: u64 = 3;
+    let policy = Policy {
+        check_ns: 100_000,
+        pause_on: Vec::new(),
+    };
+    // 25 mW for 10 ms against 30 mW from the first instant: a breach at exactly 10 ms.
+    let mut tight = Watch::new("Blinking lamp", rated_lamp(0.025), policy.clone());
+    assert!(tight.design().is_empty(), "{:?}", tight.design());
+    let watts = tight.reading(R2).expect("R2 is read");
+    let (volts, amps) = (watts.volts.valid().unwrap(), watts.amps.valid().unwrap());
+    close(volts * amps, 0.030, 1e-4);
+    tight.advance_to(20_000_000);
+    assert_eq!(tight.log().len(), 1, "{:?}", tight.log());
+    let breach = &tight.log()[0];
+    assert_eq!(breach.class(), Class::Rating);
+    assert_eq!(breach.parts, vec![R2]);
+    assert_eq!(exceeded(&breach.kind), (0, None, Some(10_000_000)));
+    assert_eq!(breach.limits[0].dwell_ns, Some(10_000_000));
+    close(breach.limits[0].observed.expect("the peak seen"), 0.030, 1e-4);
+    assert!(breach.damage.is_none(), "no damage state was authored");
+    assert!(tight.faulted());
+    let first = tight.log().to_vec();
+
+    // Change only the test rating to 50 mW and repeat from reset: a new run at time 0 on the
+    // same circuit, which never breaches.
+    let relaxed = rated_lamp(0.050);
+    let mut changed = rated_lamp(0.025);
+    changed.parts[R2 as usize].ratings[0].limit = 0.050;
+    assert_eq!(changed, relaxed, "the rating is the only difference");
+    let mut loose = Watch::new("Blinking lamp", relaxed, policy);
+    loose.restart();
+    assert_eq!(loose.now(), 0);
+    loose.advance_to(20_000_000);
+    assert!(
+        loose
+            .log()
+            .iter()
+            .all(|f| !matches!(f.kind, Kind::RatingExceeded { .. })),
+        "{:?}",
+        loose.log()
+    );
+    assert!(!loose.faulted());
+    let held = loose.reading(R2).expect("R2 is read");
+    close(
+        held.volts.valid().unwrap() * held.amps.valid().unwrap(),
+        0.030,
+        1e-4,
+    );
+
+    // Both results are kept: the second run left the first one's record as it was.
+    assert_eq!(tight.log(), first.as_slice());
+    assert!(tight.faulted());
 }

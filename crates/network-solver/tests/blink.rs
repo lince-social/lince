@@ -124,6 +124,60 @@ fn edges(g: &mut Group, count: usize, horizon_ns: u64) -> Vec<(u64, bool)> {
     marks
 }
 
+/// Run `count` successive edges as a display at `frame_ns` per frame would: each proposal ends
+/// at the next frame boundary, and a frame with no crossing simply moves on. The crossing is
+/// still located by the solver, so the frame length decides only where proposals stop.
+fn edges_framed(g: &mut Group, count: usize, frame_ns: u64) -> Vec<(u64, bool)> {
+    let mut marks = Vec::new();
+    let mut high = true;
+    let mut frames = 0_u64;
+    while marks.len() < count {
+        let monitors = [
+            Monitor::rising(SENSE, UPPER_THRESHOLD),
+            Monitor::falling(SENSE, LOWER_THRESHOLD),
+        ];
+        let target = (g.time_ns() / frame_ns + 1) * frame_ns;
+        let advance = g.advance_edges(target, &monitors).unwrap();
+        frames += 1;
+        assert!(frames < 1_000_000, "the run never reached {count} edges");
+        let Some(fired) = g.last_fired().first().copied() else {
+            assert_eq!(advance.reached_ns, target, "no crossing, so the frame ends");
+            continue;
+        };
+        assert_eq!(g.last_fired().len(), 1);
+        let expected = if high {
+            (Crossing::Rising, UPPER_THRESHOLD)
+        } else {
+            (Crossing::Falling, LOWER_THRESHOLD)
+        };
+        assert_eq!((fired.edge, fired.volts), expected);
+        high = !high;
+        g.edit(
+            g.revision(),
+            DRIVER,
+            Model::Voltage {
+                volts: if high { RAIL } else { 0. },
+            },
+        )
+        .unwrap();
+        marks.push((advance.reached_ns, high));
+    }
+    marks
+}
+
+/// The readings of a high interval: 5 V at Q, about 2 V across the LED at 10 mA, 30 mW in R2, and
+/// a battery demand that counts R1's current once beside the LED's.
+fn check_high(g: &Group, r1_ohms: f64) {
+    close(g.volts(Q).unwrap(), RAIL, 1e-9);
+    close(g.volts(ANODE).unwrap(), 2., 1e-3);
+    close(g.amps(LED).unwrap(), 0.010, 1e-6);
+    close(g.amps(R2).unwrap(), 0.010, 1e-6);
+    close(g.watts(R2).unwrap(), 0.030, 1e-4);
+    let through_r1 = (RAIL - g.volts(SENSE).unwrap()) / r1_ohms;
+    close(g.amps(R1).unwrap(), through_r1, 1e-9);
+    close(-g.amps(DRIVER).unwrap(), through_r1 + 0.010, 1e-6);
+}
+
 /// Each interval within 1 ms of the analytic half-period, and the total within `total` seconds.
 fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
     let mut previous = 0;
@@ -143,24 +197,42 @@ fn check_edges(marks: &[(u64, bool)], half: f64, total: f64) {
 
 #[test]
 fn blink_circuit_edges_power_and_a_doubled_resistance() {
+    // The separate analytic calculation: τ = R1·C1 and each half-cycle lasts τ·ln 2.
     let tau = NOMINAL_R1 * 10e-6;
     let half = tau * 2_f64.ln();
     close(half, 0.5, 1e-3);
 
     let mut g = lamp(NOMINAL_R1);
     // While high: 5 V at Q, 3 V across R2 and about 2 V across the LED at 10 mA.
-    close(g.volts(Q).unwrap(), RAIL, 1e-9);
-    close(g.volts(ANODE).unwrap(), 2., 1e-3);
-    close(g.amps(LED).unwrap(), 0.010, 1e-6);
-    close(g.amps(R2).unwrap(), 0.010, 1e-6);
-    close(g.watts(R2).unwrap(), 0.030, 1e-4);
-    // The high-side demand counts R1's current with the LED's, exactly once.
-    let through_r1 = (RAIL - g.volts(SENSE).unwrap()) / NOMINAL_R1;
-    close(g.amps(R1).unwrap(), through_r1, 1e-9);
-    close(-g.amps(DRIVER).unwrap(), through_r1 + 0.010, 1e-6);
+    check_high(&g, NOMINAL_R1);
 
     let horizon = (3. * half * 1e9) as u64;
-    check_edges(&edges(&mut g, 20, horizon), half, 2e-3);
+    let reference = edges(&mut g, 20, horizon);
+    check_edges(&reference, half, 2e-3);
+    // Twenty edges later the lamp is high again, with the same readings.
+    assert!(reference.last().unwrap().1);
+    check_high(&g, NOMINAL_R1);
+
+    // A different display rate: the run stops at every frame of a 60 Hz display, and at every
+    // frame of a 1 kHz one. The edges keep their order and their analytic intervals.
+    for frame_ns in [16_666_667, 1_000_000] {
+        let mut shown = lamp(NOMINAL_R1);
+        let framed = edges_framed(&mut shown, 20, frame_ns);
+        check_edges(&framed, half, 2e-3);
+        let order = |marks: &[(u64, bool)]| marks.iter().map(|m| m.1).collect::<Vec<_>>();
+        assert_eq!(order(&framed), order(&reference), "{frame_ns} ns frames");
+        let worst = framed
+            .iter()
+            .zip(&reference)
+            .map(|(a, b)| a.0.abs_diff(b.0))
+            .max()
+            .unwrap();
+        // The solver's step, not the display, sets this: proposals as long as the reference's
+        // let it take steps that lose about 33 µs per half-cycle, frame-long ones about 3 µs.
+        // Both stay inside the 1 ms the Record allows each half-cycle.
+        assert!(worst <= 1_000_000, "{frame_ns} ns frames moved an edge by {worst} ns");
+        check_high(&shown, NOMINAL_R1);
+    }
 
     // Halfway through a low interval the LED carries nothing.
     let mut low = lamp(NOMINAL_R1);
@@ -170,21 +242,34 @@ fn blink_circuit_edges_power_and_a_doubled_resistance() {
     close(low.watts(R2).unwrap(), 0., 1e-4);
     low.advance_to(low.time_ns() + 100_000_000).unwrap();
     close(low.amps(LED).unwrap(), 0., 1e-6);
+    close(low.amps(R2).unwrap(), 0., 1e-6);
 
-    // Double R1: the period becomes 2 s and the edge checks repeat.
+    // Double R1 by editing the lamp's own resistor: the period becomes 2 s and the edge checks
+    // repeat. A hard-coded animation would still blink at the old rate.
     let doubled = 2. * NOMINAL_R1;
     let slow_half = doubled * 10e-6 * 2_f64.ln();
     close(2. * slow_half, 2., 2e-3);
-    let mut slow = lamp(doubled);
-    check_edges(
-        &edges(&mut slow, 20, (3. * slow_half * 1e9) as u64),
-        slow_half,
-        2e-3,
-    );
+    let mut edited = lamp(NOMINAL_R1);
+    edited
+        .edit(edited.revision(), R1, Model::Resistor { ohms: doubled })
+        .unwrap();
+    close(edited.volts(SENSE).unwrap(), LOWER_THRESHOLD, 1e-9);
+    let slow = edges(&mut edited, 20, (3. * slow_half * 1e9) as u64);
+    check_edges(&slow, slow_half, 2e-3);
+    close(slow[1].0 as f64 * 1e-9, 2., 2e-3);
 
-    // Restore R1 and recover the original half-period.
-    let mut restored = lamp(NOMINAL_R1);
-    check_edges(&edges(&mut restored, 2, horizon), half, 2e-3);
+    // Restore R1 on the same lamp: from the edge it is restored at, the original half-period
+    // returns.
+    edited
+        .edit(edited.revision(), R1, Model::Resistor { ohms: NOMINAL_R1 })
+        .unwrap();
+    let restored_at = edited.time_ns();
+    let restored: Vec<(u64, bool)> = edges(&mut edited, 4, horizon)
+        .into_iter()
+        .map(|(at_ns, on)| (at_ns - restored_at, on))
+        .collect();
+    check_edges(&restored, half, 2e-3);
+    check_high(&edited, NOMINAL_R1);
 }
 
 #[test]

@@ -795,6 +795,8 @@ pub(super) fn add_contact(p: &Rc<Panel>, w: &mut W, root: Node) {
         None,
     );
     if let Some(&invite) = editors.first() {
+        // The field can stay legible to the operator without sharing its code.
+        w.part_key(invite, "organ-pairing-code");
         scanner(p, w, root, invite);
     }
 }

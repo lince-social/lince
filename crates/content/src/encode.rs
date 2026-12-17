@@ -1329,6 +1329,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.pick && w.files.is_open_picker(item) {
                 flags |= hit_flags::PICK;
             }
+            if h.keep_selection {
+                flags |= hit_flags::KEEP_SELECTION;
+            }
             if h.navigates {
                 flags |= hit_flags::NAVIGATE;
             }

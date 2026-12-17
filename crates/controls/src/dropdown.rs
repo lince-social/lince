@@ -52,7 +52,10 @@ pub struct DropdownDef<'a> {
 /// What a dropdown does with the index of the entry chosen.
 pub type OnChoose = Rc<dyn Fn(&mut World, usize)>;
 
+pub type PreviewChoice = Rc<dyn Fn(&mut World, Option<usize>)>;
+
 struct State {
+    preview: Option<PreviewChoice>,
     toggle: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
     /// Whether the menu is open, for the computation that follows the keyboard while it is.
@@ -134,10 +137,24 @@ pub fn dropdown(
     selected: impl FnMut(&mut World) -> Option<usize> + 'static,
     on_choose: impl Fn(&mut World, usize) + 'static,
 ) -> NodeIdx {
+    with_preview(w, parent, def, choices, selected, on_choose, None)
+}
+
+/// A pointer preview follows the actual choice, including recycled list rows.
+pub fn with_preview(
+    w: &mut World,
+    parent: NodeIdx,
+    def: DropdownDef<'_>,
+    choices: impl FnMut(&mut World) -> Vec<Arc<str>> + 'static,
+    selected: impl FnMut(&mut World) -> Option<usize> + 'static,
+    on_choose: impl Fn(&mut World, usize) + 'static,
+    preview: Option<PreviewChoice>,
+) -> NodeIdx {
     let choices = w.memo(choices);
     let selected = w.memo(selected);
     let is_open = w.signal(false);
     let st = Rc::new(State {
+        preview,
         toggle: Cell::new(lince_content::rows::NIL),
         open: Cell::new(None),
         is_open,
@@ -417,6 +434,9 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let all = w.untrack(|w| w.read(st.choices));
     let chosen = w.untrack(|w| w.read(st.selected));
     st.shown.borrow_mut().clone_from(&all);
+    if let Some(preview) = st.preview.clone() {
+        w.on_cleanup(move |w| preview(w, None));
+    }
     let frame = w.node(
         root,
         NodeKind::Box,
@@ -488,6 +508,9 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         );
         let s = st.clone();
         look::make_button(w, b, Some(text.clone()), move |w| choose(w, &s, i));
+        if let Some(preview) = st.preview.clone() {
+            w.on_hover(b, move |w, _, over| preview(w, over.then_some(i)));
+        }
         if let Some(sem) = w.rows.semantics.get_mut(&b) {
             sem.set = Some((i as u32 + 1, n));
         }
@@ -597,6 +620,12 @@ fn long_menu(
                 });
             });
             let s2 = s.clone();
+            if let Some(preview) = s.preview.clone() {
+                w.on_hover(row, move |w, _, over| {
+                    let i = w.peek(index).map(|i| i as usize);
+                    preview(w, if over { i } else { None });
+                });
+            }
             w.on_click(
                 row,
                 lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {

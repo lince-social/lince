@@ -45,6 +45,7 @@ mod timeline;
 mod usage;
 mod voice;
 mod working_directory;
+mod workspace_tool;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Configuration {
@@ -1248,6 +1249,18 @@ impl Host {
         .with_instructions(system.clone());
         let native = native.with_fiote_service(Arc::new(self.clone()));
         native.register(&mut tools);
+        if laboratory.is_none()
+            && forwarded.is_none()
+            && task.is_none()
+            && self.engine.workspace_attached()
+        {
+            tools.register(workspace_tool::Desktop {
+                engine: self.engine.clone(),
+                agent: config.author.clone(),
+                record: record.uid.clone(),
+                thread: thread.into(),
+            });
+        }
         let laboratory_tools = laboratory.as_ref().map(|_| Registry::default());
         self.save_context(
             thread,

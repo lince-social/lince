@@ -47,6 +47,7 @@ pub const SORT: &str = "area.sort";
 pub const SCALE: &str = "area.scale";
 /// The immunity mode's name, in lower case.
 pub const IMMUNITY: &str = "area.immunity";
+const ISOLATE_UI: &str = "area.isolate-ui";
 /// The Protein query of the Records the force moves.
 pub const FILTER: &str = "area.filter";
 /// `true`: its Record changes are switched off (absent: on).
@@ -468,6 +469,8 @@ pub fn from_saved(
             .find(|m| immunity_word(*m) == word)
             .unwrap_or(Immunity::None);
     }
+    spec.isolate_ui = spec.immunity == Immunity::Isolation
+        && matches!(setting(settings, ISOLATE_UI), Some(Value::Bool(true)));
     spec.filter = Arc::from(text(settings, FILTER).unwrap_or(""));
     spec.changes_on = !matches!(setting(settings, CHANGES_OFF), Some(Value::Bool(true)));
     spec.changes.enter = crossing(settings, ENTER);
@@ -567,6 +570,9 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     }
     if spec.immunity != Immunity::None {
         out.push((Text::from(IMMUNITY), t(immunity_word(spec.immunity))));
+        if spec.immunity == Immunity::Isolation && spec.isolate_ui {
+            out.push((Text::from(ISOLATE_UI), Value::Bool(true)));
+        }
     }
     if !spec.filter.trim().is_empty() {
         out.push((Text::from(FILTER), t(spec.filter.trim())));
@@ -1243,6 +1249,91 @@ mod tests {
             ..GraphLayout::default()
         });
         s
+    }
+
+    #[test]
+    fn delivery_rechecks_overlapping_outlines_and_disabled_isolation() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::{vocab::Lod, world::ShellEvent};
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1200., 800.]);
+        let areas = Areas::of(stage.w());
+        let mut spec = Spec::new(Outline::Square);
+        spec.immunity = Immunity::Isolation;
+        spec.isolate_ui = true;
+        for i in 1..=4 {
+            let w = stage.w();
+            w.add_item(i, "Piece", Rc::new(|_, _, _| {}));
+            if i <= 2 {
+                areas.insert(w, i, 0, spec.clone());
+                w.areas(i, vec![def(&spec, [300., 300.], None)]);
+            }
+            stage.place(i, [i as f32 * 120., 0.], [100., 100.], Lod::Live);
+        }
+        stage.attach();
+        stage.pump();
+        let w = stage.w();
+        let (a, b) = (w.area_id(1, 0).unwrap(), w.area_id(2, 0).unwrap());
+        let change = |w: &mut World, item, entered: Vec<u32>, left: Vec<u32>| {
+            w.shell_event(&ShellEvent::AreaMembership {
+                item,
+                change: lince_wire::dynamics::AreaChange {
+                    tick: 1,
+                    row: item,
+                    left: left.into(),
+                    entered: entered.into(),
+                    held: false,
+                },
+            });
+        };
+        let event = w.rt.event_name("toggle-square");
+        let hits = w.signal(0);
+        let from = w.kept_scope(3);
+        let to = w.kept_scope(4);
+        for scope in [from, to] {
+            w.within(scope, |w| {
+                w.listen(event, move |w, _| {
+                    let n = w.peek(hits).unwrap();
+                    w.set(hits, n + 1);
+                });
+            });
+        }
+        change(w, 3, vec![a, b], vec![]);
+        change(w, 4, vec![a, b], vec![]);
+        w.emit_to(from, event, Rc::new(()), Some(4));
+        w.flush();
+        assert_eq!(w.get(hits), 1);
+        w.emit_to(from, event, Rc::new(()), Some(4));
+        change(w, 4, vec![], vec![b]);
+        w.emit_to(to, event, Rc::new(()), Some(3));
+        w.flush();
+        assert_eq!(
+            w.get(hits),
+            1,
+            "either direction across either outline is blocked"
+        );
+        assert!(areas.edit(w, 2, |s| s.enabled = false));
+        w.emit_to(from, event, Rc::new(()), Some(4));
+        w.flush();
+        assert_eq!(w.get(hits), 2);
+        assert!(areas.edit(w, 2, |s| s.enabled = true));
+        change(w, 3, vec![], vec![b]);
+        w.emit_to(to, event, Rc::new(()), Some(3));
+        w.flush();
+        assert_eq!(w.get(hits), 3);
+    }
+
+    #[test]
+    fn legacy_isolation_stays_effects_only_until_explicitly_enabled() {
+        let mut spec = Spec::new(Outline::Square);
+        spec.immunity = Immunity::Isolation;
+        let size = [320., 320.];
+        let record = record_of(Pid::generate(), &spec, size);
+        let settings = settings_of(&spec);
+        assert!(!from_saved("Legacy", size, Some(&record), &settings).isolate_ui);
+        spec.isolate_ui = true;
+        assert!(from_saved("Current", size, Some(&record), &settings_of(&spec)).isolate_ui);
     }
 
     /// What an Area saves reads back as the same Area: its record with a box of the same size,

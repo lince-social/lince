@@ -20,6 +20,7 @@ struct Preparation {
 
 struct Endpoint {
     panel: Rc<Panel>,
+    body: NodeIdx,
     scope: ScopeId,
     instance: String,
     full: bool,
@@ -74,7 +75,7 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
     let Some(registry) = w.ext::<Registry>() else { return };
     let id = panel.item;
     let endpoint = Rc::new(Endpoint {
-        panel:panel.clone(),scope:w.current_scope(),full,instance:Pid::generate().ulid(),
+        panel:panel.clone(),body,scope:w.current_scope(),full,instance:Pid::generate().ulid(),
         revision:Cell::new(1),armed:Cell::new(false),held:RefCell::default(),
         timer:Cell::new(None),stream:RefCell::default(),
     });
@@ -82,6 +83,7 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
     // This row and every sensitive native picker are operator-only.
     w.part_key(body,"geist-authority");
     let row=look::wrap_row(w,body);
+    w.part_key(row, "geist-authority");
     let arm=endpoint.clone();
     look::button(w,row,"Prepare next action",move |w| {
         arm.clear(w);
@@ -112,6 +114,14 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
 
 fn endpoint(w:&World,id:ItemId)->Option<Rc<Endpoint>> {
     w.ext::<Registry>()?.0.borrow().get(&id).cloned()
+}
+
+/// The read-only workspace inspector may enumerate the mounted Organ's
+/// controls. The generic operator and the preparation row stay closed.
+pub(super) fn organ_body(w: &World, id: ItemId) -> Option<NodeIdx> {
+    let slot = endpoint(w, id)?;
+    (!slot.full && slot.accepts(w, Page::Organs) && w.rows.is_live(slot.body))
+        .then_some(slot.body)
 }
 
 fn prepare(w:&mut World,panel:&Rc<Panel>,delivery:Delivery) -> Option<Delivery> {

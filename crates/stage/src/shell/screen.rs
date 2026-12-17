@@ -184,6 +184,24 @@ fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
     ]
 }
 
+impl Screen {
+    /// Extend this one frame's roots with the live chains anchored to them.
+    /// Popups can move to a different owner between a request and its draw.
+    pub(crate) fn include_popups(&self, roots: &mut std::collections::BTreeSet<ItemId>) {
+        loop {
+            let count = roots.len();
+            for p in &self.popups {
+                if roots.contains(&p.anchor) {
+                    roots.insert(p.popup);
+                }
+            }
+            if roots.len() == count {
+                break;
+            }
+        }
+    }
+}
+
 impl<H: Host> Stage<H> {
     /// The output's rectangle in logical px: the whole output, or its usable part.
     pub(crate) fn screen_rect(&self, output: usize, rect: CoverRect) -> Option<[f32; 4]> {

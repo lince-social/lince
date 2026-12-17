@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use lince_components::castles::{CastleEntry, CastleOp, Castles, MAX_ITEMS, check_name};
+use lince_components::castles::{CastleEntry, CastleOp, Castles, MAX_ITEMS, check_name, selection};
 use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
@@ -107,6 +107,10 @@ fn areas_named(scene: &Scene, v: &Value, out: &mut Vec<Pid>) {
 /// (the whole family of a group), until nothing more joins; then positions relative to the centre
 /// of their boxes. Fails past [`MAX_ITEMS`].
 pub fn capture(scene: &Scene, selected: &[Pid], name: &str) -> Result<Captured, String> {
+    capture_in(scene, selected, name, Pid::generate())
+}
+
+fn capture_in(scene: &Scene, selected: &[Pid], name: &str, ws: Pid) -> Result<Captured, String> {
     let mut set: BTreeSet<Pid> = selected
         .iter()
         .copied()
@@ -204,7 +208,6 @@ pub fn capture(scene: &Scene, selected: &[Pid], name: &str) -> Result<Captured, 
     };
 
     let mut castle = Scene::new();
-    let ws = Pid::generate();
     let mut workspace = Workspace::new(ws, name, 0);
     let mut order: Vec<Pid> = scene
         .workspaces_in_order()
@@ -251,6 +254,13 @@ pub fn capture(scene: &Scene, selected: &[Pid], name: &str) -> Result<Captured, 
             castle.spatial.insert(*pid, record.clone());
         }
         for (k, v) in scene.settings_of(*pid) {
+            if &**k == crate::sands::key::LOCAL_TARGET
+                && !matches!(v, Value::Pid(to) if set.contains(to))
+            {
+                return Err(
+                    "Include the local target in the selection or disconnect it first.".into(),
+                );
+            }
             if &**k == MATERIAL_KEY
                 && let Value::Pid(m) = v
                 && let Some(material) = scene.materials.get(m)
@@ -466,7 +476,20 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>, World3d) {
         });
         let settings = castle
             .settings_of(pid)
-            .map(|(k, v)| (k.clone(), remap_value(v)))
+            // The copy has its own placement identity even for authored pieces.
+            .filter(|(key, _)| &***key != crate::canvas_host::SAVED_ID)
+            .map(|(k, v)| {
+                // Never let an incomplete or imported local link point out of the copy.
+                let value = if &**k == crate::sands::key::LOCAL_TARGET {
+                    Value::Pid(match v {
+                        Value::Pid(id) => map(*id).unwrap_or(Pid::NIL),
+                        _ => Pid::NIL,
+                    })
+                } else {
+                    remap_value(v)
+                };
+                (k.clone(), value)
+            })
             .collect();
         if let Some(record) = castle.spatial.get(&pid) {
             world.records.push((p.pid, record.clone()));
@@ -611,7 +634,18 @@ impl Library {
 
     /// Writes a new Castle file (whole or not at all: written beside, synced, renamed), within the
     /// limits; returns its entry.
+    #[cfg(test)]
     pub fn save(&self, name: &Arc<str>, data: &[u8], items: u32) -> Result<CastleEntry, String> {
+        self.save_if(name, data, items, || true)
+    }
+
+    pub(crate) fn save_if(
+        &self,
+        name: &Arc<str>,
+        data: &[u8],
+        items: u32,
+        live: impl FnOnce() -> bool,
+    ) -> Result<CastleEntry, String> {
         if data.len() as u64 > MAX_FILE {
             return Err(format!(
                 "“{name}” would take {} KiB; a Castle file holds at most 4 MiB",
@@ -641,6 +675,11 @@ impl Library {
             let mut f = std::fs::File::create(&tmp)?;
             f.write_all(data)?;
             f.sync_all()?;
+            if !live() {
+                return Err(io::Error::other(
+                    "Workspace request expired or the pieces changed",
+                ));
+            }
             std::fs::rename(&tmp, &path)?;
             std::fs::File::open(&self.dir)?.sync_all()
         };
@@ -691,8 +730,11 @@ fn save(
     name: &Arc<str>,
 ) -> Result<Arc<str>, String> {
     let scene = read().ok_or("The saved scene could not be read")?;
+    let expected = review(&scene, pids)?.digest;
     let c = capture(&scene, pids, name)?;
-    let entry = library.save(name, &encode(&c.scene), c.items as u32)?;
+    let entry = library.save_if(name, &encode(&c.scene), c.items as u32, || {
+        read().is_some_and(|latest| review(&latest, pids).is_ok_and(|p| p.digest == expected))
+    })?;
     let windows = match c.left_out {
         0 => String::new(),
         1 => " (1 program window left out)".into(),
@@ -704,8 +746,123 @@ fn save(
     )))
 }
 
+/// Hash only the proposed members. Ignore the new file's name, random workspace
+/// and creation time. A re-read after naming must describe this exact snapshot.
+pub(crate) fn review(scene: &Scene, pids: &[Pid]) -> Result<selection::Preview, String> {
+    let ws = pids
+        .first()
+        .and_then(|id| scene.placements.get(id))
+        .ok_or("Choose saved items in this workspace")?
+        .workspace;
+    if pids
+        .iter()
+        .any(|id| scene.placements.get(id).is_none_or(|p| p.workspace != ws))
+    {
+        return Err("The selection changed workspace or was removed".into());
+    }
+    let c = capture_in(scene, pids, "Preview", ws)?;
+    let mut hash = blake3::Hasher::new();
+    hash.update(&lince_journal::snapshot::encode(&c.scene, 0, 0));
+    let mut refs = Vec::new();
+    let mut broadcasts = Vec::new();
+    let mut extra = Vec::new();
+    for id in c.scene.placements.keys() {
+        let p = &scene.placements[id];
+        if p.workspace != ws {
+            return Err("A linked item belongs to another workspace".into());
+        }
+        for x in p.pos.to_units() {
+            hash.update(&x.to_le_bytes());
+        }
+        if !pids.contains(id) {
+            extra.push(
+                p.summary
+                    .title
+                    .as_ref()
+                    .chars()
+                    .take(20)
+                    .collect::<String>(),
+            );
+        }
+        if matches!(
+            p.content,
+            Content::Record { .. } | Content::Member { .. } | Content::Portal { .. }
+        ) {
+            refs.push(p.summary.title.to_string());
+        }
+        if let Some(Value::Text(name)) = scene
+            .settings
+            .get(&(*id, crate::sands::key::TOGGLES.into()))
+            && !name.is_empty()
+            && !scene
+                .settings
+                .contains_key(&(*id, crate::sands::key::LOCAL_TARGET.into()))
+        {
+            broadcasts.push(name.to_string());
+        }
+    }
+    let mut summary = format!("{} items · Local library", c.items);
+    if !extra.is_empty() {
+        summary.push_str(&format!(
+            " · +{} including {}",
+            extra.len(),
+            extra.join(", ")
+        ));
+    }
+    if !refs.is_empty() {
+        summary.push_str(&format!(" · Live references to {}", refs.join(", ")));
+    }
+    if !broadcasts.is_empty() {
+        summary.push_str(&format!(" · Broadcasts to {}", broadcasts.join(", ")));
+    }
+    if c.left_out > 0 {
+        summary.push_str(&format!(" · {} windows omitted", c.left_out));
+    }
+    Ok(selection::Preview {
+        digest: *hash.finalize().as_bytes(),
+        summary: summary.into(),
+    })
+}
+
+fn selection_preview(
+    scene: &Scene,
+    ids: &[Pid],
+    workspace: Option<Pid>,
+    windows: &[(u32, Arc<str>)],
+) -> Result<selection::Preview, String> {
+    let mut preview = review(scene, ids)?;
+    if workspace.is_some_and(|ws| scene.placements[&ids[0]].workspace != ws) {
+        return Err("The selection is in another workspace".into());
+    }
+    if !windows.is_empty() {
+        let mut hash = blake3::Hasher::new();
+        hash.update(&preview.digest);
+        for (id, _) in windows {
+            hash.update(&id.to_le_bytes());
+        }
+        preview.digest = *hash.finalize().as_bytes();
+        let titles = windows
+            .iter()
+            .map(|(_, name)| name.as_ref())
+            .collect::<Vec<_>>()
+            .join(", ");
+        preview.summary = format!("{} · Windows left out · {titles}", preview.summary).into();
+    }
+    Ok(preview)
+}
+
 /// What the Castles worker is asked.
 pub enum Job {
+    Review {
+        request: selection::Request,
+        pids: Vec<Pid>,
+        workspace: Option<Pid>,
+        windows: Vec<(u32, Arc<str>)>,
+    },
+    Copy {
+        file: Arc<str>,
+        near: Pid,
+    },
     /// Save the placements `pids` (from the Stage) as a Castle named `name`.
     Save {
         name: Arc<str>,
@@ -753,6 +910,10 @@ impl Worker {
                 start();
                 let list = |library: &Library| library.list().unwrap_or_default();
                 while let Ok(job) = rx.recv() {
+                    let near = match &job {
+                        Job::Copy { near, .. } => Some(*near),
+                        _ => None,
+                    };
                     match job {
                         Job::Refresh => Castles::post_list(&poster, list(&library)),
                         Job::Delete { file } => {
@@ -762,6 +923,54 @@ impl Worker {
                                 .map_err(Arc::from);
                             Castles::post_list(&poster, list(&library));
                             Castles::post_done(&poster, r);
+                        }
+                        Job::Review {
+                            request,
+                            pids,
+                            workspace,
+                            windows,
+                        } => {
+                            use selection::State;
+                            let result = (|| -> Result<State, String> {
+                                let scene = read().ok_or("The saved scene could not be read")?;
+                                let preview =
+                                    selection_preview(&scene, &pids, workspace, &windows)?;
+                                let Some((name, expected)) = request.commit else {
+                                    return Ok(State::Ready(preview));
+                                };
+                                if preview.digest != expected {
+                                    return Err(format!(
+                                        "Contents changed. Review {} before saving.",
+                                        preview.summary
+                                    ));
+                                }
+                                let captured = capture(&scene, &pids, &name)?;
+                                let entry = library.save_if(
+                                    &name,
+                                    &encode(&captured.scene),
+                                    captured.items as u32,
+                                    || {
+                                        read().is_some_and(|latest| {
+                                            selection_preview(&latest, &pids, workspace, &windows)
+                                                .is_ok_and(|p| p.digest == expected)
+                                        })
+                                    },
+                                )?;
+                                Castles::post_list(&poster, list(&library));
+                                Ok(State::Saved(entry))
+                            })()
+                            .unwrap_or_else(|e| State::Failed(e.into()));
+                            poster.post(move |w: &mut World| {
+                                if matches!(result, State::Saved(_)) {
+                                    w.report_operation(0, "save a custom Castle");
+                                }
+                                if w.rt.signal_alive(request.reply.id) {
+                                    use lince_content::reactive::RtExt;
+                                    w.set(request.reply, result);
+                                } else if let State::Failed(message) = result {
+                                    w.notices.push(message);
+                                }
+                            });
                         }
                         Job::Save { name, pids } => {
                             let r = save(&library, &mut read, &pids, &name);
@@ -773,39 +982,66 @@ impl Worker {
                             Castles::post_list(&poster, list(&library));
                             Castles::post_done(&poster, r.map_err(Arc::from));
                         }
-                        Job::Add { file } => match library.load(&file) {
+                        Job::Add { file } | Job::Copy { file, .. } => match library.load(&file) {
                             Err(e) => Castles::post_done(&poster, Err(Arc::from(e))),
                             Ok(c) => {
                                 let (items, groups, world) = instantiate(&c.scene);
                                 let declare = declare.clone();
                                 let name = c.name.clone();
                                 let kept = items.clone();
-                                let sent = adder.send(Request {
-                                    items,
-                                    groups,
-                                    world,
-                                    view,
-                                    poster: poster.clone(),
-                                    done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
-                                        for (n, id) in kept.iter().zip(ids) {
-                                            if let Some(item) = *id {
-                                                declare(w, item, n);
-                                            }
-                                        }
-                                        let placed = ids.iter().filter(|i| i.is_some()).count();
-                                        if placed > 0 {
-                                            w.report_operation(0, "add a custom Castle");
-                                        }
-                                        if let Some(castles) = w.ext::<Castles>() {
-                                            castles.done(
-                                                w,
-                                                Ok(Arc::from(format!(
-                                                    "Added “{name}”: {placed} items"
-                                                ))),
+                                let at = near.and_then(|id| {
+                                    let scene = read()?;
+                                    let ws = scene.placements.get(&id)?.workspace;
+                                    let mut size = [0f64; 2];
+                                    for n in &items {
+                                        for (k, v) in size.iter_mut().enumerate() {
+                                            *v = v.max(
+                                                n.placement.natural[k] as f64
+                                                    + 2. * n.placement.pos.to_units()[k].abs(),
                                             );
                                         }
-                                    }),
+                                    }
+                                    Some(crate::canvas_host::desk::free(&scene, ws, Some(id), size))
                                 });
+                                if near.is_some() && at.is_none() {
+                                    Castles::post_done(
+                                        &poster,
+                                        Err("The original is no longer here".into()),
+                                    );
+                                    continue;
+                                }
+                                let sent = adder.send_at(
+                                    at,
+                                    Request {
+                                        items,
+                                        groups,
+                                        world,
+                                        view,
+                                        poster: poster.clone(),
+                                        done: Box::new(
+                                            move |w: &mut World, ids: &[Option<ItemId>]| {
+                                                for (n, id) in kept.iter().zip(ids) {
+                                                    if let Some(item) = *id {
+                                                        declare(w, item, n);
+                                                    }
+                                                }
+                                                let placed =
+                                                    ids.iter().filter(|i| i.is_some()).count();
+                                                if placed > 0 {
+                                                    w.report_operation(0, "add a custom Castle");
+                                                }
+                                                if let Some(castles) = w.ext::<Castles>() {
+                                                    castles.done(
+                                                        w,
+                                                        Ok(Arc::from(format!(
+                                                            "Added “{name}”: {placed} items"
+                                                        ))),
+                                                    );
+                                                }
+                                            },
+                                        ),
+                                    },
+                                );
                                 if !sent {
                                     Castles::post_done(
                                         &poster,
@@ -828,29 +1064,81 @@ impl Worker {
 /// A function that resolves Stage items to persistent ids on the Stage thread and hands them on.
 pub type Resolve = Rc<dyn Fn(Vec<ItemId>, Box<dyn FnOnce(Vec<Option<Pid>>) + Send>)>;
 
+fn selection_items(w: &World, items: &[ItemId]) -> Vec<ItemId> {
+    let mut wanted: Vec<_> = items
+        .iter()
+        .map(|&id| w.items.get(&id).and_then(|it| it.owner).unwrap_or(id))
+        .collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    wanted
+}
+
 /// Drains the Castles' outbox at the end of each Content turn: Save goes through the Stage thread
 /// for the items' persistent ids (a card of an owner stands for its owner, which brings the card's
 /// saved override with it), then to the worker; the others go to the worker at once.
 pub fn drain(w: &mut World, castles: Rc<Castles>, worker: Worker, resolve: Resolve) {
+    w.set_ext(Rc::new(lince_component_hosts::SaveCastle(selection::open)));
+    let place = worker.clone();
+    w.set_ext(Rc::new(selection::PlaceCopy(Rc::new(
+        move |w, file, item| {
+            if let Some(near) = w.ext::<crate::areas::Placed>().and_then(|m| m.pid_of(item))
+                && place.send(Job::Copy { file, near })
+            {
+                return;
+            }
+            w.notices.push("Could not place the copy".into());
+        },
+    ))));
+    let (inspect, resolve_review) = (worker.clone(), resolve.clone());
+    w.set_ext(Rc::new(selection::Host(Rc::new(
+        move |w: &mut World, request: selection::Request| {
+            let wanted = selection_items(w, &request.items);
+            let workspace = crate::workspace::active(w);
+            let windows = crate::workspace::selected_windows(w);
+            let worker = inspect.clone();
+            let poster = w.poster();
+            let reply = request.reply;
+            resolve_review(
+                wanted,
+                Box::new(move |ids| {
+                    let error = match ids.into_iter().collect::<Option<Vec<_>>>() {
+                        None => "An item is no longer available",
+                        Some(pids) => {
+                            if worker.send(Job::Review {
+                                request,
+                                pids,
+                                workspace,
+                                windows,
+                            }) {
+                                return;
+                            }
+                            "The Castle library is unavailable"
+                        }
+                    };
+                    poster.post(move |w: &mut World| {
+                        use lince_content::reactive::RtExt;
+                        if w.rt.signal_alive(reply.id) {
+                            w.set(reply, selection::State::Failed(error.into()));
+                        }
+                    });
+                }),
+            );
+        },
+    ))));
     w.on_turn_end(Rc::new(move |w: &mut World| {
         for op in castles.take_ops() {
             match op {
                 CastleOp::Save { name, items } => {
-                    let mut wanted: Vec<ItemId> = Vec::with_capacity(items.len());
-                    for i in items {
-                        let owner = w.items.get(&i).and_then(|it| it.owner);
-                        wanted.push(owner.unwrap_or(i));
-                        if owner.is_some() {
-                            wanted.push(i);
-                        }
-                    }
-                    wanted.sort_unstable();
-                    wanted.dedup();
+                    let wanted = selection_items(w, &items);
                     let worker = worker.clone();
                     resolve(
                         wanted,
                         Box::new(move |pids: Vec<Option<Pid>>| {
-                            let pids: Vec<Pid> = pids.into_iter().flatten().collect();
+                            let pids = pids
+                                .into_iter()
+                                .collect::<Option<Vec<Pid>>>()
+                                .unwrap_or_default();
                             worker.send(Job::Save { name, pids });
                         }),
                     );
@@ -986,6 +1274,94 @@ mod tests {
                 comp.pid, lib.pid, area.pid, member.pid, g, t1.pid, t2.pid, window.pid, other.pid,
             ],
         )
+    }
+
+    #[test]
+    fn a_local_target_is_required_and_remapped_for_each_saved_copy() {
+        let (mut s, ws, _) = scene();
+        let scan = native(ws, crate::sands::SQUARE, [80., 40.], [120., 42.]);
+        let detail = native(ws, crate::sands::EDITABLE, [80., 90.], [120., 42.]);
+        let key = crate::sands::key::LOCAL_TARGET;
+        add(
+            &mut s,
+            &scan,
+            None,
+            vec![(key.into(), Value::Pid(detail.pid))],
+        );
+        add(&mut s, &detail, None, vec![]);
+        assert!(review(&s, &[scan.pid]).is_err());
+        let ids = [scan.pid, detail.pid];
+        let r = review(&s, &ids).unwrap();
+        assert_eq!(
+            r.digest,
+            review(&s, &[detail.pid, scan.pid]).unwrap().digest
+        );
+        let castle = decode(&encode(&capture(&s, &ids, "Entry").unwrap().scene)).unwrap();
+        let make = || {
+            let (items, _, _) = instantiate(&castle.scene);
+            let (link, to) = items
+                .iter()
+                .find_map(|i| {
+                    i.settings.iter().find_map(|(k, v)| match v {
+                        Value::Pid(pid) if &**k == key => Some((i.placement.pid, *pid)),
+                        _ => None,
+                    })
+                })
+                .unwrap();
+            assert_ne!(to, link);
+            assert_ne!(to, detail.pid);
+            assert!(items.iter().any(|i| i.placement.pid == to));
+            to
+        };
+        assert_ne!(make(), make());
+        s.placements.get_mut(&detail.pid).unwrap().natural[1] += 1.;
+        assert_ne!(r.digest, review(&s, &ids).unwrap().digest);
+    }
+
+    #[test]
+    fn a_nested_copy_gets_new_identities_and_preview_tracks_the_whole_family() {
+        let (mut scene, ws, [_, _, _, _, group, first, second, _, _]) = scene();
+        let nested = Pid::generate();
+        scene
+            .apply(&SceneOp::AddGroup {
+                group: Box::new(Group {
+                    pid: nested,
+                    parent: Some(group),
+                    name: Some("Nested".into()),
+                    orientation: None,
+                }),
+                settings: vec![],
+            })
+            .unwrap();
+        scene.placements.get_mut(&second).unwrap().group = Some(nested);
+        scene.settings.insert(
+            (second, crate::canvas_host::SAVED_ID.into()),
+            Value::Text("authored".into()),
+        );
+        let windows = [(7, Arc::<str>::from("Document"))];
+        let before = selection_preview(&scene, &[first], Some(ws), &windows).unwrap();
+        assert!(before.summary.contains("2 items") && before.summary.contains("Document"));
+        assert_ne!(before.digest, review(&scene, &[first]).unwrap().digest);
+        assert!(selection_preview(&scene, &[first], Some(Pid::generate()), &windows).is_err());
+        scene.placements.get_mut(&second).unwrap().natural[0] += 2.;
+        assert_ne!(
+            before.digest,
+            selection_preview(&scene, &[first], Some(ws), &windows)
+                .unwrap()
+                .digest
+        );
+        let captured = capture(&scene, &[first], "Nested").unwrap();
+        let (items, groups, _) = instantiate(&captured.scene);
+        assert_eq!(groups.len(), 2);
+        assert!(groups.iter().any(|g| {
+            g.parent
+                .is_some_and(|parent| groups.iter().any(|root| root.pid == parent))
+        }));
+        assert!(items.iter().all(|item| {
+            item.settings
+                .iter()
+                .all(|(k, _)| &**k != crate::canvas_host::SAVED_ID)
+        }));
     }
 
     #[test]
@@ -1272,6 +1648,9 @@ mod tests {
         let (s, _, [comp, ..]) = scene();
         let c = capture(&s, &[comp], "My Room!").unwrap();
         let name: Arc<str> = Arc::from("My Room!");
+        assert!(lib.save_if(&name, &encode(&c.scene), 1, || false).is_err());
+        assert!(lib.list().unwrap().is_empty());
+        assert_eq!(std::fs::read_dir(lib.dir()).unwrap().count(), 0);
         let e = lib.save(&name, &encode(&c.scene), 1).expect("saved");
         assert!(
             e.file.starts_with("my-room-") && e.file.ends_with(".castle"),

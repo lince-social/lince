@@ -3659,6 +3659,8 @@ impl<H: Host> Stage<H> {
             views,
             &overlays,
             lists,
+            &shell.placements.content,
+            &self.screen,
             t_present,
         );
         let released = enc.release_foreign(&foreign);

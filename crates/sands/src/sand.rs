@@ -178,6 +178,8 @@ pub struct SandDef {
     pub event: Arc<str>,
     /// The name of the Squares a click shows or hides. Empty: none.
     pub toggles: Arc<str>,
+    /// Persistent placement identity. Local links and name broadcasts are exclusive.
+    pub local_target: Option<u128>,
     /// Whether the pointer entering and leaving it sends [`HOVERED_ON`] and [`HOVERED_OFF`].
     pub hover: bool,
     pub areas: Vec<TextArea>,
@@ -207,7 +209,7 @@ impl SandDef {
 
     /// Whether a click does anything: it is a button then.
     pub fn is_button(&self) -> bool {
-        !self.event.is_empty() || !self.toggles.is_empty()
+        !self.event.is_empty() || !self.toggles.is_empty() || self.local_target.is_some()
     }
 
     /// The settings as they can be kept: names cleaned, areas that cannot be kept left out, at
@@ -215,7 +217,11 @@ impl SandDef {
     pub fn cleaned(mut self) -> SandDef {
         self.name = name(&self.name);
         self.event = name(&self.event);
-        self.toggles = name(&self.toggles);
+        self.toggles = if self.local_target.is_some() {
+            Arc::from("")
+        } else {
+            name(&self.toggles)
+        };
         self.areas.retain(TextArea::valid);
         self.areas.truncate(MAX_AREAS);
         self
@@ -328,6 +334,8 @@ impl Kept {
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
+    placed: RefCell<std::collections::BTreeMap<ItemId, (u128, u8)>>,
+    inventory: Cell<Option<Signal<u32>>>,
     /// Edit mode, made once in the root scope ([`Store::follow_mode`]).
     edit: Cell<Option<Signal<bool>>>,
 }
@@ -340,12 +348,60 @@ impl std::fmt::Debug for Store {
     }
 }
 
-fn send(w: &mut World, event: &str, payload: &Arc<str>) {
-    let (root, name) = (w.rt.root(), w.rt.event_name(event));
-    w.emit(root, name, Rc::new(payload.clone()));
+fn send(w: &mut World, item: ItemId, event: &str, payload: &Arc<str>) {
+    let (source, name) = (w.kept_scope(item), w.rt.event_name(event));
+    w.emit(source, name, Rc::new(payload.clone()));
 }
 
 impl Store {
+    fn inventory_changed(&self, w: &mut World) {
+        if let Some(rev) = self.inventory.get() {
+            let next = w.peek(rev).unwrap_or(0).wrapping_add(1);
+            w.set(rev, next);
+        }
+    }
+    pub fn watch_inventory(&self, w: &mut World) {
+        let rev = self.inventory.get().unwrap_or_else(|| {
+            let rev = w.within(w.rt.root(), |w| w.signal(0));
+            self.inventory.set(Some(rev));
+            rev
+        });
+        w.get(rev);
+    }
+    pub fn placed(&self, w: &mut World, item: ItemId, pid: u128, workspace: u8) {
+        self.placed.borrow_mut().insert(item, (pid, workspace));
+        self.inventory_changed(w);
+    }
+
+    pub fn items(&self) -> Vec<ItemId> {
+        self.kept.items()
+    }
+
+    pub fn watch_settings(&self, w: &mut World, item: ItemId) -> Option<SandDef> {
+        let state = self.kept.get(w, item)?;
+        w.get(state.shape);
+        Some(state.def.borrow().clone())
+    }
+
+    pub fn targets(&self, item: ItemId) -> Vec<(ItemId, u128)> {
+        let placed = self.placed.borrow();
+        let Some((_, workspace)) = placed.get(&item) else {
+            return Vec::new();
+        };
+        placed
+            .iter()
+            .filter_map(|(&id, (pid, ws))| (id != item && ws == workspace).then_some((id, *pid)))
+            .collect()
+    }
+
+    pub fn target(&self, item: ItemId, pid: u128) -> Option<ItemId> {
+        let placed = self.placed.borrow();
+        let (_, ws) = placed.get(&item)?;
+        placed
+            .iter()
+            .find_map(|(&id, (p, other))| (id != item && *p == pid && ws == other).then_some(id))
+    }
+
     /// The kept state of `item`, made from `def` the first time: from then on it hears
     /// [`TOGGLE_SQUARE`], built or not.
     fn keep(&self, w: &mut World, item: ItemId, def: &SandDef) -> Rc<Kept> {
@@ -361,7 +417,7 @@ impl Store {
                 let Some(target) = msg.payload.downcast_ref::<Arc<str>>() else {
                     return;
                 };
-                if target.is_empty() || **target != *d.borrow().name {
+                if msg.target.is_none() && (target.is_empty() || **target != *d.borrow().name) {
                     return;
                 }
                 let showing = !s.get();
@@ -372,6 +428,7 @@ impl Store {
                 }
                 send(
                     w,
+                    item,
                     if showing { SQUARE_SHOWN } else { SQUARE_HIDDEN },
                     target,
                 );
@@ -462,6 +519,8 @@ impl Store {
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.placed.borrow_mut().remove(&item);
+        self.inventory_changed(w);
         self.kept.forget(w, item);
     }
 }
@@ -507,16 +566,18 @@ pub struct Presentation(pub fn(&mut World, ItemId, NodeIdx));
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep(w, item, &def);
+        let store = store.clone();
         w.effect(move |w| {
             let _ = w.get(k.shape);
             let k = k.clone();
-            w.untrack(move |w| build(w, item, root, &k));
+            let store = store.clone();
+            w.untrack(move |w| build(w, item, root, &k, store));
         });
     })
 }
 
 /// The Sand's rows from its kept settings: the Square, then each text area.
-fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
+fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>, store: Rc<Store>) {
     let d = k.def.borrow().clone();
     let grows = d.areas.iter().any(|a| a.overflow == TextOverflow::Grow);
     let height = if grows {
@@ -537,7 +598,10 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
     );
     let button = d.is_button();
     let label: Arc<str> = if d.name.is_empty() {
-        Arc::from(SQUARE)
+        d.areas
+            .iter()
+            .find(|a| button && !a.text.trim().is_empty())
+            .map_or_else(|| Arc::from(SQUARE), |a| a.text.clone())
     } else {
         d.name.clone()
     };
@@ -548,10 +612,22 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
         let (name, event, toggles) = (d.name.clone(), d.event.clone(), d.toggles.clone());
         look::make_button(w, frame, Some(label), move |w| {
             if !event.is_empty() {
-                send(w, &event, &name);
+                send(w, item, &event, &name);
             }
-            if !toggles.is_empty() {
-                send(w, TOGGLE_SQUARE, &toggles);
+            if let Some(pid) = d.local_target {
+                let Some((to, detail)) = store
+                    .target(item, pid)
+                    .and_then(|to| store.settings(w, to).map(|s| (to, s)))
+                else {
+                    w.notices
+                        .push("This copy has no target. Choose one in Sand settings.".into());
+                    return;
+                };
+                let source = w.kept_scope(item);
+                let event = w.rt.event_name(TOGGLE_SQUARE);
+                w.emit_to(source, event, Rc::new(detail.name), Some(to));
+            } else if !toggles.is_empty() {
+                send(w, item, TOGGLE_SQUARE, &toggles);
             }
         });
         w.rows.handlers.entry(frame).or_default().ring_offset = Some(SQUARE_RING_OFFSET);
@@ -569,7 +645,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
     if d.hover {
         let name = d.name.clone();
         w.on_hover(frame, move |w, _n, on| {
-            send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name)
+            send(w, item, if on { HOVERED_ON } else { HOVERED_OFF }, &name)
         });
     }
     if let Some(layer) = w.ext::<Presentation>() {
@@ -772,6 +848,7 @@ mod tests {
             name: " a ".into(),
             event: "x\0".into(),
             toggles: "b".into(),
+            local_target: None,
             hover: false,
             areas: vec![TextArea {
                 rect: Some([f32::NAN, 0.0, 1.0, 1.0]),

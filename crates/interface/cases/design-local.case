@@ -1,0 +1,88 @@
+case design_local_copy
+tags design
+output 2380x1200
+timeout 4
+data "saved-sketch"
+camera -175 0
+settle 0.4
+place "Editable text"
+settle 0.5
+click field "Editable text in Sand"
+key Ctrl+A
+type "Scan options"
+camera 175 0
+settle 0.4
+place "Editable text"
+settle 0.5
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "Camera number"
+camera 0 0
+settle 0.5
+edit on
+wait for group "Edit panel"
+click group "Editable text" #2
+settle 0.5
+wheel button "World pin" 104
+settle 0.6
+click field "Square name"
+type "audit-camera-016"
+settle 0.3
+expect field "Square name" value "audit-camera-016"
+click group "Editable text" #1
+settle 0.5
+wheel button "World pin" 104
+settle 0.6
+click field "Square name"
+type "Scan options"
+expect field "Square name" value "Scan options"
+click combo "Local target"
+settle 0.4
+click button "Camera number"
+settle 0.4
+edit off
+wait gone group "Edit panel"
+settle 0.5
+expect group "audit-camera-016" showing 1
+expect button "Scan options" shown
+click button "Scan options"
+settle 0.5
+expect group "audit-camera-016" showing 0
+click button "Scan options"
+settle 0.5
+expect group "audit-camera-016" showing 1
+
+camera 600 0
+settle 0.5
+place "Custom Castles"
+settle 0.5
+camera 0 0
+settle 0.5
+press Ctrl+F11
+settle 0.15
+right-drag group "Editable text" #1 from -25 -20 to 615 205 over 0.4
+release F11
+settle 0.5
+click field "Custom Castle name"
+type "Scan disclosure"
+click button "Save selected group as a custom Castle"
+wait for button "Add Scan disclosure"
+camera 0 385
+settle 0.6
+click button "Add Scan disclosure"
+settle 0.9
+camera 0 188
+settle 0.5
+expect group "audit-camera-016" showing 2
+click button "Scan options" #2
+settle 0.4
+expect group "audit-camera-016" showing 1
+click button "Scan options" #1
+settle 0.4
+expect group "audit-camera-016" showing 0
+click button "Scan options" #2
+settle 0.4
+expect group "audit-camera-016" showing 1
+click button "Scan options" #1
+settle 0.4
+expect group "audit-camera-016" showing 2

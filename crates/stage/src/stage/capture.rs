@@ -92,6 +92,9 @@ struct Request {
     /// The output whose frames carry it.
     carrier: usize,
     window: Option<WindowPass>,
+    /// An operator-approved one-shot sketch. Never draw shared streams,
+    /// background, unrelated placements or program windows into this image.
+    sketch: Option<std::collections::BTreeSet<u32>>,
 }
 
 /// A capture recorded in a frame, waiting for the frame to complete.
@@ -470,13 +473,18 @@ pub(super) fn record_captures(
     views: &[Option<ViewFrame>],
     overlays: &[bool],
     lists: &[DrawList],
+    owners: &[crate::shell::placements::ContentRef],
+    screen: &crate::shell::screen::Screen,
     time_ns: Ns,
 ) -> GpuResult<()> {
     caps.note_damage(o, current);
     if !enc.capture_pipelines_ready() {
         return Ok(());
     }
-    for r in caps.take_due(o, !current.is_empty()) {
+    for mut r in caps.take_due(o, !current.is_empty()) {
+        if let Some(roots) = &mut r.sketch {
+            screen.include_popups(roots);
+        }
         let image = match &r.dst {
             Dst::Dmabuf(img) => img.clone(),
             Dst::Shm { size, fourcc, .. } => {
@@ -507,20 +515,46 @@ pub(super) fn record_captures(
         let damage = match (r.target, r.window) {
             (CaptureTarget::Output { region, .. }, _) => {
                 let area = output_rect(&outputs[o], region);
-                enc.begin_capture(&image, [0.0, 0.0, 0.0, 1.0])?;
+                enc.begin_capture(
+                    &image,
+                    [0.0, 0.0, 0.0, if r.sketch.is_some() { 0.0 } else { 1.0 }],
+                )?;
                 for (k, vf) in views
                     .iter()
                     .enumerate()
                     .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)))
                 {
                     let mut gpu = vf.gpu;
-                    gpu.flags |= view_flags::CAPTURE;
+                    // Ordinary sharing remains subject to CAPTURE_OK. A
+                    // sketch has its own, narrower, one-frame authorization.
+                    if r.sketch.is_none() {
+                        gpu.flags |= view_flags::CAPTURE;
+                    }
                     let view_off = enc.staging().push_pod(std::slice::from_ref(&gpu), 256)?;
                     let list = &lists[vf.id as usize];
-                    let cmd_off = if list.cmds.is_empty() {
+                    let filtered: Vec<_>;
+                    let commands = if let Some(ids) = &r.sketch {
+                        filtered = list
+                            .cmds
+                            .iter()
+                            .zip(&list.owner)
+                            .filter_map(|(cmd, &row)| match owners.get(row as usize) {
+                                Some(crate::shell::placements::ContentRef::Native(id))
+                                    if ids.contains(id) =>
+                                {
+                                    Some(*cmd)
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        &filtered
+                    } else {
+                        &list.cmds
+                    };
+                    let cmd_off = if commands.is_empty() {
                         0
                     } else {
-                        enc.staging().push_pod(&list.cmds, 16)?
+                        enc.staging().push_pod(commands, 16)?
                     };
                     let vp = IRect::new(
                         vf.target.x0 - area.x0,
@@ -539,10 +573,10 @@ pub(super) fn record_captures(
                         grid.centre[0] - area.x0 as f32,
                         grid.centre[1] - area.y0 as f32,
                     ];
-                    if !overlays[k] {
+                    if r.sketch.is_none() && !overlays[k] {
                         enc.draw_grid(&grid);
                     }
-                    enc.draw_prims_classed(cmd_off, &list.cmds);
+                    enc.draw_prims_classed(cmd_off, commands);
                 }
                 enc.end_capture(&image);
                 caps.take_session_damage(r.session, Some(area), full)
@@ -865,11 +899,57 @@ impl<H: Host> Stage<H> {
             ready,
             carrier,
             window: None,
+            sketch: None,
         });
         if ready && let Some(out) = self.outputs.get_mut(carrier) {
             out.dirty = true;
         }
         self.arm_dirty(crate::time::now_ns());
+    }
+
+    /// Render only the native pieces covered by a local sketch grant. The
+    /// caller ends this session after delivery, including on timeout.
+    pub fn capture_sketch(
+        &mut self,
+        frame: u64,
+        items: std::collections::BTreeSet<u32>,
+        write: ShmWrite,
+    ) -> bool {
+        let Some(out) = self.outputs.first() else {
+            return false;
+        };
+        let (width, height) = (out.desc.width, out.desc.height);
+        if items.is_empty() || width as u64 * height as u64 > 16_777_216 {
+            return false;
+        }
+        self.capture(
+            frame,
+            frame,
+            CaptureTarget::Output {
+                output: 0,
+                region: None,
+            },
+            CaptureDst::Shm {
+                width,
+                height,
+                stride: width * 4,
+                fourcc: crate::surfaces::drm_format::ABGR8888,
+                write,
+            },
+            &[],
+            false,
+            true,
+        );
+        let Some(req) = self
+            .captures()
+            .queued
+            .last_mut()
+            .filter(|r| r.frame == frame)
+        else {
+            return false;
+        };
+        req.sketch = Some(items);
+        true
     }
 
     /// The client let go of capture frame `frame`: it is never filled, and no event follows.

@@ -188,6 +188,22 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "edit-panel-narrow.case",
         include_str!("../../cases/edit-panel-narrow.case"),
     ),
+    (
+        "design-local.case",
+        include_str!("../../cases/design-local.case"),
+    ),
+    (
+        "design-reopen.case",
+        include_str!("../../cases/design-reopen.case"),
+    ),
+    (
+        "design-selection.case",
+        include_str!("../../cases/design-selection.case"),
+    ),
+    (
+        "design-isolation.case",
+        include_str!("../../cases/design-isolation.case"),
+    ),
     ("map.case", include_str!("../../cases/map.case")),
     ("map-idle.case", include_str!("../../cases/map-idle.case")),
     ("health.case", include_str!("../../cases/health.case")),

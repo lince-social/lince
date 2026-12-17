@@ -331,6 +331,16 @@ fn buttons(
     button(w, card, Icon::Info, RECORD.1, move |w| {
         controls::open_page(w, &item_controls, controls::Page::Record)
     });
+    if let Placed::Item(_) = target
+        && let Some(save) = w.ext::<lince_component_hosts::SaveCastle>()
+    {
+        let anchor = Rc::new(Cell::new(NIL));
+        let control = anchor.clone();
+        let node = button(w, card, Icon::Save, "Save as Custom Castle", move |w| {
+            (save.0)(w, control.get());
+        });
+        anchor.set(node);
+    }
     if !area {
         command_button(w, card, PIN);
         for b in ORDER {

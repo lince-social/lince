@@ -136,7 +136,18 @@ where
     R: Send + 'static,
     F: FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
 {
-    spawn_device(
+    spawn_headless_with_grants(outputs, cfg, ends, move |s, _| setup(s))
+}
+
+/// A test which needs native chunks on the very first frame can publish a
+/// Content transaction in setup, before the Stage starts its render loop.
+pub fn spawn_headless_with_grants<R: Send + 'static>(
+    outputs: Vec<HeadlessOutput>,
+    cfg: StageConfig,
+    ends: StageEnds,
+    setup: impl FnOnce(&mut Stage<HeadlessHost>, &mut ContentGrants) -> R + Send + 'static,
+) -> Result<(DeviceStage, ContentGrants, R), String> {
+    spawn_device_with_grants(
         DeviceConfig::default(),
         move |gpu| HeadlessHost::new(gpu, &outputs),
         cfg,
@@ -148,6 +159,7 @@ where
 
 /// Construct the host on the Stage thread, where the nested event loop must live.
 /// The timeout applies only until setup publishes the grants and scene.
+#[cfg(feature = "measure")]
 pub(super) fn spawn_device<H: Host, R: Send + 'static>(
     device: DeviceConfig,
     make_host: impl FnOnce(&Gpu) -> GpuResult<H> + Send + 'static,
@@ -155,6 +167,19 @@ pub(super) fn spawn_device<H: Host, R: Send + 'static>(
     ends: StageEnds,
     setup_timeout: Duration,
     setup: impl FnOnce(&mut Stage<H>) -> R + Send + 'static,
+) -> Result<(DeviceStage, ContentGrants, R), String> {
+    spawn_device_with_grants(device, make_host, cfg, ends, setup_timeout, move |s, _| {
+        setup(s)
+    })
+}
+
+fn spawn_device_with_grants<H: Host, R: Send + 'static>(
+    device: DeviceConfig,
+    make_host: impl FnOnce(&Gpu) -> GpuResult<H> + Send + 'static,
+    cfg: StageConfig,
+    ends: StageEnds,
+    setup_timeout: Duration,
+    setup: impl FnOnce(&mut Stage<H>, &mut ContentGrants) -> R + Send + 'static,
 ) -> Result<(DeviceStage, ContentGrants, R), String> {
     let io = |e: std::io::Error| e.to_string();
     let fonts = crate::text::font::ui_font_db()?;
@@ -196,14 +221,14 @@ pub(super) fn spawn_device<H: Host, R: Send + 'static>(
                 .and_then(|(gpu, host)| {
                     Stage::new(gpu, host, links, cfg, stats, st).map_err(|e| format!("Vulkan: {e}"))
                 });
-            let (mut stage, grants) = match built {
+            let (mut stage, mut grants) = match built {
                 Ok(v) => v,
                 Err(e) => {
                     let _ = ready_tx.send(Err(e.clone()));
                     return Err(e);
                 }
             };
-            let r = setup(&mut stage);
+            let r = setup(&mut stage, &mut grants);
             if ready_tx
                 .send(Ok((grants, stage.output_count(), r)))
                 .is_err()

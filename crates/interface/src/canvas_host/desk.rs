@@ -1,0 +1,451 @@
+//! A normal conversation can ask the operator to share one subject. The
+//! authority is ephemeral, bound to one local record, thread and workspace.
+//! Compose uses the same journal, Sand definitions and Castle format as hands.
+mod access;
+mod edits;
+#[cfg(test)]
+mod tests;
+pub(crate) use edits::free;
+mod view;
+use super::{Host, View, placement_id, saved, snapshot};
+use crate::{castles, sands};
+pub(crate) use access::{controls, switched, turn};
+use engine::canvas::WorkspaceCall;
+use lince_content::jobs::Poster;
+use lince_scene::{Content, Guarded, Pid, Scene, SceneOp};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
+use tokio::sync::mpsc;
+
+type Key = (String, String);
+type Answer = Result<Value, String>;
+
+#[derive(Clone)]
+struct Grant {
+    ws: Pid,
+    subject: Option<Pid>,
+    existing: Arc<Pieces>,
+    label: String,
+    editable: bool,
+    live: Arc<AtomicBool>,
+    images: Arc<AtomicBool>,
+    // Stop and workspace changes invalidate queued work without losing the
+    // approved pieces or the receipts the next turn needs.
+    generation: Arc<AtomicU64>,
+}
+impl Grant {
+    fn interrupt(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+    }
+    fn revoke(&self) {
+        self.live.store(false, Ordering::Release);
+        self.images.store(false, Ordering::Release);
+    }
+}
+
+pub(super) struct Work {
+    call: WorkspaceCall,
+    grant: Grant,
+    generation: u64,
+}
+impl Work {
+    fn key(&self) -> Key {
+        (self.call.record.clone(), self.call.thread.clone())
+    }
+    fn live(&self) -> bool {
+        self.call.live.load(Ordering::Acquire)
+            && self.grant.live.load(Ordering::Acquire)
+            && self.generation == self.grant.generation.load(Ordering::Acquire)
+            && !self.call.reply.is_closed()
+    }
+    fn fail(self, reason: &str) {
+        let _ = self.call.reply.send(Err(reason.into()));
+    }
+    fn guard(&self) -> Box<dyn FnOnce() -> bool + Send> {
+        let live = self.call.live.clone();
+        let grant = self.grant.clone();
+        let generation = self.generation;
+        Box::new(move || {
+            live.load(Ordering::Acquire)
+                && grant.live.load(Ordering::Acquire)
+                && generation == grant.generation.load(Ordering::Acquire)
+        })
+    }
+}
+
+#[derive(Default, Clone)]
+struct Pieces {
+    ids: BTreeMap<String, Pid>,
+    groups: BTreeMap<String, Pid>,
+}
+struct Receipt {
+    hash: blake3::Hash,
+    result: Value,
+    inverse: Vec<Guarded>,
+    created: BTreeMap<Pid, blake3::Hash>,
+    undone: bool,
+}
+struct Session {
+    grant: Grant,
+    origin: [f64; 2],
+    pieces: Pieces,
+    files: BTreeMap<String, (String, blake3::Hash)>,
+    receipts: BTreeMap<String, Receipt>,
+}
+
+pub(super) struct Desk {
+    poster: Option<Poster>,
+    library: castles::Library,
+    send: mpsc::Sender<Work>,
+    sessions: BTreeMap<Key, Session>,
+}
+
+pub(super) fn open(
+    engine: &engine::Engine,
+    poster: Option<Poster>,
+    data: PathBuf,
+) -> (mpsc::Receiver<WorkspaceCall>, mpsc::Receiver<Work>, Desk) {
+    let requests = if poster.is_some() {
+        engine.attach_workspace()
+    } else {
+        mpsc::channel(1).1
+    };
+    let (send, rx) = mpsc::channel(16);
+    (
+        requests,
+        rx,
+        Desk {
+            poster,
+            library: castles::Library::new(&data),
+            send,
+            sessions: Default::default(),
+        },
+    )
+}
+
+fn kind(p: &lince_scene::Placement) -> Option<&str> {
+    match &p.content {
+        Content::Native { kind } => Some(kind),
+        _ => None,
+    }
+}
+
+fn matches_subject(p: &lince_scene::Placement, query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    p.summary.title.to_lowercase().contains(&q) || kind(p).is_some_and(|k| k.contains(&q))
+}
+
+fn candidates(
+    scene: &Scene,
+    view: &View,
+    ws: Pid,
+    query: Option<&str>,
+) -> Result<Vec<access::Candidate>, String> {
+    let q = query.unwrap_or("").trim().to_lowercase();
+    let mut choices = Vec::new();
+    for &id in &scene.workspaces[&ws].z_order {
+        let Some(p) = scene.placements.get(&id) else {
+            continue;
+        };
+        let matches = if q.is_empty() {
+            view.selected.contains(&id)
+        } else {
+            matches_subject(p, &q)
+        };
+        if !matches {
+            continue;
+        }
+        if snapshot::protected(scene, p) || kind(p).is_none() {
+            continue;
+        }
+        let editable = matches!(kind(p), Some(sands::SQUARE | sands::TEXT | sands::EDITABLE))
+            && p.pin.is_none();
+        let [x, y, _] = p.pos.to_units();
+        choices.push(access::Candidate {
+            pid: id,
+            title: format!("{} ({x:.0}, {y:.0})", p.summary.title),
+            existing: None,
+            editable,
+        });
+    }
+    if choices.iter().any(|c| view.selected.contains(&c.pid)) {
+        choices.retain(|c| view.selected.contains(&c.pid));
+    }
+    // On a later visit the person can select their saved sketch as a unit.
+    // Only offer a group if every member is selected and eligible. Never
+    // infer permission for another piece from just its group membership.
+    if q.is_empty()
+        && (2..=128).contains(&choices.len())
+        && choices.len() == view.selected.len()
+        && let Some(group) = scene.placements[&choices[0].pid].group
+        && choices
+            .iter()
+            .all(|c| c.editable && scene.placements[&c.pid].group == Some(group))
+        && scene
+            .placements
+            .values()
+            .filter(|p| p.group == Some(group))
+            .count()
+            == choices.len()
+    {
+        let name = scene
+            .groups
+            .get(&group)
+            .and_then(|g| g.name.as_deref())
+            .unwrap_or("Selection");
+        let mut existing = Pieces::default();
+        existing.groups.insert("selection".into(), group);
+        for (i, c) in choices.iter().enumerate() {
+            existing.ids.insert(format!("piece_{}", i + 1), c.pid);
+        }
+        return Ok(vec![access::Candidate {
+            pid: choices[0].pid,
+            title: format!("{name} · {} selected Sands", choices.len()),
+            editable: true,
+            existing: Some(Arc::new(existing)),
+        }]);
+    }
+    if choices.len() > 8 {
+        return Err("Select one of the matching items first".into());
+    }
+    if choices.is_empty() && (!q.is_empty() || !view.selected.is_empty()) {
+        return Err(
+            "No shareable match. Select the subject or clear selection for a blank sketch.".into(),
+        );
+    }
+    Ok(choices)
+}
+
+impl Desk {
+    pub(super) fn request(&mut self, host: &mut Host, call: WorkspaceCall) {
+        self.sessions
+            .retain(|_, s| s.grant.live.load(Ordering::Acquire));
+        let key = (call.record.clone(), call.thread.clone());
+        if let Some(s) = self.sessions.get(&key) {
+            self.handle(
+                host,
+                Work {
+                    call,
+                    grant: s.grant.clone(),
+                    generation: s.grant.generation.load(Ordering::Acquire),
+                },
+            );
+            return;
+        }
+        if call.request["op"] != "inspect" {
+            let _ = call.reply.send(Err(
+                "Inspect the subject first. The operator decides here.".into()
+            ));
+            return;
+        }
+        let Some(poster) = self.poster.as_ref() else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        poster.post(move |w| {
+            let _ = tx.send(access::subject(w, &key));
+        });
+        let prepared = host.read().and_then(|(mut view, _, scene)| {
+            if let Some((ws, ids)) = host.await_reply(rx)? {
+                if view.active != Some(ws) {
+                    return Err("Workspace changed since Send. Choose the subject again.".into());
+                }
+                view.selected = ids;
+            }
+            let ws = view.active.ok_or("Open a workspace")?;
+            let name = scene
+                .workspaces
+                .get(&ws)
+                .ok_or("Workspace was removed")?
+                .name
+                .to_string();
+            Ok((
+                ws,
+                name,
+                candidates(
+                    &scene,
+                    &view,
+                    ws,
+                    call.request.get("subject").and_then(Value::as_str),
+                )?,
+            ))
+        });
+        match prepared {
+            Err(e) => {
+                let _ = call.reply.send(Err(e));
+            }
+            Ok((ws, workspace_name, choices)) => {
+                let work = Work {
+                    call,
+                    generation: 0,
+                    grant: Grant {
+                        ws,
+                        subject: None,
+                        existing: Default::default(),
+                        editable: false,
+                        label: String::new(),
+                        live: Arc::new(AtomicBool::new(true)),
+                        images: Default::default(),
+                        generation: Default::default(),
+                    },
+                };
+                let send = self.send.clone();
+                if let Some(p) = &self.poster {
+                    p.post(move |w| {
+                        access::offer(
+                            w,
+                            access::Prompt {
+                                work,
+                                choices,
+                                workspace_name,
+                                send,
+                            },
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    pub(super) fn handle(&mut self, host: &mut Host, work: Work) {
+        if !work.live() {
+            return;
+        }
+        let Some(poster) = &self.poster else { return };
+        let (view, version, scene) = match host.read() {
+            Ok(v) => v,
+            Err(e) => return work.fail(&e),
+        };
+        let ws = work.grant.ws;
+        if view.active != Some(ws) || !scene.workspaces.contains_key(&ws) {
+            return work.fail("Return to the agreed workspace or revoke access and choose another");
+        }
+        let key = work.key();
+        let grant = work.grant.clone();
+        let s = self.sessions.entry(key.clone()).or_insert_with(|| Session {
+            origin: edits::free(
+                &scene,
+                ws,
+                grant
+                    .subject
+                    .or_else(|| grant.existing.ids.values().next().copied()),
+                [360., 480.],
+            ),
+            grant: grant.clone(),
+            pieces: (*grant.existing).clone(),
+            files: Default::default(),
+            receipts: Default::default(),
+        });
+        if !Arc::ptr_eq(&s.grant.live, &grant.live) {
+            return work.fail("This workspace decision expired");
+        }
+        if let Some(id) = grant.subject {
+            let Some(p) = scene
+                .placements
+                .get(&id)
+                .filter(|p| p.workspace == ws && !snapshot::protected(&scene, p))
+            else {
+                return work.fail("The subject moved or became private. Choose it again.");
+            };
+            if grant.editable
+                && !matches!(kind(p), Some(sands::SQUARE | sands::TEXT | sands::EDITABLE))
+            {
+                return work.fail("The subject changed type. Choose it again.");
+            }
+            s.pieces.ids.insert("subject".into(), id);
+        }
+        if let Some(q) = work.call.request["subject"]
+            .as_str()
+            .filter(|q| !q.trim().is_empty())
+            && !grant
+                .subject
+                .is_some_and(|id| matches_subject(&scene.placements[&id], q))
+        {
+            return work.fail("This grant is for a different subject. Revoke access to change it.");
+        }
+        let op = work.call.request["op"].as_str().unwrap_or("");
+        if op == "inspect" || op == "navigate" {
+            let mut answer = match s.inspect(&scene) {
+                Ok(v) => v,
+                Err(e) => return work.fail(&e),
+            };
+            answer["selected"] = json!(
+                s.pieces
+                    .ids
+                    .iter()
+                    .filter(|(_, id)| view.selected.contains(*id))
+                    .map(|(alias, _)| alias)
+                    .collect::<Vec<_>>()
+            );
+            answer["receipts"] = json!(
+                s.receipts
+                    .iter()
+                    .map(|(id, r)| json!({
+                        "id":id,"status":r.result["status"],"undone":r.undone,
+                        "can_undo":!r.undone && !r.inverse.is_empty()
+                    }))
+                    .collect::<Vec<_>>()
+            );
+            let nav = op == "navigate";
+            let organ = grant
+                .subject
+                .is_some_and(|id| kind(&scene.placements[&id]) == Some(crate::sync::ORGAN.kind));
+            let page = work.call.request["page"].as_str().map(str::to_owned);
+            if nav && (!organ || page.is_none()) {
+                return work.fail("Choose a listed Organ destination");
+            }
+            poster.post(move |w| {
+                if !work.live() || w.gated() || crate::workspace::active(w) != Some(ws) {
+                    return work.fail("Workspace is no longer available");
+                }
+                if let Some(id) = grant.subject {
+                    let Some(item) = w
+                        .ext::<crate::areas::Placed>()
+                        .and_then(|map| map.item_of(id))
+                    else {
+                        return work.fail("The subject is not mounted");
+                    };
+                    match crate::geist::control::workspace_controls(
+                        w,
+                        item,
+                        if nav { page.as_deref() } else { None },
+                    ) {
+                        Ok(value) => answer["controls"] = value,
+                        Err(e) => return work.fail(&e),
+                    }
+                }
+                access::status(w, key, &grant, "Access on".into());
+                let _ = work.call.reply.send(Ok(answer));
+            });
+            return;
+        }
+        let result = if op == "view" {
+            s.view(host, &work, &scene, poster)
+        } else {
+            s.change(host, &work, version, &scene, &self.library)
+        };
+        let status = match &result {
+            Ok(v) => v["status"].as_str().unwrap_or("Updated").to_owned(),
+            Err(_) => "Paused · check request".to_owned(),
+        };
+        let saved = op == "save" && result.is_ok();
+        let generation = work.generation;
+        poster.post(move |w| {
+            if saved && let Some(castles) = w.ext::<lince_components::castles::Castles>() {
+                castles.refresh(w);
+            }
+            if generation == grant.generation.load(Ordering::Acquire) {
+                access::status(w, key, &grant, status)
+            }
+        });
+        let _ = work.call.reply.send(result);
+    }
+}

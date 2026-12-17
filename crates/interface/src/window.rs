@@ -1956,6 +1956,8 @@ pub fn run_on(
                 workspace,
                 writer,
                 topology_jobs,
+                content_poster.clone(),
+                config.data_dir.clone(),
                 crate::world3d::assets_dir(&config.data_dir),
                 output_display,
             )

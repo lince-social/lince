@@ -21,6 +21,10 @@ type Ids = BTreeMap<String, Option<String>>;
 struct Mounted(RefCell<BTreeMap<ItemId, Nodes>>);
 
 fn nodes(w: &World, root: NodeIdx) -> Nodes {
+    read_nodes(w, root, None)
+}
+
+fn read_nodes(w: &World, root: NodeIdx, organ: Option<NodeIdx>) -> Nodes {
     let mut found = BTreeMap::new();
     let mut pending = VecDeque::from([("root".to_owned(), root)]);
     while let Some((path, n)) = pending.pop_front() {
@@ -32,7 +36,7 @@ fn nodes(w: &World, root: NodeIdx) -> Nodes {
             || w.rows
                 .part_keys
                 .get(&n)
-                .is_some_and(|key| key.as_ref() == "geist-authority");
+                .is_some_and(|key| key.as_ref() == "geist-authority" && organ != Some(n));
         if private {
             continue;
         }
@@ -52,21 +56,22 @@ fn nodes(w: &World, root: NodeIdx) -> Nodes {
 
 /// Resolve Content identity using the same tree as inspection and replay.
 /// A reparented part must keep its factory path after a rebuild.
-pub(super) fn part_id(w: &World, item: ItemId, node: NodeIdx) -> Option<String> {
-    let row = w.items.get(&item)?;
-    if !row.is_live() || !w.rows.is_live(node) || w.rows.item[node as usize] != item {
-        return None;
-    }
-    if let Some(mounted) = w.ext::<Mounted>()
-        && let Some(parts) = mounted.0.borrow().get(&item)
-    {
-        return parts
-            .iter()
-            .find_map(|(id, n)| (*n == node).then(|| id.clone()));
-    }
-    nodes(w, row.root)
+pub(crate) fn part_id(w: &World, item: ItemId, node: NodeIdx) -> Option<String> {
+    part_ids(w, item, None).remove(&node)
+}
+
+/// Resolve a whole page once per inspection, even when it has hundreds of controls.
+pub(crate) fn part_ids(w: &World, item: ItemId, organ: Option<NodeIdx>) -> BTreeMap<NodeIdx, String> {
+    let Some(row) = w.items.get(&item).filter(|row| row.is_live()) else {
+        return BTreeMap::new();
+    };
+    organ.map(|body| read_nodes(w, row.root, Some(body)))
+        .or_else(|| w.ext::<Mounted>().and_then(|m| m.0.borrow().get(&item).cloned()))
+        .unwrap_or_else(|| nodes(w, row.root))
         .into_iter()
-        .find_map(|(id, n)| (n == node).then_some(id))
+        .filter(|(_, n)| w.rows.is_live(*n) && w.rows.item[*n as usize] == item)
+        .map(|(id, n)| (n, id))
+        .collect()
 }
 
 fn tokens(w: &World, n: NodeIdx) -> BTreeMap<String, TokenValue> {

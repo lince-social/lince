@@ -14,6 +14,35 @@ fn put(settings: &mut Vec<(Text, Value)>, key: &str, value: Value) {
     settings.retain(|(k, _)| k.as_ref() != key);
     settings.push((key.into(), value));
 }
+/// A single-placement duplicate cannot include its detail. Keep a visible
+/// disconnected link until a new recipient is chosen. Group copies use the
+/// full Castle id mapping instead.
+pub(super) fn duplicate_sand(s: &Scene, source: Pid, copy: Pid, changes: &mut Changes) {
+    let Some(p) = s.placements.get(&source) else {
+        return;
+    };
+    if !matches!(&p.content,Content::Native{kind} if matches!(&**kind,crate::sands::SQUARE|crate::sands::EDITABLE|crate::sands::TEXT))
+    {
+        return;
+    }
+    for op in &mut changes.ops {
+        if let SceneOp::AddPlacement(n) = op
+            && n.placement.pid == copy
+        {
+            for (key, v) in s.settings_of(source) {
+                if key.starts_with("sand.") || &**key == crate::theme::ITEM_KEY {
+                    let value = if &**key == crate::sands::key::LOCAL_TARGET {
+                        Value::Pid(Pid::NIL)
+                    } else {
+                        v.clone()
+                    };
+                    put(&mut n.settings, key, value);
+                }
+            }
+        }
+    }
+}
+
 fn room_role(role: api::room::Role) -> RoomRole {
     match role {
         api::room::Role::Content => RoomRole::Content,
@@ -172,6 +201,18 @@ pub(super) fn plan(
         } else {
             saved(s, pid).ok_or("Placement disappeared.")?
         };
+        if rebuild
+            && previous.is_some_and(|p| p.content == item.placement.content)
+            && matches!(&item.placement.content,Content::Native{kind} if matches!(&**kind,crate::sands::SQUARE|crate::sands::EDITABLE|crate::sands::TEXT))
+        {
+            for (key, v) in s.settings_of(pid) {
+                if (key.starts_with("sand.") || &**key == crate::theme::ITEM_KEY)
+                    && !item.settings.iter().any(|(k, _)| k == key)
+                {
+                    item.settings.push((key.clone(), v.clone()));
+                }
+            }
+        }
         let m = &a.metadata;
         if matches!(&item.placement.content, Content::Empty)
             && m.room.is_none()

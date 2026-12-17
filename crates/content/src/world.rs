@@ -726,7 +726,21 @@ pub struct Early {
     pub demand: Option<Lod>,
 }
 
+/// Installed by the workspace. None is the canvas outside every Area.
+pub struct EventFence {
+    pub allows:fn(&World, Option<ItemId>, Option<ItemId>) -> bool,
+    /// Track membership and policy changes when previewing named recipients.
+    pub watch:fn(&mut World),
+}
+
 impl Host for World {
+    fn allows_delivery(&self, from: Option<ItemId>, to: Option<ItemId>) -> bool {
+        from == to
+            || self
+                .ext::<EventFence>()
+                .is_none_or(|f| (f.allows)(self, from, to))
+    }
+
     fn rt(&mut self) -> &mut Rt<World> {
         &mut self.rt
     }
@@ -1006,6 +1020,7 @@ impl World {
         };
         let root_scope = self.rt.root();
         let scope = self.new_scope_in(root_scope);
+        self.rt.mark_item(scope, id);
         if self.cell_source(id).is_some() {
             self.store.cell_scopes.insert(scope, id);
         }
@@ -1104,6 +1119,7 @@ impl World {
         }
         let root = self.rt.root();
         let s = self.new_scope_in(root);
+        self.rt.mark_item(s, item);
         if self.cell_source(item).is_some() {
             self.store.cell_scopes.insert(s, item);
         }

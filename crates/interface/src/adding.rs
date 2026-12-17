@@ -197,6 +197,8 @@ enum Job {
     /// What the canvas shows (its workspace, the selection), answered once every undo asked for
     /// before it has been applied: a scene read after it sees the undo.
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    Sketch(u64, Vec<Pid>, mpsc::Sender<([u32; 2], Vec<u8>)>),
+    EndSketch(u64),
     /// An undo (`redo`: a redo) asked for by a component (the Topology Castle's buttons), as the
     /// Stage's command asks one; `told` hears when it has been applied and replayed.
     UndoAndTell {
@@ -517,6 +519,18 @@ impl Adder {
     ) -> Option<mpsc::Receiver<Vec<nucleus::canvas::authoring::PartInfo>>> {
         let (reply, answer) = mpsc::channel();
         self.job(Job::CanvasParts(pid, reply)).then_some(answer)
+    }
+
+    pub(crate) fn sketch_view(
+        &self,
+        frame: u64,
+        ids: Vec<Pid>,
+    ) -> Option<mpsc::Receiver<([u32; 2], Vec<u8>)>> {
+        let (tx, rx) = mpsc::channel();
+        self.job(Job::Sketch(frame, ids, tx)).then_some(rx)
+    }
+    pub(crate) fn end_sketch(&self, frame: u64) {
+        self.job(Job::EndSketch(frame));
     }
 
     pub(crate) fn canvas_view(&self) -> Option<mpsc::Receiver<crate::canvas_host::View>> {
@@ -1526,6 +1540,47 @@ impl Ext {
                     } else {
                         let _ = reply.send(Vec::new());
                     }
+                }
+                Job::EndSketch(frame) => {
+                    stage.cancel_capture(frame);
+                    stage.end_capture_session(frame);
+                }
+                Job::Sketch(frame, ids, reply) => {
+                    let view = self.canvas_view_now(stage);
+                    if view.locked {
+                        continue;
+                    }
+                    let Some(desc) = stage.output_descs().first().cloned() else {
+                        continue;
+                    };
+                    let items = stage
+                        .shell()
+                        .placements
+                        .content
+                        .iter()
+                        .filter_map(|c| match c {
+                            lince_stage::shell::placements::ContentRef::Native(id)
+                                if stage.item_pid(*id).is_some_and(|pid| ids.contains(&pid)) =>
+                            {
+                                Some(*id)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let (width, height) = (desc.width, desc.height);
+                    let write = Arc::new(move |rect: [i32; 4], bytes: &[u8], stride: usize| {
+                        let size = width as usize * height as usize * 4;
+                        if rect != [0, 0, width as i32, height as i32]
+                            || stride != width as usize * 4
+                            || bytes.len() < size
+                        {
+                            return false;
+                        }
+                        reply
+                            .send(([width, height], bytes[..size].to_vec()))
+                            .is_ok()
+                    });
+                    stage.capture_sketch(frame, items, write);
                 }
                 Job::CanvasView(reply) => {
                     // What Content asked before this (an undo command still in its transaction:

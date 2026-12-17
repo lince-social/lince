@@ -69,6 +69,7 @@ pub mod world;
 
 /// The plain data types components use, so that they depend on `content` alone (`05x`).
 pub mod vocab {
+    pub use lince_wire::cards::{AreaDestination, AreaNavigation, AreaVelocity};
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::dynamics::Pose;
     pub use lince_wire::dynamics::{

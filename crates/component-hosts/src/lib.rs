@@ -29,6 +29,9 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The component library owns the save dialog. The workspace owns its anchor.
+pub struct SaveCastle(pub fn(&mut World, NodeIdx));
+
 /// The call of a part built for one Record: `(world, parent, record)` builds it under `parent`.
 pub type ForRecord = dyn Fn(&mut World, NodeIdx, RecordId);
 

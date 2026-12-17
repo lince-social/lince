@@ -297,3 +297,107 @@ fn captures_show_what_is_allowed_regions_windows_and_into_dmabufs() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// An inline sketch grant is narrower than sharing the desktop. Even an
+/// explicitly public neighbor must be missing from this one-shot render.
+#[test]
+fn a_sketch_shares_only_the_chosen_native_root() {
+    use lince_stage::proof::device::spawn_headless_with_grants;
+    use lince_stage::scene::types::{Kind, Prim};
+    use lince_wire::gpu::{ArenaRange, NONE, slots};
+    use lince_wire::{ChunkPatch, ItemUpdate, PropPatch, Rect, StyleId, Txn};
+    let (stage_ends, mut content, _dynamics) = lince_wire::channels().unwrap();
+    let outputs = vec![HeadlessOutput {
+        name: "Sketch".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.,
+        phase_offset_ns: 0,
+    }];
+    let (dst, pixels) = shm(W, H, drm_format::ABGR8888);
+    let CaptureDst::Shm { write, .. } = dst else {
+        unreachable!()
+    };
+    let started = spawn_headless_with_grants(
+        outputs,
+        StageConfig::default(),
+        stage_ends,
+        move |s, grants| {
+            let ws = s.add_workspace();
+            let v = s.add_view(0, ws);
+            s.set_camera(v, [0., 0.], 1.);
+            let mut place = |x, color: [u8; 4]| {
+                s.add_item(
+                    ws,
+                    Pose::flat(x, 0.),
+                    [40., 25., 0.],
+                    premul_rgba8(color[0], color[1], color[2], 255),
+                    Authority::Authored,
+                )
+                .unwrap()
+            };
+            let neighbor = place(-80., RED);
+            let shared = place(80., BLUE);
+            s.set_capture_allowed(s.item_row(neighbor).unwrap(), true);
+            // Proxies share one anonymous stream. Supply real, individually owned chunks.
+            let mut txn = Box::new(Txn {
+                turn: 1,
+                ..Default::default()
+            });
+            for (first, item, colour) in [(0, neighbor, RED), (1, shared, BLUE)] {
+                let colour = premul_rgba8(colour[0], colour[1], colour[2], 255);
+                let prim = Prim::rect(
+                    Kind::Rect,
+                    [0., 0., 80., 50.],
+                    colour,
+                    0,
+                    StyleId(0),
+                    slots::INNER,
+                    0,
+                );
+                grants.block.write(first, &[prim]).unwrap();
+                txn.items.push(ItemUpdate {
+                    item,
+                    chunks: vec![ChunkPatch::Insert {
+                        at: 0,
+                        range: ArenaRange {
+                            block: grants.block_index,
+                            first,
+                            count: 1,
+                        },
+                        bounds: Rect::from_xywh(0., 0., 80., 50.),
+                        flags: 0,
+                        glyph_uses: None,
+                    }],
+                    props: vec![PropPatch::Add {
+                        slot: slots::INNER,
+                        parent: NONE,
+                        xf: [1., 0., 0., 1., 0., 0.],
+                        flags: 0,
+                        opacity: 1.,
+                    }],
+                    size_serial: 1,
+                    ..Default::default()
+                });
+            }
+            content.txn_tx.send(txn);
+            content.txn_tx.flush();
+            assert!(s.capture_sketch(91, std::collections::BTreeSet::from([shared]), write));
+        },
+    );
+    let (stage, _grants, ()) = match started {
+        Ok(parts) => parts,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    assert!(matches!(wait_answer(&stage, 91), CaptureEvent::Done { .. }));
+    let image = pixels.lock().unwrap();
+    let sample = |x| rgba(&image, W, x, H / 2, drm_format::ABGR8888);
+    assert_eq!(sample(W / 2 - 80), [0; 4]);
+    assert!(near(sample(W / 2 + 80), BLUE), "{:?}", sample(W / 2 + 80));
+    stage.stop().unwrap();
+}

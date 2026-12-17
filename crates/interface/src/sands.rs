@@ -117,6 +117,7 @@ pub mod key {
     pub const NAME: &str = "sand.name";
     pub const EVENT: &str = "sand.event";
     pub const TOGGLES: &str = "sand.toggles";
+    pub const LOCAL_TARGET: &str = "sand.local-target";
     pub const HOVER: &str = "sand.hover";
     /// A Sand's text areas, as JSON (`[{"editable","rect","wrap","overflow","text"}]`, at most
     /// 128).
@@ -613,6 +614,10 @@ pub fn sand_def(kind: &str, settings: &[(Text, Value)]) -> SandDef {
         name: name(key::NAME),
         event: name(key::EVENT),
         toggles: name(key::TOGGLES),
+        local_target: settings.iter().find_map(|(k, v)| match v {
+            Value::Pid(p) if &**k == key::LOCAL_TARGET => Some(p.0),
+            _ => None,
+        }),
         hover: settings
             .iter()
             .any(|(k, v)| &**k == key::HOVER && matches!(v, Value::Bool(true))),
@@ -623,7 +628,7 @@ pub fn sand_def(kind: &str, settings: &[(Text, Value)]) -> SandDef {
 
 /// The settings that save a Sand (S26).
 pub fn sand_settings(d: &SandDef) -> Settings {
-    vec![
+    let mut saved = vec![
         (Text::from(key::NAME), Value::Text(Text::from(&*d.name))),
         (Text::from(key::EVENT), Value::Text(Text::from(&*d.event))),
         (
@@ -635,7 +640,11 @@ pub fn sand_settings(d: &SandDef) -> Settings {
             Text::from(key::AREAS),
             Value::Text(Text::from(sand::areas_json(&d.areas).as_str())),
         ),
-    ]
+    ];
+    if let Some(target) = d.local_target {
+        saved.push((key::LOCAL_TARGET.into(), Value::Pid(Pid(target))));
+    }
+    saved
 }
 
 /// An Image Sand from its saved settings (M8): a source over its limit is none.
@@ -697,7 +706,7 @@ pub fn declare(
     title: &str,
     settings: &[(Text, Value)],
     pid: Pid,
-    _ws: u8,
+    ws: u8,
 ) -> bool {
     let Some(i) = w.ext::<Installed>() else {
         return false;
@@ -709,6 +718,9 @@ pub fn declare(
         OVERVIEW => Kind::Overview,
         _ => return false,
     };
+    if matches!(declared, Kind::Sand(_)) {
+        i.sands.squares().placed(w, item, pid.0, ws);
+    }
     let builder = i.sands.declare(w, item, declared.clone());
     if kind == SQUARE {
         crate::geist::media::register_square(w, item);
@@ -765,6 +777,7 @@ mod tests {
             name: "reply".into(),
             event: "asked".into(),
             toggles: "answer".into(),
+            local_target: None,
             hover: true,
             areas: vec![
                 TextArea::new(false, "Read \"me\""),

@@ -123,7 +123,7 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let [x, y, w, h] = def.rect.map(f64::from);
-        let [hx, hy] = pl.half_ext[row].map(f64::from);
+        let [hx, hy, _] = pl.half_ext[row].map(f64::from);
         let orient = Quat::from_array(pose.rot).normalize();
         let offset = DVec3::new(x + w * 0.5 - hx, y + h * 0.5 - hy, 0.0);
         Some(Area {
@@ -139,7 +139,7 @@ impl<H: Host> Stage<H> {
     }
 
     fn navigation_areas(&self) -> impl Iterator<Item = Area<'_>> + '_ {
-        self.cards.owners.iter().flat_map(|(&owner, entry)| {
+        self.cards.owners.iter().flat_map(move |(&owner, entry)| {
             entry
                 .areas
                 .iter()

@@ -53,6 +53,8 @@ pub struct AgentHost(
     pub Rc<dyn Fn(&mut World, ItemId, RecordId, RecordId) -> Option<Rc<dyn ThreadAgent>>>,
 );
 pub trait ThreadAgent {
+    fn workspace_access(&self, _w: &mut World, _parent: NodeIdx) {}
+    fn workspace_turn(&self, _w: &mut World, _stop: bool) {}
     fn watch(&self, w: &mut World);
     fn controls(&self, w: &mut World, parent: NodeIdx);
     fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)>;
@@ -852,6 +854,7 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             let provider = thread.and_then(|thread| (host.0)(w, s.item, s.def.record, thread));
             w.set_always(s.agent, provider.clone());
             let Some(provider) = provider else { return };
+            provider.workspace_access(w, col);
             let open = w.signal(false);
             kit::button(w, bar, "Fiote conversation settings", move |w| {
                 let active = w.peek(open).unwrap_or(false);

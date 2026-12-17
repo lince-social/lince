@@ -1,8 +1,8 @@
 # What is hard to see, find and trust in Lince
 
-A critical glossary and a plan for designing inside Lince · 16 December 2026
+A critical glossary and a plan for designing inside Lince · Updated 17 December 2026
 
-[Native design plan](#plan) · [Setup and gaps](#setup) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
+[Native design plan](#plan) · [Phase 0 development](#setup) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
 
 Imagine receiving a pairing code. You type **contact** and find Trust and Configuration. Configuration has a Contacts page, which tells you that you have no contacts. The page you needed lives in Organ Castle. You can find it with **pair**. One of the other matches for that search is a tool for repairing a model.
 
@@ -20,23 +20,73 @@ Now imagine that every edge is beautifully drawn and every click responds instan
 
 A missing search term needs a search test. A click stolen by an overlay needs a hit test. Neither needs a sketch. Sketch when the problem is *what should be visible together, in what order, in this state*. Ask what evidence would make us throw the sketch away.
 
-[Setup and gaps](#setup) · [Native evidence](#proof) · [How the session runs](#desk) · [First critique](#pilot) · [Design rules](#rules) · [Fiote field guide](30-Direction.md) · [Implementation order](#sequence) · [Park verification](#park)
+[Phase 0 development](#setup) · [Native evidence](#proof) · [How the session runs](#desk) · [First critique](#pilot) · [Design rules](#rules) · [Fiote field guide](30-Direction.md) · [Implementation order](#sequence) · [Final Actions check](#geist-cleanup) · [Park verification](#park)
 
 <a id="setup"></a>
 
-## 0 · What needs fixing before this becomes routine
+## 0 · Design in the current workspace
 
-**We can start a human-led session today.** Existing placements, editable notes and local Custom Castles are enough for a first comparison. The outstanding integration test is a signed-in native Fiote doing the same work on the same visible desktop, under the owner's control. Use [the Fiote field guide](30-Direction.md) to run that test. The two reproducible problems below can already compromise a comparison.
+**Phase 0 · 17 December 2026.** Start with Organ Castle open in the workspace you actually use. In the Fiote conversation already beside it, say “Find where adding a contact gets confusing. Put your notes here, build a simpler version next to it and save it as Contact entry.” That request should be enough to start. Keep typing, moving things and disagreeing with Fiote while it works.
 
-| Order | What we can do now | Smallest change warranted by the evidence | How we will know it works |
-|---|---|---|---|
-| 0.1 · Keep an experiment local | **Reproduced.** A copied “Scan options” control hid the camera detail in both copies. [Changing both ends of one link fixed the scope](#local). | For a new local interaction, let the author pick a target inside this group. Remap that endpoint on Add. Keep named broadcast explicit, with a count of affected items. Preserve existing intentional broadcasts. | Add the group twice. Toggle the second detail with the first one visible. Only the second changes. Rename and move both copies, reopen and repeat. An explicit broadcast still changes both. |
-| 0.2 · Make Save keep its subject | **Reproduced.** Selecting the pieces and pressing Save on an ordinary unpinned Custom Castles placement clears the selection. Pin the library to the screen first. | Offer **Save as Custom Castle** from the selection. Open naming with a frozen list of item identities, the included relatives and the destination. Recheck them at commit. Reuse the current capture and library code. | Select two pieces, name them and save with keyboard or pointer from the canvas. No prerequisite pin. A changed selection requires a fresh preview. Cancel keeps the work. Add the file elsewhere and edit the copy. |
-| 0.3 · Prove one conversation can drive one task | **Partial.** The [operator grant is reachable](#authority). Geist can find named controls and invoke a delegated behavior. Canvas can change placements. They have different permissions. | Try the [field guide](30-Direction.md) first. If a destination has only a transient identity, give it a stable key, current state and truthful navigation semantics. If grants require rebuilding the behavior for every harmless page visit, offer a visible, revocable set of named destinations and note fields for this thread. | Fiote identifies both notes, changes only the second, visits Nearby and returns to Add contact. A human edit wins a race. A stale request stops. The same behavior is refused to a different conversation. |
-| 0.4 · Know which pixels and control we mean | **Partial.** Geist can give the name and state. Canvas can give boxes and style information. A human can check the result and share a reviewed Park region capture with an image-capable Fiote. | For precise part editing, expose the correspondence between the live control and its Canvas part, with a freshness check. Try a manual region capture first. If sharing each revision is the bottleneck, offer an explicitly scoped capture with visible bounds and overlap information. Reuse existing identities and rendering. | Pick the second of two identical labels. Highlight the correct part. After a page rebuild the old reference fails safely. Fiote can distinguish the two frames below or explicitly says it cannot see them. Protected content stays out. |
-| 0.5 · Keep sketches editable, even when inert | **Partial.** Mixed local placements work. Some paths for producing a portable component discard information or reject those same parts. | Start with separate placements and a local Castle. If a real button shape, type role or state cannot be represented, add that specific passive primitive or binding to the existing authoring tools. Give an unwired control no action and no focus trap. | Save, add, edit and reopen a two-state sample. Compare membership, labels, relative geometry, tokens and overrides, enabled behaviors and references. A missing property is named before the user relies on the copy. |
+| Development task | Steps it removes |
+|---|---|
+| [0.1 · Keep interactions local](#isolation) | Inventing unique names, rewiring every copy and guessing what an Area contains |
+| [0.2 · Save the selection](#save) | Placing or pinning a library, naming first and remembering which click clears a selection |
+| [0.3 · Work directly with Fiote](#fiote) | Opening Laboratory, copying IDs, preparing rules, staging the pieces by hand or relaying screenshots for every adjustment |
 
-**Start with inert parts, a pinned library and a check of every live target after a copy.** Extend the tooling only where the trial shows lost work, an ambiguous target, an unobservable state or a repeated manual interruption. The current desktop can host this experiment without a new editor or a rewrite of the Castle under review.
+**In this checkout.** The [earlier replays](#proof) document the original failures. Try **Save as Custom Castle** on the selection toolbar or press **Ctrl+Shift+S**. For a conversation, follow the [Fiote field guide](30-Direction.md). The [signed-in acceptance run](#acceptance) remains open. The native [design suite](../../../crates/interface/cases/design-local.case) and [local engine tests](../../../crates/interface/src/canvas_host/desk/tests.rs) use disposable data.
+
+<a id="isolation"></a>
+
+### 0.1 · Keep an interaction inside its copy and respect Area isolation
+
+**Two different promises.** A copy owns its own controls even when both copies share one Area. An isolating Area also stops a deliberately named UI event from crossing its edge. Drawing an Area should be optional for an ordinary copy.
+
+1. **Give new interactions a local target.** In [Sand settings](../../../crates/sands/src/settings.rs), let a person pick the actual detail to show or hide. Highlight it. Default to *This copy*. Store a persistent reference to the chosen placement or part, independent of its caption. Use the same operation from Fiote. Keep *All matching names* as an explicit alternative with a preview of the recipients, including offscreen matches. Keep existing name-based links in that mode. Offer conversion when a person chooses the intended target.
+2. **Route from the actual sender.** [Square](../../../crates/sands/src/sand.rs) currently emits from the canvas root. Carry the originating placement through dispatch and resolve the recipient before changing visibility. The [reactive engine](../../../crates/content/src/reactive.rs) indexes listeners by boundary when they register. Recheck routing after regrouping or rebuilding. Keep the origin of subsequent shown and hidden events. A missing local target stays visibly disconnected. Never fall back to a name match.
+3. **Make Isolation work in both directions.** Extend the [Area controls](../../../crates/workspace/src/areas/page.rs) to show which UI events can cross. Block Square click events, named toggles and their notifications whenever an enabled isolating Area separates the endpoints. Use membership in the outline, independent of force range and whether physics runs. Recheck both endpoints at delivery, including after a move, disable, undo or reload. Keep [force immunity](../../../crates/dynamics/src/areas.rs) and the [date control](../../../crates/workspace/src/item/bar.rs) independently testable. For old saved Areas, preserve their previous reach and identify the old effects-only setting so upgrading a workspace never silently disconnects a working broadcast.
+4. **Carry the link through the copy.** Extend [capture and instantiate](../../../crates/interface/src/castles.rs) using the existing old-to-new ID map. Cover duplicate, Save → Add, nesting and reopen. Flag a missing endpoint before saving. Keep deliberate external references visible. A local link changes one UI state once. It grants no right to run a Protein Action.
+
+**Pass when** clicking either copy leaves the other untouched, with identical names, after rename, move, Add twice and restart. Exercise two copies inside the same Area and again with no Area. With an explicit broadcast outside any boundary, both respond. Enclose just the upper pair, select Isolation and try from each side. Only the same-side detail changes. Disable Isolation and both respond again. Check overlapping Areas, a moved endpoint and a removed target. [Current failure](#local)
+
+<a id="save"></a>
+
+### 0.2 · Save what I selected without preparing the library
+
+1. **Start at the selection.** Put **Save as Custom Castle** on the [selection toolbar](../../../crates/workspace/src/item/bar.rs) and expose it to keyboard users. Open a compact name field beside the selection. Show “2 items” and the local destination. Keep extra details folded unless the saved set differs from the visible selection. Enter saves. Escape returns to the pieces with the selection intact. The library can be absent.
+2. **Fix the existing Save button too.** In normal mode the [press](../../../crates/stage/src/shell/select.rs) can clear selection before [Save](../../../crates/components/src/castles.rs) reads it. In Edit the library can become the subject. Retain the intended selection across focus entering the library name field or Save control. Distinguish a move of the library from a save. Keep ordinary background deselection. Do not recover a forgotten selection from earlier work.
+3. **Use one capture operation.** Resolve the intended placements to persistent IDs before focus moves. Preview the members that [capture](../../../crates/interface/src/castles.rs) would actually include, such as group relatives, layout children and linked Areas. Name omitted windows, live data references and unresolved links. At commit recheck the workspace, members and relevant revisions. If they changed, keep the typed name and show the difference. Never silently substitute the new selection. Share this check with [Fiote's save operation](../../../crates/interface/src/geist/features.rs).
+4. **Finish at a usable result.** Confirm the file and actual count after the write succeeds. Offer **Add copy** in free space. Leave the source editable. Keep the name and selection on refusal or a failed write. Prevent a retry from creating two files.
+
+**Pass when** selecting text and a Square, then naming and saving them, works by pointer and keyboard with no library, an unpinned library and a pinned one. Include the old disk button in the last two cases. Repeat with a nested group, Cancel, an unrelated selection change and a failed write. Add the file, edit the copy, restart and check both. [Current refusal](evidence/workspace/refusal.png)
+
+<a id="fiote"></a>
+
+### 0.3 · Let the conversation work here
+
+**An ordinary signed-in Fiote thread is the entry point.** “Move this note beside my collection” edits the selected object. “Sketch a better version of this Castle” keeps the original intact and creates a neighbor. “Make a stock counter here” works with nothing selected. None of these requires a special mode, a separate workspace, Laboratory, a UID, a behavior editor or a prompt for each adjustment.
+
+1. **Keep the subject through the first click into chat.** Carry the chosen placement into the [conversation](../../../crates/boards/src/threads/composer.rs) before focus changes. Resolve “this” to the selected instance on the current desktop. When there is one clear match, use it. When two Organ Castles fit, highlight them and let the person point once. Keep a compact, removable subject beside the request. Switching workspaces must never silently redirect a pending edit.
+2. **Handle access inside Fiote.** Derive the thread and workspace from the native session. Reuse access already granted. If new authority is needed, show the actual scope and a single **Allow here** decision in conversation. Cover ordinary repeat edits in that scope. Keep activity, Stop and revoke close by. Reuse [Geist's operator checks](../../../crates/cell/src/geist.rs) for delegated actions and enforce the same limits on [Canvas operations](../../../crates/engine/src/canvas.rs). A model cannot grant itself access. The user should never have to author, validate or enable an internal behavior to move a label.
+3. **Let Fiote inspect and navigate.** Give [live controls](../../../crates/interface/src/geist/control.rs) stable identities, current state and the corresponding [Canvas part](../../../crates/interface/src/canvas_host/native_parts.rs) where one exists. Reacquire them after a page change. Mark the verified [Organ destinations](../../../crates/sync/src/organ.rs) as navigation. Keep Reconnect, pairing, sending, sharing and real Actions under their existing review rules. No guessing by position or broad permission for every button.
+4. **Create the pieces from an empty patch of canvas.** Support placing editable notes, text, Squares and inert controls, then moving, sizing, aligning, styling with local tokens, grouping, wiring a local interaction, saving and adding a copy. Use [desktop creation](../../../crates/interface/src/geist/workspace.rs) and [Canvas edits](../../../crates/nucleus/src/canvas/authoring.rs). Return the actual new identities. Fiote should be able to save its agreed group without borrowing the user's current selection. Use the reviewed member set from 0.2. Preserve the user's edits, camera and selection while the agent works.
+5. **Let Fiote check the rendered result.** Supply a fresh view of the agreed surface at the working scale to a vision-capable conversation. Include clipping, overlap and relevant popups. Show what is being shared, exclude protected or unrelated content, and invalidate a frame after changes. Keep manual sharing available. Where vision is unavailable, say exactly what was checked from controls alone.
+6. **Make the next turn safe.** Re-read changed text and geometry, apply only the requested difference and verify the result. Reuse operation receipts for retries and targeted undo. Stop cancels pending work and exposes what already landed. Revocation blocks future operations from that thread, including queued writes. Do not apply a late result over a person's correction.
+
+**Pass when** a person can ask for the comparison, interrupt it, move one piece and say “keep that there, move Scan up and save it”. Fiote edits that same group, saves a working local Castle and adds a second independent copy. No one opens Laboratory or prepares a library. [Operator and implementation details](30-Direction.md)
+
+<a id="acceptance"></a>
+
+### Phase 0 acceptance run
+
+Use a normal workspace layout with an unrelated item, one real Organ Castle and an ordinary connected conversation. Begin with no sketch, notes, pinned library or prepared custom rule. Automated runs use disposable data. Keep the human test on the user's chosen desktop.
+
+1. Type *Luna* on Add contact. Ask Fiote to inspect the route, capture the critique in two notes and build a clearer header with an optional camera detail. Visit Nearby and return. Verify the draft, unchanged source and untouched unrelated item.
+2. Edit a note and drag a candidate piece while Fiote works. Ask for a revision. Check that both corrections survive, the two notes are readable, and the candidate is still the same group.
+3. Save and add a copy by conversation. Click each Scan control. Save again by hand from the selection. Reopen the result and check text, local styling, geometry, grouping and targets. No camera opens and no contact is added.
+4. Try a stale edit, a different thread and a stopped operation. Check the refusal and undo one completed agent edit while preserving the human change.
+
+Record the build, visible result, saved membership, action history, permission prompts and manual interventions. **Zero setup trips, zero copied identifiers and zero manual repairs** are the completion criteria. A first access decision when needed and an actual design choice are legitimate conversation turns. A human performing a missing agent step leaves that step open. The signed-in run is still outstanding.
 
 <a id="proof"></a>
 
@@ -60,12 +110,11 @@ This is a test of moving and editing real parts. The two labels carry no navigat
 
 The [Stage clears selection](../../../crates/stage/src/shell/select.rs) on a normal left press outside the screen overlay. [The library](../../../crates/components/src/castles.rs) reads the current selection when Save runs. Each rule makes sense locally. Together they make the obvious instruction fail. The [unpinned replay](evidence/workspace/unpinned.case) asserts the current refusal to document it. After a fix, change the expected outcome to a saved pair.
 
-**Working route.** In Edit select Custom Castles, use **Pin to screen / Unpin from screen** on the item toolbar, then leave Edit. Name the sketch, Ctrl + right-drag around the candidate pieces and press Save on the pinned library. Add the saved Castle into clear space. In the [pinned replay](evidence/workspace/pinned.case) the library reported two items. I changed only the lower copy to *Sketch 02*. This is evidence for local reuse of these two kinds in one session. Restart, shared Record bindings, arbitrary nested tools and Fiote control each need their own test.
+**Why pinning appeared to fix it.** Pressing Save on a screen-pinned library preserves the selection. In the [pinned replay](evidence/workspace/pinned.case) I named the sketch first, selected the pieces, saved two items and added them again. Editing the lower copy to *Sketch 02* left the first alone. This is a useful control for [0.2](#save). Requiring that sequence would leave the defect in place.
 
 ![The original and the added pair after editing only the second text. The library stays on screen while the camera moves.](evidence/workspace/copy.png)
 
 The driver used isolated test data and real Stage input. It did not sign in or operate the owner's workspace. These images are evidence of the available materials and their failure modes. The blank Squares are only test pieces.
-
 
 A separate [replay](evidence/workspace/grouped.case) grouped the pieces in Edit, left Edit, then drew a rectangle around just the text. The [group formed in Edit](evidence/workspace/grouped.png) brought the Square with it. Add reported two items. Previewing the full membership matters. [Capture](../../../crates/interface/src/castles.rs) can include a group family, layout children and linked Areas. New placement IDs do not turn a reference to a real Record into test data.
 
@@ -83,27 +132,33 @@ A separate [replay](evidence/workspace/grouped.case) grouped the pieces in Edit,
 
 [Square behavior](../../../crates/sands/src/sand.rs) intentionally reaches **every matching name**. [Its settings](../../../crates/sands/src/settings.rs) even use the plural. The surprise is that a new instance with independent editable text can still control the first instance. A fresh placement ID alone says nothing about event scope.
 
-**Design consequence.** Let an author choose *this part in this instance* or *all Squares with this name*. Preview the participants, including those outside the camera. Rebind local targets on placement. Treat existing name broadcasts as broadcasts. Until then, leave the event empty or use a unique name for each pair and verify both copies before comparing them. This exercise tests visibility only. It says nothing about whether Scan works or whether a person understands it.
+**Does an Area stop the event today?** I enclosed the upper pair in a 660 × 320 Area and left the lower pair outside. The [settings show Isolation](evidence/workspace/isolation-immunity.png). In the [17 December replay](evidence/workspace/isolation.case), a press inside changed the visible count from two to zero. After restoring both, a press outside did the same. The two resulting frames are identical. The same replay separately confines date events on the lower group, verifies that setting and restores it before drawing the Area. The date control also leaves this named toggle untouched.
+
+![Before the click, both camera details are visible. The purple Area contains only the upper pair.](evidence/workspace/isolation-separate.png)
+
+![Clicking Scan options inside the Area hides both camera details, including the one outside.](evidence/workspace/isolation-inside.png)
+
+The [Area shield](../../../crates/dynamics/src/areas.rs) tests one Area's effect on a body. The [Square sender](../../../crates/sands/src/sand.rs) starts at the root, where even a blank custom event field leaves the named toggle active. [0.1](#isolation) separates which part a click addresses from whether the click can reach it. Neither screenshot establishes that scanning works.
 
 <a id="authority"></a>
 
-### The operator has to find the controls too
+### Why an ordinary conversation needs a shorter path
 
 To let one conversation act, I had to open [Laboratory → Geist → Rules and models](evidence/workspace/rules.png), scroll down in its lower pane and open Fiote access. The section expanded [without revealing either control](evidence/workspace/access-open.png). A second scroll [exposed the conversation field and Allow in draft](evidence/workspace/access-visible.png). The [replay](evidence/workspace/access.case) stops after focusing the empty field. No grant was made.
 
-“Test real Fiote conversation” is an especially plausible wrong turn for this task. That test disables model tools. Make the current conversation the starting point for delegation. Let the operator see the chosen subject, permitted behavior, duration and a way to pause it together. When a section opens, reveal its first useful row without losing the heading. Verify both the route and the ability to decline.
+“Test real Fiote conversation” is an especially plausible wrong turn for this task. That test disables model tools. Laboratory can keep the detailed editor for people authoring behaviors. [0.3](#fiote) moves the decision about this workspace into the thread that needs it.
 
 <a id="desk"></a>
 
 ## 1 · Sit beside the work
 
-Choose one task and the actual state in which it gets hard. Use a disposable workspace and synthetic data for anything that could change a Record, contact, device, transfer or running rule. Keep the normal working camera and theme for the first pass. A private workspace keeps the comparison organized. It does not revoke a model's existing local permissions.
+After [Phase 0](#setup), start with the task that is already open, in the user's normal workspace, at their camera position and theme. Leave the surrounding work in place. Fiote can create the notes and candidate beside the subject. Use invented values for examples and run destructive or external tests in isolation. No production contact, Record, device, transfer or rule needs to change for this comparison.
 
 | In the same workspace | What lives there | What Fiote may change during this session |
 |---|---|---|
 | Left · the reference | The real instance, at a usable size, with enough surrounding desktop to expose selection, scrolling, popup and camera problems. Keep a way to return to the starting state. | Observe. Traverse agreed routes with you. Use only safe fixture input. Leave its composition, settings, bindings and data intact. |
-| Beside the reference · the critique | Independent **Editable text** Sands. One for what happened, one for the rule and the decision under review. Add a third for unresolved states when needed. | Append evidence to the agreed note. Propose an interpretation separately. You can edit or reject it in place. Re-read the note before the next change. |
-| Within reach · the candidate | One group made of the smallest useful pieces. Give it the same working bounds as the part being examined. Keep the original visible. | Move, size, group, restyle and recompose only these placements. Keep an accepted checkpoint. Use labels and shapes for inert controls. Wire a safe example only when the decision depends on behavior. |
+| Beside the reference · the critique | Independent **Editable text** Sands. One for what happened, one for the rule and the decision under review. Add a third for unresolved states when needed. | Create the notes if absent. Append evidence to the agreed note. Propose an interpretation separately. You can edit or reject it in place. Re-read the note before the next change. |
+| Within reach · the candidate | One group made of the smallest useful pieces. Give it the same working bounds as the part being examined. Keep the original visible. | Create, move, size, group, restyle and recompose these placements. Keep an accepted checkpoint. Use labels and shapes for inert controls. Wire a safe example only when the decision depends on behavior. |
 | Nearby · the conversation | An ordinary native Fiote conversation. Keep tool activity, review and Stop reachable. Move the conversation aside when judging the space left for the user. | Say what changed, what remains a stand-in and what evidence is missing. Wait for the user at a consequential action or a design decision. |
 
 These are roles in the user's space. It should take no permanent extra panel to do this. On a small output, keep reference and candidate at readable scale, pan a short distance to the notes and return to the same framing. Test again with Edit closed. If one panel steals the work area, record that as its own [workspace fault](#g59).
@@ -130,7 +185,7 @@ These are roles in the user's space. It should take no permanent extra panel to 
 
 ## 2 · First session, Organ Castle
 
-**Question for the user before any explanation** — “Someone gave you a pairing code. Where would you enter it? Which press actually adds them?” Stop before any real submission. Use the isolated fixture for page changes. Organ Castle is a good pilot because the search, the page switch, the action and the form each fail in a different way. It does not outrank a defect that can lose work.
+**Question for the user before any explanation** — “Someone gave you a pairing code. Where would you enter it? Which press actually adds them?” Stop before any real submission. Use verified navigation in place. Keep any test of an actual submission in a disposable fixture. Organ Castle is a good pilot because the search, the page switch, the action and the form each fail in a different way. It does not outrank a defect that can lose work.
 
 | Evidence on the current surface | Proposed change and what to build, if anything | What could disprove the change |
 |---|---|---|
@@ -141,7 +196,7 @@ These are roles in the user's space. It should take no permanent extra panel to 
 
 **Account for the entire route.** The current destinations are Local settings, Organs, Nearby, Add contact, My devices, Mail, Discovery and Public profile. Reconnect can restart work. Licenses and credits opens information. The page header experiment must leave a named way to every one. Treat the distinction between an action and a destination as a behavior and accessibility decision as well as a visual one.
 
-**Make the first sketch small.** Put an editable “Add contact” in the candidate, with a clearly named route to the other pages. Lay out a code label and value, a separate way to scan and a final “Add known contact” label. Try moving the scan entry with the user. A Square with text can stand in for an unwired surface. For a live disclosure, use the [tested local example](#local). Annotate its intended purpose and the words *inert in this sketch* in the adjacent note. Keep visual choices local. Compare a quiet resting surface with a clearly selected destination and separate keyboard focus. Never change the whole desktop theme to improve the score of one side.
+**Make the first sketch small.** Put an editable “Add contact” in the candidate, with a clearly named route to the other pages. Lay out a code label and value, a separate way to scan and a final “Add known contact” label. Try moving the scan entry with the user. A Square with text can stand in for an unwired surface. For a live disclosure, use the [local interaction from 0.1](#isolation) and check both copies. Annotate its intended purpose and the words *inert in this sketch* in the adjacent note. Keep visual choices local. Compare a quiet resting surface with a clearly selected destination and separate keyboard focus. Never change the whole desktop theme to improve the score of one side.
 
 **Transfer the method to a different problem.** In [Electrothermal feedback](frames/electrothermal-feedback.png), ask which 5 is volts and which is seconds before focus. Keep both values equal. Try only the two readings with visible names, units and aligned digits. A task that needs side-by-side comparison should keep that comparison in view. The proposed Organ switcher has no job here. For [Record Title](#g61), skip composition entirely and reproduce the neighboring hit positions. These are three different ways to close a critique.
 
@@ -187,6 +242,29 @@ Implement the accepted behavior directly in the responsible Sand, Castle or shar
 
 **Continue by consequence** in the [implementation order](#sequence). The [component index](31-Index.md) supplies the next case. Mark each finding observed, inferred or proposed, then reproduced, accepted, rejected or still open as evidence accumulates. One decision is enough for a session.
 
+<a id="geist-cleanup"></a>
+
+## 5 · Verify the Geist cleanup before closing Design
+
+- [ ] **Design owns the final review of Geist integration.** Verify that removing the 17 Geist plan files preserved the executable contracts and their coverage. Both Linux builds and all 27 focused tests passed at handoff. The desktop comparison and final acceptance were still pending. Keep this check open until the integration evidence has been reviewed and the outcome recorded below.
+
+1. Find the [Geist integration run](https://github.com/lince-social/lince/actions/workflows/geist.yml) dispatched on `main` with acceptance enabled for `b401b78b4b9386234283d7464b34b38dccfc0b26`. Check the final job conclusions, including both comparison workers and acceptance. Record the run URL and attempt. A newer run on an unrelated revision cannot settle this check.
+2. **If integration passes**, set `run` to that run’s numeric ID and use the [verified downloader](../../../.github/scripts/geist_download.py) from the repository root. Keep the receipts under `target/geist-audit/`.
+
+   ```sh
+   revision=b401b78b4b9386234283d7464b34b38dccfc0b26
+   for lane in evidence evidence-optimized evidence-desktop acceptance
+   do
+       python3 -IB .github/scripts/geist_download.py "$run" "$lane" "$revision" || exit 1
+   done
+   ```
+
+3. **Check the contents.** Match the run and revision in `acceptance.json` to the download receipts. In the regular `report.json`, confirm `test-laboratory-geist_contracts` passed all 27 tests, with none failed, ignored or filtered out. Check that `stage_cases` has passing evidence for every group from 1 through 16. Require `software_complete` and `native_coverage_complete` to be true, an empty `gaps` list, no outstanding source coverage gaps and empty `comparison.differences` for both `optimized` and `desktop`. Missing, expired or mismatched evidence leaves this check open.
+4. **If a job fails or any check is unresolved**, inspect its logs and available artifacts. Check the migration from `geist_plan` to [`geist_contracts`](../../../crates/laboratory/tests/geist_contracts.rs), stale references to the removed `geist_examples.py` and the updated Lingua verification paths first. Retry infrastructure failures without code changes. For a genuine regression, preserve concurrent Design work, fix the regression, push the correction and repeat the affected Actions workflows, including integration with acceptance enabled. Keep all compilation in Actions. Repeat the evidence checks with the new run ID and its exact revision, retaining the original run link.
+5. **Close this check** once every software criterion passes. Record the result and mark the box above. No further implementation is needed for a clean result. Keep the Geist plan retired. The three [physical Park checks](#park) remain separate Design work for a dedicated session. Do not run them during this verification.
+
+**Verification record** — Pending. Add the run URL, attempt, revision, artifact receipts, contract and coverage counts, software verdict, gaps, both comparison results and any corrective rerun here.
+
 <a id="start"></a>
 
 ## How to use this review
@@ -216,7 +294,7 @@ Start with a feeling in the table. The numbered terms explain the mechanism, the
 
 ## What to fix first
 
-The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.
+The [initial development tasks](#setup) make collaborative work possible. This table ranks defects across Lince itself. The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.
 
 | Priority | Failure | Why the plan starts here | What would establish improvement |
 |---|---|---|---|
@@ -1078,7 +1156,7 @@ A Record's negative quantity can express a Need, a positive quantity a Contribut
 
 [Fiote](frames/fiote-castle.png) begins with names and a conversation. [Manage Fiote](frames/fiote-manage.png) can ask for a selection after the list disappears. [A blank request](frames/fiote-empty.png) gives an opportunity to check whether sending is possible. Choosing a conversation, configuring a provider, inspecting the outgoing request and authorizing changes are different decisions.
 
-**Change and check.** Retain the selected Fiote through management and back. Name the active model, supplied context and permitted actions at the moment they matter. Make Stop and the pending proposal reachable. Show a proposed Record edit, reject it, and check that the Record did not change. Test without sending personal information or credentials.
+**Change and check.** Start ordinary edits [from the current conversation](#fiote). Retain the selected Fiote through management and back. Name the active model, supplied context and permitted actions at the moment they matter. Make Stop and the pending proposal reachable. Show a proposed Record edit, reject it, and check that the Record did not change. Test without sending personal information or credentials.
 
 <a id="g89"></a>
 
@@ -1188,8 +1266,8 @@ Use the [native session](#desk) for each open design question. Keep the conseque
 
 | Starting case | What earns a sketch | What goes directly to code with a failing test |
 |---|---|---|
-| [Named interactions](#local) | Test whether a person can distinguish a local target from a named broadcast before using it. | Preserve old broadcast behavior and test independent local targets through Save, Add and reopen. |
-| [Custom Castles](#proof) | Determine whether a selection preview and name belong together at the selected group. | Preserve or deliberately revalidate the selected identities through Save. Test pinned and unpinned paths. |
+| [Interactions](#isolation) and [saving](#save) after Phase 0 | Check whether someone can predict the destination of a click and the contents of a saved group. | Keep the local copy, Area boundary and unpinned Save tests running as more component types are added. |
+| [Workspace access](#fiote) after Phase 0 | Try the smallest visible indication of the subject, agent activity and Stop. | Repeat the [acceptance run](#acceptance) with a second conversation, an intervening human edit and a changed workspace. |
 | [Record Castle](#g61) and [comparison studies](#g72) | Only if the correct separation of a draft from a result remains unclear. | Exercise the x 359 and 360 gestures and a second adoption after an edit. Assert the exact receiving field and adopted value. |
 | [Organ](#pilot) and [Electrothermal feedback](#g34) | Try the smallest header, entry method or two-reading comparison that answers the question. | Search aliases, missing label associations and checks for readable selected text can proceed independently. |
 | [Sync](frames/sync-castle.png), [Karma](frames/karma-castle.png) and [Transfer](frames/transfer-castle.png) | Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert. | Verify real prerequisites, authority, duplicate prevention and readback using test data. |
@@ -1231,7 +1309,7 @@ Keep the verified build manifest, machine description, `summary.json` and per-ca
 - **Earlier trail.** The [original review](Design.lingua) and [archive](frames/) describe Lince 0.8.0 at `d9b8115ba42c` on 12 December. Historical claims and pictures retain their original conditions. The earlier Store count is the comparison baseline.
 - **Native review.** On 16 December the installed Lince 0.8.0 package identifies revision `6b62be13b975`. Counts use the 136 first placements in the native catalogue on that build. I reran the seven changed placements separately and [retained the new images](evidence/dec16/). I also reran the 43 [review scripts](replays/) under the headless host with isolated test state. All 43 completed. Four contain paint checks. The others document observations. A completed script can record a failed interaction.
 - **Source review.** Rust links refer to the checkout inspected at `ff833aa55`. The subsequent `723e02545` update changed trail material without changing the crates. The move to `ec9869abd` during verification affected only an installation script. Installed behavior and checkout behavior need separate verification where they differ. In particular, the newer component inspector has an acknowledgement path. The inspector path still needs an end-to-end check in the live desktop.
-- **Design workflow.** Eight additional [workspace replays](evidence/workspace/) exercised the installed desktop. The access case checks visibility before scrolling to the conversation field. The behavior case counts the visible targets before and after a copy and a rename. The combined desk case checks the movement of both grouped placements and retained text on the same desktop. The separated note case asserts a 136 px vertical gap. The overlap case deliberately reuses a position and checks values only. The unpinned case passes when it reproduces a refusal. The pinned and grouped cases each expect two added items and independent text edits. The Ctrl + F11 chord in the scripts supplies the Ctrl modifier for a simulated right-drag. The user gesture is Ctrl + right-drag. The original set of 43 replays, including its four paint checks, is counted separately.
+- **Design workflow.** On 17 December all nine [workspace replays](evidence/workspace/) passed against the installed build in disposable state. The [Area case](evidence/workspace/isolation.case) passes by reproducing unwanted delivery in both directions. The Phase 0 proposal was checked against source at `618f10d70`. Its signed-in acceptance run remains open. The access case checks visibility before scrolling to the conversation field. The behavior case counts the visible targets before and after a copy and a rename. The combined desk case checks the movement of both grouped placements and retained text on the same desktop. The separated note case asserts a 136 px vertical gap. The overlap case deliberately reuses a position and checks values only. The unpinned case passes when it reproduces a refusal. The pinned and grouped cases each expect two added items and independent text edits. The Ctrl + F11 chord in the scripts supplies the Ctrl modifier for a simulated right-drag. The user gesture is Ctrl + right-drag. The original set of 43 replays, including its four paint checks, is counted separately.
 - **Checkout checks.** At `723e02545`, 25 Canvas library tests and 10 selected [engine](../../../crates/engine/tests/canvas.rs), [Cell](../../../crates/cell/tests/geist_karma.rs) and [native tool](../../../crates/transport/tests/native.rs) tests passed. They cover identity, revision and receipt handling, scope, cancellation, a delegated operation with a test provider, and work with a registered in-memory canvas. Ten additional interface tests passed for [capture and re-instantiation](../../../crates/interface/src/castles.rs), [conversion](../../../crates/interface/src/canvas_host/compose.rs), [selection review](../../../crates/interface/src/geist/features.rs) and [live control activation with stale row rejection](../../../crates/interface/src/geist.rs). These 45 checks do not constitute an authenticated ChatGPT turn against a running interface. The operator and Fiote trial in the [field guide](30-Direction.md) remains open.
 - **Current suite.** `lince drive --suite edit --host headless` passed 3 of 3. The first mandatory case exercised Protein filter choices and selection. The others checked ordinary and narrow Edit bounds. [The requirements mapping](../../../crates/interface/src/driver/requirements.rs) covers the three declared interface rules in [Lince](../Lince.lingua). The results establish the exercised conditions. The contrast and work-area counterexamples explain the remaining gaps.
 - **Counting method.** For each Store placement count field and button rows under its first placed root in the driver tree, including scroll content. Width and height are logical layout dimensions. A short numeric value here means the entire initial string matched one to three ASCII digits. There are 1,405 button rows, 18 roots with at least 20, and seven with at least 40. Laboratory contributes 158. A root with no controls can still contain or coordinate other placements, as in Kanban. Counts measure implementation choices, never user effort directly.

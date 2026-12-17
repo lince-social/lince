@@ -1,0 +1,638 @@
+//! Narrow edits on ordinary native placements. All validation, including
+//! resolving forward links, completes before the single journal commit.
+use super::*;
+use crate::adding::{NewItem, new_placement};
+use lince_controls::theme::{Token, TokenOverrides, TokenValue};
+use lince_sands::sand::TextArea;
+use lince_scene::{Group, NewPlacement, PlacementValue, Value as Setting, WorldPos, ZAt};
+
+/// Keep optimistic journal checks in one place. Tests use the same operations
+/// on an isolated scene and can interleave user edits before commit.
+pub(super) trait Canvas {
+    fn read(&mut self) -> Result<(View, u64, Scene), String>;
+    fn commit(
+        &mut self,
+        version: u64,
+        ops: Vec<SceneOp>,
+        refresh: Vec<NewItem>,
+        scene: &Scene,
+        live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<bool, String>;
+}
+impl Canvas for Host {
+    fn read(&mut self) -> Result<(View, u64, Scene), String> {
+        Host::read(self)
+    }
+    fn commit(
+        &mut self,
+        version: u64,
+        ops: Vec<SceneOp>,
+        refresh: Vec<NewItem>,
+        scene: &Scene,
+        live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<bool, String> {
+        Host::commit(self, version, ops, refresh, scene, live)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Piece {
+    id: String,
+    kind: Option<String>,
+    text: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f32>,
+    height: Option<f32>,
+    group: Option<String>,
+    target: Option<String>,
+    tone: Option<String>,
+}
+
+fn alias(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    {
+        return Err("Choose a short id using letters, digits, - or _".into());
+    }
+    Ok(())
+}
+
+fn style(old: Option<&str>, tone: &str) -> Result<Setting, String> {
+    let mut own = match old {
+        Some(s) => crate::theme::tokens_of(s).ok_or("Invalid existing style")?,
+        None => TokenOverrides::default(),
+    };
+    let (bg, ink, border) = match tone {
+        "ink" => ([26, 31, 39, 255], [244, 247, 250, 255], [63, 72, 87, 255]),
+        "paper" => (
+            [245, 246, 248, 255],
+            [31, 39, 50, 255],
+            [215, 219, 226, 255],
+        ),
+        "accent" => (
+            [37, 80, 140, 255],
+            [255, 255, 255, 255],
+            [67, 110, 170, 255],
+        ),
+        _ => return Err("Use ink, paper or accent for tone".into()),
+    };
+    for (key, value) in [
+        (Token::SandBackground, bg),
+        (Token::SandInk, ink),
+        (Token::SandBorder, border),
+    ] {
+        own.set(key, TokenValue::Color(value));
+    }
+    serde_json::to_string(&own)
+        .map(|s| Setting::Text(s.into()))
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn free(scene: &Scene, ws: Pid, anchor: Option<Pid>, size: [f64; 2]) -> [f64; 2] {
+    let space = &scene.workspaces[&ws];
+    let [cx, cy, _] = space.cameras.flat.centre.to_units();
+    let [x, y] = anchor
+        .and_then(|id| scene.placements.get(&id))
+        .map_or([cx, cy], |p| {
+            let [x, y, _] = p.pos.to_units();
+            [x + (p.natural[0] as f64 + size[0]) * 0.5 + 32., y]
+        });
+    let mut far = x;
+    for radius in 0i32..=12 {
+        for a in -radius..=radius {
+            for b in -radius..=radius {
+                if a.abs().max(b.abs()) != radius {
+                    continue;
+                }
+                let at = [
+                    x + a as f64 * (size[0] + 28.),
+                    y + b as f64 * (size[1] + 28.),
+                ];
+                if space
+                    .z_order
+                    .iter()
+                    .filter_map(|id| scene.placements.get(id))
+                    .all(|p| {
+                        let [px, py, _] = p.pos.to_units();
+                        let dx = (size[0] + p.natural[0] as f64) * 0.5 + 16.;
+                        far = far.max(px + dx);
+                        matches!(p.content, Content::Area)
+                            || (px - at[0]).abs() >= dx
+                            || (py - at[1]).abs() >= (size[1] + p.natural[1] as f64) * 0.5 + 16.
+                    })
+                {
+                    return at;
+                }
+            }
+        }
+    }
+    [far, y]
+}
+
+fn add(n: NewItem) -> SceneOp {
+    SceneOp::AddPlacement(Box::new(NewPlacement {
+        placement: n.placement,
+        settings: n.settings,
+        area: n.area,
+        at: ZAt::Top,
+    }))
+}
+fn fingerprint(scene: &Scene, id: Pid) -> blake3::Hash {
+    let mut hash = blake3::Hasher::new();
+    if let Some(p) = scene.placements.get(&id) {
+        hash.update(format!("{p:?}").as_bytes());
+        for (key, value) in scene.settings_of(id) {
+            hash.update(format!("{key:?}={value:?}").as_bytes());
+        }
+    }
+    hash.finalize()
+}
+
+impl Session {
+    pub(super) fn revision(&self, scene: &Scene) -> String {
+        let mut hash = blake3::Hasher::new();
+        hash.update(&self.grant.ws.0.to_le_bytes());
+        for (name, id) in &self.pieces.ids {
+            hash.update(name.as_bytes());
+            hash.update(fingerprint(scene, *id).as_bytes());
+        }
+        for id in self.pieces.groups.values() {
+            hash.update(format!("{:?}", scene.groups.get(id)).as_bytes());
+        }
+        hash.finalize().to_hex()[..24].to_owned()
+    }
+    pub(super) fn inspect(&self, scene: &Scene) -> Answer {
+        let mut pieces = Vec::new();
+        for (id, &pid) in &self.pieces.ids {
+            let Some(p) = scene.placements.get(&pid) else {
+                continue;
+            };
+            if p.workspace != self.grant.ws || snapshot::protected(scene, p) {
+                return Err("A piece left the agreed scope".into());
+            }
+            let [x, y, _] = p.pos.to_units();
+            let group = self
+                .pieces
+                .groups
+                .iter()
+                .find(|(_, g)| Some(**g) == p.group)
+                .map(|(k, _)| k);
+            let mut piece = json!({"id":id,"placement":placement_id(scene,pid),"kind":kind(p),"group":group,
+                "x":x-self.origin[0],"y":y-self.origin[1],"width":p.natural[0],"height":p.natural[1],
+                "editable":id!="subject"||self.grant.editable});
+            if matches!(kind(p), Some(sands::EDITABLE | sands::TEXT | sands::SQUARE)) {
+                let d = sands::sand_def(kind(p).unwrap(), &saved(scene, pid).unwrap().settings);
+                piece["text"] = json!(d.areas.first().map(|a| &*a.text));
+                piece["target"] = json!(d.local_target.and_then(|t| {
+                    self.pieces
+                        .ids
+                        .iter()
+                        .find(|(_, i)| i.0 == t)
+                        .map(|(k, _)| k)
+                }));
+                piece["tokens"] = json!(super::super::setting(scene, pid, crate::theme::ITEM_KEY));
+            }
+            pieces.push(piece);
+        }
+        Ok(
+            json!({"revision":self.revision(scene),"pieces":pieces,"origin":self.origin,"coordinates":"centres in workspace units relative to origin, y increases down","tones":["ink","paper","accent"],"view":if self.grant.images.load(Ordering::Acquire){"shared on request"}else{"controls only, sketch view not shared"}}),
+        )
+    }
+
+    fn plan(
+        &self,
+        scene: &Scene,
+        pieces: &mut Pieces,
+        input: Value,
+    ) -> Result<Vec<SceneOp>, String> {
+        let list: Vec<Piece> = serde_json::from_value(input).map_err(|e| e.to_string())?;
+        if list.is_empty() || list.len() > 48 {
+            return Err("Edit 1 to 48 pieces at once".into());
+        }
+        let mut ops = Vec::new();
+        let mut seen = BTreeSet::new();
+        for c in &list {
+            alias(&c.id)?;
+            if !seen.insert(&c.id) {
+                return Err("Provide each piece once".into());
+            }
+            if c.kind.is_some() {
+                if c.id == "subject" || pieces.ids.contains_key(&c.id) {
+                    return Err("For an existing id omit kind".into());
+                }
+                pieces.ids.insert(c.id.clone(), Pid::generate());
+            }
+            if let Some(g) = &c.group {
+                alias(g)?;
+                if !pieces.groups.contains_key(g) {
+                    let pid = Pid::generate();
+                    pieces.groups.insert(g.clone(), pid);
+                    ops.push(SceneOp::AddGroup {
+                        group: Box::new(Group {
+                            pid,
+                            parent: None,
+                            name: Some(g.as_str().into()),
+                            orientation: None,
+                        }),
+                        settings: vec![],
+                    });
+                }
+            }
+        }
+        if pieces.ids.len() > 128 {
+            return Err("This sketch already has 128 pieces".into());
+        }
+        for c in list {
+            let pid = *pieces
+                .ids
+                .get(&c.id)
+                .ok_or("Unknown piece. Inspect and use its id")?;
+            let source = Some(pid) == self.grant.subject;
+            if source && (!self.grant.editable || c.group.is_some() || c.target.is_some()) {
+                return Err(
+                    "Keep the source separate. Only a shared Sand can be edited directly.".into(),
+                );
+            }
+            let new = c.kind.is_some();
+            let mut n = if let Some(k) = &c.kind {
+                let (kind, title, size) = match k.as_str() {
+                    "note" => (sands::EDITABLE, "Editable text", [280., 112.]),
+                    "square" => (sands::SQUARE, "Square", [128., 44.]),
+                    "text" => (sands::TEXT, "Plain text", [240., 52.]),
+                    _ => return Err("Choose note, text or square".into()),
+                };
+                let mut p = new_placement(
+                    Content::Native { kind: kind.into() },
+                    self.origin,
+                    size,
+                    title,
+                );
+                p.workspace = self.grant.ws;
+                p.pid = pid;
+                NewItem {
+                    placement: p,
+                    settings: vec![],
+                    area: None,
+                }
+            } else {
+                saved(scene, pid).ok_or("The item was removed")?
+            };
+            let p = &mut n.placement;
+            if p.workspace != self.grant.ws || p.pin.is_some() || snapshot::protected(scene, p) {
+                return Err("This piece is unavailable".into());
+            }
+            let k = kind(p)
+                .filter(|k| matches!(*k, sands::SQUARE | sands::TEXT | sands::EDITABLE))
+                .ok_or("Choose a native Sand")?
+                .to_owned();
+            let mut d = sands::sand_def(&k, &n.settings);
+            let mut pos = p.pos.to_units();
+            for (i, v) in [c.x, c.y].into_iter().enumerate() {
+                if let Some(v) = v {
+                    if !v.is_finite() || v.abs() > 32768. {
+                        return Err("Choose coordinates near this sketch".into());
+                    }
+                    pos[i] = self.origin[i] + v;
+                }
+            }
+            p.pos = WorldPos::from_units(pos);
+            for (i, v) in [c.width, c.height].into_iter().enumerate() {
+                if let Some(v) = v {
+                    if !(20.0..=4096.).contains(&v) {
+                        return Err("Use sizes of 20 to 4096 units".into());
+                    }
+                    p.natural[i] = v;
+                }
+            }
+            if let Some(g) = c.group {
+                p.group = Some(pieces.groups[&g]);
+            }
+            let mut changes = Vec::new();
+            if let Some(text) = c.text.as_deref() {
+                if text.chars().count() > 4096 {
+                    return Err("Shorten this note to 4096 characters".into());
+                }
+                if d.areas.is_empty() {
+                    d.areas.push(TextArea::new(k == sands::EDITABLE, text));
+                } else {
+                    d.areas[0].text = text.into();
+                }
+            } else if new {
+                d.areas.clear();
+                if k != sands::SQUARE {
+                    d.areas.push(TextArea::new(k == sands::EDITABLE, ""));
+                }
+            }
+            if let Some(target) = &c.target {
+                if k != sands::SQUARE || target == "subject" || target == &c.id {
+                    return Err("Link a Square to a different sketch piece".into());
+                }
+                d.local_target = if target.is_empty() {
+                    None
+                } else {
+                    let to = pieces.ids.get(target).ok_or("Missing local target")?;
+                    if !scene.placements.contains_key(to) && self.pieces.ids.contains_key(target) {
+                        return Err("The target was removed".into());
+                    }
+                    Some(to.0)
+                };
+                d.toggles = "".into();
+                if d.local_target.is_none() {
+                    changes.push((sands::key::LOCAL_TARGET.into(), None));
+                }
+            }
+            for (key, v) in sands::sand_settings(&d) {
+                if new
+                    || (&*key == sands::key::AREAS && c.text.is_some())
+                    || (matches!(&*key, sands::key::LOCAL_TARGET | sands::key::TOGGLES)
+                        && c.target.is_some())
+                {
+                    changes.push((key, Some(v)));
+                }
+            }
+            if let Some(tone) = &c.tone {
+                let key = crate::theme::ITEM_KEY;
+                changes.push((
+                    key.into(),
+                    Some(style(super::super::setting(scene, pid, key), tone)?),
+                ));
+            }
+            if new {
+                n.settings = changes
+                    .into_iter()
+                    .filter_map(|(k, v)| v.map(|v| (k, v)))
+                    .collect();
+                ops.push(add(n));
+            } else {
+                let old = &scene.placements[&pid];
+                let mut set = |value| ops.push(SceneOp::SetPlacement { pid, value });
+                if old.pos != p.pos {
+                    set(PlacementValue::Pos(p.pos));
+                }
+                if old.natural != p.natural {
+                    set(PlacementValue::Natural(p.natural));
+                }
+                if old.group != p.group {
+                    set(PlacementValue::Group(p.group));
+                }
+                for (key, value) in changes {
+                    if scene.settings.get(&(pid, key.clone())) != value.as_ref() {
+                        ops.push(SceneOp::Setting { pid, key, value });
+                    }
+                }
+            }
+        }
+        Ok(ops)
+    }
+
+    fn save(
+        &mut self,
+        host: &mut impl Canvas,
+        work: &Work,
+        scene: &Scene,
+        library: &castles::Library,
+    ) -> Answer {
+        let request = &work.call.request;
+        let name = lince_components::castles::check_name(request["name"].as_str().unwrap_or(""))?;
+        let g = self
+            .pieces
+            .groups
+            .get(request["group"].as_str().ok_or("Choose a group")?)
+            .ok_or("Unknown sketch group")?;
+        let ids: Vec<_> = self
+            .pieces
+            .ids
+            .values()
+            .copied()
+            .filter(|id| {
+                scene
+                    .placements
+                    .get(id)
+                    .is_some_and(|p| p.group == Some(*g))
+            })
+            .collect();
+        let preview = castles::review(scene, &ids)?;
+        let c = castles::capture(scene, &ids, &name)?;
+        if c.items != ids.len()
+            || ids
+                .iter()
+                .any(|i| !c.scene.placements.contains_key(i) || Some(*i) == self.grant.subject)
+        {
+            return Err(format!(
+                "The saved group would include other items. {}. Review it by hand.",
+                preview.summary
+            ));
+        }
+        let digest = blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0));
+        let entry = library.save_if(&name, &castles::encode(&c.scene), c.items as u32, || {
+            work.live()
+                && host.read().is_ok_and(|(view, _, latest)| {
+                    view.active == Some(self.grant.ws)
+                        && castles::review(&latest, &ids).is_ok_and(|p| p.digest == preview.digest)
+                })
+                && work.live()
+        })?;
+        self.files
+            .insert(name.to_string(), (entry.file.to_string(), digest));
+        Ok(
+            json!({"file":&*entry.file,"status":format!("Saved {} · {} items",entry.name,entry.items),"count":entry.items,"revision":self.revision(scene)}),
+        )
+    }
+
+    fn copy(
+        &self,
+        scene: &Scene,
+        library: &castles::Library,
+        pieces: &mut Pieces,
+        name: &str,
+    ) -> Result<Vec<SceneOp>, String> {
+        let (file, digest) = self
+            .files
+            .get(name)
+            .ok_or("Choose a Castle saved in this conversation")?;
+        let c = library.load(file)?;
+        if &blake3::hash(&lince_journal::snapshot::encode(&c.scene, 0, 0)) != digest {
+            return Err("The Castle file changed. Review it by hand.".into());
+        }
+        let (items, groups, _) = castles::instantiate(&c.scene);
+        if pieces.ids.len() + items.len() > 128 {
+            return Err("Too many sketch pieces".into());
+        }
+        let mut ops = Vec::new();
+        for g in groups {
+            pieces
+                .groups
+                .insert(format!("copy_group_{}", pieces.groups.len()), g.pid);
+            ops.push(SceneOp::AddGroup {
+                group: Box::new(g),
+                settings: vec![],
+            });
+        }
+        let mut size = [0f64; 2];
+        for i in &items {
+            for (k, v) in size.iter_mut().enumerate() {
+                *v =
+                    v.max(i.placement.natural[k] as f64 + 2. * i.placement.pos.to_units()[k].abs());
+            }
+        }
+        let at = free(scene, self.grant.ws, self.grant.subject, size);
+        for mut i in items {
+            let p = &mut i.placement;
+            p.workspace = self.grant.ws;
+            let [x, y, z] = p.pos.to_units();
+            p.pos = WorldPos::from_units([x + at[0], y + at[1], z]);
+            let key = format!("copy_{}", pieces.ids.len());
+            if pieces.ids.insert(key, p.pid).is_some() {
+                return Err("Reserved copy id in use".into());
+            }
+            ops.push(add(i));
+        }
+        Ok(ops)
+    }
+
+    pub(super) fn change(
+        &mut self,
+        host: &mut impl Canvas,
+        work: &Work,
+        version: u64,
+        scene: &Scene,
+        library: &castles::Library,
+    ) -> Answer {
+        let r = &work.call.request;
+        let request_id = r["request_id"].as_str().ok_or("Include request_id")?;
+        alias(request_id)?;
+        let hash = blake3::hash(r.to_string().as_bytes());
+        if let Some(receipt) = self.receipts.get(request_id) {
+            if receipt.hash != hash {
+                return Err("Choose a new request_id for a changed operation".into());
+            }
+            let mut result = receipt.result.clone();
+            result["replayed"] = json!(true);
+            result["undone"] = json!(receipt.undone);
+            return Ok(result);
+        }
+        if self.receipts.len() >= 512 {
+            return Err("Renew access for another editing session".into());
+        }
+        if r["revision"] != self.revision(scene) {
+            return Err(
+                "The workspace changed. Inspect again and keep the person's corrections.".into(),
+            );
+        }
+        self.inspect(scene)?;
+        let mut pieces = self.pieces.clone();
+        let mut inverse = Vec::new();
+        let mut created = BTreeMap::new();
+        let mut undo = None;
+        let op = r["op"].as_str().ok_or("Choose a workspace operation")?;
+        let mut result = if op == "save" {
+            self.save(host, work, scene, library)?
+        } else {
+            let ops = match op {
+                "edit" => self.plan(scene, &mut pieces, r["pieces"].clone())?,
+                "add" => self.copy(
+                    scene,
+                    library,
+                    &mut pieces,
+                    r["name"].as_str().ok_or("Choose a saved name")?,
+                )?,
+                "undo" => {
+                    let id = r["receipt"].as_str().ok_or("Choose the edit receipt")?;
+                    let prev = self
+                        .receipts
+                        .get(id)
+                        .filter(|p| !p.undone && !p.inverse.is_empty())
+                        .ok_or("Choose a completed canvas edit")?;
+                    if prev
+                        .created
+                        .iter()
+                        .any(|(&pid, d)| fingerprint(scene, pid) != *d)
+                    {
+                        return Err("A person changed a created piece. Keep their edits.".into());
+                    }
+                    let mut check = scene.clone();
+                    for g in &prev.inverse {
+                        if !check.holds(&g.expect) {
+                            return Err("The edited property changed since that operation".into());
+                        }
+                        check.apply(&g.op).map_err(|e| e.to_string())?;
+                    }
+                    pieces
+                        .ids
+                        .retain(|_, pid| check.placements.contains_key(pid));
+                    pieces
+                        .groups
+                        .retain(|_, pid| check.groups.contains_key(pid));
+                    undo = Some(id);
+                    prev.inverse.iter().map(|v| v.op.clone()).collect()
+                }
+                _ => return Err("Choose inspect, navigate, edit, save, add or undo".into()),
+            };
+            let mut after = scene.clone();
+            let mut refresh = BTreeSet::new();
+            for op in &ops {
+                let mut changes = after.apply(op).map_err(|e| e.to_string())?;
+                changes.append(&mut inverse);
+                inverse = changes;
+                match op {
+                    SceneOp::Setting { pid, .. } => {
+                        refresh.insert(*pid);
+                    }
+                    SceneOp::AddPlacement(n) => {
+                        created.insert(n.placement.pid, fingerprint(&after, n.placement.pid));
+                    }
+                    _ => {}
+                }
+            }
+            let refresh = refresh
+                .into_iter()
+                .filter_map(|id| saved(&after, id))
+                .collect();
+            if !work.live() {
+                return Err("Stopped before editing".into());
+            }
+            let flushed =
+                ops.is_empty() || host.commit(version, ops, refresh, scene, work.guard())?;
+            self.pieces = pieces;
+            if let Some(id) = undo {
+                self.receipts.get_mut(id).unwrap().undone = true;
+            }
+            // Commit is final. Even if the user changed something during replay or
+            // readback failed, record the receipt so a retry cannot write twice.
+            let mut result = match host.read() {
+                Ok((view, _, current)) if view.active == Some(self.grant.ws) && work.live() => {
+                    let mut current_result = self.inspect(&current).unwrap_or_else(|_| json!({}));
+                    current_result["verified"] =
+                        json!(self.revision(&current) == self.revision(&after));
+                    current_result
+                }
+                _ => json!({"verified":false}),
+            };
+            result["status"] = json!(match op {
+                _ if result["verified"] != true => "Edit applied · inspect again before continuing",
+                "undo" => "Edit undone",
+                "add" => "Copy added",
+                _ => "Sketch updated",
+            });
+            result["flushed"] = json!(flushed);
+            result
+        };
+        result["receipt"] = json!(request_id);
+        self.receipts.insert(
+            request_id.into(),
+            Receipt {
+                hash,
+                result: result.clone(),
+                inverse,
+                created,
+                undone: false,
+            },
+        );
+        Ok(result)
+    }
+}

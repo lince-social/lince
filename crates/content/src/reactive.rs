@@ -130,6 +130,8 @@ pub struct EventMsg {
     pub name: EventName,
     pub payload: Rc<dyn Any>,
     pub origin: ScopeId,
+    /// A point-to-point event never reaches a different placement.
+    pub target: Option<u32>,
     pub hop: u8,
 }
 
@@ -163,6 +165,10 @@ impl Boundary {
 pub trait Host: Sized + 'static {
     fn rt(&mut self) -> &mut Rt<Self>;
     fn rt_ref(&self) -> &Rt<Self>;
+    /// Hosts with spatial event boundaries recheck them at delivery time.
+    fn allows_delivery(&self, _from: Option<u32>, _to: Option<u32>) -> bool {
+        true
+    }
     /// A row owned by a scope that is being disposed (`02b` C5).
     fn release_node(&mut self, _node: u32) {}
 }
@@ -281,6 +287,7 @@ enum Owned<W> {
 }
 
 struct ScopeSlot<W> {
+    item: Option<u32>,
     parent: Option<ScopeId>,
     /// Where event-boundary walks continue (an item's group or workspace); `parent` if `None`.
     event_parent: Option<ScopeId>,
@@ -304,8 +311,9 @@ enum Listen<W> {
 }
 
 struct ListenerSlot<W> {
+    item: Option<u32>,
     name: EventName,
-    boundary: ScopeId,
+    owner: ScopeId,
     action: Listen<W>,
 }
 
@@ -347,12 +355,12 @@ pub struct Rt<W> {
     comps: Slab<CompSlot<W>>,
     scopes: Slab<ScopeSlot<W>>,
     listeners: Slab<ListenerSlot<W>>,
-    /// (boundary scope, name) → listeners registered there.
-    index: FxHashMap<(ScopeId, EventName), SmallVec<[ListenerId; 2]>>,
+    /// Name → candidates. Resolve boundaries at delivery after a move or regroup.
+    index: FxHashMap<EventName, SmallVec<[ListenerId; 2]>>,
     names: FxHashMap<Box<str>, EventName>,
     root: ScopeId,
     queue: Vec<CompId>,
-    events: Vec<(ScopeId, EventMsg)>,
+    events: Vec<EventMsg>,
     deferred: Vec<Deferred>,
     tracking: Option<Tracking>,
     owner: ScopeId,
@@ -379,6 +387,7 @@ impl<W: Host> Rt<W> {
     pub fn new() -> Self {
         let mut scopes = Slab::new();
         let (idx, ver) = scopes.insert(ScopeSlot {
+            item: None,
             parent: None,
             event_parent: None,
             depth: 0,
@@ -496,12 +505,20 @@ impl<W: Host> Rt<W> {
         self.owner
     }
 
+    pub(crate) fn mark_item(&mut self, scope: ScopeId, item: u32) {
+        if let Some(slot) = self.scopes.get_mut(scope.idx, scope.ver) {
+            slot.item = Some(item);
+        }
+    }
+
     fn new_scope(&mut self, parent: ScopeId) -> ScopeId {
         let depth = self
             .scopes
             .get(parent.idx, parent.ver)
             .map_or(0, |p| p.depth + 1);
+        let item = self.scopes.get(parent.idx, parent.ver).and_then(|p| p.item);
         let (idx, ver) = self.scopes.insert(ScopeSlot {
+            item,
             parent: Some(parent),
             event_parent: None,
             depth,
@@ -947,6 +964,16 @@ pub trait RtExt: Host {
     /// Emits a named event from scope `from`. Delivered after the current turn's propagation,
     /// to the listeners of the nearest boundary for `name`; never nested.
     fn emit(&mut self, from: ScopeId, name: EventName, payload: Rc<dyn Any>) {
+        self.emit_to(from, name, payload, None);
+    }
+
+    fn emit_to(
+        &mut self,
+        from: ScopeId,
+        name: EventName,
+        payload: Rc<dyn Any>,
+        target: Option<u32>,
+    ) {
         let rt = self.rt();
         let hop = rt.hop.saturating_add(1);
         if hop > MAX_HOPS || rt.emitted >= MAX_EVENTS_PER_FLUSH {
@@ -954,16 +981,13 @@ pub trait RtExt: Host {
             return;
         }
         rt.emitted += 1;
-        let boundary = find_boundary(rt, from, name);
-        rt.events.push((
-            boundary,
-            EventMsg {
-                name,
-                payload,
-                origin: from,
-                hop,
-            },
-        ));
+        rt.events.push(EventMsg {
+            name,
+            payload,
+            origin: from,
+            target,
+            hop,
+        });
     }
 
     /// Runs reactive turns until nothing is pending (`02b` §4.2 `flush`). Each turn: apply the
@@ -1010,8 +1034,8 @@ pub trait RtExt: Host {
             let rt = self.rt();
             rt.propagating = false;
             let events = std::mem::take(&mut rt.events);
-            for (b, msg) in events {
-                deliver(self, b, &msg);
+            for msg in events {
+                deliver(self, &msg);
             }
         }
         let rt = self.rt();
@@ -1026,14 +1050,15 @@ impl<W: Host> RtExt for W {}
 fn add_listener<W: Host>(w: &mut W, name: EventName, action: Listen<W>) -> ListenerId {
     let rt = w.rt();
     let owner = rt.current_scope();
-    let boundary = find_boundary(rt, owner, name);
+    let item = rt.scopes.get(owner.idx, owner.ver).and_then(|s| s.item);
     let (idx, ver) = rt.listeners.insert(ListenerSlot {
+        item,
         name,
-        boundary,
+        owner,
         action,
     });
     let id = ListenerId { idx, ver };
-    rt.index.entry((boundary, name)).or_default().push(id);
+    rt.index.entry(name).or_default().push(id);
     if let Some(sl) = rt.scopes.get_mut(owner.idx, owner.ver) {
         sl.listeners.push(id);
     }
@@ -1056,15 +1081,29 @@ fn find_boundary<W>(rt: &Rt<W>, from: ScopeId, name: EventName) -> ScopeId {
     }
 }
 
-fn deliver<W: Host>(w: &mut W, boundary: ScopeId, msg: &EventMsg) {
+fn deliver<W: Host>(w: &mut W, msg: &EventMsg) {
     let rt = w.rt();
-    let Some(list) = rt.index.get(&(boundary, msg.name)) else {
+    let Some(list) = rt.index.get(&msg.name) else {
         return;
     };
     let list = list.clone();
     let saved_hop = rt.hop;
     rt.hop = msg.hop;
     for l in list {
+        let rt = w.rt_ref();
+        let Some(source) = rt.scopes.get(msg.origin.idx, msg.origin.ver) else {
+            break;
+        };
+        let Some(receiver) = rt.listeners.get(l.idx, l.ver) else {
+            continue;
+        };
+        if msg.target.is_some() && msg.target != receiver.item
+            // Regrouping can change either event parent after registration.
+            || find_boundary(rt, msg.origin, msg.name) != find_boundary(rt, receiver.owner, msg.name)
+            || !w.allows_delivery(source.item, receiver.item)
+        {
+            continue;
+        }
         let rt = w.rt();
         let Some(slot) = rt.listeners.get_mut(l.idx, l.ver) else {
             continue;
@@ -1277,11 +1316,11 @@ fn dispose_scope<W: Host>(w: &mut W, s: ScopeId, remove: bool) {
     let rt = w.rt();
     for l in listeners {
         if let Some(ls) = rt.listeners.remove(l.idx, l.ver)
-            && let Some(v) = rt.index.get_mut(&(ls.boundary, ls.name))
+            && let Some(v) = rt.index.get_mut(&ls.name)
         {
             v.retain(|x| *x != l);
             if v.is_empty() {
-                rt.index.remove(&(ls.boundary, ls.name));
+                rt.index.remove(&ls.name);
             }
         }
     }
@@ -1525,6 +1564,36 @@ mod tests {
         w.emit(inner_b, ping, Rc::new(2));
         w.flush();
         assert_eq!(*w.log.borrow(), vec!["a hears 1", "b hears"]);
+    }
+
+    #[test]
+    fn local_events_follow_the_live_boundary_and_never_fall_back_to_a_broadcast() {
+        let mut w = world();
+        let ping = w.rt().event_name("ping");
+        let root = w.rt.root();
+        let group = w.new_scope_in(root);
+        let from = w.new_scope_in(root);
+        let to = w.new_scope_in(root);
+        w.rt.mark_item(from, 1);
+        w.rt.mark_item(to, 2);
+        w.listen(ping, |w, _| w.log.borrow_mut().push("outside".into()));
+        w.within(to, |w| {
+            w.listen(ping, |w, _| w.log.borrow_mut().push("detail".into()));
+        });
+        w.set_boundary(group, Some(Boundary::Names(smallvec::smallvec![ping])));
+        w.emit_to(from, ping, Rc::new(()), Some(2));
+        w.set_event_parent(from, Some(group));
+        w.flush();
+        assert!(w.log.borrow().is_empty());
+        w.set_event_parent(to, Some(group));
+        w.emit_to(from, ping, Rc::new(()), Some(2));
+        w.flush();
+        assert_eq!(*w.log.borrow(), vec!["detail"]);
+        w.dispose(to);
+        w.set_event_parent(from, None);
+        w.emit_to(from, ping, Rc::new(()), Some(2));
+        w.flush();
+        assert_eq!(*w.log.borrow(), vec!["detail"]);
     }
 
     #[test]

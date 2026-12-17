@@ -360,6 +360,8 @@ pub(super) async fn exercise(cases: &mut Cases) {
         ws,
         writer,
         receive,
+        None,
+        folder.path().into(),
         assets.clone(),
         None,
     )

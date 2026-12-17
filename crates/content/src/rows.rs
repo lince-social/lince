@@ -218,6 +218,8 @@ pub struct Handlers {
     /// following a link (`World::set_navigates`): its region carries `hit_flags::NAVIGATE`, so it
     /// stays usable on any element while the tutorial's gate holds (TU26, stage DS-52).
     pub navigates: bool,
+    /// Clicks here act on the selected objects, even on a canvas placement.
+    pub keep_selection: bool,
     /// The pointer entering and leaving the region (`World::on_hover`): it carries
     /// `hit_flags::HOVER`, and the Stage says when the hovered region changes, never per motion.
     pub hover: Option<HoverHandler>,

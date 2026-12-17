@@ -164,6 +164,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         },
     );
     st.composer.field.set(field);
+    w.rows.handlers.entry(field).or_default().keep_selection = true;
     let s = st.clone();
     w.effect(move |w| {
         let private = w.read(s.private);
@@ -198,6 +199,11 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         "↑",
         move |w| send(w, &s),
     );
+    w.rows
+        .handlers
+        .entry(send_button)
+        .or_default()
+        .keep_selection = true;
     w.semantics(
         send_button,
         Semantics {
@@ -277,6 +283,9 @@ fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
                 let s3 = s.clone();
                 move |w| {
                     if let Some(t) = w.peek(s3.shown).flatten() {
+                        if let Some(agent) = w.peek(s3.agent).flatten() {
+                            agent.workspace_turn(w, true);
+                        }
                         s3.outbox.send(w, Action::Stop { thread: t });
                         w.set(s3.stopping, true);
                     }
@@ -734,6 +743,9 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
             literal,
         }
     };
+    if let Some(agent) = w.peek(st.agent).flatten() {
+        agent.workspace_turn(w, false);
+    }
     let id = st.outbox.send(w, action);
     let mut v = w.peek(st.sending).unwrap_or_default();
     v.push(Sending {

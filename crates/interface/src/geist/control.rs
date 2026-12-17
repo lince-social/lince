@@ -110,6 +110,10 @@ pub(super) struct Part {
 }
 
 pub(super) fn catalog(w: &World, id: ItemId) -> Result<Vec<Part>, String> {
+    read_controls(w, id, None)
+}
+
+fn read_controls(w: &World, id: ItemId, organ: Option<NodeIdx>) -> Result<Vec<Part>, String> {
     let it = w.items.get(&id).ok_or("Placement is gone")?;
     if !it.is_live() || !w.rows.is_live(it.root) || it.presentational {
         return Ok(Vec::new());
@@ -132,7 +136,7 @@ pub(super) fn catalog(w: &World, id: ItemId) -> Result<Vec<Part>, String> {
         }
         let key = w.rows.part_keys.get(&n);
         if let Some(key) = key {
-            if key.as_ref() == "geist-authority" {
+            if key.as_ref() == "geist-authority" && organ != Some(n) {
                 continue;
             }
             path.push(format!("key/{key}"));
@@ -182,7 +186,16 @@ fn describe(w: &World, p: &Part, modal: bool) -> Value {
         .name
         .or_else(|| h.tooltip.clone())
         .or_else(|| w.rows.text.get(&n).map(|t| t.text.clone()));
-    let value = w.field_text(n).or(s.value.as_deref());
+    let value = if w
+        .rows
+        .part_keys
+        .get(&n)
+        .is_some_and(|key| &**key == "organ-pairing-code")
+    {
+        None
+    } else {
+        w.field_text(n).or(s.value.as_deref())
+    };
     let available = w.control_permitted_with_modal(n,modal);
     let events = if available { super::events::names(&h) } else { Vec::new() };
     json!({"part":p.path,"persistent":p.persistent,"role":format!("{:?}",s.role),"name":name,
@@ -192,7 +205,74 @@ fn describe(w: &World, p: &Part, modal: bool) -> Value {
         "paste_types":h.paste.map(|(types,_)|types),"focused":w.focus.is_some_and(|(_,f)|f==n)})
 }
 
-pub(super) fn list(w: &World, id: ItemId) -> Result<Value, String> {
+pub(crate) fn workspace_controls(
+    w: &mut World,
+    id: ItemId,
+    page: Option<&str>,
+) -> Result<Value, String> {
+    const PAGES: [(&str, &str); 3] = [
+        ("Organs", "organ-page-1"),
+        ("Nearby", "organ-page-2"),
+        ("Add contact", "organ-page-3"),
+    ];
+    let organ = super::sync::organ_body(w, id);
+    let parts = read_controls(w, id, organ)?;
+    if let Some(page) = page {
+        if organ.is_none() {
+            return Err("The approved Organ is no longer mounted".into());
+        }
+        let key = PAGES
+            .iter()
+            .find(|(name, _)| *name == page)
+            .ok_or("Only verified Organ tabs can be visited")?
+            .1;
+        let node = parts
+            .iter()
+            .find(|p| w.rows.part_keys.get(&p.node).is_some_and(|v| &**v == key))
+            .ok_or("Tab is unavailable")?
+            .node;
+        let click = w
+            .rows
+            .handlers
+            .get(&node)
+            .and_then(|h| h.click.clone())
+            .ok_or("Missing navigation action")?;
+        if !w.control_permitted(node) || !w.perform_action(&click, node) {
+            return Err("Navigation is unavailable".into());
+        }
+        return Ok(json!({"visited":page,"next":"Inspect again for the new page"}));
+    }
+    let modal = w.has_live_modal();
+    let ids = crate::canvas_host::native_parts::part_ids(w, id, organ);
+    Ok(Value::Array(
+        parts
+            .iter()
+            .take(160)
+            .map(|p| {
+                let mut v = describe(w, p, modal);
+                // Names and states are observations, never general action handles.
+                if let Some(object) = v.as_object_mut() {
+                    for key in ["members", "events", "paste_types"] {
+                        object.remove(key);
+                    }
+                    if organ.is_some() && object.get("name").and_then(Value::as_str) != Some("Local contact name") {
+                        object.remove("value");
+                    }
+                }
+                v["canvas_part"] = json!(ids.get(&p.node));
+                if let Some((name, _)) = PAGES
+                    .iter()
+                    .find(|(_, key)| w.rows.part_keys.get(&p.node).is_some_and(|v| &**v == *key))
+                {
+                    v["navigate"] = json!(name);
+                }
+                v
+            })
+            .collect(),
+    ))
+}
+
+pub(crate) fn list(w: &World, id: ItemId) -> Result<Value, String> {
     let modal = w.has_live_modal();
     Ok(Value::Array(
         catalog(w, id)?

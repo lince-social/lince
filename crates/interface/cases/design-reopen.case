@@ -1,0 +1,55 @@
+case design_local_reopen
+tags design
+output 2380x1200
+data "saved-sketch"
+timeout 4
+camera 0 188
+settle 0.7
+expect group "audit-camera-016" showing 2
+click button "Scan options" #2
+settle 0.4
+expect group "audit-camera-016" showing 1
+click button "Scan options" #1
+settle 0.4
+expect group "audit-camera-016" showing 0
+click button "Scan options" #2
+settle 0.4
+expect group "audit-camera-016" showing 1
+click button "Scan options" #1
+settle 0.4
+expect group "audit-camera-016" showing 2
+
+camera 0 -360
+settle 0.6
+click button "Add Scan disclosure"
+settle 0.9
+camera 0 0
+settle 0.6
+expect group "audit-camera-016" showing 3
+click button "Scan options" #3
+settle 0.4
+expect group "audit-camera-016" showing 2
+click button "Scan options" #3
+settle 0.4
+expect group "audit-camera-016" showing 3
+edit on
+wait for group "Edit panel"
+click group "audit-camera-016" #3
+settle 0.5
+wheel button "World pin" 104
+settle 0.6
+click field "Square name"
+key Ctrl+A
+type "Camera detail"
+settle 0.4
+edit off
+wait gone group "Edit panel"
+settle 0.5
+expect group "Camera detail" showing 1
+click button "Scan options" #3
+settle 0.4
+expect group "Camera detail" showing 0
+expect group "audit-camera-016" showing 2
+click button "Scan options" #3
+settle 0.4
+expect group "Camera detail" showing 1

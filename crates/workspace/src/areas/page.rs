@@ -8,6 +8,7 @@
 //! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
 //! is not accepted stays in its field, marked, and nothing is changed.
 
+use super::Immunity;
 use super::{
     Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, PreviewScope, Pull, Reach,
     Sorting, Spec, Tool,
@@ -1127,7 +1128,8 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
         },
     );
     look::label(w, col, BODY, INK, "Immunity");
-    let names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
+    let mut names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
+    names.push("Isolation (effects only)");
     choice(
         w,
         col,
@@ -1136,13 +1138,31 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
         "Immunity mode",
         &names,
         |s| {
+            if s.immunity == Immunity::Isolation && !s.isolate_ui {
+                return IMMUNITIES.len();
+            }
             IMMUNITIES
                 .iter()
                 .position(|(m, _)| *m == s.immunity)
                 .unwrap_or(0)
         },
-        |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m),
+        |s, i| {
+            s.immunity = IMMUNITIES.get(i).map_or(Immunity::Isolation, |(m, _)| *m);
+            s.isolate_ui = s.immunity == Immunity::Isolation && i < IMMUNITIES.len();
+        },
     );
+    let spec = e.spec;
+    look::status(w, col, "Square events", move |w| {
+        w.with(spec, |s| {
+            Arc::from(
+                if s.enabled && s.isolate_ui && s.immunity == Immunity::Isolation {
+                    "Square events stay on their side of the outline"
+                } else {
+                    "Square events can cross this outline"
+                },
+            )
+        })
+    });
     look::label(w, col, BODY, INK, "Size multiplier");
     value_field(
         w,

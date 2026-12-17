@@ -65,8 +65,10 @@ jobs:
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
-              "cases": ("lince-interface", "", "mesa-vulkan-drivers ffmpeg", "--suite ailuros --host headless", ""),
-              "scale": ("lince-interface", "", "mesa-vulkan-drivers ffmpeg", "--suite ailuros-scale --limit 900", "test-clock"),
+              # The null host: the runners' llvmpipe lacks the Vulkan fences the headless Stage
+              # needs, so `painted` checks run only on a machine with a GPU.
+              "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
+              "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
           wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
           unknown = sorted(set(wanted) - set(groups))

@@ -92,7 +92,7 @@ Resolve a direct Consequence through a saved rule binding with the offered opera
 
 ### Give each trigger one clock
 
-The Cell's legacy `Wake` validates a period of 50 ms to one day. It cannot schedule the 20 ms controller. Leave that format intact. A Rule or button can start an instance. The solver then owns the decision and hold deadlines in [02](02-time.lingua). The media service owns sample timing in [09](../geist/09-deployment.lingua). Use a single designated trigger owner for each occurrence. Never also poll the binding for the same change.
+The Cell's legacy `Wake` validates a period of 50 ms to one day. It cannot schedule the 20 ms controller. Leave that format intact. A Rule or button can start an instance. The solver then owns the decision and hold deadlines in [02](02-time.lingua). The media service owns sample timing in [09](09-deployment.lingua). Use a single designated trigger owner for each occurrence. Never also poll the binding for the same change.
 
 For Cell events index subscriptions by changed dependency and use an ordered queue for due timers. Rebuild from durable cursors at startup. Replace broad wake-ups and directory scans on ordinary changes in `crates/cell/src/geist/activation.rs` with targeted invalidation. Keep recovery scans separate and count their work. Cache only within the same authorized snapshot. Track visited subscriptions, runnable instances, evaluations and writes for one changed field among 1,000 unrelated sleepers.
 

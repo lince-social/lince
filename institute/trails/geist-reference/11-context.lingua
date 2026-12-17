@@ -78,7 +78,7 @@ fn projection_and_budget() {
 }
 ```
 
-Measure the final encoded request too, including the envelope, tools, media descriptors and any non-additive tokenization. The 32 KiB fixture cap in [16](../geist/16-verification.lingua) covers the whole control request. Account separately for every byte and token of media transferred by [09](../geist/09-deployment.lingua). A reference never makes its payload free. The exact ledger and original constraints remain in the host even if the provider only sees a projection. The page revision in `fits` identifies the served context. Check task revision, grant epoch and actual read set independently before accepting a proposal. A stale page can still inform a new question. It cannot authorize an edit.
+Measure the final encoded request too, including the envelope, tools, media descriptors and any non-additive tokenization. The 32 KiB fixture cap in [16](16-verification.lingua) covers the whole control request. Account separately for every byte and token of media transferred by [09](09-deployment.lingua). A reference never makes its payload free. The exact ledger and original constraints remain in the host even if the provider only sees a projection. The page revision in `fits` identifies the served context. Check task revision, grant epoch and actual read set independently before accepting a proposal. A stale page can still inform a new question. It cannot authorize an edit.
 
 ### Bound the work behind a small answer
 

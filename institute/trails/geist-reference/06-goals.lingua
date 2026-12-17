@@ -25,7 +25,7 @@ Give the existing inspector one editable list of connections. Each row shows **F
 3. Let the person pick any connection to inspect the latest value, conversion, dropped or expired sample, provider cost, refusal and destination receipt. Show a missing or paused feed distinctly from a black result. Let them pause one route, take over a mechanical control or release the whole behavior.
 4. Replace the processor with another compatible one. Preserve the selected Square, controls and limits. Review changed meanings, disclosures and costs before reactivation. Save and reopen the same mapping from Laboratory, Karma, Fiote or the headless API. An unavailable client leaves its saved route dormant. Expire queued deliveries to the old view. On reconnection resolve the intended subject again and present fresh input while independent authorized work continues.
 
-Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](../geist/09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
+Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
 
 ### Interface Behaviors
 

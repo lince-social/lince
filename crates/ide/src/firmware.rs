@@ -87,7 +87,7 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
                         .collect::<Vec<_>>();
                     if unresolved > 0 {
                         // The emulator decides these at run time.
-                        listed.push(format!("{unresolved} unresolved store(s)"));
+                        listed.push(format!("{unresolved} unresolved access(es)"));
                     }
                     listed.join(" ")
                 }

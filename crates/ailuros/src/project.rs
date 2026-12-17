@@ -22,6 +22,10 @@ const SDK: &str = "5.5.2";
 pub mod c3;
 pub mod counter;
 pub mod iroh;
+/// The portable sample encoding of Ailuros 14, compiled here from the same file the C3 project
+/// and the `bench_firmware` program compile, so its `sample_boundaries` test runs on the host.
+#[path = "../firmware/c3/src/sample.rs"]
+pub mod sample;
 
 pub use c3::{
     BuildRequest, Locked, Pin, PinBindings, PinRole, TargetDescriptor, adopt_build, bindings,
@@ -289,6 +293,12 @@ fn source_digest(root: &Path) -> Result<String> {
     source_digest_matching(root, |_| true)
 }
 
+/// The digest of a project's sources as [`install`] compares it with an artifact's
+/// `source_sha384`: every file outside `build/`, `target/` and `vendor/`.
+pub fn source_sha384(root: &Path) -> Result<String> {
+    source_digest(root)
+}
+
 fn source_digest_matching(root: &Path, include: impl Fn(&Path) -> bool) -> Result<String> {
     fn visit(
         root: &Path,
@@ -304,7 +314,11 @@ fn source_digest_matching(root: &Path, include: impl Fn(&Path) -> bool) -> Resul
             let entry = entry.map_err(|e| e.to_string())?;
             let path = entry.path();
             let name = entry.file_name();
-            if (directory == root && matches!(name.to_str(), Some("build" | "target")))
+            // `vendor/` is the Rust project's vendored registry (`c3::VENDOR`): thousands of
+            // files the `cargo.vendor` job wrote, every one pinned by its checksum in
+            // `Cargo.lock`, which is digested here. Walking it would refuse the project as too
+            // many source files.
+            if (directory == root && matches!(name.to_str(), Some("build" | "target" | "vendor")))
                 || (directory == root.join("iroh")
                     && matches!(name.to_str(), Some("build" | "target" | ".embuild")))
                 || (directory == root.join("protocol")
@@ -1140,11 +1154,20 @@ fn compile_mode(
     mode: FirmwareMode,
 ) -> Result<Artifact> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
+    // The ESP-IDF worker is the S3's. Another chip is refused here, by name, before the package
+    // manifest is read and before any tool starts: a C3 project never silently reaches it.
+    let selected = board(&root)?;
+    if selected.chip()? != Chip::Esp32S3 {
+        return Err(format!(
+            "The ESP-IDF worker builds the ESP32-S3 only; this project selects the {}. Build it through its own Cargo jobs",
+            selected.chip
+        ));
+    }
     let package: Package =
         serde_json::from_slice(&regular_bytes(&root.join("lince-firmware.json"), 16384)?)
             .map_err(|_| "Invalid firmware package manifest")?;
     package.validate()?;
-    board(&root)?.validate()?;
+    selected.validate()?;
     source_digest(&root)?;
     let mut version = toolchain.command("idf.py");
     version.arg("--version").current_dir(&root);

@@ -66,9 +66,24 @@ pub enum Access {
     ReadWriteExecute,
 }
 
-/// The staging folder's accesses without execution: write, make and remove, and read back.
-const READ_WRITE: u64 =
-    READ_FILE | READ_DIR | WRITE_FILE | MAKE_REG | MAKE_DIR | REMOVE_FILE | REMOVE_DIR | TRUNCATE;
+/// The staging folder's accesses without execution: write, make and remove, read back, and move a
+/// file from one of its folders to another.
+///
+/// `REFER` is that last one. Without it the kernel answers every rename or link across two
+/// folders with `EXDEV`, as if they were on different file systems, and `rustc` — which writes
+/// each crate's metadata in a temporary folder and renames it into `deps/` — fails on the first
+/// crate. It reaches nothing new: Landlock admits such a move only when **both** folders are
+/// beneath a rule that grants `REFER` and the file gains no access by moving, and the staging
+/// folder is the one place any tool is given it.
+const READ_WRITE: u64 = READ_FILE
+    | READ_DIR
+    | WRITE_FILE
+    | MAKE_REG
+    | MAKE_DIR
+    | REMOVE_FILE
+    | REMOVE_DIR
+    | REFER
+    | TRUNCATE;
 
 impl Access {
     /// Public so a test can assert the exact bits of each access: the one place where widening a
@@ -222,8 +237,13 @@ mod tests {
                 | MAKE_DIR
                 | REMOVE_FILE
                 | REMOVE_DIR
+                | REFER
                 | TRUNCATE
         );
+        // Moving a file between two folders is a staging grant alone: no read-only or executable
+        // path carries it, so nothing can be moved out of or into a declared path.
+        assert_eq!(Access::Read.bits() & REFER, 0);
+        assert_eq!(Access::Execute.bits() & REFER, 0);
         // Neither of the two a tool is given otherwise can write and execute the same tree.
         assert_eq!(Access::ReadWrite.bits() & EXECUTE, 0);
         assert_eq!(Access::Execute.bits() & WRITE_FILE, 0);
@@ -236,11 +256,11 @@ mod tests {
             Access::ReadWriteExecute.bits() & !Access::ReadWrite.bits(),
             EXECUTE_BIT
         );
-        // ABI 1 handles all of it but TRUNCATE, which arrived in ABI 3; from 3 on the whole grant
-        // is handled, so it is never silently widened by a bit the kernel does not know.
+        // ABI 1 handles all of it but REFER (ABI 2) and TRUNCATE (ABI 3); from 3 on the whole
+        // grant is handled, so it is never silently widened by a bit the kernel does not know.
         assert_eq!(
             Access::ReadWriteExecute.bits() & handled(1),
-            Access::ReadWriteExecute.bits() & !TRUNCATE
+            Access::ReadWriteExecute.bits() & !(REFER | TRUNCATE)
         );
         assert_eq!(
             Access::ReadWriteExecute.bits() & handled(3),

@@ -16,7 +16,8 @@
 //!   caller's [`Budget`] before anything is started, and drops it on every path;
 //! - **staged outputs** ([`Adapter::outputs`]): a declared name is validated before adoption and
 //!   an undeclared file is discarded, never adopted. One declared output may be a **directory**
-//!   instead of a file ([`PRODUCES_A_DIRECTORY`] — today `cargo.vendor`'s vendored registry): a
+//!   instead of a file ([`PRODUCES_A_DIRECTORY`] — `cargo.vendor`'s vendored registry and
+//!   `cargo.build`'s target directory): a
 //!   tree is not something a content store can hold, so it is moved out of staging to the
 //!   destination the caller named ([`Invocation::produces_into`]) and a job with no destination
 //!   is unavailable rather than producing a tree nobody kept;
@@ -386,9 +387,13 @@ pub const NEEDS_NETWORK: [&str; 1] = [cargo::VENDOR.id];
 /// move happens only for a tool that exited zero, and a job that was given no destination is
 /// [`Outcome2::Unavailable`] naming one.
 ///
-/// Today there is one: the vendored registry `cargo.vendor` writes, which is exactly what
-/// `cargo.build` then reads as its declared read-only directory.
-pub const PRODUCES_A_DIRECTORY: [(&str, &str); 1] = [(cargo::VENDOR.id, cargo::VENDOR_DIR)];
+/// Today there are two: the vendored registry `cargo.vendor` writes, which is exactly what
+/// `cargo.build` then reads as its declared read-only directory, and the target directory
+/// `cargo.build` leaves, which holds the linked program the image step reads.
+pub const PRODUCES_A_DIRECTORY: [(&str, &str); 2] = [
+    (cargo::VENDOR.id, cargo::VENDOR_DIR),
+    (cargo::BUILD.id, cargo::TARGET_DIR),
+];
 
 /// For an adapter that stages a tree: the one member it writes **itself**, and the sentence a job
 /// carries when the directory that member names was not supplied.
@@ -484,12 +489,14 @@ pub fn environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)]
 /// [`ToolJob::work`](crate::protocol::ToolJob::work), and the only one anybody does.
 ///
 /// This is how a build gets a Cargo home, a toolchain home, a target directory and a temporary
-/// directory without ever naming a path outside its disposable folder — and how a fetch gets a
-/// Cargo home in which no registry token of a person's own can be read and none can be written.
+/// directory without ever naming a path outside its disposable folder — how a fetch gets a Cargo
+/// home in which no registry token of a person's own can be read and none can be written — and
+/// how the image step gets the empty home folder espflash will not start without.
 pub fn staging_environment(adapter: &Adapter) -> &'static [(&'static str, &'static str)] {
     match adapter.id {
         id if id == cargo::BUILD.id => cargo::STAGING_ENVIRONMENT,
         id if id == cargo::VENDOR.id => cargo::VENDOR_STAGING_ENVIRONMENT,
+        id if id == espflash::SAVE_IMAGE.id => espflash::STAGING_ENVIRONMENT,
         _ => &[],
     }
 }
@@ -1567,6 +1574,26 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     if let Some(directory) = inv.reads.clone() {
         readable.push(directory);
     }
+    // Nothing is inherited: a reviewed invocation that needs a variable declares it
+    // ([`environment`]), and the ones whose value is a folder inside the staging tree are filled
+    // in by the launcher, which is the only party that knows where that tree is.
+    let mut env: Vec<(String, String)> = environment(adapter)
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+        .collect();
+    // Both Cargo steps ask the selected `cargo`'s own `rustc` (a build compiles with it, a fetch
+    // asks it `-vV` before it reads the lockfile), never whichever one `PATH` finds: that program
+    // and its toolchain's `lib/` are granted, and `RUSTC` names it. See `cargo::toolchain`.
+    if (adapter.id == cargo::BUILD.id || adapter.id == cargo::VENDOR.id)
+        && let Some(own) = cargo::toolchain(&program)
+    {
+        for path in [&own.rustc, &own.lib] {
+            if !readable.contains(path) {
+                readable.push(path.clone());
+            }
+        }
+        env.push(("RUSTC".to_string(), own.rustc.display().to_string()));
+    }
     let request = ToolRequest {
         name: adapter.id.into(),
         job: Job::Tool(ToolJob {
@@ -1578,13 +1605,7 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
             work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
             stdout: adapter.stdout.into(),
             stderr: adapter.stderr.into(),
-            // Nothing is inherited: a reviewed invocation that needs a variable declares it
-            // ([`environment`]), and the ones whose value is a folder inside the staging tree are
-            // filled in by the launcher, which is the only party that knows where that tree is.
-            env: environment(adapter)
-                .iter()
-                .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
-                .collect(),
+            env,
         }),
         inputs: handles,
         limits: adapter.limits,
@@ -1732,9 +1753,15 @@ pub fn interpret(
             // The tool's own number, carried through from the launcher's answer, never inferred
             // from a message.
             lines.push(format!("{} exited {status}", adapter.program));
-            // An adapter that adopts nothing has only what the tool said: a bounded part of the
-            // captured text travels as diagnostics, with any truncation named.
-            if adapter.outputs.is_empty() {
+            // An adapter that adopts no file has only what the tool said: a bounded part of the
+            // captured text travels as diagnostics, with any truncation named. A declared
+            // directory (a build's target directory) is handed over, not adopted, so a build's
+            // warnings still travel.
+            if adapter
+                .outputs
+                .iter()
+                .all(|name| adapter.produces_a_directory() == Some(*name))
+            {
                 lines.extend(captured(
                     "standard output",
                     &report.stdout,
@@ -1748,8 +1775,10 @@ pub fn interpret(
             }
             if status != 0 && !adapter.exit_code_violations {
                 return Outcome2::Failed(format!(
-                    "{} exited {status}, and this invocation does not signal its findings that way",
-                    adapter.program
+                    "{} exited {status}, and this invocation does not signal its findings that \
+                     way{}",
+                    adapter.program,
+                    last_words(&report.stderr, report.stderr_truncated)
                 ));
             }
             // A verdict the Record reads from standard output: the shim captured it to a file, and
@@ -1794,6 +1823,31 @@ pub fn interpret(
 /// The most lines of one capture that travel as diagnostics. The capture itself is bounded by
 /// [`MAX_CAPTURE`]; this bounds what a Tools view is shown of it.
 pub const CAPTURE_LINES: usize = 64;
+
+/// The most lines of error output a failure names: the end of it, where a compiler or a linker
+/// says why it stopped.
+pub const FAILURE_LINES: usize = 24;
+
+/// What a failed tool said last, for its failure: the final [`FAILURE_LINES`] of its captured error
+/// output, or nothing when it said nothing. A capture cut at [`MAX_CAPTURE`] is named as cut, since
+/// its end is then not the tool's last word.
+fn last_words(bytes: &[u8], truncated: bool) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    let shown = &lines[lines.len().saturating_sub(FAILURE_LINES)..];
+    format!(
+        "; its error output{} ends:\n{}",
+        if truncated {
+            format!(" (cut at {MAX_CAPTURE} bytes)")
+        } else {
+            String::new()
+        },
+        shown.join("\n")
+    )
+}
 
 /// One capture as diagnostic lines: at most [`CAPTURE_LINES`] of it, with a truncated capture
 /// **named as truncated** so nobody reads a cut stream as the whole of what the tool said.

@@ -13,6 +13,10 @@ url = "=2.5.8"
 serialport = { version = "=4.10.1", default-features = false }
 uuid.workspace = true
 tempfile = "=3.27.0"
+# bench_firmware: the shared RV32I emulator, the track and pad circuits, and their solver.
+lince-firmware-build = { path = "../firmware-build" }
+lince-mixed-signal = { path = "../mixed-signal" }
+lince-network-solver = { path = "../network-solver" }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }

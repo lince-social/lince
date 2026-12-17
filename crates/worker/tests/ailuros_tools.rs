@@ -314,13 +314,21 @@ fn prepare_refuses_a_value_outside_its_closed_set_and_lets_no_caller_string_reac
         "--manifest-path points at the staged Cargo.toml"
     );
     assert!(inv.input_dir().join(cargo::LOCKFILE).is_file());
-    // The source replacement this adapter writes for itself, at a fixed path of its own.
+    // The project's own configuration, staged with the tree: Cargo would not find it from the
+    // staging folder it runs in.
     assert_eq!(argv[8], "--config");
     assert_eq!(
         Path::new(&argv[9]),
+        inv.input_dir().join(cargo::PROJECT_CONFIG)
+    );
+    // The source replacement this adapter writes for itself, at a fixed path of its own, last, so
+    // it wins every key both files set.
+    assert_eq!(argv[10], "--config");
+    assert_eq!(
+        Path::new(&argv[11]),
         inv.input_dir().join(cargo::VENDORED_CONFIG)
     );
-    assert_eq!(argv.len(), 10, "no argument is added and none is dropped");
+    assert_eq!(argv.len(), 12, "no argument is added and none is dropped");
     assert_eq!(inv.chosen(), [("target", "riscv32imc-unknown-none-elf")]);
 
     // Every registered adapter builds an argv of fixed parts alone.
@@ -1312,6 +1320,10 @@ fn a_graph_with_a_build_script_is_admitted_and_the_fact_is_reported() {
                 cargo::TOOLCHAIN_FILE,
                 sealed("toolchain", b"[toolchain]\nchannel = \"1.90.0\"\n"),
             ),
+            (
+                cargo::PROJECT_CONFIG,
+                sealed("configuration", b"[net]\noffline = true\n"),
+            ),
         ])
     };
     let choices = BTreeMap::from([("target", "riscv32imc-unknown-none-elf")]);
@@ -1455,13 +1467,19 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
     // Every other adapter may never run what it writes, and every adapter but the two Cargo
     // capabilities is given no environment at all. A vendor job has one of its own — a Cargo home
     // inside staging is what keeps a registry token out of reach — and it is not a build's: it
-    // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does.
+    // carries no CARGO_NET_OFFLINE, because fetching is the whole of what it does. The image step
+    // is given one folder and nothing else: an empty home inside its own staging tree, because
+    // espflash will not start without a home folder and must not read a person's own.
     for adapter in adapters().iter().filter(|a| a.id != "cargo.build") {
         assert!(!adapter.runs_what_it_writes(), "{}", adapter.id);
         if adapter.id == "cargo.vendor" {
             continue;
         }
         assert!(tool::environment(adapter).is_empty(), "{}", adapter.id);
+        if adapter.id == "espflash.save-image" {
+            assert_eq!(tool::staging_environment(adapter), [("HOME", "home")]);
+            continue;
+        }
         assert!(
             tool::staging_environment(adapter).is_empty(),
             "{}",
@@ -1879,7 +1897,12 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
     // Its declared members are project-relative paths, because a tree is what it reads.
     assert_eq!(
         build.inputs,
-        [cargo::MANIFEST, cargo::LOCKFILE, cargo::TOOLCHAIN_FILE]
+        [
+            cargo::MANIFEST,
+            cargo::LOCKFILE,
+            cargo::TOOLCHAIN_FILE,
+            cargo::PROJECT_CONFIG
+        ]
     );
 
     let scratch = tempfile::tempdir().expect("scratch");
@@ -1898,7 +1921,7 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
             b"[toolchain]\nchannel = \"1.90.0\"\n".to_vec(),
         )
         .expect("the toolchain pin");
-        tree.add_at(".cargo/config.toml", b"[net]\noffline = true\n".to_vec())
+        tree.add_at(cargo::PROJECT_CONFIG, b"[net]\noffline = true\n".to_vec())
             .expect("the project configuration");
         tree.add_at("src/main.rs", b"#![no_std]\n".to_vec())
             .expect("a source");
@@ -2448,10 +2471,12 @@ fn the_merged_image_step_builds_fixed_words_and_validates_the_whole_flash_map() 
     // `--merge` is the word that makes espflash write its own bundled boot loader and partition
     // table into the image: without it this step would close nothing.
     assert!(argv.contains(&"--merge".to_owned()));
+    // No update check: it would open a socket in a job that has no network.
+    assert_eq!(argv[7], "--skip-update-check");
     // The ELF first, the output file second: espflash's two positionals, in that order.
-    assert_eq!(Path::new(&argv[7]), inv.input_dir().join(espflash::ELF));
-    assert_eq!(argv[8], espflash::MERGED, "a relative name in its own folder");
-    assert_eq!(argv.len(), 9);
+    assert_eq!(Path::new(&argv[8]), inv.input_dir().join(espflash::ELF));
+    assert_eq!(argv[9], espflash::MERGED, "a relative name in its own folder");
+    assert_eq!(argv.len(), 10);
     assert_eq!(inv.chosen(), [("chip", "esp32c3")]);
     // Exactly one flash-configuration flag is passed, and it is the clock, because espflash's own
     // default (40 MHz) is the one of the three that disagrees with the board profile. The image

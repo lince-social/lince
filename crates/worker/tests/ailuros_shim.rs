@@ -584,6 +584,48 @@ fn only_a_declared_tool_may_run_what_it_wrote_and_the_limits_held_are_the_same()
     );
 }
 
+/// A file moved from one folder of the staging tree to another stays inside the tree, and the
+/// kernel lets it move. `rustc` writes each crate's metadata in a temporary folder and renames it
+/// into `deps/`; a staging folder without Landlock's `REFER` answered that `EXDEV`, and a real
+/// firmware build failed on its first crate. A hard link is the probe because, unlike `mv`, `ln`
+/// has no copying fallback to hide a refusal behind.
+#[test]
+fn a_file_moves_between_two_folders_of_its_own_staging_tree() {
+    let test = "a_file_moves_between_two_folders_of_its_own_staging_tree";
+    let Some(sh) = shell() else {
+        return skip(test, "this host has no /bin/sh");
+    };
+    let scratch = tempfile::tempdir().expect("scratch");
+    let launcher = launcher(&scratch.path().join("workers"));
+    let mut request = tool_request("plain", Vec::new(), Vec::new());
+    request.readable = system_paths();
+    request.job = Job::Tool(ToolJob {
+        program: sh,
+        // Exit 7 only once the link across the two folders exists.
+        argv: vec![
+            "-c".into(),
+            "mkdir a b && printf x > a/f && ln a/f b/f && exit 7".into(),
+        ],
+        ..job()
+    });
+    let report = run(&launcher, request);
+    let Some(enforcement) = report.enforcement.clone() else {
+        return skip(test, &report.lines().join(" · "));
+    };
+    if !enforcement.files.is_held() {
+        return skip(test, "this kernel has no Landlock, so nothing is denied");
+    }
+    if lince_worker::landlock::abi().is_ok_and(|abi| abi < 2) {
+        return skip(test, "Landlock ABI 1 refuses every move between folders");
+    }
+    assert_eq!(
+        report.status,
+        Some(7),
+        "the link inside the staging tree was refused: {}",
+        String::from_utf8_lossy(&report.stderr).trim()
+    );
+}
+
 /// Each declared grant is one word on the shim's own argument list, so a reviewer reading `ps`
 /// during a job sees which grant it was running under.
 #[test]

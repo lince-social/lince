@@ -1,5 +1,5 @@
 //! The reviewed espflash invocation (Ailuros 14 Firmware): `espflash save-image --chip <chip>
-//! --merge --skip-padding --flash-freq 80mhz <elf> firmware.bin`.
+//! --merge --skip-padding --flash-freq 80mhz --skip-update-check <elf> firmware.bin`.
 //!
 //! **This is the preferred step that makes a flashable image, and the reason is the boot loader.**
 //! A `cargo build` leaves an ELF: a linked program with its sections and symbols, which no ESP32
@@ -110,6 +110,16 @@ pub const MAX_FLASH_BYTES: u64 = 32 * MIB;
 /// interpreter here and no Python.
 pub const RUNTIME: &[&str] = &[];
 
+/// The one variable the image step is given, as a folder inside its own staging tree: `HOME`.
+///
+/// espflash looks for its configuration file under the user's configuration folder before it does
+/// anything else. A confined tool has no `$HOME` and cannot read `/etc/passwd`, so no home folder
+/// can be found at all, and 3.3.0 panics on that (`cli/config.rs`, an `unwrap` of
+/// `ProjectDirs::from`). An empty home made fresh for the job answers the lookup with "no
+/// configuration", which is espflash's own defaults, and a person's own `~/.config/espflash` stays
+/// out of reach: nothing in it can change the image.
+pub const STAGING_ENVIRONMENT: &[(&str, &str)] = &[("HOME", "home")];
+
 /// `espflash save-image --chip <chip> --merge --skip-padding <elf> firmware.bin`.
 pub const SAVE_IMAGE: Adapter = Adapter {
     id: "espflash.save-image",
@@ -142,6 +152,11 @@ pub const SAVE_IMAGE: Adapter = Adapter {
         // are omitted: their defaults already match. See this module's contract.
         Arg::Word("--flash-freq"),
         Arg::Word("80mhz"),
+        // espflash otherwise asks crates.io for a newer release on every run (`interval` zero in
+        // 3.3.0), and that request is a `socket` call, which the system-call filter answers by
+        // ending the process: this job has no network and needs none. Spelled identically in
+        // every reviewed release, where it is a global flag.
+        Arg::Word("--skip-update-check"),
         // The linked program, staged read-only in this invocation's own input folder. espflash
         // takes the ELF first and the output file second, as positionals.
         Arg::Input(ELF),
@@ -160,6 +175,8 @@ pub const SAVE_IMAGE: Adapter = Adapter {
          read-only as this invocation's one input",
         "nothing else at run time: no interpreter, no script, no data directory. The boot \
          loaders, the default partition table and the flash stubs are inside the program",
+        "an empty home folder inside its own staging tree, where it finds no configuration file: \
+         it will not start without one, and a person's own is never read",
     ],
     runtime: RUNTIME,
     stdout: STDOUT,

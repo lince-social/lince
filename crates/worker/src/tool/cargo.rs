@@ -2,7 +2,7 @@
 //!
 //! | Capability | Arguments |
 //! | --- | --- |
-//! | [`BUILD`] | `build --locked --offline --release --target <target> --manifest-path <manifest> --config <vendored>` |
+//! | [`BUILD`] | `build --locked --offline --release --target <target> --manifest-path <manifest> --config <project config> --config <vendored>` |
 //! | [`VENDOR`] | `vendor --locked --manifest-path <manifest> --versioned-dirs <vendor>` |
 //!
 //! They are the two halves of one chain and are deliberately separate jobs: the fetch is the one
@@ -71,13 +71,28 @@
 //! - **reach the network.** The worker has its own network namespace with no interfaces, and
 //!   `--offline` is a fixed word of `argv` as well, so a dependency that is not already present is
 //!   named rather than fetched;
-//! - **read anything outside the bounded set.** Its own staging tree and the adapter's declared
-//!   read-only paths, and nothing else: no `$HOME`, no `~/.cargo`, no Cargo configuration file, no
-//!   credential or registry token, no project directory, no device node;
+//! - **read anything outside the bounded set.** Its own staging tree, the adapter's declared
+//!   read-only paths and the selected toolchain, and nothing else: no `$HOME`, no `~/.cargo`, no
+//!   Cargo configuration file of a person's own, no credential or registry token, no project
+//!   directory, no device node;
 //! - **outlive its job.** The four termination mechanisms of [`crate::launcher`] end every
 //!   descendant, and the staging tree goes with the job;
-//! - **exceed its ceilings.** The same memory, CPU, task and descriptor limits as every other
-//!   reviewed tool ([`Limits::LABORATORY`]).
+//! - **exceed its ceilings.** Memory, CPU, task and wall-clock limits held by the kernel like every
+//!   other reviewed tool's, sized for a real firmware build ([`Limits::FIRMWARE_BUILD`]): Cargo,
+//!   every `rustc` and every build script count against them together.
+//!
+//! # The compiler is the selected toolchain's own
+//!
+//! Cargo finds `rustc` through `PATH` unless `RUSTC` names one, and `PATH` here is `/usr/bin`. A
+//! builder who selected a pinned toolchain's `cargo` would otherwise get the system `rustc`
+//! silently — another version, usually without the bare-metal target's standard library. So
+//! [`crate::tool::run`] sets `RUSTC` to the `rustc` **beside the selected `cargo`** and grants read
+//! and execute over exactly that program and its toolchain's `lib/` (the compiler's own shared
+//! libraries, every installed target's standard library and the bundled `rust-lld`), and over
+//! nothing else of that installation ([`toolchain`]). For `/usr/bin/cargo` that is `/usr/bin/rustc`
+//! and `/usr/lib`, which were already declared. For a rustup toolchain it is one directory under
+//! `~/.rustup/toolchains/<toolchain>/`: no Cargo home, no configuration and no credential lives
+//! there, and nothing else under a home directory is granted.
 //!
 //! The grant is visible without reading code: the Tools view row says *runs what it writes*, and
 //! every job's [`Enforcement`](crate::limits::Enforcement) carries
@@ -88,7 +103,7 @@
 //! refusal.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Invocation, Redistribute, Rights, STDERR, STDOUT};
@@ -99,6 +114,24 @@ use crate::tool::{Adapter, Arg, Invocation, Redistribute, Rights, STDERR, STDOUT
 pub const MANIFEST: &str = "Cargo.toml";
 pub const LOCKFILE: &str = "Cargo.lock";
 pub const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
+/// The project's own Cargo configuration, passed with `--config` **before** this adapter's
+/// [`VENDORED_CONFIG`].
+///
+/// Cargo discovers configuration from its working directory, and a confined build's working
+/// directory is its staging folder, not the staged project: without this word the project's
+/// `.cargo/config.toml` is never read. For the ESP32-C3 project that file carries
+/// `-C link-arg=-Tlinkall.x`, the board layer's linker script, and a build that skips it fails to
+/// link with every peripheral and interrupt symbol undefined. `--config` files merge left to right,
+/// so the adapter's own replacement, given last, still wins every key both of them set.
+pub const PROJECT_CONFIG: &str = ".cargo/config.toml";
+/// The directory a build leaves, by the name [`STAGING_ENVIRONMENT`] gives `CARGO_TARGET_DIR`
+/// inside the staging folder. It holds the linked program at `<triple>/release/<binary>`, which
+/// is what the image step reads.
+///
+/// It is a **directory** output ([`crate::tool::PRODUCES_A_DIRECTORY`]), moved out of the staging
+/// folder to the destination the caller named before the folder is removed. Without that the ELF
+/// went with the folder and no image step could ever read it.
+pub const TARGET_DIR: &str = "target";
 /// The member **this adapter writes itself**, from [`vendored_config`], after the caller's tree is
 /// staged: the Cargo configuration that replaces `crates-io` with the declared vendored registry.
 /// It is passed with `--config`, which outranks every other configuration file, so the
@@ -159,7 +192,9 @@ pub fn host() -> Option<&'static str> {
 pub const BUILD: Adapter = Adapter {
     id: "cargo.build",
     program: "cargo",
-    reviewed: &["1.90.0", "1.91.0", "1.92.0"],
+    // 1.93.0 is the toolchain the ESP32-C3 project pins (`RUST_TOOLCHAIN` in
+    // `crates/ailuros/src/project/c3.rs`); its `build` arguments are the ones above, unchanged.
+    reviewed: &["1.90.0", "1.91.0", "1.92.0", "1.93.0"],
     arguments: &[
         Arg::Word("build"),
         Arg::Word("--locked"),
@@ -181,14 +216,18 @@ pub const BUILD: Adapter = Adapter {
         // The staged tree's entry point: a real `Cargo.toml`, with `Cargo.lock` and `src/` beside
         // it, written at those paths by `Closure::stage_into`.
         Arg::Input(MANIFEST),
-        // The source replacement this adapter wrote itself. `--config` outranks the project's own
-        // `.cargo/config.toml`, so a locked dependency is resolved from the declared vendored
-        // directory and from nowhere else.
+        // The project's own configuration: Cargo would not find it from the staging folder it
+        // runs in. See [`PROJECT_CONFIG`].
+        Arg::Word("--config"),
+        Arg::Input(PROJECT_CONFIG),
+        // The source replacement this adapter wrote itself, given last: `--config` files merge
+        // left to right, so a locked dependency is resolved from the declared vendored directory
+        // and from nowhere else, whatever the project's configuration says.
         Arg::Word("--config"),
         Arg::Input(VENDORED_CONFIG),
     ],
     // A tree, not handles: each name is the project-relative path the member is staged at.
-    inputs: &[MANIFEST, LOCKFILE, TOOLCHAIN_FILE],
+    inputs: &[MANIFEST, LOCKFILE, TOOLCHAIN_FILE, PROJECT_CONFIG],
     needs: &[
         "the pinned toolchain and the selected target's standard library, already installed",
         "a project tree, not named handles: `Cargo.toml` with `Cargo.lock` and `src/` beside it, \
@@ -202,13 +241,18 @@ pub const BUILD: Adapter = Adapter {
         "a staging folder that is executable as well as writable, because a build script is \
          compiled into it and then run from it: declared by this adapter alone and reported with \
          every job",
-        "a toolchain installed where the declared paths reach it. A rustup installation under a \
-         home directory is deliberately unreachable — no path under $HOME is ever granted — so \
-         the reviewed toolchain is the system one",
+        "the selected `cargo`'s own toolchain: `RUSTC` names the `rustc` beside it, and that \
+         program and the toolchain's `lib/` are granted read and execute. A pinned rustup \
+         toolchain is selected by its `cargo`; nothing else under a home directory is granted",
+        "a destination for the target directory it leaves, outside its staging folder, because \
+         the linked program is in it and nothing inside that folder outlives the job",
     ],
     // The compiler, the standard libraries and the linker Cargo starts. Read and execute: Cargo
     // execs `rustc`, which execs the linker driver. Nothing under a home directory is named, so
-    // no Cargo configuration file, credential file or registry token is reachable.
+    // no Cargo configuration file, credential file or registry token is reachable. The one
+    // addition at run time is the selected toolchain's own `rustc` and `lib/` ([`toolchain`]):
+    // for a rustup toolchain that is `~/.rustup/toolchains/<name>/{bin/rustc,lib}`, never
+    // `~/.cargo` and never a whole home directory.
     //
     // An entry that is absent on a host is left out of the grant rather than refused
     // (`readable_here`), and an entry that is **missing from this list** shows up as the tool
@@ -228,17 +272,23 @@ pub const BUILD: Adapter = Adapter {
         "/usr/lib/gcc",
         "/usr/libexec/gcc",
         "/usr/include",
+        // Rust's `Command::output` opens it as the standard input of every program Cargo and
+        // `rustc` start; without it that start fails "Permission denied". Read only: a device
+        // with nothing in it, and not a program the kernel will execute.
+        "/dev/null",
     ],
     stdout: STDOUT,
     stderr: STDERR,
     from_stdout: None,
     unsupported: crate::tool::supported,
-    outputs: &[],
+    // One declared output, and it is a directory: the target directory, never adopted by hash,
+    // moved out of staging to the destination the caller named ([`crate::tool::PRODUCES_A_DIRECTORY`]).
+    outputs: &[TARGET_DIR],
     max_output_bytes: 0,
     validate: crate::tool::nothing,
     diagnose: crate::tool::no_diagnostics,
     exit_code_violations: false,
-    limits: Limits::LABORATORY,
+    limits: Limits::FIRMWARE_BUILD,
     requirement: Requirement::Confined,
     rights: Rights {
         licence: "MIT OR Apache-2.0",
@@ -253,9 +303,10 @@ pub const BUILD: Adapter = Adapter {
     note: "this build compiles code and runs it: a build script is compiled into the job's \
            staging folder and executed from there, which is what `cargo build` means and what \
            Ailuros 14 asks for. The grant is one directory — this job's own staging tree, made \
-           fresh and removed when the job ends — and nothing else changes: no network, the same \
-           memory, CPU, task and descriptor ceilings, no $HOME, no Cargo configuration or \
-           credential, and no path outside that tree and the declared read-only inputs. A graph \
+           fresh and removed when the job ends — and nothing else changes: no network, memory, \
+           CPU, task and wall-clock ceilings held by the kernel, no $HOME, no Cargo configuration \
+           or credential of a person's own, and no path outside that tree, the selected \
+           toolchain and the declared read-only inputs. A graph \
            that carries a build script is reported in the job's diagnostics, so a reader knows \
            one ran",
 };
@@ -294,7 +345,7 @@ pub const BUILD: Adapter = Adapter {
 pub const VENDOR: Adapter = Adapter {
     id: "cargo.vendor",
     program: "cargo",
-    reviewed: &["1.90.0", "1.91.0", "1.92.0"],
+    reviewed: &["1.90.0", "1.91.0", "1.92.0", "1.93.0"],
     arguments: &[
         Arg::Word("vendor"),
         // The locked graph, or nothing: a vendor run that would change `Cargo.lock` is refused by
@@ -313,7 +364,8 @@ pub const VENDOR: Adapter = Adapter {
     inputs: &[MANIFEST, LOCKFILE],
     needs: &[
         "the pinned toolchain, already installed: this runs `cargo` itself and writes no \
-         registry protocol of its own",
+         registry protocol of its own. Cargo asks `rustc -vV` before it reads the lockfile, so \
+         `RUSTC` names the `rustc` beside the selected `cargo` here too (`cargo::toolchain`)",
         "a project tree, not named handles: `Cargo.toml` with `Cargo.lock` and `src/` beside it, \
          staged at those paths inside this job's own read-only input folder",
         "a destination for the directory it writes, outside its staging folder, because nothing \
@@ -333,10 +385,15 @@ pub const VENDOR: Adapter = Adapter {
     ],
     // What a fetch opens beyond the loader: the trust roots a TLS connection verifies against and
     // the files a name lookup reads. Read-only, by path, and nothing under a home directory — a
-    // credential file or a registry token is unreachable whatever a configuration says.
+    // credential file or a registry token is unreachable whatever a configuration says. As for
+    // `BUILD`, the selected toolchain's own `rustc` and `lib/` are added at run time
+    // ([`toolchain`]), and nothing else of that installation.
     runtime: &[
         "/usr/bin/cargo",
         "/usr/bin/rustc",
+        // The standard input of the `rustc -vV` Cargo asks before it reads the lockfile, as for
+        // `BUILD`.
+        "/dev/null",
         "/etc/ssl/certs",
         "/etc/ca-certificates",
         "/etc/pki/tls",
@@ -455,6 +512,32 @@ pub fn build_script(inv: &Invocation) -> Option<String> {
     None
 }
 
+/// The compiler a build runs with, and the one directory of its toolchain it needs beside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toolchain {
+    /// The `rustc` in the selected `cargo`'s own directory. `RUSTC` names it, so Cargo starts
+    /// this compiler and not the first one `PATH` finds.
+    pub rustc: PathBuf,
+    /// The toolchain's `lib/`: the compiler's shared libraries, every installed target's standard
+    /// library under `rustlib/`, and the `rust-lld` a bare-metal RISC-V link uses.
+    pub lib: PathBuf,
+}
+
+/// The toolchain the selected `cargo` belongs to: `<root>/bin/cargo` beside `<root>/bin/rustc`,
+/// with `<root>/lib`. `None` when either is missing — a rustup proxy in `~/.cargo/bin` has no
+/// `lib/` beside it — and then nothing is granted and `RUSTC` is not set.
+///
+/// This is what makes a pinned toolchain reachable at all. The pin in `rust-toolchain.toml` is
+/// read only by a rustup proxy, and a confined build starts the selected `cargo` itself with a
+/// `PATH` of `/usr/bin`, so without `RUSTC` the compiler was always the system's, whatever the
+/// builder selected and whatever version was reviewed.
+pub fn toolchain(cargo: &Path) -> Option<Toolchain> {
+    let bin = cargo.parent()?;
+    let rustc = bin.join("rustc");
+    let lib = bin.parent()?.join("lib");
+    (rustc.is_file() && lib.is_dir()).then_some(Toolchain { rustc, lib })
+}
+
 /// The Cargo configuration this adapter writes into its own staged tree, from this fixed
 /// template and no other text: `crates-io` is replaced by `directory`, so every locked dependency
 /// is resolved from the one declared read-only directory and from nowhere else.
@@ -570,7 +653,25 @@ mod tests {
                 );
             }
         }
-        assert!(BUILD.outputs.is_empty(), "an image is collected separately");
+        // The image is collected separately: what a build leaves is its target directory, moved
+        // out whole, and the image step reads the linked program from it.
+        assert_eq!(BUILD.outputs, [TARGET_DIR]);
+        assert_eq!(BUILD.produces_a_directory(), Some(TARGET_DIR));
+        // The project's own configuration is read, and the adapter's replacement comes after it.
+        let configs: Vec<&Arg> = BUILD
+            .arguments
+            .iter()
+            .skip_while(|arg| **arg != Arg::Word("--config"))
+            .collect();
+        assert_eq!(
+            configs,
+            [
+                &Arg::Word("--config"),
+                &Arg::Input(PROJECT_CONFIG),
+                &Arg::Word("--config"),
+                &Arg::Input(VENDORED_CONFIG)
+            ]
+        );
         if let Some(triple) = host() {
             assert!(TARGETS.contains(&triple));
         }

@@ -57,26 +57,37 @@ pub enum Access {
     ReadWrite,
     /// Run a program (and read it).
     Execute,
+    /// Read, write **and execute** inside one tree: a toolchain that compiles a program and then
+    /// runs it. Granted only to an adapter that declares it
+    /// ([`Adapter::runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes)) and only over
+    /// that job's own staging folder, which is made fresh and removed when the job ends. Every
+    /// other limit is unchanged: no network, the same memory, CPU and process ceilings, and no
+    /// path outside the staging tree and the job's declared read-only inputs.
+    ReadWriteExecute,
 }
 
+/// The staging folder's accesses without execution: write, make and remove, and read back.
+const READ_WRITE: u64 =
+    READ_FILE | READ_DIR | WRITE_FILE | MAKE_REG | MAKE_DIR | REMOVE_FILE | REMOVE_DIR | TRUNCATE;
+
 impl Access {
-    fn bits(self) -> u64 {
+    /// Public so a test can assert the exact bits of each access: the one place where widening a
+    /// grant would be invisible otherwise.
+    pub fn bits(self) -> u64 {
         match self {
             Access::Read => READ_FILE | READ_DIR,
-            Access::ReadWrite => {
-                READ_FILE
-                    | READ_DIR
-                    | WRITE_FILE
-                    | MAKE_REG
-                    | MAKE_DIR
-                    | REMOVE_FILE
-                    | REMOVE_DIR
-                    | TRUNCATE
-            }
+            Access::ReadWrite => READ_WRITE,
             Access::Execute => EXECUTE | READ_FILE | READ_DIR,
+            // Exactly `ReadWrite`, plus the one bit that lets a compiler run what it just wrote.
+            // Nothing that does not ask for this variant can reach it.
+            Access::ReadWriteExecute => READ_WRITE | EXECUTE,
         }
     }
 }
+
+/// The one bit that tells [`Access::ReadWriteExecute`] from [`Access::ReadWrite`], so a test can
+/// name it rather than repeat a number.
+pub const EXECUTE_BIT: u64 = EXECUTE;
 
 /// The accesses ABI `abi` handles.
 fn handled(abi: u32) -> u64 {
@@ -195,5 +206,45 @@ mod tests {
         assert_eq!(handled(6), ABI_1 | REFER | TRUNCATE | IOCTL_DEV);
         assert_eq!(std::mem::size_of::<PathBeneathAttr>(), 12);
         assert_eq!(Access::Read.bits() & !FILE_ONLY, READ_DIR);
+    }
+
+    #[test]
+    fn only_the_declared_access_can_write_and_execute_one_tree() {
+        // The three older accesses are exactly what they were.
+        assert_eq!(Access::Read.bits(), READ_FILE | READ_DIR);
+        assert_eq!(Access::Execute.bits(), EXECUTE | READ_FILE | READ_DIR);
+        assert_eq!(
+            Access::ReadWrite.bits(),
+            READ_FILE
+                | READ_DIR
+                | WRITE_FILE
+                | MAKE_REG
+                | MAKE_DIR
+                | REMOVE_FILE
+                | REMOVE_DIR
+                | TRUNCATE
+        );
+        // Neither of the two a tool is given otherwise can write and execute the same tree.
+        assert_eq!(Access::ReadWrite.bits() & EXECUTE, 0);
+        assert_eq!(Access::Execute.bits() & WRITE_FILE, 0);
+        // The fourth is that set and one further bit, and nothing else.
+        assert_eq!(
+            Access::ReadWriteExecute.bits(),
+            Access::ReadWrite.bits() | EXECUTE
+        );
+        assert_eq!(
+            Access::ReadWriteExecute.bits() & !Access::ReadWrite.bits(),
+            EXECUTE_BIT
+        );
+        // ABI 1 handles all of it but TRUNCATE, which arrived in ABI 3; from 3 on the whole grant
+        // is handled, so it is never silently widened by a bit the kernel does not know.
+        assert_eq!(
+            Access::ReadWriteExecute.bits() & handled(1),
+            Access::ReadWriteExecute.bits() & !TRUNCATE
+        );
+        assert_eq!(
+            Access::ReadWriteExecute.bits() & handled(3),
+            Access::ReadWriteExecute.bits()
+        );
     }
 }

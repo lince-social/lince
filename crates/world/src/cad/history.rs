@@ -1,0 +1,1461 @@
+//! The reusable ordered feature history of a native part (Ailuros 04, Package.lingua
+//! `mechanical/`). Nothing here knows the bracket fixture: a history is a list of features, each
+//! naming its parameters *with their units* and referring to faces and edges by persistent
+//! reference.
+//!
+//! - **Order is the design.** [`rebuild`] evaluates [`History::features`] in order. A feature
+//!   whose inputs no longer resolve fails with the features that depend on it ([`Failure`]), so a
+//!   failed constraint and its dependent mounts are previewed *before* the change is accepted.
+//! - **References, never indices.** A [`Reference`] is the producing feature, a role and a tag.
+//!   An index into a tessellation cannot identify a face across a rebuild; a reference can.
+//! - **Repair is explicit.** [`remove_reference`] never guesses: it returns the choices
+//!   ([`RepairChoice`]) for every dependent, or says why no repair exists. Identities are
+//!   assigned once and never reused, so undo (restoring a snapshot) recovers the original
+//!   [`FeatureId`]s byte for byte.
+//! - **Named dimensions drive features.** A feature parameter whose text names a key of
+//!   [`History::parameters`] takes that dimension's value, and its unit must match. [`Built`]
+//!   records which features each dimension drove, so a hole can be followed back to the
+//!   dimension that put it there.
+//! - **On disk** ([`to_json`], [`from_json`]): schema `lince.cad-history/1`, unknown fields
+//!   refused, every parameter carrying its unit and the authored text kept verbatim, so a no-op
+//!   round trip is byte-identical and the original precision survives.
+//!
+//! Lengths are millimetres, angles degrees, counts dimensionless (`1`). The part's own frame is
+//! centred on the extruded profile with the base plane at its plane's offset;
+//! [`History::placement`] holds one local datum at an assembly coordinate.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::PI;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// The versioned encoding of a feature history under `mechanical/`.
+pub const SCHEMA: &str = "lince.cad-history/1";
+/// The most features one history may hold.
+pub const MAX_FEATURES: usize = 4096;
+/// The most copies one pattern may place.
+pub const MAX_COPIES: u32 = 64;
+
+/// The roles a [`Reference`] may name. A role outside this list is refused on read, so a saved
+/// reference can never mean something the rebuild does not understand.
+pub const ROLES: [&str; 5] = ["plane", "face", "edge", "axis", "body"];
+
+/// The role of `text`, when it is one this crate knows.
+pub fn role(text: &str) -> Option<&'static str> {
+    ROLES.into_iter().find(|r| *r == text)
+}
+
+/// The identity of one feature. Assigned once by [`History::push`] and never reused, so undo
+/// recovers the original identities and a repair can never alias a feature that was suppressed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FeatureId(pub u32);
+
+impl fmt::Display for FeatureId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "feature {}", self.0)
+    }
+}
+
+/// A value with its unit. The authored `text` is preserved on disk exactly as it was typed, so
+/// `80` never becomes `80.0` and `0.010` keeps the precision the designer stated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Parameter {
+    pub value: f64,
+    pub unit: String,
+    pub text: String,
+}
+
+impl Parameter {
+    /// A literal: `text` must be the number `value` was authored as.
+    pub fn new(value: f64, unit: &str, text: &str) -> Result<Parameter, Error> {
+        let p = Parameter {
+            value,
+            unit: unit.to_owned(),
+            text: text.to_owned(),
+        };
+        p.validate()?;
+        match text.trim().parse::<f64>() {
+            Ok(parsed) if parsed == value => Ok(p),
+            Ok(parsed) => Err(Error::Precision {
+                text: text.to_owned(),
+                value,
+                parsed,
+            }),
+            Err(_) => Err(Error::Unparsed {
+                text: text.to_owned(),
+            }),
+        }
+    }
+
+    /// A literal formatted from `value` itself.
+    pub fn of(value: f64, unit: &str) -> Result<Parameter, Error> {
+        let text = format!("{value}");
+        Parameter::new(value, unit, &text)
+    }
+
+    /// A parameter driven by the named dimension of [`History::parameters`]. Its value is only
+    /// the last one resolved; the name is what is saved.
+    pub fn driven(name: &str, unit: &str) -> Result<Parameter, Error> {
+        if name.trim().is_empty() || name.trim().parse::<f64>().is_ok() {
+            return Err(Error::Unparsed {
+                text: name.to_owned(),
+            });
+        }
+        let p = Parameter {
+            value: 0.,
+            unit: unit.to_owned(),
+            text: name.to_owned(),
+        };
+        p.validate()?;
+        Ok(p)
+    }
+
+    /// The dimension this parameter is driven by, when it is driven by one.
+    pub fn drives(&self) -> Option<&str> {
+        match self.text.trim().parse::<f64>() {
+            Ok(_) => None,
+            Err(_) => Some(self.text.trim()),
+        }
+    }
+
+    fn validate(&self) -> Result<(), Error> {
+        if self.unit.trim().is_empty() {
+            return Err(Error::NoUnit {
+                text: self.text.clone(),
+            });
+        }
+        if self.text.trim().is_empty() || !self.value.is_finite() {
+            return Err(Error::Unparsed {
+                text: self.text.clone(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// A persistent face, edge, plane or axis reference: the feature that produced it, its role and
+/// its tag. An index into a tessellation cannot identify a face across a rebuild.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Reference {
+    pub feature: FeatureId,
+    pub role: &'static str,
+    pub tag: String,
+}
+
+impl Reference {
+    pub fn new(feature: FeatureId, role: &'static str, tag: &str) -> Reference {
+        Reference {
+            feature,
+            role,
+            tag: tag.to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for Reference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}:{}", self.feature.0, self.role, self.tag)
+    }
+}
+
+/// What a feature does. Each kind documents the inputs it consumes, the parameters it names and
+/// the references it publishes; [`rebuild`] refuses anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FeatureKind {
+    /// A datum plane. `offset_mm` (optional). Publishes `plane:base`.
+    Plane,
+    /// A rectangular profile on a plane. `width_mm`, `depth_mm`. Publishes `face:profile` and
+    /// `edge:left`, `edge:right`, `edge:front`, `edge:back`.
+    Sketch,
+    /// A straight extrusion of a profile. `height_mm`. Publishes the six faces
+    /// (`bottom`, `top`, `left`, `right`, `front`, `back`) and the four vertical edges
+    /// (`left-front`, `left-back`, `right-front`, `right-back`).
+    Extrude,
+    /// A through rectangular opening in a face. `width_mm`, `depth_mm`, `x_mm`, `y_mm`.
+    /// Publishes `face:cut`.
+    Cut,
+    /// A round hole in a face. `diameter_mm`, `x_mm`, `y_mm`, `depth_mm` (optional: through).
+    /// Publishes `face:bore` and `edge:bore-mouth`.
+    Hole,
+    /// A round on one vertical edge. `radius_mm`. Publishes `face:fillet`.
+    Fillet,
+    /// A chamfer on one vertical edge. `distance_mm`. Publishes `face:chamfer`.
+    Chamfer,
+    /// A pocket leaving walls and a floor, open at the top face. `thickness_mm`. Publishes
+    /// `face:wall` and `face:floor`.
+    Shell,
+    /// A linear pattern of a hole. `count`, `spacing_mm`, `direction_deg` (optional).
+    /// Publishes `face:bore-1` … `face:bore-(count−1)`.
+    Pattern,
+    /// A mirror of a hole about a plane normal to x. `plane_x_mm` (optional).
+    /// Publishes `face:bore-mirror`.
+    Mirror,
+}
+
+impl FeatureKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Plane => "plane",
+            Self::Sketch => "sketch",
+            Self::Extrude => "extrude",
+            Self::Cut => "cut",
+            Self::Hole => "hole",
+            Self::Fillet => "fillet",
+            Self::Chamfer => "chamfer",
+            Self::Shell => "shell",
+            Self::Pattern => "pattern",
+            Self::Mirror => "mirror",
+        }
+    }
+
+    pub fn from_word(text: &str) -> Option<FeatureKind> {
+        [
+            Self::Plane,
+            Self::Sketch,
+            Self::Extrude,
+            Self::Cut,
+            Self::Hole,
+            Self::Fillet,
+            Self::Chamfer,
+            Self::Shell,
+            Self::Pattern,
+            Self::Mirror,
+        ]
+        .into_iter()
+        .find(|k| k.word() == text)
+    }
+}
+
+/// One feature of the ordered list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Feature {
+    pub id: FeatureId,
+    pub kind: FeatureKind,
+    pub inputs: Vec<Reference>,
+    pub parameters: BTreeMap<String, Parameter>,
+    pub suppressed: bool,
+}
+
+/// Where the part is held in the assembly: one local datum reference pinned to an assembly
+/// coordinate. Widening a plate whose left face is its datum moves the opposite face; the datum
+/// itself never moves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    pub datum: Reference,
+    pub at_mm: [f64; 3],
+}
+
+/// An ordered feature list: each feature names its parameters with their units and refers to
+/// faces and edges by persistent reference, never by index.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct History {
+    pub features: Vec<Feature>,
+    pub parameters: BTreeMap<String, Parameter>,
+    /// The one datum held in the assembly frame, when the part is placed.
+    pub placement: Option<Placement>,
+    /// References a later edit consumed. A dependent of a removed reference must be repaired
+    /// before the next rebuild: the rebuild fails rather than guessing another face.
+    pub removed: BTreeSet<Reference>,
+}
+
+impl History {
+    /// Appends a feature and returns its fresh identity. Identities count up from the highest
+    /// ever issued, so a suppressed or repaired feature never has its identity reused.
+    pub fn push(
+        &mut self,
+        kind: FeatureKind,
+        inputs: Vec<Reference>,
+        parameters: BTreeMap<String, Parameter>,
+    ) -> Result<FeatureId, Error> {
+        if self.features.len() >= MAX_FEATURES {
+            return Err(Error::TooManyFeatures {
+                limit: MAX_FEATURES,
+            });
+        }
+        let id = self.next_id();
+        for (name, parameter) in &parameters {
+            parameter.validate().map_err(|_| Error::Parameter {
+                feature: id,
+                name: name.clone(),
+                reason: "a value needs a finite number, a unit and its authored text".into(),
+            })?;
+        }
+        self.features.push(Feature {
+            id,
+            kind,
+            inputs,
+            parameters,
+            suppressed: false,
+        });
+        Ok(id)
+    }
+
+    /// The next identity this history would issue.
+    pub fn next_id(&self) -> FeatureId {
+        FeatureId(
+            self.features
+                .iter()
+                .map(|f| f.id.0)
+                .max()
+                .map_or(1, |m| m.saturating_add(1)),
+        )
+    }
+
+    pub fn feature(&self, id: FeatureId) -> Option<&Feature> {
+        self.features.iter().find(|f| f.id == id)
+    }
+
+    pub fn feature_mut(&mut self, id: FeatureId) -> Option<&mut Feature> {
+        self.features.iter_mut().find(|f| f.id == id)
+    }
+
+    /// Every live feature that depends on `id`, directly or through another feature.
+    pub fn dependents(&self, id: FeatureId) -> Vec<FeatureId> {
+        let mut reached = BTreeSet::from([id]);
+        let mut found = BTreeSet::new();
+        // One pass per feature is enough for a list, but the features are not required to be
+        // ordered by identity, so repeat until nothing more is reached.
+        for _ in 0..self.features.len() {
+            let mut grown = false;
+            for f in self.features.iter().filter(|f| !f.suppressed) {
+                if f.id == id || found.contains(&f.id) {
+                    continue;
+                }
+                if f.inputs.iter().any(|r| reached.contains(&r.feature)) {
+                    found.insert(f.id);
+                    reached.insert(f.id);
+                    grown = true;
+                }
+            }
+            if !grown {
+                break;
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    /// The versioned `mechanical/` encoding of this history.
+    pub fn to_json(&self) -> Vec<u8> {
+        let wire = WireHistory {
+            schema: SCHEMA.to_owned(),
+            parameters: self
+                .parameters
+                .iter()
+                .map(|(k, v)| (k.clone(), WireParameter::of(v)))
+                .collect(),
+            placement: self.placement.as_ref().map(|p| WirePlacement {
+                datum: WireReference::of(&p.datum),
+                at_mm: p.at_mm,
+            }),
+            removed: self.removed.iter().map(WireReference::of).collect(),
+            features: self
+                .features
+                .iter()
+                .map(|f| WireFeature {
+                    id: f.id.0,
+                    kind: f.kind.word().to_owned(),
+                    inputs: f.inputs.iter().map(WireReference::of).collect(),
+                    parameters: f
+                        .parameters
+                        .iter()
+                        .map(|(k, v)| (k.clone(), WireParameter::of(v)))
+                        .collect(),
+                    suppressed: f.suppressed,
+                })
+                .collect(),
+        };
+        serde_json::to_vec(&wire).unwrap_or_else(|_| Vec::new())
+    }
+}
+
+/// Reads a `mechanical/` history. An unknown field, schema, role or kind is refused by name.
+pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
+    let wire: WireHistory = serde_json::from_slice(bytes).map_err(|e| Error::Decode {
+        reason: e.to_string(),
+    })?;
+    if wire.schema != SCHEMA {
+        return Err(Error::Schema { found: wire.schema });
+    }
+    if wire.features.len() > MAX_FEATURES {
+        return Err(Error::TooManyFeatures {
+            limit: MAX_FEATURES,
+        });
+    }
+    let mut history = History::default();
+    for (name, p) in &wire.parameters {
+        history.parameters.insert(name.clone(), p.parameter(None)?);
+    }
+    let mut seen = BTreeSet::new();
+    for f in &wire.features {
+        let id = FeatureId(f.id);
+        if !seen.insert(id) {
+            return Err(Error::DuplicateFeature { feature: id });
+        }
+        let kind = FeatureKind::from_word(&f.kind).ok_or_else(|| Error::UnknownKind {
+            feature: id,
+            kind: f.kind.clone(),
+        })?;
+        let mut inputs = Vec::with_capacity(f.inputs.len());
+        for r in &f.inputs {
+            inputs.push(r.reference(id)?);
+        }
+        let mut parameters = BTreeMap::new();
+        for (name, p) in &f.parameters {
+            parameters.insert(name.clone(), p.parameter(Some((id, name.as_str())))?);
+        }
+        history.features.push(Feature {
+            id,
+            kind,
+            inputs,
+            parameters,
+            suppressed: f.suppressed,
+        });
+    }
+    for r in &wire.removed {
+        history.removed.insert(r.reference(FeatureId(r.feature))?);
+    }
+    if let Some(p) = &wire.placement {
+        history.placement = Some(Placement {
+            datum: p.datum.reference(FeatureId(p.datum.feature))?,
+            at_mm: p.at_mm,
+        });
+    }
+    Ok(history)
+}
+
+/// Why a history, a parameter or a reference cannot be read or used. Every variant names the
+/// object at fault.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    Schema {
+        found: String,
+    },
+    Decode {
+        reason: String,
+    },
+    DuplicateFeature {
+        feature: FeatureId,
+    },
+    UnknownKind {
+        feature: FeatureId,
+        kind: String,
+    },
+    UnknownRole {
+        feature: FeatureId,
+        role: String,
+    },
+    Parameter {
+        feature: FeatureId,
+        name: String,
+        reason: String,
+    },
+    /// A value with no unit is refused: `80` alone is not a dimension.
+    NoUnit {
+        text: String,
+    },
+    /// The authored text does not parse as a number and does not name a dimension.
+    Unparsed {
+        text: String,
+    },
+    /// The authored text and the value disagree: the original precision would be lost.
+    Precision {
+        text: String,
+        value: f64,
+        parsed: f64,
+    },
+    TooManyFeatures {
+        limit: usize,
+    },
+    /// A repair named a feature or reference this history does not hold.
+    Unknown {
+        what: String,
+    },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Schema { found } => write!(f, "expected schema {SCHEMA}, found {found}"),
+            Self::Decode { reason } => write!(f, "unreadable feature history: {reason}"),
+            Self::DuplicateFeature { feature } => write!(f, "{feature} occurs twice"),
+            Self::UnknownKind { feature, kind } => write!(f, "{feature} has unknown kind {kind}"),
+            Self::UnknownRole { feature, role } => {
+                write!(f, "{feature} refers to unknown role {role}")
+            }
+            Self::Parameter {
+                feature,
+                name,
+                reason,
+            } => write!(f, "{feature} parameter {name}: {reason}"),
+            Self::NoUnit { text } => write!(f, "value {text} has no unit"),
+            Self::Unparsed { text } => write!(f, "value {text} is neither a number nor a dimension"),
+            Self::Precision {
+                text,
+                value,
+                parsed,
+            } => write!(f, "authored {text} ({parsed}) is not the value {value}"),
+            Self::TooManyFeatures { limit } => write!(f, "a history holds at most {limit} features"),
+            Self::Unknown { what } => write!(f, "unknown {what}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// A feature that could not be evaluated, with the features that depend on it. A rebuild returns
+/// every independent failure at once so the designer sees the dependent mounts before accepting
+/// the change.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    pub feature: FeatureId,
+    pub reason: String,
+    pub dependents: Vec<FeatureId>,
+}
+
+/// One way to repair a dependent of a removed reference.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RepairChoice {
+    /// Point the dependent at another live reference of the same role.
+    Retarget {
+        feature: FeatureId,
+        from: Reference,
+        to: Reference,
+    },
+    /// Keep the dependent, its identity and its parameters, but leave it out of the rebuild.
+    Suppress { feature: FeatureId },
+}
+
+impl RepairChoice {
+    pub fn feature(&self) -> FeatureId {
+        match self {
+            Self::Retarget { feature, .. } | Self::Suppress { feature } => *feature,
+        }
+    }
+}
+
+/// What removing a reference requires. Removal is never silent: either the designer picks, or the
+/// removal is refused with the reason.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Repair {
+    Choices(Vec<RepairChoice>),
+    Impossible(String),
+}
+
+/// Removes a referenced face or edge. The reference is recorded as consumed and the choices every
+/// dependent needs are returned; nothing is retargeted or suppressed until [`apply`] is called,
+/// and no identity is renumbered, so restoring a snapshot recovers the history exactly.
+pub fn remove_reference(history: &mut History, reference: &Reference) -> Repair {
+    if history.removed.contains(reference) {
+        return Repair::Impossible(format!("{reference} was already removed"));
+    }
+    let built = match rebuild(history) {
+        Ok(built) => built,
+        Err(failures) => {
+            return Repair::Impossible(format!(
+                "repair the standing failures first: {}",
+                describe(&failures)
+            ));
+        }
+    };
+    if !built.references.contains(reference) {
+        return Repair::Impossible(format!("no live feature publishes {reference}"));
+    }
+    let dependents: Vec<FeatureId> = history
+        .features
+        .iter()
+        .filter(|f| !f.suppressed && f.inputs.contains(reference))
+        .map(|f| f.id)
+        .collect();
+    let mut choices = Vec::new();
+    for id in &dependents {
+        let mut mine: Vec<RepairChoice> = built
+            .references
+            .iter()
+            .filter(|r| {
+                *r != reference && r.role == reference.role && !history.removed.contains(r)
+            })
+            .map(|r| RepairChoice::Retarget {
+                feature: *id,
+                from: reference.clone(),
+                to: r.clone(),
+            })
+            .collect();
+        if history.dependents(*id).is_empty() {
+            mine.push(RepairChoice::Suppress { feature: *id });
+        }
+        if mine.is_empty() {
+            return Repair::Impossible(format!(
+                "{id} depends on {reference}, has no other {} to use and is itself depended on",
+                reference.role
+            ));
+        }
+        choices.append(&mut mine);
+    }
+    history.removed.insert(reference.clone());
+    // With no dependent at all the removal still has to be recorded, and the empty choice list
+    // says so: the reference is gone, and no feature had to be repaired.
+    Repair::Choices(choices)
+}
+
+/// Applies one repair choice. The feature keeps its identity either way.
+pub fn apply(history: &mut History, choice: &RepairChoice) -> Result<(), Error> {
+    match choice {
+        RepairChoice::Suppress { feature } => {
+            let f = history.feature_mut(*feature).ok_or_else(|| Error::Unknown {
+                what: format!("{feature}"),
+            })?;
+            f.suppressed = true;
+            Ok(())
+        }
+        RepairChoice::Retarget { feature, from, to } => {
+            let target = to.clone();
+            let f = history.feature_mut(*feature).ok_or_else(|| Error::Unknown {
+                what: format!("{feature}"),
+            })?;
+            let slot = f
+                .inputs
+                .iter()
+                .position(|r| r == from)
+                .ok_or_else(|| Error::Unknown {
+                    what: format!("input {from} of {feature}"),
+                })?;
+            f.inputs[slot] = target;
+            Ok(())
+        }
+    }
+}
+
+/// A round hole of the evaluated solid.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bore {
+    pub reference: Reference,
+    pub centre_mm: [f64; 2],
+    pub diameter_mm: f64,
+    pub depth_mm: f64,
+}
+
+/// The evaluated solid in the part's own frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Solid {
+    /// `[[x0, x1], [y0, y1], [z0, z1]]`, millimetres.
+    pub extent_mm: [[f64; 2]; 3],
+    pub holes: Vec<Bore>,
+    pub volume_mm3: f64,
+}
+
+/// What a rebuild produced.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Built {
+    /// The features evaluated, in order.
+    pub order: Vec<FeatureId>,
+    pub suppressed: Vec<FeatureId>,
+    /// Every reference the live features publish.
+    pub references: BTreeSet<Reference>,
+    /// One representative point per reference, in the part's frame.
+    pub anchors: BTreeMap<Reference, [f64; 3]>,
+    /// Each feature's parameters as resolved, keyed `<feature>/<name>`.
+    pub resolved: BTreeMap<String, Parameter>,
+    /// Which features each named dimension drove.
+    pub driven: BTreeMap<String, BTreeSet<FeatureId>>,
+    pub solid: Solid,
+    /// Part frame to assembly frame, from [`History::placement`].
+    pub offset_mm: [f64; 3],
+}
+
+impl Built {
+    /// `local` in the assembly frame.
+    pub fn assembly_mm(&self, local: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|i| local[i] + self.offset_mm[i])
+    }
+
+    /// `assembly` in the part's frame.
+    pub fn local_mm(&self, assembly: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|i| assembly[i] - self.offset_mm[i])
+    }
+
+    /// The representative point of `reference` in the part's frame.
+    pub fn anchor_mm(&self, reference: &Reference) -> Option<[f64; 3]> {
+        self.anchors.get(reference).copied()
+    }
+
+    /// The hole published as `reference`.
+    pub fn bore(&self, reference: &Reference) -> Option<&Bore> {
+        self.solid.holes.iter().find(|h| h.reference == *reference)
+    }
+}
+
+/// A one-line description of a rebuild's failures, for a preview.
+pub fn describe(failures: &[Failure]) -> String {
+    failures
+        .iter()
+        .map(|f| {
+            let dependents = f
+                .dependents
+                .iter()
+                .map(|d| d.0.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            if dependents.is_empty() {
+                format!("{} · {}", f.feature, f.reason)
+            } else {
+                format!("{} · {} · dependents {dependents}", f.feature, f.reason)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+struct Partial {
+    plane_z: f64,
+    profile: Option<[f64; 2]>,
+    extent: Option<[[f64; 2]; 3]>,
+    volume: f64,
+    holes: Vec<Bore>,
+    shell: Option<f64>,
+}
+
+/// Evaluates the ordered features. On failure every independent failure is returned with the
+/// features that depend on it, and no partial solid is published.
+pub fn rebuild(history: &History) -> Result<Built, Vec<Failure>> {
+    let mut built = Built::default();
+    let mut failures: Vec<Failure> = Vec::new();
+    let mut failed: BTreeSet<FeatureId> = BTreeSet::new();
+    let mut state = Partial {
+        plane_z: 0.,
+        profile: None,
+        extent: None,
+        volume: 0.,
+        holes: Vec::new(),
+        shell: None,
+    };
+    if history.features.len() > MAX_FEATURES {
+        return Err(vec![Failure {
+            feature: FeatureId(0),
+            reason: format!("a history holds at most {MAX_FEATURES} features"),
+            dependents: Vec::new(),
+        }]);
+    }
+    let mut seen: BTreeSet<FeatureId> = BTreeSet::new();
+    for feature in &history.features {
+        if !seen.insert(feature.id) {
+            failures.push(Failure {
+                feature: feature.id,
+                reason: "occurs twice in the ordered list".into(),
+                dependents: history.dependents(feature.id),
+            });
+            failed.insert(feature.id);
+            continue;
+        }
+        if feature.suppressed {
+            built.suppressed.push(feature.id);
+            continue;
+        }
+        if feature.inputs.iter().any(|r| failed.contains(&r.feature)) {
+            // Already reported as a dependent of the feature that failed.
+            failed.insert(feature.id);
+            continue;
+        }
+        match step(history, &mut state, feature, &mut built) {
+            Ok(()) => built.order.push(feature.id),
+            Err(reason) => {
+                failed.insert(feature.id);
+                failures.push(Failure {
+                    feature: feature.id,
+                    reason,
+                    dependents: history.dependents(feature.id),
+                });
+            }
+        }
+    }
+    if !failures.is_empty() {
+        return Err(failures);
+    }
+    // A removed face or edge is gone from the rebuilt part: a study or mate that still names it
+    // sees an unresolved reference, never a silently reused neighbour.
+    for reference in &history.removed {
+        built.references.remove(reference);
+        built.anchors.remove(reference);
+    }
+    let extent = match state.extent {
+        Some(extent) => extent,
+        None => {
+            return Err(vec![Failure {
+                feature: FeatureId(0),
+                reason: "the history builds no body: sketch a profile and extrude it".into(),
+                dependents: Vec::new(),
+            }]);
+        }
+    };
+    built.solid = Solid {
+        extent_mm: extent,
+        holes: state.holes,
+        volume_mm3: state.volume,
+    };
+    if let Some(placement) = &history.placement {
+        let anchor = match built.anchor_mm(&placement.datum) {
+            Some(anchor) => anchor,
+            None => {
+                return Err(vec![Failure {
+                    feature: placement.datum.feature,
+                    reason: format!("the assembly datum {} is not published", placement.datum),
+                    dependents: Vec::new(),
+                }]);
+            }
+        };
+        built.offset_mm = std::array::from_fn(|i| placement.at_mm[i] - anchor[i]);
+    }
+    if !built.solid.volume_mm3.is_finite() || built.solid.volume_mm3 <= 0. {
+        return Err(vec![Failure {
+            feature: *built.order.last().unwrap_or(&FeatureId(0)),
+            reason: format!(
+                "the features remove the whole body: {} mm³ left",
+                built.solid.volume_mm3
+            ),
+            dependents: Vec::new(),
+        }]);
+    }
+    Ok(built)
+}
+
+fn step(
+    history: &History,
+    state: &mut Partial,
+    feature: &Feature,
+    built: &mut Built,
+) -> Result<(), String> {
+    for input in &feature.inputs {
+        if history.removed.contains(input) {
+            return Err(format!(
+                "its input {input} was removed and needs a repair choice"
+            ));
+        }
+        if !built.references.contains(input) {
+            return Err(format!("its input {input} is not published by any live feature"));
+        }
+    }
+    match feature.kind {
+        FeatureKind::Plane => {
+            let offset = optional(history, feature, built, "offset_mm", "mm", 0.)?;
+            state.plane_z += offset;
+            let z = state.plane_z;
+            emit(built, feature, "plane", "base", [0., 0., z]);
+            Ok(())
+        }
+        FeatureKind::Sketch => {
+            let plane = one(feature, "plane")?;
+            let z = built
+                .anchor_mm(plane)
+                .ok_or_else(|| format!("its plane {plane} has no position"))?[2];
+            let width = required(history, feature, built, "width_mm", "mm")?;
+            let depth = required(history, feature, built, "depth_mm", "mm")?;
+            if width <= 0. || depth <= 0. {
+                return Err("width and depth must be positive".into());
+            }
+            state.plane_z = z;
+            state.profile = Some([width, depth]);
+            let (hx, hy) = (width / 2., depth / 2.);
+            emit(built, feature, "face", "profile", [0., 0., z]);
+            emit(built, feature, "edge", "left", [-hx, 0., z]);
+            emit(built, feature, "edge", "right", [hx, 0., z]);
+            emit(built, feature, "edge", "front", [0., -hy, z]);
+            emit(built, feature, "edge", "back", [0., hy, z]);
+            Ok(())
+        }
+        FeatureKind::Extrude => {
+            let profile = one(feature, "face")?;
+            if profile.tag != "profile" {
+                return Err(format!("an extrusion needs a sketch profile, not {profile}"));
+            }
+            let [width, depth] = state
+                .profile
+                .ok_or("its profile was not evaluated")?;
+            let height = required(history, feature, built, "height_mm", "mm")?;
+            if height <= 0. {
+                return Err("the extrusion height must be positive".into());
+            }
+            let z0 = state.plane_z;
+            let (hx, hy) = (width / 2., depth / 2.);
+            let extent = [[-hx, hx], [-hy, hy], [z0, z0 + height]];
+            state.extent = Some(extent);
+            state.volume += width * depth * height;
+            // A reference's representative point is the point of it nearest the part's origin
+            // plane: the base of a side face or a vertical edge, the centre of a cap. Holding a
+            // side face as the assembly datum therefore holds one coordinate, not the height.
+            let mid = z0 + height / 2.;
+            emit(built, feature, "face", "bottom", [0., 0., z0]);
+            emit(built, feature, "face", "top", [0., 0., z0 + height]);
+            emit(built, feature, "face", "left", [-hx, 0., z0]);
+            emit(built, feature, "face", "right", [hx, 0., z0]);
+            emit(built, feature, "face", "front", [0., -hy, z0]);
+            emit(built, feature, "face", "back", [0., hy, z0]);
+            emit(built, feature, "edge", "left-front", [-hx, -hy, z0]);
+            emit(built, feature, "edge", "left-back", [-hx, hy, z0]);
+            emit(built, feature, "edge", "right-front", [hx, -hy, z0]);
+            emit(built, feature, "edge", "right-back", [hx, hy, z0]);
+            emit(built, feature, "body", "solid", [0., 0., mid]);
+            Ok(())
+        }
+        FeatureKind::Hole => {
+            let face = one(feature, "face")?;
+            if !["top", "bottom"].contains(&face.tag.as_str()) {
+                return Err(format!("a hole starts on a top or bottom face, not {face}"));
+            }
+            let diameter = required(history, feature, built, "diameter_mm", "mm")?;
+            let x = required(history, feature, built, "x_mm", "mm")?;
+            let y = required(history, feature, built, "y_mm", "mm")?;
+            let extent = state.extent.ok_or("there is no body to drill")?;
+            let through = extent[2][1] - extent[2][0];
+            let depth = optional(history, feature, built, "depth_mm", "mm", through)?;
+            let reference = Reference::new(feature.id, "face", "bore");
+            drill(state, &reference, [x, y], diameter, depth)?;
+            let mid = (extent[2][0] + extent[2][1]) / 2.;
+            emit(built, feature, "face", "bore", [x, y, mid]);
+            emit(
+                built,
+                feature,
+                "edge",
+                "bore-mouth",
+                [x + diameter / 2., y, extent[2][1]],
+            );
+            Ok(())
+        }
+        FeatureKind::Cut => {
+            let face = one(feature, "face")?;
+            if !["top", "bottom"].contains(&face.tag.as_str()) {
+                return Err(format!("a cut starts on a top or bottom face, not {face}"));
+            }
+            let width = required(history, feature, built, "width_mm", "mm")?;
+            let depth = required(history, feature, built, "depth_mm", "mm")?;
+            let x = required(history, feature, built, "x_mm", "mm")?;
+            let y = required(history, feature, built, "y_mm", "mm")?;
+            let extent = state.extent.ok_or("there is no body to cut")?;
+            if width <= 0. || depth <= 0. {
+                return Err("the opening must have a positive width and depth".into());
+            }
+            if x - width / 2. <= extent[0][0]
+                || x + width / 2. >= extent[0][1]
+                || y - depth / 2. <= extent[1][0]
+                || y + depth / 2. >= extent[1][1]
+            {
+                return Err("the opening leaves the body".into());
+            }
+            for hole in &state.holes {
+                let near = [
+                    (hole.centre_mm[0] - x).abs() - width / 2.,
+                    (hole.centre_mm[1] - y).abs() - depth / 2.,
+                ];
+                if near[0].max(0.).hypot(near[1].max(0.)) < hole.diameter_mm / 2. {
+                    return Err(format!("the opening meets the hole {}", hole.reference));
+                }
+            }
+            let height = extent[2][1] - extent[2][0];
+            state.volume -= width * depth * height;
+            emit(
+                built,
+                feature,
+                "face",
+                "cut",
+                [x, y, (extent[2][0] + extent[2][1]) / 2.],
+            );
+            Ok(())
+        }
+        FeatureKind::Fillet | FeatureKind::Chamfer => {
+            let edge = one(feature, "edge")?;
+            const VERTICAL: [&str; 4] = ["left-front", "left-back", "right-front", "right-back"];
+            if !VERTICAL.contains(&edge.tag.as_str()) {
+                return Err(format!("only a vertical edge takes a finish, not {edge}"));
+            }
+            let extent = state.extent.ok_or("there is no body to finish")?;
+            let side = (extent[0][1] - extent[0][0]).min(extent[1][1] - extent[1][0]);
+            let height = extent[2][1] - extent[2][0];
+            let (name, unit) = match feature.kind {
+                FeatureKind::Fillet => ("radius_mm", "mm"),
+                _ => ("distance_mm", "mm"),
+            };
+            let size = required(history, feature, built, name, unit)?;
+            if size <= 0. || 2. * size > side {
+                return Err(format!(
+                    "{name} {size} does not fit a {side} mm section"
+                ));
+            }
+            let (tag, removed) = match feature.kind {
+                FeatureKind::Fillet => ("fillet", (1. - PI / 4.) * size * size * height),
+                _ => ("chamfer", size * size / 2. * height),
+            };
+            state.volume -= removed;
+            let anchor = built
+                .anchor_mm(edge)
+                .ok_or_else(|| format!("the edge {edge} has no position"))?;
+            emit(built, feature, "face", tag, anchor);
+            Ok(())
+        }
+        FeatureKind::Shell => {
+            let face = one(feature, "face")?;
+            if face.tag != "top" {
+                return Err(format!("the shell opens the top face, not {face}"));
+            }
+            if state.shell.is_some() {
+                return Err("the body is already shelled".into());
+            }
+            let extent = state.extent.ok_or("there is no body to shell")?;
+            let thickness = required(history, feature, built, "thickness_mm", "mm")?;
+            let (sx, sy) = (extent[0][1] - extent[0][0], extent[1][1] - extent[1][0]);
+            let height = extent[2][1] - extent[2][0];
+            if thickness <= 0. || 2. * thickness >= sx.min(sy) || thickness >= height {
+                return Err(format!(
+                    "a {thickness} mm wall leaves no cavity in a {sx} × {sy} × {height} mm body"
+                ));
+            }
+            // The pocket removes everything above the floor inside the walls, except what a hole
+            // already took from there: the two features must not count the same material twice.
+            let mut already = 0.;
+            for hole in &state.holes {
+                match pocket_overlap(extent, thickness, hole.centre_mm, hole.diameter_mm / 2.) {
+                    Some(true) => {
+                        let above = hole.depth_mm.min(height - thickness).max(0.);
+                        already += PI * (hole.diameter_mm / 2.).powi(2) * above;
+                    }
+                    Some(false) => (),
+                    None => {
+                        return Err(format!(
+                            "the pocket's wall crosses the hole {}",
+                            hole.reference
+                        ));
+                    }
+                }
+            }
+            let (ix, iy) = (sx - 2. * thickness, sy - 2. * thickness);
+            state.shell = Some(thickness);
+            state.volume -= ix * iy * (height - thickness) - already;
+            let mid = (extent[2][0] + extent[2][1]) / 2.;
+            emit(built, feature, "face", "wall", [ix / 2., 0., mid]);
+            emit(
+                built,
+                feature,
+                "face",
+                "floor",
+                [0., 0., extent[2][0] + thickness],
+            );
+            Ok(())
+        }
+        FeatureKind::Pattern | FeatureKind::Mirror => {
+            let face = one(feature, "face")?;
+            let source = state
+                .holes
+                .iter()
+                .find(|h| h.reference == *face)
+                .cloned()
+                .ok_or_else(|| format!("{face} is not a hole this history drilled"))?;
+            let extent = state.extent.ok_or("there is no body to pattern")?;
+            let mid = (extent[2][0] + extent[2][1]) / 2.;
+            if feature.kind == FeatureKind::Mirror {
+                let plane = optional(history, feature, built, "plane_x_mm", "mm", 0.)?;
+                let x = 2. * plane - source.centre_mm[0];
+                if (x - source.centre_mm[0]).abs() < f64::EPSILON {
+                    return Err("the mirror plane passes through the hole".into());
+                }
+                let reference = Reference::new(feature.id, "face", "bore-mirror");
+                drill(
+                    state,
+                    &reference,
+                    [x, source.centre_mm[1]],
+                    source.diameter_mm,
+                    source.depth_mm,
+                )?;
+                emit(built, feature, "face", "bore-mirror", [x, source.centre_mm[1], mid]);
+                return Ok(());
+            }
+            let count = required(history, feature, built, "count", "1")?;
+            let spacing = required(history, feature, built, "spacing_mm", "mm")?;
+            let direction = optional(history, feature, built, "direction_deg", "deg", 0.)?;
+            if !(2. ..=f64::from(MAX_COPIES)).contains(&count) || count.fract() != 0. {
+                return Err(format!("a pattern places 2 to {MAX_COPIES} copies, not {count}"));
+            }
+            if spacing <= 0. {
+                return Err("the pattern spacing must be positive".into());
+            }
+            let (sin, cos) = direction.to_radians().sin_cos();
+            for k in 1..count as u32 {
+                let step = f64::from(k) * spacing;
+                let centre = [
+                    source.centre_mm[0] + step * cos,
+                    source.centre_mm[1] + step * sin,
+                ];
+                let tag = format!("bore-{k}");
+                let reference = Reference::new(feature.id, "face", &tag);
+                drill(state, &reference, centre, source.diameter_mm, source.depth_mm)?;
+                emit(built, feature, "face", &tag, [centre[0], centre[1], mid]);
+            }
+            Ok(())
+        }
+    }
+}
+
+fn drill(
+    state: &mut Partial,
+    reference: &Reference,
+    centre: [f64; 2],
+    diameter: f64,
+    depth: f64,
+) -> Result<(), String> {
+    let extent = state.extent.ok_or("there is no body to drill")?;
+    let radius = diameter / 2.;
+    if diameter <= 0. || depth <= 0. || depth > extent[2][1] - extent[2][0] {
+        return Err(format!(
+            "a {diameter} mm hole {depth} mm deep does not fit the body"
+        ));
+    }
+    if centre[0] - radius <= extent[0][0]
+        || centre[0] + radius >= extent[0][1]
+        || centre[1] - radius <= extent[1][0]
+        || centre[1] + radius >= extent[1][1]
+    {
+        return Err(format!(
+            "a {diameter} mm hole at ({}, {}) mm leaves the body",
+            centre[0], centre[1]
+        ));
+    }
+    for hole in &state.holes {
+        let gap = (hole.centre_mm[0] - centre[0]).hypot(hole.centre_mm[1] - centre[1]);
+        if gap <= radius + hole.diameter_mm / 2. {
+            return Err(format!(
+                "the hole at ({}, {}) mm meets {}",
+                centre[0], centre[1], hole.reference
+            ));
+        }
+    }
+    // Under a pocket only the floor is left to drill through: the pocket already removed the
+    // material above it.
+    let mut removed_depth = depth;
+    if let Some(thickness) = state.shell {
+        match pocket_overlap(extent, thickness, centre, radius) {
+            Some(true) => {
+                let height = extent[2][1] - extent[2][0];
+                removed_depth = (thickness - (height - depth).max(0.)).max(0.);
+                if removed_depth <= 0. {
+                    return Err(format!(
+                        "a {depth} mm hole does not reach the {thickness} mm floor of the pocket"
+                    ));
+                }
+            }
+            Some(false) => (),
+            None => {
+                return Err(format!(
+                    "a {diameter} mm hole at ({}, {}) mm crosses the pocket wall",
+                    centre[0], centre[1]
+                ));
+            }
+        }
+    }
+    state.volume -= PI * radius * radius * removed_depth;
+    state.holes.push(Bore {
+        reference: reference.clone(),
+        centre_mm: centre,
+        diameter_mm: diameter,
+        depth_mm: depth,
+    });
+    Ok(())
+}
+
+/// Whether a circle lies wholly inside a pocket's footprint (`Some(true)`), wholly outside it
+/// (`Some(false)`), or across its wall (`None`, which no closed form here covers).
+fn pocket_overlap(
+    extent: [[f64; 2]; 3],
+    thickness: f64,
+    centre: [f64; 2],
+    radius: f64,
+) -> Option<bool> {
+    let half = [
+        (extent[0][1] - extent[0][0]) / 2. - thickness,
+        (extent[1][1] - extent[1][0]) / 2. - thickness,
+    ];
+    let from = [
+        (centre[0] - (extent[0][0] + extent[0][1]) / 2.).abs(),
+        (centre[1] - (extent[1][0] + extent[1][1]) / 2.).abs(),
+    ];
+    if from[0] + radius <= half[0] && from[1] + radius <= half[1] {
+        Some(true)
+    } else if from[0] - radius >= half[0] || from[1] - radius >= half[1] {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn emit(built: &mut Built, feature: &Feature, role: &'static str, tag: &str, anchor: [f64; 3]) {
+    let reference = Reference::new(feature.id, role, tag);
+    built.anchors.insert(reference.clone(), anchor);
+    built.references.insert(reference);
+}
+
+fn one<'a>(feature: &'a Feature, role: &str) -> Result<&'a Reference, String> {
+    let mut found = feature.inputs.iter().filter(|r| r.role == role);
+    let first = found
+        .next()
+        .ok_or_else(|| format!("a {} needs one {role} input", feature.kind.word()))?;
+    if found.next().is_some() {
+        return Err(format!(
+            "a {} takes exactly one {role} input",
+            feature.kind.word()
+        ));
+    }
+    Ok(first)
+}
+
+/// Resolves a parameter: a driven parameter takes the named dimension's value and its unit must
+/// match. The resolution is recorded, so a hole can be followed back to the dimension.
+fn resolve(
+    history: &History,
+    feature: &Feature,
+    built: &mut Built,
+    name: &str,
+) -> Result<Option<Parameter>, String> {
+    let Some(parameter) = feature.parameters.get(name) else {
+        return Ok(None);
+    };
+    parameter
+        .validate()
+        .map_err(|e| format!("parameter {name}: {e}"))?;
+    let resolved = match parameter.drives() {
+        None => parameter.clone(),
+        Some(dimension) => {
+            let global = history
+                .parameters
+                .get(dimension)
+                .ok_or_else(|| format!("parameter {name} names the unknown dimension {dimension}"))?;
+            if global.unit != parameter.unit {
+                return Err(format!(
+                    "dimension {dimension} is in {} but {name} is in {}",
+                    global.unit, parameter.unit
+                ));
+            }
+            built
+                .driven
+                .entry(dimension.to_owned())
+                .or_default()
+                .insert(feature.id);
+            Parameter {
+                value: global.value,
+                unit: global.unit.clone(),
+                text: global.text.clone(),
+            }
+        }
+    };
+    if !resolved.value.is_finite() {
+        return Err(format!("parameter {name} is not a finite value"));
+    }
+    built
+        .resolved
+        .insert(format!("{}/{name}", feature.id.0), resolved.clone());
+    Ok(Some(resolved))
+}
+
+fn required(
+    history: &History,
+    feature: &Feature,
+    built: &mut Built,
+    name: &str,
+    unit: &str,
+) -> Result<f64, String> {
+    let parameter = resolve(history, feature, built, name)?
+        .ok_or_else(|| format!("a {} needs the parameter {name}", feature.kind.word()))?;
+    if parameter.unit != unit {
+        return Err(format!(
+            "parameter {name} must be in {unit}, not {}",
+            parameter.unit
+        ));
+    }
+    Ok(parameter.value)
+}
+
+fn optional(
+    history: &History,
+    feature: &Feature,
+    built: &mut Built,
+    name: &str,
+    unit: &str,
+    default: f64,
+) -> Result<f64, String> {
+    match resolve(history, feature, built, name)? {
+        None => Ok(default),
+        Some(parameter) if parameter.unit == unit => Ok(parameter.value),
+        Some(parameter) => Err(format!(
+            "parameter {name} must be in {unit}, not {}",
+            parameter.unit
+        )),
+    }
+}
+
+/// The Record's carrier plate (Ailuros 04): a rectangular sketch on the base plane, extruded, with
+/// one central through bore. `width` is the named dimension `width_mm` drives, so widening the
+/// plate is one parameter edit, and the left face is the assembly datum held at x = 0.
+pub fn plate(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f64) -> Result<History, Error> {
+    let mut history = History::default();
+    history
+        .parameters
+        .insert("width_mm".into(), Parameter::of(width_mm, "mm")?);
+    let plane = history.push(FeatureKind::Plane, Vec::new(), BTreeMap::new())?;
+    let sketch = history.push(
+        FeatureKind::Sketch,
+        vec![Reference::new(plane, "plane", "base")],
+        BTreeMap::from([
+            ("width_mm".into(), Parameter::driven("width_mm", "mm")?),
+            ("depth_mm".into(), Parameter::of(depth_mm, "mm")?),
+        ]),
+    )?;
+    let extrude = history.push(
+        FeatureKind::Extrude,
+        vec![Reference::new(sketch, "face", "profile")],
+        BTreeMap::from([("height_mm".into(), Parameter::of(height_mm, "mm")?)]),
+    )?;
+    history.push(
+        FeatureKind::Hole,
+        vec![Reference::new(extrude, "face", "top")],
+        BTreeMap::from([
+            ("diameter_mm".into(), Parameter::of(bore_mm, "mm")?),
+            ("x_mm".into(), Parameter::of(0., "mm")?),
+            ("y_mm".into(), Parameter::of(0., "mm")?),
+        ]),
+    )?;
+    history.placement = Some(Placement {
+        datum: Reference::new(extrude, "face", "left"),
+        at_mm: [0., 0., 0.],
+    });
+    Ok(history)
+}
+
+/// The analytic volume of [`plate`], in mm³: the section less the bore, times the height.
+pub fn plate_volume_mm3(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f64) -> f64 {
+    (width_mm * depth_mm - PI * (bore_mm / 2.).powi(2)) * height_mm
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireHistory {
+    schema: String,
+    parameters: BTreeMap<String, WireParameter>,
+    placement: Option<WirePlacement>,
+    removed: Vec<WireReference>,
+    features: Vec<WireFeature>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireParameter {
+    value: f64,
+    unit: String,
+    text: String,
+}
+
+impl WireParameter {
+    fn of(p: &Parameter) -> WireParameter {
+        WireParameter {
+            value: p.value,
+            unit: p.unit.clone(),
+            text: p.text.clone(),
+        }
+    }
+
+    fn parameter(&self, at: Option<(FeatureId, &str)>) -> Result<Parameter, Error> {
+        let p = Parameter {
+            value: self.value,
+            unit: self.unit.clone(),
+            text: self.text.clone(),
+        };
+        let checked = match p.drives() {
+            Some(_) => p.validate().map(|()| p),
+            None => Parameter::new(self.value, &self.unit, &self.text),
+        };
+        match (checked, at) {
+            (Ok(p), _) => Ok(p),
+            (Err(e), Some((feature, name))) => Err(Error::Parameter {
+                feature,
+                name: name.to_owned(),
+                reason: e.to_string(),
+            }),
+            (Err(e), None) => Err(e),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireReference {
+    feature: u32,
+    role: String,
+    tag: String,
+}
+
+impl WireReference {
+    fn of(r: &Reference) -> WireReference {
+        WireReference {
+            feature: r.feature.0,
+            role: r.role.to_owned(),
+            tag: r.tag.clone(),
+        }
+    }
+
+    fn reference(&self, at: FeatureId) -> Result<Reference, Error> {
+        Ok(Reference {
+            feature: FeatureId(self.feature),
+            role: role(&self.role).ok_or_else(|| Error::UnknownRole {
+                feature: at,
+                role: self.role.clone(),
+            })?,
+            tag: self.tag.clone(),
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WirePlacement {
+    datum: WireReference,
+    at_mm: [f64; 3],
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireFeature {
+    id: u32,
+    kind: String,
+    inputs: Vec<WireReference>,
+    parameters: BTreeMap<String, WireParameter>,
+    suppressed: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plate_rebuilds_to_its_analytic_volume_and_round_trips_byte_for_byte() {
+        let history = plate(80., 40., 8., 10.).expect("the Record's carrier plate");
+        let built = rebuild(&history).expect("a rebuilt plate");
+        let expected = plate_volume_mm3(80., 40., 8., 10.);
+        assert!((built.solid.volume_mm3 - expected).abs() < 1e-9);
+        let bytes = history.to_json();
+        let again = from_json(&bytes).expect("a readable history");
+        assert_eq!(again, history);
+        assert_eq!(again.to_json(), bytes);
+        let mut unknown: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        unknown["surprise"] = serde_json::Value::Bool(true);
+        assert!(matches!(
+            from_json(&serde_json::to_vec(&unknown).unwrap()),
+            Err(Error::Decode { .. })
+        ));
+    }
+
+    #[test]
+    fn a_value_without_a_unit_is_refused() {
+        assert!(matches!(
+            Parameter::new(8., "", "8"),
+            Err(Error::NoUnit { .. })
+        ));
+        assert!(matches!(
+            Parameter::new(8., "mm", "8.5"),
+            Err(Error::Precision { .. })
+        ));
+    }
+}

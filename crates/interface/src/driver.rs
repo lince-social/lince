@@ -56,10 +56,12 @@
 //! | [`frame_inspection`] | The Laboratory's frame inspection: Fiote and the native control inspect the doorway camera through one expiring frame reference, compared with the fixture; a revoked request refused and its frame released (stage 095) |
 //! | [`scenario_scene`] | "Show in scene": a scenario's parts ghosted on their delivery dates beside the accepted scene, one kept, the rest discarded (stage 105a) |
 //! | [`tour`] | The observation tour: opt in, interrupt a scale transition, resume only on request, return and release demand (stage 111) |
+//! | [`ailuros_project`] | The Ailuros Project Castle: one portable `.ailuros` engineering project created, opened, checked, run and saved through the installed controls (Ailuros Authoring) |
 //! | [`character_walk`] | The Laboratory's character walk: the supplied character walked through a room by its owner while another participant observes through presence; camera, owner and presence apart (stage 035) |
 
 pub(crate) mod acoustic_duct;
 pub(crate) mod action_binding;
+pub mod ailuros_project;
 pub mod anatomy_reference;
 pub mod articulated;
 mod behavior_detail;

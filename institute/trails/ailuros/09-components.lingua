@@ -1,4 +1,4 @@
-Ailuros 09 Electronic components and substitutes (@ailuros-09: 0, #part-of @ailuros-commodity) {
+Ailuros 09 Electronic components and substitutes (@ailuros-09: 0, #part-of @ailuros-commodity) { r_0JVPVQSVBG9H2ZMYNPZEBNHVPH
 Use the project in 01 and interfaces in 02. Start with the [divider circuit](Divider.lingua) on a protoboard. Keep the purchased parts and the later PCB packages as distinct implementations of the same functions. Place two 1 kΩ resistors, R1 and R2, and a three-contact J1. A candidate resistor can match electrically and still fail to fit. Show why before anyone buys it.
 
 ## Rust implementation in Lince
@@ -59,4 +59,4 @@ Follow [component behavior](Behavior.lingua) from a family through a specific va
 ## Evidence
 
 Reopen both footprints in Lince. For independent compatibility testing, compare each number, center, pad shape, size, layer set and drill against a KiCad readback. In a separate design, place a sensor IC twice. Rename a pin and verify both placements keep their connections. Swap two contact numbers upstream and show both affected terminals. Reject the proposal, disconnect the library and reopen. Compare pin maps and revision identifiers with the originals. Omit restricted models from shared copies and identify the missing analyses. In Custom, replace a restricted footprint with one we design from permitted dimensions. Recheck the pin map and fit.
-}
+} r_0JVPVQSVBG9H2ZMYNPZEBNHVPH

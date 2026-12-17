@@ -117,14 +117,14 @@ async fn a_known_part_is_placed_and_its_permitted_closure_reopens_offline() {
             100,
             part.clone(),
             100,
-            Instance {
-                part: 100,
-                module: 1,
-                label: "R7".into(),
-                schematic_at: [20_000_000, 2_000_000],
-                board_at: [24_000_000, 10_000_000],
-                quarter_turns: 1,
-            },
+            Instance::placed(
+                100,
+                1,
+                "R7".into(),
+                [20_000_000, 2_000_000],
+                [24_000_000, 10_000_000],
+            )
+            .turned(1),
         )
     })
     .unwrap();
@@ -310,7 +310,8 @@ async fn search_is_typed_paged_and_filtered_by_capability_and_role() {
         })
         .await
         .unwrap();
-    assert_eq!(importable.matches, 5);
+    // Six: the header's square first pad is typed geometry, so it imports too.
+    assert_eq!(importable.matches, 6);
     let referenced = cat
         .search(&Query {
             role: Some(Role::Reference),
@@ -338,13 +339,30 @@ async fn search_is_typed_paged_and_filtered_by_capability_and_role() {
 }
 
 #[tokio::test]
-async fn unsupported_lands_and_missing_files_stay_inspectable() {
+async fn typed_lands_and_missing_files_stay_inspectable() {
     let dir = tempfile::tempdir().unwrap();
     let mut cat = open(dir.path()).await;
 
     let header = cat.fetch("Connectors", "CONN-1X02-254").await.unwrap();
-    let why = header.part.as_ref().unwrap_err();
-    assert!(why.contains("only circular lands"), "{why}");
+    // The header's square first pad is typed geometry now, not an unsupported land.
+    let part = header
+        .part
+        .as_ref()
+        .unwrap_or_else(|why| panic!("the rectangular land imports: {why}"));
+    let lands: Vec<lince_ecad::Land> = part.terminals.values().map(|t| t.land()).collect();
+    assert!(
+        lands.contains(&lince_ecad::Land::Rect {
+            size: [1_700_000, 1_700_000]
+        }),
+        "{lands:?}"
+    );
+    assert!(
+        lands.contains(&lince_ecad::Land::Circle {
+            diameter: 1_700_000
+        }),
+        "{lands:?}"
+    );
+    assert!(part.terminals.values().all(|t| t.drill() == 1_000_000));
     assert_eq!(header.inspection.pins.len(), 2);
     for notice in [
         "3D model Lince_Connector.3dshapes/PinHeader_1x02.wrl: file missing",
@@ -356,7 +374,10 @@ async fn unsupported_lands_and_missing_files_stay_inspectable() {
         );
     }
     let package = header.package();
-    assert!(package.part().is_err());
+    assert!(
+        package.part().is_ok(),
+        "the packed closure imports the same typed lands"
+    );
     assert!(package.withheld.contains(
         &"3D model Lince_Connector.3dshapes/PinHeader_1x02.wrl: file missing".to_string()
     ));

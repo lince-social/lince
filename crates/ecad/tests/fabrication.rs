@@ -1,4 +1,4 @@
-use lince_ecad::{Document, Pin, fabrication::*};
+use lince_ecad::{Document, Pin, Side, fabrication::*};
 #[test]
 fn pcb_export_roundtrip() {
     let d = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
@@ -24,6 +24,57 @@ fn pcb_export_roundtrip() {
     assert!(f["plated.xnc"].contains("X2.000000Y2.000000"));
     assert!(f["top.gbr"].contains("%TO.N,VCC*%"));
     assert!(export(&d, 0).is_err());
+}
+
+/// `b43` places nothing mirrored, and every one of its terminals is a plated hole through the
+/// board, whose copper reaches the whole stack from either face. Nothing a mirror can change
+/// reaches this card, so its delivery is byte for byte the one published before a mirrored
+/// placement was accounted for anywhere. Both ends of that are asserted: the design, where every
+/// land's delivered face equals the face it states, and the artworks, where every land is flashed
+/// on those faces and on no other.
+#[test]
+fn b43_carries_no_mirrored_placement_so_its_delivery_is_unchanged() {
+    let doc = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
+    let d = doc.design();
+    assert!(
+        d.instances.values().all(|i| !i.mirrored),
+        "no occurrence of b43 is mirrored"
+    );
+    assert_eq!(d.nets.len(), 5, "and it still gives its five nets");
+    for (&instance, i) in &d.instances {
+        for (&terminal, t) in &d.parts[&i.part].terminals {
+            assert!(
+                t.hole().through(),
+                "{} pin {} is a hole through the board",
+                i.label,
+                t.pin
+            );
+            assert_eq!(
+                d.pad_side(Pin { instance, terminal }),
+                Some(t.layers().side()),
+                "and the mirror is the identity on it"
+            );
+        }
+    }
+    let files = export(&doc, doc.revision()).unwrap();
+    // The flash is found by label and pin, so neither key is needed here.
+    for i in d.instances.values() {
+        for t in d.parts[&i.part].terminals.values() {
+            let flash = format!("%TO.P,{},{}*%", i.label, t.pin);
+            let side = t.layers().side();
+            let both = t.hole().through() || side == Side::Both;
+            assert_eq!(
+                files["top.gbr"].contains(&flash),
+                both || side == Side::Top,
+                "{flash} on the front"
+            );
+            assert_eq!(
+                files["bottom.gbr"].contains(&flash),
+                both || side == Side::Bottom,
+                "{flash} on the back"
+            );
+        }
+    }
 }
 
 #[test]

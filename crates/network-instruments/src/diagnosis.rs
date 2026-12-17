@@ -7,17 +7,25 @@
 //! | [`Class::Wiring`] | The circuit as drawn: a missing or doubled reference, a dangling or floating net, a source with no return, a shorted source, a loop of capacitors, a cut set of current constraints | [`check`], before any solve |
 //! | [`Class::Model`] | A part the native solver has no equations for, or a parameter outside its model's domain | [`check`] |
 //! | [`Class::Solver`] | The native solver could not solve a circuit it accepted: a singular matrix, Newton not converging, a step below 1 ns, a group too large | The solve, with the solver's own error ([`Reason`]) |
-//! | [`Class::Rating`] | An authored rating exceeded: above its limit, and for how long against its dwell | The run ([`crate::watch::Watch`]) |
+//! | [`Class::Rating`] | An authored rating exceeded: above its limit, and for how long against its dwell; or one this record cannot observe | The run ([`crate::watch::Watch`]) or a record ([`evaluate`]) |
 //! | [`Class::Damage`] | A part put into the damage state its rating defines | The run, when a rating trips |
 //!
 //! Every finding names the parts and terminals it is about, the nets, the limits involved (a
 //! parameter's domain, a rating with its dwell and the value observed) and, for a rating, the
 //! damage state the part's author defined, if any. Nothing is inferred for a part that has no
 //! rating: there is no universal current limit and no universal burn-out.
+//!
+//! A breach is a report about a limit and a damage state is a prediction about a part: they are
+//! two findings of two classes and are never merged. [`evaluate`] reads a recorded capture and
+//! changes nothing at all, so a breach found there cannot alter conduction; only the run
+//! ([`crate::watch::Watch`]), applying a damage model an author wrote, does that.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use lince_network_solver::{ElementId, Error, Model, Node};
+
+use crate::capture::Capture;
+use crate::probe::ProbeId;
 
 /// One end of a two-terminal part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -308,6 +316,10 @@ pub enum Kind {
     },
     /// A part put into the damage state its rating defines.
     Damaged,
+    /// An authored rating this record says nothing about: no channel carries the part's voltage,
+    /// or the rated quantity cannot be derived from a voltage for the part's model. It is
+    /// neither met nor exceeded, and it is not a failure.
+    Unobserved { rated: Rated },
 }
 
 impl Kind {
@@ -325,7 +337,7 @@ impl Kind {
             | Kind::CurrentCutset => Class::Wiring,
             Kind::UnsupportedModel | Kind::OutOfDomain => Class::Model,
             Kind::SolverFailure(_) => Class::Solver,
-            Kind::RatingExceeded { .. } => Class::Rating,
+            Kind::RatingExceeded { .. } | Kind::Unobserved { .. } => Class::Rating,
             Kind::Damaged => Class::Damage,
         }
     }
@@ -333,7 +345,9 @@ impl Kind {
     pub fn severity(&self) -> Severity {
         match self {
             Kind::DanglingNet(_) | Kind::FloatingNet(_) | Kind::OpenLoop => Severity::Warning,
-            Kind::RatingExceeded { fault_ns: None, .. } => Severity::Warning,
+            Kind::RatingExceeded { fault_ns: None, .. } | Kind::Unobserved { .. } => {
+                Severity::Warning
+            }
             _ => Severity::Error,
         }
     }
@@ -355,6 +369,7 @@ impl Kind {
             Kind::SolverFailure(_) => "solver failure",
             Kind::RatingExceeded { .. } => "rating exceeded",
             Kind::Damaged => "damage state",
+            Kind::Unobserved { .. } => "rating not observed",
         }
     }
 }
@@ -1010,4 +1025,260 @@ pub(crate) fn failure(
 pub fn diagnose(circuit: &Circuit) -> Vec<Finding> {
     let watch = crate::watch::Watch::new("diagnosis", circuit.clone(), Default::default());
     watch.design().to_vec()
+}
+
+/// The rated quantity of a part at `volts` across it, from the part's authored model: the same
+/// relation the solver uses, evaluated on a recorded voltage instead of on live state.
+///
+/// A current and a power need the model to turn a voltage into a current, so a part whose
+/// current is a branch unknown (a source, a capacitor, an inductor) has none here and is
+/// reported as [`Kind::Unobserved`] rather than guessed at.
+fn rated_at(model: Model, rated: Rated, volts: f64) -> Option<f64> {
+    let amps = match model {
+        Model::Resistor { ohms } => Some(volts / ohms),
+        Model::Switch {
+            closed,
+            on_ohms,
+            off_ohms,
+        } => Some(volts / if closed { on_ohms } else { off_ohms }),
+        Model::Diode {
+            saturation_amps,
+            thermal_volts,
+        } => Some(saturation_amps * (volts / thermal_volts).exp_m1()),
+        _ => None,
+    };
+    match rated {
+        Rated::Voltage => Some(volts),
+        Rated::Current => amps,
+        Rated::Power => amps.map(|a| volts * a),
+    }
+}
+
+/// One excursion of one rating over a record: when it went above its limit, when it came back
+/// within it, when the dwell ran out, and the largest magnitude seen while it lasted.
+struct Episode {
+    onset_ns: u64,
+    cleared_ns: Option<u64>,
+    fault_ns: Option<u64>,
+    peak: f64,
+}
+
+/// Every excursion of one rating over the record, in time order. The last one is open when the
+/// record ends while the condition still holds: neither cleared nor faulted.
+fn episodes(
+    model: Model,
+    rating: &Rating,
+    samples: &[&crate::capture::Sample],
+    slot: usize,
+) -> Vec<Episode> {
+    let mut out: Vec<Episode> = Vec::new();
+    let mut open: Option<Episode> = None;
+    for s in samples {
+        let Some(&volts) = s.values.get(slot) else {
+            continue;
+        };
+        let Some(value) = rated_at(model, rating.rated, volts) else {
+            continue;
+        };
+        let magnitude = value.abs();
+        let above = magnitude > rating.limit;
+        match (open.as_mut(), above) {
+            (None, true) => {
+                open = Some(Episode {
+                    onset_ns: s.time_ns,
+                    cleared_ns: None,
+                    // A dwell of zero is out at the onset.
+                    fault_ns: (rating.dwell_ns == 0).then_some(s.time_ns),
+                    peak: magnitude,
+                });
+            }
+            (Some(episode), true) => {
+                episode.peak = episode.peak.max(magnitude);
+                if episode.onset_ns.saturating_add(rating.dwell_ns) <= s.time_ns {
+                    episode.fault_ns = Some(episode.onset_ns.saturating_add(rating.dwell_ns));
+                }
+            }
+            (Some(episode), false) => {
+                episode.cleared_ns = Some(s.time_ns);
+            }
+            (None, false) => {}
+        }
+        let done = open
+            .as_ref()
+            .is_some_and(|e| e.cleared_ns.is_some() || e.fault_ns.is_some());
+        if done {
+            let episode = open.take().expect("an open excursion");
+            // A tripped rating is latched: a record cannot reset one, so it ends the walk.
+            let latched = episode.fault_ns.is_some();
+            out.push(episode);
+            if latched {
+                break;
+            }
+        }
+    }
+    out.extend(open);
+    out
+}
+
+/// Evaluate ratings over recorded solver samples. A breach is a report about a limit; only an
+/// explicitly authored damage model changes conduction.
+///
+/// `channel_of` names, for each part, the capture channel carrying the voltage across it
+/// (terminal a against terminal b). The rated current and power are derived from the part's
+/// authored model at that voltage, the way the solver relates them; a capture records numbers,
+/// so nothing else could tell which quantity a channel holds.
+///
+/// The rule is the authored one: the magnitude of the rated quantity above the limit, held
+/// without a break for the dwell. The onset and the clearing are the samples they are seen at,
+/// and the fault is at onset plus dwell — the instant the rating names — once a sample at or
+/// past it shows the condition still holding. A record whose samples are coarser than a dwell
+/// can only say what its samples say; it never invents a crossing between two of them. A dwell
+/// of zero faults at the onset. A tripped rating is latched, as in a run, so it is reported once.
+///
+/// Four outcomes stay apart:
+///
+/// | Finding | Class | What it is |
+/// | --- | --- | --- |
+/// | [`Kind::RatingExceeded`] | [`Class::Rating`] | A breach: a report about a limit, with its onset, its clearing or its fault |
+/// | [`Kind::Damaged`] | [`Class::Damage`] | A prediction from the damage model the author wrote, only where a fault was established |
+/// | [`Kind::Unobserved`] | [`Class::Rating`] | No channel carries the part's voltage, or its model cannot give the rated quantity: neither met nor exceeded |
+/// | [`Kind::UnsupportedModel`] | [`Class::Model`] | The native solver has no equations for the part: no rating verdict at all, and not a failing part |
+///
+/// This function borrows the record and the circuit and writes to neither: every sample and
+/// every element is bit-identical afterwards, breach or no breach.
+pub fn evaluate(
+    capture: &Capture,
+    circuit: &Circuit,
+    channel_of: &dyn Fn(ElementId) -> Option<ProbeId>,
+) -> Vec<Finding> {
+    let samples = capture.samples();
+    let mut out = Vec::new();
+    for part in &circuit.parts {
+        if part.ratings.is_empty() {
+            continue;
+        }
+        let model = match &part.model {
+            PartModel::Native(model) => *model,
+            PartModel::Other { kind } => {
+                out.push(
+                    Finding::new(
+                        Kind::UnsupportedModel,
+                        vec![part.id],
+                        part.terminals().to_vec(),
+                    )
+                    .says(format!(
+                        "{}: the native solver has no {kind} model, so this record cannot say \
+                         whether its ratings are met; an unsupported model is not a failing one.",
+                        part.name
+                    )),
+                );
+                continue;
+            }
+        };
+        let channel = channel_of(part.id)
+            .and_then(|id| capture.setup().channels.iter().position(|&c| c == id));
+        for rating in &part.ratings {
+            let limit = Limit {
+                part: part.id,
+                quantity: rating.rated.name(),
+                unit: rating.rated.unit(),
+                bound: Bound::AtMost(rating.limit),
+                dwell_ns: Some(rating.dwell_ns),
+                observed: None,
+            };
+            let readable = channel.filter(|_| rated_at(model, rating.rated, 1.).is_some());
+            let Some(slot) = readable else {
+                let mut f = Finding::new(
+                    Kind::Unobserved {
+                        rated: rating.rated,
+                    },
+                    vec![part.id],
+                    part.terminals().to_vec(),
+                )
+                .says(format!(
+                    "{}: this record says nothing about its {} rating of {}; no channel carries \
+                     the voltage across it, or its model cannot give that quantity from one.",
+                    part.name,
+                    rating.rated.name(),
+                    si(rating.limit, rating.rated.unit())
+                ));
+                f.limits.push(limit);
+                f.damage = rating.damage.clone();
+                out.push(f);
+                continue;
+            };
+            for episode in episodes(model, rating, &samples, slot) {
+                out.extend(reported(part, rating, &episode, limit));
+            }
+        }
+    }
+    out
+}
+
+/// One excursion as findings: the breach, and the damage the author's model predicts.
+fn reported(part: &Part, rating: &Rating, episode: &Episode, limit: Limit) -> Vec<Finding> {
+    let seen = Limit {
+        observed: Some(episode.peak),
+        ..limit
+    };
+    let mut told = format!(
+        "{}: {} {} is above its rating of {} from {}.",
+        part.name,
+        rating.rated.name(),
+        si(episode.peak, rating.rated.unit()),
+        si(rating.limit, rating.rated.unit()),
+        duration(episode.onset_ns)
+    );
+    match (episode.cleared_ns, episode.fault_ns) {
+        (Some(t), _) => told.push_str(&format!(
+            " Back within it at {} after {}, shorter than its dwell of {}: no fault.",
+            duration(t),
+            duration(t.saturating_sub(episode.onset_ns)),
+            duration(rating.dwell_ns)
+        )),
+        (None, Some(t)) => told.push_str(&format!(
+            " It stayed above for its dwell of {}: the rating is exceeded from {}.",
+            duration(rating.dwell_ns),
+            duration(t)
+        )),
+        (None, None) => told.push_str(&format!(
+            " The record ends before its dwell of {} is out: no fault is established here.",
+            duration(rating.dwell_ns)
+        )),
+    }
+    let mut breach = Finding::new(
+        Kind::RatingExceeded {
+            rated: rating.rated,
+            onset_ns: episode.onset_ns,
+            cleared_ns: episode.cleared_ns,
+            fault_ns: episode.fault_ns,
+        },
+        vec![part.id],
+        part.terminals().to_vec(),
+    );
+    breach.at_ns = Some(episode.onset_ns);
+    breach.limits.push(seen);
+    breach.damage = rating.damage.clone();
+    breach.text = told;
+    let mut out = vec![breach];
+    if let (Some(t), Some(d)) = (episode.fault_ns, rating.damage.clone()) {
+        let mut damage = Finding::new(Kind::Damaged, vec![part.id], part.terminals().to_vec());
+        damage.at_ns = Some(t);
+        damage.text = format!(
+            "{} would be in its damage state \"{}\" from {}{}. This is a prediction read off a \
+             record: nothing here changed the circuit's conduction.",
+            part.name,
+            d.name,
+            duration(t),
+            if d.imposed {
+                ", by an imposed failure rule, not by modeled damage physics"
+            } else {
+                ""
+            }
+        );
+        damage.limits.push(seen);
+        damage.damage = Some(d);
+        out.push(damage);
+    }
+    out
 }

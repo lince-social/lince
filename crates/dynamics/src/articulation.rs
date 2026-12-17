@@ -26,9 +26,18 @@
 //!   (1/120 s, [`SUBSTEPS`] substeps), with its controller, targets and observations as ports,
 //!   snapshots and a state hash, so a capture can replay it.
 //!
+//! - **Loads out.** [`Articulation::reactions`] and [`Articulation::power_w`] put the chain's
+//!   hinge reactions, their rates, their points and the tip's floor contact into the shape
+//!   17 (the coupled experiment) and 07 (loads and heat) take them,
+//!   [`crate::jointed::study::Reactions`], time-stamped at the chain's own clock (Ailuros 08
+//!   "Expose power and reactions to 17 and 07").
+//!
 //! The planar reduced-coordinate model stands beside rapier's worlds, as the mechanical aggregate
-//! does: Dynamics' rapier joint sets stay empty until spatial joints are admitted.
+//! does. It is a reduced model by choice, not for want of a spatial one: [`crate::jointed`] now
+//! builds all six mate kinds as rapier joints, and a chain mapped here still goes through this
+//! planar model because a planar chain's limits, motors and handoff are what stage 142 asks for.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use lince_wire::stepping::{
@@ -36,6 +45,8 @@ use lince_wire::stepping::{
     Stepping, Time, Ty, Value,
 };
 use lince_wire::{DT, TICK_NS};
+
+use crate::jointed::study;
 
 /// Gravity along −y, m/s².
 pub const GRAVITY: f64 = 9.81;
@@ -841,6 +852,88 @@ impl Articulation {
 
     pub fn work(&self) -> Work {
         self.live.work
+    }
+
+    /// The torque applied at each hinge as it stands, N·m: the external hold, plus the motor's
+    /// bounded effort under [`Controller::Motors`] or the passive damping under
+    /// [`Controller::Passive`]. Under [`Controller::Animation`] nothing is applied, because
+    /// nothing integrates.
+    pub fn joint_torques(&self) -> Vec<f64> {
+        let s = &self.live.state;
+        (0..self.chain.len())
+            .map(|k| {
+                let l = &self.chain.links[k];
+                self.live.external_nm[k]
+                    + match self.live.controller {
+                        Controller::Motors => {
+                            let raw = l.motor.stiffness * (self.live.targets[k] - s.q[k])
+                                + l.motor.damping * (self.live.target_rates[k] - s.qd[k]);
+                            raw.clamp(-l.motor.max_torque, l.motor.max_torque)
+                        }
+                        Controller::Passive => -PASSIVE_DAMPING * s.qd[k],
+                        Controller::Animation => 0.0,
+                    }
+            })
+            .collect()
+    }
+
+    /// The chain's reactions in the shape 17 (the coupled experiment) and 07 (loads and heat)
+    /// take them, time-stamped at the chain's own clock.
+    ///
+    /// The chain is planar, so hinge `k`'s reaction is a moment about the plane's normal and its
+    /// twist is the hinge rate about the same axis; its point is hinge `k`'s position, with zero
+    /// on the normal. The tip's floor contact is reported with its normal force. The planar model
+    /// does not retain the tangential contact force, so the contact's own friction loss is left
+    /// at zero here and the losses this reports are the hinges'; what the floor dissipates is
+    /// measured by the rigid world, not by this reduction.
+    pub fn reactions(&self) -> study::Reactions {
+        let points = self.points();
+        let torques = self.joint_torques();
+        let mut by_constraint = BTreeMap::new();
+        let mut by_constraint_twist = BTreeMap::new();
+        let mut by_constraint_at = BTreeMap::new();
+        for (k, tau) in torques.iter().enumerate() {
+            by_constraint.insert(k, [0.0, 0.0, 0.0, 0.0, 0.0, *tau]);
+            by_constraint_twist.insert(
+                k,
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    self.live.state.qd.get(k).copied().unwrap_or(0.0),
+                ],
+            );
+            let at = points.get(k).copied().unwrap_or([0.0; 2]);
+            by_constraint_at.insert(k, [at[0], at[1], 0.0]);
+        }
+        let tip = points.last().copied().unwrap_or([0.0; 2]);
+        let contact = self.live.contact;
+        let by_contact = if contact.touching {
+            vec![study::Contact {
+                at_m: [tip[0], tip[1], 0.0],
+                normal: [0.0, 1.0, 0.0],
+                normal_n: contact.normal,
+                friction_n: 0.0,
+                slip_m_s: 0.0,
+            }]
+        } else {
+            Vec::new()
+        };
+        study::Reactions {
+            by_constraint,
+            by_contact,
+            by_constraint_twist,
+            by_constraint_at,
+            at_ns: self.live.now,
+        }
+    }
+
+    /// The mechanical power crossing the chain's hinges and its floor contact, watts. Positive
+    /// is power put into the chain.
+    pub fn power_w(&self) -> f64 {
+        self.reactions().power_w()
     }
 
     /// Apply an instantaneous generalized impulse at the current boundary.

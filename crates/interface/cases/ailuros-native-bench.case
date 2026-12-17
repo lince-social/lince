@@ -1,0 +1,121 @@
+# Ailuros 10 · the seven-terminal bench built from loose parts offline, its sheet proposed and
+# accepted, both probe loads read, the jumper moved to a wrong row and the two implementations
+# compared (`Workbench.lingua`, the `ailuros_native_bench` and `bench_wrong_row` rows).
+#
+# The readings are the specification's own: J1.2 against RET is 2.500 V with an ideal probe, a
+# 1 kΩ meter pulls it to 1.667 V within 1 mV, and detaching the meter restores 2.500 V. With W1
+# moved from C6 to E3, SENSE is joined to RET, so J1.2 and J1.3 share a conductor and their ideal
+# potential difference is zero, while the unedited sheet still gives 2.500 V.
+case ailuros_native_bench
+covers ailuros-native-bench
+tags interface ailuros
+timeout 90
+data "ailuros-bench"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Bench"
+
+# No network, no external CAD program, no external simulator: the bundled native evaluators only.
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" other ""
+
+# Loose parts into sockets: J1 at A1–A3, R1 at B1/B6, R2 at D2/D7, W1 at C2/C6, W2 at C3/C7.
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A1"
+click field "Contact" in "Ailuros Project"
+type "B1"
+click field "Component value" in "Ailuros Project"
+type "1 kΩ"
+click field "Contact" in "Ailuros Project"
+type "D2"
+click field "Component value" in "Ailuros Project"
+type "1 kΩ"
+click field "Contact" in "Ailuros Project"
+type "C2"
+click field "Contact" in "Ailuros Project"
+type "C6"
+click field "Contact" in "Ailuros Project"
+type "C3"
+click field "Contact" in "Ailuros Project"
+type "C7"
+
+# Propose the sheet and accept it: only explicit acceptance writes the wires, junctions and labels.
+click button "Propose sheet from bench" in "Ailuros Project"
+wait for button "Accept sheet" in "Ailuros Project"
+click button "Accept sheet" in "Ailuros Project"
+wait for group "Sheet" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# The full left Edit panel stays intact above the bottom workspace controls while the bench is
+# open — the same geometry `edit_panel_usable_bounds` requires, with a Castle on the canvas.
+edit on
+wait for group "Edit panel"
+wait for button "Done editing"
+expect group "Edit panel" left 0 within 0.1
+expect group "Edit panel" width 420 within 0.1
+expect group "Edit panel" above button "Done editing" gap 8 within 0.1
+expect group "Edit panel" inside
+click button "Done editing"
+wait for button "Edit mode"
+wait gone group "Edit panel"
+
+# Probe J1.2 against RET, ideal first.
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A2"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+
+# A 1 kΩ meter loads the circuit once: 1.667 V within 1 mV.
+click field "Probe load" in "Ailuros Project"
+type "1 kΩ"
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
+# Disconnecting it restores the ideal reading.
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Move W1 from C6 to E3: SENSE is shorted to RET and R1.2 is stranded on the prototype.
+click field "Contact" in "Ailuros Project"
+type "C6"
+click field "Contact" in "Ailuros Project"
+type "E3"
+click button "As wired" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Terminal groups" in "Ailuros Project" number 2
+wait for label "Meter reading" in "Ailuros Project" number 0 within 0.001
+# The sheet was not edited, so As drawn still answers 2.500 V.
+click button "As drawn" in "Ailuros Project"
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+
+# Undo restores the independent partitions.
+click button "Undo" in "Ailuros Project"
+click button "As wired" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Save, then resolve the same contacts and repeat the readings on the saved revision.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+click field "Contact" in "Ailuros Project"
+type "A2"
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+tree

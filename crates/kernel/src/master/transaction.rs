@@ -1,10 +1,36 @@
 //! Communication-point transactions for coordinated domain inputs. Snapshots stay on
 //! the owner thread. Long captures keep domain bytes plus the external event log.
+//!
+//! # A model switch is one of them (Fidelity, "Switching a running object")
+//!
+//! [`Transaction`] makes replacing the model that owns a group of domains a transaction with four
+//! properties:
+//!
+//! 1. Due inputs settle in **one deterministic order** — by domain, then port, then the order
+//!    they were staged in — at an accepted time, **before** anything is swapped.
+//! 2. Ownership transfers **exactly once**. The previous owner's jobs and timers are retired
+//!    (it is paused, so nothing it had pending can still fire) and its generation is spent, so a
+//!    **late result** from it is refused with [`crate::Refusal::Retired`].
+//! 3. An event exactly at the switch is delivered **once**: it settles with the due inputs and is
+//!    not staged again.
+//! 4. A failure or a cancellation is an outcome, not a flag: [`Handover::KeptPrevious`] leaves
+//!    the last valid owner in place when there is one, and [`Handover::Paused`] stops the whole
+//!    affected group when there is not.
+//!
+//! # State maps stay beside their evaluators
+//!
+//! A switch carries a [`StateMap`]: bytes the evaluator supplies and the evaluator reads back.
+//! **The kernel deliberately cannot read it.** It has no schema for it, never inspects or
+//! rewrites it, and never decides from it — mapping phase, stored charge or energy is the
+//! evaluator's, beside the model that understands those words. The kernel only guarantees that
+//! the bytes reach the new owner with the switch they belong to, or do not reach it at all.
 
 use super::{DomainId, Master, Mode, Wire};
 use lince_wire::stepping::{
     Advanced, Causality, Clock, Port, PortId, Snapshot, Stamp, StepError, Time, Value,
 };
+
+use crate::refusal::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Input {
@@ -54,6 +80,7 @@ struct Frozen {
 pub struct Checkpoint {
     now: Time,
     wakes: u64,
+    sources: super::Wakes,
     entries: Vec<Frozen>,
     wires: Vec<Wire>,
     delivered: Vec<Option<Value>>,
@@ -75,6 +102,7 @@ impl Master {
         Checkpoint {
             now: self.now,
             wakes: self.wakes,
+            sources: self.sources,
             entries: self
                 .entries
                 .iter()
@@ -107,6 +135,7 @@ impl Master {
         self.delivered.clone_from(&checkpoint.delivered);
         self.now = checkpoint.now;
         self.wakes = checkpoint.wakes;
+        self.sources = checkpoint.sources;
         Ok(())
     }
 
@@ -205,6 +234,7 @@ impl Master {
             let result = self.transaction(point, &[])?;
             if due.is_some() {
                 self.wakes = self.wakes.saturating_add(1);
+                self.sources.deadlines = self.sources.deadlines.saturating_add(1);
             }
             work = work.saturating_add(result.work);
             if point == t {
@@ -271,6 +301,7 @@ impl Master {
                 .domain
                 .set_input(input.port, input.value)
                 .map_err(|err| SettleError::Delivery(input.domain, err))?;
+            self.sources.inputs = self.sources.inputs.saturating_add(1);
         }
         let mut work = 0_u32;
         let mut last = None;
@@ -345,6 +376,7 @@ impl Master {
                     .set_input(input.port, input.value)
                     .map_err(|err| SettleError::Delivery(input.domain, err))?;
                 self.delivered[index] = Some(input.value);
+                self.sources.output_changes = self.sources.output_changes.saturating_add(1);
                 last = Some(self.wires[index]);
             }
         }
@@ -725,6 +757,8 @@ impl PreparedBoundary<'_> {
             let advanced = self.point(point, &[])?;
             if due.is_some() {
                 self.master.wakes = self.master.wakes.saturating_add(1);
+                self.master.sources.deadlines =
+                    self.master.sources.deadlines.saturating_add(1);
             }
             work = work.saturating_add(advanced.work);
             if point == until {
@@ -760,5 +794,259 @@ impl PreparedBoundary<'_> {
                 Err(err)
             }
         }
+    }
+}
+
+/// What an evaluator's state map is to the kernel: bytes it supplies and reads back. The kernel
+/// deliberately cannot read it — it has no schema for these bytes, never inspects or rewrites
+/// them and never decides from them. Phase, stored charge and energy are words only the
+/// evaluator beside them knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StateMap(pub Vec<u8>);
+
+/// How a model switch ended. An outcome, not a flag: a refusal names itself, and says whether the
+/// previous owner is still in place or the group had to stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Handover {
+    /// Ownership moved, once, at `at`. Every result from a generation before `generation` is a
+    /// late result from an owner that no longer owns the work.
+    Transferred { at: Stamp, generation: u64 },
+    /// Nothing moved and the last valid owner is still running.
+    KeptPrevious { reason: Refusal },
+    /// Nothing moved and no valid owner was left, so every domain of the affected group is
+    /// paused: its clock stands still and it is not due.
+    Paused { reason: Refusal },
+}
+
+/// Inputs one switch may settle at its accepted time, and domains one group may hold.
+pub const MAX_TRANSACTION_INPUTS: usize = 4_096;
+
+/// One model switch over a group of domains, as a transaction (see the module's "A model switch
+/// is one of them"). Hold it for the length of the switch: the exclusive borrow is what keeps
+/// anything else from advancing the master between settling the due inputs and transferring
+/// ownership.
+pub struct Transaction<'a> {
+    master: &'a mut Master,
+    /// Every domain the switch affects, in the order given. These pause together.
+    group: Vec<DomainId>,
+    owner: Option<DomainId>,
+    generation: u64,
+    /// Due inputs staged for the accepted time, in the order they were staged.
+    staged: Vec<Input>,
+    state: Option<StateMap>,
+    at: Option<Stamp>,
+    settled: u32,
+    rejected: u64,
+}
+
+impl std::fmt::Debug for Transaction<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Transaction")
+            .field("group", &self.group)
+            .field("owner", &self.owner)
+            .field("generation", &self.generation)
+            .field("staged", &self.staged.len())
+            .field("at", &self.at)
+            .field("rejected", &self.rejected)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Master {
+    /// Begins a model switch over `group`, whose work `owner` holds now (`None`: nobody holds it
+    /// yet, so there is no previous owner to fall back on). Refused: a group that is too large,
+    /// a domain that is not the master's, and an owner outside its own group.
+    pub fn begin_handover(
+        &mut self,
+        group: Vec<DomainId>,
+        owner: Option<DomainId>,
+    ) -> Result<Transaction<'_>, Refusal> {
+        if group.len() > MAX_TRANSACTION_INPUTS {
+            return Err(Refusal::Full {
+                what: "domains in one handover group",
+                limit: MAX_TRANSACTION_INPUTS,
+            });
+        }
+        for &domain in &group {
+            if self.entries.get(domain as usize).is_none() {
+                return Err(Refusal::UnknownName(format!("domain {domain}")));
+            }
+        }
+        if let Some(owner) = owner
+            && !group.contains(&owner)
+        {
+            return Err(Refusal::UnknownName(format!(
+                "domain {owner} of this group"
+            )));
+        }
+        Ok(Transaction {
+            master: self,
+            group,
+            owner,
+            generation: 0,
+            staged: Vec::new(),
+            state: None,
+            at: None,
+            settled: 0,
+            rejected: 0,
+        })
+    }
+}
+
+impl Transaction<'_> {
+    /// The domain that holds the work now.
+    pub fn owner(&self) -> Option<DomainId> {
+        self.owner
+    }
+
+    /// The owner's generation. It rises by one at every transfer, so a result carrying an older
+    /// one is late.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The state map the last transfer carried, unread.
+    pub fn state(&self) -> Option<&StateMap> {
+        self.state.as_ref()
+    }
+
+    /// Late results refused since the switch began.
+    pub fn rejected(&self) -> u64 {
+        self.rejected
+    }
+
+    /// Events the last transfer settled at its accepted time. An event exactly at the switch is
+    /// among them, once.
+    pub fn settled(&self) -> u32 {
+        self.settled
+    }
+
+    /// The due inputs staged for the accepted time, in the order they were staged.
+    pub fn staged(&self) -> &[Input] {
+        &self.staged
+    }
+
+    /// Stages a due input to settle at the accepted time, before the swap. Refused: a full
+    /// stage, a second writer of one port, and an input the master would not take.
+    pub fn stage(&mut self, input: Input) -> Result<(), Refusal> {
+        if self.staged.len() >= MAX_TRANSACTION_INPUTS {
+            return Err(Refusal::Full {
+                what: "inputs settled by one switch",
+                limit: MAX_TRANSACTION_INPUTS,
+            });
+        }
+        if self
+            .staged
+            .iter()
+            .any(|s| (s.domain, s.port) == (input.domain, input.port))
+        {
+            return Err(Refusal::Duplicate {
+                what: "an input staged for that domain and port",
+            });
+        }
+        let now = self.master.now;
+        self.master
+            .validate_input(input)
+            .map_err(|error| Refusal::Unsettled {
+                at: now,
+                what: format!("{error:?}"),
+            })?;
+        self.staged.push(input);
+        Ok(())
+    }
+
+    /// Transfers the group's work to domain `to` at `at`, carrying `state` for the new owner's
+    /// evaluator to read.
+    ///
+    /// Settles the staged inputs first, in one deterministic order (by domain, then port, then
+    /// the order they were staged), so an event exactly at the switch is delivered once and
+    /// before anything moves. Then ownership moves once: the previous owner is paused, which
+    /// retires the jobs and timers it had pending, and its generation is spent, so
+    /// [`Transaction::offer`] refuses anything it produces afterwards.
+    pub fn handover(&mut self, at: Stamp, to: DomainId, state: Option<StateMap>) -> Handover {
+        if !self.group.contains(&to) {
+            return self.refuse(Refusal::UnknownName(format!("domain {to} of this group")));
+        }
+        if at.time < self.master.now {
+            return self.refuse(Refusal::Past {
+                now: self.master.now,
+                asked: at.time,
+            });
+        }
+        let mut due = self.staged.clone();
+        due.sort_by_key(|input| (input.domain, input.port));
+        let done = match self.master.transaction(at.time, &due) {
+            Ok(done) => done,
+            Err(error) => {
+                return self.refuse(Refusal::Unsettled {
+                    at: at.time,
+                    what: format!("{error:?}"),
+                });
+            }
+        };
+        // The due inputs are settled; they are never staged, or delivered, a second time.
+        self.staged.clear();
+        self.settled = done.work;
+        let previous = self.owner.replace(to);
+        self.generation = self.generation.saturating_add(1);
+        if let Some(previous) = previous.filter(|&previous| previous != to) {
+            self.master.pause(previous);
+        }
+        self.master.run(to);
+        self.state = state;
+        self.at = Some(at);
+        Handover::Transferred {
+            at,
+            generation: self.generation,
+        }
+    }
+
+    /// Cancels a prepared switch. The last valid owner stays in place when there is one,
+    /// otherwise the affected group pauses. The staged inputs are dropped unsettled.
+    pub fn cancel(&mut self) -> Handover {
+        self.staged.clear();
+        let at = self.master.now;
+        self.refuse(Refusal::Unsettled {
+            at,
+            what: "the switch was cancelled".to_owned(),
+        })
+    }
+
+    /// A result the owner of the work produces, delivered to the master. Accepted only from the
+    /// current owner at the current generation: a result from the model a switch replaced is
+    /// late, refused by generation and counted in [`Transaction::rejected`].
+    pub fn offer(
+        &mut self,
+        from: DomainId,
+        generation: u64,
+        input: Input,
+    ) -> Result<(), Refusal> {
+        if self.owner != Some(from) || generation != self.generation {
+            self.rejected = self.rejected.saturating_add(1);
+            return Err(Refusal::Retired {
+                owner: from,
+                generation,
+            });
+        }
+        let now = self.master.now;
+        self.master
+            .set_input(input.domain, input.port, input.value)
+            .map_err(|error| Refusal::Unsettled {
+                at: now,
+                what: format!("{error:?}"),
+            })
+    }
+
+    /// Nothing moved: keep the last valid owner when it is still running, else stop the group.
+    fn refuse(&mut self, reason: Refusal) -> Handover {
+        if let Some(owner) = self.owner
+            && self.master.mode(owner) == Some(Mode::Running)
+        {
+            return Handover::KeptPrevious { reason };
+        }
+        for &domain in &self.group {
+            self.master.pause(domain);
+        }
+        Handover::Paused { reason }
     }
 }

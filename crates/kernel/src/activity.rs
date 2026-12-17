@@ -13,6 +13,13 @@
 //!   0, 0)` when nothing at `t` has been handled yet, else the microstep after the last one
 //!   handled: it is never ordered before an event already handled, and source 0 puts it before
 //!   every node's event of its microstep.
+//! - **Known future inputs.** [`Activity::set_input`] can only ever say "now", so it cannot
+//!   deliver an input at an instant the activity has not reached. [`Activity::queue_input`] does:
+//!   it takes a [`QueuedInput`] at a future instant, bounded at [`MAX_QUEUED_INPUTS`] per
+//!   activity, and refuses an instant at or before the present one rather than applying it late.
+//!   A queued input at microstep 0 of the instant a timer is due is settled **before** that edge
+//!   (`crate::agenda::Rank::External`), so it can retire the timer's generation and the edge
+//!   never fires.
 //!
 //! # Loops (M5.R2)
 //!
@@ -30,6 +37,15 @@
 //! activity falls behind rather than holding its thread); [`Activity::step`] handles the next
 //! instant alone; [`Activity::reset`] goes back to time 0 with every node as it started. Pausing
 //! is the master's ([`crate::master::Master::pause`]): a paused activity's clock does not move.
+//! [`Activity::processed`] counts the events handled, so a test can require that between two
+//! deadlines, with its inputs unchanged, a timed activity handles **none**.
+//!
+//! # Cancelling an edge (Blink)
+//!
+//! Cutting a timed activity's power cancels its next edge and darkens its output;
+//! [`crate::form::Effect::Cancel`] retires that generation in the agenda, so
+//! [`Activity::generations`] counts it as cancelled and no longer as live. Enabling the activity
+//! again arms the timer afresh, at a full interval rather than the remainder of the one it lost.
 
 use std::sync::Arc;
 
@@ -38,7 +54,7 @@ use lince_wire::stepping::{
     StateHasher, StepError, Stepping, Time, Ty, Value,
 };
 
-use crate::agenda::{Agenda, Job, Pending};
+use crate::agenda::{Agenda, Generations, Job, Pending};
 use crate::form::{Checked, Effect, Trigger, duration};
 use crate::refusal::Refusal;
 use crate::trace::{Entry, TraceRing, What};
@@ -60,6 +76,31 @@ pub struct Link {
     pub to: End,
     pub delay: Time,
 }
+
+/// The outside channel a queued input belongs to: a stable id its caller keeps across runs (a
+/// panel's field, a recorded input history, a case). The kernel stamps every external input with
+/// [`SOURCE_INPUT`], which is what puts it before the scheduled edges of its microstep; this id
+/// only tells two queued inputs apart, so that one channel cannot queue the same input twice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Source(pub SourceId);
+
+/// An external input known in advance, delivered at a future instant.
+///
+/// Bounded: an activity holds at most [`MAX_QUEUED_INPUTS`] of them, and a queued input at or
+/// before the present instant is refused rather than applied late.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QueuedInput {
+    /// When it is delivered. Its nanosecond must be after the activity's present one; its
+    /// microstep is the caller's, and microstep 0 precedes every edge scheduled for that instant.
+    pub at: Stamp,
+    /// The activity's own port, as [`Activity::expose`] numbered it.
+    pub port: PortId,
+    pub value: Value,
+    pub source: Source,
+}
+
+/// Queued inputs one activity may hold at once.
+pub const MAX_QUEUED_INPUTS: usize = 64;
 
 /// How much an activity may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +142,12 @@ struct Run {
     generations: Vec<u32>,
     agenda: Agenda,
     guard_trips: u64,
+    /// Events handled since the activity began or was reset.
+    processed: u64,
+    /// Known future inputs not yet delivered, oldest first, and the agenda ids that carry them.
+    /// The two run together: `queued_ids[i]` delivers `queued[i]`.
+    queued: Vec<QueuedInput>,
+    queued_ids: Vec<u64>,
 }
 
 /// An activity's state, inside a [`Snapshot`].
@@ -437,6 +484,99 @@ impl Activity {
         self.run.guard_trips
     }
 
+    /// Events handled since the activity began or was reset. Between two deadlines, with its
+    /// inputs unchanged, a timed activity adds nothing to it.
+    pub fn processed(&self) -> u64 {
+        self.run.processed
+    }
+
+    /// Live timers and cancelled generations of the agenda, counted apart.
+    pub fn generations(&self) -> Generations {
+        self.run.agenda.generations()
+    }
+
+    /// Queues a known future input; its id, which [`Activity::cancel_queued`] takes.
+    ///
+    /// Refused: an instant at or before the present one (it would be applied late), a full queue,
+    /// a duplicate of a queued input's instant, port and source, a port that is not an input of
+    /// this activity, and a value of the wrong kind.
+    pub fn queue_input(&mut self, input: QueuedInput) -> Result<u64, Refusal> {
+        if input.at.time <= self.run.now {
+            return Err(Refusal::Past {
+                now: self.run.now,
+                asked: input.at.time,
+            });
+        }
+        if self.run.queued.len() >= MAX_QUEUED_INPUTS {
+            return Err(Refusal::Full {
+                what: "queued inputs of one activity",
+                limit: MAX_QUEUED_INPUTS,
+            });
+        }
+        if self.run.queued.iter().any(|q| {
+            (q.at, q.port, q.source) == (input.at, input.port, input.source)
+        }) {
+            return Err(Refusal::Duplicate {
+                what: "a queued input of that instant, port and source",
+            });
+        }
+        let port = self
+            .exposed
+            .get(input.port as usize)
+            .ok_or(Refusal::UnknownPort { port: input.port })?;
+        if port.causality != Causality::Input {
+            return Err(Refusal::Causality {
+                port: port.name.clone(),
+                expected: Causality::Input,
+                found: port.causality,
+            });
+        }
+        if !input.value.fits(port.ty) {
+            return Err(Refusal::Expected {
+                what: "a value of the port's type",
+                found: port.ty,
+            });
+        }
+        let end = self.behind[input.port as usize];
+        // Always [`SOURCE_INPUT`]: that is what settles it before the edges of its microstep.
+        let stamp = Stamp::new(input.at.time, input.at.micro, SOURCE_INPUT);
+        let id = self.run.agenda.push(
+            stamp,
+            end.node,
+            Job::Deliver {
+                port: end.port,
+                value: input.value,
+            },
+            None,
+        );
+        self.run.queued.push(input);
+        self.run.queued_ids.push(id);
+        Ok(id)
+    }
+
+    /// Withdraws the queued input `id` before its instant; whether it was still queued.
+    pub fn cancel_queued(&mut self, id: u64) -> bool {
+        let Some(i) = self.run.queued_ids.iter().position(|&q| q == id) else {
+            return false;
+        };
+        self.run.queued.remove(i);
+        self.run.queued_ids.remove(i);
+        self.run.agenda.withdraw(id)
+    }
+
+    /// The known future inputs still to be delivered, in the order they were queued.
+    pub fn queued(&self) -> &[QueuedInput] {
+        &self.run.queued
+    }
+
+    /// One queued input was delivered: it is no longer to come.
+    fn delivered_queued(&mut self, id: u64) {
+        if let Some(i) = self.run.queued_ids.iter().position(|&q| q == id) {
+            self.run.queued.remove(i);
+            self.run.queued_ids.remove(i);
+        }
+    }
+
     /// Handles every event due up to and including `t`, within the budget.
     pub fn run_to(&mut self, t: Time) -> Advanced {
         self.process::<false>(t, false)
@@ -528,6 +668,9 @@ impl Activity {
                 break;
             }
             self.run.agenda.pop();
+            if !self.run.queued_ids.is_empty() {
+                self.delivered_queued(head.id);
+            }
             self.run.now = self.run.now.max(head.stamp.time);
             instant = Some(head.stamp.time);
             if head.stamp.micro > self.budget.per_instant {
@@ -547,6 +690,7 @@ impl Activity {
             if self.dispatch::<STRICT>(head) {
                 self.run.last = Some(head.stamp);
                 work += 1;
+                self.run.processed = self.run.processed.saturating_add(1);
             }
             self.purge();
         }
@@ -656,7 +800,12 @@ impl Activity {
                     }
                     Effect::Cancel(timer) => {
                         let g = tb + timer as usize;
-                        self.run.generations[g] = self.run.generations[g].wrapping_add(1);
+                        let retired = self.run.generations[g];
+                        self.run.generations[g] = retired.wrapping_add(1);
+                        // Retired, not dropped silently: the agenda counts the cancelled
+                        // generation apart from its live timers, and the entry leaves the heap
+                        // when `purge` reaches it.
+                        self.run.agenda.retire_timer(p.node, timer, retired);
                     }
                 }
             }
@@ -710,6 +859,16 @@ impl Activity {
             }
         }
         h.u64(self.run.guard_trips);
+        h.u64(self.run.processed);
+        let generations = self.run.agenda.generations();
+        h.u64(generations.live);
+        h.u64(generations.cancelled);
+        for q in &self.run.queued {
+            h.stamp(q.at);
+            h.u32(u32::from(q.port));
+            h.value(q.value);
+            h.u32(q.source.0);
+        }
         h.finish()
     }
 }

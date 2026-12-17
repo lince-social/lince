@@ -1,31 +1,110 @@
-//! Ideal electrical contact topology for the bounded stage-115 bench.
-//! Prototype edits reference a pinned schematic document and never rewrite its intended nets.
+//! Ideal electrical contact topology for the bounded stage-115 bench, generalised to
+//! project-defined layouts.
+//!
+//! A builder supplies the hole pattern, the pitch and the conductive groups
+//! ([`Layout::from_groups`]); [`Layout::bench`] stays as the regression fixture. What touches is
+//! derived from the authored groups, rails, jumpers and solder bridges alone — **an electrical
+//! connection is never inferred from a rail's printed colour**, and every gap between adjacent
+//! holes of different conductors is a labelled [`Break`].
+//!
+//! A placement can be staged before it is accepted: [`Command::Provisional`] stages a pose that
+//! [`Prototype::topology`] does not see, [`Command::Seat`] accepts it and [`Command::Cancel`]
+//! removes it entirely. Prototype edits reference a pinned schematic document and never rewrite
+//! its intended nets.
 mod fixture;
-pub use fixture::{PITCH, demo_document, wiring_bench};
+pub use fixture::{
+    DIVIDER, J1_TEST, PITCH, R_LEADED, R_TEST, demo_document, divider_bench, divider_board,
+    divider_layout, divider_sheet, j1_test, r_leaded, r_test, wiring_bench,
+};
 
-use crate::{Document, Id, Net, Pin, Point, Result, Side, geometry::Sets, pad_at, valid_point};
+use crate::{Document, Id, Net, Pin, Point, Result, geometry::Sets, pad_at, valid_point};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Surface {
     Breadboard,
     Socket,
     SocketPost,
     Perfboard,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hole {
     pub group: String,
     pub at: Point,
     pub surface: Surface,
 }
+/// A labelled gap between two adjacent holes that are **not** one conductor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Break {
+    pub between: [String; 2],
+    pub label: String,
+}
+/// A compatible, blocked or incompatible seat for one occurrence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggestion {
+    pub anchor_hole: String,
+    /// The occupied hole that blocks this seat.
+    pub blocked: Option<String>,
+    /// Why the package cannot seat here at all.
+    pub incompatible: Option<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     holes: BTreeMap<String, Hole>,
+    pitch: i64,
 }
 impl Layout {
+    /// A project-defined board: an arbitrary hole pattern on `pitch`, each hole naming the
+    /// conductive group it belongs to. Holes of one group are one conductor; nothing else is.
+    pub fn from_groups(holes: BTreeMap<String, Hole>, pitch: i64) -> Result<Layout> {
+        if holes.is_empty() || holes.len() > 4096 || !(1..=crate::MAX_COORD).contains(&pitch) {
+            return Err("a protoboard has 1 to 4096 holes on a positive pitch".into());
+        }
+        let mut seen = BTreeSet::new();
+        for (name, hole) in &holes {
+            if name.trim().is_empty()
+                || hole.group.trim().is_empty()
+                || !valid_point(hole.at)
+                || !seen.insert(hole.at)
+            {
+                return Err(format!("hole {name} has no name, group or distinct position"));
+            }
+        }
+        Ok(Layout { holes, pitch })
+    }
     pub fn holes(&self) -> &BTreeMap<String, Hole> {
         &self.holes
+    }
+    pub fn pitch(&self) -> i64 {
+        self.pitch
+    }
+    /// The holes joined to `group`, in name order: what is revealed under the pointer.
+    pub fn group_members(&self, group: &str) -> Vec<&str> {
+        self.holes
+            .iter()
+            .filter(|(_, h)| h.group == group)
+            .map(|(name, _)| name.as_str())
+            .collect()
+    }
+    /// Every gap between two holes one pitch apart that belong to different conductors, each
+    /// labelled with the two groups it separates. A printed colour says nothing; this does.
+    pub fn breaks(&self) -> Vec<Break> {
+        let mut out = Vec::new();
+        let names: Vec<&String> = self.holes.keys().collect();
+        for (i, a) in names.iter().enumerate() {
+            for b in names.iter().skip(i.saturating_add(1)) {
+                let (x, y) = (&self.holes[*a], &self.holes[*b]);
+                let distance = (x.at[0] - y.at[0]).abs() + (x.at[1] - y.at[1]).abs();
+                if distance == self.pitch && x.group != y.group {
+                    out.push(Break {
+                        between: [(*a).clone(), (*b).clone()],
+                        label: format!("{} and {} are separate conductors", x.group, y.group),
+                    });
+                }
+            }
+        }
+        out
     }
     fn hole(&self, name: &str) -> Result<&Hole> {
         self.holes
@@ -64,6 +143,65 @@ impl Layout {
     }
 }
 
+/// One conductor of an authored cable: which cavity it leaves, which it reaches, the splice it
+/// passes through and the supply whose return it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conductor {
+    pub from: String,
+    pub to: String,
+    pub splice: Option<String>,
+    pub return_of: Option<String>,
+}
+/// An authored cable: its mating face, its numbered cavities, its length and whether it is
+/// shielded. Observations stay with the physical cable, not with the design.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cable {
+    pub face: String,
+    pub cavities: BTreeMap<String, Conductor>,
+    pub length_nm: i64,
+    pub shield: bool,
+}
+impl Cable {
+    /// Every continuity measurement this cable asks for, in cavity order: one leg per
+    /// conductor, split in two at a splice, plus the shield's own run when it is shielded.
+    pub fn continuity_checklist(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for c in self.cavities.values() {
+            match &c.splice {
+                None => out.push((c.from.clone(), c.to.clone())),
+                Some(s) => {
+                    out.push((c.from.clone(), s.clone()));
+                    out.push((s.clone(), c.to.clone()));
+                }
+            }
+        }
+        if self.shield {
+            out.push((format!("{} shield", self.face), "shield return".into()));
+        }
+        out
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.face.trim().is_empty()
+            || self.cavities.is_empty()
+            || self.cavities.len() > 512
+            || !(1..=crate::MAX_COORD).contains(&self.length_nm)
+        {
+            return Err("a cable has a mating face, 1 to 512 cavities and a length".into());
+        }
+        for (cavity, c) in &self.cavities {
+            if cavity.trim().is_empty() || c.from.trim().is_empty() || c.to.trim().is_empty() {
+                return Err(format!("cavity {cavity} has an unnamed end"));
+            }
+            if let Some(of) = &c.return_of
+                && !self.cavities.contains_key(of)
+            {
+                return Err(format!("cavity {cavity} returns an absent conductor {of}"));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seat {
     pub anchor_terminal: Id,
@@ -92,6 +230,15 @@ pub enum Command {
     Unseat {
         instance: Id,
     },
+    /// A staged placement: previewed, not accepted, and absent from [`Prototype::topology`].
+    Provisional {
+        instance: Id,
+        pose: Seat,
+    },
+    /// Escape: the staged placement goes entirely.
+    Cancel {
+        instance: Id,
+    },
     Attach {
         id: Id,
         wire: Jumper,
@@ -113,21 +260,43 @@ pub enum Command {
         ends: [String; 2],
         connected: bool,
     },
+    /// A project-defined rail: one conductor across the whole group, or two conductors split at
+    /// the named hole, which becomes the first hole of the second conductor.
+    Rail {
+        group: String,
+        split_at: Option<String>,
+    },
 }
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Assembly {
     seats: BTreeMap<Id, Seat>,
     jumpers: BTreeMap<Id, Jumper>,
     bridges: BTreeSet<[String; 2]>,
+    #[serde(default)]
+    provisional: BTreeMap<Id, Seat>,
+    #[serde(default)]
+    rails: BTreeMap<String, Option<String>>,
 }
 impl Assembly {
     fn apply(&mut self, c: &Command) -> Result<()> {
         match c {
             Command::Seat { instance, pose } => {
+                self.provisional.remove(instance);
                 self.seats.insert(*instance, pose.clone());
             }
             Command::Unseat { instance } => {
                 self.seats.remove(instance).ok_or("part is not seated")?;
+            }
+            Command::Provisional { instance, pose } => {
+                if self.seats.contains_key(instance) {
+                    return Err("the part is already seated".into());
+                }
+                self.provisional.insert(*instance, pose.clone());
+            }
+            Command::Cancel { instance } => {
+                self.provisional
+                    .remove(instance)
+                    .ok_or("no staged placement to cancel")?;
             }
             Command::Attach { id, wire } => {
                 if self.jumpers.contains_key(id) {
@@ -160,6 +329,9 @@ impl Assembly {
                     return Err("bridge does not exist".into());
                 }
             }
+            Command::Rail { group, split_at } => {
+                self.rails.insert(group.clone(), split_at.clone());
+            }
         }
         Ok(())
     }
@@ -177,8 +349,78 @@ pub struct Topology {
     pub pin_hole: BTreeMap<Pin, String>,
 }
 
-fn extract(source: &Document, prototype: Id, revision: u64, state: &Assembly) -> Result<Topology> {
-    let layout = Layout::bench();
+/// Where every lead of a seated or staged package lands, by hole name.
+fn seated_holes(
+    source: &Document,
+    layout: &Layout,
+    id: Id,
+    pose: &Seat,
+    at: &BTreeMap<Point, &String>,
+) -> Result<Vec<(Pin, String)>> {
+    // A seat states a quarter turn, so there are exactly four. A fifth would seat the package
+    // exactly where the first does — `quarter_turns * 90_000` is reduced modulo a full turn
+    // downstream — and the board would then have two spellings for one pose, which a saved
+    // prototype must not: reopening it has to give back the pose it was written from.
+    if pose.quarter_turns > 3 {
+        return Err(format!(
+            "a seat turns by 0, 1, 2 or 3 quarters, not {}",
+            pose.quarter_turns
+        ));
+    }
+    let design = source.design();
+    let mut inst = design
+        .instances
+        .get(&id)
+        .ok_or("unknown schematic occurrence")?
+        .clone();
+    inst.board_at = [0, 0];
+    inst.quarter_turns = pose.quarter_turns;
+    inst.rotation_mdeg = i32::from(pose.quarter_turns) * 90_000;
+    inst.mirrored = false;
+    let part = design
+        .parts
+        .get(&inst.part)
+        .ok_or("missing pinned part")?;
+    let lead = part
+        .terminals
+        .get(&pose.anchor_terminal)
+        .ok_or("unknown anchor terminal")?;
+    let anchor_offset = pad_at(&inst, lead).ok_or("invalid seat orientation")?;
+    let anchor = layout.hole(&pose.anchor_hole)?;
+    if anchor.surface == Surface::SocketPost {
+        return Err("socket breakout posts accept jumper endpoints only".into());
+    }
+    let mut out = Vec::new();
+    for (&terminal, t) in &part.terminals {
+        if !t.hole().through() {
+            return Err("only through-hole leads may be inserted".into());
+        }
+        let offset = pad_at(&inst, t).ok_or("unsupported lead position")?;
+        let xy = std::array::from_fn(|i| anchor.at[i] + offset[i] - anchor_offset[i]);
+        let hole = *at
+            .get(&xy)
+            .ok_or_else(|| format!("terminal {terminal} has no hole at its rotated span"))?;
+        if layout.hole(hole)?.surface != anchor.surface {
+            return Err("one package must seat on one surface".into());
+        }
+        out.push((
+            Pin {
+                instance: id,
+                terminal,
+            },
+            hole.clone(),
+        ));
+    }
+    Ok(out)
+}
+
+fn extract(
+    source: &Document,
+    layout: &Layout,
+    prototype: Id,
+    revision: u64,
+    state: &Assembly,
+) -> Result<Topology> {
     let mut sets = Sets::new(layout.holes.len());
     let ordinals: BTreeMap<_, _> = layout
         .holes
@@ -190,52 +432,23 @@ fn extract(source: &Document, prototype: Id, revision: u64, state: &Assembly) ->
     let at: BTreeMap<_, _> = layout.holes.iter().map(|(h, item)| (item.at, h)).collect();
     for (name, hole) in &layout.holes {
         let i = ordinals[name.as_str()];
-        let first = groups.entry(&hole.group).or_insert(i);
+        // A project-defined rail split makes two conductors of one printed group: the named
+        // hole starts the second one.
+        let part = match state.rails.get(&hole.group) {
+            Some(Some(split)) if name.as_str() >= split.as_str() => 1,
+            _ => 0,
+        };
+        let first = groups.entry((&hole.group, part)).or_insert(i);
         sets.join(*first, i);
     }
     let mut occupied = BTreeSet::new();
     let mut pin_hole = BTreeMap::new();
     for (&id, pose) in &state.seats {
-        let design = source.design();
-        let mut inst = design
-            .instances
-            .get(&id)
-            .ok_or("unknown schematic occurrence")?
-            .clone();
-        inst.board_at = [0, 0];
-        inst.quarter_turns = pose.quarter_turns;
-        let part = &design.parts[&inst.part];
-        let lead = part
-            .terminals
-            .get(&pose.anchor_terminal)
-            .ok_or("unknown anchor terminal")?;
-        let anchor_offset = pad_at(&inst, lead).ok_or("invalid seat orientation")?;
-        let anchor = layout.hole(&pose.anchor_hole)?;
-        if anchor.surface == Surface::SocketPost {
-            return Err("socket breakout posts accept jumper endpoints only".into());
-        }
-        for (&terminal, t) in &part.terminals {
-            if t.side != Side::Both {
-                return Err("only through-hole leads may be inserted".into());
-            }
-            let offset = pad_at(&inst, t).ok_or("unsupported lead position")?;
-            let xy = std::array::from_fn(|i| anchor.at[i] + offset[i] - anchor_offset[i]);
-            let hole = *at
-                .get(&xy)
-                .ok_or_else(|| format!("terminal {terminal} has no hole at its rotated span"))?;
-            if layout.hole(hole)?.surface != anchor.surface {
-                return Err("one package must seat on one surface".into());
-            }
-            if !occupied.insert(hole.as_str()) {
+        for (pin, hole) in seated_holes(source, layout, id, pose, &at)? {
+            if !occupied.insert(hole.clone()) {
                 return Err(format!("occupied hole {hole}"));
             }
-            pin_hole.insert(
-                Pin {
-                    instance: id,
-                    terminal,
-                },
-                hole.clone(),
-            );
+            pin_hole.insert(pin, hole);
         }
     }
     for wire in state.jumpers.values() {
@@ -244,7 +457,7 @@ fn extract(source: &Document, prototype: Id, revision: u64, state: &Assembly) ->
         }
         for end in &wire.ends {
             layout.hole(end)?;
-            if !occupied.insert(end.as_str()) {
+            if !occupied.insert(end.clone()) {
                 return Err(format!("occupied hole {end}"));
             }
         }
@@ -259,7 +472,7 @@ fn extract(source: &Document, prototype: Id, revision: u64, state: &Assembly) ->
         if ends[0] >= ends[1]
             || a.surface != Surface::Perfboard
             || b.surface != Surface::Perfboard
-            || (a.at[0] - b.at[0]).abs() + (a.at[1] - b.at[1]).abs() != PITCH
+            || (a.at[0] - b.at[0]).abs() + (a.at[1] - b.at[1]).abs() != layout.pitch
         {
             return Err("bridge requires adjacent perfboard lands".into());
         }
@@ -281,7 +494,7 @@ fn extract(source: &Document, prototype: Id, revision: u64, state: &Assembly) ->
         nets.get_mut(&hole_net[h]).unwrap().pins.insert(pin);
     }
     Ok(Topology {
-        document: source.id,
+        document: source.id(),
         source_revision: source.revision(),
         prototype,
         revision,
@@ -299,6 +512,8 @@ pub struct Prototype {
     source_revision: u64,
     revision: u64,
     state: Assembly,
+    #[serde(default = "Layout::bench")]
+    layout: Layout,
 }
 pub struct Undo {
     accepted: Prototype,
@@ -313,17 +528,25 @@ pub struct Preview {
 }
 impl Prototype {
     pub fn new(id: Id, source: &Document) -> Self {
+        Self::on(id, source, Layout::bench())
+    }
+    /// A prototype on a project-defined layout.
+    pub fn on(id: Id, source: &Document, layout: Layout) -> Self {
         Self {
             schema: 1,
             id,
-            document: source.id,
+            document: source.id(),
             source_revision: source.revision(),
             revision: 1,
             state: Assembly::default(),
+            layout,
         }
     }
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    pub fn layout(&self) -> &Layout {
+        &self.layout
     }
     pub fn jumpers(&self) -> &BTreeMap<Id, Jumper> {
         &self.state.jumpers
@@ -331,11 +554,20 @@ impl Prototype {
     pub fn seats(&self) -> &BTreeMap<Id, Seat> {
         &self.state.seats
     }
+    /// The staged placements. They are previewed and inspected, and stay out of
+    /// [`Prototype::topology`] until an explicit [`Command::Seat`] accepts one.
+    pub fn provisional(&self) -> &BTreeMap<Id, Seat> {
+        &self.state.provisional
+    }
+    /// The project-defined rails and where each is split.
+    pub fn rails(&self) -> &BTreeMap<String, Option<String>> {
+        &self.state.rails
+    }
     fn check(&self, source: &Document, expected: u64) -> Result<()> {
         if self.schema != 1 || self.revision == 0 {
             return Err("unknown prototype schema or revision".into());
         }
-        if self.document != source.id || self.source_revision != source.revision() {
+        if self.document != source.id() || self.source_revision != source.revision() {
             return Err("pinned schematic changed".into());
         }
         if self.revision != expected {
@@ -345,7 +577,64 @@ impl Prototype {
     }
     pub fn topology(&self, source: &Document) -> Result<Topology> {
         self.check(source, self.revision)?;
-        extract(source, self.id, self.revision, &self.state)
+        extract(source, &self.layout, self.id, self.revision, &self.state)
+    }
+    /// Every seat this occurrence could take, with the hole that blocks it or the reason it is
+    /// incompatible. A blocked or incompatible seat is shown before anything is committed.
+    pub fn seats_for(&self, source: &Document, instance: Id) -> Vec<Suggestion> {
+        let design = source.design();
+        let Some(inst) = design.instances.get(&instance) else {
+            return Vec::new();
+        };
+        let Some(part) = design.parts.get(&inst.part) else {
+            return Vec::new();
+        };
+        let Some(&anchor_terminal) = part.terminals.keys().next() else {
+            return Vec::new();
+        };
+        let at: BTreeMap<_, _> = self
+            .layout
+            .holes
+            .iter()
+            .map(|(h, item)| (item.at, h))
+            .collect();
+        let mut taken = BTreeSet::new();
+        for (&id, pose) in &self.state.seats {
+            if id == instance {
+                continue;
+            }
+            if let Ok(holes) = seated_holes(source, &self.layout, id, pose, &at) {
+                taken.extend(holes.into_iter().map(|(_, h)| h));
+            }
+        }
+        for wire in self.state.jumpers.values() {
+            taken.extend(wire.ends.iter().cloned());
+        }
+        let mut out = Vec::new();
+        for anchor_hole in self.layout.holes.keys() {
+            let pose = Seat {
+                anchor_terminal,
+                anchor_hole: anchor_hole.clone(),
+                quarter_turns: 0,
+            };
+            let suggestion = match seated_holes(source, &self.layout, instance, &pose, &at) {
+                Err(reason) => Suggestion {
+                    anchor_hole: anchor_hole.clone(),
+                    blocked: None,
+                    incompatible: Some(reason),
+                },
+                Ok(holes) => Suggestion {
+                    anchor_hole: anchor_hole.clone(),
+                    blocked: holes
+                        .iter()
+                        .find(|(_, h)| taken.contains(h))
+                        .map(|(_, h)| h.clone()),
+                    incompatible: None,
+                },
+            };
+            out.push(suggestion);
+        }
+        out
     }
     fn candidate(
         &self,
@@ -357,7 +646,7 @@ impl Prototype {
         let revision = self.revision.checked_add(1).ok_or("revision overflow")?;
         let mut state = self.state.clone();
         state.apply(cmd)?;
-        let topology = extract(source, self.id, revision, &state)?;
+        let topology = extract(source, &self.layout, self.id, revision, &state)?;
         Ok((revision, state, topology))
     }
     pub fn preview(&self, source: &Document, expected: u64, cmd: &Command) -> Result<Preview> {

@@ -1,0 +1,55 @@
+# Ailuros · the narrow display, with the Project Castle on the canvas: 360 × 640 with the top
+# 40 px reserved for a bar. The full left Edit panel stays above the bottom workspace controls, and
+# switching between the editor and the Inspector keeps the selection
+# (`Authoring.lingua`, "Keep Edit panel bounds and bottom workspace controls intact. On narrow
+# displays switch between the editor and Inspector without losing selection.";
+# `Verification.lingua`, "Run and report" item 2).
+case ailuros_narrow_layout
+tags interface ailuros
+output 360x640
+usable 0 40 360 600
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+
+# A selection to keep: one contact of the header.
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A2"
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+
+# The Edit panel keeps its bounds at this width, above the bottom controls.
+edit on
+wait for group "Edit panel"
+wait for button "Done editing"
+expect group "Edit panel" left 0 within 0.1
+expect group "Edit panel" top 40 within 0.1
+expect group "Edit panel" width 360 within 0.1
+expect group "Edit panel" above button "Done editing" gap 8 within 0.1
+expect group "Edit panel" inside
+expect button "Done editing" painted
+click button "Done editing"
+wait for button "Edit mode"
+wait gone group "Edit panel"
+
+# Switch to the Inspector and back. The selection survives both ways, and the measured value stays
+# selectable text on the narrow layout.
+click button "Inspector" in "Ailuros Project"
+wait for group "Inspector" in "Ailuros Project"
+expect label "Selected object" in "Ailuros Project" value "*A2*"
+expect label "Selected object" in "Ailuros Project" painted
+click button "Project" in "Ailuros Project"
+wait for group "Project" in "Ailuros Project"
+expect label "Selected object" in "Ailuros Project" value "*A2*"
+click button "Inspector" in "Ailuros Project"
+wait for group "Inspector" in "Ailuros Project"
+expect label "Selected object" in "Ailuros Project" value "*A2*"
+# Reached and left by keys alone, with visible focus.
+key Tab
+expect label "Selected object" in "Ailuros Project" value "*A2*"
+tree

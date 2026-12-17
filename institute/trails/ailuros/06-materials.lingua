@@ -1,4 +1,4 @@
-Ailuros 06 Materials and processes (@ailuros-06: 0, #part-of @ailuros-custom) {
+Ailuros 06 Materials and processes (@ailuros-06: 0, #part-of @ailuros-custom) { r_JJJPF5R529BA39P5NKT2KJY7ZK
 Start with 01. Develop the material library alongside 04. Compare a folded sheet and a printed shell for the same sensor head. A change of stock, print direction or wall thickness can change the mounting fit, heat path and moving mass together. Let a person see which measurements support each prediction.
 
 ## Rust implementation in Lince
@@ -57,4 +57,4 @@ C1,100.00,20.00,2.00,10.00
 Recover 4 cm³ and 2,500 kg/m³. Divide minimum mass by maximum volume and vice versa. Round outwards to 2,481–2,520 kg/m³. That interval fits a test band of 2,475–2,525 kg/m³. For 2,490–2,510 kg/m³ report uncertainty. Leave physical validation open until a separate coupon has been measured.
 
 Rotate an anisotropic ply and check that directional response changes while mass remains constant. Try a missing conductivity and an out-of-range temperature. Keep mass available while withholding the unsupported thermal result. Undo the selection and recover the assignments.
-}
+} r_JJJPF5R529BA39P5NKT2KJY7ZK

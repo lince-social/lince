@@ -84,7 +84,10 @@ impl Group {
         group.set_state(snapshot)?;
         Ok(group)
     }
-    fn rebuild(&mut self, mut parts: Vec<Element>) -> Result<(), Error> {
+    /// Replace the element list at the current time: the revision advances once, capacitor
+    /// voltages and inductor currents carry over by id, and a refused rebuild leaves the group
+    /// as it was.
+    pub(crate) fn rebuild(&mut self, mut parts: Vec<Element>) -> Result<(), Error> {
         let s = &self.state;
         let revision = s.revision.checked_add(1).ok_or(Error::ResourceLimit)?;
         let stored: Vec<(ElementId, f64)> =

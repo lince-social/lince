@@ -1,0 +1,76 @@
+# Ailuros 01 · the project's round trip, first half: an empty project, the divider drawn, the
+# contacts wired, the native probe run and the whole thing saved (`Authoring.lingua`, the
+# `ailuros_project_round_trip` row). The second half — the reopen in a process of its own, the
+# board, the move of J1 and the second save — is `ailuros-project-reopen.case`, which opens this
+# folder again: one case is one process, so a genuine relaunch needs the case after it.
+#
+# The Ailuros Record carries its uid now, so this case is tied to [ailuros-project-format]
+# (`driver/requirements.rs`). It is the first half only: the requirement is credited when the
+# selection runs this case and `ailuros_project_reopen` after it.
+case ailuros_project_round_trip
+covers ailuros-project-format
+tags interface ailuros
+timeout 60
+data "ailuros-round-trip"
+grant create "ailuros-round-trip/Head.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+
+# Start empty. A blank design is never populated with example parts.
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+wait for label "Project revision" in "Ailuros Project" value "unsaved draft"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+
+# One empty, valid source for the chosen editor.
+click button "Add" in "Ailuros Project"
+wait for button "Add sheet" in "Ailuros Project"
+click button "Add sheet" in "Ailuros Project"
+wait for group "Sheet" in "Ailuros Project"
+
+# Draw the divider: two 1 kΩ resistors and the three-contact header, by typed quantity.
+click field "Contact" in "Ailuros Project"
+type "B1"
+click field "Component value" in "Ailuros Project"
+type "1 kΩ"
+wait for label "Selected object" in "Ailuros Project" other ""
+click field "Contact" in "Ailuros Project"
+type "D2"
+click field "Component value" in "Ailuros Project"
+type "1 kΩ"
+
+# Wire the contacts: VIN J1.1/R1.1, SENSE J1.2/R1.2/R2.1, RET J1.3/R2.2.
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "C2"
+click field "Contact" in "Ailuros Project"
+type "C6"
+click button "Propose sheet from bench" in "Ailuros Project"
+wait for button "Accept sheet" in "Ailuros Project"
+click button "Accept sheet" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# Run the native probe, offline, with an ideal meter.
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A2"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "What supports it?" in "Ailuros Project" other ""
+
+# Save. The receipt names the project, revision and digest; the reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+# The archive's inventory is read without opening or running anything.
+click button "Project" in "Ailuros Project"
+wait for group "Project contents" in "Ailuros Project"
+wait for label "Project contents" in "Ailuros Project" other ""
+tree

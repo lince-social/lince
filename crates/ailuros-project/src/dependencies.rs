@@ -1,0 +1,782 @@
+//! The Openness review: what a dependency obliges, who decided to accept it, and which operation
+//! stops working without it.
+//!
+//! **Three independent decisions, never one.** Permission to *include* a payload, *availability*
+//! of a tool, and proof that an *independent procedure* works are different questions with
+//! different answers ([`ItemStatus`]). A model whose bytes travel with the package can still be
+//! unusable; a tool that is installed can still be unredistributable; and a dependency that is
+//! both present and installed still proves nothing about whether a builder could complete the
+//! operation without it.
+//!
+//! **Three separate uses, never one.** Running a tool, incorporating its code or assets, and
+//! redistributing the tool are assessed separately ([`Use`]). The review is keyed by item id, the
+//! version or digest it was reviewed at, the use, and the affected operation, because the same
+//! library can be fine to run and impossible to ship.
+//!
+//! **Never infer acceptance from an open-source label.** A detected licence name is evidence to
+//! review, not a decision. Nothing here is accepted without an explicit recorded [`Decision`] with
+//! the obligations it accepts, who recorded it and the evidence behind it. [`Review::record`] is
+//! the only way in.
+//!
+//! **Which obligations block.** [`ObligationKind::FieldOfUse`], [`ObligationKind::Royalty`],
+//! [`ObligationKind::Approval`], [`ObligationKind::Subscription`] and [`ObligationKind::Account`]
+//! are the five that would give someone else control over building, modifying, repairing, selling
+//! or sharing the design, so they block adoption from [`Phase::Custom`] onward unless an
+//! independently tested replacement has passed. [`ObligationKind::RetainNotice`],
+//! [`ObligationKind::ShareSource`] and [`ObligationKind::Attribution`] are duties that travel with
+//! the payload: they do not block, and a shared copy must carry them ([`Shared::notices`]).
+//! [`ObligationKind::Unknown`] blocks, because unverified terms stay unknown.
+//!
+//! **Private contracts stay out of the portable copy.** [`Review::record`] refuses any obligation
+//! text carrying an absolute path, a home-directory reference or a drive prefix, so the inventory
+//! cannot leak a local path, a credential or confidential terms into a shared package.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use lince_ailuros_package::dependencies::{Inventory, Item};
+
+use crate::objects::{ObjectKey, ObjectRef};
+use crate::{Error, RevisionId};
+
+/// How far the design has got, which decides what blocks adoption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Phase {
+    /// Use the equipment and software under their terms, and record any limits on reuse and
+    /// sharing. Nothing blocks here; the decision is revisited before it is carried forward.
+    Commodity,
+    /// A builder must be able to complete the operation with independently available inputs and
+    /// tools. Unresolved terms or an untested way around a restriction block adoption.
+    Custom,
+}
+
+/// Which of the three assessments a review entry is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Use {
+    /// Running the tool or model locally.
+    Run,
+    /// Incorporating its code, data or assets into the design.
+    Incorporate,
+    /// Redistributing it to someone else.
+    Redistribute,
+}
+
+impl Use {
+    /// The lowercase id used in keys and reports.
+    pub fn id(self) -> &'static str {
+        match self {
+            Use::Run => "run",
+            Use::Incorporate => "incorporate",
+            Use::Redistribute => "redistribute",
+        }
+    }
+}
+
+/// Every use, in declaration order.
+pub const USES: [Use; 3] = [Use::Run, Use::Incorporate, Use::Redistribute];
+
+impl fmt::Display for Use {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.id())
+    }
+}
+
+/// What a dependency obliges, sorted into the kinds that block and the kinds that travel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ObligationKind {
+    /// Keep a copyright notice with the copied files.
+    RetainNotice,
+    /// Offer the corresponding source of the covered files.
+    ShareSource,
+    /// Credit the origin where the covered work is used.
+    Attribution,
+    /// The terms restrict what the design may be used for.
+    FieldOfUse,
+    /// A payment is owed per unit, per seat or per sale.
+    Royalty,
+    /// Someone outside the project must permit the build, modification, repair, sale or sharing.
+    Approval,
+    /// A paid subscription is required for the operation to work at all.
+    Subscription,
+    /// A vendor account, licence server or key is required.
+    Account,
+    /// The terms have not been established. Unverified terms stay unknown.
+    Unknown,
+}
+
+impl ObligationKind {
+    /// The lowercase id used in reports.
+    pub fn id(self) -> &'static str {
+        match self {
+            ObligationKind::RetainNotice => "retain-notice",
+            ObligationKind::ShareSource => "share-source",
+            ObligationKind::Attribution => "attribution",
+            ObligationKind::FieldOfUse => "field-of-use",
+            ObligationKind::Royalty => "royalty",
+            ObligationKind::Approval => "approval",
+            ObligationKind::Subscription => "subscription",
+            ObligationKind::Account => "account",
+            ObligationKind::Unknown => "unknown",
+        }
+    }
+
+    /// Whether this obligation blocks adoption from [`Phase::Custom`] onward.
+    ///
+    /// The five control obligations do, and so does [`ObligationKind::Unknown`]: paying for
+    /// components, materials, labour, testing and fabrication is compatible with independence, but
+    /// needing someone else's permission is not, and not knowing is not either.
+    pub fn blocks(self) -> bool {
+        matches!(
+            self,
+            ObligationKind::FieldOfUse
+                | ObligationKind::Royalty
+                | ObligationKind::Approval
+                | ObligationKind::Subscription
+                | ObligationKind::Account
+                | ObligationKind::Unknown
+        )
+    }
+
+    /// Whether this obligation travels with the payload into a shared copy.
+    pub fn travels(self) -> bool {
+        matches!(
+            self,
+            ObligationKind::RetainNotice | ObligationKind::ShareSource | ObligationKind::Attribution
+        )
+    }
+
+    /// Why this kind blocks, in a builder's words.
+    pub fn why(self) -> &'static str {
+        match self {
+            ObligationKind::FieldOfUse => "the terms restrict what the design may be used for",
+            ObligationKind::Royalty => "a royalty is owed on the design",
+            ObligationKind::Approval => "an outside party must permit the operation",
+            ObligationKind::Subscription => "the operation needs a paid subscription",
+            ObligationKind::Account => "the operation needs a vendor account, key or licence server",
+            ObligationKind::Unknown => "the terms have not been established",
+            ObligationKind::RetainNotice => "a copyright notice must travel with the copied files",
+            ObligationKind::ShareSource => "the corresponding source must be offered",
+            ObligationKind::Attribution => "the origin must be credited",
+        }
+    }
+}
+
+impl fmt::Display for ObligationKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.id())
+    }
+}
+
+/// One duty a dependency imposes, with exactly which files and acts it covers.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Obligation {
+    /// Which duty this is.
+    pub kind: ObligationKind,
+    /// The package-relative paths and the acts it covers. Never empty: an obligation that covers
+    /// nothing in particular is an obligation nobody can discharge.
+    pub covers: Vec<String>,
+    /// The duty in the terms' own words, with no local path and no credential.
+    pub text: String,
+}
+
+impl Obligation {
+    /// A duty covering the given paths or acts.
+    pub fn new(kind: ObligationKind, covers: &[&str], text: &str) -> Obligation {
+        Obligation {
+            kind,
+            covers: covers.iter().map(|one| (*one).to_owned()).collect(),
+            text: text.to_owned(),
+        }
+    }
+}
+
+/// A builder's recorded decision on one item's obligations.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decision {
+    /// The inventory item this decides.
+    pub item: String,
+    /// The duties this decision accepts, each with what it covers.
+    pub obligations: Vec<Obligation>,
+    /// Whether the duties are accepted. `false` records a deliberate refusal, which is as useful
+    /// as an acceptance and is not the same as no decision at all.
+    pub accepted: bool,
+    /// Who recorded it. An empty name is refused: a decision with no author is not a decision.
+    pub recorded_by: String,
+    /// The checks under `evidence/` that support it, and the dependency items they relied on.
+    pub evidence: Vec<ObjectRef>,
+}
+
+impl Decision {
+    /// An acceptance with no obligations and no evidence, for the simplest case.
+    pub fn accept(item: &str, recorded_by: &str) -> Decision {
+        Decision {
+            item: item.to_owned(),
+            obligations: Vec::new(),
+            accepted: true,
+            recorded_by: recorded_by.to_owned(),
+            evidence: Vec::new(),
+        }
+    }
+
+    /// The uses this decision covers.
+    ///
+    /// Running and incorporating are covered by any acceptance. Redistribution is covered only
+    /// when no accepted obligation blocks: a field-of-use limit, a royalty, an approval, a
+    /// subscription or an account means the payload does not travel, whatever the rest of the
+    /// decision says.
+    pub fn covers(&self, which: Use) -> bool {
+        match which {
+            Use::Run | Use::Incorporate => true,
+            Use::Redistribute => !self
+                .obligations
+                .iter()
+                .any(|obligation| obligation.kind.blocks()),
+        }
+    }
+}
+
+/// An operation that cannot proceed, and the dependency responsible.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Blocked {
+    /// The inventory item responsible.
+    pub item: String,
+    /// The operation that becomes unavailable.
+    pub operation: String,
+    /// Why, in a builder's words.
+    pub reason: String,
+    /// How to remove it, substitute a different part or run the missing comparison.
+    pub replacement: Option<String>,
+}
+
+impl fmt::Display for Blocked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {} ({})", self.operation, self.reason, self.item)?;
+        if let Some(replacement) = &self.replacement {
+            write!(f, "; replacement: {replacement}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Yes, no, or not established. An unverified answer is never a yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tri {
+    /// Established affirmatively.
+    Yes,
+    /// Established negatively.
+    No,
+    /// Not established. Unverified terms stay unknown.
+    Unknown,
+}
+
+/// The three independent decisions about one item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemStatus {
+    /// Is there permission to include this payload in the package?
+    pub included: Tri,
+    /// Is the tool actually available to run here?
+    pub available: Tri,
+    /// Has an independent procedure been shown to work without it?
+    pub independent: Tri,
+}
+
+impl ItemStatus {
+    /// Nothing established yet.
+    pub const UNKNOWN: ItemStatus = ItemStatus {
+        included: Tri::Unknown,
+        available: Tri::Unknown,
+        independent: Tri::Unknown,
+    };
+}
+
+/// What a shared copy must exclude, and which derived data then needs review.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shared {
+    /// Item ids whose payloads must not travel: unresolved, restricted or unreviewed.
+    pub excluded: Vec<String>,
+    /// Operations and derived data that depended on an excluded item and now need review.
+    pub needs_review: Vec<String>,
+    /// The notices that must travel with what does ship.
+    pub notices: Vec<Obligation>,
+}
+
+/// A typed change to the inventory or to the decisions recorded against it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    /// Add or replace one inventory item.
+    Add(Box<Item>),
+    /// Remove one inventory item and every decision that depended on it.
+    Remove {
+        /// The item id to remove.
+        item: String,
+    },
+    /// Record a builder's decision on one item's obligations.
+    Record(Box<Decision>),
+    /// An input changed: drop this item's decision and the decisions that depended on it.
+    Invalidate {
+        /// The item whose input changed.
+        item: String,
+    },
+}
+
+/// One reviewed combination: an item at a version or digest, for one use, affecting one operation.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Key {
+    /// The inventory item id.
+    pub item: String,
+    /// The version or digest it was reviewed at. Changing it revisits the decision.
+    pub at: String,
+    /// Which of the three uses.
+    pub which: Use,
+    /// The operation this entry affects.
+    pub operation: String,
+}
+
+/// What the inventory says about one reviewed combination.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Entry {
+    /// Whether the bytes travel inside the package.
+    included: bool,
+    /// Whether the dependency itself can be obtained.
+    obtainable: bool,
+    /// Whether the terms are still unknown or unverified.
+    unresolved: bool,
+    /// The licence or agreement as declared.
+    license: String,
+    /// The replacement path, when one has been identified.
+    alternative: Option<String>,
+    /// Why the declaration stands as recorded.
+    reason: Option<String>,
+}
+
+/// The Openness review of one project revision.
+#[derive(Clone, Debug, Default)]
+pub struct Review {
+    entries: BTreeMap<Key, Entry>,
+    /// The version or digest each item currently stands at.
+    at: BTreeMap<String, String>,
+    /// The decision recorded for each item, by item id.
+    decisions: BTreeMap<String, Decision>,
+    /// The version or digest each decision was recorded against.
+    recorded_at: BTreeMap<String, String>,
+    /// item -> the items whose decisions cite it as evidence.
+    dependents: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Review {
+    /// An empty review.
+    pub fn new() -> Review {
+        Review::default()
+    }
+
+    /// Build the review from a declared inventory.
+    ///
+    /// Each item contributes one entry per use and per affected operation. The inventory does not
+    /// say which of the three uses a revision makes of an item, so every use starts open and a
+    /// recorded decision closes the ones a builder has actually assessed. An item carrying a digest
+    /// is keyed by that digest, otherwise by its pinned revision: the Record asks for the version
+    /// *or* digest, and a digest is the stronger of the two.
+    pub fn from_inventory(inv: &Inventory) -> Review {
+        let mut review = Review::new();
+        for item in &inv.items {
+            let at = item
+                .sha256
+                .clone()
+                .unwrap_or_else(|| item.revision.clone());
+            let entry = Entry {
+                included: item.included,
+                obtainable: !matches!(
+                    item.source.trim().to_ascii_lowercase().as_str(),
+                    "unavailable" | "none" | ""
+                ),
+                unresolved: item.is_unresolved(),
+                license: item.license.clone(),
+                alternative: item.alternative.clone(),
+                reason: item.reason.clone(),
+            };
+            review.at.insert(item.id.clone(), at.clone());
+            for operation in &item.affects {
+                for which in USES {
+                    review.entries.insert(
+                        Key {
+                            item: item.id.clone(),
+                            at: at.clone(),
+                            which,
+                            operation: operation.clone(),
+                        },
+                        entry.clone(),
+                    );
+                }
+            }
+        }
+        review
+    }
+
+    /// The item ids in the review, sorted.
+    pub fn items(&self) -> Vec<&str> {
+        self.at.keys().map(String::as_str).collect()
+    }
+
+    /// Every reviewed combination, sorted.
+    pub fn keys(&self) -> Vec<&Key> {
+        self.entries.keys().collect()
+    }
+
+    /// The operations one item affects, sorted.
+    pub fn operations(&self, item: &str) -> Vec<&str> {
+        self.entries
+            .keys()
+            .filter(|key| key.item == item)
+            .map(|key| key.operation.as_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    /// The recorded decision for one item, if a builder has recorded one.
+    pub fn decision(&self, item: &str) -> Option<&Decision> {
+        self.decisions.get(item)
+    }
+
+    /// Three independent decisions, never one: permission to include a payload, availability of a
+    /// tool, and proof that an independent procedure works.
+    ///
+    /// An item nobody has recorded a decision for is `Unknown` on all three, whatever its licence
+    /// field says. A detected licence name is evidence to review, not an answer.
+    pub fn status(&self, item: &str) -> ItemStatus {
+        let Some(entry) = self.entry_of(item) else {
+            return ItemStatus::UNKNOWN;
+        };
+        let decision = self.decisions.get(item);
+        let current = self.recorded_at.get(item) == self.at.get(item);
+        let included = match decision {
+            Some(decision) if current && decision.accepted && decision.covers(Use::Incorporate) => {
+                if entry.included {
+                    Tri::Yes
+                } else {
+                    Tri::No
+                }
+            }
+            Some(decision) if current && !decision.accepted => Tri::No,
+            _ => Tri::Unknown,
+        };
+        let available = match decision {
+            _ if !entry.obtainable => Tri::No,
+            Some(decision) if current && decision.accepted && decision.covers(Use::Run) => Tri::Yes,
+            Some(decision) if current && !decision.accepted => Tri::No,
+            _ => Tri::Unknown,
+        };
+        let independent = match decision {
+            Some(decision) if current && decision.accepted && !decision.evidence.is_empty() => {
+                Tri::Yes
+            }
+            _ if entry.alternative.is_none() => Tri::No,
+            _ => Tri::Unknown,
+        };
+        ItemStatus {
+            included,
+            available,
+            independent,
+        }
+    }
+
+    /// Check adoption before applying a Custom choice.
+    ///
+    /// [`Phase::Commodity`] blocks nothing: the equipment and software are used under their terms
+    /// and the limits are recorded for the next review. [`Phase::Custom`] blocks an item with no
+    /// recorded decision, a refused decision, unresolved terms, or a control obligation with no
+    /// independently tested replacement. Every block names the operation that becomes unavailable
+    /// and how to remove, substitute or re-verify the dependency.
+    pub fn adoptable(&self, phase: Phase) -> Result<(), Vec<Blocked>> {
+        if phase == Phase::Commodity {
+            return Ok(());
+        }
+        let mut blocked = Vec::new();
+        for (key, entry) in &self.entries {
+            if key.which == Use::Redistribute {
+                // Redistribution is a release question, not an adoption question.
+                continue;
+            }
+            let decision = self.decisions.get(&key.item);
+            let current = self.recorded_at.get(&key.item) == Some(&key.at);
+            let reason = match decision {
+                None => Some(
+                    "no decision on its obligations has been recorded; an open-source label is \
+                     evidence to review, not an acceptance"
+                        .to_owned(),
+                ),
+                Some(_) if !current => Some(format!(
+                    "the recorded decision covers another version, not {}",
+                    key.at
+                )),
+                Some(decision) if !decision.accepted => {
+                    Some("the recorded decision refuses its obligations".to_owned())
+                }
+                Some(_) if entry.unresolved => Some(format!(
+                    "the terms are still {}; unverified terms stay unknown",
+                    entry.license
+                )),
+                Some(decision) => decision
+                    .obligations
+                    .iter()
+                    .find(|obligation| obligation.kind.blocks())
+                    .filter(|_| decision.evidence.is_empty())
+                    .map(|obligation| {
+                        format!(
+                            "{} and no independent procedure has been shown to pass without it",
+                            obligation.kind.why()
+                        )
+                    }),
+            };
+            if let Some(reason) = reason {
+                blocked.push(Blocked {
+                    item: key.item.clone(),
+                    operation: key.operation.clone(),
+                    reason,
+                    replacement: entry
+                        .alternative
+                        .clone()
+                        .or_else(|| entry.reason.clone().map(|why| format!("recorded: {why}"))),
+                });
+            }
+        }
+        finish(blocked)
+    }
+
+    /// Check release against the exact selected revision.
+    ///
+    /// Adoption is necessary but not sufficient: a release additionally requires that every
+    /// decision was recorded against the exact version or digest the revision ships, and that an
+    /// item whose obligations block carries the evidence of the replacement run. A decision
+    /// recorded for an earlier version of the same item blocks the release and says so.
+    pub fn releasable(&self, revision: &RevisionId) -> Result<(), Vec<Blocked>> {
+        let mut blocked = match self.adoptable(Phase::Custom) {
+            Ok(()) => Vec::new(),
+            Err(reasons) => reasons,
+        };
+        for (item, at) in &self.at {
+            let Some(recorded) = self.recorded_at.get(item) else {
+                continue;
+            };
+            if recorded == at {
+                continue;
+            }
+            for operation in self.operations(item) {
+                blocked.push(Blocked {
+                    item: item.clone(),
+                    operation: operation.to_owned(),
+                    reason: format!(
+                        "revision {revision} ships {item} at {at} but the decision was recorded at \
+                         {recorded}; revisit it before releasing"
+                    ),
+                    replacement: self
+                        .entry_of(item)
+                        .and_then(|entry| entry.alternative.clone()),
+                });
+            }
+        }
+        blocked.sort();
+        blocked.dedup();
+        finish(blocked)
+    }
+
+    /// Record a builder's decision on one item's obligations.
+    ///
+    /// Refuses an item the inventory does not declare, an unnamed author, an obligation that
+    /// covers nothing, and any obligation text carrying an absolute path, a home-directory
+    /// reference or a drive prefix — a private contract must not reach the portable copy.
+    pub fn record(&mut self, decision: Decision) -> Result<(), Error> {
+        let Some(at) = self.at.get(&decision.item).cloned() else {
+            return Err(Error::Refused(format!(
+                "{} is not declared in requirements/dependencies.json, so there is nothing to \
+                 decide about",
+                decision.item
+            )));
+        };
+        if decision.recorded_by.trim().is_empty() {
+            return Err(Error::Refused(format!(
+                "the decision on {} names no author; a decision with no author is not a decision",
+                decision.item
+            )));
+        }
+        for obligation in &decision.obligations {
+            if obligation.covers.is_empty() {
+                return Err(Error::Refused(format!(
+                    "the {} obligation on {} covers no file or act, so nobody can discharge it",
+                    obligation.kind, decision.item
+                )));
+            }
+            if let Some(found) = absolute_path_in(&obligation.text) {
+                return Err(Error::Refused(format!(
+                    "the {} obligation on {} carries the local path {found}; private contracts and \
+                     machine-local paths stay out of the portable copy",
+                    obligation.kind, decision.item
+                )));
+            }
+            for covered in &obligation.covers {
+                if let Some(found) = absolute_path_in(covered) {
+                    return Err(Error::Refused(format!(
+                        "the {} obligation on {} covers the local path {found}; use a \
+                         package-relative path",
+                        obligation.kind, decision.item
+                    )));
+                }
+            }
+        }
+        for object in &decision.evidence {
+            if let ObjectKey::Dependency { id } = &object.key
+                && id != &decision.item
+            {
+                self.dependents
+                    .entry(id.clone())
+                    .or_default()
+                    .insert(decision.item.clone());
+            }
+        }
+        self.recorded_at.insert(decision.item.clone(), at);
+        self.decisions.insert(decision.item.clone(), decision);
+        Ok(())
+    }
+
+    /// What a shared copy must exclude, and which derived data then needs review.
+    ///
+    /// An item is excluded when its terms are unresolved, when no decision permits redistributing
+    /// it, or when the decision refuses it. Everything those items affect goes to
+    /// [`Shared::needs_review`], so the recipient is told which operation became unavailable
+    /// instead of discovering it. The notices are the duties that travel with what does ship; none
+    /// of them can carry a local path, because [`Review::record`] refuses one.
+    pub fn shareable(&self) -> Shared {
+        let mut excluded: BTreeSet<String> = BTreeSet::new();
+        let mut needs_review: BTreeSet<String> = BTreeSet::new();
+        let mut notices: Vec<Obligation> = Vec::new();
+        for (item, at) in &self.at {
+            let Some(entry) = self.entry_of(item) else {
+                continue;
+            };
+            let decision = self.decisions.get(item);
+            let current = self.recorded_at.get(item) == Some(at);
+            let permitted = decision.is_some_and(|decision| {
+                current && decision.accepted && decision.covers(Use::Redistribute)
+            });
+            if entry.unresolved || !permitted {
+                excluded.insert(item.clone());
+                for operation in self.operations(item) {
+                    needs_review.insert(operation.to_owned());
+                }
+                continue;
+            }
+            if let Some(decision) = decision {
+                for obligation in &decision.obligations {
+                    if obligation.kind.travels() {
+                        notices.push(obligation.clone());
+                    }
+                }
+            }
+        }
+        notices.sort();
+        notices.dedup();
+        Shared {
+            excluded: excluded.into_iter().collect(),
+            needs_review: needs_review.into_iter().collect(),
+            notices,
+        }
+    }
+
+    /// A changed input invalidates only dependent decisions.
+    ///
+    /// Drops the decision on `item` and, transitively, every decision whose evidence cited `item`
+    /// as a dependency. Returns the item ids whose decisions were dropped, sorted, so a builder
+    /// sees exactly what must be decided again — and, just as importantly, sees that nothing else
+    /// moved.
+    pub fn invalidate(&mut self, item: &str) -> Vec<String> {
+        let mut dropped: BTreeSet<String> = BTreeSet::new();
+        let mut pending = vec![item.to_owned()];
+        while let Some(current) = pending.pop() {
+            if !dropped.insert(current.clone()) {
+                continue;
+            }
+            if let Some(dependents) = self.dependents.get(&current) {
+                pending.extend(dependents.iter().cloned());
+            }
+        }
+        let mut invalidated = Vec::new();
+        for one in &dropped {
+            if self.decisions.remove(one).is_some() {
+                self.recorded_at.remove(one);
+                invalidated.push(one.clone());
+            }
+        }
+        invalidated
+    }
+
+    /// Apply one typed change.
+    pub fn apply(&mut self, change: Change) -> Result<Vec<String>, Error> {
+        match change {
+            Change::Add(item) => {
+                let id = item.id.clone();
+                let inventory = Inventory::new(vec![*item]);
+                let added = Review::from_inventory(&inventory);
+                let moved = added.at.get(&id) != self.at.get(&id);
+                self.entries.retain(|key, _| key.item != id);
+                self.entries.extend(added.entries);
+                self.at.extend(added.at);
+                // A changed version or digest revisits the decision; an unchanged one does not.
+                Ok(if moved { self.invalidate(&id) } else { Vec::new() })
+            }
+            Change::Remove { item } => {
+                let invalidated = self.invalidate(&item);
+                self.entries.retain(|key, _| key.item != item);
+                self.at.remove(&item);
+                self.dependents.remove(&item);
+                Ok(invalidated)
+            }
+            Change::Record(decision) => {
+                self.record(*decision)?;
+                Ok(Vec::new())
+            }
+            Change::Invalidate { item } => Ok(self.invalidate(&item)),
+        }
+    }
+
+    /// Any entry for one item, which every entry of that item shares.
+    fn entry_of(&self, item: &str) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .find(|(key, _)| key.item == item)
+            .map(|(_, entry)| entry)
+    }
+}
+
+/// `Ok(())` for an empty list, the list otherwise.
+fn finish(blocked: Vec<Blocked>) -> Result<(), Vec<Blocked>> {
+    if blocked.is_empty() {
+        Ok(())
+    } else {
+        Err(blocked)
+    }
+}
+
+/// The first absolute path, home reference or drive prefix in `text`, if there is one.
+///
+/// A shared inventory must never leak a local path or a credential, so this is checked on the way
+/// in rather than on the way out: a decision that carries one is refused outright.
+pub fn absolute_path_in(text: &str) -> Option<String> {
+    for word in text.split(|c: char| c.is_whitespace() || c == '"' || c == '\'') {
+        let word = word.trim_end_matches(|c: char| matches!(c, ',' | ';' | '.' | ')'));
+        if word.is_empty() {
+            continue;
+        }
+        if word.starts_with('/') || word.starts_with("~/") || word.starts_with("\\\\") {
+            return Some(word.to_owned());
+        }
+        let bytes = word.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/')
+        {
+            return Some(word.to_owned());
+        }
+    }
+    None
+}

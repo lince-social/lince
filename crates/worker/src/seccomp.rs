@@ -5,11 +5,84 @@
 //! flags a filter cannot read, answers "not implemented", and the C library falls back to
 //! `clone`.
 //!
+//! # The one exception, and why it is two-sided
+//!
+//! A capability that declares the network grant ([`crate::tool::NEEDS_NETWORK`] — today
+//! `cargo.vendor`, a dependency fetch) is given **two** things, both declared by that same
+//! capability and by nothing else:
+//!
+//! - **a namespace with interfaces.** The launcher unshares the user namespace alone for that
+//!   job, so the child keeps this program's network namespace instead of being given one of its
+//!   own with no interfaces. There is then something to reach;
+//! - **a filter that admits sockets.** [`install_with`] with [`Sockets::Admitted`] builds the
+//!   program without the kill rules for [`NETWORK_CALLS`], so the job may open a socket and
+//!   connect it.
+//!
+//! Either half alone leaves the job **unable to fetch**, and neither half alone leaves it quietly
+//! unconfined: with the namespace but not this exception a vendor job reaches the network and is
+//! ended by the filter on its first `socket`; with this exception but not the namespace it opens
+//! a socket in a namespace with no interfaces and connects to nothing. A missing half is a failed
+//! fetch, never a widened job.
+//!
+//! The exception is sockets and nothing more: every other refusal in `REFUSED` is emitted for the
+//! network job exactly as it is for every other process, and the server side of a socket
+//! (`listen`, `accept`, `accept4`) stays refused — a dependency fetch is a client.
+//!
 //! Written for x86_64 and aarch64; elsewhere the filter is reported missing. The `seccompiler`
 //! crate is not in the tree: the program is the kernel's own format.
 
+/// Whether the filter being built admits the socket calls of [`NETWORK_CALLS`].
+///
+/// A worker is always [`Sockets::Refused`] and has no way to ask for anything else: the method
+/// path takes no grant, and a registered method is a pure function that must not need a socket.
+/// Only the confining shim's tool path reads the launcher's `--network` word from its own
+/// argument list and passes [`Sockets::Admitted`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sockets {
+    /// Refused, as `REFUSED` lists them: every worker, and every reviewed tool but the one
+    /// capability that declares the network grant.
+    #[default]
+    Refused,
+    /// Admitted — exactly the calls of [`NETWORK_CALLS`], and no other entry of `REFUSED`.
+    Admitted,
+}
+
+/// The reviewed exception: the system calls a dependency fetch cannot work without, each with the
+/// name a reviewer reads and the number the filter compares.
+///
+/// It is one explicit set here, beside the refused list it is carved out of, for the same reason
+/// the grant itself is one list in [`crate::tool::NEEDS_NETWORK`]: a reviewer asking "what may a
+/// network job call that nothing else may?" reads three lines instead of a filter program.
+///
+/// **How the set was chosen.** It is exactly the entries of `REFUSED` a TLS fetch cannot avoid.
+/// `socket` makes the endpoint, `connect` reaches the host, and `bind` is what a client does when
+/// it is given a local address to leave from. Everything else such a fetch performs —
+/// `getsockname`, `getsockopt`, `setsockopt`, `sendto`, `recvfrom`, `sendmsg`, `recvmsg`, `poll`,
+/// `ppoll`, `read`, `write` — is **not in `REFUSED` at all** and so is already permitted by the
+/// program's `ALLOW` tail; nothing is added here for it. The three socket calls that stay refused
+/// are the ones that accept an inbound connection (`listen`, `accept`, `accept4`): a fetch does
+/// not serve.
+pub const NETWORK_CALLS: &[(&str, libc::c_long)] = &[
+    ("socket", libc::SYS_socket),
+    ("connect", libc::SYS_connect),
+    ("bind", libc::SYS_bind),
+];
+
+/// The admitted calls as a reviewer reads them: `` `socket`, `connect`, `bind` ``. The `system
+/// calls` hold of a job that declared the grant carries this, so one job's enforcement says what
+/// its filter was built with.
+pub fn admitted_calls() -> String {
+    NETWORK_CALLS
+        .iter()
+        .map(|(name, _)| format!("`{name}`"))
+        .collect::<Vec<String>>()
+        .join(", ")
+}
+
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 mod filter {
+    use super::{NETWORK_CALLS, Sockets};
+
     #[repr(C)]
     #[allow(dead_code, reason = "the kernel reads the fields")]
     pub struct Instruction {
@@ -134,8 +207,23 @@ mod filter {
         u32::try_from(nr).unwrap_or(u32::MAX)
     }
 
-    /// The program.
-    pub fn program() -> Vec<Instruction> {
+    /// Whether this one call is left to the program's `ALLOW` tail instead of being given a kill
+    /// rule: a member of [`NETWORK_CALLS`], and only for a job that declared the grant.
+    fn admitted(nr: libc::c_long, sockets: Sockets) -> bool {
+        sockets == Sockets::Admitted && NETWORK_CALLS.iter().any(|(_, call)| *call == nr)
+    }
+
+    /// How many kinds of call the program ends the process on: the refused list, less whatever the
+    /// declared exception admits, plus `clone` into a new namespace. (`clone3` is not counted: it
+    /// answers "not implemented" instead of ending anything.)
+    pub fn refused_kinds(sockets: Sockets) -> usize {
+        REFUSED.len() + 1 - REFUSED.iter().filter(|&&nr| admitted(nr, sockets)).count()
+    }
+
+    /// The program. `sockets` decides one thing and nothing else: whether the kill rules for
+    /// [`NETWORK_CALLS`] are in it. Every other entry of [`REFUSED`], the architecture check, the
+    /// x32 check, the `clone3` answer and the namespace check are emitted either way.
+    pub fn program(sockets: Sockets) -> Vec<Instruction> {
         let mut p = vec![
             statement(LOAD, ARCH),
             jump(JUMP_EQUAL, AUDIT_ARCH, 1, 0),
@@ -148,6 +236,9 @@ mod filter {
             p.push(statement(RETURN, KILL_PROCESS));
         }
         for &nr in REFUSED {
+            if admitted(nr, sockets) {
+                continue;
+            }
             p.push(jump(JUMP_EQUAL, number(nr), 0, 1));
             p.push(statement(RETURN, KILL_PROCESS));
         }
@@ -167,8 +258,8 @@ mod filter {
 
     /// Installs the program on this process (no_new_privs first, as seccomp requires of an
     /// unprivileged process). Returns how many system calls it refuses.
-    pub fn install() -> Result<usize, String> {
-        let instructions = program();
+    pub fn install(sockets: Sockets) -> Result<usize, String> {
+        let instructions = program(sockets);
         let len = u16::try_from(instructions.len()).map_err(|_| "the filter is too long")?;
         let program = Program {
             len,
@@ -190,34 +281,173 @@ mod filter {
                 std::io::Error::last_os_error()
             ));
         }
-        Ok(REFUSED.len() + 1)
+        Ok(refused_kinds(sockets))
     }
 
     #[cfg(test)]
     mod tests {
         use super::*;
 
+        /// What the program answers for one call, by the kernel's own evaluation: a tiny
+        /// interpreter of the four codes this file emits, over a `seccomp_data` of this
+        /// architecture holding `nr` and `first_argument`. The filter is read as the kernel reads
+        /// it, instead of its instructions being counted.
+        fn verdict(p: &[Instruction], nr: libc::c_long, first_argument: u32) -> u32 {
+            let mut accumulator = 0u32;
+            let mut at = 0usize;
+            loop {
+                let instruction = &p[at];
+                match instruction.code {
+                    LOAD => {
+                        accumulator = match instruction.k {
+                            NUMBER => number(nr),
+                            ARCH => AUDIT_ARCH,
+                            FIRST_ARGUMENT => first_argument,
+                            other => panic!("the program loads offset {other}"),
+                        };
+                        at += 1;
+                    }
+                    RETURN => return instruction.k,
+                    code => {
+                        let taken = match code {
+                            JUMP_EQUAL => accumulator == instruction.k,
+                            JUMP_ANY_BIT => (accumulator & instruction.k) != 0,
+                            #[cfg(target_arch = "x86_64")]
+                            JUMP_AT_LEAST => accumulator >= instruction.k,
+                            other => panic!("the program holds code {other:#x}"),
+                        };
+                        let step = if taken {
+                            instruction.jt
+                        } else {
+                            instruction.jf
+                        };
+                        at += 1 + usize::from(step);
+                    }
+                }
+            }
+        }
+
+        /// The verdict for an ordinary call, with no namespace flag in the first argument.
+        fn answer(p: &[Instruction], nr: libc::c_long) -> u32 {
+            verdict(p, nr, 0)
+        }
+
         #[test]
         fn the_program_ends_in_allow_and_every_number_fits() {
-            let p = program();
-            let last = p.last().expect("an instruction");
-            assert_eq!((last.code, last.k), (RETURN, ALLOW));
-            assert!(u16::try_from(p.len()).is_ok());
+            for sockets in [Sockets::Refused, Sockets::Admitted] {
+                let p = program(sockets);
+                let last = p.last().expect("an instruction");
+                assert_eq!((last.code, last.k), (RETURN, ALLOW));
+                assert!(u16::try_from(p.len()).is_ok());
+            }
             assert!(REFUSED.iter().all(|&nr| number(nr) != u32::MAX));
             assert!(!REFUSED.contains(&libc::SYS_clone));
             assert!(!REFUSED.contains(&libc::SYS_read));
+        }
+
+        /// The exception is carved out of the refused list, and out of nothing else: a call that
+        /// is not refused needs no exception, and the calls a fetch needs besides these three are
+        /// already allowed.
+        #[test]
+        fn the_exception_is_a_subset_of_the_refused_list_and_serves_nothing() {
+            for (name, nr) in NETWORK_CALLS {
+                assert!(
+                    REFUSED.contains(nr),
+                    "{name} is not refused, so admitting it means nothing"
+                );
+            }
+            assert_eq!(NETWORK_CALLS.len(), 3);
+            for served in [libc::SYS_listen, libc::SYS_accept, libc::SYS_accept4] {
+                assert!(REFUSED.contains(&served));
+                assert!(
+                    !NETWORK_CALLS.iter().any(|(_, nr)| *nr == served),
+                    "a dependency fetch is a client and never accepts a connection"
+                );
+            }
+            assert_eq!(
+                refused_kinds(Sockets::Refused) - refused_kinds(Sockets::Admitted),
+                NETWORK_CALLS.len(),
+                "the exception admits exactly what it names"
+            );
+        }
+
+        /// Without the grant the filter refuses the three socket calls, as it always did.
+        #[test]
+        fn the_filter_built_without_the_grant_still_refuses_every_socket_call() {
+            let p = program(Sockets::Refused);
+            for nr in [libc::SYS_socket, libc::SYS_connect, libc::SYS_bind] {
+                assert_eq!(answer(&p, nr), KILL_PROCESS);
+            }
+            for &nr in REFUSED {
+                assert_eq!(answer(&p, nr), KILL_PROCESS, "call {nr} must end it");
+            }
+            assert_eq!(program(Sockets::default()).len(), p.len());
+        }
+
+        /// With the grant it admits exactly those three and keeps every other refusal, the
+        /// architecture check and the namespace check included.
+        #[test]
+        fn the_filter_built_with_the_grant_admits_exactly_the_socket_calls_it_names() {
+            let p = program(Sockets::Admitted);
+            for (name, nr) in NETWORK_CALLS {
+                assert_eq!(answer(&p, *nr), ALLOW, "{name} is the declared exception");
+            }
+            for &nr in REFUSED {
+                if NETWORK_CALLS.iter().any(|(_, call)| *call == nr) {
+                    continue;
+                }
+                assert_eq!(
+                    answer(&p, nr),
+                    KILL_PROCESS,
+                    "call {nr} is refused for a network job too: the exception is sockets, \
+                     not a blanket"
+                );
+            }
+            // Ordinary work is allowed and the rest of the program is the same program.
+            assert_eq!(answer(&p, libc::SYS_read), ALLOW);
+            assert_eq!(answer(&p, libc::SYS_write), ALLOW);
+            assert_eq!(
+                answer(&p, libc::SYS_clone3),
+                ERRNO | number(libc::c_long::from(libc::ENOSYS))
+            );
+            assert_eq!(answer(&p, libc::SYS_clone), ALLOW, "fork stays allowed");
+            assert_eq!(
+                verdict(&p, libc::SYS_clone, NEW_NAMESPACES),
+                KILL_PROCESS,
+                "a namespace of its own is still refused to a network job"
+            );
         }
     }
 }
 
 /// Installs the worker's filter on this process; returns how many system calls it refuses.
+///
+/// This is the filter with no exception at all — every worker, and every reviewed tool but the one
+/// capability that declares the network grant. Sockets are refused.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 pub fn install() -> Result<usize, String> {
-    filter::install()
+    install_with(Sockets::Refused)
+}
+
+/// Installs the filter built for `sockets`, and returns how many system calls it refuses.
+///
+/// [`Sockets::Admitted`] is the reviewed exception of [`NETWORK_CALLS`] and nothing besides: see
+/// the module header for why that half of the grant is useless without the namespace half, and
+/// the namespace half useless without this one.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub fn install_with(sockets: Sockets) -> Result<usize, String> {
+    filter::install(sockets)
 }
 
 /// No filter is written for this architecture: reported missing.
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub fn install() -> Result<usize, String> {
+    install_with(Sockets::Refused)
+}
+
+/// No filter is written for this architecture: reported missing, grant or no grant. A declared
+/// network job is then a job with a missing hold, and a reviewed tool has no degraded mode.
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+pub fn install_with(_sockets: Sockets) -> Result<usize, String> {
     Err("no system-call filter is written for this architecture".into())
 }

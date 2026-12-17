@@ -7015,6 +7015,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-ailuros-package"
+version = "0.8.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "unicode-normalization",
+ "zip",
+]
+
+[[package]]
+name = "lince-ailuros-project"
+version = "0.8.0"
+dependencies = [
+ "lince-ailuros-package",
+ "lince-ecad",
+ "lince-incremental",
+ "lince-journal",
+ "lince-kernel",
+ "lince-mixed-signal",
+ "lince-network-instruments",
+ "lince-network-solver",
+ "lince-scene",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+]
+
+[[package]]
 name = "lince-ailuros-protocol"
 version = "0.8.0"
 dependencies = [
@@ -7211,10 +7243,14 @@ dependencies = [
 name = "lince-dynamics"
 version = "0.1.0"
 dependencies = [
+ "lince-av",
+ "lince-scene",
  "lince-wire",
  "rapier3d",
  "rapier3d-f64",
  "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7233,6 +7269,7 @@ version = "0.1.0"
 dependencies = [
  "lince-kernel",
  "lince-network-solver",
+ "quick-xml 0.42.0",
  "rstar 0.12.2",
  "serde",
  "serde_json",
@@ -7240,6 +7277,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -7483,6 +7521,8 @@ dependencies = [
  "libc",
  "libsqlite3-sys",
  "lince-ailuros",
+ "lince-ailuros-package",
+ "lince-ailuros-project",
  "lince-automata",
  "lince-av",
  "lince-boards",
@@ -7734,6 +7774,8 @@ version = "0.1.0"
 dependencies = [
  "lince-kernel",
  "lince-network-solver",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -8012,6 +8054,7 @@ dependencies = [
  "blake3",
  "libc",
  "postcard",
+ "quick-xml 0.42.0",
  "rustix 1.1.6",
  "serde",
  "tempfile",
@@ -8042,6 +8085,7 @@ dependencies = [
  "gltf",
  "lince-journal",
  "lince-scene",
+ "lince-specimen",
  "lince-wire",
  "memmap2",
  "naga",

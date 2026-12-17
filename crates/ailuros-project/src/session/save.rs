@@ -1,0 +1,451 @@
+//! Writing one accepted revision, recovering an interrupted write, and preparing a handoff.
+//!
+//! **The sequence.** [`Session::save_revision`] freezes the draft, gathers the changed sources,
+//! builds a snapshot and hands it to `lince_ailuros_package`, which writes a temporary sibling of
+//! the destination, syncs it, reopens and validates the candidate with its own reader, rechecks
+//! the destination identity against the [`Expectation`] the caller stated, replaces it with a
+//! same-directory rename and syncs the directory. Only then is the receipt recorded. A refusal at
+//! any step publishes nothing: before the replacement the original survives, after a confirmed
+//! durable replacement the new snapshot survives, and at an uncertain boundary
+//! [`Session::reconcile`] identifies the complete surviving snapshot by digest before anything is
+//! retried.
+//!
+//! **Serialization is not adoption.** A snapshot can be written perfectly and still not be
+//! adoptable: an unresolved dependency, a control obligation with no tested replacement, a missing
+//! independent procedure. That is [`SaveOutcome::Blocked`] — the receipt is real, the bytes are
+//! durable, [`Session::exported`] advances, [`Session::base`] does not, and editing stays
+//! available. An unfinished design may be saved with visible findings; what it may not do is claim
+//! to be accepted.
+//!
+//! **Authority never travels.** A grant to read a dropped project does not imply authority to
+//! overwrite it, which is why [`Expectation`] must state what the caller expects to replace. A
+//! handoff carries sources, evidence and notices; it carries no account, no key and no live
+//! authority over any device ([`Handoff::live_authority`] is always false).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use lince_ailuros_package::write::{self, Member, Snapshot};
+use lince_ailuros_package::{Error as PackageError, PackagePath};
+
+use super::{Session, revision_of};
+use crate::check::Status;
+use crate::dependencies::{Blocked, Obligation};
+use crate::objects::Discipline;
+use crate::session::Conflict;
+use crate::{Error, ProjectId, RevisionId};
+
+/// What the caller expects to replace at the destination.
+pub type Expectation = lince_ailuros_package::write::Expectation;
+/// What one durable write published: project, revision and the digest of the archive bytes.
+pub type Receipt = lince_ailuros_package::write::Receipt;
+
+/// What a save did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SaveOutcome {
+    /// The revision was written and adopted.
+    Saved {
+        /// Project, revision and archive digest.
+        receipt: Receipt,
+        /// The revision that was issued.
+        revision: RevisionId,
+    },
+    /// Serialization succeeded; adoption did not. Editing stays available.
+    Blocked {
+        /// The receipt of the bytes that were written, when they were.
+        receipt: Option<Receipt>,
+        /// Every operation that cannot be adopted, and the dependency responsible.
+        blocked: Vec<Blocked>,
+    },
+    /// Nothing was written: the destination holds something this save may not replace.
+    Conflicted(Conflict),
+}
+
+impl SaveOutcome {
+    /// The receipt, when one was issued.
+    pub fn receipt(&self) -> Option<&Receipt> {
+        match self {
+            SaveOutcome::Saved { receipt, .. } => Some(receipt),
+            SaveOutcome::Blocked { receipt, .. } => receipt.as_ref(),
+            SaveOutcome::Conflicted(_) => None,
+        }
+    }
+}
+
+/// What survived an interrupted write, judged against the receipt this session last recorded.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Reconciled {
+    /// The destination holds the snapshot this session wrote. Nothing to retry.
+    DestinationIsOurs(Receipt),
+    /// The destination holds a complete snapshot that is not the one this session last wrote.
+    /// Both receipts are given so a builder chooses rather than guesses.
+    DestinationIsOlder {
+        /// What the destination actually holds.
+        destination: Receipt,
+        /// What this session last wrote.
+        pending: Receipt,
+    },
+    /// No complete snapshot could be identified at the destination itself. The surviving snapshot
+    /// is named by digest, and nothing is deleted or promoted automatically.
+    Indeterminate {
+        /// The digest, or the place, of the complete snapshot that does survive.
+        surviving: String,
+    },
+}
+
+/// Who a handoff is for, and what they do *not* have.
+///
+/// The flags are what the recipient is missing, stated positively: a handoff is only meaningful if
+/// every required operation is checked against its original criteria with the optional services,
+/// local libraries and access tokens actually absent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recipient {
+    /// Who the delivery is for. Never a path or an account.
+    pub id: String,
+    /// The operations they must be able to perform.
+    pub operations: Vec<String>,
+    /// Whether optional vendor services are available to them.
+    pub services: bool,
+    /// Whether the original machine's local libraries are available to them.
+    pub local_libraries: bool,
+    /// Whether any access token travels. A handoff never needs one.
+    pub tokens: bool,
+}
+
+/// One required operation, checked against its original criteria.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OperationCheck {
+    /// The operation.
+    pub operation: String,
+    /// What the recipient would find: passed, failed, inconclusive, blocked or unrun.
+    pub status: Status,
+    /// Why, when it is not a pass.
+    pub reason: Option<String>,
+}
+
+/// A delivery prepared from the accepted sources.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handoff {
+    /// The project identity the recipient receives.
+    pub project: ProjectId,
+    /// The exact revision the delivery describes.
+    pub revision: RevisionId,
+    /// The package paths that travel.
+    pub include: Vec<String>,
+    /// The dependency items whose payloads must not travel. A payload is identified by its
+    /// inventory item, not by a path, because the inventory is what records the restriction.
+    pub exclude: Vec<String>,
+    /// The notices that must travel with what does ship.
+    pub notices: Vec<Obligation>,
+    /// Every operation that cannot be adopted from this delivery.
+    pub blocked: Vec<Blocked>,
+    /// Every required operation, checked against its original criteria.
+    pub operations: Vec<OperationCheck>,
+    /// Always false. A snapshot, a result, a rollback, a restored session or a shared file cannot
+    /// activate a device; explicit installation, enrollment and physical activation have their own
+    /// authorization and evidence.
+    pub live_authority: bool,
+}
+
+impl Session {
+    /// Validate the proposed snapshot, compare its base with the destination and return a receipt.
+    ///
+    /// Independence and acceptance are evaluated separately from successful serialization: a
+    /// snapshot that writes perfectly and cannot be adopted comes back
+    /// [`SaveOutcome::Blocked`] with its receipt, and the session keeps editing.
+    pub fn save_revision(
+        &mut self,
+        to: &Path,
+        expect: Expectation,
+    ) -> Result<SaveOutcome, Error> {
+        self.freeze_draft()?;
+        let revision = revision_of(&self.project, &self.entry, &self.staged);
+        let snapshot = self.snapshot(&revision)?;
+        let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
+            Ok(receipt) => receipt,
+            Err(PackageError::DestinationConflict { expected: _, found }) => {
+                return Ok(SaveOutcome::Conflicted(Conflict::Destination {
+                    project: self.project.clone(),
+                    revision,
+                    digest: found,
+                }));
+            }
+            Err(error) => return Err(Error::Package(error.to_string())),
+        };
+        self.pending_receipt = Some(receipt.clone());
+        self.exported = Some(revision.clone());
+        self.exported_members = self.staged.clone();
+        if !self.history.contains(&revision) {
+            self.history.push(revision.clone());
+        }
+        match self.review.releasable(&revision) {
+            Ok(()) => {
+                self.base = Some(revision.clone());
+                Ok(SaveOutcome::Saved { receipt, revision })
+            }
+            Err(blocked) => Ok(SaveOutcome::Blocked {
+                receipt: Some(receipt),
+                blocked,
+            }),
+        }
+    }
+
+    /// Keep a byte-for-byte copy of the saved snapshot for transport.
+    ///
+    /// The copy is built from the members as they were last written, not from the working draft,
+    /// so its manifest and therefore its archive bytes are identical to the saved snapshot's. Any
+    /// edit made since is listed separately by [`Session::unsaved`] and travels in no copy.
+    pub fn save_copy(&self, to: &Path) -> Result<Receipt, Error> {
+        let Some(revision) = self.exported.clone() else {
+            return Err(Error::Refused(
+                "nothing has been saved yet, so there is no snapshot to copy".to_owned(),
+            ));
+        };
+        let snapshot = self.snapshot_of(&revision, &self.exported_members)?;
+        write::write_snapshot(&snapshot, to, &Expectation::absent(), self.limits)
+            .map_err(|error| Error::Package(error.to_string()))
+    }
+
+    /// The sources edited since the last save, which belong to no copy of it.
+    pub fn unsaved(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .staged
+            .iter()
+            .filter(|(path, staged)| {
+                self.exported_members
+                    .get(*path)
+                    .map(|saved| &saved.digest)
+                    != Some(&staged.digest)
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in self.exported_members.keys() {
+            if !self.staged.contains_key(path) {
+                out.push(path.clone());
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Reconcile the destination against the receipt this session last recorded.
+    ///
+    /// Call this after a crash, before retrying a save. It names the complete surviving snapshot
+    /// by digest and deletes nothing: at an uncertain boundary the right answer is to say which
+    /// snapshot survived, not to pick one.
+    pub fn reconcile(&mut self, to: &Path) -> Result<Reconciled, Error> {
+        let recovery = match write::recover(to, self.limits) {
+            Ok(recovery) => recovery,
+            Err(PackageError::Indeterminate(at)) => {
+                return Ok(Reconciled::Indeterminate { surviving: at });
+            }
+            Err(error) => return Err(Error::Package(error.to_string())),
+        };
+        if recovery.surviving_at.as_path() != to {
+            return Ok(Reconciled::Indeterminate {
+                surviving: recovery.surviving.sha256,
+            });
+        }
+        match self.pending_receipt.clone() {
+            Some(pending) if pending == recovery.surviving => {
+                Ok(Reconciled::DestinationIsOurs(recovery.surviving))
+            }
+            Some(pending) => Ok(Reconciled::DestinationIsOlder {
+                destination: recovery.surviving,
+                pending,
+            }),
+            None => Ok(Reconciled::DestinationIsOurs(recovery.surviving)),
+        }
+    }
+
+    /// Check the recipient's permissions and select a delivery.
+    ///
+    /// Every required operation is checked against its original criteria with the recipient's
+    /// missing services, libraries and tokens taken into account. A withheld required dependency
+    /// names the affected operation and blocks adoption; editing stays available either way, and
+    /// the previous release stays usable because nothing here touches it.
+    pub fn prepare_handoff(&self, recipient: &Recipient) -> Result<Handoff, Error> {
+        if recipient.id.trim().is_empty() {
+            return Err(Error::Refused(
+                "a handoff needs a recipient; a delivery to nobody is not a delivery".to_owned(),
+            ));
+        }
+        if recipient.tokens {
+            return Err(Error::Refused(format!(
+                "the delivery for {} would carry an access token; a handoff needs none, and a \
+                 shared file cannot be allowed to grant access",
+                recipient.id
+            )));
+        }
+        let revision = self
+            .exported
+            .clone()
+            .unwrap_or_else(|| revision_of(&self.project, &self.entry, &self.staged));
+        let shared = self.review.shareable();
+        let blocked = match self.review.releasable(&revision) {
+            Ok(()) => Vec::new(),
+            Err(blocked) => blocked,
+        };
+        let report = self.check(None)?;
+        let mut operations = Vec::new();
+        for operation in &recipient.operations {
+            let counts = report.counts_for(operation);
+            let affected: Vec<&Blocked> = blocked
+                .iter()
+                .filter(|one| &one.operation == operation)
+                .collect();
+            let (status, reason) = if let Some(one) = affected.first() {
+                let detail = if recipient.services {
+                    format!(
+                        "{one}; the recipient's optional services do not satisfy the independence \
+                         test, which must pass without them"
+                    )
+                } else {
+                    one.to_string()
+                };
+                (Status::Blocked, Some(detail))
+            } else if shared.needs_review.iter().any(|one| one == operation) {
+                (
+                    Status::Blocked,
+                    Some(format!(
+                        "{operation} depends on a payload this copy excludes, so it needs review \
+                         before it can be adopted"
+                    )),
+                )
+            } else if counts.required == 0 {
+                (
+                    Status::Unrun,
+                    Some(format!("no check is mapped to {operation}")),
+                )
+            } else if counts.blocked > 0 {
+                (
+                    Status::Blocked,
+                    Some(format!("{} check(s) cannot start", counts.blocked)),
+                )
+            } else if counts.unrun > 0 {
+                (
+                    Status::Unrun,
+                    Some(format!(
+                        "{} check(s) have not run for {revision}",
+                        counts.unrun
+                    )),
+                )
+            } else if counts.failed > 0 {
+                (
+                    Status::Failed,
+                    Some(format!(
+                        "{} check(s) report a measured difference",
+                        counts.failed
+                    )),
+                )
+            } else if counts.inconclusive > 0 {
+                (
+                    Status::Inconclusive,
+                    Some(format!(
+                        "{} check(s) ran and could not decide",
+                        counts.inconclusive
+                    )),
+                )
+            } else {
+                (Status::Passed, None)
+            };
+            operations.push(OperationCheck {
+                operation: operation.clone(),
+                status,
+                reason,
+            });
+        }
+        let mut include: Vec<String> = self.staged.keys().cloned().collect();
+        include.sort();
+        if !recipient.local_libraries {
+            // The project-local libraries are part of the project and always travel; it is the
+            // *original machine's* personal libraries that must not be required to open it.
+            include.retain(|path| !path.starts_with("electronics/_personal/"));
+        }
+        Ok(Handoff {
+            project: self.project.clone(),
+            revision,
+            include,
+            exclude: shared.excluded,
+            notices: shared.notices,
+            blocked,
+            operations,
+            live_authority: false,
+        })
+    }
+
+    /// Publish any queued draft edits so the snapshot describes exactly one accepted revision.
+    ///
+    /// A recoverable local draft is kept distinct from a saved snapshot, so this is the one point
+    /// at which the two meet: whatever the draft holds becomes part of the revision, and the draft
+    /// is re-held over the new head.
+    fn freeze_draft(&mut self) -> Result<(), Error> {
+        if self.draft.is_empty() {
+            return Ok(());
+        }
+        self.draft.publish(&mut self.store).map_err(|refusal| {
+            Error::Refused(format!("the draft could not be frozen: {refusal:?}"))
+        })?;
+        self.store.commit()?;
+        self.draft.rehold(&self.store);
+        Ok(())
+    }
+
+    /// The snapshot of the working branch at `revision`.
+    fn snapshot(&self, revision: &RevisionId) -> Result<Snapshot, Error> {
+        self.snapshot_of(revision, &self.staged)
+    }
+
+    /// The snapshot of a given member set at `revision`.
+    fn snapshot_of(
+        &self,
+        revision: &RevisionId,
+        members: &BTreeMap<String, super::Staged>,
+    ) -> Result<Snapshot, Error> {
+        if members.is_empty() {
+            return Err(Error::Refused(
+                "a blank draft has no source to pack yet".to_owned(),
+            ));
+        }
+        let entry = PackagePath::new(&self.entry)?;
+        if !members.contains_key(&self.entry) {
+            return Err(Error::Refused(format!(
+                "the entry {} is not among the sources this revision carries",
+                self.entry
+            )));
+        }
+        let mut out = BTreeMap::new();
+        for (path, staged) in members {
+            let key = PackagePath::new(path)?;
+            let member = match (&staged.producer, staged.inputs.is_empty()) {
+                (Some(producer), false) => {
+                    let inputs = staged
+                        .inputs
+                        .iter()
+                        .map(|input| PackagePath::new(input))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Member::derived(staged.bytes.clone(), inputs, producer.clone())
+                }
+                _ => Member::plain(staged.role, staged.bytes.clone()),
+            };
+            out.insert(key, member);
+        }
+        Ok(Snapshot {
+            project: self.project.0.clone(),
+            revision: revision.0.clone(),
+            entry,
+            members: out,
+        })
+    }
+
+    /// The disciplines whose sources changed since the last save.
+    ///
+    /// What a save shows a builder before it writes: exactly which sources travel.
+    pub fn changed_disciplines(&self) -> BTreeSet<Discipline> {
+        self.unsaved()
+            .iter()
+            .filter_map(|path| crate::objects::discipline_of(path))
+            .collect()
+    }
+}

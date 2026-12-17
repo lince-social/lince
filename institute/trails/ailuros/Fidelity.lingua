@@ -1,4 +1,4 @@
-Choosing what runs at each scale (@ailuros-fidelity: 0, #part-of @ailuros-commodity) {
+Choosing what runs at each scale (@ailuros-fidelity: 0, #part-of @ailuros-commodity) { r_0A6FWQDZ6GC2K8GYCF8484NJQM
 A person walking through a house needs to see the lamp blink. The person replacing its battery may need to know how much current it draws. The person investigating a late blink needs to see the capacitor voltage. Give all three the same lamp, connected to the same design, with a choice of what Lince computes.
 
 Start in [Commodity](Commodity.lingua) with the [blinking lamp](Blink.lingua). Carry the controls into [Custom](Custom.lingua) for materials, heat and movement. Use the same Workspace operations for other devices. A new material, housing or circuit should never require a new kind of editor just to choose its simulation detail.
@@ -73,4 +73,4 @@ The prepared Rust policy uses inclusive thresholds of 85% and 55% with a 5 ms mi
 | 5 · Reuse across domains | In Custom apply the same selection and state rules to [materials](06-materials.lingua), [heat](07-structures.lingua) and [the moving machine](17-simulation.lingua). | A change to the timing material reaches the lamp. A simpler drive model must preserve the supply loading and shaft work required by the study. |
 
 The existing **Lamp housing** computes a fresh sample for its powered option. **Fidelity handoff** transfers state for specific circuits. **Simulation cost** exercises a prepared timer. Keep these as regressions. Completion requires a builder's own project to pass through the shared Inspector, portable save and offline reopen.
-}
+} r_0A6FWQDZ6GC2K8GYCF8484NJQM

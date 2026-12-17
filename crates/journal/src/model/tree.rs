@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use lince_scene::doc::finish::Shape;
+use lince_scene::doc::mount::{Harness, Installation, Mate};
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
     Mount, NO_ROTATION, Override, Placement, Pose, Relation, Selection, Support, Wall,
@@ -276,10 +277,13 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 15     | hidden paths           | 3        | 076   | written, read |
 /// | 17     | support                | 4        | 013   | written, read |
 /// | 18     | an analytic wall       | 5        | 028   | written, read |
+/// | 19     | mates between its occurrences | 8   | 05    | written, read |
 /// | 20     | relations to the parent | 6       | 034   | written, read |
 /// | 21     | an exact part history  | 7        | 062   | written, read |
+/// | 22     | the unit installed at it | 9      | 01    | written, read |
+/// | 23     | the harness it carries | 10       | 05    | written, read |
 ///
-/// Columns 14, 16 and 19 are free; a new field takes the next free column from 19. A stage
+/// Columns 14 and 16 are free; a new field takes the next free column from 24. A stage
 /// that brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
 /// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
@@ -299,11 +303,15 @@ impl Rows for Placement {
         let hiding = placed.clone().any(|p| !p.hidden.is_empty());
         let supporting = placed.clone().any(|p| p.support.is_some());
         let walling = placed.clone().any(|p| p.wall.is_some());
+        let mating = placed.clone().any(|p| !p.mates.is_empty());
         let relating = placed.clone().any(|p| !p.relations.is_empty());
         let shaping = placed.clone().any(|p| p.shape.is_some());
+        let installing = placed.clone().any(|p| p.installation.is_some());
+        let harnessing = placed.clone().any(|p| p.harness.is_some());
         // The optional columns this leaf writes, in column order.
         let optional = [
-            selecting, declaring, mounting, hiding, supporting, walling, relating, shaping,
+            selecting, declaring, mounting, hiding, supporting, walling, mating, relating, shaping,
+            installing, harnessing,
         ];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
@@ -365,13 +373,24 @@ impl Rows for Placement {
         if walling {
             column(out, 18, 1, |w| placed.clone().for_each(|p| w.put(&p.wall)));
         }
+        if mating {
+            column(out, 19, 1, |w| placed.clone().for_each(|p| w.put(&p.mates)));
+        }
         if relating {
             column(out, 20, 1, |w| {
                 placed.clone().for_each(|p| w.put(&p.relations))
             });
         }
         if shaping {
-            column(out, 21, 1, |w| placed.for_each(|p| w.put(&p.shape)));
+            column(out, 21, 1, |w| placed.clone().for_each(|p| w.put(&p.shape)));
+        }
+        if installing {
+            column(out, 22, 1, |w| {
+                placed.clone().for_each(|p| w.put(&p.installation))
+            });
+        }
+        if harnessing {
+            column(out, 23, 1, |w| placed.for_each(|p| w.put(&p.harness)));
         }
     }
 
@@ -429,8 +448,11 @@ impl Rows for Placement {
         let hidden = each_or(&fields, 15, n, Vec::new(), <Vec<Vec<SlotId>> as Codec>::get)?;
         let supports = each_or(&fields, 17, n, None, <Option<Support> as Codec>::get)?;
         let walls = each_or(&fields, 18, n, None, <Option<Wall> as Codec>::get)?;
+        let mates = each_or(&fields, 19, n, Vec::new(), <Vec<Mate> as Codec>::get)?;
         let relations = each_or(&fields, 20, n, Vec::new(), <Vec<Relation> as Codec>::get)?;
         let shapes = each_or(&fields, 21, n, None, <Option<Shape> as Codec>::get)?;
+        let installations = each_or(&fields, 22, n, None, <Option<Installation> as Codec>::get)?;
+        let harnesses = each_or(&fields, 23, n, None, <Option<Harness> as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
@@ -477,6 +499,11 @@ impl Rows for Placement {
                             wall,
                             relations,
                             shape,
+                            // Three fields of stages 01 and 05, read by row rather than
+                            // through another level of `zip`.
+                            mates: mates[i].clone(),
+                            installation: installations[i].clone(),
+                            harness: harnesses[i].clone(),
                         },
                     )
                 },
@@ -819,6 +846,9 @@ impl Tree {
             | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Mount { slot, .. }
+            | DocOp::Mate { slot, .. }
+            | DocOp::Install { slot, .. }
+            | DocOp::Harness { slot, .. }
             | DocOp::Shape { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }

@@ -532,14 +532,16 @@ fn import_part(
             .iter()
             .map(|p| Mapping {
                 terminal: p.terminal,
-                pin: p.symbol_pin.clone(),
-                pad: p.pad.clone().unwrap_or_default(),
+                pins: vec![p.symbol_pin.clone()],
+                pads: vec![p.pad.clone().unwrap_or_default()],
                 role: p.role.clone().unwrap_or(Role::Passive),
                 required: true,
                 model_pin: match &p.model_pin {
                     ModelPin::Mapped(m) => Some(m.clone()),
                     _ => None,
                 },
+                unused: false,
+                unit: None,
             })
             .collect(),
     };

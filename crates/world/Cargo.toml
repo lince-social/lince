@@ -19,7 +19,10 @@ measure = []
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# `float_roundtrip` so a saved feature history, study or material value reads back as the exact
+# bits it was written from: a no-op round trip of `mechanical/` and `experiments/` must be
+# byte-identical (Ailuros Package.lingua).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 nalgebra = { version = "=0.32.6", default-features = false, features = ["std"] }
 # The saved scene's typed 3D records (J-24), which `records` converts (pure data).
 lince-scene = { path = "../scene" }
@@ -39,6 +42,9 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 # Workspace packages name every blob by its BLAKE3 digest, the identity `iroh-blobs` and the one
 # store use (architecture M1.R7, stage 020).
 blake3 = "=1.8.7"
+# Material revisions, their units, valid ranges and uncertainties (Ailuros 06): a structural or
+# thermal study carries the material axes and names the input it lacks.
+lince-specimen = { path = "../specimen" }
 # Motion clips keep time on the kernel's clock and play as one of its domains (stage 039, M5).
 lince-wire = { path = "../wire" }
 

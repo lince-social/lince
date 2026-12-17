@@ -101,6 +101,11 @@ lince-life = { path = "../life" }
 lince-presentation-models = { workspace = true, features = ["models"] }
 # The firmware project, serial ports and device setup behind the Karma Castle's Ailuros steps.
 lince-ailuros = { workspace = true }
+# The portable .ailuros version 1 container and the project session behind the
+# Ailuros Project Castle (Ailuros Authoring: presentation composes the session
+# with granted storage, job runners and device services).
+lince-ailuros-package = { workspace = true }
+lince-ailuros-project = { workspace = true }
 # The Trust Castle, and the typed contract of the runs the adapter answers.
 lince-trust = { path = "../trust" }
 # Instinct: the handbook reader, the handbook import and the daily habit helper.
@@ -194,6 +199,12 @@ libsqlite3-sys = { version = "=0.40.0", default-features = false, optional = tru
 
 [features]
 placement-test = ["cell/placement-test"]
+# The driver's virtual clock, for the phase cases that advance simulated time
+# deterministically (the 256-lamp room in Ailuros Blink). `lince-wire`'s own
+# `test-clock` is never enabled in the product, so this stays off by default and
+# the `advance` step refuses by name in a build without it rather than reporting
+# edges that never happened.
+test-clock = ["lince-wire/test-clock"]
 measure = ["dep:libsqlite3-sys", "cell/measure", "engine/measure", "lince-av/measure", "lince-boards/measure", "lince-components/measure", "lince-compositor/measure", "lince-content/measure", "lince-dynamics/measure", "lince-editor/measure", "lince-host-drm/measure", "lince-journal/measure", "lince-life/measure", "lince-records/measure", "lince-stage/measure", "lince-wire/measure", "lince-workspace/measure", "lince-world/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
 # The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in
 # the run record's audits. An audit build only (a header per allocation).

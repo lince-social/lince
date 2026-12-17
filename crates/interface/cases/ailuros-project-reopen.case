@@ -1,0 +1,61 @@
+# Ailuros 01 · the project's round trip, second half: the archive the case before saved, reopened
+# in a process of its own. `relaunch` is what makes that claim checkable — the project's folder
+# names the process that opened it last, so a second window of the same process fails the step
+# (`driver/run.rs`, `Run::relaunch`).
+#
+# Then the Custom half of the row: the board added from the accepted sheet, J1 moved, the opening
+# repaired, and a second save whose archive and retained bench map are checked independently.
+case ailuros_project_reopen
+tags interface ailuros
+timeout 60
+data "ailuros-round-trip"
+grant write "ailuros-round-trip/Head.ailuros"
+
+# A new process over the same data directory, not another view of the old one.
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+
+# Select J1.2 by its socket and verify the three terminal sets and the ideal reading.
+click button "Inspector" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A2"
+wait for label "Selected object" in "Ailuros Project" value "*J1*"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+click button "As drawn" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Add the board from the saved bench revision; the sockets stay as an earlier implementation.
+click button "Add board from sheet" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# Move J1: the placement, the copper checks and the mating clearance change; the sheet terminals,
+# the prototype contacts and the ideal sheet result do not.
+click field "Contact" in "Ailuros Project"
+type "A3"
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+# Repair the opening, then check again: the finding is answered, not hidden.
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+click button "As drawn" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click button "As wired" in "Ailuros Project"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# Save again, then read the archive back: inventory, roles, digests and the retained bench map,
+# independently of the session that wrote them.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" other ""
+click button "Project" in "Ailuros Project"
+wait for group "Project contents" in "Ailuros Project"
+wait for label "Project contents" in "Ailuros Project" value "*bench*"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+tree

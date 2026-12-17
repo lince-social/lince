@@ -157,14 +157,13 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
             1,
             part.clone(),
             1,
-            Instance {
-                part: 1,
-                module: 1,
-                label: "R1".into(),
-                schematic_at: [10_000_000, 5_000_000],
-                board_at: [15_000_000, 7_000_000],
-                quarter_turns: 0,
-            },
+            Instance::placed(
+                1,
+                1,
+                "R1".into(),
+                [10_000_000, 5_000_000],
+                [15_000_000, 7_000_000],
+            ),
         )
     })?;
     let pin = Pin {

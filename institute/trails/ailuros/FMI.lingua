@@ -1,4 +1,4 @@
-FMI 3 and Lince simulations (@ailuros-fmi: 0, #part-of @ailuros-17) {
+FMI 3 and Lince simulations (@ailuros-fmi: 0, #part-of @ailuros-17) { r_SHSNJR5A3G3A8QBMXVQVXYP7A4
 Ask one question first. Given the power dissipated by a board, how hot does its housing get? Keep the electrical network in Lince. Let another team's thermal model receive the dissipated power and return a temperature. The two teams can change their solvers independently if they agree on units, timing and the meaning of the exchanged values.
 
 The [Functional Mock-up Interface](https://fmi-standard.org/docs/3.0.2/) defines how software talks to a model. A Functional Mock-up Unit (`.fmu`) packages the description, resources and code for that model. An FMU can contain a compiled library, source or both. The [Ailuros project](Package.lingua) owns the design, connections, experiments and evidence around it.
@@ -48,4 +48,4 @@ The [Dahlquist example in Reference FMUs v0.0.42](https://github.com/modelica/Re
 Advance ten times by 0.1 s, save state at 0.5 s, finish, restore and replay the last five steps. At 1 s the analytical answer is approximately 0.36787944. The reference model's [fixed integration step](https://github.com/modelica/Reference-FMUs/blob/v0.0.42/Dahlquist/FMI3.xml) and [Euler update](https://github.com/modelica/Reference-FMUs/blob/v0.0.42/src/cosimulation.c) give 0.9 to the tenth power, or 0.34867844.
 
 Test two independent claims. An adapter that reproduces the reference sequence within 1e−8 passes this exchange check. The same result misses a 0.001 tolerance against the analytical solution. Replaying an inaccurate calculation exactly cannot make it accurate. Changing the communication interval alone need not refine the FMU's internal step.
-}
+} r_SHSNJR5A3G3A8QBMXVQVXYP7A4

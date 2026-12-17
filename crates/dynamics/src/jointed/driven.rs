@@ -343,6 +343,7 @@ mod tests {
                 axis: [0., 0., 1.],
                 limits: None,
             }],
+            mates: Vec::new(),
             gravity: [0.; 3],
             step: 0.001,
         };

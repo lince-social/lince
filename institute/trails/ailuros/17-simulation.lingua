@@ -1,4 +1,4 @@
-Ailuros 17 One experiment across the machine (@ailuros-17: 0, #part-of @ailuros-custom) {
+Ailuros 17 One experiment across the machine (@ailuros-17: 0, #part-of @ailuros-custom) { r_0WRYH17C6QBKZGPNT28V9F90KQ
 What happens to the camera when both wheels start turning? Connect the mass, contact and heat models in 06–08 to the supply, circuit, firmware and sensor models in 12–16. Follow a load change through supply voltage, motor current, acceleration, vibration, camera pose and frame delivery.
 
 ## Rust implementation in Lince
@@ -68,4 +68,4 @@ For the steady substitute at fixed speed, put `I = (V_terminal − EMF) / R_wind
 
 - [ ] Start with a known electrical load and free rolling case. Refine the exchange interval twice and compare peak current, wheel speed, temperature rise and energy balance against independent references and preset error bounds.
 - [ ] Replay the complete simulated run from a checkpoint and compare ordered events and sampled values. Repeat with a slower controller, a heavier head and a disconnected sensor. Separate model errors, real-time overruns and experimental uncertainty in each result.
-}
+} r_0WRYH17C6QBKZGPNT28V9F90KQ

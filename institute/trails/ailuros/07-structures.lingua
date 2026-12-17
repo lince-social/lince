@@ -1,4 +1,4 @@
-Ailuros 07 Loads and heat (@ailuros-07: 0, #part-of @ailuros-custom) {
+Ailuros 07 Loads and heat (@ailuros-07: 0, #part-of @ailuros-custom) { r_NHMVSX24ZP1C3B0HDR907RWT43
 Use the assembly in 05 and the property evidence in 06. Find how far the sensor head deflects under its weight and how its alignment changes when the computer warms up. Start with measured loads and imposed heat sources. Later accept drive reactions from 08 and component losses from 17 on those same surfaces.
 
 ## Rust implementation in Lince
@@ -35,4 +35,4 @@ Repeat with a linear rise from 0.2 K to 2.2 K across the thickness. The mean and
 ## Physical comparison
 
 Once the stationary assembly exists, compare displacement and warm-up traces at the same locations under matching loads. Use the measurement convention in 06. Set the alignment tolerance and uncertainty budget before the trial. Keep validation data separate from data used to tune the model.
-}
+} r_NHMVSX24ZP1C3B0HDR907RWT43

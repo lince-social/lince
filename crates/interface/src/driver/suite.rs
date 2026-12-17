@@ -16,6 +16,20 @@
 //! their cases ([`super::requirements`]); any other word selects the bundled cases with that tag
 //! (`components`, `showoff`, `stress`, `resources`).
 //!
+//! **`--suite ailuros`** is a selection of its own, not a tag. A tag alone would skip the tie
+//! ([`select`]), so this path ties the whole fast interface suite first, then runs the mandatory
+//! Protein case, then the Ailuros fast cases in the order they are bundled, then the two longer
+//! phase journeys once each. The journeys stay out of the fast run (`ailuros-journey`), and so
+//! does the room of lamps (`ailuros-scale`), which is measured on its own and needs a build with
+//! the driver's virtual clock and room to drain a simulated minute:
+//!
+//! ```text
+//! cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900
+//! ```
+//!
+//! Every selection's report carries that invocation, and what the run does not measure, as
+//! `notes` ([`notes`]): a passing case never has to be read as more than it checked.
+//!
 //! **Waits that cannot succeed end early** (`super::run`'s doc): a case's `patience` (5 s by
 //! default) without any change in the program, or a control that scrolling leaves off the output,
 //! ends a wait at once with the reason it would have given at its timeout. `--patient` turns that
@@ -136,7 +150,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input or a tag")?),
+            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input, ailuros or a tag")?),
             "--host" => {
                 o.host = match args.next().as_deref() {
                     Some("null") => DriveHost::Null,
@@ -228,22 +242,94 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "fiote-request.case",
         include_str!("../../cases/fiote-request.case"),
     ),
+    (
+        "ailuros-project-round-trip.case",
+        include_str!("../../cases/ailuros-project-round-trip.case"),
+    ),
+    (
+        "ailuros-project-reopen.case",
+        include_str!("../../cases/ailuros-project-reopen.case"),
+    ),
+    (
+        "ailuros-native-bench.case",
+        include_str!("../../cases/ailuros-native-bench.case"),
+    ),
+    (
+        "ailuros-narrow.case",
+        include_str!("../../cases/ailuros-narrow.case"),
+    ),
+    (
+        "ailuros-component-behavior.case",
+        include_str!("../../cases/ailuros-component-behavior.case"),
+    ),
+    (
+        "ailuros-simulation-detail.case",
+        include_str!("../../cases/ailuros-simulation-detail.case"),
+    ),
+    (
+        "ailuros-independent-build.case",
+        include_str!("../../cases/ailuros-independent-build.case"),
+    ),
+    (
+        "ailuros-recovery.case",
+        include_str!("../../cases/ailuros-recovery.case"),
+    ),
+    (
+        "ailuros-commodity.case",
+        include_str!("../../cases/ailuros-commodity.case"),
+    ),
+    (
+        "ailuros-custom.case",
+        include_str!("../../cases/ailuros-custom.case"),
+    ),
+    (
+        "ailuros-blink-room.case",
+        include_str!("../../cases/ailuros-blink-room.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
 const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "maps"];
 
+/// The selection that walks Ailuros through the installed controls: the fast interface suite tied
+/// first, then the Ailuros fast cases, then the two longer phase journeys ([`select`]).
+pub const AILUROS: &str = "ailuros";
+/// The tag of the Ailuros fast cases, which are also part of the common interface run.
+const AILUROS_FAST: &str = "ailuros";
+/// The tag of the two longer phase journeys, which are not.
+const AILUROS_JOURNEY: &str = "ailuros-journey";
+
 fn bundled() -> Result<Vec<Case>, String> {
-    BUNDLED
+    let all: Vec<Case> = BUNDLED
         .iter()
         .map(|(name, source)| case::parse(&format!("cases/{name}"), source))
-        .collect()
+        .collect::<Result<_, _>>()?;
+    unique_names(&all)?;
+    Ok(all)
+}
+
+/// One name, one case: the tie names a case, the report keys on it and `--suite` keeps the first
+/// of each name, so two bundled cases sharing a name would silently hide one of them.
+fn unique_names(all: &[Case]) -> Result<(), String> {
+    for (i, case) in all.iter().enumerate() {
+        if let Some(first) = all[..i].iter().find(|c| c.name == case.name) {
+            return Err(format!(
+                "{} and {} are both named {}: a bundled case's name is its own",
+                first.path, case.path, case.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The bundled cases a selection names, in the order they run, and each one's requirements.
 /// - An interface selection: the mandatory Protein case first, then the interface cases with the
 ///   selection's tag (`all`: every one); the requirements are tied over the whole interface
 ///   suite, so a selection cannot hide a requirement without its case.
+/// - [`AILUROS`]: the whole fast interface suite is tied first, exactly as `all` ties it, and then
+///   the mandatory Protein case runs first, the Ailuros fast cases next and the two longer phase
+///   journeys last, once each. A free-form tag would skip the tie, which is why this is a
+///   selection and not a tag.
 /// - Any other word: the bundled cases with that tag.
 pub fn select(
     all: &[Case],
@@ -256,7 +342,7 @@ pub fn select(
     String,
 > {
     let tagged = |c: &Case, tag: &str| c.tags.iter().any(|t| t == tag);
-    if !INTERFACE.contains(&selection) {
+    if !INTERFACE.contains(&selection) && selection != AILUROS {
         let chosen: Vec<Case> = all
             .iter()
             .filter(|c| tagged(c, selection))
@@ -279,11 +365,55 @@ pub fn select(
             .cloned(),
     );
     let rules = requirements::tie(&requirements::declared()?, &interface)?;
+    if selection == AILUROS {
+        // The tie above covered the whole fast suite; what runs is the mandatory case, then the
+        // Ailuros fast cases, then the journeys — each exactly once, in the bundled order.
+        let mut chosen: Vec<Case> = vec![mandatory.clone()];
+        for tag in [AILUROS_FAST, AILUROS_JOURNEY] {
+            for case in all.iter().filter(|c| tagged(c, tag)) {
+                if !chosen.iter().any(|c| c.name == case.name) {
+                    chosen.push(case.clone());
+                }
+            }
+        }
+        return Ok((chosen, rules));
+    }
     let chosen: Vec<Case> = interface
         .into_iter()
         .filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection))
         .collect();
     Ok((chosen, rules))
+}
+
+/// What a reader of the report needs besides the cases: how to run the ones that need a build or a
+/// time limit of their own, and what this run leaves unmeasured.
+///
+/// The notes are keyed on the cases actually chosen, so one never claims more than the selection
+/// covers, and the open ones are stated rather than left absent: a passing `blink_room` establishes
+/// the room's event and solver counts, and nothing about its cost.
+fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
+    let any = |f: &dyn Fn(&Case) -> bool| cases.iter().any(|(_, c)| f(c));
+    let mut notes = Vec::new();
+    if any(&|c| c.clock == case::Clock::Virtual) {
+        notes.push(
+            "A case with `clock virtual` moves simulated time with `advance`, which needs a build \
+             carrying the driver's virtual clock: `cargo run -p lince-interface --features \
+             test-clock -- drive --suite ailuros-scale --limit 900`. `lince-wire`'s own \
+             `test-clock` is never enabled in the product, so without this crate's `test-clock` \
+             feature every `advance` step refuses by name rather than reporting edges that never \
+             happened.",
+        );
+    }
+    if any(&|c| c.tags.iter().any(|t| t == "ailuros-scale")) {
+        notes.push(
+            "Open: the cost half of the room of lamps. CPU time, memory at rest and the transition \
+             peak on a recorded reference installation (Blink.lingua's Cost bullet, \
+             Performance.lingua) need `--features measure`, and the `resources` step says so in \
+             its own record when the build lacks it. A passing `blink_room` establishes the \
+             deterministic change and solver counts only; its cost is not verified here.",
+        );
+    }
+    notes
 }
 
 /// The Records a case asks for, made in its Cell before the program starts; with the fixture
@@ -303,6 +433,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
+        mint_grants(&backend, case, &config.data_dir)?;
         crate::fixtures::generate(
             &backend,
             &config.scene_dir(),
@@ -343,6 +474,100 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
     })();
     backend.shutdown();
     made
+}
+
+/// The bounded places a case's `grant` lines name, made ready and minted into its own Cell before
+/// the program starts; what was granted, for the record.
+///
+/// Each path is resolved inside the run's scratch HOME, so no grant can reach the user's files
+/// however the case spells it. `read` and `write` need the place to be there already — a case that
+/// would silently pass on whatever it happened to find is refused by name instead — and `create`
+/// needs it absent, with its folder made, which is how a case names the archive it is about to
+/// save. The mint itself runs the same checks the Stage's picker runs: the path is canonicalised
+/// (symbolic links included), a file must be a file and a folder a folder, and a `create` grant's
+/// name must not exist. A misleading path therefore stops the case before the window opens.
+///
+/// The token belongs to this Cell's engine: `engine::file_grants::FileGrants` keeps its grants in
+/// memory for one engine ("storing the kept ones comes with the Stage's picker", its own doc), so
+/// what the case's program finds is the prepared place and the manifest beside its Cell, and the
+/// Castle opens the archive through its own opener rather than through a picker a case would have
+/// to drive.
+fn mint_grants(
+    backend: &crate::backend::Backend,
+    case: &Case,
+    data_dir: &Path,
+) -> Result<(), String> {
+    use engine::file_grants::{Mode, Origin, Scope};
+    if case.grants.is_empty() {
+        return Ok(());
+    }
+    // Only in the run's scratch HOME (set by `spawn`), never the user's.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home
+        .filter(|h| made_here(&h.join("x")))
+        .ok_or("a case's grants are made only in the driver's scratch HOME")?;
+    let mut granted = Vec::new();
+    for grant in &case.grants {
+        let path = home.join(&grant.path);
+        let mode = match grant.mode {
+            case::GrantMode::Read => Mode::Read,
+            case::GrantMode::Write => Mode::ReadWrite,
+            case::GrantMode::Create => Mode::Create,
+        };
+        match grant.mode {
+            case::GrantMode::Read | case::GrantMode::Write if !path.exists() => {
+                return Err(format!(
+                    "{}: grant {} \"{}\" has nothing to open: the case needs its own copy of that input, prepared before it runs",
+                    case.path,
+                    grant.mode.word(),
+                    grant.path
+                ));
+            }
+            case::GrantMode::Create if path.exists() => {
+                return Err(format!(
+                    "{}: grant create \"{}\" already exists: a create grant names one new file",
+                    case.path, grant.path
+                ));
+            }
+            _ => {}
+        }
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        let scope = if path.is_dir() {
+            Scope::Folder
+        } else {
+            Scope::File
+        };
+        let token = backend
+            .cell()
+            .engine
+            .file_grants
+            .mint(&path, mode, scope, Origin::Picked, true)
+            .map_err(|e| {
+                format!(
+                    "{}: grant {} \"{}\": {e}",
+                    case.path,
+                    grant.mode.word(),
+                    grant.path
+                )
+            })?;
+        let covers = if scope == Scope::Folder {
+            "folder"
+        } else {
+            "file"
+        };
+        granted.push(json!({
+            "mode": grant.mode.word(),
+            "path": grant.path,
+            "source": token.source(""),
+            "scope": covers,
+        }));
+    }
+    let manifest = data_dir.join("grants.json");
+    std::fs::write(&manifest, format!("{:#}", json!(granted)))
+        .map_err(|e| format!("{}: {e}", manifest.display()))?;
+    Ok(())
 }
 
 /// The engine's save of a case's rule or frequency, as the Karma and Frequency Castles' own saves
@@ -522,6 +747,9 @@ fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
 /// The scratch profile every case of a run shares: HOME and the XDG folders inside the command's
 /// own directory, so a case's file picker, settings and caches never reach the user's, and a
 /// folder one case saves is there for the next case to open (a reopen in a new process).
+///
+/// A `recipient` case is given its own `root` — its case directory — instead, so its HOME and XDG
+/// folders are fresh and empty and hold only what [`hand_over`] copies there.
 fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     let home = root.join("home");
     let vars = vec![
@@ -537,8 +765,50 @@ fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     std::iter::once(("HOME", home)).chain(vars).collect()
 }
 
+/// A `recipient` case's one belonging: a fresh copy of each place it was granted, taken from the
+/// run's shared HOME into the recipient's own, which holds nothing else — no Cell, journal, cache
+/// or settings of the installation that saved the archive. A missing input is left missing, and
+/// `prepare`'s own grant check then refuses the case by name ([`mint_grants`]).
+fn hand_over(case: &Case, shared: &Path, own: &Path) -> Result<(), String> {
+    for grant in &case.grants {
+        if grant.mode == case::GrantMode::Create {
+            continue;
+        }
+        let (from, to) = (shared.join(&grant.path), own.join(&grant.path));
+        if !from.is_file() {
+            continue;
+        }
+        if let Some(folder) = to.parent() {
+            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    Ok(())
+}
+
+/// What a `recipient` case made, brought back into the run's shared HOME: each place it was
+/// granted to create, under the same relative name. A recipient saves inside its own installation,
+/// so without this the phase after it would have nothing to be given a fresh copy of. Nothing is
+/// taken from a recipient but what it was granted to write.
+fn collect_delivery(case: &Case, own: &Path, shared: &Path) {
+    for grant in &case.grants {
+        if grant.mode != case::GrantMode::Create {
+            continue;
+        }
+        let (from, to) = (own.join(&grant.path), shared.join(&grant.path));
+        if !from.is_file() {
+            continue;
+        }
+        if let Some(folder) = to.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        let _ = std::fs::copy(&from, &to);
+    }
+}
+
 /// Starts this program again for one case and waits for it, at most `limit`: the case's record.
-fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value {
+fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value {
+    let name = &case.name;
     let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
@@ -559,7 +829,14 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     }
     command.arg("--limit").arg(o.limit.to_string());
     command.arg(file).stdout(std::process::Stdio::null());
-    for (name, value) in profile(&o.root) {
+    // A recipient is a clean installation: its own HOME, holding only what it was granted.
+    let env = profile(if case.recipient { dir } else { &o.root });
+    if case.recipient
+        && let Err(e) = hand_over(case, &o.root.join("home"), &dir.join("home"))
+    {
+        return failed(e);
+    }
+    for (name, value) in env {
         command.env(name, value);
     }
     lince_stage::gpu::driver_env::remove_from(&mut command);
@@ -585,6 +862,9 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
             Err(e) => return failed(format!("the case's process could not be waited for: {e}")),
         }
     };
+    if case.recipient {
+        collect_delivery(case, &dir.join("home"), &o.root.join("home"));
+    }
     let result = std::fs::read_to_string(dir.join("result.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
@@ -660,8 +940,12 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     }
     if o.list {
         let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name) })).collect();
+        let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
-        return Ok((json!({ "cases": listed }), true));
+        return Ok((
+            json!({ "cases": listed, "requirements": requirements::report(&rules), "notes": open }),
+            true,
+        ));
     }
     let started = Instant::now();
     let mut results = Vec::new();
@@ -682,7 +966,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
-        let mut result = spawn(file, &dir, &case.name, o);
+        let mut result = spawn(file, &dir, case, o);
         if o.stopped() {
             stopped = true;
             break;
@@ -751,6 +1035,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "total": cases.len(),
         "stopped": stopped,
         "cases": results,
+        // Each requirement with the document and Record it comes from, and whether it is tied to
+        // its case or only proposed: a journey that passes credits no proposed requirement.
+        "requirements": requirements::report(&rules),
+        // How to run what needs its own build or limit, and what this run did not measure.
+        "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
         "kept": keep.then(|| root.clone()),
     });
@@ -853,6 +1142,11 @@ mod tests {
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());
+        // Each mapping's requirement is reported with the document it was read from.
+        let (_, rules) = select(&all, "all").expect("the whole suite");
+        for tied in rules.values().flatten() {
+            assert_eq!(tied["source"], json!(lingua::LINCE_RECORDS), "{tied}");
+        }
         for tag in [
             "lifecycle",
             "components",
@@ -861,6 +1155,7 @@ mod tests {
             "resources",
             "geist",
             "fiote",
+            "ailuros-scale",
         ] {
             assert!(
                 select(&all, tag)
@@ -868,5 +1163,119 @@ mod tests {
                 "{tag}"
             );
         }
+    }
+
+    #[test]
+    fn the_ailuros_selection_ties_the_fast_suite_then_runs_the_journeys_last() {
+        let all = bundled().expect("every bundled case reads");
+        let (chosen, rules) = select(&all, AILUROS).expect("the Ailuros selection may start");
+        // The tie covers the whole fast interface suite, not only what this selection runs.
+        assert_eq!(rules[requirements::MANDATORY].len(), 2);
+        assert!(rules.contains_key("edit_panel_usable_bounds"));
+        let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            names[0],
+            requirements::MANDATORY,
+            "the Protein case runs first"
+        );
+        let fast = [
+            "ailuros_project_round_trip",
+            "ailuros_project_reopen",
+            "ailuros_native_bench",
+            "ailuros_narrow_layout",
+            "ailuros_component_behavior",
+            "ailuros_simulation_detail",
+            "ailuros_independent_build",
+            "ailuros_recovery",
+        ];
+        assert_eq!(
+            &names[1..=fast.len()],
+            &fast,
+            "the fast cases in bundled order"
+        );
+        assert_eq!(
+            &names[fast.len() + 1..],
+            &["ailuros_commodity", "ailuros_custom"],
+            "the two journeys last"
+        );
+        // Once each, and the room of lamps is not in it.
+        let mut once = names.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), names.len(), "no case runs twice");
+        assert!(
+            !names.contains(&"blink_room"),
+            "the room is measured on its own"
+        );
+        // The fast cases join the common interface run; the journeys and the room do not.
+        let (everything, _) = select(&all, "all").expect("the whole suite");
+        let run: Vec<&str> = everything.iter().map(|c| c.name.as_str()).collect();
+        for case in fast {
+            assert!(run.contains(&case), "{case} is in the fast interface run");
+        }
+        for apart in ["ailuros_commodity", "ailuros_custom", "blink_room"] {
+            assert!(!run.contains(&apart), "{apart} stays out of the fast run");
+        }
+        // No Ailuros case claims a requirement: the five ties are proposed, not tied.
+        for case in all.iter().filter(|c| c.name.starts_with("ailuros_")) {
+            assert!(
+                case.covers.is_empty(),
+                "{} covers {:?} before its Record has a UID",
+                case.name,
+                case.covers
+            );
+        }
+        assert!(requirements::activate_proposed().is_err());
+    }
+
+    #[test]
+    fn the_report_says_how_to_run_the_scale_case_and_what_it_leaves_open() {
+        let all = bundled().expect("every bundled case reads");
+        let with = |selection: &str| -> Vec<&'static str> {
+            let (chosen, _) = select(&all, selection).expect("the selection may start");
+            let listed: Vec<(PathBuf, Case)> = chosen
+                .into_iter()
+                .map(|c| (PathBuf::from(&c.path), c))
+                .collect();
+            notes(&listed)
+        };
+        let scale = with("ailuros-scale");
+        assert_eq!(
+            scale.len(),
+            2,
+            "the build it needs and the cost it leaves open"
+        );
+        assert!(
+            scale[0].contains("--features test-clock") && scale[0].contains("--limit 900"),
+            "{:?}",
+            scale[0]
+        );
+        assert!(
+            scale[1].starts_with("Open:") && scale[1].contains("--features measure"),
+            "{:?}",
+            scale[1]
+        );
+        // A selection without the room of lamps claims neither note.
+        assert!(with(AILUROS).is_empty(), "no virtual clock, no open cost");
+        assert!(with("all").is_empty());
+    }
+
+    #[test]
+    fn two_bundled_cases_may_not_share_a_name() {
+        let read = |name: &str, source: &str| {
+            case::parse(&format!("cases/{name}"), source).expect("the case reads")
+        };
+        let doubled = [
+            read("a.case", "case only_one\nkey Tab\n"),
+            read("b.case", "case only_one\nkey Tab\n"),
+        ];
+        let e = unique_names(&doubled).expect_err("a duplicate name");
+        assert!(
+            e.contains("cases/a.case and cases/b.case are both named only_one"),
+            "{e}"
+        );
+        assert!(unique_names(&doubled[..1]).is_ok());
+        // The bundled table itself has no duplicate.
+        assert!(bundled().is_ok());
     }
 }

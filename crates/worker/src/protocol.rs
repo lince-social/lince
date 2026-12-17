@@ -5,13 +5,22 @@
 //! it could hold. The launcher moves it into its cgroup before that, so nothing the worker does
 //! runs outside its limits; then sends [`ToWorker::Run`], and the worker answers
 //! [`FromWorker::Done`] once, and exits.
+//!
+//! **A reviewed external tool** ([`Job::Tool`]) speaks none of this: it is a foreign program. The
+//! launcher writes the same two frames to the confining shim
+//! ([`child::exec_tool`](crate::child::exec_tool)) **before** waiting, because the shim needs the
+//! program's own path in its Landlock rule set to be allowed to run it at all; the shim answers
+//! [`FromWorker::Ready`] once, and then `exec`s. After that there is no protocol left: the tool's
+//! exit status comes from `wait`, and the only further frame the shim ever sends is
+//! [`JobResult::Failed`], which it sends when the tool did **not** start.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::guest::{GuestLimits, GuestOutcome};
 use crate::limits::Hold;
+use crate::staging::plain_name;
 
 /// From the launcher.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +75,81 @@ pub enum Job {
         input: u32,
         parameters: Vec<u8>,
     },
+    /// A reviewed external program, `exec`'d by the shim once it has confined itself. Last in
+    /// this enum on purpose: every variant above keeps the tag it has always had.
+    Tool(ToolJob),
+}
+
+/// What the shim is told to exec. Every string here was built by a reviewed
+/// [`Adapter`](crate::tool::Adapter); the shim performs no substitution of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolJob {
+    /// The reviewed program, by absolute path. The shim searches no `PATH` and resolves nothing:
+    /// a relative path would resolve inside `work`, which the tool itself can write.
+    pub program: PathBuf,
+    /// Complete argv after the program, already fixed by the adapter. The shim passes each word
+    /// through as it stands and adds only argv[0], which is `program`.
+    pub argv: Vec<String>,
+    /// The only directory the tool may write: its staging folder, and its working directory.
+    /// [`run_tool`](crate::launcher::Launcher::run_tool) fills this in with the folder it will
+    /// make, before the job is checked and before anything exists on disk — a caller's value is
+    /// replaced, because the one writable directory must be the one the launcher made, confines,
+    /// adopts from and removes. A caller names what it writes **relative** to this.
+    pub work: PathBuf,
+    /// Where stdout and stderr are captured, relative to `work`.
+    pub stdout: String,
+    pub stderr: String,
+    /// Environment the tool needs, already reviewed. Nothing is inherited.
+    pub env: Vec<(String, String)>,
+}
+
+impl ToolJob {
+    /// Whether this job names only what a shim can carry out: an absolute program and working
+    /// directory, two different plain capture names, and no word the exec table cannot hold (a
+    /// NUL byte anywhere, an environment name that is empty or holds `=`).
+    ///
+    /// Checked by the launcher before anything is started, and again by the shim, which trusts no
+    /// frame it is handed.
+    pub fn check(&self) -> Result<(), String> {
+        whole("the program", &self.program)?;
+        whole("the working directory", &self.work)?;
+        for (what, name) in [("stdout", &self.stdout), ("stderr", &self.stderr)] {
+            if !plain_name(name) {
+                return Err(format!("{what} {name:?} is not a plain file name"));
+            }
+        }
+        if self.stdout == self.stderr {
+            return Err(format!(
+                "stdout and stderr are both {:?}: a capture file is not shared",
+                self.stdout
+            ));
+        }
+        for word in &self.argv {
+            if word.contains('\0') {
+                return Err(format!("the argument {word:?} holds a NUL byte"));
+            }
+        }
+        for (name, value) in &self.env {
+            if name.is_empty() || name.contains('=') || name.contains('\0') {
+                return Err(format!("{name:?} is not an environment name"));
+            }
+            if value.contains('\0') {
+                return Err(format!("the value of {name:?} holds a NUL byte"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One absolute path the exec table can hold.
+fn whole(what: &str, path: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!("{what} {} is not an absolute path", path.display()));
+    }
+    if path.as_os_str().as_encoded_bytes().contains(&0) {
+        return Err(format!("{what} holds a NUL byte"));
+    }
+    Ok(())
 }
 
 /// The hostile jobs of B53.
@@ -119,6 +203,14 @@ pub enum JobResult {
     },
     /// The job could not run (a missing input, a staging write refused).
     Failed(String),
+    /// A reviewed external tool reached an exit of its own, with the declared outputs it left in
+    /// staging. **A non-zero status is not a failure here**: a tool that signals its findings
+    /// that way (`kicad-cli --exit-code-violations`) exits non-zero when it worked perfectly.
+    /// Reading the status is the adapter layer's decision
+    /// ([`tool::interpret`](crate::tool::interpret)), never the launcher's.
+    ///
+    /// Last in this enum on purpose: every variant above keeps the tag it has always had.
+    Tool { status: i32, outputs: Vec<Output> },
 }
 
 /// The staging file a registered method's answer is written to.
@@ -148,6 +240,10 @@ impl JobResult {
                 format!("{name} answered with {len} bytes")
             }
             JobResult::Failed(why) => format!("failed: {why}"),
+            JobResult::Tool { status, outputs } => format!(
+                "the tool exited {status} with {} declared output(s)",
+                outputs.len()
+            ),
         }
     }
 }

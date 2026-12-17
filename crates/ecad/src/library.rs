@@ -1,19 +1,110 @@
-//! Bounded, data-only KiCad symbol and footprint import. Pin numbers and pad
-//! numbers are independently mapped by an attributed revision's manifest.
-use crate::{Id, MAX_COORD, Part, Result, Role, Side, Terminal};
+//! Bounded, data-only KiCad symbol and footprint import. Symbol pins, package contacts, board
+//! pads and model terminals are associated explicitly by an attributed revision's manifest: none
+//! of those associations is one-to-one.
+//!
+//! Geometry is typed. A pad becomes a [`Land`] with its [`Hole`] and [`LayerSet`]; `rect`,
+//! `oval`, `roundrect` and polygon pads keep their real sizes. Unsupported geometry is refused
+//! with its source location before any lossy edit, and an unmapped contact is reported by
+//! [`unmapped`] as a precise finding rather than an opaque coverage error.
+use crate::{
+    Contact, Hole, Id, Land, LayerSet, MAX_OUTLINE, Part, Result, Role, Side, Terminal,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub(crate) const BYTE_LIMIT: usize = 1 << 20;
-#[derive(Clone, Debug, Deserialize, Serialize)]
+
+/// What a logical terminal associates: its symbol pins, its package contacts,
+/// its board pads and its model terminal. None of these is one-to-one.
+#[derive(Clone, Debug, Serialize)]
 pub struct Mapping {
     pub terminal: Id,
-    pub pin: String,
-    pub pad: String,
+    pub pins: Vec<String>,
+    pub pads: Vec<String>,
     pub role: Role,
     pub required: bool,
     pub model_pin: Option<String>,
+    /// An intentionally unused package contact: it has no symbol pin and no check asks for it.
+    pub unused: bool,
+    /// The symbol unit this terminal is drawn in, when the symbol is split.
+    pub unit: Option<u8>,
+}
+#[derive(Deserialize)]
+struct MappingRecord {
+    terminal: Id,
+    #[serde(default)]
+    pin: Option<String>,
+    #[serde(default)]
+    pad: Option<String>,
+    #[serde(default)]
+    pins: Vec<String>,
+    #[serde(default)]
+    pads: Vec<String>,
+    role: Role,
+    required: bool,
+    #[serde(default)]
+    model_pin: Option<String>,
+    #[serde(default)]
+    unused: bool,
+    #[serde(default)]
+    unit: Option<u8>,
+}
+impl<'de> Deserialize<'de> for Mapping {
+    /// A manifest written before schema 2 names one pin and one pad; they become the first
+    /// element of each association.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let r = MappingRecord::deserialize(d)?;
+        let join = |one: Option<String>, mut many: Vec<String>| {
+            if many.is_empty() {
+                many.extend(one.filter(|v| !v.is_empty()));
+            }
+            many
+        };
+        Ok(Mapping {
+            terminal: r.terminal,
+            pins: join(r.pin, r.pins),
+            pads: join(r.pad, r.pads),
+            role: r.role,
+            required: r.required,
+            model_pin: r.model_pin,
+            unused: r.unused,
+            unit: r.unit,
+        })
+    }
+}
+impl Mapping {
+    /// The schema-1 association: one symbol pin on one package contact.
+    pub fn one_to_one(
+        terminal: Id,
+        pin: &str,
+        pad: &str,
+        role: Role,
+        required: bool,
+        model_pin: Option<String>,
+    ) -> Self {
+        Self {
+            terminal,
+            pins: vec![pin.to_owned()],
+            pads: vec![pad.to_owned()],
+            role,
+            required,
+            model_pin,
+            unused: false,
+            unit: None,
+        }
+    }
+    /// The first symbol pin, empty for an intentionally unused contact.
+    pub fn pin(&self) -> &str {
+        self.pins.first().map_or("", String::as_str)
+    }
+    /// The first package contact.
+    pub fn pad(&self) -> &str {
+        self.pads.first().map_or("", String::as_str)
+    }
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Manifest {
@@ -62,6 +153,9 @@ impl S {
             return Err(format!("duplicate {key}"));
         }
         Ok(first)
+    }
+    fn maybe(&self, key: &str) -> Option<&S> {
+        self.list().iter().find(|i| i.get(0).ok() == Some(key))
     }
 }
 pub(crate) fn parse(input: &str) -> Result<S> {
@@ -123,28 +217,58 @@ pub(crate) fn parse(input: &str) -> Result<S> {
     }
     Ok(stack.pop().unwrap().pop().unwrap())
 }
+/// Millimetres to nanometres, exactly: see [`crate::exact_nm`], which refuses a value that
+/// would need rounding or would overflow before any lossy edit is proposed.
 fn nm(v: &str) -> Result<i64> {
+    crate::exact_nm(v)
+}
+/// A rotation in thousandths of a degree from an exact source decimal.
+fn mdeg(v: &str) -> Result<i32> {
     let unsigned = v.strip_prefix('-').unwrap_or(v);
     let (whole, frac) = unsigned.split_once('.').unwrap_or((unsigned, ""));
     if whole.is_empty()
         || !whole.bytes().all(|c| c.is_ascii_digit())
-        || frac.len() > 6
+        || frac.len() > 3
         || !frac.bytes().all(|c| c.is_ascii_digit())
     {
-        return Err("expected exact millimetres to nanometre precision".into());
+        return Err("expected exact degrees to millidegree precision".into());
     }
     let value = whole
-        .parse::<i64>()
+        .parse::<i32>()
         .ok()
-        .and_then(|x| x.checked_mul(1_000_000))
+        .and_then(|x| x.checked_mul(1000))
         .and_then(|x| {
-            x.checked_add(frac.parse::<i64>().unwrap_or(0) * 10i64.pow(6 - frac.len() as u32))
+            x.checked_add(frac.parse::<i32>().unwrap_or(0) * 10i32.pow(3 - frac.len() as u32))
         })
-        .ok_or("dimension overflow")?;
-    if value > MAX_COORD {
-        return Err("out of board frame".into());
-    }
+        .ok_or("rotation overflow")?;
     Ok(if v.starts_with('-') { -value } else { value })
+}
+/// A unit ratio such as `roundrect_rratio`, in parts per million.
+fn ratio(v: &str) -> Result<i64> {
+    let (whole, frac) = v.split_once('.').unwrap_or((v, ""));
+    if whole.is_empty() || !whole.bytes().all(|c| c.is_ascii_digit()) || frac.len() > 6 {
+        return Err("expected an exact ratio".into());
+    }
+    let scaled = frac.parse::<i64>().unwrap_or(0) * 10i64.pow(6 - frac.len() as u32);
+    Ok(whole.parse::<i64>().map_err(|_| "ratio overflow")? * 1_000_000 + scaled)
+}
+/// Where `needle` first stands in `text`, as a one-based line and column. Every refusal below
+/// names the offending object and this location before any lossy edit is proposed.
+fn locate(text: &str, needle: &str) -> String {
+    match text.find(needle) {
+        None => "an unlocated source position".to_string(),
+        Some(at) => {
+            let line = text[..at].matches('\n').count() + 1;
+            let column = at - text[..at].rfind('\n').map_or(0, |n| n + 1) + 1;
+            format!("line {line} column {column}")
+        }
+    }
+}
+fn pad_site(footprint_file: &str, pad: &str) -> String {
+    locate(footprint_file, &format!("(pad \"{pad}\""))
+}
+fn pin_site(symbol_file: &str, pin: &str) -> String {
+    locate(symbol_file, &format!("(number \"{pin}\""))
 }
 fn pin_role(kind: &str, role: &Role) -> bool {
     matches!(
@@ -159,25 +283,32 @@ fn pin_role(kind: &str, role: &Role) -> bool {
             )
     )
 }
-pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> Result<Part> {
-    let root = parse(symbol_file)?;
-    let footprint = parse(footprint_file)?;
-    if root.get(0)? != "kicad_symbol_lib"
-        || footprint.get(0)? != "footprint"
-        || footprint.get(1)? != manifest.footprint
-    {
-        return Err("wrong KiCad library or footprint".into());
-    }
-    let mut symbols = root
+
+/// A symbol pin or a package contact the manifest never names, with its source location.
+/// A board edit needs this before it can ask for a connection that does not exist.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Unmapped {
+    pub what: &'static str,
+    pub name: String,
+    pub at: String,
+}
+
+/// The symbol pins and package contacts of this revision, by name, with their nodes.
+fn surfaces<'a>(
+    manifest: &Manifest,
+    symbol: &'a S,
+    footprint: &'a S,
+) -> Result<(BTreeMap<&'a str, &'a S>, BTreeMap<&'a str, &'a S>)> {
+    let mut symbols = symbol
         .children("symbol")
         .filter(|s| s.get(1).ok() == Some(manifest.symbol.as_str()));
-    let symbol = symbols.next().ok_or("symbol absent")?;
-    if symbols.next().is_some() || symbol.children("extends").next().is_some() {
+    let unit = symbols.next().ok_or("symbol absent")?;
+    if symbols.next().is_some() || unit.children("extends").next().is_some() {
         return Err("ambiguous or derived symbol".into());
     }
     let mut pins = BTreeMap::new();
-    for unit in std::iter::once(symbol).chain(symbol.children("symbol")) {
-        for pin in unit.children("pin") {
+    for part in std::iter::once(unit).chain(unit.children("symbol")) {
+        for pin in part.children("pin") {
             if pins.insert(pin.child("number")?.get(1)?, pin).is_some() {
                 return Err("ambiguous symbol pin".into());
             }
@@ -189,6 +320,242 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
             return Err("stacked pads unsupported".into());
         }
     }
+    Ok((pins, pads))
+}
+
+/// Every symbol pin and package contact this manifest leaves unmapped, each with its source
+/// location. An empty list is the only state in which a part may reach the board.
+pub fn unmapped(
+    manifest: &Manifest,
+    symbol_file: &str,
+    footprint_file: &str,
+) -> Result<Vec<Unmapped>> {
+    let root = parse(symbol_file)?;
+    let footprint = parse(footprint_file)?;
+    if root.get(0)? != "kicad_symbol_lib" || footprint.get(0)? != "footprint" {
+        return Err("wrong KiCad library or footprint".into());
+    }
+    let symbol = &root;
+    let (pins, pads) = surfaces(manifest, symbol, &footprint)?;
+    let named_pins: BTreeSet<&str> = manifest
+        .mappings
+        .iter()
+        .flat_map(|m| m.pins.iter().map(String::as_str))
+        .collect();
+    let named_pads: BTreeSet<&str> = manifest
+        .mappings
+        .iter()
+        .flat_map(|m| m.pads.iter().map(String::as_str))
+        .collect();
+    let mut findings = Vec::new();
+    for name in pins.keys().filter(|n| !named_pins.contains(*n)) {
+        findings.push(Unmapped {
+            what: "symbol pin",
+            name: (*name).to_owned(),
+            at: pin_site(symbol_file, name),
+        });
+    }
+    for name in pads.keys().filter(|n| !named_pads.contains(*n)) {
+        findings.push(Unmapped {
+            what: "package contact",
+            name: (*name).to_owned(),
+            at: pad_site(footprint_file, name),
+        });
+    }
+    for name in named_pins.iter().filter(|n| !pins.contains_key(*n)) {
+        findings.push(Unmapped {
+            what: "mapped symbol pin absent from the library",
+            name: (*name).to_owned(),
+            at: locate(symbol_file, &manifest.symbol),
+        });
+    }
+    for name in named_pads.iter().filter(|n| !pads.contains_key(*n)) {
+        findings.push(Unmapped {
+            what: "mapped package contact absent from the library",
+            name: (*name).to_owned(),
+            at: locate(footprint_file, &manifest.footprint),
+        });
+    }
+    Ok(findings)
+}
+
+/// The typed geometry of one KiCad pad node.
+struct PadGeometry {
+    offset: [i64; 2],
+    rotation_mdeg: i32,
+    land: Land,
+    hole: Hole,
+    layers: LayerSet,
+    side: Side,
+}
+
+fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
+    let refuse = |reason: &str| Err(format!("pad {name} at {at}: {reason}"));
+    for item in pad.list().iter().skip(4) {
+        if !matches!(
+            item.get(0)?,
+            "at" | "size"
+                | "drill"
+                | "layers"
+                | "uuid"
+                | "roundrect_rratio"
+                | "chamfer_ratio"
+                | "chamfer"
+                | "primitives"
+                | "remove_unused_layers"
+                | "zone_connect"
+                | "solder_mask_margin"
+                | "thermal_bridge_angle"
+        ) {
+            return refuse(&format!("unsupported pad field {}", item.get(0)?));
+        }
+    }
+    let kind = pad.get(2)?;
+    let shape = pad.get(3)?;
+    let size = pad.child("size")?;
+    let extent = [nm(size.get(1)?)?, nm(size.get(2)?)?];
+    if extent.iter().any(|v| *v <= 0) {
+        return refuse("a land has a positive extent on both axes");
+    }
+    let land = match shape {
+        "circle" => {
+            if extent[0] != extent[1] {
+                return refuse("a circular land has one diameter");
+            }
+            Land::Circle {
+                diameter: extent[0],
+            }
+        }
+        "rect" => Land::Rect { size: extent },
+        "oval" => Land::Oval { size: extent },
+        "roundrect" => {
+            let r = pad
+                .maybe("roundrect_rratio")
+                .map(|n| ratio(n.get(1)?))
+                .transpose()?
+                .unwrap_or(250_000);
+            if !(0..=500_000).contains(&r) {
+                return refuse("a rounded rectangle's corner ratio lies in 0 to 0.5");
+            }
+            Land::RoundRect {
+                size: extent,
+                radius: extent[0].min(extent[1]) / 2 * r / 500_000,
+            }
+        }
+        "custom" => {
+            let primitives = pad
+                .maybe("primitives")
+                .ok_or_else(|| format!("pad {name} at {at}: a custom land needs its outline"))?;
+            let poly = primitives
+                .maybe("gr_poly")
+                .ok_or_else(|| format!("pad {name} at {at}: only a polygon primitive is read"))?;
+            let mut outline = Vec::new();
+            for xy in poly.child("pts")?.children("xy") {
+                outline.push([nm(xy.get(1)?)?, nm(xy.get(2)?)?]);
+            }
+            if !(3..=MAX_OUTLINE).contains(&outline.len()) {
+                return refuse("a polygon land takes 3 to 64 vertices");
+            }
+            Land::Polygon { outline }
+        }
+        other => {
+            return refuse(&format!(
+                "{other} geometry is not read; refusing before a lossy edit"
+            ));
+        }
+    };
+    let layers = pad.child("layers")?;
+    let named = |suffix: &str| -> Vec<String> {
+        layers
+            .list()
+            .iter()
+            .skip(1)
+            .filter_map(S::atom)
+            .filter(|x| x.ends_with(suffix))
+            .map(str::to_owned)
+            .collect()
+    };
+    let set = LayerSet {
+        copper: named(".Cu"),
+        mask: named(".Mask"),
+        paste: named(".Paste"),
+    };
+    if !set.valid() {
+        return refuse("the pad names no copper layer");
+    }
+    let drill = pad.maybe("drill");
+    let hole = match drill {
+        None => Hole::None,
+        Some(d) => {
+            let offset = match d.maybe("offset") {
+                None => [0, 0],
+                Some(o) => [nm(o.get(1)?)?, nm(o.get(2)?)?],
+            };
+            if d.get(1)? == "oval" {
+                Hole::Slot {
+                    size: [nm(d.get(2)?)?, nm(d.get(3)?)?],
+                    offset,
+                }
+            } else if offset == [0, 0] {
+                Hole::Round {
+                    diameter: nm(d.get(1)?)?,
+                }
+            } else {
+                // An offset round hole is a degenerate slot: its extent is its diameter.
+                let diameter = nm(d.get(1)?)?;
+                Hole::Slot {
+                    size: [diameter, diameter],
+                    offset,
+                }
+            }
+        }
+    };
+    if !hole.valid() {
+        return refuse("the drill has no positive extent");
+    }
+    let side = set.side();
+    match (kind, hole.through(), &side) {
+        ("smd", false, Side::Top | Side::Bottom) => (),
+        ("smd", true, _) => return refuse("a surface land takes no drill"),
+        ("smd", _, Side::Both) => {
+            return refuse("a surface land stands on one outer face");
+        }
+        ("thru_hole", true, Side::Both) => (),
+        ("thru_hole", true, _) => {
+            return refuse("a through-hole land reaches the copper of both faces");
+        }
+        ("thru_hole", false, _) => return refuse("a through-hole land needs its drill"),
+        (other, _, _) => {
+            return refuse(&format!(
+                "{other} contacts are not read as terminals; refusing before a lossy edit"
+            ));
+        }
+    }
+    let position = pad.child("at")?;
+    let rotation_mdeg = match position.list().get(3).and_then(S::atom) {
+        None => 0,
+        Some(angle) => mdeg(angle)?,
+    };
+    Ok(PadGeometry {
+        offset: [nm(position.get(1)?)?, nm(position.get(2)?)?],
+        rotation_mdeg,
+        land,
+        hole,
+        layers: set,
+        side,
+    })
+}
+
+pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> Result<Part> {
+    let root = parse(symbol_file)?;
+    let footprint = parse(footprint_file)?;
+    if root.get(0)? != "kicad_symbol_lib"
+        || footprint.get(0)? != "footprint"
+        || footprint.get(1)? != manifest.footprint
+    {
+        return Err("wrong KiCad library or footprint".into());
+    }
+    let (mut pins, mut pads) = surfaces(manifest, &root, &footprint)?;
     // Reject footprint primitives which could change electrical interpretation.
     for item in footprint.list().iter().skip(2) {
         if !matches!(
@@ -208,9 +575,14 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
                 | "fp_rect"
                 | "fp_circle"
                 | "fp_arc"
+                | "fp_poly"
                 | "model"
         ) {
-            return Err(format!("unsupported footprint item {}", item.get(0)?));
+            return Err(format!(
+                "unsupported footprint item {} at {}",
+                item.get(0)?,
+                locate(footprint_file, &format!("({}", item.get(0)?))
+            ));
         }
     }
     if manifest.mappings.len() > 512 {
@@ -225,74 +597,101 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
         terminals: BTreeMap::new(),
     };
     for m in &manifest.mappings {
-        let pin = pins.remove(m.pin.as_str()).ok_or("unmapped symbol pin")?;
-        let pad = pads
-            .remove(m.pad.as_str())
-            .ok_or("unmapped footprint pad")?;
-        if !pin_role(pin.get(1)?, &m.role) {
-            return Err("incompatible pin role".into());
-        }
-        if pad.get(3)? != "circle" {
+        if m.pads.is_empty() {
             return Err(format!(
-                "pad {} uses {} geometry, only circular lands supported",
-                m.pad,
-                pad.get(3)?
+                "terminal {} names no package contact",
+                m.terminal
             ));
         }
-        for item in pad.list().iter().skip(4) {
-            if !matches!(item.get(0)?, "at" | "size" | "drill" | "layers" | "uuid") {
-                return Err("unsupported pad field".into());
+        if m.pins.is_empty() && !m.unused {
+            return Err(format!(
+                "terminal {} names no symbol pin; mark it unused to leave contact {} open",
+                m.terminal,
+                m.pad()
+            ));
+        }
+        // Every symbol pin of a split function is checked against the declared role.
+        let mut label = None;
+        let mut symbol_at = [0, 0];
+        for name in &m.pins {
+            let pin = pins.remove(name.as_str()).ok_or_else(|| {
+                format!(
+                    "symbol pin {name} at {} is not in this revision",
+                    pin_site(symbol_file, name)
+                )
+            })?;
+            if !pin_role(pin.get(1)?, &m.role) {
+                return Err(format!(
+                    "symbol pin {name} at {} has an incompatible pin role",
+                    pin_site(symbol_file, name)
+                ));
+            }
+            if label.is_none() {
+                label = Some(pin.child("name")?.get(1)?.to_owned());
+                let position = pin.child("at")?;
+                symbol_at = [nm(position.get(1)?)?, nm(position.get(2)?)?];
             }
         }
-        let size = pad.child("size")?;
-        let diameter = nm(size.get(1)?)?;
-        if diameter != nm(size.get(2)?)? {
-            return Err("non-circular pad".into());
+        let mut contacts = Vec::new();
+        for name in &m.pads {
+            let at = pad_site(footprint_file, name);
+            let pad = pads.remove(name.as_str()).ok_or_else(|| {
+                format!("package contact {name} at {at} is not in this revision")
+            })?;
+            contacts.push((name.clone(), pad_geometry(pad, name, &at)?));
         }
-        let layers = pad.child("layers")?;
-        let copper = layers
-            .list()
-            .iter()
-            .skip(1)
-            .filter_map(S::atom)
-            .filter(|x| x.ends_with(".Cu"))
-            .collect::<Vec<_>>();
-        let (side, drill) = match (pad.get(2)?, copper.as_slice()) {
-            ("smd", ["F.Cu"]) => (Side::Top, 0),
-            ("smd", ["B.Cu"]) => (Side::Bottom, 0),
-            ("thru_hole", ["*.Cu"]) => {
-                let d = pad.child("drill")?;
-                if d.list().len() != 2 {
-                    return Err("slotted or offset drill unsupported".into());
-                }
-                (Side::Both, nm(d.get(1)?)?)
-            }
-            _ => return Err("unsupported pad or layer stack".into()),
-        };
-        if side != Side::Both && pad.children("drill").next().is_some() {
-            return Err("unexpected SMD drill".into());
+        let (pad, first) = contacts.remove(0);
+        if contacts.iter().any(|(_, g)| g.side != first.side) {
+            return Err(format!(
+                "terminal {} joins contacts on different faces",
+                m.terminal
+            ));
         }
-        let at = pad.child("at")?;
-        let pin_at = pin.child("at")?;
         let t = Terminal {
-            symbol_at: [nm(pin_at.get(1)?)?, nm(pin_at.get(2)?)?],
-            label: pin.child("name")?.get(1)?.into(),
-            pin: m.pin.clone(),
-            pad: m.pad.clone(),
+            symbol_at,
+            label: label.unwrap_or_else(|| format!("unused {pad}")),
+            pin: m.pin().to_owned(),
+            pad,
+            pins: m.pins.clone(),
+            extra: contacts
+                .into_iter()
+                .map(|(pad, g)| Contact {
+                    pad,
+                    offset: g.offset,
+                    land: g.land,
+                    hole: g.hole,
+                    layers: g.layers,
+                    rotation_mdeg: g.rotation_mdeg,
+                })
+                .collect(),
             model_pin: m.model_pin.clone(),
             role: m.role.clone(),
-            required: m.required,
-            offset: [nm(at.get(1)?)?, nm(at.get(2)?)?],
-            diameter,
-            drill,
-            side,
+            required: m.required && !m.unused,
+            offset: first.offset,
+            diameter: first.land.min_extent(),
+            drill: first.hole.drill(),
+            side: first.side,
+            land: first.land,
+            hole: first.hole,
+            layers: first.layers,
+            rotation_mdeg: first.rotation_mdeg,
+            unused: m.unused,
+            unit: m.unit,
         };
         if part.terminals.insert(m.terminal, t).is_some() {
             return Err("duplicate terminal mapping".into());
         }
     }
     if !pins.is_empty() || !pads.is_empty() {
-        return Err("incomplete terminal coverage".into());
+        let findings = unmapped(manifest, symbol_file, footprint_file)?;
+        let first = findings
+            .first()
+            .map(|f| format!("{} {} at {}", f.what, f.name, f.at))
+            .unwrap_or_else(|| "an unlocated contact".into());
+        return Err(format!(
+            "incomplete terminal coverage: {first} is unmapped ({} findings)",
+            findings.len()
+        ));
     }
     part.validate()?;
     Ok(part)

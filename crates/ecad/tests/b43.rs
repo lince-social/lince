@@ -86,6 +86,7 @@ fn repair_has_named_sources_and_revision() {
                         width: 150_000,
                         side: Side::Top,
                     },
+                    uuid: None,
                 },
             );
             d.board.copper.insert(
@@ -97,6 +98,7 @@ fn repair_has_named_sources_and_revision() {
                         diameter: 200_000,
                         drill: 150_000,
                     },
+                    uuid: None,
                 },
             );
             d.board.copper.insert(
@@ -108,6 +110,7 @@ fn repair_has_named_sources_and_revision() {
                         diameter: 200_000,
                         drill: 150_000,
                     },
+                    uuid: None,
                 },
             );
             Ok(())
@@ -188,21 +191,14 @@ fn unmapped_and_unsupported_imports() {
         symbol: "A".into(),
         footprint: "F".into(),
         license: "MIT".into(),
-        mappings: vec![Mapping {
-            terminal: 1,
-            pin: "a".into(),
-            pad: "b".into(),
-            role: Role::Passive,
-            required: true,
-            model_pin: None,
-        }],
+        mappings: vec![Mapping::one_to_one(1, "a", "b", Role::Passive, true, None)],
     };
     let s =
         r#"(kicad_symbol_lib (symbol "A" (pin passive line (at 0 0 0) (name "A") (number "a"))))"#;
     let f = r#"(footprint "F" (pad "b" smd circle (at 0 0) (size 1 1) (layers "F.Cu")))"#;
     assert!(import(&m, s, f).is_ok());
     assert!(import(&m, s, &f.replace("circle", "custom")).is_err());
-    m.mappings[0].pad = "missing".into();
+    m.mappings[0].pads = vec!["missing".into()];
     assert!(import(&m, s, f).is_err());
 }
 #[test]
@@ -238,6 +234,7 @@ fn repair_marker_follows_intersection_and_far_edge() {
                     width: 200_000,
                     side: Side::Top,
                 },
+                uuid: None,
             },
         );
         Ok(())

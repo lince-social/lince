@@ -1,4 +1,4 @@
-How a component acquires behavior (@ailuros-behavior: 0, #part-of @ailuros-09) {
+How a component acquires behavior (@ailuros-behavior: 0, #part-of @ailuros-09) { r_TPXEDG6H8X1RRS76XVGZ6MP2FA
 A builder should be able to bring a previously unknown part to the [bench](Workbench.lingua) after installing Lince. If the installed evaluators can express its behavior, new data must suffice. The decisive test is whether a second builder can wire that part into a different circuit and predict a previously unrecorded result with the same executable.
 
 ## What a library entry owns
@@ -94,4 +94,4 @@ For a real trial include measured supply, loading, temperature and instrument un
 - [ ] Verify `model_refusal` with a swapped wiper pin, dimension mismatch, division by zero, unsupported evaluator, over-budget graph and missing dependency. Name the failing object and field, keep the previous revision and allow unrelated work.
 - [ ] Verify `family_update` by changing a track curve upstream while retaining a local package correction. Preview affected uses, reject one update and adopt another. Recompute only the studies whose inputs changed.
 - [ ] For each required physical claim, record the chosen variant, instrument, load, conditions, calibration, uncertainty and tolerance before checking held-out measurements. Preserve disagreements. Review ownership and reproducibility again under [Custom](Custom.lingua) before adopting a supplier's model.
-}
+} r_TPXEDG6H8X1RRS76XVGZ6MP2FA

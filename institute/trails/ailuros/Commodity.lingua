@@ -1,4 +1,4 @@
-Ailuros I · Commodity (@ailuros-commodity: 0, #part-of @ailuros-engineering) {
+Ailuros I · Commodity (@ailuros-commodity: 0, #part-of @ailuros-engineering) { r_88AFNTSN97Y8CPG0S46ESA5HN1
 Build with what we can buy. Put two resistors on a solderless protoboard, use a meter and make a prediction before taking a reading. By the end, we want a removable sensor head, a useful Workspace session and one portable project that another person can reproduce on a desk. We can get there without ordering a PCB.
 
 Use proprietary instruments, development kits, software and services when they help us learn. Respect their terms and record what depends on them. Check what we may share before including a supplier's files or results in the [package](Package.lingua). An experiment can be useful even if only the original bench can repeat it.
@@ -60,4 +60,4 @@ Keep the project ID, the shared schematic and a workload worth repeating. Review
 - [ ] Add the proposed native case `ailuros_commodity`. Start empty with the external CAD and simulation tools unavailable. Build the seven-terminal circuit, attach a synthetic recording labelled as replay, save and reopen in a clean installation. Select J1.2, verify socket A2, compare the two probe loads and confirm that no live access transferred. Repeat the workflow separately with the real sensor and a second builder.
 
 The bench is ready to inform [Custom](Custom.lingua) when we can explain the measured circuit, recover a working session after a swap and name a limitation that a board or enclosure of our own should address. A loose jumper, awkward harness or unreliable mounting point is enough. The synthetic example alone cannot establish this.
-}
+} r_88AFNTSN97Y8CPG0S46ESA5HN1

@@ -1,6 +1,11 @@
-//! B44 sample-and-hold adapter. A geometric stimulus drives a 10 ms RC, a
-//! Schmitt receiver drives a real electrical switch, and deposited load power
-//! controls the lamp's presentation. All timing is integer M5 nanoseconds.
+//! B44 sample-and-hold adapter, and the general sampled receiver and driven switch behind it.
+//!
+//! [`Lamp`] and [`gate_state`] stay as the B44 regression. [`Receiver`] is the same Schmitt
+//! behaviour with declared thresholds — high at or above `high_volts`, low at or below
+//! `low_volts`, otherwise retain — and [`DrivenSwitch`] drives a real
+//! [`lince_network_solver::Model::Switch`] on the next microstep. An unavailable input has no
+//! logic level: [`Receiver::unpowered`] says so instead of guessing one.
+//! All timing is integer M5 nanoseconds.
 use crate::functional::Movement;
 use lince_network_solver::{Element, Error, Group, Model, groups};
 const SAMPLE: u64 = 1_000_000;
@@ -9,6 +14,86 @@ const SAMPLE: u64 = 1_000_000;
 pub fn gate_state(was_on: bool, volts: f64) -> bool {
     if was_on { volts > 1.5 } else { volts >= 3.0 }
 }
+/// A sampled receiver with hysteresis. The thresholds and the initial state are declared, not
+/// inferred, and a sample between them retains the previous state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Receiver {
+    pub low_volts: f64,
+    pub high_volts: f64,
+    pub state: bool,
+}
+impl Receiver {
+    /// A receiver starting in `state`. Refused unless `low_volts <= high_volts` and both are
+    /// finite: a reversed window would make the result depend on the sampling order.
+    pub fn new(low_volts: f64, high_volts: f64, state: bool) -> Result<Self, Error> {
+        if !low_volts.is_finite() || !high_volts.is_finite() || low_volts > high_volts {
+            return Err(Error::InvalidModel);
+        }
+        Ok(Self {
+            low_volts,
+            high_volts,
+            state,
+        })
+    }
+    /// The level after sampling `volts`: high at or above `high_volts`, low at or below
+    /// `low_volts`, otherwise the state it already held.
+    pub fn sample(&mut self, volts: f64) -> bool {
+        if volts >= self.high_volts {
+            self.state = true;
+        } else if volts <= self.low_volts {
+            self.state = false;
+        }
+        self.state
+    }
+    /// Never infer a valid logic level from an unavailable input: with the controller supply
+    /// removed there is no level to report, and this is the declared answer.
+    pub fn unpowered(&self) -> Option<bool> {
+        None
+    }
+    /// The level after sampling `volts` while the controller is supplied, or the declared
+    /// unpowered state when it is not. An unsupplied sample changes nothing.
+    pub fn powered_sample(&mut self, volts: f64, supplied: bool) -> Option<bool> {
+        if !supplied {
+            return self.unpowered();
+        }
+        Some(self.sample(volts))
+    }
+}
+
+/// A switch with a finite on and off resistance, driven by a receiver's level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrivenSwitch {
+    pub on_ohms: f64,
+    pub off_ohms: f64,
+}
+impl DrivenSwitch {
+    /// The B44 switch: 0.1 Ω closed, 10¹² Ω open.
+    pub const B44: DrivenSwitch = DrivenSwitch {
+        on_ohms: 0.1,
+        off_ohms: 1e12,
+    };
+    /// The resistance the switch presents in `closed`.
+    pub fn ohms(&self, closed: bool) -> f64 {
+        if closed { self.on_ohms } else { self.off_ohms }
+    }
+    pub fn model(&self, closed: bool) -> Model {
+        Model::Switch {
+            closed,
+            on_ohms: self.on_ohms,
+            off_ohms: self.off_ohms,
+        }
+    }
+    /// Apply the level to element `id` of `group`. The edit lands on the next microstep: the
+    /// level sampled now drives the switch the solver steps into, never the step just solved.
+    ///
+    /// That is [`Group::edit_next`] and not [`Group::edit`], which would re-solve the present
+    /// instant: the level was read off that very step, so changing it would let the sample decide
+    /// its own input. Holding it until the next step is what makes this a sample-and-hold.
+    pub fn drive(&self, group: &mut Group, id: u64, closed: bool) -> Result<(), Error> {
+        group.edit_next(group.revision(), id, self.model(closed))
+    }
+}
+
 fn switch(closed: bool) -> Model {
     Model::Switch {
         closed,

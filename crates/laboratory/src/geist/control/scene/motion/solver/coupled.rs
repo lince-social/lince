@@ -226,6 +226,9 @@ impl Runtime {
         let fixture = Fixture {
             bodies,
             hinges,
+            // This runtime drives revolute pins alone; a general mate reaches the rigid world
+            // through `jointed::MateDef`, which nothing here authors.
+            mates: Vec::new(),
             step: 0.001,
             gravity: p.settings.gravity_m_s2,
         };

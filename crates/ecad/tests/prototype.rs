@@ -98,9 +98,15 @@ fn rotated_package_partial_insertion_and_pin_identity() {
         seat(1, "bb.E1", 4),
         seat(1, "socket.post1", 0),
     ] {
-        assert!(p.preview(&d, p.revision(), &bad).is_err());
-        assert!(p.accept(&d, p.revision(), &bad).is_err());
-        assert_eq!(p.save().unwrap(), v);
+        assert!(
+            p.preview(&d, p.revision(), &bad).is_err(),
+            "preview admitted {bad:?}"
+        );
+        assert!(
+            p.accept(&d, p.revision(), &bad).is_err(),
+            "accept admitted {bad:?}"
+        );
+        assert_eq!(p.save().unwrap(), v, "a refused seat changed the board");
     }
     apply(&mut p, &d, &seat(1, "socket.3", 2));
     let top = p.topology(&d).unwrap();

@@ -1,4 +1,4 @@
-Ailuros 02 Joining parts and deciding what can be replaced (@ailuros-02: 0, #part-of @ailuros-commodity) {
+Ailuros 02 Joining parts and deciding what can be replaced (@ailuros-02: 0, #part-of @ailuros-commodity) { r_55A7S5W9CJV2W1RYABDSGTCJM7
 Use the definitions and placements from [01](01-project.lingua). Make attachment a question Lince can answer before a part is bought or fabricated. A head may fit a mount yet exceed the host’s power budget. A compatible mechanical adapter still needs a viable power path.
 
 ## Rust implementation in Lince
@@ -44,4 +44,4 @@ Resolve the sheet instance and symbol, then the placed footprint and pad. Derive
 ## Evidence
 
 Compare one head against two hosts. Reject a mirrored connector and a missing return separately. For a synthetic rail limited to 2.00 A, allow simultaneous 0.80 A and 0.90 A loads, then add 0.40 A and report a 0.10 A deficit. Remove the third rating and mark the total unverified. Accept a compatible replacement, reopen and show that its neighbor retains its ports and calibration. Preserve the rejection reasons through a change of display units.
-}
+} r_55A7S5W9CJV2W1RYABDSGTCJM7

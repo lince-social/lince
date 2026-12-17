@@ -99,10 +99,8 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
     // reference point in a local circuit but cannot become a logic input.
     assert_eq!(part.terminals[&1].role, Role::Passive);
     let role = Role::ReferenceSource;
-    let instance = |name: &str, x| Instance {
-        label: name.into(), part: 1, module: 1, schematic_at: [x, 5000000],
-        board_at: [x, 7000000], quarter_turns: 0,
-    };
+    let instance =
+        |name: &str, x| Instance::placed(1, 1, name.into(), [x, 5000000], [x, 7000000]);
     let source = Document::new(114, Design {
         parts: BTreeMap::from([(1, part)]),
         instances: BTreeMap::from([(1, instance("D1", 10000000)), (2, instance("D2", 20000000))]),

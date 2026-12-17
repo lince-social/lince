@@ -4,6 +4,7 @@ pub mod ac;
 pub mod coupled;
 pub mod domains;
 pub mod electrothermal;
+pub mod equivalent;
 pub mod kinetics;
 mod linear;
 pub mod motor;
@@ -17,7 +18,7 @@ pub mod vcvs;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};
-pub use step::{Advance, Crossing, Threshold};
+pub use step::{Advance, Crossing, Fired, MAX_MONITORS, Monitor, Proposal, Threshold};
 
 pub type Node = u64;
 pub type ElementId = u64;
@@ -139,6 +140,30 @@ pub enum Error {
     Cancelled,
     Stale,
     IncompatibleState,
+    /// A fenced operation named a revision other than the one the group holds.
+    StaleRevision {
+        expected: u64,
+        found: u64,
+    },
+    /// One batch named the same element twice; no part of it was applied.
+    DuplicateInBatch(ElementId),
+    /// The whole batch was refused because of this element, with the reason.
+    BatchRejected {
+        element: ElementId,
+        reason: &'static str,
+    },
+    /// More active threshold monitors than one run may watch, reported before the run starts.
+    MonitorLimit {
+        limit: usize,
+        found: usize,
+    },
+    /// Both models would not fit at the transition peak (bytes).
+    PeakUnaffordable {
+        needed: usize,
+        available: usize,
+    },
+    /// The request lies outside the declared coverage of this capability.
+    Unsupported(&'static str),
 }
 
 /// Split by electrical connectivity (supply and return are explicit nets).
@@ -245,6 +270,9 @@ pub struct State {
 pub struct Group {
     state: State,
     plan: Plan,
+    /// The monitors of the last committed proposal. A fired monitor is consumed: the owner
+    /// re-arms it (or arms the opposite edge) before the next proposal.
+    fired: Vec<Fired>,
 }
 
 impl Group {
@@ -335,7 +363,11 @@ impl Group {
             })
             .collect::<Vec<_>>();
         step::initialize(&plan, &mut state, &initial)?;
-        Ok(Self { plan, state })
+        Ok(Self {
+            plan,
+            state,
+            fired: Vec::new(),
+        })
     }
     pub fn get_state(&self) -> State {
         self.state.clone()
@@ -447,6 +479,116 @@ impl Group {
         let mut s = self.get_state();
         let base = s.storage(&s.x);
         s.models[i] = model;
+        s.revision = revision.checked_add(1).ok_or(Error::ResourceLimit)?;
+        step::initialize(&self.plan, &mut s, &base)?;
+        self.state = s;
+        Ok(())
+    }
+    /// Change element `id`'s model so that it first acts on the **next** step, leaving the step
+    /// already solved exactly as it was.
+    ///
+    /// [`edit`](Self::edit) re-solves the present instant, which is what a change meant to be
+    /// felt now requires. A sampled driver means the opposite, and for a reason: it reads a level
+    /// off the step just solved, so disturbing that same step with what it read would make the
+    /// level depend on its own effect. Sample-and-hold exists precisely to break that loop.
+    ///
+    /// The model is validated and the revision moves exactly as in `edit`; only the solved state
+    /// is left alone, and the group is re-staged so it is never asleep on a model it has not yet
+    /// stepped into.
+    pub fn edit_next(&mut self, revision: u64, id: ElementId, model: Model) -> Result<(), Error> {
+        if revision != self.state.revision {
+            return Err(Error::Stale);
+        }
+        let i = self.port(id)?;
+        if !model.valid()
+            || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
+            || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
+        {
+            return Err(Error::InvalidModel);
+        }
+        let mut s = self.get_state();
+        s.models[i] = model;
+        s.revision = revision.checked_add(1).ok_or(Error::ResourceLimit)?;
+        step::restage(&self.plan, &mut s);
+        self.state = s;
+        Ok(())
+    }
+    /// The replay fingerprint of the group's present checkpoint.
+    pub fn fingerprint(&self) -> u64 {
+        self.state.fingerprint()
+    }
+    /// The element's instantaneous electrical power (W), positive when the element takes
+    /// power from the circuit at its terminals. A resistor, switch or diode reports its loss
+    /// through the same internal path a [`Model::Heat`] source carries; a [`Model::Heat`]
+    /// element reports the loss it carries, because its through value is already a power.
+    pub fn watts(&self, id: ElementId) -> Result<f64, Error> {
+        let i = self.port(id)?;
+        let p = self.state.ports[i];
+        let v = p.voltage(&self.state.x);
+        if matches!(self.state.models[i], Model::Heat { .. }) {
+            return self.amps(id);
+        }
+        if let Some((loss, _)) = self.state.models[i].loss(v) {
+            return Ok(loss);
+        }
+        Ok(v * self.amps(id)?)
+    }
+    /// Apply every change of one control event against one revision: carry the stored energy
+    /// state forward once, solve the candidate and publish a single accepted result.
+    ///
+    /// The whole batch is refused on a stale input revision, a duplicate id, an id absent from
+    /// the group, an invalid value, an impossible state transfer or a convergence failure. On
+    /// refusal the group is byte-identical to before: no element changed, no revision bump and
+    /// the same [`Group::fingerprint`]. No probe or rating check can observe half an update.
+    /// An empty batch is accepted and publishes one revision.
+    pub fn edit_batch(
+        &mut self,
+        revision: u64,
+        changes: &[(ElementId, Model)],
+    ) -> Result<(), Error> {
+        if revision != self.state.revision {
+            return Err(Error::StaleRevision {
+                expected: self.state.revision,
+                found: revision,
+            });
+        }
+        let mut named = BTreeSet::new();
+        for &(id, _) in changes {
+            if !named.insert(id) {
+                return Err(Error::DuplicateInBatch(id));
+            }
+        }
+        // The candidate is a private clone; `self` is only written on acceptance.
+        let mut s = self.get_state();
+        let base = s.storage(&s.x);
+        for &(id, model) in changes {
+            let i =
+                s.ports
+                    .binary_search_by_key(&id, |p| p.id)
+                    .map_err(|_| Error::BatchRejected {
+                        element: id,
+                        reason: "no such element in this group",
+                    })?;
+            if !model.valid() {
+                return Err(Error::BatchRejected {
+                    element: id,
+                    reason: "invalid value",
+                });
+            }
+            if std::mem::discriminant(&model) != std::mem::discriminant(&s.models[i]) {
+                return Err(Error::BatchRejected {
+                    element: id,
+                    reason: "impossible state transfer between model kinds",
+                });
+            }
+            if matches!(model, Model::Heat { .. }) && model != s.models[i] {
+                return Err(Error::BatchRejected {
+                    element: id,
+                    reason: "a heat source may not be rebound",
+                });
+            }
+            s.models[i] = model;
+        }
         s.revision = revision.checked_add(1).ok_or(Error::ResourceLimit)?;
         step::initialize(&self.plan, &mut s, &base)?;
         self.state = s;

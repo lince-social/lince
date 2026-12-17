@@ -1,6 +1,17 @@
 //! Optional CAD kernel comparison protocol. Drivers are owner-installed M8
 //! programs beside the application. File content cannot select a program.
 //! No candidate is selected automatically, including the OCCT reference.
+//!
+//! The comparison is not tied to the bracket: [`compare_shapes`] runs the same protocol over any
+//! set of STEP payloads, and [`compare_approved`] is the bracket case of it. A kernel is also
+//! evaluated against a closed form, not only against another kernel: [`Analytic`] states what the
+//! geometry *is* ([`analytic_plate`] for the plate of 04), and [`Evidence::qualify`] returns four
+//! separate verdicts — [`Qualification::topology`], [`Qualification::precision`],
+//! [`Qualification::step_readback`] and [`Qualification::redistribution`] — all of which must pass
+//! before a kernel is selected for release. The OCCT reference stays distinguishable from the
+//! brepkit adapter throughout: it is recorded under its own slug `occt`, it is the only driver
+//! whose volume becomes the cross-check for the others, and
+//! [`Comparison::candidates`] never offers it as a candidate.
 use super::{
     Sketch, TOL_MM,
     history::{BRACKET, History},
@@ -14,6 +25,14 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
 pub const METHOD: &str = "cad.kernel-comparison/1";
+/// The shape name [`compare_approved`] compares, and the only one with a closed form here.
+pub const BRACKET_SHAPE: &str = "bracket";
+/// The driver whose answer is a reference, never a candidate.
+pub const REFERENCE_DRIVER: &str = "occt";
+/// 04's absolute limits for the analytic plate: 0.01 mm³ of volume and 0.001 mm of length.
+pub const ANALYTIC_VOLUME_MM3: f64 = 0.01;
+/// The absolute limit on a coordinate, a diameter or an axis component, millimetres.
+pub const ANALYTIC_LENGTH_MM: f64 = 0.001;
 pub const DRIVERS: [(&str, &str); 6] = [
     ("OCCT", "occt"),
     ("truck", "truck"),
@@ -229,6 +248,154 @@ impl Evidence {
         }
     }
 
+    /// The four release verdicts for this record. `reference` is the shape's closed form when one
+    /// is known, `occt` the optional OCCT volume (a cross-check, never a selection) and `axis` the
+    /// bore axis the host read back from the exchanged STEP itself.
+    pub fn qualify(
+        &self,
+        reference: Option<&Analytic>,
+        occt: Option<f64>,
+        axis: Option<[f64; 3]>,
+    ) -> Qualification {
+        Qualification {
+            topology: self.topology_verdict(),
+            precision: self.precision_verdict(reference, occt),
+            step_readback: self.readback_verdict(reference, axis),
+            redistribution: self.redistribution_verdict(),
+        }
+    }
+
+    fn outcome(&self, op: Operation) -> Option<&ResultKind> {
+        self.results.get(&op).map(|m| &m.outcome)
+    }
+
+    fn supported(&self, ops: &[Operation]) -> Verdict {
+        for op in ops {
+            match self.outcome(*op) {
+                None => return Verdict::Untested,
+                Some(ResultKind::Supported) => (),
+                Some(ResultKind::Refused(e)) => return Verdict::Failed(format!("{op:?} refused · {e}")),
+                Some(ResultKind::Failed(e)) => return Verdict::Failed(format!("{op:?} failed · {e}")),
+                Some(ResultKind::Unavailable(e)) => {
+                    return Verdict::Failed(format!("{op:?} unavailable · {e}"));
+                }
+            }
+        }
+        Verdict::Passed
+    }
+
+    /// A resize must keep the bore one face, and a pocket must split the top into candidates the
+    /// proposed rim is among.
+    fn topology_verdict(&self) -> Verdict {
+        match self.references() {
+            None => Verdict::Untested,
+            Some((Match::Exact(_), top @ Match::Split(_), rim)) => match top.repair(rim) {
+                Some(_) => Verdict::Passed,
+                None => Verdict::Failed(format!(
+                    "the proposed rim {rim} is outside the recorded split candidates"
+                )),
+            },
+            Some((bore, top, _)) => Verdict::Failed(format!(
+                "resized bore {bore:?} and split top {top:?} are not a unique face and a split"
+            )),
+        }
+    }
+
+    /// The reported volume against the closed form, within both 04's absolute limit and the
+    /// adapter's own error estimate. An OCCT volume is a cross-check at the same limit.
+    fn precision_verdict(&self, reference: Option<&Analytic>, occt: Option<f64>) -> Verdict {
+        let Some(analytic) = reference else {
+            return Verdict::Untested;
+        };
+        let (Some(volume), Some(estimate)) = (self.volume_mm3, self.volume_error_mm3) else {
+            return Verdict::Untested;
+        };
+        if !volume.is_finite() || volume <= 0. || !estimate.is_finite() || estimate < 0. {
+            return Verdict::Failed(format!("volume {volume} mm³ with estimate {estimate} mm³"));
+        }
+        let deviation = (volume - analytic.volume_mm3).abs();
+        if deviation > ANALYTIC_VOLUME_MM3 {
+            return Verdict::Failed(format!(
+                "volume is {deviation:.6e} mm³ from the analytic {} mm³, over the {ANALYTIC_VOLUME_MM3} mm³ limit",
+                analytic.volume_mm3
+            ));
+        }
+        if deviation > estimate {
+            return Verdict::Failed(format!(
+                "volume is {deviation:.6e} mm³ from the analytic value, outside the adapter's own {estimate:.6e} mm³ estimate"
+            ));
+        }
+        if let Some(r) = occt
+            && (volume - r).abs() > ANALYTIC_VOLUME_MM3
+        {
+            return Verdict::Failed(format!(
+                "volume is {:.6e} mm³ from the OCCT reference, over the {ANALYTIC_VOLUME_MM3} mm³ limit",
+                (volume - r).abs()
+            ));
+        }
+        Verdict::Passed
+    }
+
+    /// Reading the exchanged solid back: the heal, the section and the hidden lines, and the bore
+    /// axis when the host measured one. A triangulation inside the volume limit proves none of it.
+    fn readback_verdict(&self, reference: Option<&Analytic>, axis: Option<[f64; 3]>) -> Verdict {
+        let supported = self.supported(&[
+            Operation::HealStep,
+            Operation::Section,
+            Operation::HiddenLines,
+        ]);
+        if !supported.passed() {
+            return supported;
+        }
+        match (reference, axis) {
+            (Some(analytic), Some(measured)) if !analytic.axis_matches(measured) => {
+                Verdict::Failed(format!(
+                    "the bore axis read back as {measured:?}, not {:?}",
+                    analytic.bore_axis
+                ))
+            }
+            _ => Verdict::Passed,
+        }
+    }
+
+    /// Every face the resize and the split were given must be accounted for: modified into at
+    /// least one face, or deleted. A face that simply disappears from the map is a lost reference.
+    fn redistribution_verdict(&self) -> Verdict {
+        let mut seen = false;
+        for op in [Operation::Resize, Operation::SplitTop] {
+            let Some(measurement) = self.results.get(&op) else {
+                continue;
+            };
+            if !matches!(measurement.outcome, ResultKind::Supported) {
+                continue;
+            }
+            let Some(history) = measurement.history.as_ref() else {
+                return Verdict::Failed(format!("{op:?} reported no face history"));
+            };
+            seen = true;
+            for (source, targets) in &history.map {
+                let accounted = if targets.is_empty() {
+                    history.deleted.contains(source)
+                } else {
+                    history.modified.get(source) == Some(targets)
+                };
+                if !accounted {
+                    return Verdict::Failed(format!(
+                        "{op:?} left the face {source} neither modified nor deleted"
+                    ));
+                }
+            }
+            for target in history.map.values().flatten() {
+                if history.generated.contains(target) {
+                    return Verdict::Failed(format!(
+                        "{op:?} reports the face {target} as both generated and inherited"
+                    ));
+                }
+            }
+        }
+        if seen { Verdict::Passed } else { Verdict::Untested }
+    }
+
     pub fn choose_rim(&self) -> Result<Repair, String> {
         let Some((Match::Exact(bore), top @ Match::Split(_), rim)) = self.references() else {
             return Err("Repair needs a unique resized bore and an ambiguous top.".into());
@@ -246,71 +413,208 @@ pub struct Repair {
     pub rim: Face,
 }
 
+/// A closed-form reference for one shape: what the geometry *is*, independent of every kernel.
+/// Measuring against this is how an adapter is evaluated without a second adapter.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Analytic {
+    pub name: &'static str,
+    pub volume_mm3: f64,
+    pub area_mm2: f64,
+    pub bore_axis: Option<[f64; 3]>,
+}
+
+impl Analytic {
+    /// Whether `axis` is the bore axis this shape declares, within the absolute length limit.
+    pub fn axis_matches(&self, axis: [f64; 3]) -> bool {
+        self.bore_axis.is_some_and(|want| {
+            axis.iter()
+                .zip(want.iter())
+                .all(|(a, b)| (a - b).abs() <= ANALYTIC_LENGTH_MM)
+        })
+    }
+}
+
+/// The plate of 04: a rectangular prism with one central through bore. Unrounded closed forms,
+/// measured in mm and mm³.
+pub fn analytic_plate(width: f64, depth: f64, height: f64, bore: f64) -> Analytic {
+    let radius = bore / 2.;
+    let section = width * depth - std::f64::consts::PI * radius * radius;
+    Analytic {
+        name: "plate with one through bore",
+        volume_mm3: section * height,
+        area_mm2: 2. * section
+            + 2. * (width + depth) * height
+            + std::f64::consts::PI * bore * height,
+        bore_axis: Some([0., 0., 1.]),
+    }
+}
+
+/// One qualification's outcome. `Untested` is not a pass: it says the trial never ran.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Verdict {
+    Passed,
+    Failed(String),
+    Untested,
+}
+
+impl Verdict {
+    pub fn passed(&self) -> bool {
+        matches!(self, Verdict::Passed)
+    }
+}
+
+/// The four separate verdicts a kernel must earn before it is selected for release. They are kept
+/// apart on purpose: a kernel can hold its topology and lose its precision, or read a STEP back
+/// faithfully and redistribute faces wrongly.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Qualification {
+    pub topology: Verdict,
+    pub precision: Verdict,
+    pub step_readback: Verdict,
+    pub redistribution: Verdict,
+}
+
+impl Qualification {
+    /// Whether all four verdicts passed. Nothing else may select a kernel.
+    pub fn release_ready(&self) -> bool {
+        [
+            &self.topology,
+            &self.precision,
+            &self.step_readback,
+            &self.redistribution,
+        ]
+        .iter()
+        .all(|v| v.passed())
+    }
+}
+
 #[derive(Serialize)]
 pub struct Comparison {
     pub lines: Vec<String>,
     pub records: BTreeMap<String, Evidence>,
+    /// The four verdicts per record, by the same key.
+    pub qualifications: BTreeMap<String, Qualification>,
+}
+
+impl Comparison {
+    /// The records that may be selected: every driver except the reference.
+    pub fn candidates(&self) -> BTreeMap<&str, &Evidence> {
+        self.records
+            .iter()
+            .filter(|(key, _)| !key.ends_with(REFERENCE_DRIVER))
+            .map(|(key, record)| (key.as_str(), record))
+            .collect()
+    }
 }
 
 /// Run only following an explicit owner action. This never persists a choice.
 /// Unsupported operations and absent drivers stay visible in the report.
 pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, String> {
-    if step.len() > 32 * 1024 * 1024
-        || !step.starts_with(b"ISO-10303-21;")
-        || step == super::exchange::EXAMPLE
-    {
-        return Err("Supply a third-party STEP document of at most 32 MiB".into());
+    compare_shapes(&[(BRACKET_SHAPE, step)], cancel)
+}
+
+/// The same protocol over arbitrary STEP payloads, each under the name the caller gave it. With
+/// one shape the records are keyed by the driver's slug, exactly as [`compare_approved`] has
+/// always keyed them; with several they are keyed `<shape>/<slug>`.
+///
+/// Only [`BRACKET_SHAPE`] has a closed form here, so only its precision verdict is decided against
+/// [`analytic_plate`]; another shape's precision stays [`Verdict::Untested`] until its own closed
+/// form is supplied.
+pub fn compare_shapes(shapes: &[(&str, &[u8])], cancel: &Cancel) -> Result<Comparison, String> {
+    if shapes.is_empty() || shapes.len() > 32 {
+        return Err("Supply between 1 and 32 shapes to compare".into());
     }
+    for (name, step) in shapes {
+        if name.trim().is_empty() || name.contains('/') {
+            return Err("Name each shape without a path separator".into());
+        }
+        if step.len() > 32 * 1024 * 1024
+            || !step.starts_with(b"ISO-10303-21;")
+            || *step == super::exchange::EXAMPLE
+        {
+            return Err(format!(
+                "Supply a third-party STEP document of at most 32 MiB for {name}"
+            ));
+        }
+    }
+    let one = shapes.len() == 1;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("application directory unavailable")?;
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mut lines = vec![format!(
-        "STEP {} · kernel choice pending owner review",
-        blake3::hash(step).to_hex()
-    )];
+    let mut lines = Vec::new();
     let mut records = BTreeMap::new();
-    let mut reference = None;
-    for (driver, slug) in DRIVERS {
-        if cancel.is_cancelled() {
-            return Err("Comparison cancelled".into());
-        }
-        let path = root.join(format!("lince-cad-{slug}"));
-        if !path.is_file() {
-            lines.push(format!(
-                "{driver} · adapter absent · unavailable {OPERATIONS:?}"
-            ));
-            continue;
-        }
-        let started = Instant::now();
-        match evaluate(&path, scratch.path(), driver, step, cancel) {
-            Ok(record) => {
-                if slug == "occt" {
-                    reference = record.volume_mm3.filter(|v| {
-                        v.is_finite()
-                            && *v > 0.
-                            && record
-                                .results
-                                .get(&Operation::BoreBoolean)
-                                .is_some_and(|r| matches!(r.outcome, ResultKind::Supported))
-                    });
-                }
-                lines.extend(record.lines(reference));
-                records.insert(slug.to_owned(), record);
+    let mut qualifications = BTreeMap::new();
+    for (shape, step) in shapes {
+        let analytic = (*shape == BRACKET_SHAPE).then(|| {
+            analytic_plate(BRACKET.width, BRACKET.depth, BRACKET.height, BRACKET.bore)
+        });
+        lines.push(if one {
+            format!(
+                "STEP {} · kernel choice pending owner review",
+                blake3::hash(step).to_hex()
+            )
+        } else {
+            format!(
+                "STEP {} · {shape} · kernel choice pending owner review",
+                blake3::hash(step).to_hex()
+            )
+        });
+        let mut reference = None;
+        for (driver, slug) in DRIVERS {
+            if cancel.is_cancelled() {
+                return Err("Comparison cancelled".into());
             }
-            Err(e) => lines.push(format!(
-                "{driver} · {e} · no usable result for {OPERATIONS:?}"
-            )),
+            let path = root.join(format!("lince-cad-{slug}"));
+            if !path.is_file() {
+                lines.push(format!(
+                    "{driver} · adapter absent · unavailable {OPERATIONS:?}"
+                ));
+                continue;
+            }
+            let started = Instant::now();
+            match evaluate(&path, scratch.path(), driver, step, cancel) {
+                Ok(record) => {
+                    if slug == REFERENCE_DRIVER {
+                        reference = record.volume_mm3.filter(|v| {
+                            v.is_finite()
+                                && *v > 0.
+                                && record
+                                    .results
+                                    .get(&Operation::BoreBoolean)
+                                    .is_some_and(|r| matches!(r.outcome, ResultKind::Supported))
+                        });
+                    }
+                    lines.extend(record.lines(reference));
+                    let key = if one {
+                        slug.to_owned()
+                    } else {
+                        format!("{shape}/{slug}")
+                    };
+                    let qualification = record.qualify(analytic.as_ref(), reference, None);
+                    lines.push(format!("{driver} · {qualification:?}"));
+                    qualifications.insert(key.clone(), qualification);
+                    records.insert(key, record);
+                }
+                Err(e) => lines.push(format!(
+                    "{driver} · {e} · no usable result for {OPERATIONS:?}"
+                )),
+            }
+            lines.push(format!(
+                "{driver} · complete worker elapsed {:?}",
+                started.elapsed()
+            ));
         }
-        lines.push(format!(
-            "{driver} · complete worker elapsed {:?}",
-            started.elapsed()
-        ));
     }
     if cancel.is_cancelled() {
         return Err("Comparison cancelled".into());
     }
-    Ok(Comparison { lines, records })
+    Ok(Comparison {
+        lines,
+        records,
+        qualifications,
+    })
 }
+
 fn fixed_trial(driver: &str, step: &[u8]) -> Trial {
     Trial {
         driver: driver.to_owned(),

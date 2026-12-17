@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "ESP32-C3-DevKitM-1",
+  "chip": "esp32c3",
+  "minimum_flash_bytes": 4194304,
+  "psram": null,
+  "camera": null,
+  "reference": "Purchased ESP32-C3-DevKitM-1 RISC-V development board with the ESP32-C3-MINI-1 module and at least 4 MiB in-package flash. This board carries no PSRAM and no camera interface. Record the actual module, board revision, memory and available pins in firmware/<name>/pins.json before deployment; no purchase or pin assignment is assumed here."
+}

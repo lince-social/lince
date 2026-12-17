@@ -1,4 +1,4 @@
-Ailuros 11 Board layout and physical copper (@ailuros-11: 0, #part-of @ailuros-custom) {
+Ailuros 11 Board layout and physical copper (@ailuros-11: 0, #part-of @ailuros-custom) { r_4G2X9B5T949KW6SX9T9ZTWQY03
 Start with the schematic in 10. Use `divider.kicad_pcb` as the editable layout, `divider.kicad_pro` for project settings and `divider.kicad_dru` for custom rules when present. Read and preserve all of them in the revision accepted by 01. Use the [divider](Divider.lingua) for the first round trip, then repeat with a sensor carrier in the housing from 04 and 05.
 
 ## Rust implementation in Lince
@@ -43,9 +43,16 @@ Keep `lince_ecad::Point` in integer nanometres. Parse exact source decimals befo
 
 For `board_frames` transform the PCB top view into a right-handed assembly frame. With a common origin at the upper left, x right and z outward from the top face, map `(x, y)` in mm to `(x, −y, 0)` in mm on that face. The bottom face is at negative stack thickness. Apply each footprint's side and rotation exactly once using the source format's coordinates. Compare the centres of all seven pads, the square first pad of J1, the via and the attachment frame after a round trip. Require the same layer spans and sides, with nominal position error at most 0.001 mm for this fixture. Repeat with a non-right-angle part and a shifted export origin. Compare transformed positions in [19](19-manufacturing.lingua) before testing the plug in [05](05-assembly.lingua).
 
+## Known export faults
+
+Both were found by reading the code on 17 December 2026 and neither has a failing test yet. Write the test first. The release review accepts both today, so it must learn to refuse them too.
+
+- [ ] **Slots are exported as round holes.** `Hole::drill` returns only a slot's narrow width, and `crates/ecad/src/fabrication.rs` uses it for the drill file, the IPC-D-356 record and the IPC-2581C `Hole`. The length, direction and offset are lost, so a part with flat legs does not fit. Write the true slot in each format, turned with its part and mirrored on the back. Until a format is done, refuse to release a board with a slot and name the pad. Test a slot at 0, 90 and 30 degrees on both faces, with and without an offset.
+- [ ] **IPC-2581C angles turn the wrong way.** `to_assembly` flips y for every position, but the `rotation` of each `Component` and pad `StandardPrimitive` is written unflipped, so a part at 90 degrees reads as 270. Negate the angle wherever the position is flipped. Correct `fabrication_review.rs` as well, because it repeats the same rule and agrees with the error. Check the direction the standard states for a mirrored part. Check `placement.csv` and IPC-D-356 for the same mix of frames. Test with an asymmetric rectangular pad at 90 and 30 degrees: rebuild its corners from the exported file alone and compare them with the board. The divider cannot show this fault because its pads are square.
+
 ## Evidence
 
 Reconstruct the three terminal groups from copper contact alone. Have Lince check a disposable project copy with [KiCad CLI](https://docs.kicad.org/10.0/en/cli/cli.html) using `kicad-cli pcb drc --schematic-parity --refill-zones --exit-code-violations divider.kicad_pcb`. Move J1 to (11, 5), reroute and reopen. All seven terminals should retain their nets even as the plug interferes by 0.50 mm in [05](05-assembly.lingua).
 
 Remove the via to isolate J1.2, then restore it and bridge SENSE to RET. Detect each fault even if all net names remain unchanged. In a separate four-layer carrier, violate the clearance to an inner plane. Repair and compare incremental and clean reports. Require no unintended shorts, open connections or unresolved parity errors.
-}
+} r_4G2X9B5T949KW6SX9T9ZTWQY03

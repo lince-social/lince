@@ -1,0 +1,78 @@
+# Ailuros · the room of lamps (`Blink.lingua`, the `blink_room` scale case). Run apart from the
+# fast two-copy check: `--suite ailuros-scale`, never the common interface run.
+#
+# 256 powered copies share one definition and keep independent state. All begin on at time zero.
+# In the interval 0 < t ≤ 60 s each copy changes 120 times, 30,720 in all, counted as emitted
+# changes rather than as the initial display or as frames drawn. After switching to the timed
+# behaviour there are zero active electrical groups, zero integration steps and no pending solver
+# job for these lamps, and between deadlines with unchanged inputs the lamp activities process zero
+# events.
+#
+# `clock virtual` is what makes this exact: time moves only when `advance` moves it, so the whole
+# minute is checked at once and a lamp's deadlines are compared against the figures above rather
+# than against whatever the machine managed under load. `lince-wire`'s own `test-clock` is never
+# enabled in the product, so this case needs the driver's own off-by-default passthrough, and
+# draining 30,720 changes still takes real work:
+#
+#     cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900
+#
+# Without that feature every `advance` step refuses by name rather than reporting edges that never
+# happened, and the case fails instead of passing on nothing.
+#
+# OPEN · what this case does not establish. `Blink.lingua`'s Cost bullet and `Performance.lingua`
+# want CPU time, memory at rest and the transition peak compared between the detailed and the timed
+# run on a recorded reference installation. That needs `--features measure`; the `resources` step
+# below says so in its own record when the build lacks it, and the run's report carries the same as
+# an open note. What passing here establishes is the deterministic change and solver counts, and
+# nothing about the cost of producing them.
+case blink_room
+tags ailuros-scale
+clock virtual
+timeout 120
+patience 0
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Room"
+
+# One definition, 256 powered placements with independent state.
+emit "ailuros-room" number 256
+wait for label "Selected object" in "Ailuros Project" other ""
+
+# The timed behaviour: no circuit is solved for these lamps from here on.
+click button "Use simpler behavior" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
+wait for label "Active solvers" in "Ailuros Project" number 0
+wait for label "Edge count" in "Ailuros Project" number 0
+
+# Between deadlines, with the inputs unchanged, nothing is processed: a quarter second passes and
+# the count has not moved.
+advance 0.25
+expect label "Edge count" in "Ailuros Project" number 0
+expect label "Active solvers" in "Ailuros Project" number 0
+
+# The minute. Edges fall at 0.5 s, 1.0 s … 60.0 s: 120 a copy, 30,720 in all.
+advance 60
+wait for label "Edge count" in "Ailuros Project" number 30720
+expect label "Active solvers" in "Ailuros Project" number 0
+
+# One copy on its own: 120 changes, the same 120 every copy made.
+click button "Inspector" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" other ""
+expect label "Edge count" in "Ailuros Project" number 120
+
+# Past the last deadline but before the next, with the inputs unchanged: still zero events, and no
+# solver has woken to find out.
+advance 0.2
+expect label "Edge count" in "Ailuros Project" number 120
+expect label "Active solvers" in "Ailuros Project" number 0
+
+# The cost half, as far as this build can state it: the audit's own record names `--features
+# measure` when it is absent, so the step's result in the report reads as open rather than as
+# silence. Solver steps, CPU time, memory at rest and the transition peak against a recorded
+# reference installation stay a separate, open measurement.
+resources
+tree

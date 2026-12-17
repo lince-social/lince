@@ -1,4 +1,4 @@
-Ailuros 03 A working computer on the bench (@ailuros-03: 0, #part-of @ailuros-commodity) {
+Ailuros 03 A working computer on the bench (@ailuros-03: 0, #part-of @ailuros-commodity) { r_H78GGT5F7PSA5J04ZEZTVBZ7K2
 Use [01](01-project.lingua) and [02](02-interfaces.lingua) to describe a computer already running Lince, a removable sensor head and a stationary support. Start with purchased devices and measured envelopes. A camera providing a view into the Workspace is a useful first head. A second sensor should give the same mounting and discovery tools something different to handle.
 
 ## Rust implementation in Lince
@@ -36,4 +36,4 @@ Record a baseline with a real head. Stop capture, power down for replacement and
 Disconnect mid-stream and replay a delayed sample. The viewer must mark the old image stale, and a Rule expecting fresh data must stay idle. Compare live and recorded timing with the declared limits. Keep the measured trial open if only the rehearsal has run.
 
 Hand the actual mounting dimensions to 04, connector observations to 09 and a repeatable workload to 12, 14 and 16. A custom board, a motor and a learned controller can all wait.
-}
+} r_H78GGT5F7PSA5J04ZEZTVBZ7K2

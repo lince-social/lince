@@ -21,10 +21,27 @@
 //! **What a selection checks** (always, so an inverse can never be refused): the occurrence is a
 //! device's; the revision is in the document and is a behavior model of that device object,
 //! written for the interface revision the occurrence's device has; the model is not a restricted
-//! placeholder; and each parameter is one the model takes, within its range, in name order,
-//! at most [`MAX_PARAMETERS`]. A newer revision of the selected model arriving from its source
-//! leaves the selection as it is and marks it stale ([`Status::Stale`]): the deliberate choice of
-//! the older revision is kept until someone selects the newer one.
+//! placeholder; each parameter is one the model takes, within its range, in name order,
+//! at most [`MAX_PARAMETERS`]; and every parameter the model requires is given. A newer revision
+//! of the selected model arriving from its source leaves the selection as it is and marks it
+//! stale ([`Status::Stale`]): the deliberate choice of the older revision is kept until someone
+//! selects the newer one.
+//!
+//! **Typed ports** (02.T11, stage 02): a port says what it is ([`PortKind`]). A signal goes one
+//! way, as every port did before this revision. A physical terminal ([`TerminalKind`]) is an
+//! electrical, thermal or mechanical connection with an across and a through quantity and **no
+//! direction of its own**. A stream carries a format in one direction. [`Port::direction`] stays
+//! as the field the store writes and is **derived from the kind**: a signal's or a stream's own
+//! way, and [`Direction::Input`] for a terminal, which nothing reads — ask
+//! [`Port::signal_direction`], which answers `None` for a terminal. A port decoded from an older
+//! store takes `PortKind::Signal(direction)` from the direction it already had, so every old
+//! project keeps exactly the interface it had.
+//!
+//! **A required input with no default** (Behavior, item 1): [`ParameterSpec::default`] is an
+//! option. A parameter with no default is required: [`BehaviorModel::defaults`] leaves it out, so
+//! a missing value stays unresolved rather than becoming zero, [`BehaviorModel::required`] lists
+//! what a selection must still give, and a selection that omits one is refused. An older store's
+//! parameter decodes with `default: Some(..)`: what it had.
 
 use std::cmp::Ordering;
 
@@ -43,6 +60,10 @@ pub const MAX_PORTS: usize = 32;
 pub const MAX_PARAMETERS: usize = 8;
 /// The most behavior selections one placement holds.
 pub const MAX_SELECTIONS: usize = 64;
+/// The version of the codec that bounds a placement's selections at [`MAX_SELECTIONS`]. A later
+/// codec that extends the bound takes version 2 and must test both versions and the migration
+/// between them; the bound is not extended here.
+pub const SELECTIONS_CODEC_VERSION: u32 = 1;
 
 /// Which way a port's signal goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,14 +72,176 @@ pub enum Direction {
     Output,
 }
 
+/// What a port is. A signal goes one way; a terminal does not, and a stream carries a format
+/// rather than a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortKind {
+    /// A directed value, as every port was before this revision.
+    Signal(Direction),
+    /// A physical terminal: an electrical, thermal or mechanical connection with an across and a
+    /// through quantity and no direction of its own.
+    Terminal(TerminalKind),
+    /// A carried format, in one direction: "lince.frame/1", "nmea-0183".
+    Stream { direction: Direction, format: Text },
+}
+
+impl PortKind {
+    /// The way [`Port::direction`] keeps for this kind: a signal's or a stream's own, and
+    /// [`Direction::Input`] for a terminal, which has no direction and whose field is not read.
+    pub fn direction(&self) -> Direction {
+        match self {
+            PortKind::Signal(way) | PortKind::Stream { direction: way, .. } => *way,
+            PortKind::Terminal(_) => Direction::Input,
+        }
+    }
+
+    /// Its name, in lower case: "signal", "terminal", "stream".
+    pub fn word(&self) -> &'static str {
+        match self {
+            PortKind::Signal(_) => "signal",
+            PortKind::Terminal(_) => "terminal",
+            PortKind::Stream { .. } => "stream",
+        }
+    }
+}
+
+/// The physical domain a terminal belongs to, named as the network solver's domains are named
+/// (this crate depends on nothing, so the names are mirrored, not imported).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TerminalKind {
+    Electrical,
+    Thermal,
+    Rotation,
+    Translation,
+    Hydraulic,
+}
+
+impl TerminalKind {
+    /// Every domain, in tag order.
+    pub const ALL: [TerminalKind; 5] = [
+        TerminalKind::Electrical,
+        TerminalKind::Thermal,
+        TerminalKind::Rotation,
+        TerminalKind::Translation,
+        TerminalKind::Hydraulic,
+    ];
+
+    /// The quantity two joined terminals share: "voltage".
+    pub fn across(self) -> &'static str {
+        match self {
+            TerminalKind::Electrical => "voltage",
+            TerminalKind::Thermal => "temperature",
+            TerminalKind::Rotation => "angle",
+            TerminalKind::Translation => "displacement",
+            TerminalKind::Hydraulic => "pressure",
+        }
+    }
+
+    /// The quantity that sums to zero where terminals meet: "current".
+    pub fn through(self) -> &'static str {
+        match self {
+            TerminalKind::Electrical => "current",
+            TerminalKind::Thermal => "heat flow",
+            TerminalKind::Rotation => "torque",
+            TerminalKind::Translation => "force",
+            TerminalKind::Hydraulic => "flow",
+        }
+    }
+
+    /// Its name, in lower case.
+    pub fn word(self) -> &'static str {
+        match self {
+            TerminalKind::Electrical => "electrical",
+            TerminalKind::Thermal => "thermal",
+            TerminalKind::Rotation => "rotation",
+            TerminalKind::Translation => "translation",
+            TerminalKind::Hydraulic => "hydraulic",
+        }
+    }
+}
+
 /// One port of a device's interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Port {
     pub id: PortId,
     pub name: Text,
+    /// The way its signal goes, as the store has always written it: derived from `kind`, and
+    /// [`Direction::Input`] for a terminal, which has none. Read [`Port::signal_direction`].
     pub direction: Direction,
     /// The kind of signal it carries: "supply available", "moving target", "presence".
     pub signal: Text,
+    /// What it is: a directed signal, a physical terminal or a stream (stage 02).
+    pub kind: PortKind,
+}
+
+impl Port {
+    /// A directed signal, as every port was before stage 02.
+    pub fn directed(id: PortId, name: Text, direction: Direction, signal: Text) -> Port {
+        Port {
+            id,
+            name,
+            direction,
+            signal,
+            kind: PortKind::Signal(direction),
+        }
+    }
+
+    /// A physical terminal of `kind`, which has no direction.
+    pub fn terminal(id: PortId, name: Text, kind: TerminalKind, signal: Text) -> Port {
+        Port {
+            id,
+            name,
+            direction: Direction::Input,
+            signal,
+            kind: PortKind::Terminal(kind),
+        }
+    }
+
+    /// A stream of `format`, carried one way.
+    pub fn stream(
+        id: PortId,
+        name: Text,
+        direction: Direction,
+        format: Text,
+        signal: Text,
+    ) -> Port {
+        Port {
+            id,
+            name,
+            direction,
+            signal,
+            kind: PortKind::Stream { direction, format },
+        }
+    }
+
+    /// The way it goes; `None`: a physical terminal, which has no direction of its own.
+    pub fn signal_direction(&self) -> Option<Direction> {
+        match &self.kind {
+            PortKind::Signal(way) | PortKind::Stream { direction: way, .. } => Some(*way),
+            PortKind::Terminal(_) => None,
+        }
+    }
+
+    /// Its domain, when it is a terminal.
+    pub fn terminal_kind(&self) -> Option<TerminalKind> {
+        match self.kind {
+            PortKind::Terminal(kind) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// The quantities it carries, when it is a terminal: ("voltage", "current").
+    pub fn quantities(&self) -> Option<(&'static str, &'static str)> {
+        self.terminal_kind().map(|k| (k.across(), k.through()))
+    }
+
+    /// The format it carries, when it is a stream.
+    pub fn stream_format(&self) -> Option<&Text> {
+        match &self.kind {
+            PortKind::Stream { format, .. } => Some(format),
+            _ => None,
+        }
+    }
 }
 
 /// A device's typed external interface: its ports by id, ascending, and its revision.
@@ -86,13 +269,35 @@ pub enum Provenance {
 }
 
 /// A parameter a model takes: its name, unit and range, and the value a new selection gives it.
+///
+/// A parameter with no default is required: a selection must give it, and a missing value stays
+/// unresolved rather than becoming zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParameterSpec {
     pub name: Text,
     pub unit: Text,
     pub min: Decimal,
     pub max: Decimal,
-    pub default: Decimal,
+    /// The value a new selection gives it; `None`: required, with no default.
+    pub default: Option<Decimal>,
+}
+
+impl ParameterSpec {
+    /// A parameter a new selection may leave to its default.
+    pub fn new(name: Text, unit: Text, min: Decimal, max: Decimal, default: Decimal) -> Self {
+        ParameterSpec {
+            name,
+            unit,
+            min,
+            max,
+            default: Some(default),
+        }
+    }
+
+    /// It has no default: a selection must give it.
+    pub fn required(&self) -> bool {
+        self.default.is_none()
+    }
 }
 
 /// An inert behavior-model descriptor: what an evaluator would need, never an evaluator.
@@ -114,15 +319,23 @@ pub struct BehaviorModel {
 }
 
 impl BehaviorModel {
-    /// Every parameter at its default: what a new selection of the model gives.
+    /// Every parameter that has a default, at it: what a new selection of the model gives. A
+    /// required parameter is left out, so its absence is never filled with a value nobody chose.
     pub fn defaults(&self) -> Vec<Parameter> {
         self.parameters
             .iter()
-            .map(|p| Parameter {
-                name: p.name.clone(),
-                value: p.default,
+            .filter_map(|p| {
+                Some(Parameter {
+                    name: p.name.clone(),
+                    value: p.default?,
+                })
             })
             .collect()
+    }
+
+    /// The parameters with no default: what a selection must still be given before it stands.
+    pub fn required(&self) -> Vec<&ParameterSpec> {
+        self.parameters.iter().filter(|p| p.required()).collect()
     }
 
     /// The parameter named `name`.
@@ -198,7 +411,9 @@ impl Definition {
     }
 }
 
-/// Checks a device's interface.
+/// Checks the shape of a device's interface: its revision, at most [`MAX_PORTS`] ports by
+/// ascending id, each with an identity, a name and a signal. What each port's kind requires is
+/// [`check_ports`], which says why.
 pub(super) fn check_interface(interface: &Interface) -> bool {
     interface.revision >= 1
         && interface.ports.len() <= MAX_PORTS
@@ -207,6 +422,41 @@ pub(super) fn check_interface(interface: &Interface) -> bool {
             .ports
             .iter()
             .all(|p| !p.id.is_nil() && valid_text(&p.name) && valid_text(&p.signal))
+}
+
+/// Checks what each port's kind requires (stage 02), always, so an inverse can never be refused:
+/// a terminal claims no direction and takes a name no other port of the interface takes; a
+/// stream names a format; and a signal's or a stream's `direction` field is the way its kind
+/// carries.
+pub(super) fn check_ports(interface: &Interface) -> Result<(), DocError> {
+    for port in &interface.ports {
+        let terminal = matches!(port.kind, PortKind::Terminal(_));
+        if port.direction != port.kind.direction() {
+            return Err(DocError::Invalid(if terminal {
+                "a physical terminal has no direction"
+            } else {
+                "a port's kind and its direction agree"
+            }));
+        }
+        if let PortKind::Stream { format, .. } = &port.kind
+            && !valid_text(format)
+        {
+            return Err(DocError::Invalid("a stream port names its format"));
+        }
+        if terminal
+            && interface
+                .ports
+                .iter()
+                .filter(|other| other.name == port.name)
+                .count()
+                > 1
+        {
+            return Err(DocError::Invalid(
+                "a terminal's name is its own in its interface",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn valid_decimal(d: Decimal) -> bool {
@@ -225,9 +475,13 @@ pub(super) fn check_model(model: &BehaviorModel) -> bool {
         && model.parameters.iter().all(|p| {
             valid_text(&p.name)
                 && valid_text(&p.unit)
-                && [p.min, p.max, p.default].into_iter().all(valid_decimal)
-                && compare(p.min, p.default) != Ordering::Greater
-                && compare(p.default, p.max) != Ordering::Greater
+                && [p.min, p.max].into_iter().all(valid_decimal)
+                && compare(p.min, p.max) != Ordering::Greater
+                && p.default.is_none_or(|d| {
+                    valid_decimal(d)
+                        && compare(p.min, d) != Ordering::Greater
+                        && compare(d, p.max) != Ordering::Greater
+                })
         })
 }
 
@@ -306,6 +560,17 @@ pub(super) fn check_selection(
         {
             return Err(DocError::Invalid("a parameter is within its model's range"));
         }
+    }
+    // A parameter with no default is required: the absence stays unresolved, never zero.
+    if model.required().into_iter().any(|spec| {
+        !behavior
+            .parameters
+            .iter()
+            .any(|given| given.name == spec.name)
+    }) {
+        return Err(DocError::Invalid(
+            "a selection gives every parameter its model requires",
+        ));
     }
     Ok(())
 }

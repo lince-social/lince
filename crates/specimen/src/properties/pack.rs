@@ -1,5 +1,11 @@
 //! Versioned offline evidence. Conditions use Kelvin and pressure in Pa. A
 //! choice copies the accepted evidence so importing a new pack cannot retarget it.
+//!
+//! [`Property::Conductivity`] describes heat flow, in W/(m K). Electrical conduction is a separate
+//! kind: [`Property::ElectricalConductivity`] in S/m and [`Property::Resistivity`] in Ω·m, so a
+//! thermal value can never be mistaken for an electrical one. For a uniform isotropic conductor at
+//! DC, [`resistivity_ohm_m`] gives ρ = 1/σ and [`resistance_ohm`] gives R = ρL/A; an insulator, a
+//! tensor or a frequency-dependent response needs a model of its own and is refused here.
 use super::elastic::Stiffness;
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -18,6 +24,10 @@ pub struct Candidate {
     /// Nominal data with undocumented conditions is inspectable only.
     #[serde(default)]
     pub conditions_unknown: bool,
+    /// The absolute uncertainty of `value`, in the same unit. Absent in a pack that states none,
+    /// which is why such a row cannot be imported as an accepted property (Ailuros 06).
+    #[serde(default)]
+    pub uncertainty: Option<f64>,
     pub kelvin: [f64; 2],
     pub pressure_pa: [f64; 2],
     pub value: Property,
@@ -32,6 +42,16 @@ pub enum Property {
         value: f64,
         unit: String,
     },
+    /// Electrical conductivity σ, in S/m or MS/m. Never W/(m K).
+    ElectricalConductivity {
+        value: f64,
+        unit: String,
+    },
+    /// Electrical resistivity ρ, in Ω·m or µΩ·cm.
+    Resistivity {
+        value: f64,
+        unit: String,
+    },
     Elastic {
         engineering: [[f64; 6]; 6],
         unit: String,
@@ -42,6 +62,8 @@ pub enum Property {
 pub enum Kind {
     Density,
     Conductivity,
+    ElectricalConductivity,
+    Resistivity,
     Elastic,
 }
 impl Property {
@@ -49,6 +71,8 @@ impl Property {
         match self {
             Self::Density { .. } => Kind::Density,
             Self::Conductivity { .. } => Kind::Conductivity,
+            Self::ElectricalConductivity { .. } => Kind::ElectricalConductivity,
+            Self::Resistivity { .. } => Kind::Resistivity,
             Self::Elastic { .. } => Kind::Elastic,
         }
     }
@@ -68,6 +92,22 @@ impl Property {
                         "W/(m K)" => 1.,
                         "W/(cm K)" => 100.,
                         _ => return Err("incompatible conductivity unit".into()),
+                    }
+            }
+            Self::ElectricalConductivity { value, unit } => {
+                value
+                    * match unit.as_str() {
+                        "S/m" => 1.,
+                        "MS/m" => 1e6,
+                        _ => return Err("incompatible electrical conductivity unit".into()),
+                    }
+            }
+            Self::Resistivity { value, unit } => {
+                value
+                    * match unit.as_str() {
+                        "ohm m" => 1.,
+                        "uohm cm" => 1e-8,
+                        _ => return Err("incompatible resistivity unit".into()),
                     }
             }
             Self::Elastic {
@@ -199,6 +239,57 @@ impl Pack {
             pressure_pa: p,
         })
     }
+}
+
+/// The conductivity in S/m behind an accepted electrical property. A thermal conductivity is
+/// refused: W/(m K) is not an electrical unit, however close the words are.
+pub fn electrical_conductivity_s_per_m(p: &Property) -> Result<f64> {
+    match p {
+        Property::ElectricalConductivity { .. } => Ok(p.si()?[0]),
+        Property::Resistivity { .. } => {
+            let rho = p.si()?[0];
+            if !rho.is_finite() || rho <= 0. {
+                return Err("resistivity must be positive and finite to invert".into());
+            }
+            Ok(1. / rho)
+        }
+        Property::Conductivity { .. } => Err(
+            "a thermal conductivity in W/(m K) is not an electrical property: supply S/m or Ω·m"
+                .into(),
+        ),
+        _ => Err("this property is not an electrical conduction property".into()),
+    }
+}
+
+/// ρ = 1/σ for a uniform isotropic conductor at DC, Ω·m. Zero or invalid conductivity is refused:
+/// an insulator is a model of its own, not an infinite resistivity.
+pub fn resistivity_ohm_m(conductivity_s_per_m: f64) -> Result<f64> {
+    if !conductivity_s_per_m.is_finite() || conductivity_s_per_m <= 0. {
+        return Err(format!(
+            "conductivity {conductivity_s_per_m} S/m is not a conductor at DC"
+        ));
+    }
+    let rho = 1. / conductivity_s_per_m;
+    if !rho.is_finite() || rho <= 0. {
+        return Err("resistivity outside the numerical range".into());
+    }
+    Ok(rho)
+}
+
+/// R = ρL/A for a uniform isotropic conductor at DC, ohms, from the conductivity in S/m, the
+/// length in metres and the cross-section in m².
+pub fn resistance_ohm(conductivity_s_per_m: f64, length_m: f64, area_m2: f64) -> Result<f64> {
+    let rho = resistivity_ohm_m(conductivity_s_per_m)?;
+    if ![length_m, area_m2].iter().all(|v| v.is_finite() && *v > 0.) {
+        return Err(format!(
+            "a conductor of {length_m} m and {area_m2} m² has no DC resistance"
+        ));
+    }
+    let r = rho * length_m / area_m2;
+    if !r.is_finite() || r <= 0. {
+        return Err("resistance outside the numerical range".into());
+    }
+    Ok(r)
 }
 
 /// A portable offline decision, including the exact candidate set from which it was selected.

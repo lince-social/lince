@@ -454,14 +454,19 @@ impl Kinds {
     /// placement is, and written by editors within their ceiling. A mount (stage 022) is no kind
     /// of its own: it is where the placement stands, a pose ([`Kinds::POSE`]).
     pub const SUPPORT: Kinds = Kinds(1 << 11);
+    /// The serialized physical unit fitted at a placement and its interval (stage 01): evidence
+    /// about real hardware, not a design change. It is neither public nor an editor's to write:
+    /// fitting a unit is a manager's act, as binding a Record to a real thing is.
+    pub const INSTALLATION: Kinds = Kinds(1 << 12);
     /// Every kind.
-    pub const ALL: Kinds = Kinds(0xFFF);
-    /// What a visitor may read: everything but Record bindings, behavior selections and the
-    /// canvas link (frame units, the calibration, mounts, hidden occurrences and supports are
-    /// geometry, and public).
-    pub const PUBLIC: Kinds = Kinds(0xFFF & !((1 << 4) | (1 << 6) | (1 << 7)));
+    pub const ALL: Kinds = Kinds(0x1FFF);
+    /// What a visitor may read: everything but Record bindings, behavior selections, the canvas
+    /// link and installations (frame units, the calibration, mounts, hidden occurrences,
+    /// supports, mates and harnesses are geometry, and public).
+    pub const PUBLIC: Kinds = Kinds(0x1FFF & !((1 << 4) | (1 << 6) | (1 << 7) | (1 << 12)));
     /// What an editor may write, under the ceiling: frame units, mounts (as poses), hidden
-    /// occurrences and supports included, the document's calibration not.
+    /// occurrences, supports, mates and harnesses included; the document's calibration and the
+    /// physical unit installed at a placement not.
     pub const EDITABLE: Kinds = Kinds(
         (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10) | (1 << 11),
     );
@@ -497,6 +502,14 @@ impl Kinds {
             // An analytic wall (stage 028) is the placement's own source geometry, read and
             // written as a support is.
             Field::Wall(_) => Kinds::SUPPORT,
+            // A mate (stage 05) holds two occurrences together in one frame: the frame
+            // structure, read and written with the parent, as relations are.
+            Field::Mate(_) => Kinds::PARENT,
+            // A harness (stage 05) is the placement's own content, read and written as a
+            // support is.
+            Field::Harness(_) => Kinds::SUPPORT,
+            // Which physical unit is fitted is evidence about real hardware, of its own kind.
+            Field::Installation(_) => Kinds::INSTALLATION,
         }
     }
 }
@@ -570,6 +583,9 @@ fn strip(placement: &mut Placement, read: Kinds) {
     if !read.has(Kinds::BEHAVIOR) {
         placement.behaviors.clear();
     }
+    if !read.has(Kinds::INSTALLATION) {
+        placement.installation = None;
+    }
 }
 
 /// The projection of `doc` a reader of `read` sees: the same document with what it may not
@@ -626,6 +642,12 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Relate { .. } => readable(Kinds::PARENT),
         // Editing an exact part's history (stage 062): sent where support edits are.
         DocOp::Shape { .. } => readable(Kinds::SUPPORT),
+        // Mating two occurrences (stage 05): sent where reparenting is.
+        DocOp::Mate { .. } => readable(Kinds::PARENT),
+        // Editing a harness (stage 05): sent where support edits are.
+        DocOp::Harness { .. } => readable(Kinds::SUPPORT),
+        // Fitting a physical unit (stage 01): sent only where installations are read.
+        DocOp::Install { .. } => readable(Kinds::INSTALLATION),
     }
 }
 

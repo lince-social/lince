@@ -7,4 +7,9 @@ license.workspace = true
 [dependencies]
 nalgebra = { version = "=0.32.6", default-features = false, features = ["std"] }
 serde.workspace = true
-serde_json.workspace = true
+# `float_roundtrip` so a saved material revision reads back as the exact bits it was written
+# from: a no-op round trip of `materials/` must be byte-identical (Ailuros Package.lingua).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

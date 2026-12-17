@@ -1,4 +1,4 @@
-Ailuros 10 Schematics, prototypes and cables (@ailuros-10: 0, #part-of @ailuros-commodity) {
+Ailuros 10 Schematics, prototypes and cables (@ailuros-10: 0, #part-of @ailuros-commodity) { r_AHDQKBJNZ9XMA5H53YKA9METHT
 Use the parts from 09 and module interfaces from 02. Choose KiCad 10.0 project sources. The `.kicad_sch` sheets define the intended circuit. The optional board from 11 will record the routed version. Prototype socket assignments belong to their own physical assembly. Keep the currently accepted files together through the journal in 01. Derive the editable in-memory graph from these files. Retain readers for old Lince JSON documents and offer a reviewed conversion with explicit losses. Never maintain two independently editable copies of the same circuit.
 
 ## Rust implementation in Lince
@@ -71,4 +71,4 @@ Combine each strip with the strips joined by W1 and W2. Exclude the jumper ends 
 ## Evidence
 
 For the independent comparison, have Lince run [KiCad CLI](https://docs.kicad.org/10.0/en/cli/cli.html) on a disposable copy after reopening. Use `kicad-cli sch erc --exit-code-violations divider.kicad_sch` and `kicad-cli sch export netlist --format kicadxml -o divider.net.xml divider.kicad_sch`. Compare the three names and all seven terminal assignments with the table. Detach the wire at J1.2 and require a mismatch. Restore and repeat. On the sensor head, introduce a crossed cable pair, broken jumper and breadboard short independently. Locate each discrepancy without changing the schematic.
-}
+} r_AHDQKBJNZ9XMA5H53YKA9METHT

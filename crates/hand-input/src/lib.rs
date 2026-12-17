@@ -5,6 +5,10 @@ use std::path::Path;
 use image::RgbImage;
 use tract_onnx::prelude::*;
 
+/// Workspace input from hands, admitted only by a current registration and grant, with the
+/// local stop that does not depend on the projected view (Ailuros 16).
+pub mod registration;
+
 pub type Point = [f32; 2];
 type Model = std::sync::Arc<TypedRunnableModel>;
 const FACE_INPUT_SIZE: usize = 640;
@@ -25,7 +29,7 @@ pub enum PointerGesture {
     Cancel,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct PointerTracker {
     active: bool,
     blocked: bool,

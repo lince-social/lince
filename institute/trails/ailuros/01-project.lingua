@@ -1,4 +1,4 @@
-Ailuros 01 One editable engineering project (@ailuros-01: 0, #part-of @ailuros-commodity) {
+Ailuros 01 One editable engineering project (@ailuros-01: 0, #part-of @ailuros-commodity) { r_PSW6W77EZ3N5N2T7MEK8MNJ2VN
 Start in an empty Workspace. Create two design alternatives, each with a placement of the same head definition. Assign a physical unit only to the configuration actually on the bench. Open the drawing beside the circuit when both editors are available. Select either head. Lince should answer which design it uses, which physical unit is fitted, what it is supposed to do and what we have actually measured. This is the starting stage.
 
 ## Rust implementation in Lince
@@ -49,4 +49,4 @@ For the first increment of `blank_project` create and reopen the empty sheet usi
 **Before general CAD.** Place a saved bracket twice. Open two views of one placement. Change its bore from 10 mm to 12 mm as a local variant. Both views must agree after reopening and the other placement must remain at 10 mm. Publish a shared change, inspect affected occurrences and undo it. Interrupt publication before and after commitment. Recover exactly the last committed revision in a fresh process.
 
 **After 09–11.** For an interoperability test, open a disposable working copy of the [divider](Divider.lingua) in Lince and KiCad. Move J1 locally while another tool changes R1. Show which fields can be reconciled and reject a second incompatible move of J1. Save and reopen in both Lince and KiCad. Require the same terminal sets, dimensions, library links and placement sides. Keep a previous simulation on its original inputs. Repeat with an unfamiliar design.
-}
+} r_PSW6W77EZ3N5N2T7MEK8MNJ2VN

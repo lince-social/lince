@@ -1,12 +1,42 @@
 //! A behavior binding pins a source revision and keeps the editable document cold until opened.
+//!
+//! [`Package::bind`] is the B43 `movement-contact/1` case. [`bind_model`] binds any model name
+//! to any module with its own declared ports, and [`Package::outputs`] names everything that
+//! crosses the boundary, so a fidelity policy can check that a substitute supplies all of it.
 use super::*;
 use lince_kernel::{
     ports::{Data, Interface, Port},
     sensor,
 };
+pub use lince_kernel::ports::Direction;
 use sha2::{Digest, Sha256};
 
 const MODEL: &str = "movement-contact/1";
+/// One port of a bound boundary: its name and whether the model writes it.
+///
+/// The direction is carried as a `bool` rather than a [`Direction`] because a functional
+/// boundary has only two: [`bind_model`] refuses `Direction::Terminal` by name on the way in,
+/// and [`interface_for`] reads `output` to pick `Port::output` or `Port::input` — the kernel
+/// keeps `Port::new` private, so a direction value could not be handed to it anyway.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortSpec {
+    pub name: String,
+    pub output: bool,
+}
+/// The ports a `movement-contact/1` package binds.
+fn movement_ports() -> Vec<PortSpec> {
+    vec![
+        PortSpec {
+            name: "movement".into(),
+            output: false,
+        },
+        PortSpec {
+            name: "out".into(),
+            output: true,
+        },
+    ]
+}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
@@ -16,6 +46,9 @@ pub struct Package {
     revision: u64,
     hash: [u8; 32],
     source: Vec<u8>,
+    /// The declared boundary. A package written before schema 2 carries the movement ports.
+    #[serde(default = "movement_ports")]
+    ports: Vec<PortSpec>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortRef {
@@ -36,26 +69,61 @@ pub fn interface() -> Result<Interface> {
     )
     .map_err(|e| format!("{e:?}"))
 }
-fn validate(d: &Document, module: Id) -> Result<()> {
-    let ports = &d
+/// The typed interface of `model` over `ports`: every input can change every output with no
+/// delay, which is the only feedthrough a boundary of truth values can declare.
+pub fn interface_for(model: &str, ports: &[PortSpec]) -> Result<Interface> {
+    if model.trim().is_empty() || ports.is_empty() || ports.len() > 64 {
+        return Err("a bound model names itself and 1 to 64 ports".into());
+    }
+    let typed: Vec<Port> = ports
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let id = i as u16;
+            if p.output {
+                Port::output(id, &p.name, Data::Bool)
+            } else {
+                Port::input(id, &p.name, Data::Bool)
+            }
+        })
+        .collect();
+    let mut feedthrough = Vec::new();
+    for (i, p) in ports.iter().enumerate() {
+        if p.output {
+            continue;
+        }
+        for (j, q) in ports.iter().enumerate() {
+            if q.output {
+                feedthrough.push((i as u16, j as u16));
+            }
+        }
+    }
+    Interface::new(model, typed, &feedthrough).map_err(|e| format!("{e:?}"))
+}
+fn validate_ports(d: &Document, module: Id, model: &str, ports: &[PortSpec]) -> Result<()> {
+    let exposed = &d
         .design()
         .modules
         .get(&module)
         .ok_or("missing module")?
         .ports;
-    for name in ["movement", "out"] {
-        let p = *ports
-            .get(name)
-            .ok_or_else(|| format!("missing {name} port"))?;
+    let mut bound = BTreeSet::new();
+    for spec in ports {
+        let p = *exposed
+            .get(&spec.name)
+            .ok_or_else(|| format!("missing {} port", spec.name))?;
         if d.design().select(p).and_then(|s| s.net).is_none() {
-            return Err(format!("disconnected {name}"));
+            return Err(format!("disconnected {}", spec.name));
+        }
+        if !bound.insert(p) {
+            return Err("input and output share a terminal".into());
         }
     }
-    if ports["movement"] == ports["out"] {
-        return Err("input and output share a terminal".into());
-    }
-    interface()?;
+    interface_for(model, ports)?;
     Ok(())
+}
+fn validate(d: &Document, module: Id) -> Result<()> {
+    validate_ports(d, module, MODEL, &movement_ports())
 }
 impl Package {
     pub fn bind(d: &Document, module: Id) -> Result<Self> {
@@ -68,7 +136,25 @@ impl Package {
             revision: d.revision(),
             hash: Sha256::digest(&source).into(),
             source,
+            ports: movement_ports(),
         })
+    }
+    /// The declared model name.
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+    /// Everything this boundary writes. A substitute must supply all of it before it can
+    /// replace the subtree.
+    pub fn outputs(&self) -> Vec<String> {
+        self.ports
+            .iter()
+            .filter(|p| p.output)
+            .map(|p| p.name.clone())
+            .collect()
+    }
+    /// The declared ports, in order.
+    pub fn ports(&self) -> &[PortSpec] {
+        &self.ports
     }
     pub fn source(&self) -> Result<Document> {
         let d = Document::reopen(&self.source)?;
@@ -107,12 +193,12 @@ impl Package {
         }
         let p: Self = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         if p.schema != 1
-            || p.model != MODEL
+            || p.model.trim().is_empty()
             || <[u8; 32]>::from(Sha256::digest(&p.source)) != p.hash
         {
             return Err("unsupported or damaged package".into());
         }
-        validate(&p.source()?, p.module)?;
+        validate_ports(&p.source()?, p.module, &p.model, &p.ports)?;
         Ok(p)
     }
     /// Expose B43's stimulus on the same design being routed.
@@ -133,6 +219,39 @@ impl Package {
         Self::bind(&d, 1)
     }
 }
+/// Bind `model` to `module` over `ports`: the general case of [`Package::bind`]. Every named
+/// port must be exposed by the module and connected to a net, and no two may share a terminal.
+pub fn bind_model(
+    d: &Document,
+    module: Id,
+    model: &str,
+    ports: &[(&str, Direction)],
+) -> Result<Package> {
+    let specs: Vec<PortSpec> = ports
+        .iter()
+        .map(|(name, direction)| match direction {
+            Direction::Terminal => Err(format!(
+                "port {name} is a physical terminal; a functional boundary binds signals"
+            )),
+            other => Ok(PortSpec {
+                name: (*name).to_owned(),
+                output: *other == Direction::Out,
+            }),
+        })
+        .collect::<Result<_>>()?;
+    validate_ports(d, module, model, &specs)?;
+    let source = d.save()?;
+    Ok(Package {
+        schema: 1,
+        model: model.to_owned(),
+        module,
+        revision: d.revision(),
+        hash: Sha256::digest(&source).into(),
+        source,
+        ports: specs,
+    })
+}
+
 /// One occurrence holds no board source decode, solver or worker. Input is a swept motion
 /// segment in metres; a crossing of the one-metre detection zone holds OUT high for 100 ms.
 #[derive(Default, Clone, Debug)]

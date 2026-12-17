@@ -2,29 +2,47 @@
 //!
 //! - **Footprints and placement**: an instance takes another part revision only when every one
 //!   of its terminals keeps its id and symbol pin, so net membership stands ([`assign`]); a
-//!   placement keeps every pad inside the board outline ([`place`]).
+//!   placement keeps every pad inside the board outline ([`place`], [`place_rotated`]) at an
+//!   arbitrary angle on either face.
 //! - **Routes keep net identity**: a route starts on a land of its net and goes on in straight
 //!   tracks on one copper face and through vias between faces; every copper item it makes
 //!   carries the net ([`route`]). A track changes face only at a via or a through-hole land.
-//! - **Connectivity**: a net's pads and copper joined where they touch on a shared face
-//!   (union–find over the same round-ended segments the checks of stage 068 use), so removing
-//!   one segment shows which terminals it disconnected ([`connectivity`]).
+//! - **Physical islands**: [`islands`] joins every piece of touching copper — pads of any
+//!   [`crate::Land`], tracks, vias and copper regions — across an ordered [`Layers`] stack
+//!   **before** any net attribute is consulted, so a short across differently named nets shows
+//!   up as one island carrying two nets ([`crate::rules::cross_net_shorts`]).
+//! - **Connectivity**: a net's own pads and copper joined where they touch on a shared layer,
+//!   so removing one segment shows which terminals it disconnected ([`connectivity`]).
 //! - **Cross-selection**: a terminal picked in the schematic, on the board or in its package
 //!   resolves to one pin, and from it the identity chain and the copper on its island
 //!   ([`pick`], [`cross_select`]).
 //! - **Closed forms** for the inspector (D11a.4): trace resistance from the resistivity of copper,
 //!   current capacity from IPC-2221's external-layer fit, via barrel resistance and capacity, and
-//!   microstrip impedance from IPC-2141A where its fit holds ([`inspect`]). No solve.
-use crate::geometry::{Land, Sets};
+//!   microstrip impedance from IPC-2141A where its fit holds ([`inspect`], [`inspect_selected`]).
+//!   No solve.
+//! - **Measured paths** (stage 12): a supply or return path is compiled from measured contacts
+//!   and cables first and from routed copper second, each segment carrying where it is, which
+//!   revision it came from and how its resistance was obtained ([`compile_paths`]). Replacing an
+//!   estimate reports its removal from the voltage and the heat calculation ([`replace_estimate`]).
+pub(crate) mod physical;
+
+use crate::geometry::Sets;
 use crate::rules::Object;
-use crate::{Copper, Design, Id, Pin, Point, Result, Shape, Side, pad_at, symbol_at, valid_point};
-use std::collections::BTreeMap;
+use crate::{
+    Copper, Design, Document, Id, Land, LayerSet, Pin, Point, Result, Shape, Side, Terminal,
+    contact_at, contact_outline, pad_at, pad_side, symbol_at, valid_point,
+};
+use lince_network_solver::{Element, Model};
+use physical::{Form, Piece};
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 
 /// The most lands one net's connectivity takes.
 pub const MAX_NET_LANDS: usize = 4096;
 /// The most steps one route takes.
 pub const MAX_STEPS: usize = 256;
+/// The most pieces of copper one island reconstruction takes.
+pub const MAX_PIECES: usize = 8192;
 
 /// Gives instance `instance` the part `part`: refused unless every terminal of its part keeps
 /// its id and symbol pin in the new one.
@@ -45,30 +63,71 @@ pub fn assign(design: &mut Design, instance: Id, part: Id) -> Result<()> {
     Ok(())
 }
 
-/// Places instance `instance` at `at` turned `quarter_turns`: refused unless each pad lies
-/// wholly inside the board outline.
+/// Places instance `instance` at `at` turned `quarter_turns`: the quarter-turn case of
+/// [`place_rotated`], kept for callers that can only express quarter turns.
 pub fn place(design: &mut Design, instance: Id, at: Point, quarter_turns: u8) -> Result<()> {
-    if quarter_turns > 3 || !valid_point(at) {
+    if quarter_turns > 3 {
+        return Err("invalid placement".into());
+    }
+    place_rotated(design, instance, at, i32::from(quarter_turns) * 90_000, false)
+}
+
+/// Places instance `instance` at `at`, turned `rotation_mdeg` thousandths of a degree
+/// counter-clockwise and reflected onto the other face when `mirrored`: refused unless the real
+/// outline of each pad lies wholly inside the board outline.
+pub fn place_rotated(
+    design: &mut Design,
+    instance: Id,
+    at: Point,
+    rotation_mdeg: i32,
+    mirrored: bool,
+) -> Result<()> {
+    if !valid_point(at) || !(-360_000..=360_000).contains(&rotation_mdeg) {
         return Err("invalid placement".into());
     }
     let inst = design.instances.get(&instance).ok_or("unknown instance")?;
     let part = design.parts.get(&inst.part).ok_or("missing pinned part")?;
     let mut moved = inst.clone();
     moved.board_at = at;
-    moved.quarter_turns = quarter_turns;
+    moved.rotation_mdeg = rotation_mdeg;
+    moved.mirrored = mirrored;
+    moved.migrate();
     let (min, max) = (design.board.min, design.board.max);
     for t in part.terminals.values() {
-        let p = pad_at(&moved, t).ok_or("invalid pad position")?;
-        let r = t.diameter / 2;
-        let inside = (0..2).all(|k| {
-            p[k].checked_sub(r).is_some_and(|low| low >= min[k])
-                && p[k].checked_add(r).is_some_and(|high| high <= max[k])
-        });
-        if !inside {
-            return Err(format!(
-                "pad {} of {} would leave the board outline",
-                t.pad, moved.label
-            ));
+        let land = t.land();
+        for c in t.contacts() {
+            let centre = contact_at(&moved, c.offset).ok_or("invalid pad position")?;
+            let land = if c.pad == t.pad { land.clone() } else { c.land.clone() };
+            // Both bounds span the two axes of a [`Point`]; neither arm pins the length on its
+            // own, and the `inside` check below indexes at run time, so the width is stated here.
+            let (low, high): ([Option<i64>; 2], [Option<i64>; 2]) = match &land {
+                Land::Circle { diameter } => {
+                    let r = diameter / 2;
+                    (
+                        std::array::from_fn(|k| centre[k].checked_sub(r)),
+                        std::array::from_fn(|k| centre[k].checked_add(r)),
+                    )
+                }
+                _ => {
+                    let outline = contact_outline(&moved, &c, &land);
+                    if outline.is_empty() {
+                        return Err("invalid pad outline".into());
+                    }
+                    (
+                        std::array::from_fn(|k| outline.iter().map(|p| p[k]).min()),
+                        std::array::from_fn(|k| outline.iter().map(|p| p[k]).max()),
+                    )
+                }
+            };
+            let inside = (0..2).all(|k| {
+                low[k].is_some_and(|l| l >= min[k]) && high[k].is_some_and(|h| h <= max[k])
+            });
+            if !inside {
+                return Err(format!(
+                    "pad {} of {} would leave the board outline",
+                    c.pad, moved.label
+                ));
+            }
         }
     }
     design.instances.insert(instance, moved);
@@ -93,14 +152,18 @@ pub struct Route {
 }
 
 /// The faces a land at `at` of `net` offers a route: `Some(Both)` on a through-hole land or a
-/// via, the track's face at a track's end, `None` when no land of the net stands there.
+/// via, the track's or region's face where one stands there, `None` when no land of the net is.
 fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     let n = design.nets.get(&net)?;
     for pin in &n.pins {
         let inst = design.instances.get(&pin.instance)?;
         let t = design.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
         if pad_at(inst, t) == Some(at) {
-            return Some(t.side.clone());
+            return Some(if t.hole().through() {
+                Side::Both
+            } else {
+                pad_side(inst, t)
+            });
         }
     }
     let mut found = None;
@@ -109,6 +172,15 @@ fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
             Shape::Via { .. } if c.at == at => return Some(Side::Both),
             Shape::Track { end, side, .. } if c.at == at || *end == at => {
                 found = Some(side.clone());
+            }
+            Shape::Region { outline, side } => {
+                let ring: Vec<Point> = outline
+                    .iter()
+                    .map(|p| [c.at[0] + p[0], c.at[1] + p[1]])
+                    .collect();
+                if physical::inside(&ring, at) {
+                    found = Some(side.clone());
+                }
             }
             _ => {}
         }
@@ -163,12 +235,21 @@ pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
                 }
             }
         };
+        // A newly authored object takes a fresh identity; an edit of an existing object keeps
+        // the one it already carries.
+        let mut seed = Vec::new();
+        seed.extend(route.net.to_be_bytes());
+        seed.extend(next.to_be_bytes());
+        for v in [at[0], at[1]] {
+            seed.extend(v.to_be_bytes());
+        }
         copper.insert(
             next,
             Copper {
                 net: route.net,
                 at,
                 shape,
+                uuid: Some(Copper::fresh_uuid(&seed)),
             },
         );
         added.push(next);
@@ -185,8 +266,245 @@ pub fn route(design: &mut Design, route: &Route) -> Result<Vec<Id>> {
     Ok(added)
 }
 
-/// A net's lands: its pads (by pin) and its copper.
-fn net_lands(design: &Design, net: Id) -> Result<Vec<Land>> {
+/// An ordered copper stack: the layer names from the top face down, and the explicit span of
+/// copper items that do not reach the whole board, by item id. Beyond two layers a span is the
+/// only way to tell an inner trace from an outer one.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Layers {
+    pub names: Vec<String>,
+    pub spans: BTreeMap<Id, (usize, usize)>,
+}
+
+impl Layers {
+    /// The two-layer board the schema-1 export assumes.
+    pub fn two_sided() -> Self {
+        Self {
+            names: vec!["F.Cu".into(), "B.Cu".into()],
+            spans: BTreeMap::new(),
+        }
+    }
+    /// An ordered stack from the top face down; at least two layers, at most 64.
+    pub fn stack(names: Vec<String>) -> Result<Self> {
+        let unique: BTreeSet<&String> = names.iter().collect();
+        if !(2..=64).contains(&names.len())
+            || unique.len() != names.len()
+            || names.iter().any(|n| !n.ends_with(".Cu"))
+        {
+            return Err("a copper stack is 2 to 64 uniquely named .Cu layers".into());
+        }
+        Ok(Self {
+            names,
+            spans: BTreeMap::new(),
+        })
+    }
+    pub fn index(&self, name: &str) -> Option<usize> {
+        self.names.iter().position(|n| n == name)
+    }
+    /// The last copper index: the bottom face.
+    pub fn bottom(&self) -> usize {
+        self.names.len().saturating_sub(1)
+    }
+    fn side_span(&self, side: &Side) -> (usize, usize) {
+        match side {
+            Side::Top => (0, 0),
+            Side::Bottom => (self.bottom(), self.bottom()),
+            Side::Both => (0, self.bottom()),
+        }
+    }
+    /// The span a pad's layer set occupies. A wildcard set or a hole through the board reaches
+    /// every copper layer; otherwise the named layers bound it.
+    pub fn span_of_set(&self, set: &LayerSet, through: bool) -> (usize, usize) {
+        if through || set.copper.iter().any(|n| n == "*.Cu") {
+            return (0, self.bottom());
+        }
+        let found: Vec<usize> = set.copper.iter().filter_map(|n| self.index(n)).collect();
+        match (found.iter().min(), found.iter().max()) {
+            (Some(low), Some(high)) => (*low, *high),
+            _ => self.side_span(&set.side()),
+        }
+    }
+    /// The span a copper item occupies: its declared span when one is given, the face of a
+    /// track or region, the whole stack for a via.
+    pub fn span_of(&self, id: Id, shape: &Shape) -> (usize, usize) {
+        if let Some(span) = self.spans.get(&id) {
+            let high = span.1.min(self.bottom());
+            return (span.0.min(high), high);
+        }
+        match shape {
+            Shape::Track { side, .. } | Shape::Region { side, .. } => self.side_span(side),
+            Shape::Via { .. } => (0, self.bottom()),
+        }
+    }
+}
+
+/// One physical island: every piece of copper that touches, and the nets its pieces claim.
+/// More than one net on an island is a short, whatever the names are.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Island {
+    pub objects: Vec<Object>,
+    pub nets: BTreeSet<Id>,
+}
+
+/// The piece of copper a terminal's contact covers.
+fn contact_piece(
+    design: &Design,
+    layers: &Layers,
+    pin: Pin,
+    net: Option<Id>,
+) -> Option<Vec<Piece>> {
+    let inst = design.instances.get(&pin.instance)?;
+    let t = design.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
+    let resolved = t.land();
+    let mut pieces = Vec::new();
+    for c in t.contacts() {
+        let land = if c.pad == t.pad {
+            resolved.clone()
+        } else {
+            c.land.clone()
+        };
+        let centre = contact_at(inst, c.offset)?;
+        let set = if inst.mirrored {
+            c.layers.flipped()
+        } else {
+            c.layers.clone()
+        };
+        let set = if set.is_unset() {
+            LayerSet::for_side(&pad_side(inst, t))
+        } else {
+            set
+        };
+        let form = match &land {
+            Land::Circle { diameter } => Form::Capsule {
+                a: centre,
+                b: centre,
+                width: *diameter,
+            },
+            _ => Form::Polygon {
+                points: contact_outline(inst, &c, &land),
+            },
+        };
+        // A hole through the board carries copper on every layer it passes.
+        let through = if c.pad == t.pad {
+            t.hole().through()
+        } else {
+            c.hole.through()
+        };
+        pieces.push(Piece {
+            object: Object::Pin(pin),
+            net,
+            span: layers.span_of_set(&set, through),
+            form,
+        });
+    }
+    Some(pieces)
+}
+
+/// The piece of copper one board item covers.
+fn copper_piece(id: Id, c: &Copper, layers: &Layers) -> Piece {
+    let form = match &c.shape {
+        Shape::Track { end, width, .. } => Form::Capsule {
+            a: c.at,
+            b: *end,
+            width: *width,
+        },
+        Shape::Via { diameter, .. } => Form::Capsule {
+            a: c.at,
+            b: c.at,
+            width: *diameter,
+        },
+        Shape::Region { outline, .. } => Form::Polygon {
+            points: outline
+                .iter()
+                .map(|p| [c.at[0] + p[0], c.at[1] + p[1]])
+                .collect(),
+        },
+    };
+    Piece {
+        object: Object::Copper(id),
+        net: Some(c.net),
+        span: layers.span_of(id, &c.shape),
+        form,
+    }
+}
+
+/// Every piece of copper on the board: pads first, in pin order, then board items by id.
+fn board_pieces(design: &Design, layers: &Layers) -> Result<Vec<Piece>> {
+    let mut membership = BTreeMap::new();
+    for (&id, net) in &design.nets {
+        for &pin in &net.pins {
+            membership.insert(pin, id);
+        }
+    }
+    let mut pieces = Vec::new();
+    for (&instance, inst) in &design.instances {
+        let part = design.parts.get(&inst.part).ok_or("missing pinned part")?;
+        for &terminal in part.terminals.keys() {
+            let pin = Pin { instance, terminal };
+            let net = membership.get(&pin).copied();
+            pieces.extend(
+                contact_piece(design, layers, pin, net).ok_or("invalid pad position")?,
+            );
+        }
+    }
+    for (&id, c) in &design.board.copper {
+        pieces.push(copper_piece(id, c, layers));
+    }
+    if pieces.len() > MAX_PIECES {
+        return Err("board exceeds the island reconstruction budget".into());
+    }
+    Ok(pieces)
+}
+
+/// Joins `pieces` where they touch and returns the islands in the order of their first piece.
+fn group(pieces: &[Piece]) -> Vec<Island> {
+    let mut sets = Sets::new(pieces.len());
+    for (i, a) in pieces.iter().enumerate() {
+        for (j, b) in pieces.iter().enumerate().skip(i.saturating_add(1)) {
+            if a.touches(b) {
+                sets.join(i, j);
+            }
+        }
+    }
+    let mut islands: Vec<Island> = Vec::new();
+    let mut index: BTreeMap<usize, usize> = BTreeMap::new();
+    for (i, piece) in pieces.iter().enumerate() {
+        let root = sets.root(i);
+        let at = *index.entry(root).or_insert_with(|| {
+            islands.push(Island {
+                objects: Vec::new(),
+                nets: BTreeSet::new(),
+            });
+            islands.len().saturating_sub(1)
+        });
+        if let Some(island) = islands.get_mut(at) {
+            if !island.objects.contains(&piece.object) {
+                island.objects.push(piece.object);
+            }
+            island.nets.extend(piece.net);
+        }
+    }
+    islands
+}
+
+/// The physical islands of the whole board: every touching pad, track, via and copper region
+/// joined across `layers`, **before** any comparison against the intended nets. Two pieces
+/// touch only when they share a layer, so a crossing on two faces is not a connection and a via
+/// that spans both joins them.
+pub fn islands(design: &Design, layers: &Layers) -> Vec<Island> {
+    match board_pieces(design, layers) {
+        Ok(pieces) => group(&pieces),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// The physical islands of the whole board, with the reason when the board cannot be read.
+pub fn try_islands(design: &Design, layers: &Layers) -> Result<Vec<Island>> {
+    Ok(group(&board_pieces(design, layers)?))
+}
+
+/// A net's lands: its pads (by pin) and its copper, as round-ended segments for the series
+/// path check. A copper region has no series path and is refused here.
+fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
     let n = design.nets.get(&net).ok_or("unknown net")?;
     let mut lands = Vec::new();
     for pin in &n.pins {
@@ -200,22 +518,29 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<Land>> {
             .and_then(|p| p.terminals.get(&pin.terminal))
             .ok_or("unknown terminal")?;
         let at = pad_at(inst, t).ok_or("invalid pad position")?;
-        lands.push(Land {
+        lands.push(crate::geometry::Land {
             id: Object::Pin(*pin),
             net: Some(net),
-            side: t.side.clone(),
+            side: if t.hole().through() {
+                Side::Both
+            } else {
+                pad_side(inst, t)
+            },
             start: at,
             end: at,
-            diameter: t.diameter,
-            drill: t.drill,
+            diameter: t.diameter(),
+            drill: t.drill(),
         });
     }
     for (id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
         let (side, end, diameter, drill) = match &c.shape {
             Shape::Track { end, width, side } => (side.clone(), *end, *width, 0),
             Shape::Via { diameter, drill } => (Side::Both, c.at, *diameter, *drill),
+            Shape::Region { .. } => {
+                return Err("A copper region requires network extraction".into());
+            }
         };
-        lands.push(Land {
+        lands.push(crate::geometry::Land {
             id: Object::Copper(*id),
             net: Some(net),
             side,
@@ -276,33 +601,28 @@ impl Connectivity {
     }
 }
 
-/// The islands of `net`: two lands join when they touch on a face both are on.
+/// The islands of `net` on a two-layer board: two lands join when they touch on a shared layer.
 pub fn connectivity(design: &Design, net: Id) -> Result<Connectivity> {
-    let lands = net_lands(design, net)?;
-    let mut sets = Sets::new(lands.len());
-    for (i, a) in lands.iter().enumerate() {
-        for (j, b) in lands.iter().enumerate().skip(i.saturating_add(1)) {
-            if a.side != Side::Both && b.side != Side::Both && a.side != b.side {
-                continue;
-            }
-            if a.spacing(b).0 <= 0. {
-                sets.join(i, j);
-            }
-        }
+    connectivity_on(design, net, &Layers::two_sided())
+}
+
+/// The islands of `net` on an explicit copper stack.
+pub fn connectivity_on(design: &Design, net: Id, layers: &Layers) -> Result<Connectivity> {
+    let n = design.nets.get(&net).ok_or("unknown net")?;
+    let mut pieces = Vec::new();
+    for &pin in &n.pins {
+        pieces.extend(contact_piece(design, layers, pin, Some(net)).ok_or("unknown terminal")?);
     }
-    let mut islands: Vec<Vec<Object>> = Vec::new();
-    let mut index: BTreeMap<usize, usize> = BTreeMap::new();
-    for (i, land) in lands.iter().enumerate() {
-        let root = sets.root(i);
-        let at = *index.entry(root).or_insert_with(|| {
-            islands.push(Vec::new());
-            islands.len().saturating_sub(1)
-        });
-        if let Some(island) = islands.get_mut(at) {
-            island.push(land.id);
-        }
+    for (&id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
+        pieces.push(copper_piece(id, c, layers));
     }
-    Ok(Connectivity { net, islands })
+    if pieces.len() > MAX_NET_LANDS {
+        return Err("net exceeds the connectivity budget".into());
+    }
+    Ok(Connectivity {
+        net,
+        islands: group(&pieces).into_iter().map(|i| i.objects).collect(),
+    })
 }
 
 /// Require a single series path from pad centre to pad centre. Summing
@@ -373,6 +693,29 @@ pub enum View {
     Package { instance: Id, pad: String },
 }
 
+/// The distance from `at` to the copper of a terminal's first pad, negative inside it. The real
+/// land is used, so a rectangular pad is picked by its corner as well as its centre.
+fn land_gap(inst: &crate::Instance, t: &Terminal, at: Point) -> Option<f64> {
+    let centre = pad_at(inst, t)?;
+    let land = t.land();
+    if let Land::Circle { diameter } = land {
+        return Some(gap(centre, at) - diameter as f64 / 2.);
+    }
+    let contacts = t.contacts();
+    let outline = contact_outline(inst, &contacts[0], &land);
+    if outline.len() < 3 {
+        return Some(gap(centre, at));
+    }
+    let edge = (0..outline.len())
+        .map(|i| physical::point_segment(at, outline[i], outline[(i + 1) % outline.len()]))
+        .fold(f64::INFINITY, f64::min);
+    Some(if physical::inside(&outline, at) {
+        -edge
+    } else {
+        edge
+    })
+}
+
 /// The terminal picked in `view`: in the schematic the nearest symbol pin within `tolerance`, on
 /// the board the pad under the point on that face, in a package the pad named.
 pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
@@ -382,18 +725,26 @@ pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
         for (&terminal, t) in &part.terminals {
             let pin = Pin { instance, terminal };
             let distance = match view {
+                // The sheet pose, not the board pose: `symbol_at` turns the pin anchor by the
+                // occurrence's own `symbol_rotation_mdeg`, so a turned symbol is picked where
+                // the sheet draws it and a turned package does not move it.
                 View::Schematic(at) => gap(symbol_at(inst, t)?, *at),
                 View::Board { at, side } => {
-                    if t.side != Side::Both && t.side != *side {
+                    let face = if t.hole().through() {
+                        Side::Both
+                    } else {
+                        pad_side(inst, t)
+                    };
+                    if face != Side::Both && face != *side {
                         continue;
                     }
-                    gap(pad_at(inst, t)?, *at) - t.diameter as f64 / 2.
+                    land_gap(inst, t, *at)?
                 }
                 View::Package {
                     instance: wanted,
                     pad,
                 } => {
-                    if *wanted == instance && t.pad == *pad {
+                    if *wanted == instance && t.pads().contains(&pad.as_str()) {
                         return Some(pin);
                     }
                     continue;
@@ -425,6 +776,8 @@ pub struct CrossSelection {
     pub net_name: Option<String>,
     pub schematic_at: Point,
     pub board_at: Point,
+    /// The face the pad's copper reaches, after a mirrored placement.
+    pub side: Side,
     /// The copper joined to its pad, by id.
     pub copper: Vec<Id>,
 }
@@ -432,11 +785,15 @@ pub struct CrossSelection {
 /// `pin` in every view.
 pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
     let s = design.select(pin).ok_or("unknown pin")?;
-    let package = design
+    let inst = design
         .instances
         .get(&pin.instance)
-        .map(|i| i.label.clone())
         .ok_or("unknown instance")?;
+    let t = design
+        .parts
+        .get(&inst.part)
+        .and_then(|p| p.terminals.get(&pin.terminal))
+        .ok_or("unknown terminal")?;
     let mut copper = Vec::new();
     if let Some(net) = s.net {
         let c = connectivity(design, net)?;
@@ -452,7 +809,7 @@ pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
     }
     Ok(CrossSelection {
         pin,
-        package,
+        package: inst.label.clone(),
         symbol_pin: s.symbol_pin.to_owned(),
         footprint_pad: s.footprint_pad.to_owned(),
         model_pin: s.model_pin.map(str::to_owned),
@@ -463,6 +820,7 @@ pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
             .map(|n| n.name.clone()),
         schematic_at: s.schematic_at,
         board_at: s.board_at,
+        side: pad_side(inst, t),
         copper,
     })
 }
@@ -566,6 +924,18 @@ pub struct NetForms {
 
 /// The closed forms of `net`'s copper on `stackup`.
 pub fn inspect(design: &Design, net: Id, stackup: &Stackup) -> Result<NetForms> {
+    inspect_selected(design, net, stackup, &[])
+}
+
+/// The closed forms of the selected copper of `net`. An empty selection takes the whole net, so
+/// [`inspect`] is the unselected case; naming ids computes one path of a branched net alone.
+/// A copper region carries no series length and is not part of a path calculation.
+pub fn inspect_selected(
+    design: &Design,
+    net: Id,
+    stackup: &Stackup,
+    select: &[Id],
+) -> Result<NetForms> {
     if !design.nets.contains_key(&net) {
         return Err("unknown net".into());
     }
@@ -575,6 +945,13 @@ pub fn inspect(design: &Design, net: Id, stackup: &Stackup) -> Result<NetForms> 
         || !(stackup.rise_k.is_finite() && stackup.rise_k > 0.0)
     {
         return Err("invalid stackup".into());
+    }
+    if let Some(unknown) = select
+        .iter()
+        .copied()
+        .find(|id| design.board.copper.get(id).is_none_or(|c| c.net != net))
+    {
+        return Err(format!("copper {unknown} is not on the selected net"));
     }
     let copper = stackup.copper_nm as f64 * NM;
     let height = stackup.board_nm as f64 * NM;
@@ -587,7 +964,12 @@ pub fn inspect(design: &Design, net: Id, stackup: &Stackup) -> Result<NetForms> 
         resistance: 0.0,
         capacity: None,
     };
-    for (&id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
+    for (&id, c) in design
+        .board
+        .copper
+        .iter()
+        .filter(|(id, c)| c.net == net && (select.is_empty() || select.contains(*id)))
+    {
         let (resistance, capacity) = match &c.shape {
             Shape::Track { end, width, side } => {
                 let length_m = gap(c.at, *end) * NM;
@@ -619,11 +1001,250 @@ pub fn inspect(design: &Design, net: Id, stackup: &Stackup) -> Result<NetForms> 
                 forms.vias.push(via);
                 (via.resistance, via.capacity)
             }
+            Shape::Region { .. } => continue,
         };
         forms.resistance += resistance;
         forms.capacity = Some(forms.capacity.map_or(capacity, |c| c.min(capacity)));
     }
     Ok(forms)
+}
+
+/// How a segment's resistance was obtained. A measurement and an extraction are never mixed
+/// silently: the source stays beside the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Estimate {
+    /// A measured contact or connector resistance.
+    MeasuredContact,
+    /// A measured cable or harness conductor.
+    MeasuredCable,
+    /// A protoboard jumper, from its authored length.
+    Jumper,
+    /// Closed forms over the routed copper of a net (stage 11).
+    Routed { net: Id },
+    /// Extracted elements that replaced an estimate.
+    Extracted,
+}
+
+/// One modeled segment of a supply or return path, with where it is, which
+/// revision it came from and how its resistance was obtained.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct PathSegment {
+    pub id: Id,
+    pub at: Point,
+    pub revision: u64,
+    pub ohms: f64,
+    pub source: Estimate,
+    pub length_m: f64,
+}
+
+/// A resistance measured on the built assembly, at a board location.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Measured {
+    pub at: Point,
+    pub ohms: f64,
+    pub what: Estimate,
+}
+
+/// The first id a measured segment takes.
+pub const MEASURED_BASE: Id = 1;
+/// The id a routed segment takes, added to its copper id, so measured and routed segments
+/// never collide and a segment keeps its id across a recompilation.
+pub const ROUTED_BASE: Id = 1_000_000;
+
+/// The modeled path of `net`: the measured contacts and cables first, in the order given, then
+/// the routed copper of the net from the layer and via data of stage 11. Every segment carries
+/// its location, its source revision (0 until a document stamps it) and ohms.
+pub fn compile_paths(
+    design: &Design,
+    net: Id,
+    stackup: &Stackup,
+    measured: &[Measured],
+) -> Result<Vec<PathSegment>> {
+    if measured.len() > MAX_NET_LANDS {
+        return Err("measured path exceeds the segment budget".into());
+    }
+    let mut segments = Vec::new();
+    for (i, m) in measured.iter().enumerate() {
+        if !m.ohms.is_finite() || m.ohms < 0. || !valid_point(m.at) {
+            return Err("a measured resistance is finite, positive and on the board".into());
+        }
+        if matches!(m.what, Estimate::Routed { .. } | Estimate::Extracted) {
+            return Err("a measured segment is a contact, a cable or a jumper".into());
+        }
+        segments.push(PathSegment {
+            id: MEASURED_BASE + i as Id,
+            at: m.at,
+            revision: 0,
+            ohms: m.ohms,
+            source: m.what,
+            length_m: 0.,
+        });
+    }
+    let forms = inspect(design, net, stackup)?;
+    let mut by_id = BTreeMap::new();
+    for t in &forms.tracks {
+        by_id.insert(t.id, (t.resistance, t.length_m));
+    }
+    for v in &forms.vias {
+        by_id.insert(v.id, (v.resistance, stackup.board_nm as f64 * NM));
+    }
+    for (id, (ohms, length_m)) in by_id {
+        let at = design.board.copper.get(&id).map_or([0, 0], |c| c.at);
+        segments.push(PathSegment {
+            id: ROUTED_BASE + id,
+            at,
+            revision: 0,
+            ohms,
+            source: Estimate::Routed { net },
+            length_m,
+        });
+    }
+    Ok(segments)
+}
+
+/// [`compile_paths`] with the document's revision stamped on every segment, so a prediction
+/// names the source it came from.
+pub fn compile_document_paths(
+    doc: &Document,
+    net: Id,
+    stackup: &Stackup,
+    measured: &[Measured],
+) -> Result<Vec<PathSegment>> {
+    let mut segments = compile_paths(doc.design(), net, stackup, measured)?;
+    for s in &mut segments {
+        s.revision = doc.revision();
+    }
+    Ok(segments)
+}
+
+/// What replacing an estimate removed. Both numbers are the resistance that left the model; they
+/// are reported separately so a caller can prove it left the voltage drop **and** the loss.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+pub struct Replaced {
+    pub from_voltage: f64,
+    pub from_heat: f64,
+}
+
+/// Replacing an estimate removes its old resistance from BOTH the voltage and
+/// the heat calculation. The two removals are returned so a caller can prove it.
+/// An unknown id changes nothing and removes nothing.
+pub fn replace_estimate(segments: &mut Vec<PathSegment>, id: Id, with: PathSegment) -> Replaced {
+    let Some(at) = segments.iter().position(|s| s.id == id) else {
+        return Replaced::default();
+    };
+    let old = segments[at];
+    segments[at] = with;
+    Replaced {
+        from_voltage: old.ohms,
+        from_heat: old.ohms,
+    }
+}
+
+/// The loss of each segment at `amps`, by location, for the structural study of stage 07.
+pub fn losses(segments: &[PathSegment], amps: f64) -> Vec<(Point, f64)> {
+    segments
+        .iter()
+        .map(|s| (s.at, amps * amps * s.ohms))
+        .collect()
+}
+
+/// The solver elements of a modeled path: one resistance per segment, so a branch is a separate
+/// element and no segment is counted twice. `nodes` gives each segment its two junctions.
+pub fn elements(segments: &[PathSegment], nodes: &dyn Fn(Id) -> (u64, u64)) -> Vec<Element> {
+    segments
+        .iter()
+        .map(|s| {
+            let (a, b) = nodes(s.id);
+            Element {
+                id: s.id,
+                a,
+                b,
+                // The solver takes a positive resistance; a measured short becomes the
+                // smallest resistance the model can carry rather than a refused element.
+                model: Model::Resistor {
+                    ohms: if s.ohms.is_finite() && s.ohms > 1e-9 {
+                        s.ohms
+                    } else {
+                        1e-9
+                    },
+                },
+            }
+        })
+        .collect()
+}
+
+/// The right-handed assembly frame of a board: a common origin at the upper
+/// left, x right, z outward from the top face. A PCB top view at (x, y) in mm
+/// maps to (x, −y, 0) mm on that face; the bottom face sits at negative stack
+/// thickness. Each footprint's side and rotation is applied exactly once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AssemblyFrame {
+    pub stack_nm: i64,
+    pub origin_nm: Point,
+}
+
+impl AssemblyFrame {
+    /// A 1.6 mm board whose export origin is the board frame's own origin.
+    pub const FR4: AssemblyFrame = AssemblyFrame {
+        stack_nm: 1_600_000,
+        origin_nm: [0, 0],
+    };
+}
+
+/// The assembly coordinates of a board point on `side`. The argument is always a source-format
+/// board coordinate and the result is always an assembly coordinate, so there is no path that
+/// can consume its own output and turn a footprint twice.
+pub fn to_assembly(frame: &AssemblyFrame, at: Point, side: Side) -> [i64; 3] {
+    let x = at[0].saturating_sub(frame.origin_nm[0]);
+    let y = at[1].saturating_sub(frame.origin_nm[1]);
+    // A through-hole land reaches both faces; its nominal position is the top face.
+    let z = match side {
+        Side::Top | Side::Both => 0,
+        Side::Bottom => -frame.stack_nm,
+    };
+    [x, y.saturating_neg(), z]
+}
+
+/// Every pad centre in the assembly frame. Each footprint's side and rotation is applied once,
+/// by [`crate::pad_at`] and [`crate::pad_side`], and never again by this mapping.
+pub fn pad_frames(design: &Design, frame: &AssemblyFrame) -> Result<BTreeMap<Pin, [i64; 3]>> {
+    let mut out = BTreeMap::new();
+    for (&instance, inst) in &design.instances {
+        let part = design.parts.get(&inst.part).ok_or("missing pinned part")?;
+        for (&terminal, t) in &part.terminals {
+            let at = pad_at(inst, t).ok_or("invalid pad position")?;
+            let face = if t.hole().through() {
+                Side::Both
+            } else {
+                pad_side(inst, t)
+            };
+            out.insert(Pin { instance, terminal }, to_assembly(frame, at, face));
+        }
+    }
+    Ok(out)
+}
+
+/// Every copper item's position in the assembly frame, with the layer span it occupies.
+pub fn copper_frames(
+    design: &Design,
+    frame: &AssemblyFrame,
+    layers: &Layers,
+) -> BTreeMap<Id, ([i64; 3], (usize, usize))> {
+    design
+        .board
+        .copper
+        .iter()
+        .map(|(&id, c)| {
+            let side = match &c.shape {
+                Shape::Track { side, .. } | Shape::Region { side, .. } => side.clone(),
+                Shape::Via { .. } => Side::Both,
+            };
+            (
+                id,
+                (to_assembly(frame, c.at, side), layers.span_of(id, &c.shape)),
+            )
+        })
+        .collect()
 }
 
 /// Removes every copper item of `net`: the net left to route from its schematic.

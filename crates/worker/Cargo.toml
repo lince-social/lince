@@ -25,6 +25,8 @@ serde = { workspace = true }
 postcard = { workspace = true }
 # Outputs adopted by hash; the worker cache's keys.
 blake3 = "=1.8.7"
+# Bounded readback of a tool's XML output (KiCad's `kicadxml` netlist), under declared limits.
+quick-xml.workspace = true
 
 [dev-dependencies]
 tempfile = "=3.27.0"

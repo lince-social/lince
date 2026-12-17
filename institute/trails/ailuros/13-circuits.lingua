@@ -1,4 +1,4 @@
-Ailuros 13 Circuit simulation and instruments (@ailuros-13: 0, #part-of @ailuros-commodity) {
+Ailuros 13 Circuit simulation and instruments (@ailuros-13: 0, #part-of @ailuros-commodity) { r_5E0CM1RKN9J97WNPYFPRE1M6R0
 Use the [component models](Behavior.lingua) from 09 and the selected implementation from [10](10-schematics.lingua). Begin with ideal wires. Later add the physical paths from 11 and 12 to explain a sensor reading that changes when the drives start. Let a person select the same terminal in both runs and inspect the difference.
 
 ## Rust implementation in Lince
@@ -107,4 +107,4 @@ Keep a connected network of electrical nodes in one solver group. Exchange integ
 ## Evidence
 
 In a separate transient experiment, drive an initially discharged 1 µF capacitor through 1 kΩ with a 5 V step and reach half supply at 0.693147 ms within 1 µs. Decode an acknowledged I²C write, remove the only data pull-up and show why the released line cannot reach a valid high. Reopen and repeat, comparing event times and verdicts.
-}
+} r_5E0CM1RKN9J97WNPYFPRE1M6R0

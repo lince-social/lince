@@ -1,4 +1,4 @@
-Ailuros 23 Inside an integrated circuit (@ailuros-23: 0, #part-of @ailuros-custom) {
+Ailuros 23 Inside an integrated circuit (@ailuros-23: 0, #part-of @ailuros-custom) { r_RSYMMPR92FWSNPPPQ9B9WQ3231
 Choose one small block verified in [22](22-logic.lingua). Move from the package and pins in 09 to the die, cell, transistor and interconnect. Keep an explicit boundary between the behavior promised to the board and what a particular implementation has demonstrated.
 
 ## Rust implementation in Lince
@@ -32,4 +32,4 @@ Use [OpenROAD's design flow](https://github.com/The-OpenROAD-Project/OpenROAD-fl
 ## Evidence
 
 Compare an inverter and a small registered block before and after extraction. Deliberately remove a contact, violate a spacing rule and break a timing constraint in separate branches. Show three distinct findings with routes back to the edited objects. Repair them and rerun every affected check. Reopen without access to the process library and report what remains verifiable. A successful FPGA run alone leaves silicon qualification open.
-}
+} r_RSYMMPR92FWSNPPPQ9B9WQ3231

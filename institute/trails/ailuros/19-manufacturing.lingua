@@ -1,4 +1,4 @@
-Ailuros 19 From a design to a buildable kit (@ailuros-19: 0, #part-of @ailuros-custom) {
+Ailuros 19 From a design to a buildable kit (@ailuros-19: 0, #part-of @ailuros-custom) { r_8PCBTNAT5R9KX8EW7QZ1AE1V76
 Start with the project in 01. Use 04–07 for the mount and 09–13 for the board. A separate release for either part pins the mating revision and fit evidence in 05. Include 14 for a programmed unit. A person in another workshop should be able to make, inspect, assemble and repair the same revision without access to the designer's session.
 
 ## Rust implementation in Lince
@@ -80,4 +80,4 @@ If the selected shop requires separate files, generate its specified delivery on
 Use an independent reader to reconstruct connectivity, holes, outline, placement and handedness. Compare against 10 and 11. Include a bottom-side part, an asymmetric plug and a deliberately mirrored delivery. Reject a stale board, an unsupported drill and an interrupted export without corrupting the previous release.
 
 Have a second builder assemble a working head from the released kit. Compare measured fits and electrical continuity against the inspection plan. Record deviations, rework and actual serials in the built configuration. Trace one failed fit back to its dimension and issue a corrected revision without rewriting the original build.
-}
+} r_8PCBTNAT5R9KX8EW7QZ1AE1V76

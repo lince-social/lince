@@ -6,6 +6,8 @@ pub mod configuration;
 pub mod profile;
 pub mod project;
 pub mod serial;
+pub mod silicon;
+pub mod transfer;
 
 pub const SERIAL_LICENSE: &str = include_str!("../LICENSE-serialport.txt");
 pub const SDK_LICENSE: &str = include_str!("../firmware/esp-idf/licenses/esp-idf-Apache-2.0.txt");

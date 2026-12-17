@@ -1,4 +1,4 @@
-Ailuros II · Custom (@ailuros-custom: 0, #part-of @ailuros-engineering) {
+Ailuros II · Custom (@ailuros-custom: 0, #part-of @ailuros-engineering) { r_NE8RGBVX5N1PFKPDCE9M49N9HD
 Turn one repeatable protoboard experiment into a module we would actually want to live with. Our first custom board can carry a purchased RISC-V module. We already gain control of connector placement, copper, shape, service access and how parts can be exchanged. Designing a new processor can wait for a question that justifies it.
 
 ## Before choosing parts
@@ -47,4 +47,4 @@ The useful result is the [desk, mobile and repaired machine](20-acceptance.lingu
 First investigate a 64-bit RISC-V host that can sustain the real Workspace, display, media and storage workload. Then ask what we could improve with our own [logic or processor](22-logic.lingua). A replaceable FPGA module gives us a way to compare designs while keeping a working computer. [Silicon](23-silicon.lingua) is a research direction within Custom, conditional on a demonstrated reason to take on process-specific design.
 
 We can have a successful Custom machine with purchased chips. What matters is whether we understand the design, can change it and can keep it useful after that change. The questions in [Photonics](24-photonics.lingua) can grow out of that experience.
-}
+} r_NE8RGBVX5N1PFKPDCE9M49N9HD

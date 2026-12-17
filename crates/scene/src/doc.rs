@@ -34,6 +34,19 @@
 //! model is a definition that describes one, and an occurrence of a device selects a model
 //! revision and its parameters ([`behavior`], [`DocOp::Select`]). Every model is inert here.
 //!
+//! **Typed terminals** (02.T11, stage 02): a device's port says what it is
+//! ([`behavior::PortKind`]): a directed signal, a physical terminal with an across and a through
+//! quantity and no direction, or a stream with a format. A model's parameter may have no
+//! default, and is then required ([`ParameterSpec`]); a missing value stays unresolved.
+//!
+//! **Mates, harnesses and installations** (02.T11, 05.T02, stages 01 and 05): a placement holds
+//! the mates between the occurrences below it ([`mount::Mate`], [`DocOp::Mate`]): paired local
+//! frames, a mate type, tolerances, travel limits and ratings; the harness it carries
+//! ([`mount::Harness`], [`DocOp::Harness`]): conductors from contact to contact; and the
+//! serialized physical unit fitted at it ([`mount::Installation`], [`DocOp::Install`]) over one
+//! interval, with that interval's calibration. A unit is installed in one place at a time,
+//! checked over the whole document, and cloning a design creates no physical stock.
+//!
 //! **Units** (D03.1, M3.R1, stage 007): a placement may declare the unit of its frame as exact
 //! metres per unit ([`FrameUnit`], [`DocOp::Declare`]): its frame children's poses are in that
 //! unit. The document keeps its canvas calibration ([`Calibration`], [`DocOp::Calibrate`]):
@@ -97,7 +110,8 @@ use crate::pid::Pid;
 
 pub use behavior::{
     Behavior, BehaviorModel, Direction, Interface, MAX_PARAMETERS, MAX_PORTS, MAX_SELECTIONS,
-    Parameter, ParameterSpec, Port, Provenance, Selection, Status,
+    Parameter, ParameterSpec, Port, PortKind, Provenance, SELECTIONS_CODEC_VERSION, Selection,
+    Status, TerminalKind,
 };
 pub use closeups::{
     CHAIN_LEVELS, DistantCloseups, GAP, GAUGE, NestedChain, STEP, distant_closeups, nested_chain,
@@ -313,6 +327,14 @@ pub struct Placement {
     pub shape: Option<finish::Shape>,
     /// The analytic wall it is, in its own frame (stage 028).
     pub wall: Option<Wall>,
+    /// The mates between the occurrences below it, by the occurrences they pair, ascending
+    /// (stage 05).
+    pub mates: Vec<mount::Mate>,
+    /// The serialized physical unit fitted here, over one interval (stage 01); `None`: the
+    /// design says what should be here and nothing says what is.
+    pub installation: Option<mount::Installation>,
+    /// The harness it is: the conductors it carries from contact to contact (stage 05).
+    pub harness: Option<mount::Harness>,
 }
 
 impl Placement {
@@ -333,6 +355,9 @@ impl Placement {
             relations: Vec::new(),
             shape: None,
             wall: None,
+            mates: Vec::new(),
+            installation: None,
+            harness: None,
         }
     }
 
@@ -398,6 +423,8 @@ impl Document {
         if let Some(link) = &self.canvas {
             check_link(self, link)?;
         }
+        // One unit stands in one place: a rule of the document, not of one placement.
+        mount::check_installations(self)?;
         check_calibration(&self.calibration)
     }
 
@@ -595,6 +622,10 @@ fn check_definition(
             "a definition needs an identity, a name of 1 to 128 bytes and a valid kind",
         ));
     }
+    // What each port's kind requires, with its own reason (stage 02).
+    if let DefinitionKind::Device { interface } = &definition.kind {
+        behavior::check_ports(interface)?;
+    }
     if definition.source == Some(doc.id) {
         return Err(DocError::Invalid(
             "a definition of this document names no source",
@@ -736,6 +767,13 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
         ));
     }
     behavior::check_selections(doc, placement)?;
+    mount::check_mates(doc, placement)?;
+    if let Some(harness) = &placement.harness {
+        mount::check_harness(doc, placement, harness)?;
+    }
+    if let Some(installation) = &placement.installation {
+        mount::check_install(doc, slot, installation)?;
+    }
     if let Some(shape) = &placement.shape {
         finish::check(shape)?;
     }
@@ -887,6 +925,31 @@ pub enum DocOp {
         from: Option<Wall>,
         to: Option<Wall>,
     },
+    /// Mates two occurrences below placement `slot` (`to`), changes that mate, or releases it
+    /// (`None`) (stage 05). The mate is named by the two occurrences it pairs
+    /// ([`mount::Mate::key`]), so `from` and `to` name the same pair; with neither it does
+    /// nothing. The pose the mate solves to is another op beside it, as a relation's is.
+    Mate {
+        slot: SlotId,
+        from: Option<mount::Mate>,
+        to: Option<mount::Mate>,
+    },
+    /// Fits a serialized physical unit at placement `slot` (`to`), ends or amends its interval,
+    /// or records none (`None`) (stage 01). Moving a unit is this op twice in one edit: the
+    /// interval where it was ends ([`mount::Installation::ended`]) and a new one begins, so its
+    /// history is kept and no unit is installed in two places at once.
+    Install {
+        slot: SlotId,
+        from: Option<mount::Installation>,
+        to: Option<mount::Installation>,
+    },
+    /// Gives placement `slot` the harness it carries (`to`), changes its conductors, or takes it
+    /// away (`None`) (stage 05).
+    Harness {
+        slot: SlotId,
+        from: Option<mount::Harness>,
+        to: Option<mount::Harness>,
+    },
 }
 
 impl DocOp {
@@ -906,6 +969,9 @@ impl DocOp {
             | DocOp::Support { slot, .. }
             | DocOp::Bind { slot, .. }
             | DocOp::Mount { slot, .. }
+            | DocOp::Mate { slot, .. }
+            | DocOp::Install { slot, .. }
+            | DocOp::Harness { slot, .. }
             | DocOp::Shape { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -1025,6 +1091,21 @@ impl DocOp {
                 to: from.clone(),
             },
             DocOp::Shape { slot, from, to } => DocOp::Shape {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Mate { slot, from, to } => DocOp::Mate {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Install { slot, from, to } => DocOp::Install {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Harness { slot, from, to } => DocOp::Harness {
                 slot: *slot,
                 from: to.clone(),
                 to: from.clone(),
@@ -1425,6 +1506,91 @@ impl DocOp {
                 }
                 placement.wall = to.clone();
                 Ok(DocOp::Wall {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Mate { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if let Some(mate) = to {
+                    mount::check_mate(doc, held, mate)?;
+                }
+                let Some(named) = from.as_ref().or(to.as_ref()) else {
+                    // Neither a mate to write nor one to release: its own inverse.
+                    return Ok(self.clone());
+                };
+                let key = named.key();
+                if let (Some(from), Some(to)) = (from, to)
+                    && from.key() != to.key()
+                {
+                    return Err(DocError::Invalid(
+                        "a mate edit keeps the occurrences it pairs",
+                    ));
+                }
+                if held.mate_of(key) != from.as_ref() {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if from.is_none() && to.is_some() && held.mates.len() >= mount::MAX_MATES {
+                    return Err(DocError::Invalid("a placement holds at most 64 mates"));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                let at = placement.mates.binary_search_by(|m| m.key().cmp(&key));
+                match (at, to) {
+                    (Ok(i), Some(mate)) => placement.mates[i] = mate.clone(),
+                    (Ok(i), None) => {
+                        placement.mates.remove(i);
+                    }
+                    (Err(i), Some(mate)) => placement.mates.insert(i, mate.clone()),
+                    (Err(_), None) => {}
+                }
+                Ok(DocOp::Mate {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Install { slot, from, to } => {
+                if let Some(installation) = to {
+                    mount::check_install(doc, *slot, installation)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if placement.installation != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                placement.installation = to.clone();
+                Ok(DocOp::Install {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Harness { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if let Some(harness) = to {
+                    mount::check_harness(doc, held, harness)?;
+                }
+                if held.harness != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                placement.harness = to.clone();
+                Ok(DocOp::Harness {
                     slot: *slot,
                     from: to.clone(),
                     to: from.clone(),

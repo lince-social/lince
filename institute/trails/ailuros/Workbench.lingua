@@ -1,4 +1,4 @@
-A native circuit bench in Workspace (@ailuros-workbench: 0, #part-of @ailuros-10) {
+A native circuit bench in Workspace (@ailuros-workbench: 0, #part-of @ailuros-10) { r_X594MQHMQ68XCM1BF846C9BKA2
 A builder opens Lince, picks a resistor, plugs it into a breadboard and follows the voltage when a knob turns. They move one wire to the wrong row, find the break with a probe and undo the move. The same project can later become a manufactured board.
 
 [CRUMB's breadboard](https://crumbsim.com/guide/building-circuits/) and [probe interactions](https://crumbsim.com/guide/instruments/) are useful references for how directly a person can handle a circuit. Build the bench with Lince's own Workspace controls, models and solvers. Make a reading traceable all the way from a physical contact to the equations, assumptions and measurements behind it.
@@ -54,4 +54,4 @@ Keep the browser, bench, Inspector and instruments reachable in a narrow layout.
 | `bench_limits` | In simulation apply 5 V across a 1 kΩ test part with a synthetic 20 mW limit and 10 ms continuous dwell. Repeat with a 9 ms pulse. | Show 25 mW. The sustained case trips at 10 ms and the shorter one never trips. Only an explicitly authored damage model changes conduction. Report a rating breach separately from a prediction of physical damage. |
 
 Repeat with an unfamiliar board whose rail breaks differ. Require visible, selectable reasons for failed placements and stale readings. Save the experiment, close the project and reopen it on another installation with no catalog connection. Test a lost capture and cancelled job without a false pass.
-}
+} r_X594MQHMQ68XCM1BF846C9BKA2

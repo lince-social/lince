@@ -1,4 +1,4 @@
-Ailuros 21 Longer service and energy independence (@ailuros-21: 0, #part-of @ailuros-custom) {
+Ailuros 21 Longer service and energy independence (@ailuros-21: 0, #part-of @ailuros-custom) { r_HCCSBR50S0KXAZW180FQKVSQ0R
 After [20](20-acceptance.lingua), measure what the computer costs to keep working over a day and a season. Can a different duty cycle, a replaceable energy module or a nearby source extend service without making the computer too heavy to move?
 
 ## Rust implementation in Lince
@@ -30,4 +30,4 @@ Use an ideal storage model with 1 Wh initially, a 5 Wh capacity, zero losses and
 Both rows balance. Repeat with the morning input raised to 6 Wh. Report 2 Wh unused and 1 Wh left at close. Keep unserved demand out of the energy sum. For the real system reconcile opening storage and gross input with closing storage, served load, losses and unused energy.
 
 Compare a withheld day on the real computer against the forecast. Repeat after replacing the energy module and identify the changed assumptions. A claim of self-sufficiency must name the workload, observation period and energy boundary.
-}
+} r_HCCSBR50S0KXAZW180FQKVSQ0R

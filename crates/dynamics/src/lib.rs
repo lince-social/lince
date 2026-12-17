@@ -16,7 +16,15 @@
 //! - [`articulation`]: physical joints driving an authored rig: a mapped planar chain with mass,
 //!   limits, motors and floor contact, one controller at a time (stage 142).
 //! - [`jointed`]: a bounded rigid world with body modes, mass provenance, contact parameters and
-//!   revolute joints with limits; run, pause, step and reset at a fixed step (stage 126).
+//!   revolute joints with limits; run, pause, step and reset at a fixed step (stage 126). Its
+//!   [`jointed::study`] is a motion study of an edited assembly: occurrences to bodies, mates to
+//!   constraints, mass properties moved into one reference frame once, checkpoints keyed to the
+//!   assembly, solver and inputs, and the reactions, power and losses 17 and 07 take
+//!   (Ailuros 08).
+//! - [`controller`]: the clocked control update over samples and limits, with its request
+//!   expiry, its local stop and its watchdog enforced here and not by an open Workspace
+//!   (Ailuros 18). It commands nothing real: every command it computes is simulated only, and no
+//!   device adapter is reachable from this crate.
 //! - [`inverse_dynamics`]: joint loads from a measured motion: planar Newton–Euler inverse
 //!   dynamics of a two-segment arm against its closed-form Lagrangian (stage 179).
 //! - [`garment`]: an attached garment: a warp–weft panel hung from a mapped chain's links, on an
@@ -31,6 +39,7 @@
 pub mod aggregate;
 pub mod areas;
 pub mod articulation;
+pub mod controller;
 pub mod engine;
 pub mod garment;
 pub mod geom;

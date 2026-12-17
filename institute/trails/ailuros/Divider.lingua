@@ -1,4 +1,4 @@
-Ailuros example · A two-resistor card (@ailuros-divider: 0, #part-of @ailuros-10) {
+Ailuros example · A two-resistor card (@ailuros-divider: 0, #part-of @ailuros-10) { r_9YS0XZ605JVS6ZTNT7C2DV2Y26
 Follow one observation from the three contacts on J1 to an electrical simulation. Then move the connector by 1 mm. All three nets can remain correct while the plug hits the enclosure. This is a small integration test for the editors in [09](09-components.lingua)–[13](13-circuits.lingua), the fit check in [05](05-assembly.lingua) and the outputs in [19](19-manufacturing.lingua).
 
 The card has two 1 kΩ resistors, five straight copper tracks and one plated via. It has no controller, power source or firmware. The 5 V source exists only in the simulation. The land patterns and plug envelope are synthetic. This example exercises file interchange and engineering checks. It has no production parts list or manufacturing approval.
@@ -392,4 +392,4 @@ Look up the library name in the symbol and the symbol UUID in the footprint path
   (segment (start 21 7.54) (end 30 7.54) (width 0.25) (layer "B.Cu")
     (net "SENSE") (uuid "9a510d2b-744a-40a6-aaeb-000000000154")))
 ```
-}
+} r_9YS0XZ605JVS6ZTNT7C2DV2Y26

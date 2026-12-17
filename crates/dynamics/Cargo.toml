@@ -13,6 +13,17 @@ rapier3d-f64 = { version = "=0.36.1", default-features = false, features = ["dim
 # workspace-local frame (feature `f32`).
 rapier3d = { version = "=0.36.1", default-features = false, features = ["dim3", "f32", "std"], optional = true }
 lince-wire = { path = "../wire" }
+# Ailuros 08: a motion study's bodies name the occurrences of an edited assembly, by their slot
+# ids.
+lince-scene = { path = "../scene" }
+# Ailuros 18: the controller's clocked update reads leased observations with their validity
+# bounds, which is `lince_av::feed::observation`. No frame bytes cross this edge: an observation
+# carries a permitted reference, never pixels, and the controller keeps neither.
+lince-av = { path = "../av" }
+# Ailuros 08: the motion study saved under `experiments/` is versioned JSON that refuses a field
+# it does not know.
+serde = { workspace = true }
+serde_json = { workspace = true }
 # Pinned to the root Cargo.lock.
 rustc-hash = "=2.1.3"
 

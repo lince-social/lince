@@ -16,6 +16,33 @@
 //! 6. The worker is ended (cgroup kill, process group, pidfd), its leaf removed, its outputs
 //!    hashed again and adopted, the staging folder removed, and the lease released, each step
 //!    timed ([`Ending`]).
+//!
+//! **One tool run** ([`Launcher::run_tool`]) is the same six steps for a program that speaks no
+//! protocol. It takes the same admission check, the same input limit, the same staging folder, the
+//! same cgroup leaf, the same pre-exec preparation, the same descendant termination, the same
+//! adoption by hash and the same ending accounting. Only four things differ, and each is forced by
+//! the tool being foreign:
+//!
+//! - it starts `<this program> bounded-tool` — the confining shim
+//!   ([`child::exec_tool`](crate::child::exec_tool)) — never the tool itself, and adds
+//!   `--executable-staging` ([`EXECUTABLE_STAGING`]) only for a capability that declares it
+//!   compiles a program into its staging folder and then runs it
+//!   ([`ToolRequest::runs_what_it_writes`]). That one word is the whole difference between a
+//!   staging tree that is writable and one that is writable and executable; it is reported back
+//!   in [`Enforcement::staging`](crate::limits::Enforcement::staging), and a worker never gets
+//!   it. It adds `--network` ([`NETWORK`]) the same way, for the one capability that declares it
+//!   must reach the network ([`ToolRequest::needs_network`]): that child unshares the user
+//!   namespace alone and keeps this program's network namespace, which is reported in
+//!   [`Enforcement::interfaces`](crate::limits::Enforcement::interfaces) and which a worker never
+//!   gets either;
+//! - it sends a [`ToolJob`] instead of a method, and both frames before it waits, because the shim
+//!   must know the program's path to be allowed to run it;
+//! - it reads **one** [`ConfinementReport`](crate::protocol::ConfinementReport) and then waits for
+//!   the process to exit, instead of waiting for an answer; the channel's end of file marks the
+//!   exec, not the end of the run;
+//! - the exit status comes from `wait`, and **any exit the tool reached completes**
+//!   ([`JobResult::Tool`]). A non-zero status is a finding, not a failure:
+//!   [`tool::interpret`](crate::tool::interpret) reads it, this module never does.
 
 use std::ffi::OsString;
 use std::fs;
@@ -24,7 +51,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -35,11 +62,13 @@ use rustix::process::{Pid, PidfdFlags, Signal};
 
 use crate::admission::Lease;
 use crate::cgroup::{self, Applied, Leaf};
-use crate::child::{CHANNEL_FD, CHILD_COMMAND};
+use crate::child::{CHANNEL_FD, CHILD_COMMAND, EXECUTABLE_STAGING, NETWORK, TOOL_COMMAND};
 use crate::frame;
 use crate::guest::GuestOutcome;
-use crate::limits::{Enforcement, Hold, Limits, MIB, Requirement};
-use crate::protocol::{Confinement, FromWorker, InputSlot, Job, JobResult, Probe, ToWorker};
+use crate::limits::{Enforcement, Hold, Interfaces, Limits, MIB, Requirement, Staging};
+use crate::protocol::{
+    Confinement, FromWorker, InputSlot, Job, JobResult, Output, Probe, ToWorker, ToolJob,
+};
 use crate::sealed::SealedBlob;
 use crate::staging::{self, Adopt, Adopted};
 
@@ -53,6 +82,14 @@ const START_WAIT: Duration = Duration::from_secs(10);
 const TICK: Duration = Duration::from_millis(20);
 /// The most inputs one job takes.
 pub const MAX_INPUTS: usize = 32;
+/// The most bytes of one capture file a tool run reads back ([`ToolReport::stdout`]).
+///
+/// The protocol's own frame bound ([`frame::MAX_FRAME`], 1 MiB): a capture is diagnostics, and a
+/// tool that writes more than a mebibyte of them has stopped answering and started reporting. The
+/// rest is left unread and said to be unread — [`ToolReport::stdout_truncated`] — never quietly
+/// cut. A verdict a Record must keep belongs in a declared output file, which is adopted by hash
+/// and has its own, larger, reviewed size.
+pub const MAX_CAPTURE: usize = frame::MAX_FRAME;
 /// Descriptors are first copied above this, so placing one never closes another.
 const HIGH_FD: RawFd = 100;
 /// `CLOSE_RANGE_CLOEXEC`.
@@ -336,6 +373,164 @@ impl Report {
     }
 }
 
+/// A reviewed external tool, confined by this program's own shim and then exec'd. The tool speaks
+/// no protocol: the shim reports its confinement before exec, and the exit status comes from
+/// `wait`.
+#[derive(Debug)]
+pub struct ToolRequest {
+    /// A short name for the leaf and the staging folder ("kicad-sch-erc").
+    pub name: String,
+    /// [`Job::Tool`]; anything else is refused before the shim is started.
+    pub job: Job,
+    pub inputs: Vec<Input>,
+    pub limits: Limits,
+    /// Paths the tool may read **and execute** besides its inputs: its own shared libraries, its
+    /// interpreter, the helper programs a reviewed invocation names. Nothing else is reachable.
+    pub readable: Vec<PathBuf>,
+    pub requirement: Requirement,
+    /// Files the tool is expected to leave in its staging folder. Only these are adopted; every
+    /// other name it leaves is listed in [`ToolReport::staged`] and goes with the folder.
+    pub outputs: Vec<String>,
+    /// Variables whose value is a folder **inside** the staging folder this launcher makes: the
+    /// variable's name, and a plain folder name under staging. The launcher makes each folder and
+    /// puts its absolute path in the job's environment, because only the launcher knows where
+    /// staging is — the same substitution it already does for
+    /// [`ToolJob::work`](crate::protocol::ToolJob::work), and the only one anybody does. A name
+    /// that is not a plain file name is refused before anything starts.
+    ///
+    /// This is how a build gets a Cargo home, a target directory and a temporary directory
+    /// without naming one path outside its own disposable folder.
+    pub staging_env: Vec<(String, String)>,
+    /// Whether this tool compiles a program into its staging folder and then runs it, which only
+    /// an adapter on [`crate::tool::RUNS_WHAT_IT_WRITES`] declares (today `cargo.build`). The
+    /// staging folder is then granted
+    /// [`Access::ReadWriteExecute`](crate::landlock::Access::ReadWriteExecute) instead of
+    /// `ReadWrite`, over that folder and nothing else, and the resulting
+    /// [`Enforcement::staging`] says so. Everything else is identical: the same ceilings, the same
+    /// network namespace with no interfaces, the same declared read-only paths, the same
+    /// termination of descendants, and the same removal of the folder when the job ends.
+    pub runs_what_it_writes: bool,
+    /// Whether this tool must reach the network, which only an adapter on
+    /// [`crate::tool::NEEDS_NETWORK`] declares (today `cargo.vendor`, a dependency fetch). The
+    /// child then keeps this program's network namespace instead of being given one of its own
+    /// with no interfaces; the user namespace is still unshared, the shim is started with
+    /// [`NETWORK`] on its own argv so `ps` shows the grant, and the resulting
+    /// [`Enforcement::interfaces`](crate::limits::Enforcement::interfaces) says which it was.
+    /// The grant is two-sided: the shim also builds its filter with the socket exception
+    /// ([`crate::seccomp::NETWORK_CALLS`] — `socket`, `connect` and `bind`, with `listen`,
+    /// `accept` and `accept4` still refused), declared by the same capability, because a
+    /// namespace with interfaces and a filter that kills the first socket would leave the job
+    /// unable to fetch rather than confined. Everything else is identical: the same ceilings, the
+    /// same staging tree, the same declared read-only paths and the same termination of
+    /// descendants.
+    pub needs_network: bool,
+    /// The one declared output that is a **directory** rather than a file, and where this
+    /// launcher moves it when the tool completes: `cargo.vendor`'s vendored registry, which is a
+    /// tree of thousands of files and is never adopted by hash.
+    ///
+    /// The name is a plain file name in the staging folder, checked like any other output; the
+    /// destination is the caller's and is this launcher's to write, because the staging folder is
+    /// removed when the job ends and nothing in it outlives that. A destination that already
+    /// exists is refused rather than merged into, and a move that fails makes the run
+    /// [`Outcome::Failed`] instead of leaving a half-written tree reported as a completion.
+    pub produces: Option<(String, PathBuf)>,
+}
+
+/// The shim's own argument list for `request`: [`TOOL_COMMAND`], and then the words of the
+/// declared grants — [`EXECUTABLE_STAGING`] for a capability that compiles a program and runs it,
+/// [`NETWORK`] for one that must reach the network.
+///
+/// Public because it is the whole of what the two grants look like from outside: a test asserts
+/// that a vendor request carries `--network` and a build request does not, without starting
+/// anything. [`Launcher::run_tool`] is its only other caller.
+pub fn shim_arguments(request: &ToolRequest) -> Vec<OsString> {
+    let mut args = vec![OsString::from(TOOL_COMMAND)];
+    if request.runs_what_it_writes {
+        args.push(OsString::from(EXECUTABLE_STAGING));
+    }
+    if request.needs_network {
+        args.push(OsString::from(NETWORK));
+    }
+    args
+}
+
+/// What one tool run did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolReport {
+    pub outcome: Outcome,
+    /// What the kernel held: the launcher's four holds, and the two the shim reported before it
+    /// exec'd. Absent when the shim never started.
+    pub enforcement: Option<Enforcement>,
+    pub counters: Counters,
+    pub adopted: Vec<Adopted>,
+    pub ending: Option<Ending>,
+    pub elapsed: Duration,
+    /// The tool's own exit status, when it ran. Absent when it was ended on a signal, at a limit,
+    /// by a cancellation, or when it never started.
+    pub status: Option<i32>,
+    /// Every name the tool left in its staging folder, declared or not, sorted: the adapter layer
+    /// discards and names what it did not declare, which needs the whole listing, not the declared
+    /// part of it. The two capture files are not here — the shim made them, not the tool.
+    pub staged: Vec<String>,
+    /// Captured stdout and stderr, bounded by [`MAX_CAPTURE`].
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// Whether that capture held more bytes than were read.
+    pub stdout_truncated: bool,
+    pub stderr_truncated: bool,
+}
+
+impl ToolReport {
+    /// The report in lines: the outcome and status, the trust, each limit, the counters, what was
+    /// staged, how much was captured, the ending.
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = vec![match self.status {
+            Some(status) => format!("{} · exit status {status}", self.outcome.words()),
+            None => self.outcome.words(),
+        }];
+        if let Some(enforcement) = &self.enforcement {
+            lines.push(format!("Tool: {}", enforcement.trust().words()));
+            lines.extend(enforcement.lines());
+        }
+        let c = &self.counters;
+        lines.push(format!(
+            "Inputs {} bytes as descriptors · frames {} bytes out, {} in{}",
+            c.input_bytes,
+            c.channel_out,
+            c.channel_in,
+            c.worker_memory_peak
+                .map(|p| format!(" · worker memory peak {:.1} MiB", p as f64 / MIB as f64))
+                .unwrap_or_default()
+        ));
+        lines.push(format!(
+            "Staged {} · adopted {} · captured {} bytes out{}, {} bytes err{}",
+            self.staged.join(", "),
+            self.adopted.len(),
+            self.stdout.len(),
+            if self.stdout_truncated {
+                " (truncated)"
+            } else {
+                ""
+            },
+            self.stderr.len(),
+            if self.stderr_truncated {
+                " (truncated)"
+            } else {
+                ""
+            }
+        ));
+        if let Some(ending) = &self.ending {
+            let events: Vec<String> = ending
+                .events()
+                .iter()
+                .map(|(event, at)| format!("{} {:.1} ms", event.word(), at.as_secs_f64() * 1e3))
+                .collect();
+            lines.push(format!("Ending: {}", events.join(" · ")));
+        }
+        lines
+    }
+}
+
 /// Starts workers from one program.
 #[derive(Debug)]
 pub struct Launcher {
@@ -344,6 +539,7 @@ pub struct Launcher {
     scratch: PathBuf,
     cgroups: Result<cgroup::Base, String>,
     nice: i32,
+    shim: Option<PathBuf>,
 }
 
 impl Launcher {
@@ -360,6 +556,7 @@ impl Launcher {
             scratch: scratch.into(),
             cgroups: cgroup::Base::discover(),
             nice: 10,
+            shim: None,
         }
     }
 
@@ -381,6 +578,16 @@ impl Launcher {
     /// The nice value workers start at (10 unless set).
     pub fn with_nice(mut self, nice: i32) -> Launcher {
         self.nice = nice;
+        self
+    }
+
+    /// The program [`Launcher::run_tool`] starts as `<shim> bounded-tool`. Without one it is this
+    /// very program, which must then answer [`TOOL_COMMAND`]
+    /// ([`child::exec_tool`](crate::child::exec_tool)); a caller whose own executable is not that
+    /// program — a test harness, above all — names one here. It is never the tool: the tool is
+    /// named in the [`ToolJob`], and only the shim ever execs it.
+    pub fn with_shim(mut self, shim: impl Into<PathBuf>) -> Launcher {
+        self.shim = Some(shim.into());
         self
     }
 
@@ -418,42 +625,22 @@ impl Launcher {
         if cancel.is_cancelled() {
             return refuse("cancelled before it started".into(), counters);
         }
-        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-        let name = format!(
-            "lince-worker-{}-{serial}-{}",
-            std::process::id(),
-            request
-                .name
-                .chars()
-                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-                .take(24)
-                .collect::<String>()
-        );
-        let staging = self.scratch.join(&name);
-        let made = fs::create_dir_all(&self.scratch)
-            .and_then(|()| fs::DirBuilder::new().mode(0o700).create(&staging));
-        if let Err(e) = made {
+        let (name, staging) = self.names("worker", &request.name);
+        if let Err(e) = self.make_staging(&staging) {
             return refuse(format!("its staging folder: {e}"), counters);
         }
-        let (leaf, applied) = match &self.cgroups {
-            Ok(base) => match Leaf::create(base, &name, &request.limits) {
-                Ok((leaf, applied)) => (Some(leaf), applied),
-                Err(e) => (
-                    None,
-                    Applied::missing(&format!(
-                        "no cgroup could be made in {}: {e}",
-                        base.dir().display()
-                    )),
-                ),
-            },
-            Err(why) => (None, Applied::missing(why)),
-        };
-        let data_limit = if applied.memory.is_kernel() {
-            request.limits.memory.saturating_mul(2) + DATA_SLACK
-        } else {
-            request.limits.memory + DATA_SLACK
-        };
-        let spawned = self.spawn(&request, data_limit);
+        let (leaf, applied) = self.leaf(&name, &request.limits);
+        let data_limit = data_limit(&applied, &request.limits);
+        let spawned = self.spawn(
+            &self.program,
+            &self.args,
+            &request.inputs,
+            data_limit,
+            request.limits.wall.as_secs() + 1,
+            // A worker runs a registered method and never reaches a network: there is no field on
+            // a `Request` that could ask for one.
+            false,
+        );
         let (child, channel) = match spawned {
             Ok(pair) => pair,
             Err(e) => {
@@ -516,21 +703,334 @@ impl Launcher {
         }
     }
 
-    /// Starts the worker (see the module, step 3).
-    fn spawn(&self, request: &Request, data_limit: u64) -> io::Result<(Child, UnixStream)> {
+    /// Runs the reviewed tool `request` names on `lease`; its declared outputs go to `store`.
+    ///
+    /// The steps are [`Launcher::run`]'s, with the four differences the module header lists. What
+    /// this guarantees, and the tests assert:
+    ///
+    /// - **nothing is adopted on any non-completion.** A signal, a limit, a cancellation, a
+    ///   refusal or a shim that would not confine itself all reach [`adopt_outputs`] never, and
+    ///   the staging tree goes;
+    /// - **only declared outputs are adopted**, by hash, through the one audited path
+    ///   ([`staging::adopt_outputs`]); everything else the tool left is named in
+    ///   [`ToolReport::staged`] and removed with the folder;
+    /// - **the lease is dropped on every path**, early return included;
+    /// - **no queued tool starts after a confirmed cancellation**, by the same pre-spawn check the
+    ///   method path has;
+    /// - **the tool's descendants are ended** by the same four mechanisms, and a cgroup that could
+    ///   not be delegated is a missing `processes` hold, which under [`Requirement::Confined`]
+    ///   means the tool does not run at all;
+    /// - **the staging folder is executable only where the capability declares it**
+    ///   ([`ToolRequest::runs_what_it_writes`]), over that folder alone, and the
+    ///   [`Enforcement`] that comes back says which it was. Nothing else about the run changes,
+    ///   and the folder is removed when the job ends like every other;
+    /// - **the network is reachable only where the capability declares it**
+    ///   ([`ToolRequest::needs_network`]), through this program's own interfaces and no others,
+    ///   and the [`Enforcement`] says which it was. Nothing else changes for such a job either;
+    /// - **one declared output may be a directory** ([`ToolRequest::produces`]), moved to the
+    ///   destination the caller named before the staging folder is removed, and only when the
+    ///   tool exited zero. It is never adopted by hash, and a move that fails makes the run
+    ///   [`Outcome::Failed`] rather than a completion with nothing behind it.
+    ///
+    /// [`adopt_outputs`]: staging::adopt_outputs
+    pub fn run_tool(
+        &self,
+        request: ToolRequest,
+        lease: Lease,
+        cancel: &Cancel,
+        store: &mut dyn Adopt,
+    ) -> ToolReport {
+        let started = Instant::now();
+        let counters = Counters {
+            input_bytes: request.inputs.iter().map(Input::len).sum(),
+            ..Counters::default()
+        };
+        let early = |outcome: Outcome, counters: Counters| ToolReport {
+            outcome,
+            enforcement: None,
+            counters,
+            adopted: Vec::new(),
+            ending: None,
+            elapsed: started.elapsed(),
+            status: None,
+            staged: Vec::new(),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            stdout_truncated: false,
+            stderr_truncated: false,
+        };
+        let refuse = |why: String, counters: Counters| early(Outcome::Refused(why), counters);
+        if !lease.covers(&request.limits) {
+            return refuse("its lease does not cover its limits".into(), counters);
+        }
+        if request.inputs.len() > MAX_INPUTS {
+            return refuse(format!("more than {MAX_INPUTS} inputs"), counters);
+        }
+        // No queued tool starts after a confirmed cancellation; the lease goes back with this
+        // return, before anything was spawned.
+        if cancel.is_cancelled() {
+            return early(Outcome::Cancelled, counters);
+        }
+        let Job::Tool(mut job) = request.job.clone() else {
+            return refuse(
+                "a tool run needs Job::Tool: this launcher execs nothing else".into(),
+                counters,
+            );
+        };
+        // The one writable directory is this launcher's own staging folder: the shim is told that
+        // folder, confines itself to it and makes it the tool's working directory. A caller's
+        // value is replaced, because adoption and removal both happen here. Naming it costs
+        // nothing on disk, so it is named before the job is checked and before anything is made.
+        let (name, staging) = self.names("tool", &request.name);
+        job.work = staging.clone();
+        // The variables whose value is a folder inside that staging folder. The folder name is
+        // the caller's, the path is this launcher's: a name that is not a plain file name cannot
+        // reach the environment, so no variable can point a build outside its own tree.
+        for (variable, folder) in &request.staging_env {
+            if !staging::plain_name(folder) {
+                return refuse(
+                    format!("the staging folder {folder:?} of {variable} is not a plain file name"),
+                    counters,
+                );
+            }
+            job.env
+                .push((variable.clone(), staging.join(folder).display().to_string()));
+        }
+        // Every word of the exec table, the filled-in environment included, before anything is
+        // made on disk and before any process exists.
+        if let Err(why) = job.check() {
+            return refuse(why, counters);
+        }
+        for name in request
+            .outputs
+            .iter()
+            .chain(request.produces.iter().map(|(name, _)| name))
+        {
+            if !staging::plain_name(name) {
+                return refuse(
+                    format!("the output {name:?} is not a plain file name"),
+                    counters,
+                );
+            }
+            if *name == job.stdout || *name == job.stderr {
+                return refuse(
+                    format!("the output {name:?} is also a capture file"),
+                    counters,
+                );
+            }
+        }
+        // The destination of a declared directory output is this launcher's to write and the
+        // caller's to choose; it is checked before anything starts, so a job that could not hand
+        // its tree over never runs at all.
+        if let Some((name, to)) = &request.produces {
+            if !to.is_absolute() {
+                return refuse(
+                    format!("the destination of {name:?} is not an absolute path"),
+                    counters,
+                );
+            }
+            if to.exists() {
+                return refuse(
+                    format!(
+                        "{} already exists; a produced directory replaces nothing and merges into \
+                         nothing",
+                        to.display()
+                    ),
+                    counters,
+                );
+            }
+        }
+        let shim = match self.shim.clone().map_or_else(std::env::current_exe, Ok) {
+            Ok(shim) => shim,
+            Err(e) => return refuse(format!("this program's own path: {e}"), counters),
+        };
+        if let Err(e) = self.make_staging(&staging) {
+            return refuse(format!("its staging folder: {e}"), counters);
+        }
+        for (_, folder) in &request.staging_env {
+            if let Err(e) = fs::create_dir_all(staging.join(folder)) {
+                let _ = fs::remove_dir_all(&staging);
+                return refuse(format!("the staging folder {folder:?}: {e}"), counters);
+            }
+        }
+        let (leaf, applied) = self.leaf(&name, &request.limits);
+        let data_limit = data_limit(&applied, &request.limits);
+        // The declared grants, and the only place either is ever asked for: the shim reads its own
+        // argument list and grants `Access::ReadWriteExecute` over the staging folder it is told
+        // about, and this launcher's own pre-exec step keeps the network namespace for a job that
+        // declares a fetch. A worker (`CHILD_COMMAND`) never gets either word, and neither does a
+        // tool whose adapter does not declare it.
+        let shim_args = shim_arguments(&request);
+        let spawned = self.spawn(
+            &shim,
+            &shim_args,
+            &request.inputs,
+            data_limit,
+            request.limits.wall.as_secs() + 1,
+            request.needs_network,
+        );
+        let (child, channel) = match spawned {
+            Ok(pair) => pair,
+            Err(e) => {
+                if let Some(leaf) = leaf {
+                    let _ = leaf.remove(Duration::ZERO);
+                }
+                let _ = fs::remove_dir_all(&staging);
+                return refuse(format!("the shim could not be started: {e}"), counters);
+            }
+        };
+        let mut counters = counters;
+        let mut worker = Worker {
+            child,
+            channel,
+            pidfd: None,
+            leaf,
+            staging,
+        };
+        let (ran, enforcement, decided, cause, acknowledged) =
+            worker.drive_tool(&request, &job, applied, data_limit, cancel, &mut counters);
+        // Dispatch stops: nothing more is sent or read.
+        let _ = worker.channel.shutdown(std::net::Shutdown::Both);
+        let dispatch_stopped = decided.elapsed();
+        let shim_stderr = worker.end();
+        let worker_ended = decided.elapsed();
+        // The tool has ended: nothing changes its folder from here to the removal below.
+        let (stdout, stdout_truncated) = capture(&worker.staging.join(&job.stdout));
+        let (stderr, stderr_truncated) = capture(&worker.staging.join(&job.stderr));
+        let staged = staged_names(&worker.staging, &[job.stdout.as_str(), job.stderr.as_str()]);
+        let (mut outcome, status, adopted) = match ran {
+            Ran::Exited(exit) => {
+                let outputs = declared_outputs(&worker.staging, &request.outputs);
+                match tool_outcome(exit, worker.counters(), &shim_stderr, outputs) {
+                    // Any exit the tool reached completed, and this is the one place a tool's
+                    // outputs are adopted.
+                    (Outcome::Completed(JobResult::Tool { status, outputs }), _) => {
+                        match staging::adopt_outputs(&worker.staging, &outputs, store) {
+                            Ok(adopted) => (
+                                Outcome::Completed(JobResult::Tool { status, outputs }),
+                                Some(status),
+                                adopted,
+                            ),
+                            Err(why) => (Outcome::Failed(why), Some(status), Vec::new()),
+                        }
+                    }
+                    // A signal: a limit or a fault, and nothing is adopted from either.
+                    (outcome, status) => (outcome, status, Vec::new()),
+                }
+            }
+            Ran::Decided(outcome) => (outcome, None, Vec::new()),
+        };
+        // The one declared output that is a directory, handed over before the staging folder is
+        // removed and only for a run the tool itself completed cleanly: a tree is not adopted by
+        // hash, and a half-written one is never handed on as a completion.
+        let completed_cleanly = matches!(
+            outcome,
+            Outcome::Completed(JobResult::Tool { status: 0, .. })
+        );
+        if completed_cleanly
+            && let Some((name, to)) = &request.produces
+            && let Err(why) = move_out(&worker.staging.join(name), to)
+        {
+            outcome = Outcome::Failed(why);
+        }
+        counters.worker_memory_peak = worker.counters().memory_peak;
+        worker.remove();
+        drop(lease);
+        let lease_released = decided.elapsed();
+        if let Outcome::Failed(why) = &mut outcome
+            && !shim_stderr.trim().is_empty()
+        {
+            why.push_str(&format!(" ({})", shim_stderr.trim()));
+        }
+        ToolReport {
+            outcome,
+            enforcement,
+            counters,
+            adopted,
+            ending: Some(Ending {
+                cause,
+                acknowledged,
+                dispatch_stopped,
+                worker_ended,
+                lease_released,
+            }),
+            elapsed: started.elapsed(),
+            status,
+            staged,
+            stdout,
+            stderr,
+            stdout_truncated,
+            stderr_truncated,
+        }
+    }
+
+    /// The name a cgroup leaf and a staging folder share, and where that folder goes. `kind`
+    /// tells the two apart on disk ("worker", "tool").
+    fn names(&self, kind: &str, name: &str) -> (String, PathBuf) {
+        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+        let name = format!(
+            "lince-{kind}-{}-{serial}-{}",
+            std::process::id(),
+            name.chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .take(24)
+                .collect::<String>()
+        );
+        let staging = self.scratch.join(&name);
+        (name, staging)
+    }
+
+    /// The staging folder, readable by this user alone.
+    fn make_staging(&self, staging: &Path) -> io::Result<()> {
+        fs::create_dir_all(&self.scratch)
+            .and_then(|()| fs::DirBuilder::new().mode(0o700).create(staging))
+    }
+
+    /// The cgroup leaf with these limits, or what could not be held without one.
+    fn leaf(&self, name: &str, limits: &Limits) -> (Option<Leaf>, Applied) {
+        match &self.cgroups {
+            Ok(base) => match Leaf::create(base, name, limits) {
+                Ok((leaf, applied)) => (Some(leaf), applied),
+                Err(e) => (
+                    None,
+                    Applied::missing(&format!(
+                        "no cgroup could be made in {}: {e}",
+                        base.dir().display()
+                    )),
+                ),
+            },
+            Err(why) => (None, Applied::missing(why)),
+        }
+    }
+
+    /// Starts a child of this launcher (see the module, step 3): `program args…`, its channel at
+    /// [`CHANNEL_FD`] and `inputs` after it.
+    ///
+    /// `network` is `true` only for a tool whose capability declared that it must reach the
+    /// network ([`ToolRequest::needs_network`]); the child then keeps this program's network
+    /// namespace. Every other child, every worker included, is given one of its own with no
+    /// interfaces.
+    fn spawn(
+        &self,
+        program: &Path,
+        args: &[OsString],
+        inputs: &[Input],
+        data_limit: u64,
+        cpu_seconds: u64,
+        network: bool,
+    ) -> io::Result<(Child, UnixStream)> {
         let (ours, theirs) = UnixStream::pair()?;
-        let mut sources: Vec<OwnedFd> = Vec::with_capacity(1 + request.inputs.len());
+        let mut sources: Vec<OwnedFd> = Vec::with_capacity(1 + inputs.len());
         sources.push(rustix::io::fcntl_dupfd_cloexec(&theirs, HIGH_FD)?);
-        for input in &request.inputs {
+        for input in inputs {
             sources.push(rustix::io::fcntl_dupfd_cloexec(input.fd(), HIGH_FD)?);
         }
         drop(theirs);
         let raw: Vec<RawFd> = sources.iter().map(AsRawFd::as_raw_fd).collect();
-        let cpu_seconds = request.limits.wall.as_secs() + 1;
         let nice = self.nice;
-        let mut command = Command::new(&self.program);
+        let mut command = Command::new(program);
         command
-            .args(&self.args)
+            .args(args)
             .env_clear()
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -542,7 +1042,7 @@ impl Launcher {
         // SAFETY: the closure runs in the child between fork and exec. It only reads `raw` (moved
         // in, never grown) and makes async-signal-safe system calls; it allocates nothing.
         unsafe {
-            command.pre_exec(move || prepare(&raw, data_limit, cpu_seconds, nice));
+            command.pre_exec(move || prepare(&raw, data_limit, cpu_seconds, nice, network));
         }
         let child = command.spawn()?;
         drop(sources);
@@ -552,7 +1052,20 @@ impl Launcher {
 
 /// Between fork and exec, in the worker: descriptors placed, the rest closed at exec, its own
 /// network namespace, resource limits, priority, death with the starting thread.
-fn prepare(fds: &[RawFd], data_limit: u64, cpu_seconds: u64, nice: i32) -> io::Result<()> {
+///
+/// `network` is the one declared exception, and it changes exactly one call: a child whose
+/// capability declared [`ToolRequest::needs_network`] unshares the **user** namespace alone and
+/// keeps this program's network namespace, because a dependency fetch has nothing to fetch from
+/// without one. Everything else here is the same for it — the descriptors, the data and CPU
+/// limits, the core limit, the priority and the death signal — and so is everything outside here:
+/// the cgroup leaf, the Landlock domain, the system-call filter and the staging folder.
+fn prepare(
+    fds: &[RawFd],
+    data_limit: u64,
+    cpu_seconds: u64,
+    nice: i32,
+    network: bool,
+) -> io::Result<()> {
     for (i, &fd) in fds.iter().enumerate() {
         let target = CHANNEL_FD + i as RawFd;
         // SAFETY: duplicating an open descriptor onto a number below every source.
@@ -565,9 +1078,22 @@ fn prepare(fds: &[RawFd], data_limit: u64, cpu_seconds: u64, nice: i32) -> io::R
     // SAFETY: marks every later descriptor close-on-exec; a kernel without close_range refuses,
     // and the descriptors keep their own flags (this program opens them close-on-exec).
     let _ = unsafe { libc::syscall(libc::SYS_close_range, first_free, last, CLOSE_RANGE_CLOEXEC) };
-    // SAFETY: unshare in the one-threaded child; on refusal, a network namespace alone (which
-    // needs privilege), else none, which the launcher reads and reports.
-    if unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) } != 0 {
+    // The one declared exception, in one call: a child whose capability declared that it must
+    // reach the network unshares the **user** namespace alone and keeps this program's network
+    // namespace, so it reaches the network through the interfaces this program has and no others.
+    // `own_network` then reports no namespace of its own, which is the truth, and the job's
+    // `Interfaces` says which capability declared it.
+    // SAFETY: unshare in the one-threaded child; a refusal leaves the namespaces as they were,
+    // which the launcher reads and reports.
+    let unshared = unsafe {
+        if network {
+            libc::unshare(libc::CLONE_NEWUSER)
+        } else {
+            libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET)
+        }
+    };
+    if unshared != 0 && !network {
+        // On refusal, a network namespace alone (which needs privilege), else none.
         // SAFETY: as above.
         let _ = unsafe { libc::unshare(libc::CLONE_NEWNET) };
     }
@@ -597,11 +1123,239 @@ fn prepare(fds: &[RawFd], data_limit: u64, cpu_seconds: u64, nice: i32) -> io::R
     Ok(())
 }
 
+/// The data-segment limit (the memory fallback) for these limits: twice the memory cap when the
+/// kernel holds the real one, the cap itself when it does not, plus the program's own data.
+fn data_limit(applied: &Applied, limits: &Limits) -> u64 {
+    if applied.memory.is_kernel() {
+        limits.memory.saturating_mul(2) + DATA_SLACK
+    } else {
+        limits.memory + DATA_SLACK
+    }
+}
+
+/// What the kernel holds for memory and CPU: the cgroup's own, or the resource limits that stand
+/// in for it, named as the weaker mechanism they are.
+fn held(applied: &Applied, data_limit: u64) -> (Hold, Hold) {
+    let memory = if applied.memory.is_kernel() {
+        applied.memory.clone()
+    } else {
+        Hold::Fallback(format!(
+            "data-segment limit {} MiB (no cgroup: {})",
+            data_limit / MIB,
+            applied.memory.words()
+        ))
+    };
+    let cpu = if applied.cpu.is_kernel() {
+        applied.cpu.clone()
+    } else {
+        Hold::Fallback(format!(
+            "CPU time and the deadline only, not a share of cores (no cgroup: {})",
+            applied.cpu.words()
+        ))
+    };
+    (memory, cpu)
+}
+
+/// Where each input sits in the child, and how much it holds.
+fn input_slots(inputs: &[Input]) -> Vec<InputSlot> {
+    inputs
+        .iter()
+        .enumerate()
+        .map(|(i, input)| InputSlot {
+            fd: CHANNEL_FD + 1 + i as RawFd,
+            len: input.len(),
+        })
+        .collect()
+}
+
+/// When a cancellation was asked for, and how long the acknowledgement took.
+fn cancellation(cancel: &Cancel) -> (Instant, Duration) {
+    let now = Instant::now();
+    let requested = cancel.requested().unwrap_or(now);
+    (requested, now.saturating_duration_since(requested))
+}
+
+/// The outcome of an exit a **tool** reached, and the status to report with it.
+///
+/// Public because it is the rule most likely to be got wrong, and a test proves it here without a
+/// kernel, a shim or a tool: **any exit the tool reached completed, zero or not**.
+/// `kicad-cli --exit-code-violations` exits non-zero exactly when it worked and found something,
+/// so reading the number is the adapter layer's decision
+/// ([`tool::interpret`](crate::tool::interpret)); this module only reports it. A signal is the
+/// other case, and the only one: there [`classify`] says whether a limit ended the tool (memory,
+/// the process count, the system-call filter, CPU time) or whether it broke.
+pub fn tool_outcome(
+    status: ExitStatus,
+    counters: cgroup::Counters,
+    stderr: &str,
+    outputs: Vec<Output>,
+) -> (Outcome, Option<i32>) {
+    match status.code() {
+        Some(status) => (
+            Outcome::Completed(JobResult::Tool { status, outputs }),
+            Some(status),
+        ),
+        None => (classify(status, counters, stderr), None),
+    }
+}
+
+/// Reads one capture file back, bounded by [`MAX_CAPTURE`]: its bytes, and whether there were more
+/// than were read. A capture that was never made reads as empty, not as an error — a tool that
+/// says nothing is a tool that said nothing.
+pub fn capture(path: &Path) -> (Vec<u8>, bool) {
+    let Ok(file) = fs::File::open(path) else {
+        return (Vec::new(), false);
+    };
+    let mut bytes = Vec::new();
+    // One byte past the cap: reading it is how the truncation is known.
+    if file
+        .take(MAX_CAPTURE as u64 + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        bytes.clear();
+    }
+    let truncated = bytes.len() > MAX_CAPTURE;
+    bytes.truncate(MAX_CAPTURE);
+    (bytes, truncated)
+}
+
+/// Every name in `dir` but those in `skip`, sorted. The whole listing: the adapter layer decides
+/// what it did not declare, and cannot do that from the declared part alone.
+fn staged_names(dir: &Path, skip: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = match fs::read_dir(dir) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !skip.contains(&name.as_str()))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    names.sort();
+    names
+}
+
+/// Hands one declared **directory** output over: `from`, inside the staging folder the tool just
+/// left, becomes `to`, which the caller named and this launcher writes.
+///
+/// A rename when the two sit on one filesystem, a copy when they do not, and nothing at all when
+/// the tool left no such directory. A link inside the tree is refused rather than followed: a
+/// vendored registry is files and folders, and a link out of it is not something this copies.
+/// `to` was checked not to exist before the job started; it is checked again here, because the
+/// job had a whole run to make one appear.
+fn move_out(from: &Path, to: &Path) -> Result<(), String> {
+    if !from.is_dir() {
+        return Err(format!(
+            "{} is not a directory the tool left",
+            from.display()
+        ));
+    }
+    if to.exists() {
+        return Err(format!("{} appeared while the job ran", to.display()));
+    }
+    if let Some(parent) = to.parent()
+        && let Err(e) = fs::create_dir_all(parent)
+    {
+        return Err(format!("{} could not be made: {e}", parent.display()));
+    }
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    // A different filesystem: copied member by member, and a partial copy is removed rather than
+    // left behind as though it were whole.
+    if let Err(e) = copy_tree(from, to) {
+        let _ = fs::remove_dir_all(to);
+        return Err(format!(
+            "{} could not be copied to {}: {e}",
+            from.display(),
+            to.display()
+        ));
+    }
+    Ok(())
+}
+
+/// `from` copied into `to`, directories and regular files only.
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        // `file_type` here does not follow links, so a link is seen as a link and refused.
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target)?;
+        } else {
+            return Err(io::Error::other(format!(
+                "{} is neither a file nor a directory",
+                entry.path().display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The declared outputs the tool actually left, hashed here.
+///
+/// A foreign program reports no hashes, so the launcher hashes each file itself; the adoption that
+/// follows re-opens it `O_NOFOLLOW`, checks its name is plain, hashes it again and only then hands
+/// it over, which keeps that one audited path the only way anything reaches a store. The tool has
+/// ended before this runs, so nothing changes the files meanwhile.
+///
+/// A declared name the tool did not leave, or left as something other than a regular file, is
+/// simply absent. Whether that is a failure is the adapter layer's decision, not this one's.
+fn declared_outputs(staging: &Path, names: &[String]) -> Vec<Output> {
+    let mut outputs = Vec::with_capacity(names.len());
+    for name in names {
+        let path = staging.join(name);
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(mut file) = fs::File::open(&path) else {
+            continue;
+        };
+        let mut hasher = blake3::Hasher::new();
+        if io::copy(&mut file, &mut hasher).is_err() {
+            continue;
+        }
+        outputs.push(Output {
+            name: name.clone(),
+            hash: *hasher.finalize().as_bytes(),
+            len: meta.len(),
+        });
+    }
+    outputs
+}
+
 /// Where a run stood when the waiting ended.
 enum Pending {
     Answered(JobResult),
     Exited(ExitStatus),
     Decided(Outcome),
+}
+
+/// Where a tool run stood when the waiting ended. A tool answers nothing, so there is no third
+/// case: either it reached an exit of its own, or this launcher decided for it.
+enum Ran {
+    Exited(ExitStatus),
+    Decided(Outcome),
+}
+
+/// What waiting for a tool's exit woke for.
+enum Ended {
+    Exited(ExitStatus),
+    /// The shim said the tool did not start.
+    Shim(String),
+    /// It is gone, with no status to read.
+    Gone,
+    Cancelled,
+    Deadline,
+    ProcessLimit,
+    Broken(String),
 }
 
 /// What waiting woke for.
@@ -624,6 +1378,7 @@ struct Worker {
 }
 
 type Driven = (Pending, Option<Enforcement>, Instant, Cause, Duration);
+type Drove = (Ran, Option<Enforcement>, Instant, Cause, Duration);
 
 impl Worker {
     fn counters(&self) -> cgroup::Counters {
@@ -640,24 +1395,7 @@ impl Worker {
         cancel: &Cancel,
         counters: &mut Counters,
     ) -> Driven {
-        let pid = self.child.id();
-        self.pidfd = Pid::from_raw(pid as i32)
-            .and_then(|p| rustix::process::pidfd_open(p, PidfdFlags::empty()).ok());
-        let _ = self.channel.set_read_timeout(Some(Duration::from_secs(2)));
-        let mut applied = applied;
-        if let Some(leaf) = &self.leaf {
-            let moved = leaf.adopt(pid).and_then(|()| {
-                if leaf.holds(pid) {
-                    Ok(())
-                } else {
-                    Err(io::Error::other("it is not in its cgroup"))
-                }
-            });
-            if let Err(e) = moved {
-                applied = Applied::missing(&format!("the worker could not join its cgroup: {e}"));
-            }
-        }
-        let network = own_network(pid);
+        let (applied, network) = self.start(applied);
         let fault = |why: String| {
             let now = Instant::now();
             (
@@ -668,19 +1406,10 @@ impl Worker {
                 Duration::ZERO,
             )
         };
-        let slots: Vec<InputSlot> = request
-            .inputs
-            .iter()
-            .enumerate()
-            .map(|(i, input)| InputSlot {
-                fd: CHANNEL_FD + 1 + i as RawFd,
-                len: input.len(),
-            })
-            .collect();
         let confinement = ToWorker::Confine(Confinement {
             staging: self.staging.clone(),
             readable: request.readable.clone(),
-            inputs: slots,
+            inputs: input_slots(&request.inputs),
         });
         match frame::write(&self.channel, &confinement) {
             Ok(n) => counters.channel_out += n,
@@ -701,23 +1430,7 @@ impl Worker {
             }
             Wake::Broken(why) => return fault(why),
         };
-        let memory = if applied.memory.is_kernel() {
-            applied.memory
-        } else {
-            Hold::Fallback(format!(
-                "data-segment limit {} MiB (no cgroup: {})",
-                data_limit / MIB,
-                applied.memory.words()
-            ))
-        };
-        let cpu = if applied.cpu.is_kernel() {
-            applied.cpu
-        } else {
-            Hold::Fallback(format!(
-                "CPU time and the deadline only, not a share of cores (no cgroup: {})",
-                applied.cpu.words()
-            ))
-        };
+        let (memory, cpu) = held(&applied, data_limit);
         let enforcement = Enforcement {
             memory,
             cpu,
@@ -725,6 +1438,13 @@ impl Worker {
             files: report.files,
             system_calls: report.system_calls,
             network,
+            // A registered method runs inside the worker and starts no program: its staging
+            // folder is writable and never executable, and there is no word that would change
+            // that on this path.
+            staging: Staging::NoExecute,
+            // Nor is there one that would give it an interface: a worker is always given a
+            // network namespace of its own, and `Request` has no field that could ask otherwise.
+            interfaces: Interfaces::None,
         };
         let refusal = match (&request.requirement, &request.job) {
             (Requirement::Confined, _) if !enforcement.missing().is_empty() => Some(format!(
@@ -811,15 +1531,309 @@ impl Worker {
 
     /// A cancellation, timed from its request.
     fn cancelled(&self, cancel: &Cancel, enforcement: Option<Enforcement>) -> Driven {
-        let now = Instant::now();
-        let requested = cancel.requested().unwrap_or(now);
+        let (requested, acknowledged) = cancellation(cancel);
         (
             Pending::Decided(Outcome::Cancelled),
             enforcement,
             requested,
             Cause::Cancelled,
-            now.saturating_duration_since(requested),
+            acknowledged,
         )
+    }
+
+    /// Step 4's first half, for either kind of child: a pidfd on it, a read timeout on the
+    /// channel, and the child moved into its leaf **before it is told anything**, so nothing it
+    /// does runs outside its limits. Returns what the leaf holds and whether the child has a
+    /// network namespace of its own.
+    fn start(&mut self, applied: Applied) -> (Applied, Hold) {
+        let pid = self.child.id();
+        self.pidfd = Pid::from_raw(pid as i32)
+            .and_then(|p| rustix::process::pidfd_open(p, PidfdFlags::empty()).ok());
+        let _ = self.channel.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut applied = applied;
+        if let Some(leaf) = &self.leaf {
+            let moved = leaf.adopt(pid).and_then(|()| {
+                if leaf.holds(pid) {
+                    Ok(())
+                } else {
+                    Err(io::Error::other("it is not in its cgroup"))
+                }
+            });
+            if let Err(e) = moved {
+                applied = Applied::missing(&format!("the worker could not join its cgroup: {e}"));
+            }
+        }
+        (applied, own_network(pid))
+    }
+
+    /// Steps 4 and 5 for a tool: the leaf, the confinement, the exec, the exit.
+    ///
+    /// **The requirement is decided twice, and the tool runs only if both agree.** Before any
+    /// frame is written, over the four holds this launcher owns — memory, CPU, the process count,
+    /// the network namespace — all of which are known the moment the shim exists; and in the shim,
+    /// which will not exec at all without Landlock and the system-call filter, whatever the caller
+    /// would have settled for. The check after the report is therefore the same rule stated once
+    /// more over the complete [`Enforcement`], and cannot fire with a tool already running.
+    ///
+    /// **Both frames go out before the wait**, because the shim has to have the program's path in
+    /// its rule set to be allowed to run it; see [`child::exec_tool`](crate::child::exec_tool).
+    fn drive_tool(
+        &mut self,
+        request: &ToolRequest,
+        job: &ToolJob,
+        applied: Applied,
+        data_limit: u64,
+        cancel: &Cancel,
+        counters: &mut Counters,
+    ) -> Drove {
+        let (applied, network) = self.start(applied);
+        // For a declared fetch the namespace was deliberately not made, so the hold says that
+        // instead of `own_network`'s guess that the kernel refused one. It stays a `Missing`
+        // hold, honestly: what keeps it from refusing the job is the declared grant beside it
+        // ([`Interfaces::Declared`]), which `Enforcement::missing` does not count.
+        let network = if request.needs_network {
+            Hold::Missing(
+                "no network namespace was made for it: this capability declares a dependency \
+                 fetch"
+                    .into(),
+            )
+        } else {
+            network
+        };
+        let fault = |why: String| {
+            (
+                Ran::Decided(Outcome::Failed(why)),
+                None,
+                Instant::now(),
+                Cause::Fault,
+                Duration::ZERO,
+            )
+        };
+        let (memory, cpu) = held(&applied, data_limit);
+        let refused = |enforcement: Enforcement| {
+            (
+                Ran::Decided(Outcome::Refused(format!(
+                    "confinement is required and these limits are not held: {}",
+                    enforcement.missing().join(", ")
+                ))),
+                Some(enforcement),
+                Instant::now(),
+                Cause::Fault,
+                Duration::ZERO,
+            )
+        };
+        let unasked =
+            || Hold::Missing("the tool was never started, so nothing confined it".into());
+        let launcher_holds = Enforcement {
+            memory,
+            cpu,
+            processes: applied.processes,
+            files: unasked(),
+            system_calls: unasked(),
+            network,
+            // Nothing has been confined yet, so nothing was executable yet either. The declared
+            // grant is recorded below, once the shim says it applied its rule set.
+            staging: Staging::NoExecute,
+            // This one is known the moment the shim exists: the namespace was decided between
+            // fork and exec, so it is recorded here and carried into the report below. It is why
+            // a declared fetch is not refused by the check that follows — `missing` does not
+            // count a grant.
+            interfaces: if request.needs_network {
+                Interfaces::Declared {
+                    declared_by: request.name.clone(),
+                }
+            } else {
+                Interfaces::None
+            },
+        };
+        if request.requirement == Requirement::Confined
+            && launcher_holds
+                .missing()
+                .iter()
+                .any(|name| *name != "files" && *name != "system calls")
+        {
+            return refused(launcher_holds);
+        }
+        let confinement = ToWorker::Confine(Confinement {
+            staging: self.staging.clone(),
+            readable: request.readable.clone(),
+            inputs: input_slots(&request.inputs),
+        });
+        match frame::write(&self.channel, &confinement) {
+            Ok(n) => counters.channel_out += n,
+            Err(e) => return fault(format!("the shim did not take its confinement: {e}")),
+        }
+        match frame::write(&self.channel, &ToWorker::Run(Job::Tool(job.clone()))) {
+            Ok(n) => counters.channel_out += n,
+            Err(e) => return fault(format!("the tool job was not sent: {e}")),
+        }
+        if let Some(tx) = &cancel.dispatch {
+            let _ = tx.try_send(Instant::now());
+        }
+        let report = match self.wait(Instant::now() + START_WAIT, cancel, counters) {
+            Wake::Frame(FromWorker::Ready(report)) => report,
+            // The one frame a shim sends after its report: the tool did not start.
+            Wake::Frame(FromWorker::Done(JobResult::Failed(why))) => return fault(why),
+            Wake::Frame(FromWorker::Done(result)) => {
+                return fault(format!("the shim answered a job: {}", result.words()));
+            }
+            Wake::Cancelled => {
+                let (requested, acknowledged) = cancellation(cancel);
+                return (
+                    Ran::Decided(Outcome::Cancelled),
+                    None,
+                    requested,
+                    Cause::Cancelled,
+                    acknowledged,
+                );
+            }
+            Wake::Exited => return fault("the shim ended before it was confined".into()),
+            Wake::Deadline => return fault("the shim did not confine itself in time".into()),
+            Wake::ProcessLimit => {
+                return fault("the shim hit its process limit while starting".into());
+            }
+            Wake::Broken(why) => return fault(why),
+        };
+        let enforcement = Enforcement {
+            files: report.files,
+            system_calls: report.system_calls,
+            // What the staging tree actually was, and the capability that asked for it. The shim
+            // applies one rule set or refuses to exec at all, so a held `files` hold with this
+            // request is exactly the grant the shim was started with — and a shim that could not
+            // confine itself never ran the tool, whatever this says.
+            staging: if request.runs_what_it_writes {
+                Staging::Executable {
+                    declared_by: request.name.clone(),
+                }
+            } else {
+                Staging::NoExecute
+            },
+            ..launcher_holds
+        };
+        if request.requirement == Requirement::Confined && !enforcement.missing().is_empty() {
+            return refused(enforcement);
+        }
+        let ended = self.wait_for_exit(Instant::now() + request.limits.wall, cancel, counters);
+        let now = Instant::now();
+        let decided = |ran: Ran, cause: Cause| {
+            (ran, Some(enforcement.clone()), now, cause, Duration::ZERO)
+        };
+        match ended {
+            // Any exit the tool reached is the tool finishing, whatever the number says.
+            Ended::Exited(status) => decided(Ran::Exited(status), Cause::Finished),
+            Ended::Shim(why) => decided(Ran::Decided(Outcome::Failed(why)), Cause::Fault),
+            Ended::Gone => decided(
+                Ran::Decided(Outcome::Failed(
+                    "the tool went away with no exit status to read".into(),
+                )),
+                Cause::Fault,
+            ),
+            Ended::Cancelled => {
+                let (requested, acknowledged) = cancellation(cancel);
+                (
+                    Ran::Decided(Outcome::Cancelled),
+                    Some(enforcement.clone()),
+                    requested,
+                    Cause::Cancelled,
+                    acknowledged,
+                )
+            }
+            Ended::Deadline => decided(
+                Ran::Decided(Outcome::Stopped(Limit::Time)),
+                Cause::Deadline,
+            ),
+            Ended::ProcessLimit => decided(
+                Ran::Decided(Outcome::Stopped(Limit::Processes)),
+                Cause::Limit,
+            ),
+            Ended::Broken(why) => decided(Ran::Decided(Outcome::Failed(why)), Cause::Fault),
+        }
+    }
+
+    /// Waits for the tool's exit, a frame from the shim, a cancellation, the deadline or the
+    /// process limit.
+    ///
+    /// **The channel's end of file is not the end of the run here.** The shim marks the channel
+    /// close-on-exec, so it closes the moment the tool starts: end of file means the exec
+    /// happened, and the channel is simply dropped from the wait. Only the pidfd — or `wait`,
+    /// where no pidfd could be opened — says the process is gone. That is the one place this path
+    /// cannot share [`Worker::wait`], which must treat the same end of file as a worker that
+    /// stopped answering.
+    fn wait_for_exit(
+        &mut self,
+        deadline: Instant,
+        cancel: &Cancel,
+        counters: &mut Counters,
+    ) -> Ended {
+        let mut open = true;
+        loop {
+            if cancel.is_cancelled() {
+                return Ended::Cancelled;
+            }
+            if self.counters().process_limit_hits > 0 {
+                return Ended::ProcessLimit;
+            }
+            if self.pidfd.is_none()
+                && let Ok(Some(status)) = self.child.try_wait()
+            {
+                return Ended::Exited(status);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ended::Deadline;
+            }
+            let tick = (deadline - now).min(TICK);
+            let timeout = Timespec {
+                tv_sec: tick.as_secs() as _,
+                tv_nsec: tick.subsec_nanos() as _,
+            };
+            let (readable, exited) = {
+                let mut fds = Vec::with_capacity(3);
+                fds.push(PollFd::new(&cancel.wait, PollFlags::IN));
+                let channel_at = open.then(|| {
+                    fds.push(PollFd::new(&self.channel, PollFlags::IN));
+                    fds.len() - 1
+                });
+                let pidfd_at = self.pidfd.as_ref().map(|pidfd| {
+                    fds.push(PollFd::new(pidfd, PollFlags::IN));
+                    fds.len() - 1
+                });
+                match rustix::event::poll(&mut fds, Some(&timeout)) {
+                    Ok(_) => {}
+                    Err(rustix::io::Errno::INTR) => continue,
+                    Err(e) => return Ended::Broken(format!("waiting for the tool: {e}")),
+                }
+                let ready = PollFlags::IN | PollFlags::HUP | PollFlags::ERR;
+                (
+                    channel_at.is_some_and(|at| fds[at].revents().intersects(ready)),
+                    pidfd_at.is_some_and(|at| fds[at].revents().intersects(ready)),
+                )
+            };
+            if readable {
+                let read: io::Result<(FromWorker, u64)> = frame::read(&self.channel);
+                match read {
+                    Ok((FromWorker::Done(JobResult::Failed(why)), n)) => {
+                        counters.channel_in += n;
+                        return Ended::Shim(why);
+                    }
+                    Ok((message, n)) => {
+                        counters.channel_in += n;
+                        return Ended::Broken(format!(
+                            "the shim sent {message:?} after its report"
+                        ));
+                    }
+                    // The shim's channel closed: the tool has replaced it and speaks no protocol.
+                    Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => open = false,
+                    Err(e) => return Ended::Broken(format!("the shim's frame: {e}")),
+                }
+            }
+            if exited {
+                return match self.reap(Duration::from_millis(100)) {
+                    Some(status) => Ended::Exited(status),
+                    None => Ended::Gone,
+                };
+            }
+        }
     }
 
     /// Waits for a frame, the worker's exit, a cancellation, the deadline or the process limit.
@@ -1054,6 +2068,33 @@ mod tests {
         assert_eq!(
             fuel.words(),
             "stopped at its fuel limit after 9 instructions"
+        );
+    }
+
+    #[test]
+    fn a_tool_folder_lists_all_it_left_and_only_declared_names_are_hashed() {
+        let dir = tempfile::tempdir().expect("dir");
+        let work = dir.path();
+        fs::write(work.join("report.rpt"), b"violations: 0\n").expect("written");
+        fs::write(work.join("scratch.tmp"), b"junk").expect("written");
+        fs::write(work.join("out"), b"said\n").expect("written");
+        fs::write(work.join("err"), b"").expect("written");
+        // The whole listing, minus the shim's own captures: the adapter layer discards and names
+        // what it did not declare, which it cannot do from the declared part alone.
+        assert_eq!(
+            staged_names(work, &["out", "err"]),
+            ["report.rpt", "scratch.tmp"]
+        );
+        let declared = declared_outputs(
+            work,
+            &["report.rpt".to_string(), "absent.rpt".to_string()],
+        );
+        assert_eq!(declared.len(), 1, "a name the tool did not leave is absent");
+        assert_eq!(declared[0].name, "report.rpt");
+        assert_eq!(declared[0].len, 14);
+        assert_eq!(
+            declared[0].hash,
+            *blake3::hash(b"violations: 0\n").as_bytes()
         );
     }
 

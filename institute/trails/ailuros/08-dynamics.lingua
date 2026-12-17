@@ -1,4 +1,4 @@
-Ailuros 08 The moving computer (@ailuros-08: 0, #part-of @ailuros-custom) {
+Ailuros 08 The moving computer (@ailuros-08: 0, #part-of @ailuros-custom) { r_1Y41XPKVV5M8GG7E33DMKFJSBY
 Start from the mates in 05 and mass properties derived from 04 and 06. Put the computer on a slow wheeled base with two replaceable drive pods and a passive caster. Simulate a straight run, a turn and a stop. Raise the sensor head and inspect stability under acceleration. Use prescribed drive inputs until 17 and 18 connect the electronics and controller.
 
 ## Rust implementation in Lince
@@ -25,4 +25,4 @@ For these synthetic cases allow 0.01 N per static reaction, 0.1 mm position erro
 ## Evidence
 
 Lower traction until the wheels slip and compare wheel travel with body travel. Halve the time step and report changes in distance and peak load. Restore a checkpoint and compare against uninterrupted playback on the same build. Simulate a heavier left pod, verify changed reactions and reject the stale checkpoint. Retain the traces for the later physical comparison in 20.
-}
+} r_1Y41XPKVV5M8GG7E33DMKFJSBY

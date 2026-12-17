@@ -1,4 +1,4 @@
-Ailuros 12 Power, energy and signal integrity (@ailuros-12: 0, #part-of @ailuros-commodity) {
+Ailuros 12 Power, energy and signal integrity (@ailuros-12: 0, #part-of @ailuros-commodity) { r_B18KWB46CMCCEJXRHZRG0CY729
 Begin with the interface limits from 02 and connections from 10. In Commodity include the actual jumpers, contact resistances and return paths. In Custom refine the estimate with materials from 06 and routed paths from 11. Preserve the same observation points for comparison. The head works at a desk. Will it still deliver a reading when both drive pods start together? Check static budgets here, then compare with simulated transients in 13 and the coupled start in 17.
 
 ## Rust implementation in Lince
@@ -41,4 +41,4 @@ Use separate cases for the passive card and the powered modules. These values es
 Check each value within 0.1%. On a separate ideal link, a released line starts at zero and charges through a 1 kΩ pull-up. The 30% to 70% rise takes `R C ln(7/3)`. With 100 pF expect 84.73 ns. With 200 pF expect 169.46 ns. Compare with 13 within 1 ns. For a trial 120 ns maximum, show a pass, then a failure. Remove the timing specification and show an unknown margin.
 
 For the later mobile trial, capture the rail at the head and the source current on a shared clock. Report instrument bandwidth, dropouts and load timing. Keep prediction and observation together when their uncertainty intervals disagree.
-}
+} r_B18KWB46CMCCEJXRHZRG0CY729

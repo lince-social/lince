@@ -1,9 +1,9 @@
-//! Why the kernel refuses a form, an expression, a connection or a node: one set of reasons,
-//! said the same way whichever editor the refused thing came from.
+//! Why the kernel refuses a form, an expression, a connection, a node, a queued input or a
+//! handover: one set of reasons, said the same way whichever editor the refused thing came from.
 
 use std::fmt;
 
-use lince_wire::stepping::{Causality, Dim, Frame, PortId, SourceId, Ty};
+use lince_wire::stepping::{Causality, Dim, Frame, PortId, SourceId, Time, Ty};
 
 use crate::form::{NodeIx, StateIx, TimerIx};
 
@@ -70,6 +70,34 @@ pub enum Refusal {
     ZeroDelayLoop {
         path: Vec<String>,
     },
+    /// An instant the clock has already reached or passed, where only a later one can be acted
+    /// on: a known future input queued for the present instant, an advance into the past, a
+    /// handover at a settled time.
+    Past {
+        now: Time,
+        asked: Time,
+    },
+    /// A bounded store that is full, or a budget of nothing: `what` holds at most `limit`.
+    Full {
+        what: &'static str,
+        limit: usize,
+    },
+    /// The same thing twice where one is allowed; `what` names it.
+    Duplicate {
+        what: &'static str,
+    },
+    /// A result offered by an owner that no longer owns the work, or by a retired generation of
+    /// the one that does: a late result from the model a switch replaced.
+    Retired {
+        owner: u32,
+        generation: u64,
+    },
+    /// A communication point that did not settle, so nothing was swapped; `what` says how it
+    /// failed, in the words of [`crate::master::SettleError`].
+    Unsettled {
+        at: Time,
+        what: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -104,6 +132,17 @@ impl fmt::Display for Refusal {
             Refusal::Source(s) => write!(f, "Source {s} is reserved or already taken"),
             Refusal::ZeroDelayLoop { path } => {
                 write!(f, "A zero-delay loop: {}", path.join(" → "))
+            }
+            Refusal::Past { now, asked } => {
+                write!(f, "{asked} ns has passed: the clock stands at {now} ns")
+            }
+            Refusal::Full { what, limit } => write!(f, "At most {limit} {what}"),
+            Refusal::Duplicate { what } => write!(f, "There is already {what}"),
+            Refusal::Retired { owner, generation } => {
+                write!(f, "Owner {owner} generation {generation} is retired")
+            }
+            Refusal::Unsettled { at, what } => {
+                write!(f, "Nothing settled at {at} ns: {what}")
             }
         }
     }

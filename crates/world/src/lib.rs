@@ -31,6 +31,9 @@
 //! | [`anatomy`] | an anatomical reference pack over a rig: detail on demand, two views, correspondence and pose-linked annotations (stage 040) |
 //! | [`character`] | a character's detail policy: coverage, appearance and calculation per view, slab admission and release on last demand, control authority, budgets (stage 042) |
 //! | [`support`] | render and collision products of one source published apart, by generation; obsolete ones refused (stage 032) |
+//! | [`cad`] | native parametric solids: ordered features, united parameters, persistent references, rebuild and repair (Ailuros 04) |
+//! | [`interference`] | assembly clearance with its error bound carried through orientation and motion, witness points keyed to both occurrences (Ailuros 05) |
+//! | [`study`] | named regions translated to mesh entities, material axes, bounded study settings and the fields they bind to (Ailuros 07) |
 //! | [`package`] | Workspace packages: a profile's permitted closure, the header-first pack and the directory form, offline reopening, resumable verified transfer |
 
 //! ## How the Stage drives it (package F's GPU side)
@@ -77,6 +80,8 @@ pub mod anatomy;
 pub mod building;
 pub mod bvh;
 pub mod cache;
+/// Native parametric solids: the ordered feature history saved under `mechanical/` (stage 04).
+pub mod cad;
 pub mod cad_history;
 pub mod camera;
 pub mod character;
@@ -115,6 +120,8 @@ pub mod site;
 pub mod skin;
 pub mod splat;
 pub mod steady_heat;
+/// Bounded structural and thermal studies over named regions (stage 07).
+pub mod study;
 pub mod support;
 pub mod terrain;
 pub mod tileset;

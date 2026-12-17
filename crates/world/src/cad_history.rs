@@ -1,5 +1,11 @@
 //! Correspondence products and a bounded rebuild cache for linear feature histories.
 //! The shape and element map come from the selected geometry adapter.
+//!
+//! [`Correspondence`] is the record one operation leaves: what it generated, what it modified and
+//! into what, what it deleted, and the complete map [`trace`] follows. Every adapter reports it;
+//! nothing here infers it from facet labels or proximity. The ordered features themselves — their
+//! parameters, units and persistent references — live in [`crate::cad::history`].
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
@@ -42,6 +48,31 @@ pub fn trace(face: Face, operations: &[BTreeMap<Face, BTreeSet<Face>>]) -> Match
         _ => Match::Split(faces),
     }
 }
+/// What one operation did to the faces it was given. An adapter fills `map` and `generated` as it
+/// produces each face; [`Correspondence::classify`] then sorts the map into deletions and
+/// modifications.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Correspondence {
+    pub generated: BTreeSet<Face>,
+    pub modified: BTreeMap<Face, BTreeSet<Face>>,
+    pub deleted: BTreeSet<Face>,
+    pub map: BTreeMap<Face, BTreeSet<Face>>,
+}
+
+impl Correspondence {
+    /// Sorts `map` into what the operation deleted and what it modified: an empty target set is a
+    /// deletion, anything else a modification.
+    pub fn classify(&mut self) {
+        for (&source, targets) in &self.map {
+            if targets.is_empty() {
+                self.deleted.insert(source);
+            } else {
+                self.modified.insert(source, targets.clone());
+            }
+        }
+    }
+}
+
 /// Adapter-defined shape data with its accounted retained size.
 pub struct Product<S> {
     pub shape: S,

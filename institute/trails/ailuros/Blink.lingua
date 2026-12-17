@@ -1,4 +1,4 @@
-One blinking lamp from circuit to room (@ailuros-blink: 0, #part-of @ailuros-fidelity) {
+One blinking lamp from circuit to room (@ailuros-blink: 0, #part-of @ailuros-fidelity) { r_8G2TEC626BPQKSPA1NZKPNXSXD
 Make one lamp from ordinary components in the [native bench](Workbench.lingua). Find out why it blinks, check the current, then take its behavior as given while walking through a room. Return to one lamp halfway through a blink. This is the first end-to-end test of [simulation detail](Fidelity.lingua).
 
 ## Make the blink come from the circuit
@@ -79,4 +79,4 @@ Break the assumptions by changing C1, attaching a finite load to SENSE or interr
 - [ ] **Isolation.** In a separate run, leave the room with a light observer still subscribed. Cut power to one copy at 1.25 s. Check immediate darkness and no pending 1.5 s edge for that copy. Restore power at 2.1 s and expect the next off edge at 2.6 s. Re-enter another copy in detail. Exactly one lamp owns a circuit, the other 255 continue on events. Return to the timed model and verify its solver resources are released.
 - [ ] **Cost.** Compare repeated detailed and timed runs over the same simulated duration on a recorded machine. Keep the view, signals and observers fixed. Include an idle interval with no due events. Record solver steps, event count, CPU time, memory at rest, transition peak and worst edge error. Require a lower median simulation CPU time with the timed behavior and no accumulating workers, state or subscriptions after repeated entry and return. Report rendering separately.
 - [ ] **Change the design.** Fork the timing part for one copy. In Commodity double the resistance. In [Custom](06-materials.lingua) obtain the change from its material. Mark the earlier comparison stale for that copy. Revalidate and accept the slower blink. Keep the other copies on their original revision and schedule.
-}
+} r_8G2TEC626BPQKSPA1NZKPNXSXD

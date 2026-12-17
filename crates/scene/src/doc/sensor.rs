@@ -43,13 +43,7 @@ fn decimal(mantissa: i128, scale: u8) -> Decimal {
 }
 
 fn spec(name: &str, unit: &str, min: Decimal, max: Decimal, default: Decimal) -> ParameterSpec {
-    ParameterSpec {
-        name: Text::from(name),
-        unit: Text::from(unit),
-        min,
-        max,
-        default,
-    }
+    ParameterSpec::new(Text::from(name), Text::from(unit), min, max, default)
 }
 
 fn range() -> ParameterSpec {
@@ -106,7 +100,7 @@ fn presence(device: ObjectId, version: u32, range_default: Decimal) -> BehaviorM
                 decimal(90, 0),
             ),
             ParameterSpec {
-                default: range_default,
+                default: Some(range_default),
                 ..range()
             },
         ],
@@ -143,11 +137,8 @@ pub fn sensor_devices() -> (Document, SensorDevices) {
             .ports
             .iter()
             .zip(names)
-            .map(|(id, (name, direction, signal))| Port {
-                id: *id,
-                name: Text::from(name),
-                direction,
-                signal: Text::from(signal),
+            .map(|(id, (name, direction, signal))| {
+                Port::directed(*id, Text::from(name), direction, Text::from(signal))
             })
             .collect(),
     };

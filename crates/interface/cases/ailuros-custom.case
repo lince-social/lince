@@ -1,0 +1,91 @@
+# Ailuros II · the Custom journey (`Custom.lingua`, the `ailuros_custom` bullet). A clean
+# installation opens the project the Commodity workflow saved, using the same controls a builder
+# uses: the board and mount are created, the J1 clash repaired, a thermal study run, a workshop
+# delivery generated and the result reopened offline.
+#
+# `recipient` makes the installation clean and `grant read` is the one thing it is given: a fresh
+# copy of the preceding phase's verified input, taken into this case's own HOME. If that input is
+# not there, the driver refuses the case by name (`suite::mint_grants`) rather than letting it pass
+# on whatever it happens to find.
+case ailuros_custom
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-custom"
+grant read "ailuros-commodity/Head.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+
+# Open the Commodity revision through the grant: no picker, no path named by the case.
+click button "Open" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+
+# The board, from the accepted sheet. The sockets stay as an earlier implementation.
+click button "Add board from sheet" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Terminal groups" in "Ailuros Project" number 3
+# The mount, in the same project and through the same controls.
+click button "Add" in "Ailuros Project"
+wait for button "Add assembly" in "Ailuros Project"
+click button "Add assembly" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" other ""
+
+# Repair the J1 clash: changing the connector updates the fit check and keeps the electrical
+# selection.
+click field "Contact" in "Ailuros Project"
+type "A1"
+wait for label "Selected object" in "Ailuros Project" value "*A1*"
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+click field "Component value" in "Ailuros Project"
+type "2.54 mm"
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+expect label "Selected object" in "Ailuros Project" value "*A1*"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# A thermal study: the plan is shown before anything starts.
+click button "Add" in "Ailuros Project"
+wait for button "Add experiment" in "Ailuros Project"
+click button "Add experiment" in "Ailuros Project"
+click button "Run" in "Ailuros Project"
+wait for label "Can it run?" in "Ailuros Project" other ""
+click button "Start run" in "Ailuros Project"
+wait committed "Run status"
+wait for label "What did it predict?" in "Ailuros Project" other ""
+wait for label "What supports it?" in "Ailuros Project" other ""
+
+# A workshop delivery, then the result reopened offline.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Dependencies" in "Ailuros Project" other ""
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" other ""
+click button "History" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+
+# Every generated file belongs to the inspected revision: path, role, origin and digest, read from
+# the archive without opening or executing anything.
+click button "Project" in "Ailuros Project"
+wait for group "Project contents" in "Ailuros Project"
+wait for label "Project contents" in "Ailuros Project" other ""
+expect label "Project contents" in "Ailuros Project" painted
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+
+# A deliberately missing manufacturing check blocks release and leaves editing available.
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+# Editing still works with the release blocked: the edit lands and the draft counts it.
+click field "Component value" in "Ailuros Project"
+type "3.00 mm"
+wait for label "Unpublished changes" in "Ailuros Project" number 1
+click button "Save a copy" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+tree

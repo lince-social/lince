@@ -1,0 +1,80 @@
+# Ailuros · qualifying a Custom revision whose required model is available only by subscription
+# (`Openness.lingua`, "Implement `ailuros_independent_build` with synthetic evidence").
+#
+# Three synthetic dependencies: an allowed notice, an unreviewed asset and a required service. The
+# first travels with its notice, the second is withheld, the third blocks acceptance until the
+# replacement run passes. Serialization is not adoption: the operation is blocked and saving
+# remains possible. Changing the model's revision invalidates only the dependent decision.
+case ailuros_independent_build
+covers ailuros-independence
+tags interface ailuros
+timeout 90
+data "ailuros-openness"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Release"
+click button "Add" in "Ailuros Project"
+wait for button "Add experiment" in "Ailuros Project"
+click button "Add experiment" in "Ailuros Project"
+
+# The inventory names what each item is for and which operation it affects.
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependencies" in "Ailuros Project" other ""
+wait for label "Project contents" in "Ailuros Project" other ""
+
+# The required model is behind a subscription: the operation is blocked and says which dependency
+# is responsible.
+click button "Run" in "Ailuros Project"
+wait for label "Can it run?" in "Ailuros Project" other ""
+click button "Start run" in "Ailuros Project"
+wait for label "Run status" in "Ailuros Project" other ""
+wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+wait for label "Check findings" in "Ailuros Project" other ""
+
+# Saving stays available with the blocked item visible: a draft is never held hostage.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
+
+# Substitute a tested local model and record the review.
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+click button "Select local installation" in "Ailuros Project"
+click button "Verify provider" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" other ""
+click button "Run self-test" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" other ""
+click button "Dependencies" in "Ailuros Project"
+wait for label "Dependencies" in "Ailuros Project" other ""
+click button "Run" in "Ailuros Project"
+click button "Start run" in "Ailuros Project"
+wait committed "Run status"
+wait for label "What did it predict?" in "Ailuros Project" other ""
+wait for label "What supports it?" in "Ailuros Project" other ""
+
+# Repeat with the service absent: the replacement procedure is what carries the operation, so the
+# same answer must come back without it.
+click button "Tools" in "Ailuros Project"
+click button "Verify provider" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" other ""
+click button "Run" in "Ailuros Project"
+click button "Start run" in "Ailuros Project"
+wait committed "Run status"
+wait for label "What did it predict?" in "Ailuros Project" other ""
+
+# Change the model's revision: the decision that used it needs renewed evidence, and only that
+# decision. The previous revision and its evidence stay intact.
+click button "Inspector" in "Ailuros Project"
+click field "Component value" in "Ailuros Project"
+type "2"
+click button "Check" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Dependencies" in "Ailuros Project" other ""
+click button "History" in "Ailuros Project"
+wait for label "Last valid result" in "Ailuros Project" other ""
+tree

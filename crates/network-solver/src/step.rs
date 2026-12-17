@@ -1,3 +1,6 @@
+//! One accepted step of a group, and the threshold monitors armed over it. A proposal locates
+//! the earliest event of every armed monitor from one common starting state, collects the
+//! crossings at that same instant and stays private until [`Group::commit`].
 use crate::{Error, Group, Model, Node, State, linear::Plan};
 
 #[derive(Clone, Copy)]
@@ -174,6 +177,19 @@ pub(super) fn initialize(plan: &Plan, s: &mut State, storage: &[f64]) -> Result<
     s.next_step = 1000;
     Ok(())
 }
+/// Re-derive what a group expects of a changed model **without re-solving the present step**.
+///
+/// [`initialize`] replaces the solved state, which is right for a change meant to be felt at the
+/// instant it is made. This leaves that state exactly as it was — it is the record of the step
+/// that was taken — and refreshes only what the next step needs: the equilibrium the new model
+/// settles to, whether the group is already there, and a fresh step size. The group is therefore
+/// never left asleep on a model it has not stepped into.
+pub(super) fn restage(plan: &Plan, s: &mut State) {
+    s.equilibrium = solve(plan, s, Mode::Dc, &s.x).ok();
+    s.asleep = settled(s, &s.x);
+    s.next_step = 1000;
+}
+
 fn settled(s: &State, x: &[f64]) -> bool {
     if let Some(dc) = &s.equilibrium {
         return scaled_distance(x, dc, 1e-12, 1e-10) <= 1.;
@@ -236,7 +252,9 @@ fn refined(plan: &Plan, s: &State, ticks: u64) -> Result<Vec<f64>, Error> {
     integrate(plan, s, &mid, half)
 }
 
-#[derive(Debug, Clone, Copy)]
+/// A level to watch at one node. `Eq` is deliberately absent: `volts` is a measured level, and
+/// two runs that reach the same voltage by different arithmetic are not the same bit pattern.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Threshold {
     pub node: Node,
     pub volts: f64,
@@ -263,6 +281,237 @@ fn crossed(a: f64, b: f64, level: f64) -> Option<Crossing> {
     }
 }
 
+/// How many active threshold monitors one run may watch. Every armed monitor costs one
+/// comparison per accepted step and one per bisection probe from the common starting state;
+/// sixteen keeps that bounded. A longer list is refused with [`Error::MonitorLimit`] before the
+/// run starts, never in the middle of a solve.
+pub const MAX_MONITORS: usize = 16;
+
+/// A threshold with a declared edge. A crossing in the opposite direction is not reported, so
+/// the level a run has just left cannot fire again while the group moves away from it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Monitor {
+    pub threshold: Threshold,
+    /// The edge this monitor accepts; `None` accepts either.
+    pub edge: Option<Crossing>,
+}
+
+impl Monitor {
+    /// Fires only when `node` reaches `volts` from below.
+    pub fn rising(node: Node, volts: f64) -> Self {
+        Self {
+            threshold: Threshold { node, volts },
+            edge: Some(Crossing::Rising),
+        }
+    }
+    /// Fires only when `node` reaches `volts` from above.
+    pub fn falling(node: Node, volts: f64) -> Self {
+        Self {
+            threshold: Threshold { node, volts },
+            edge: Some(Crossing::Falling),
+        }
+    }
+    /// Fires on either edge of `volts` at `node`.
+    pub fn either(node: Node, volts: f64) -> Self {
+        Self {
+            threshold: Threshold { node, volts },
+            edge: None,
+        }
+    }
+}
+impl From<Threshold> for Monitor {
+    fn from(threshold: Threshold) -> Self {
+        Self {
+            threshold,
+            edge: None,
+        }
+    }
+}
+
+/// One crossing located by a proposal, at that proposal's accepted instant. `monitor` is the
+/// index in the armed list, so the owner knows exactly which monitor to rebuild.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fired {
+    pub monitor: usize,
+    pub node: Node,
+    pub volts: f64,
+    pub edge: Crossing,
+    pub at_ns: u64,
+}
+
+/// Located work held privately: nothing of the group changes until [`Group::commit`] accepts
+/// it. An interrupted proposal is simply dropped and the group stays at its starting state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Proposal {
+    revision: u64,
+    fingerprint: u64,
+    advance: Advance,
+    fired: Vec<Fired>,
+    candidate: State,
+}
+
+impl Proposal {
+    /// The revision this proposal was located against.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+    /// The fingerprint of the starting checkpoint; [`Group::commit`] refuses any other.
+    pub fn fingerprint(&self) -> u64 {
+        self.fingerprint
+    }
+    /// What committing this proposal would return.
+    pub fn advance(&self) -> Advance {
+        self.advance
+    }
+    /// Every monitor that crossed at the proposal's instant, ordered by monitor index.
+    pub fn fired(&self) -> &[Fired] {
+        &self.fired
+    }
+    /// The instant the proposal reaches.
+    pub fn reached_ns(&self) -> u64 {
+        self.advance.reached_ns
+    }
+}
+
+/// A monitor resolved against one checkpoint's rows.
+#[derive(Clone, Copy)]
+struct Armed {
+    monitor: usize,
+    row: usize,
+    node: Node,
+    level: f64,
+    edge: Option<Crossing>,
+}
+
+/// Resolve the monitor list against `s`. The limit is reported before anything is solved. A
+/// threshold on the reference node resolves but can never cross, so it is dropped here.
+fn arm(s: &State, monitors: &[Monitor]) -> Result<Vec<Armed>, Error> {
+    if monitors.len() > MAX_MONITORS {
+        return Err(Error::MonitorLimit {
+            limit: MAX_MONITORS,
+            found: monitors.len(),
+        });
+    }
+    let mut armed = Vec::with_capacity(monitors.len());
+    for (monitor, m) in monitors.iter().enumerate() {
+        if !m.threshold.volts.is_finite() {
+            return Err(Error::InvalidModel);
+        }
+        if let Some(row) = s.node(m.threshold.node)? {
+            armed.push(Armed {
+                monitor,
+                row,
+                node: m.threshold.node,
+                level: m.threshold.volts,
+                edge: m.edge,
+            });
+        }
+    }
+    Ok(armed)
+}
+
+/// The crossing this monitor accepts between two samples, if any.
+fn hit(armed: &Armed, from: f64, to: f64) -> Option<Crossing> {
+    let edge = crossed(from, to, armed.level)?;
+    match armed.edge {
+        Some(declared) if declared != edge => None,
+        _ => Some(edge),
+    }
+}
+
+/// Advance `s` towards `target_ns`, stopping at the earliest instant at which any armed monitor
+/// crosses and collecting every monitor that crosses at that same instant. Returns the reached
+/// checkpoint, the accepted integration steps and the crossings; the caller publishes it.
+fn run(
+    plan: &Plan,
+    mut s: State,
+    target_ns: u64,
+    armed: &[Armed],
+    cancel: &impl Fn() -> bool,
+) -> Result<(State, u64, Vec<Fired>), Error> {
+    let mut steps = 0;
+    let mut fired = Vec::new();
+    while s.time < target_ns {
+        if cancel() {
+            return Err(Error::Cancelled);
+        }
+        let h = s.next_step.min(target_ns - s.time);
+        let candidate = (|| {
+            let coarse = integrate(plan, &s, &s.x, h as f64 * 1e-9)?;
+            let fine = refined(plan, &s, h)?;
+            let err = scaled_distance(&coarse, &fine, 1e-9, 1e-5) / 3.;
+            Ok((fine, err))
+        })();
+        let (mut next, error) = match candidate {
+            Err(Error::NonConverged) if h > 1 => {
+                s.next_step = (h / 2).max(1);
+                continue;
+            }
+            other => other?,
+        };
+        let scale = (0.85 / error.max(1e-12).cbrt()).clamp(0.2, 3.);
+        s.next_step = ((h as f64 * scale) as u64).max(1);
+        if error > 1. {
+            if h == 1 {
+                return Err(Error::TimeResolution);
+            }
+            continue;
+        }
+        let mut accepted = h;
+        fired.clear();
+        if armed
+            .iter()
+            .any(|a| hit(a, s.x[a.row], next[a.row]).is_some())
+        {
+            let mut low = 0;
+            while accepted - low > 1 {
+                if cancel() {
+                    return Err(Error::Cancelled);
+                }
+                let mid = low + (accepted - low) / 2;
+                let sample = refined(plan, &s, mid)?;
+                if armed
+                    .iter()
+                    .any(|a| hit(a, s.x[a.row], sample[a.row]).is_some())
+                {
+                    accepted = mid;
+                    next = sample;
+                } else {
+                    low = mid;
+                }
+            }
+            let at_ns = s.time + accepted;
+            for a in armed {
+                if let Some(edge) = hit(a, s.x[a.row], next[a.row]) {
+                    fired.push(Fired {
+                        monitor: a.monitor,
+                        node: a.node,
+                        volts: a.level,
+                        edge,
+                        at_ns,
+                    });
+                }
+            }
+            fired.sort_by_key(|f| (f.at_ns, f.monitor));
+        }
+        s.x = next;
+        s.time += accepted;
+        steps += 1;
+        s.asleep = settled(&s, &s.x);
+        if !fired.is_empty() {
+            break;
+        }
+        if s.asleep {
+            s.time = target_ns;
+            break;
+        }
+    }
+    if cancel() {
+        return Err(Error::Cancelled);
+    }
+    Ok((s, steps, fired))
+}
+
 impl Group {
     /// The master splits its request at the next input breakpoint. A located
     /// output crossing returns control early so the master can order its events.
@@ -287,14 +536,8 @@ impl Group {
         if cancel() {
             return Err(Error::Cancelled);
         }
-        let monitor = threshold
-            .map(|t| {
-                if !t.volts.is_finite() {
-                    return Err(Error::InvalidModel);
-                }
-                Ok((self.state.node(t.node)?, t.volts))
-            })
-            .transpose()?;
+        let monitors: Vec<Monitor> = threshold.into_iter().map(Monitor::from).collect();
+        let armed = arm(&self.state, &monitors)?;
         if self.quiescent() || target_ns == self.time_ns() {
             self.state.time = target_ns;
             return Ok(Advance {
@@ -303,75 +546,100 @@ impl Group {
                 crossing: None,
             });
         }
-        let mut s = self.get_state();
-        let mut steps = 0;
-        let mut crossing = None;
-        while s.time < target_ns {
-            if cancel() {
-                return Err(Error::Cancelled);
-            }
-            let h = s.next_step.min(target_ns - s.time);
-            let candidate = (|| {
-                let coarse = integrate(&self.plan, &s, &s.x, h as f64 * 1e-9)?;
-                let fine = refined(&self.plan, &s, h)?;
-                let err = scaled_distance(&coarse, &fine, 1e-9, 1e-5) / 3.;
-                Ok((fine, err))
-            })();
-            let (mut next, error) = match candidate {
-                Err(Error::NonConverged) if h > 1 => {
-                    s.next_step = (h / 2).max(1);
-                    continue;
-                }
-                other => other?,
-            };
-            let scale = (0.85 / error.max(1e-12).cbrt()).clamp(0.2, 3.);
-            s.next_step = ((h as f64 * scale) as u64).max(1);
-            if error > 1. {
-                if h == 1 {
-                    return Err(Error::TimeResolution);
-                }
-                continue;
-            }
-            let mut accepted = h;
-            if let Some((Some(i), level)) = monitor {
-                crossing = crossed(s.x[i], next[i], level);
-                if crossing.is_some() {
-                    let mut low = 0;
-                    while accepted - low > 1 {
-                        if cancel() {
-                            return Err(Error::Cancelled);
-                        }
-                        let mid = low + (accepted - low) / 2;
-                        let sample = refined(&self.plan, &s, mid)?;
-                        if crossed(s.x[i], sample[i], level).is_some() {
-                            accepted = mid;
-                            next = sample;
-                        } else {
-                            low = mid;
-                        }
-                    }
-                }
-            }
-            s.x = next;
-            s.time += accepted;
-            steps += 1;
-            s.asleep = settled(&s, &s.x);
-            if crossing.is_some() {
-                break;
-            }
-            if s.asleep {
-                s.time = target_ns;
-                break;
-            }
-        }
-        if cancel() {
-            return Err(Error::Cancelled);
-        }
-        self.state = s;
+        let (state, steps, fired) = run(&self.plan, self.get_state(), target_ns, &armed, &cancel)?;
+        self.state = state;
+        let crossing = fired.first().map(|f| f.edge);
+        self.fired = fired;
         Ok(Advance {
             reached_ns: self.time_ns(),
             steps,
             crossing,
         })
+    }
+    /// Locate the earliest crossing of several undirected thresholds without touching the
+    /// group. Either edge of each level is reported; use [`Group::propose_edges`] to declare a
+    /// direction. Rejecting the proposal — by dropping it — leaves the group unchanged.
+    pub fn propose(&self, target_ns: u64, monitors: &[Threshold]) -> Result<Proposal, Error> {
+        let declared: Vec<Monitor> = monitors.iter().copied().map(Monitor::from).collect();
+        self.propose_edges(target_ns, &declared)
+    }
+    /// As [`Group::propose`], with a declared edge per monitor. A crossing in the opposite
+    /// direction is not reported and does not end the run.
+    pub fn propose_edges(&self, target_ns: u64, monitors: &[Monitor]) -> Result<Proposal, Error> {
+        if target_ns < self.time_ns() {
+            return Err(Error::PastTime);
+        }
+        let armed = arm(&self.state, monitors)?;
+        let revision = self.state.revision;
+        let fingerprint = self.fingerprint();
+        if self.quiescent() || target_ns == self.time_ns() {
+            let mut candidate = self.get_state();
+            candidate.time = target_ns;
+            return Ok(Proposal {
+                revision,
+                fingerprint,
+                advance: Advance {
+                    reached_ns: target_ns,
+                    steps: 0,
+                    crossing: None,
+                },
+                fired: Vec::new(),
+                candidate,
+            });
+        }
+        let (candidate, steps, fired) =
+            run(&self.plan, self.get_state(), target_ns, &armed, &|| false)?;
+        Ok(Proposal {
+            revision,
+            fingerprint,
+            advance: Advance {
+                reached_ns: candidate.time,
+                steps,
+                crossing: fired.first().map(|f| f.edge),
+            },
+            fired,
+            candidate,
+        })
+    }
+    /// Publish a proposal once. A proposal located against another revision or another
+    /// checkpoint is refused and the group keeps its present state.
+    pub fn commit(&mut self, proposal: Proposal) -> Result<Advance, Error> {
+        if proposal.revision != self.state.revision {
+            return Err(Error::StaleRevision {
+                expected: self.state.revision,
+                found: proposal.revision,
+            });
+        }
+        if proposal.fingerprint != self.fingerprint() {
+            return Err(Error::Stale);
+        }
+        self.state = proposal.candidate;
+        self.fired = proposal.fired;
+        Ok(proposal.advance)
+    }
+    /// Propose and commit in one call: the earliest crossing of several undirected thresholds,
+    /// with every simultaneous crossing collected and one published result.
+    pub fn advance_watching(
+        &mut self,
+        target_ns: u64,
+        monitors: &[Threshold],
+    ) -> Result<Advance, Error> {
+        let proposal = self.propose(target_ns, monitors)?;
+        self.commit(proposal)
+    }
+    /// As [`Group::advance_watching`], with a declared edge per monitor.
+    pub fn advance_edges(
+        &mut self,
+        target_ns: u64,
+        monitors: &[Monitor],
+    ) -> Result<Advance, Error> {
+        let proposal = self.propose_edges(target_ns, monitors)?;
+        self.commit(proposal)
+    }
+    /// The monitors that fired in the last committed proposal, ordered by monitor index. Each
+    /// is consumed: the owner rebuilds the crossing monitor, usually with the opposite edge,
+    /// before proposing again.
+    pub fn last_fired(&self) -> &[Fired] {
+        &self.fired
     }
 }

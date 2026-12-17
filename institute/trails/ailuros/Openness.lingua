@@ -1,4 +1,4 @@
-Can another builder change and rebuild Ailuros? (@ailuros-openness: 0, #part-of @ailuros-package) {
+Can another builder change and rebuild Ailuros? (@ailuros-openness: 0, #part-of @ailuros-package) { r_TZF24YYQCT60S1FNAPKDN7G76Z
 An open instruction set lets us design a compatible CPU. To change an actual CPU, we also need its implementation and the right to modify it. To make another chip, we need an appropriate process and a manufacturer. Answer each question separately for the particular design we ship.
 
 ## Decide before adopting a dependency
@@ -86,4 +86,4 @@ Here `included: false` says only that the model bytes are absent. The proposed a
 - [ ] Open the result offline on a clean machine. Edit a part, regenerate the circuit and repeat the documented experiment using the disclosed inputs. Report what succeeded, required an unavailable tool or depended on a binary. An archived result can still be examined when it cannot be reproduced.
 - [ ] Require actual rebuild evidence before calling a path reproducible from source. Identify purchased or opaque parts even when the surrounding board design is fully editable. Recheck after each substitution.
 - [ ] From Custom onward, trace each required operation to a passing independent procedure. Remove access to a vendor service and test the replacement. Withhold acceptance if the last way to verify, fabricate or repair the design disappears. Report the blocked operation and the dependency responsible. Keep the previous revision and its evidence intact.
-}
+} r_TZF24YYQCT60S1FNAPKDN7G76Z

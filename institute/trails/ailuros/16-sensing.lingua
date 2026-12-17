@@ -1,4 +1,4 @@
-Ailuros 16 A Workspace on the table (@ailuros-16: 0, #part-of @ailuros-custom) {
+Ailuros 16 A Workspace on the table (@ailuros-16: 0, #part-of @ailuros-custom) { r_G4FQ6PKW5ZNR8RRW45V62TZWWP
 Carry the same camera feed from desk to base. Stop capture and power down before moving the head. Use the bench feed from 03, mounting frames from 05 and device identities from 14–15 to explain which measurements remain trustworthy. Complete the mobile sensing path independently of the stationary projection experiment.
 
 ## Rust implementation in Lince
@@ -23,4 +23,4 @@ With a synthetic freshness limit of 100 ms, accept 90 ± 5 ms and withhold 98 ±
 - [ ] Cancel a drag on occlusion, ambiguous hands, stale frames, loss of focus or permission withdrawal. Invalidate the surface mapping when a mount moves or the lens configuration changes. Allow a fresh calibration without rebuilding the sensor project.
 
 Project a Sand onto a table and drag it to three targets near the centre and edges. Compare position error, missed selections, false activations and capture-to-display latency with agreed limits. Shift the mount mid-drag. Require zero accepted selections until recalibration. Revoke input while viewing continues.
-}
+} r_G4FQ6PKW5ZNR8RRW45V62TZWWP

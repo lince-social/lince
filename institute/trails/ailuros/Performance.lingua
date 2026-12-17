@@ -1,4 +1,4 @@
-Measuring the cost of Ailuros in Lince (@ailuros-performance: 0, #part-of @ailuros-authoring) {
+Measuring the cost of Ailuros in Lince (@ailuros-performance: 0, #part-of @ailuros-authoring) { r_YW67KP0YXHC2ZNYK9AZCYCMVZX
 The light should keep blinking while the builder works elsewhere. A circuit should consume solver time when someone needs its electrical behavior. Test both statements on the same project. Use the [verification cases](Verification.lingua) to establish that a faster run still answers the question. The workloads and limits below are acceptance targets for implementation. They carry no claim about the installed binary.
 
 ## Make a comparison repeatable
@@ -43,4 +43,4 @@ cargo test --locked --release -p lince-network-solver --test circuit b54_resourc
 The first test times one and ten prepared boards and enforces a limit only for one. The second reports retained heap, mean thread CPU per simulated millisecond and mean single edit latency on Linux. Capture those values for comparison. Neither mean answers the 95th percentile question about a displayed meter.
 
 For a new operation record the first correct release build as the baseline. On later builds flag an increase above 10% in median time or peak live bytes for the same work, or a throughput drop above 10%. These are proposed review thresholds. Confirm the change with a second paired run, locate its cause and either recover the cost or document the accepted tradeoff on a new baseline. Never reset a baseline to hide a failed hard limit, missed event or incorrect result. Keep [physical acceptance limits](20-acceptance.lingua) tied to the actual hardware and workload.
-}
+} r_YW67KP0YXHC2ZNYK9AZCYCMVZX

@@ -33,18 +33,31 @@
 //! [`Results::compare`]; one swept value is adopted explicitly with [`Experiment::adopt`], which
 //! returns the next revision of the circuit with that value and nothing else changed (overrides
 //! and the timeline belong to the experiment), and the edit that made it.
+//!
+//! **What is stored with the circuit revision.** The stimuli (the overrides and the timeline),
+//! the model choices ([`Experiment::model_choices`]: which model revision each part was run
+//! with), the simulation clock ([`Clock`]), the tolerances and the recorded digest all live in
+//! the saved document beside [`Experiment::circuit`], the revision they are about.
+//!
+//! **A reading is an interval and a prediction is an interval** ([`agrees`]). Component spread,
+//! measurement uncertainty and numerical error are three separate inputs ([`Uncertainty`]) and
+//! are never added into one number; a reading that straddles a boundary leaves the decision open
+//! rather than deciding it either way.
 
+use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::time::Instant;
 
 use lince_kernel::Master;
 use lince_network_solver::{Element, ElementId, Error, Group, Model, Node, groups};
 use lince_wire::stepping::{
-    Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Value,
+    Advanced, Clock as StepClock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time,
+    Value,
 };
 
 use crate::bench::{Bench, Fault};
 use crate::capture::{Edge, MAX_VALUES, Phase, Sample, Setup, Trigger};
+use crate::diagnosis::PartModel;
 use crate::probe::{Loading, Probe, Quantity};
 
 /// The most candidates one sweep may have.
@@ -499,6 +512,171 @@ impl Verdict {
     pub fn failed(self) -> bool {
         matches!(self, Verdict::Fail(_) | Verdict::Missing)
     }
+
+    /// Why a pass is withheld, when it is; `None` for a pass.
+    ///
+    /// The four reasons never collapse into one another. Two of them are decided against the
+    /// assertion ([`Verdict::Fail`], [`Verdict::Missing`]) and two leave it undecided
+    /// ([`Verdict::Incomplete`], [`Verdict::Unsupported`]): a record that stopped too early and a
+    /// circuit that cannot answer the question are not failures, and an unsupported model is not
+    /// a failing model.
+    pub fn withheld(self) -> Option<&'static str> {
+        match self {
+            Verdict::Pass(_) => None,
+            Verdict::Fail(_) => Some("the observation is there and does not meet the assertion"),
+            Verdict::Missing => Some("the crossing did not happen by its expected time"),
+            Verdict::Incomplete => Some("the record ended before the assertion's time"),
+            Verdict::Unsupported => Some("the circuit cannot answer this observation"),
+        }
+    }
+
+    /// The verdict a part's authored model forces before any run.
+    ///
+    /// A model the native solver has no equations for cannot answer an assertion at all, so the
+    /// decision is withheld as [`Verdict::Unsupported`]. It is never turned into a
+    /// [`Verdict::Fail`]: an unavailable model is not zero resistance, not zero load and not a
+    /// failed check.
+    pub fn of_model(model: &PartModel) -> Option<Verdict> {
+        match model {
+            PartModel::Native(_) => None,
+            PartModel::Other { .. } => Some(Verdict::Unsupported),
+        }
+    }
+}
+
+/// The simulation clock an experiment is timed on: where its zero sits on the project's shared
+/// clock, and the tick its times are counted in.
+///
+/// Every time in an experiment is an integer count of nanoseconds from the run's own zero;
+/// `origin_ns` says which instant of the project's shared simulation clock that zero was, so a
+/// reopened experiment names the same instant. `resolution_ns` is the tick the sample grid and
+/// the input timeline must land on, 1 ns being the kernel's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    pub origin_ns: Time,
+    pub resolution_ns: Time,
+}
+
+impl Default for Clock {
+    /// The kernel's clock from its zero: one nanosecond, origin 0.
+    fn default() -> Clock {
+        Clock {
+            origin_ns: 0,
+            resolution_ns: 1,
+        }
+    }
+}
+
+impl Clock {
+    /// Whether `time_ns` lands on one of this clock's ticks.
+    pub fn on_tick(&self, time_ns: Time) -> bool {
+        self.resolution_ns != 0 && time_ns.is_multiple_of(self.resolution_ns)
+    }
+
+    /// The instant `time_ns` of a run on the shared clock.
+    pub fn shared_ns(&self, time_ns: Time) -> Time {
+        self.origin_ns.saturating_add(time_ns)
+    }
+}
+
+/// A closed interval of one quantity, in its own unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Interval {
+    pub low: f64,
+    pub high: f64,
+}
+
+impl Interval {
+    /// The interval `centre ± half`.
+    pub fn around(centre: f64, half: f64) -> Interval {
+        Interval {
+            low: centre - half.abs(),
+            high: centre + half.abs(),
+        }
+    }
+
+    pub fn width(&self) -> f64 {
+        self.high - self.low
+    }
+
+    /// Whether every point of `other` is in this interval.
+    pub fn holds(&self, other: Interval) -> bool {
+        self.low <= other.low && other.high <= self.high
+    }
+
+    /// Whether the two share at least one point.
+    pub fn meets(&self, other: Interval) -> bool {
+        self.low <= other.high && other.low <= self.high
+    }
+}
+
+/// How a reading stands against a prediction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Agreement {
+    /// The whole reading, uncertainty included, lies inside the prediction.
+    Inside,
+    /// The reading and the prediction share no value at all.
+    Outside,
+    /// They overlap without the reading lying inside: the decision is open.
+    Straddles,
+}
+
+impl Agreement {
+    pub fn word(self) -> &'static str {
+        match self {
+            Agreement::Inside => "inside",
+            Agreement::Outside => "outside",
+            Agreement::Straddles => "straddles",
+        }
+    }
+
+    /// Whether this agreement decides anything. A reading that straddles the boundary decides
+    /// nothing: it is neither a pass nor a fail, and it asks for a better measurement.
+    pub fn decided(self) -> bool {
+        self != Agreement::Straddles
+    }
+}
+
+/// A reading with its stated uncertainty, compared against a predicted interval. A reading that
+/// straddles the boundary leaves the decision open; it is neither a pass nor a fail.
+pub fn agrees(prediction: Interval, reading: f64, uncertainty: f64) -> Agreement {
+    let measured = Interval::around(reading, uncertainty);
+    if prediction.holds(measured) {
+        Agreement::Inside
+    } else if prediction.meets(measured) {
+        Agreement::Straddles
+    } else {
+        Agreement::Outside
+    }
+}
+
+/// The three uncertainties of a comparison, kept apart.
+///
+/// They answer three different questions and are never added into one number: the spread is what
+/// the parts' own limits allow, the measurement uncertainty is what the instrument states, and
+/// the numerical error is the solver's tolerance, which belongs to the analytic comparison alone
+/// ([`Uncertainty::analytic`]) and not to the reading.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Uncertainty {
+    /// What the component tolerances allow, as worst-case bounds on the predicted quantity.
+    pub spread: Interval,
+    /// What the instrument states about one reading, in the reading's unit.
+    pub measurement: f64,
+    /// The solver's tolerance on the computed value, in the same unit.
+    pub numerical: f64,
+}
+
+impl Uncertainty {
+    /// How a measured reading stands against the component spread, with the instrument's
+    /// uncertainty and nothing else.
+    pub fn agreement(&self, reading: f64) -> Agreement {
+        agrees(self.spread, reading, self.measurement)
+    }
+
+    /// Whether a solver's value matches the analytic one, within the numerical tolerance alone.
+    pub fn analytic(&self, computed: f64, expected: f64) -> bool {
+        (computed - expected).abs() <= self.numerical
+    }
 }
 
 /// What one run cost (DEB.8).
@@ -779,6 +957,12 @@ pub struct Experiment {
     pub assertions: Vec<Assertion>,
     pub tolerances: Tolerances,
     pub limits: Limits,
+    /// Which model the run used for each part, by the caller's own names: the part as the
+    /// project names it against the model revision it was run with. The experiment carries them
+    /// so a reopened result says what it was a result of; nothing here chooses a model.
+    pub model_choices: BTreeMap<String, String>,
+    /// The simulation clock its times are counted on.
+    pub clock: Clock,
     /// The digest of results it recorded ([`Experiment::record`]).
     pub recorded: Option<u64>,
 }
@@ -798,6 +982,8 @@ impl Experiment {
             assertions: Vec::new(),
             tolerances: Tolerances::default(),
             limits: Limits::default(),
+            model_choices: BTreeMap::new(),
+            clock: Clock::default(),
             recorded: None,
         }
     }
@@ -886,6 +1072,19 @@ impl Experiment {
         if self.period_ns == 0 || self.stop_ns == 0 {
             return Err(Refusal::Invalid(
                 "an experiment needs a sample period and a stop time",
+            ));
+        }
+        if self.clock.resolution_ns == 0 {
+            return Err(Refusal::Invalid(
+                "the simulation clock needs a tick to count in",
+            ));
+        }
+        let off_tick = !self.clock.on_tick(self.period_ns)
+            || !self.clock.on_tick(self.stop_ns)
+            || self.timeline.iter().any(|c| !self.clock.on_tick(c.time_ns));
+        if off_tick {
+            return Err(Refusal::Invalid(
+                "a sample time or a change falls between the simulation clock's ticks",
             ));
         }
         if self.probes.is_empty() {
@@ -1222,6 +1421,16 @@ impl Experiment {
             self.circuit.revision, self.circuit.fingerprint
         );
         let _ = writeln!(s, "sample {} {}", self.period_ns, self.stop_ns);
+        let _ = writeln!(
+            s,
+            "clock {} {}",
+            self.clock.origin_ns, self.clock.resolution_ns
+        );
+        for (part, model) in &self.model_choices {
+            let part = part.replace([' ', '\n', '\r'], "_");
+            let model = model.replace(['\n', '\r'], " ");
+            let _ = writeln!(s, "model {part} {model}");
+        }
         let t = self.tolerances;
         let _ = writeln!(
             s,
@@ -1327,6 +1536,8 @@ impl Experiment {
             assertions: Vec::new(),
             tolerances: Tolerances::default(),
             limits: Limits::default(),
+            model_choices: BTreeMap::new(),
+            clock: Clock::default(),
             recorded: None,
         };
         for (n, line) in lines {
@@ -1357,6 +1568,18 @@ fn read_line(e: &mut Experiment, word: &str, rest: &str) -> Option<()> {
             let [period, stop] = fields::<2>(rest)?;
             e.period_ns = period.parse().ok()?;
             e.stop_ns = stop.parse().ok()?;
+        }
+        // A document saved before the clock was stored has no such line and keeps the default.
+        "clock" => {
+            let [origin, resolution] = fields::<2>(rest)?;
+            e.clock = Clock {
+                origin_ns: origin.parse().ok()?,
+                resolution_ns: resolution.parse().ok()?,
+            };
+        }
+        "model" => {
+            let (part, model) = rest.split_once(' ')?;
+            e.model_choices.insert(part.to_string(), model.to_string());
         }
         "tolerance" => {
             let [absolute, relative, time] = fields::<3>(rest)?;
@@ -1568,8 +1791,8 @@ impl Stepping for Trial {
         &self.name
     }
 
-    fn clock(&self) -> Clock {
-        Clock::EVENTS
+    fn clock(&self) -> StepClock {
+        StepClock::EVENTS
     }
 
     fn ports(&self) -> &[Port] {

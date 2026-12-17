@@ -1,4 +1,4 @@
-Ailuros 05 Assembly and replacement (@ailuros-05: 0, #part-of @ailuros-custom) {
+Ailuros 05 Assembly and replacement (@ailuros-05: 0, #part-of @ailuros-custom) { r_HV37J82N4ZN5E29DRYTAV742BQ
 Use the interfaces in 02 and solids in 04. Move a sensor head between the stationary computer and a wheeled base. On the base, replace just the left drive pod. Work through both exchanges with power off. A part can fit in its final position yet be impossible to install through the opening.
 
 ## Rust implementation in Lince
@@ -51,4 +51,4 @@ Show the interference, preview the housing edit and rerun the tolerance and inse
 ## Evidence
 
 A 20.0 ± 0.2 mm tongue in a 20.4 ± 0.3 mm opening has 0.4 mm nominal total clearance and 0.1 mm worst case interference. Show both. Try a keyed reversal, a blocked screw and a cable caught midway through removal. Resolve each issue, repeat the swap and reopen. Confirm the untouched pod retains its identity, position and service history.
-}
+} r_HV37J82N4ZN5E29DRYTAV742BQ

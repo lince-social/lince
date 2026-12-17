@@ -1,7 +1,21 @@
-//! The requirements written in `Lince.lingua`, each tied to the one case that checks it (`05am`
-//! §2). The suite does not start unless: the document reads; every requirement in it maps to
-//! exactly one case of the suite; no mapping names a requirement that has gone from the
-//! document; and the first case is the mandatory Protein case.
+//! The requirements written in the trails' Records, each tied to the one case that checks it
+//! (`05am` §2). The suite does not start unless: every document reads; every requirement in them
+//! maps to exactly one case of the suite; no mapping names a requirement that has gone from its
+//! document, repeats one, or names the wrong Record; and the first case is the mandatory Protein
+//! case.
+//!
+//! **Two documents.** [`SOURCES`] names each one with its text, so a declaration keeps the path it
+//! came from and that path travels into the report ([`report`]). Both are tied: `Lince.lingua`
+//! states three requirements, and `Ailuros.lingua` ([`AILUROS_RECORDS`], Record
+//! [`AILUROS_RECORD`]) states five. Its uid was minted by `lingua uids --write`, which is the only
+//! thing that may assign one — a uid is derived from the whole source, so it is written once and
+//! then carried, and a later edit of the document never moves it.
+//!
+//! [`PROPOSED`] is empty and stays as the seam for the next document whose Record has no uid yet:
+//! a requirement listed there is reported `proposed` rather than `tied`, its case carries no
+//! `covers` line, and [`activate_proposed`] names exactly what is missing. A partial journey is
+//! never credited to a full requirement, so the switch is always one change: the rows move into
+//! [`MAPPINGS`] with their assigned uid and the `covers` lines appear together.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -13,6 +27,21 @@ const SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/Lince.lingua"
 ));
+
+/// The Ailuros Record: the document stating the five requirements of the engineering trail.
+pub const AILUROS_RECORDS: &str = "institute/trails/ailuros/Ailuros.lingua";
+const AILUROS_SOURCE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/Ailuros.lingua"
+));
+
+/// Every document whose Records state requirements, with its text: a declaration keeps the path it
+/// was read from, so a report names the document as well as the requirement.
+pub const SOURCES: &[(&str, &str)] = &[(SOURCE_PATH, SOURCE), (AILUROS_RECORDS, AILUROS_SOURCE)];
+
+/// What `lingua` says of a Record that states a requirement without a stable UID: the document is
+/// written, the identity it would be tied under is not assigned yet.
+const WITHOUT_UID: &str = "needs a stable Record UID";
 
 /// The case every selection of the suite runs first.
 pub const MANDATORY: &str = "protein_area_filter_visible_and_selectable";
@@ -34,19 +63,171 @@ const MAPPINGS: &[(&str, &str, &str)] = &[
         "r_5FH4XFDNTBBBYKZNZG3GP2M7VM",
         "edit_panel_usable_bounds",
     ),
+    (
+        "ailuros-project-format",
+        AILUROS_RECORD,
+        "ailuros_project_round_trip",
+    ),
+    (
+        "ailuros-native-bench",
+        AILUROS_RECORD,
+        "ailuros_native_bench",
+    ),
+    (
+        "ailuros-component-behavior",
+        AILUROS_RECORD,
+        "ailuros_component_behavior",
+    ),
+    (
+        "ailuros-simulation-detail",
+        AILUROS_RECORD,
+        "ailuros_simulation_detail",
+    ),
+    (
+        "ailuros-independence",
+        AILUROS_RECORD,
+        "ailuros_independent_build",
+    ),
 ];
 
-/// What a requirement is, for the tie's check: its id, its Record and its line.
-pub type Declared = (String, String, usize);
+/// The Record of `Ailuros.lingua`, assigned through `lingua uids --write`. Its five requirements
+/// are tied above; a uid depends on the whole source, so it is minted once and then carried.
+const AILUROS_RECORD: &str = "r_3GWVNS7CR7DSMGT4NQ26GKJ8D3";
 
-/// The requirements the document declares.
+/// The ties waiting for a Record UID: requirement id, the Record that states it (empty while the
+/// UID is unassigned) and the case that will check it.
+///
+/// Empty today — every tie is assigned. It stays as the seam for the next document whose Record
+/// has no uid yet. A row here is **not** in [`MAPPINGS`] on purpose: a mapping with an empty or
+/// wrong Record UID is refused before a selection executes ([`tie`]), and a case carries no
+/// `covers` line for a proposed id, so passing it credits nothing to the requirement.
+const PROPOSED: &[(&str, &str, &str)] = &[];
+
+/// What a requirement is, for the tie's check: its id, its Record, its line and the document it
+/// was read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Declared {
+    pub id: String,
+    pub record_uid: String,
+    pub line: usize,
+    pub source: &'static str,
+}
+
+/// A tie that is written and waiting for its Record UID, with where its document states it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposed {
+    pub id: &'static str,
+    /// Empty until Lingua assigns the Record's UID.
+    pub record_uid: &'static str,
+    pub case: &'static str,
+    pub source: &'static str,
+    /// The line of the document that states it, when it can be found there.
+    pub line: Option<usize>,
+}
+
+/// Whether a document's requirements are all proposed: its ties are written in [`PROPOSED`] and
+/// none of them is in [`MAPPINGS`], so nothing a selection checks depends on it and a failure to
+/// read it may not stop one. [`activate_proposed`] reports that failure instead.
+fn proposed_source(path: &str) -> bool {
+    PROPOSED
+        .iter()
+        .any(|(id, _, _)| !MAPPINGS.iter().any(|(mapped, _, _)| mapped == id))
+        && path == AILUROS_RECORDS
+}
+
+/// The requirements the documents declare, each with the document it came from.
+///
+/// The document whose ties are still proposed declares nothing here, read or unread: while its
+/// Record has no stable UID `lingua` cannot name it, and none of the five is tied, so a selection
+/// may start without them. Every failure to read a tied document stops the suite, as it always
+/// did.
 pub fn declared() -> Result<Vec<Declared>, String> {
-    let found = lingua::requirements::discover(Path::new(SOURCE_PATH), SOURCE)
-        .map_err(|e| e.to_string())?;
-    Ok(found
-        .into_iter()
-        .map(|r| (r.id, r.record_uid, r.line))
-        .collect())
+    let mut all: Vec<Declared> = Vec::new();
+    for (path, text) in SOURCES {
+        if proposed_source(path) {
+            continue;
+        }
+        let found =
+            lingua::requirements::discover(Path::new(path), text).map_err(|e| e.to_string())?;
+        all.extend(found.into_iter().map(|r| Declared {
+            id: r.id,
+            record_uid: r.record_uid,
+            line: r.line,
+            source: path,
+        }));
+    }
+    Ok(all)
+}
+
+/// The ties written and waiting for their Record UID, with the line of their document.
+pub fn proposed() -> Vec<Proposed> {
+    PROPOSED
+        .iter()
+        .map(|(id, record_uid, case)| Proposed {
+            id,
+            record_uid,
+            case,
+            source: AILUROS_RECORDS,
+            line: stated_at(AILUROS_SOURCE, id),
+        })
+        .collect()
+}
+
+/// The line of `source` that states requirement `id` (`|> [id] …`).
+fn stated_at(source: &str, id: &str) -> Option<usize> {
+    let marker = format!("[{id}]");
+    source.lines().enumerate().find_map(|(i, line)| {
+        let line = line.trim_start();
+        (line.starts_with("|>") && line.contains(&marker)).then_some(i + 1)
+    })
+}
+
+/// Why a proposed tie cannot be tied yet, naming what is missing; `Ok(())` once every one of them
+/// has its Record UID and its document declares it under that UID — which is the state today,
+/// [`PROPOSED`] being empty.
+///
+/// The moment Lingua assigns a UID this is one table edit: put the [`PROPOSED`] rows in
+/// [`MAPPINGS`] with the assigned UID and add each case's `covers` line in the same change.
+pub fn activate_proposed() -> Result<(), String> {
+    if let Some((id, _, case)) = PROPOSED.iter().find(|(_, uid, _)| uid.is_empty()) {
+        return Err(format!(
+            "{AILUROS_RECORDS}: [{id}] has no stable Record UID, so {case} may not say it covers it: assign the Record's UID through Lingua, then move the five proposed rows into the mappings and add their covers lines together"
+        ));
+    }
+    // Every proposed row has a UID now: the document itself must read, and read with those UIDs.
+    let mut found = Vec::new();
+    for (path, text) in SOURCES {
+        let read = lingua::requirements::discover(Path::new(path), text).map_err(|e| {
+            if e.message.contains(WITHOUT_UID) {
+                format!("{e}: assign it through Lingua before the five ties are activated")
+            } else {
+                e.to_string()
+            }
+        })?;
+        found.extend(read.into_iter().map(|r| Declared {
+            id: r.id,
+            record_uid: r.record_uid,
+            line: r.line,
+            source: path,
+        }));
+    }
+    for (id, record, case) in PROPOSED {
+        match found.iter().find(|d| d.id == *id) {
+            None => {
+                return Err(format!(
+                    "{AILUROS_RECORDS}: [{id}] is not declared any more, so {case} has nothing to cover"
+                ));
+            }
+            Some(d) if d.record_uid != *record => {
+                return Err(format!(
+                    "{}:{}: [{id}] belongs to {}, expected {record}",
+                    d.source, d.line, d.record_uid
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// Each case's requirements (by the case's name), or why the suite may not start.
@@ -54,18 +235,51 @@ pub fn tie(
     declared: &[Declared],
     cases: &[Case],
 ) -> Result<BTreeMap<String, Vec<serde_json::Value>>, String> {
+    tie_with(MAPPINGS, declared, cases)
+}
+
+/// [`tie`] over a given table of mappings, so each refusal has a test of its own.
+fn tie_with(
+    mappings: &[(&str, &str, &str)],
+    declared: &[Declared],
+    cases: &[Case],
+) -> Result<BTreeMap<String, Vec<serde_json::Value>>, String> {
     if cases.first().is_none_or(|c| c.name != MANDATORY) {
         return Err("The mandatory Protein Add filter case must run first".into());
     }
-    let mut rules: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
-    for (id, record, line) in declared {
-        let (_, mapped_record, case) = MAPPINGS
-            .iter()
-            .find(|(mapped, _, _)| mapped == id)
-            .ok_or_else(|| format!("{SOURCE_PATH}:{line}: no Laboratory case maps to [{id}]"))?;
-        if mapped_record != record {
+    // A duplicate or an unassigned Record stops the selection before any case runs: a requirement
+    // tied twice, or tied to a Record that has no UID, is no tie at all.
+    for (i, (id, record, case)) in mappings.iter().enumerate() {
+        if let Some((other, _, _)) = mappings[..i].iter().find(|(seen, _, _)| seen == id) {
             return Err(format!(
-                "{SOURCE_PATH}:{line}: [{id}] belongs to {record}, expected {mapped_record}"
+                "Two Laboratory mappings name [{other}], which must be tied to exactly one case"
+            ));
+        }
+        if record.is_empty() {
+            return Err(format!(
+                "[{id}] has no Record UID, so {case} may not be tied to it: see the proposed ties"
+            ));
+        }
+    }
+    for (i, d) in declared.iter().enumerate() {
+        if let Some(other) = declared[..i].iter().find(|seen| seen.id == d.id) {
+            return Err(format!(
+                "{}:{}: [{}] is declared again, after {}:{}",
+                d.source, d.line, d.id, other.source, other.line
+            ));
+        }
+    }
+    let mut rules: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
+    for d in declared {
+        let (source, id, line) = (d.source, &d.id, d.line);
+        let (_, mapped_record, case) = mappings
+            .iter()
+            .find(|(mapped, _, _)| *mapped == id)
+            .ok_or_else(|| format!("{source}:{line}: no Laboratory case maps to [{id}]"))?;
+        if *mapped_record != d.record_uid {
+            return Err(format!(
+                "{source}:{line}: [{id}] belongs to {}, expected {mapped_record}",
+                d.record_uid
             ));
         }
         let mut matching = cases.iter().filter(|c| c.name == *case);
@@ -81,18 +295,18 @@ pub fn tie(
                 matched.path
             ));
         }
-        rules.entry(matched.name.clone()).or_default().push(serde_json::json!({ "source": SOURCE_PATH, "id": id, "record_uid": record, "line": line }));
+        rules.entry(matched.name.clone()).or_default().push(
+            serde_json::json!({ "source": source, "id": id, "record_uid": d.record_uid, "line": line }),
+        );
     }
-    for (id, _, _) in MAPPINGS {
-        if !declared.iter().any(|(d, _, _)| d == id) {
-            return Err(format!(
-                "Stale Laboratory mapping for [{id}] in {SOURCE_PATH}"
-            ));
+    for (id, _, _) in mappings {
+        if !declared.iter().any(|d| d.id == *id) {
+            return Err(format!("Stale Laboratory mapping for [{id}]"));
         }
     }
     for case in cases {
         if let Some(id) = case.covers.iter().find(|id| {
-            !MAPPINGS
+            !mappings
                 .iter()
                 .any(|(mapped, _, c)| mapped == *id && *c == case.name)
         }) {
@@ -103,6 +317,39 @@ pub fn tie(
         }
     }
     Ok(rules)
+}
+
+/// Every requirement the run knows of, tied and proposed alike: its document, its id, its Record,
+/// its line, the case that checks it and which of the two it is. A reader sees at a glance what is
+/// credited and what is only written down.
+pub fn report(rules: &BTreeMap<String, Vec<serde_json::Value>>) -> serde_json::Value {
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for (case, tied) in rules {
+        for rule in tied {
+            out.push(serde_json::json!({
+                "source": rule.get("source"),
+                "id": rule.get("id"),
+                "record_uid": rule.get("record_uid"),
+                "line": rule.get("line"),
+                "case": case,
+                "state": "tied",
+            }));
+        }
+    }
+    for p in proposed() {
+        out.push(serde_json::json!({
+            "source": p.source,
+            "id": p.id,
+            "record_uid": p.record_uid,
+            "line": p.line,
+            "case": p.case,
+            "state": "proposed",
+        }));
+    }
+    out.sort_by(|a, b| {
+        (a["state"].as_str(), a["id"].as_str()).cmp(&(b["state"].as_str(), b["id"].as_str()))
+    });
+    serde_json::json!(out)
 }
 
 #[cfg(test)]
@@ -117,22 +364,39 @@ mod tests {
         c
     }
 
+    fn at(id: &str, record: &str, line: usize) -> Declared {
+        Declared {
+            id: id.into(),
+            record_uid: record.into(),
+            line,
+            source: SOURCE_PATH,
+        }
+    }
+
     fn declared_now() -> Vec<Declared> {
         MAPPINGS
             .iter()
-            .map(|(id, record, _)| (id.to_string(), record.to_string(), 1))
+            .map(|(id, record, _)| at(id, record, 1))
             .collect()
+    }
+
+    fn tied_cases() -> [Case; 2] {
+        [
+            case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
+            case("edit_panel_usable_bounds", &["edit-panel-geometry"]),
+        ]
     }
 
     #[test]
     fn the_first_protein_case_and_edit_geometry_cover_the_rules() {
-        let cases = [
-            case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
-            case("edit_panel_usable_bounds", &["edit-panel-geometry"]),
-        ];
+        let cases = tied_cases();
         let rules = tie(&declared_now(), &cases).expect("the suite may start");
         assert_eq!(rules[MANDATORY].len(), 2);
         assert_eq!(rules["edit_panel_usable_bounds"].len(), 1);
+        assert_eq!(
+            rules[MANDATORY][0]["source"],
+            serde_json::json!(SOURCE_PATH)
+        );
         let swapped = [cases[1].clone(), cases[0].clone()];
         assert_eq!(
             tie(&declared_now(), &swapped).expect_err("the mandatory case is first"),
@@ -142,12 +406,9 @@ mod tests {
 
     #[test]
     fn stale_mappings_and_unmapped_requirements_stop_the_suite() {
-        let cases = [
-            case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
-            case("edit_panel_usable_bounds", &["edit-panel-geometry"]),
-        ];
+        let cases = tied_cases();
         let mut more = declared_now();
-        more.push(("new-rule".into(), "r_X".into(), 9));
+        more.push(at("new-rule", "r_X", 9));
         assert!(
             tie(&more, &cases)
                 .expect_err("an unmapped requirement")
@@ -155,7 +416,7 @@ mod tests {
         );
         let fewer: Vec<Declared> = declared_now()
             .into_iter()
-            .filter(|(id, _, _)| id != "edit-panel-geometry")
+            .filter(|d| d.id != "edit-panel-geometry")
             .collect();
         assert!(
             tie(&fewer, &cases)
@@ -170,13 +431,141 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_document_declares_what_the_mappings_name() {
-        let found = declared().expect("the document reads");
+    fn a_duplicate_declaration_or_mapping_and_a_wrong_record_stop_the_suite() {
+        let cases = tied_cases();
+        // The same requirement declared by two documents: neither tie is the tie.
+        let mut twice = declared_now();
+        twice.push(Declared {
+            id: "edit-panel-geometry".into(),
+            record_uid: "r_5FH4XFDNTBBBYKZNZG3GP2M7VM".into(),
+            line: 12,
+            source: AILUROS_RECORDS,
+        });
+        let e = tie(&twice, &cases).expect_err("a duplicate declaration");
+        assert!(
+            e.contains("[edit-panel-geometry] is declared again") && e.contains(AILUROS_RECORDS),
+            "{e}"
+        );
+        // Two mappings naming one requirement.
+        let doubled = [
+            MAPPINGS[0],
+            MAPPINGS[1],
+            MAPPINGS[2],
+            (
+                "edit-panel-geometry",
+                "r_5FH4XFDNTBBBYKZNZG3GP2M7VM",
+                MANDATORY,
+            ),
+        ];
+        let e = tie_with(&doubled, &declared_now(), &cases).expect_err("a duplicate mapping");
+        assert!(
+            e.contains("Two Laboratory mappings name [edit-panel-geometry]"),
+            "{e}"
+        );
+        // A mapping whose Record is not the one the document states.
+        let e = tie(
+            &[
+                at("protein-readable-text", "r_04PESBG43ASBNW30QDN8KQPARV", 1),
+                at("protein-laboratory", "r_04PESBG43ASBNW30QDN8KQPARV", 2),
+                at("edit-panel-geometry", "r_ELSEWHERE", 3),
+            ],
+            &cases,
+        )
+        .expect_err("a wrong Record");
+        assert!(
+            e.contains("[edit-panel-geometry] belongs to r_ELSEWHERE"),
+            "{e}"
+        );
+        // A row whose Record has no uid: refused before any case runs. The five Ailuros ties are
+        // assigned now, so this is the seam itself, exercised with a synthetic row.
+        let unassigned = [
+            MAPPINGS[0],
+            MAPPINGS[1],
+            MAPPINGS[2],
+            ("ailuros-native-bench", "", "ailuros_native_bench"),
+        ];
+        let e = tie_with(&unassigned, &declared_now(), &cases).expect_err("an unassigned Record");
+        assert!(
+            e.contains("[ailuros-native-bench] has no Record UID"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn a_case_may_not_claim_a_requirement_no_mapping_ties_to_it() {
+        let cases = [
+            case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
+            case(
+                "edit_panel_usable_bounds",
+                &["edit-panel-geometry", "ailuros-native-bench"],
+            ),
+        ];
+        let e = tie(&declared_now(), &cases).expect_err("a claimed requirement");
+        assert!(
+            e.contains("the case covers [ailuros-native-bench], which no mapping ties to it"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn the_bundled_documents_declare_what_the_mappings_name() {
+        let found = declared().expect("every document reads");
         for (id, _, _) in MAPPINGS {
-            assert!(
-                found.iter().any(|(d, _, _)| d == id),
-                "[{id}] is in the document"
+            assert!(found.iter().any(|d| d.id == *id), "[{id}] is in a document");
+            assert_eq!(
+                found
+                    .iter()
+                    .filter(|d| d.id == *id)
+                    .map(|d| d.source)
+                    .next(),
+                Some(SOURCE_PATH)
             );
+        }
+    }
+
+    #[test]
+    fn the_five_ailuros_ties_are_tied_to_the_record_that_states_them() {
+        // The Record's uid was minted by `lingua uids --write`; the five moved into the mappings
+        // and their cases gained `covers` in the same change, so nothing is proposed any more.
+        assert!(
+            PROPOSED.is_empty(),
+            "the seam is empty: every tie is assigned"
+        );
+        assert!(proposed().is_empty());
+        activate_proposed().expect("every tie has its Record uid and every document reads");
+
+        let found = declared().expect("every document reads");
+        let five = [
+            "ailuros-project-format",
+            "ailuros-native-bench",
+            "ailuros-component-behavior",
+            "ailuros-simulation-detail",
+            "ailuros-independence",
+        ];
+        for id in five {
+            let declared = found
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap_or_else(|| panic!("{AILUROS_RECORDS} states [{id}]"));
+            assert_eq!(declared.source, AILUROS_RECORDS);
+            assert_eq!(declared.record_uid, AILUROS_RECORD);
+            let (_, record, _) = MAPPINGS
+                .iter()
+                .find(|(mapped, _, _)| *mapped == id)
+                .unwrap_or_else(|| panic!("[{id}] is tied"));
+            assert_eq!(*record, AILUROS_RECORD, "[{id}] names its own Record");
+        }
+        // Three from `Lince.lingua` and five from `Ailuros.lingua`, every one tied.
+        let rules = tie(&declared_now(), &tied_cases()).expect("the suite may start");
+        let report = report(&rules);
+        let rows = report.as_array().expect("the requirements");
+        assert_eq!(rows.len(), 8);
+        let states: Vec<&str> = rows.iter().filter_map(|r| r["state"].as_str()).collect();
+        assert_eq!(states.iter().filter(|s| **s == "tied").count(), 8);
+        assert_eq!(states.iter().filter(|s| **s == "proposed").count(), 0);
+        for row in rows {
+            assert!(row["source"].is_string() && row["case"].is_string());
+            assert_ne!(row["record_uid"], serde_json::json!(""));
         }
     }
 }

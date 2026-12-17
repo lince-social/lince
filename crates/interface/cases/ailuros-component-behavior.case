@@ -1,0 +1,91 @@
+# Ailuros · the knob and an unfamiliar variant authored through the library editor, with no
+# recompilation (`Potentiometer.lingua`, "Unknown part after build").
+#
+# The voltages are the specification's own. An ideal 5 V source across VIN and RET, the control at
+# half travel, SENSE probed against RET:
+#   · a 10 kΩ track with an ideal wiper gives 2.000000 V under a 10 kΩ meter;
+#   · the variant adds a 100 Ω wiper contact resistor on a private node, so the same meter reads
+#     2.5 × 10000 / (2500 + 100 + 10000), about 1.984127 V, while the unloaded reading stays
+#     2.500 V.
+# Both within 1 mV, on the same executable before and after a reopen.
+case ailuros_component_behavior
+covers ailuros-component-behavior
+tags interface ailuros
+timeout 90
+data "ailuros-behavior"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "New project" in "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Knob"
+
+# Author the knob: New component → Behavior, three ports, one control, two track elements.
+click button "New component" in "Ailuros Project"
+wait for group "Library" in "Ailuros Project"
+click button "Behavior" in "Ailuros Project"
+click field "Track resistance" in "Ailuros Project"
+type "10 kΩ"
+click field "Control position" in "Ailuros Project"
+type "0.5"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+
+# Insert it, apply the ideal supply and probe SENSE with a 10 kΩ meter at half travel.
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+type "10 kΩ"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
+wait for label "Supply current" in "Ailuros Project" other ""
+
+# The unfamiliar variant: fresh identities, a private node and a 100 Ω wiper contact resistor,
+# with the external port order unchanged.
+click button "New component" in "Ailuros Project"
+click button "Behavior" in "Ailuros Project"
+click field "Track resistance" in "Ailuros Project"
+type "10 kΩ"
+click field "Component value" in "Ailuros Project"
+type "100 Ω"
+click button "Publish revision" in "Ailuros Project"
+wait committed "Project revision"
+click field "Control position" in "Ailuros Project"
+type "0.5"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+# Unloaded, the same variant reads the ideal 2.500 V.
+click button "Detach meter" in "Ailuros Project"
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Save and reopen on the same executable: the unfamiliar part answers the same.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+click button "History" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+click button "Attach meter" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+type "10 kΩ"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 1.984127 within 0.001
+
+# An unsupported model is rejected, and the placement it was bound to stays usable: the previous
+# result keeps its own inputs and the Inspector still resolves the part.
+click button "New component" in "Ailuros Project"
+click button "Behavior" in "Ailuros Project"
+click field "Component value" in "Ailuros Project"
+type "unsupported-primitive"
+click button "Publish revision" in "Ailuros Project"
+wait for label "Check findings" in "Ailuros Project" other ""
+wait for label "Can it run?" in "Ailuros Project" other ""
+wait for label "Last valid result" in "Ailuros Project" number 1.984127 within 0.001
+click button "Inspector" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" other ""
+wait for label "Simulation detail" in "Ailuros Project" other ""
+tree

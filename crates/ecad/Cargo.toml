@@ -12,6 +12,8 @@ rstar = "=0.12.2"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# Bounded IPC-2581C readback: a delivery is read independently of the writer that made it.
+quick-xml.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
 
 [lints]
@@ -20,3 +22,4 @@ workspace = true
 [dev-dependencies]
 tempfile = "=3.27.0"
 tokio.workspace = true
+zip.workspace = true

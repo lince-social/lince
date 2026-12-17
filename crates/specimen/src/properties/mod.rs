@@ -1,8 +1,12 @@
-//! Inline material candidates computed from a selected specimen revision.
+//! Inline material candidates computed from a selected specimen revision, and the material
+//! revisions a design assigns to its regions ([`material`], Ailuros 06): properties with their
+//! units, validity intervals and uncertainties, relations over an operating point, imported values
+//! that keep their originals, and coupon observations for `evidence/`.
 pub mod binding;
 pub mod bulk;
 pub mod density;
 pub mod elastic;
+pub mod material;
 
 use crate::Result;
 

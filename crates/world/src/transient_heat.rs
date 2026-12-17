@@ -1,5 +1,21 @@
 //! Implicit axial conduction. Half-capacity end nodes carry combined film and radiation
 //! to the same enclosure on both ends. Other slab faces are insulated.
+//!
+//! ## Bounded runs and the single-temperature projection (Ailuros 07, Fidelity.lingua)
+//!
+//! [`run`] advances a slab for a fixed number of steps inside a study's element and wall-clock
+//! budget, and reports the heat stored over the whole run. [`project`] reduces a temperature
+//! profile to one temperature: it keeps the mean and the stored heat, and it **rejects** the
+//! reduction when the local deviation from that mean exceeds the limit the study declared, or when
+//! the Biot number exceeds the strict [`BIOT_LIMIT`]. A rejected projection still carries its
+//! numbers, so the mean and the stored heat stay inspectable while the approximation does not.
+//!
+//! [`Slab::admits`] is the geometry precondition of [`crate::steady_heat::admits`]: a rod is not a
+//! slab. It gates [`run`], not [`Slab::advance`], whose existing callers declare their own domain.
+
+use crate::study::{Error as StudyError, StudySettings};
+use crate::steady_heat::{SlabGeometry, Violation, admits};
+use std::time::Instant;
 #[derive(Clone, Copy, Debug)]
 pub struct Slab {
     pub length: f64,
@@ -12,6 +28,170 @@ pub struct Slab {
     pub film: f64,
     pub emissivity: f64,
 }
+/// The strict limit on the Biot number for reducing a field to one temperature. The classical
+/// lumped-capacitance limit is 0.1; this one is half of it, so 0.05 is admitted and 0.1 is not.
+pub const BIOT_LIMIT: f64 = 0.05;
+
+/// A temperature field reduced to one temperature.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reduction {
+    pub mean_k: f64,
+    /// The heat the capacity holds at that mean, joules.
+    pub stored_j: f64,
+    /// The greatest local departure from the mean, kelvin.
+    pub deviation_k: f64,
+    pub biot: f64,
+}
+
+impl Reduction {
+    /// Whether the original field can be recovered from this one temperature, or must be
+    /// recomputed. Only a uniform field can be recovered.
+    pub fn recoverable(&self) -> bool {
+        self.deviation_k == 0.
+    }
+}
+
+/// What the projection decided. A rejection keeps the numbers it measured.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Projection {
+    Accepted(Reduction),
+    Rejected { reason: String, reduction: Reduction },
+}
+
+impl Projection {
+    pub fn reduction(&self) -> Reduction {
+        match self {
+            Self::Accepted(r) => *r,
+            Self::Rejected { reduction, .. } => *reduction,
+        }
+    }
+
+    pub fn accepted(&self) -> bool {
+        matches!(self, Self::Accepted(_))
+    }
+}
+
+/// Projects a temperature profile onto one temperature, with the stored heat its capacity holds.
+///
+/// `rise_k` is the profile across the thickness, end nodes included; its mean is taken with the
+/// same half-weight ends [`Slab::mean`] uses, so a linear profile reduces to its midpoint.
+pub fn project(
+    capacity_j_per_k: f64,
+    rise_k: &[f64],
+    biot: f64,
+    deviation_limit_k: f64,
+) -> Result<Projection, String> {
+    if !capacity_j_per_k.is_finite() || capacity_j_per_k <= 0. {
+        return Err("a heat capacity must be positive and finite".into());
+    }
+    if rise_k.len() < 2 || !rise_k.iter().all(|t| t.is_finite()) {
+        return Err("a profile needs at least two finite temperatures".into());
+    }
+    if !biot.is_finite() || biot < 0. || !deviation_limit_k.is_finite() || deviation_limit_k < 0. {
+        return Err("the Biot number and the deviation limit must be magnitudes".into());
+    }
+    let mean_k = Slab::mean(rise_k);
+    let deviation_k = rise_k
+        .iter()
+        .map(|t| (t - mean_k).abs())
+        .fold(0.0_f64, f64::max);
+    let reduction = Reduction {
+        mean_k,
+        stored_j: capacity_j_per_k * mean_k,
+        deviation_k,
+        biot,
+    };
+    if biot > BIOT_LIMIT {
+        return Ok(Projection::Rejected {
+            reason: format!(
+                "a Biot number of {biot} is over the strict limit of {BIOT_LIMIT}: one temperature \
+                 does not stand for this body"
+            ),
+            reduction,
+        });
+    }
+    if deviation_k > deviation_limit_k {
+        return Ok(Projection::Rejected {
+            reason: format!(
+                "the local deviation of {deviation_k} K is over the declared {deviation_limit_k} K: \
+                 the mean and the stored heat hold, the single temperature does not"
+            ),
+            reduction,
+        });
+    }
+    Ok(Projection::Accepted(reduction))
+}
+
+/// A bounded transient run: `steps` implicit steps of `dt`, with the heat stored over the whole
+/// run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub temperature: Vec<f64>,
+    /// The rise of the mean temperature over the run, kelvin.
+    pub rise_k: f64,
+    /// The heat the body's capacity holds more of, joules.
+    pub stored_j: f64,
+    pub absorbed_j: f64,
+    pub lost_j: f64,
+    pub steps: usize,
+}
+
+/// Advances `slab` from `start` for `steps` steps of `dt`, inside the study's budget and only on a
+/// geometry the 1-D model applies to.
+pub fn run(
+    slab: Slab,
+    start: &[f64],
+    dt: f64,
+    steps: usize,
+    settings: &StudySettings,
+) -> Result<Run, StudyError> {
+    slab.admits()?;
+    if steps == 0 || steps > 1_000_000 {
+        return Err(StudyError::Budget {
+            what: format!("{steps} steps"),
+            limit: "1 to 1,000,000 steps".into(),
+        });
+    }
+    if start.len() > settings.max_elements {
+        return Err(StudyError::Budget {
+            what: format!("{} nodes", start.len()),
+            limit: format!("{} elements", settings.max_elements),
+        });
+    }
+    if !(3..=257).contains(&start.len()) {
+        return Err(StudyError::Geometry {
+            condition: format!("an axial mesh of {} nodes is outside 3 to 257", start.len()),
+        });
+    }
+    let clock = Instant::now();
+    let before = Slab::mean(start);
+    let mut temperature = start.to_owned();
+    let (mut absorbed_j, mut lost_j) = (0., 0.);
+    for taken in 0..steps {
+        let step = slab
+            .advance(&temperature, dt)
+            .map_err(|reason| StudyError::Geometry { condition: reason })?;
+        temperature = step.temperature;
+        absorbed_j += step.absorbed_j;
+        lost_j += step.lost_j;
+        if clock.elapsed().as_millis() > u128::from(settings.max_wall_ms) {
+            return Err(StudyError::Budget {
+                what: format!("the transient run, stopped after {} steps", taken + 1),
+                limit: format!("{} ms of wall clock", settings.max_wall_ms),
+            });
+        }
+    }
+    let rise_k = Slab::mean(&temperature) - before;
+    Ok(Run {
+        temperature,
+        rise_k,
+        stored_j: slab.capacity() * rise_k,
+        absorbed_j,
+        lost_j,
+        steps,
+    })
+}
+
 #[derive(Debug)]
 pub struct Step {
     pub temperature: Vec<f64>,
@@ -20,6 +200,19 @@ pub struct Step {
     pub imbalance_j: f64,
 }
 impl Slab {
+    /// The geometry this slab stands for.
+    pub fn geometry(self) -> SlabGeometry {
+        SlabGeometry {
+            length_m: self.length,
+            area_m2: self.area,
+        }
+    }
+
+    /// Whether the 1-D slab model applies to this body at all, naming the violated condition.
+    pub fn admits(self) -> Result<(), Violation> {
+        admits(self.geometry())
+    }
+
     pub fn biot(self) -> f64 {
         self.film * self.length / (2. * self.k)
     }

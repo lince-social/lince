@@ -1141,6 +1141,13 @@ impl Desk {
                         anchors: Vec::new(),
                         ..s
                     }),
+                    // A copy stands where it is put: it holds no mate to another occurrence,
+                    // as it holds no joint.
+                    mates: Vec::new(),
+                    // Cloning the design creates no physical stock: the unit fitted at the
+                    // source stays where it is (stage 01).
+                    installation: None,
+                    harness: from.harness.clone(),
                 };
                 let edit = Edit {
                     request,

@@ -44,6 +44,12 @@ pub enum Field {
     Shape(SlotId),
     /// A placement's analytic wall (stage 028).
     Wall(SlotId),
+    /// The mates between the occurrences below a placement (stage 05).
+    Mate(SlotId),
+    /// The serialized physical unit fitted at a placement, and its interval (stage 01).
+    Installation(SlotId),
+    /// The harness a placement carries (stage 05).
+    Harness(SlotId),
 }
 
 impl Field {
@@ -62,6 +68,9 @@ impl Field {
             | Field::Mount(s)
             | Field::Wall(s)
             | Field::Relations(s)
+            | Field::Mate(s)
+            | Field::Installation(s)
+            | Field::Harness(s)
             | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
@@ -110,6 +119,15 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     if placement.shape.is_some() {
         out.push(Field::Shape(slot));
     }
+    if !placement.mates.is_empty() {
+        out.push(Field::Mate(slot));
+    }
+    if placement.installation.is_some() {
+        out.push(Field::Installation(slot));
+    }
+    if placement.harness.is_some() {
+        out.push(Field::Harness(slot));
+    }
 }
 
 /// The support an attached mount stands on: a placement it refers to.
@@ -149,6 +167,9 @@ impl DocOp {
             DocOp::Wall { slot, .. } => out.push(Field::Wall(*slot)),
             DocOp::Relate { slot, .. } => out.push(Field::Relations(*slot)),
             DocOp::Shape { slot, .. } => out.push(Field::Shape(*slot)),
+            DocOp::Mate { slot, .. } => out.push(Field::Mate(*slot)),
+            DocOp::Install { slot, .. } => out.push(Field::Installation(*slot)),
+            DocOp::Harness { slot, .. } => out.push(Field::Harness(*slot)),
         }
         tidy(out)
     }
@@ -232,6 +253,17 @@ impl DocOp {
             }
             DocOp::Shape { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Shape(*slot)]);
+            }
+            DocOp::Mate { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Mate(*slot)]);
+            }
+            // The one-place-at-a-time rule reads every other placement's installation when the
+            // op applies; the field named here is the placement's own.
+            DocOp::Install { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Installation(*slot)]);
+            }
+            DocOp::Harness { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Harness(*slot)]);
             }
         }
         tidy(out)

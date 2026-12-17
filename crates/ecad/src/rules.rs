@@ -1,9 +1,14 @@
-//! Synchronous two-layer checks. The R-tree only identifies candidate pairs.
-//! Land contact and clearance use round-ended segments in board nanometres.
+//! Synchronous checks over an ordered copper stack. The R-tree only identifies candidate pairs.
+//! Land contact and clearance measure the real copper: a circular pad, a track and a via barrel
+//! are round-ended segments in board nanometres, every other land is its exact board polygon,
+//! and a copper region is measured by its boundary. A clearance to a rectangular pad therefore
+//! reads at its corner, which is where a short would actually happen. Physical islands are
+//! reconstructed by [`crate::routing::islands`] before any net attribute is read.
+use crate::routing::{Island, Layers, try_islands};
 use crate::{
     Design, Document, Id, MAX_COORD, Pin, Point, Result, Role, Shape, Side,
-    geometry::{Indexed, Land, Sets},
-    pad_at,
+    geometry::{Indexed, Land, Sets, bounds_of, spacing_with},
+    land_outline, pad_at, pad_side,
 };
 use rstar::RTree;
 use serde::{Deserialize, Serialize};
@@ -21,6 +26,8 @@ pub enum Rule {
     RequiredPin,
     ConflictingDrivers,
     Short,
+    /// One island of touching copper carrying more than one net, whatever the names are.
+    CrossNetShort,
     Open,
     Clearance,
     Width,
@@ -52,6 +59,9 @@ pub struct Finding {
     pub location: Point,
     pub measured_nm: Option<f64>,
     pub limit_nm: Option<i64>,
+    /// The net names an island carries, for [`Rule::CrossNetShort`]; empty for every other rule.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nets: Vec<String>,
     pub waiver: Option<String>,
 }
 #[derive(Debug, serde::Serialize)]
@@ -87,12 +97,60 @@ impl Report {
             location,
             measured_nm,
             limit_nm,
+            nets: Vec::new(),
             waiver: None,
         });
         Ok(())
     }
 }
+/// The findings of `doc` against `limits` on a two-layer board.
 pub fn check(doc: &Document, limits: Limits, waivers: &[Waiver]) -> Result<Report> {
+    check_on(doc, limits, waivers, &Layers::two_sided())
+}
+
+/// Where each object of a finding stands on the board.
+fn locate(design: &Design, object: Object) -> Option<Point> {
+    match object {
+        Object::Pin(pin) => design.select(pin).map(|s| s.board_at),
+        Object::Copper(id) => design.board.copper.get(&id).map(|c| c.at),
+    }
+}
+
+/// The shorts across differently named nets: an island of touching copper whose pieces claim
+/// more than one net. The finding names both net names and every touching object, and is
+/// reached without reading a net attribute until the islands are already built.
+pub fn cross_net_shorts(islands: &[Island], design: &Design) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for island in islands.iter().filter(|i| i.nets.len() > 1) {
+        let mut objects = island.objects.clone();
+        objects.sort();
+        findings.push(Finding {
+            rule: Rule::CrossNetShort,
+            location: objects
+                .first()
+                .and_then(|o| locate(design, *o))
+                .unwrap_or([0, 0]),
+            nets: island
+                .nets
+                .iter()
+                .filter_map(|n| design.nets.get(n).map(|net| net.name.clone()))
+                .collect(),
+            objects,
+            measured_nm: Some(0.),
+            limit_nm: Some(0),
+            waiver: None,
+        });
+    }
+    findings
+}
+
+/// The findings of `doc` against `limits` on the copper stack `layers`.
+pub fn check_on(
+    doc: &Document,
+    limits: Limits,
+    waivers: &[Waiver],
+    layers: &Layers,
+) -> Result<Report> {
     if [
         limits.clearance,
         limits.min_width,
@@ -114,6 +172,13 @@ pub fn check(doc: &Document, limits: Limits, waivers: &[Waiver]) -> Result<Repor
     };
     let lands = electrical(design, &mut report)?;
     physical(design, &lands, &mut report)?;
+    // Physical islands first, net names second: a short is a fact about copper.
+    for finding in cross_net_shorts(&try_islands(design, layers)?, design) {
+        if report.findings.len() >= 65536 {
+            return Err("diagnostic budget exhausted; check incomplete".into());
+        }
+        report.findings.push(finding);
+    }
     report
         .findings
         .sort_by(|a, b| (a.rule, &a.objects).cmp(&(b.rule, &b.objects)));
@@ -136,7 +201,14 @@ pub fn check(doc: &Document, limits: Limits, waivers: &[Waiver]) -> Result<Repor
     }
     Ok(report)
 }
-fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Land>> {
+/// A piece of copper with the exact board polygon of a land that is not round. An empty
+/// outline means the round-ended segment in `land` already is the exact copper.
+struct Shaped {
+    land: Land,
+    outline: Vec<Point>,
+}
+
+fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
     let mut lands = Vec::new();
     let mut membership = BTreeMap::new();
     let mut drivers = BTreeMap::new();
@@ -192,14 +264,27 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Land>> {
                 )?;
             }
             let at = pad_at(inst, t).ok_or("invalid pad position")?;
-            lands.push(Land {
-                id: object,
-                net,
-                side: t.side.clone(),
-                start: at,
-                end: at,
-                diameter: t.diameter,
-                drill: t.drill,
+            // A round land is exactly its own capsule; anything else is measured by the real
+            // polygon the island reconstruction already uses.
+            let outline = match t.land() {
+                crate::Land::Circle { .. } => Vec::new(),
+                _ => land_outline(inst, t),
+            };
+            lands.push(Shaped {
+                land: Land {
+                    id: object,
+                    net,
+                    side: if t.hole().through() {
+                        Side::Both
+                    } else {
+                        pad_side(inst, t)
+                    },
+                    start: at,
+                    end: at,
+                    diameter: t.diameter(),
+                    drill: t.drill(),
+                },
+                outline,
             });
         }
     }
@@ -207,31 +292,58 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Land>> {
         let (side, end, diameter, drill) = match &c.shape {
             Shape::Track { end, width, side } => (side.clone(), *end, *width, 0),
             Shape::Via { diameter, drill } => (Side::Both, c.at, *diameter, *drill),
+            Shape::Region { outline, side } => {
+                // A region is checked by its boundary: one zero-width edge at a time, all
+                // carrying the region's own identity.
+                for i in 0..outline.len() {
+                    let a = outline[i];
+                    let b = outline[(i + 1) % outline.len()];
+                    lands.push(Shaped {
+                        land: Land {
+                            id: Object::Copper(id),
+                            net: Some(c.net),
+                            side: side.clone(),
+                            start: [c.at[0] + a[0], c.at[1] + a[1]],
+                            end: [c.at[0] + b[0], c.at[1] + b[1]],
+                            diameter: 0,
+                            drill: 0,
+                        },
+                        outline: Vec::new(),
+                    });
+                }
+                continue;
+            }
         };
-        lands.push(Land {
-            id: Object::Copper(id),
-            net: Some(c.net),
-            side,
-            start: c.at,
-            end,
-            diameter,
-            drill,
+        lands.push(Shaped {
+            land: Land {
+                id: Object::Copper(id),
+                net: Some(c.net),
+                side,
+                start: c.at,
+                end,
+                diameter,
+                drill,
+            },
+            outline: Vec::new(),
         });
     }
     Ok(lands)
 }
-fn physical(design: &Design, lands: &[Land], report: &mut Report) -> Result<()> {
+/// The physical rules. The R-tree stays the broad phase: it indexes each piece by the box of
+/// its real copper, so a corner is never dropped before the exact measure runs.
+fn physical(design: &Design, lands: &[Shaped], report: &mut Report) -> Result<()> {
     let limits = report.limits;
     let tree = RTree::bulk_load(
         lands
             .iter()
             .enumerate()
-            .map(|(i, l)| Indexed(i, l.bounds(0)))
+            .map(|(i, s)| Indexed(i, bounds_of(&s.land, &s.outline, 0)))
             .collect(),
     );
     let mut sets = Sets::new(lands.len());
     let mut candidates = 0;
-    for (i, l) in lands.iter().enumerate() {
+    for (i, shaped) in lands.iter().enumerate() {
+        let l = &shaped.land;
         let radius = l.diameter as f64 / 2.;
         let (edge, edge_at) = [l.start, l.end]
             .into_iter()
@@ -249,7 +361,7 @@ fn physical(design: &Design, lands: &[Land], report: &mut Report) -> Result<()> 
             (Rule::Edge, true, edge, limits.edge),
             (
                 Rule::Width,
-                matches!(l.id, Object::Copper(_)) && l.drill == 0,
+                matches!(l.id, Object::Copper(_)) && l.drill == 0 && l.diameter > 0,
                 l.diameter as f64,
                 limits.min_width,
             ),
@@ -271,7 +383,9 @@ fn physical(design: &Design, lands: &[Land], report: &mut Report) -> Result<()> 
                 )?;
             }
         }
-        for p in tree.locate_in_envelope_intersecting(&l.bounds(limits.clearance)) {
+        for p in
+            tree.locate_in_envelope_intersecting(&bounds_of(l, &shaped.outline, limits.clearance))
+        {
             if p.0 <= i {
                 continue;
             }
@@ -279,11 +393,12 @@ fn physical(design: &Design, lands: &[Land], report: &mut Report) -> Result<()> 
             if candidates > 4_000_000 {
                 return Err("copper pair budget exhausted; check incomplete".into());
             }
-            let r = &lands[p.0];
+            let other = &lands[p.0];
+            let r = &other.land;
             if l.side != Side::Both && r.side != Side::Both && l.side != r.side {
                 continue;
             }
-            let (distance, location) = l.spacing(r);
+            let (distance, location) = spacing_with(l, &shaped.outline, r, &other.outline);
             if l.net.is_some() && l.net == r.net {
                 if distance <= 0. {
                     sets.join(i, p.0);
@@ -313,7 +428,8 @@ fn physical(design: &Design, lands: &[Land], report: &mut Report) -> Result<()> 
         }
     }
     let mut first = BTreeMap::new();
-    for (i, l) in lands.iter().enumerate() {
+    for (i, shaped) in lands.iter().enumerate() {
+        let l = &shaped.land;
         if let Some(net) = l.net {
             let root = sets.root(i);
             let (main, id) = *first.entry(net).or_insert((root, l.id));

@@ -13,6 +13,15 @@
 //! publish it: the selection stays on the revision it chose and reads stale.
 //!
 //! Nothing here runs a model: there is no evaluator to start.
+//!
+//! **Required parameters are outside this view.** A model may take a parameter with no default
+//! (Ailuros Behavior: "a required input with no default. Keep a missing value unresolved"), and
+//! `BehaviorModel::defaults` gives only the parameters that have one. Choosing such a model
+//! here is refused by the document, naming the parameters it still needs, and no value is
+//! invented to get past it; "Apply parameters" edits an existing selection and so cannot supply
+//! one first. Authoring a value for a required parameter belongs to the project library editor,
+//! which asks for it before the selection is made. The B42 fixture gives every parameter a
+//! default, so this boundary never blocks the Showoff's own devices.
 
 use std::path::Path;
 

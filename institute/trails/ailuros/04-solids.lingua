@@ -1,4 +1,4 @@
-Ailuros 04 Parametric parts (@ailuros-04: 0, #part-of @ailuros-custom) {
+Ailuros 04 Parametric parts (@ailuros-04: 0, #part-of @ailuros-custom) { r_N9BR7NVDCE0NJBJTYWH6AJA9M9
 Start with the project in 01 and the mounting references in 02. Draw a carrier for the removable sensor head from a blank sketch. Give the camera aperture a clearance, make the board spacing drive two holes and try a thicker wall. A person selecting either hole should be able to follow it back to the dimension that put it there.
 
 ## Rust implementation in Lince
@@ -44,4 +44,4 @@ For this analytic plate use absolute limits of 0.001 mm for coordinates and diam
 In the assembly frame, constrain the left edge to x = 0. Widen the plate from 80 to 100 mm. The local bore centre stays at x = 0 while its assembly position moves from x = 40 to 50 mm. Reopen the project and inspect its STEP assembly in an independent reader. Check both frames, the 10 mm diameter and the volume within declared tolerances. The current faceted reader in `crates/laboratory/src/bracket/exchange.rs` can test triangle repair. Require a precise cylindrical face for this exchange.
 
 Split a referenced face, resolve it, then undo. Cancel a rebuild and crash a worker separately. In both cases recover the previous solid and its attachments. Repeat with an independently drawn carrier.
-}
+} r_N9BR7NVDCE0NJBJTYWH6AJA9M9

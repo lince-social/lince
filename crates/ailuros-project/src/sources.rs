@@ -1,0 +1,983 @@
+//! One reader, writer, validator and selection resolver per supported source family.
+//!
+//! A version 1 package carries whatever bytes its revision carried. This registry says, for each
+//! family of those bytes, where they live, how to tell a valid one from a broken one, how to
+//! resolve a selection inside one, and which edits *this particular file* supports.
+//!
+//! **An unfamiliar source is not an error.** [`Registry::handler`] returns `None` for a path no
+//! family claims, and that is a complete answer: the session keeps those bytes staged exactly as
+//! they arrived, lists them in Project contents with their path, role and digest, and carries them
+//! through an unrelated edit byte for byte. Never partially import an archive because one member
+//! is unrecognised.
+//!
+//! **Read-only is per file, not per family.** [`SourceHandler::support`] reads the actual bytes: a
+//! `.kicad_sch` written by a newer format version, or a JSON document declaring a schema this
+//! build does not know, comes back [`Support::ReadOnly`] with the reason, while its sibling in the
+//! same family stays writable. If an unknown construct could change the meaning of a requested
+//! edit, preserving the file and explaining the boundary is the correct outcome.
+//!
+//! **Patterns, not bare extensions.** [`Family::extensions`] holds path patterns, so a family can
+//! claim one exact file name (`contacts.csv`), every file of a kind (`.kicad_sch`) or everything
+//! below a subdirectory (`bindings/`, which is where several binding records live, one per
+//! occurrence and port). The longest matching pattern under the family's directory wins, which is
+//! how `assembly/bindings.json` reaches the bindings handler while `bench/notes.csv` reaches
+//! nothing and survives untouched.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lince_ailuros_package::manifest::Role;
+use lince_ecad::kicad;
+
+use crate::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity, Resolved, directory};
+use crate::{Error, ProjectId};
+
+/// One family of source bytes: where it lives, what it is called and what it supports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Family {
+    /// The family id, which is also the registry key and the capability suffix.
+    pub id: &'static str,
+    /// The package directory its members live under, with the trailing `/`.
+    pub directory: &'static str,
+    /// Path patterns this family claims: an exact name, a `.extension` suffix, or a
+    /// `subdirectory/` prefix. See the module header.
+    pub extensions: &'static [&'static str],
+    /// The manifest role its members carry when the editor writes them.
+    pub role: Role,
+    /// The edits this family can express at all. [`SourceHandler::support`] decides whether a
+    /// given file admits them.
+    pub operations: &'static [&'static str],
+}
+
+impl Family {
+    /// Whether `path` belongs to this family, and the length of the pattern that matched.
+    ///
+    /// The length is what makes the longest pattern win, so `bindings.json` beats `.json` and an
+    /// exact name beats a subdirectory.
+    pub fn claims(&self, path: &str) -> Option<usize> {
+        let rest = path.strip_prefix(self.directory)?;
+        self.extensions
+            .iter()
+            .filter_map(|pattern| match pattern.strip_suffix('/') {
+                Some(prefix) => rest
+                    .strip_prefix(prefix)
+                    .filter(|tail| tail.starts_with('/') && tail.len() > 1)
+                    .map(|_| pattern.len()),
+                None if path.ends_with(pattern) => Some(pattern.len()),
+                None => None,
+            })
+            .max()
+    }
+
+    /// The discipline that owns this family's directory.
+    pub fn discipline(&self) -> Option<Discipline> {
+        crate::objects::discipline_of(self.directory)
+    }
+}
+
+/// Whether one file admits the edits its family can express.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Support {
+    /// Every operation the family lists may be written to this file.
+    Writable,
+    /// The bytes are valid and preserved, and no edit may be written to them.
+    ReadOnly {
+        /// The read-only boundary in a builder's words: which construct or version caused it.
+        reason: String,
+    },
+}
+
+impl Support {
+    /// Whether an edit may be written.
+    pub fn writable(&self) -> bool {
+        matches!(self, Support::Writable)
+    }
+
+    /// A read-only verdict with a reason.
+    pub fn read_only(reason: impl Into<String>) -> Support {
+        Support::ReadOnly {
+            reason: reason.into(),
+        }
+    }
+}
+
+/// What a source family's adapter must answer.
+pub trait SourceHandler {
+    /// The family this handler serves.
+    fn family(&self) -> &'static Family;
+    /// Whether these bytes are a valid member of the family, naming what is wrong if not.
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error>;
+    /// Resolve one selection inside these bytes at the viewed revision.
+    ///
+    /// `project` is passed in because a durable reference names its project and a handler cannot
+    /// know it: a handler sees bytes, not the session that staged them.
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error>;
+    /// Supported edits for THIS file; an unknown construct makes it read-only.
+    fn support(&self, bytes: &[u8]) -> Support;
+}
+
+/// Every registered family, by id.
+pub struct Registry {
+    handlers: BTreeMap<&'static str, Box<dyn SourceHandler>>,
+}
+
+impl Registry {
+    /// A registry with no families: every path is unfamiliar and stays read-only.
+    pub fn empty() -> Registry {
+        Registry {
+            handlers: BTreeMap::new(),
+        }
+    }
+
+    /// The families this build supports.
+    pub fn standard() -> Registry {
+        let mut registry = Registry::empty();
+        registry.register(Box::new(Kicad(&KICAD_PROJECT)));
+        registry.register(Box::new(Kicad(&KICAD_SHEET)));
+        registry.register(Box::new(Kicad(&KICAD_BOARD)));
+        registry.register(Box::new(Kicad(&KICAD_SYMBOL_LIBRARY)));
+        registry.register(Box::new(Kicad(&KICAD_FOOTPRINT)));
+        registry.register(Box::new(Kicad(&KICAD_LIBRARY_TABLE)));
+        registry.register(Box::new(Json(&BENCH_LAYOUT, "ailuros.layout/1")));
+        registry.register(Box::new(Contacts));
+        registry.register(Box::new(Json(&ASSEMBLY_BINDINGS, "ailuros.bindings/1")));
+        registry.register(Box::new(ModelSelections));
+        registry.register(Box::new(Json(&EXPERIMENT_RECIPE, "")));
+        registry.register(Box::new(Json(&DEPENDENCY_INVENTORY, "ailuros.dependencies/1")));
+        registry.register(Box::new(Json(&REQUIREMENT_DECISIONS, "ailuros.decisions/1")));
+        registry.register(Box::new(Json(&MATERIAL_SET, "ailuros.materials/1")));
+        registry.register(Box::new(Json(&MECHANICAL_FEATURES, "ailuros.features/1")));
+        registry
+    }
+
+    /// Add a handler, replacing any family with the same id.
+    pub fn register(&mut self, handler: Box<dyn SourceHandler>) {
+        self.handlers.insert(handler.family().id, handler);
+    }
+
+    /// The handler for `path`, or `None` when no family claims it.
+    ///
+    /// `None` means *keep these bytes intact and read-only*, not *reject this package*.
+    pub fn handler(&self, path: &str) -> Option<&dyn SourceHandler> {
+        self.handlers
+            .values()
+            .filter_map(|handler| handler.family().claims(path).map(|len| (len, handler)))
+            .max_by_key(|(len, _)| *len)
+            .map(|(_, handler)| handler.as_ref())
+    }
+
+    /// The family id that claims `path`, for Project contents.
+    pub fn family_of(&self, path: &str) -> Option<&'static str> {
+        self.handler(path).map(|handler| handler.family().id)
+    }
+
+    /// Validate `bytes` at `path`; an unfamiliar path validates trivially and stays intact.
+    pub fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        match self.handler(path) {
+            Some(handler) => handler.validate(path, bytes),
+            None => Ok(()),
+        }
+    }
+
+    /// What may be written to `path`. An unfamiliar path is read-only with its reason.
+    pub fn support(&self, path: &str, bytes: &[u8]) -> Support {
+        match self.handler(path) {
+            Some(handler) => handler.support(bytes),
+            None => Support::read_only(format!(
+                "{path} belongs to no known source family, so it is kept exactly as it arrived"
+            )),
+        }
+    }
+
+    /// Every registered family, by id.
+    pub fn families(&self) -> Vec<&'static Family> {
+        self.handlers
+            .values()
+            .map(|handler| handler.family())
+            .collect()
+    }
+
+    /// The default role for a path this registry claims; `Role::Source` for an unfamiliar one,
+    /// because an unrecognised editable input is still an input.
+    pub fn role_of(&self, path: &str) -> Role {
+        self.handler(path)
+            .map(|handler| handler.family().role)
+            .unwrap_or(Role::Source)
+    }
+}
+
+impl Default for Registry {
+    fn default() -> Registry {
+        Registry::standard()
+    }
+}
+
+impl std::fmt::Debug for Registry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registry")
+            .field("families", &self.handlers.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+/// The KiCad project file: JSON, not s-expressions.
+pub static KICAD_PROJECT: Family = Family {
+    id: "kicad-project",
+    directory: "electronics/",
+    extensions: &[".kicad_pro"],
+    role: Role::Source,
+    operations: &["read", "set-title", "set-library-table", "set-text-variable"],
+};
+
+/// A schematic sheet.
+pub static KICAD_SHEET: Family = Family {
+    id: "kicad-sheet",
+    directory: "electronics/",
+    extensions: &[".kicad_sch"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "place-symbol",
+        "remove-symbol",
+        "set-value",
+        "set-reference",
+        "wire",
+        "label",
+        "set-sheet-title",
+    ],
+};
+
+/// A board.
+pub static KICAD_BOARD: Family = Family {
+    id: "kicad-board",
+    directory: "electronics/",
+    extensions: &[".kicad_pcb"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "place-footprint",
+        "move-footprint",
+        "set-side",
+        "route",
+        "set-rule",
+    ],
+};
+
+/// A local symbol library.
+pub static KICAD_SYMBOL_LIBRARY: Family = Family {
+    id: "kicad-symbol-library",
+    directory: "electronics/",
+    extensions: &[".kicad_sym"],
+    role: Role::Source,
+    operations: &["read", "add-symbol", "set-pin", "set-property"],
+};
+
+/// A local footprint.
+pub static KICAD_FOOTPRINT: Family = Family {
+    id: "kicad-footprint",
+    directory: "electronics/",
+    extensions: &[".kicad_mod"],
+    role: Role::Source,
+    operations: &["read", "set-pad", "set-property"],
+};
+
+/// The project-local symbol and footprint library tables.
+pub static KICAD_LIBRARY_TABLE: Family = Family {
+    id: "kicad-library-table",
+    directory: "electronics/",
+    extensions: &["sym-lib-table", "fp-lib-table"],
+    role: Role::Source,
+    operations: &["read", "add-entry", "remove-entry"],
+};
+
+/// The protoboard layout: board identity, hole positions, conductive groups and jumper bends.
+pub static BENCH_LAYOUT: Family = Family {
+    id: "bench-layout",
+    directory: "bench/",
+    extensions: &["layout.json"],
+    role: Role::Source,
+    operations: &["read", "add-hole", "set-group", "bend-jumper"],
+};
+
+/// The contact table: which socket is occupied and where each jumper ends.
+pub static BENCH_CONTACTS: Family = Family {
+    id: "bench-contacts",
+    directory: "bench/",
+    extensions: &["contacts.csv"],
+    role: Role::Source,
+    operations: &["read", "occupy", "vacate", "move-lead"],
+};
+
+/// Stable occurrence and terminal bindings.
+pub static ASSEMBLY_BINDINGS: Family = Family {
+    id: "assembly-bindings",
+    directory: "assembly/",
+    extensions: &["bindings.json", "bindings/"],
+    role: Role::Source,
+    operations: &["read", "bind", "unbind"],
+};
+
+/// The model chosen for each occurrence, with its port associations and typed overrides.
+pub static ASSEMBLY_MODEL_SELECTIONS: Family = Family {
+    id: "assembly-model-selections",
+    directory: "assembly/",
+    extensions: &["model-selections.json"],
+    role: Role::Source,
+    operations: &["read", "select-model", "set-override", "set-port"],
+};
+
+/// An experiment recipe: topology, stimuli, probes, solver settings and tolerances.
+pub static EXPERIMENT_RECIPE: Family = Family {
+    id: "experiment-recipe",
+    directory: "experiments/",
+    extensions: &[".json"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "set-stimulus",
+        "set-probe",
+        "set-solver",
+        "set-tolerance",
+    ],
+};
+
+/// The dependency inventory and the decisions recorded against it.
+pub static DEPENDENCY_INVENTORY: Family = Family {
+    id: "dependency-inventory",
+    directory: "requirements/",
+    extensions: &["dependencies.json"],
+    role: Role::Source,
+    operations: &["read", "add-item", "remove-item", "record-decision"],
+};
+
+/// The builder's recorded decisions on the inventory's obligations.
+///
+/// Kept beside the inventory and never inside it: an inventory states the terms, and a decision
+/// states who accepted them and on what evidence. Neither may carry a local path.
+pub static REQUIREMENT_DECISIONS: Family = Family {
+    id: "requirement-decisions",
+    directory: "requirements/",
+    extensions: &["decisions.json"],
+    role: Role::Source,
+    operations: &["read", "record-decision", "invalidate"],
+};
+
+/// Property sets, units, ranges and material assignments.
+pub static MATERIAL_SET: Family = Family {
+    id: "material-set",
+    directory: "materials/",
+    extensions: &[".json"],
+    role: Role::Source,
+    operations: &["read", "set-property", "assign", "set-revision"],
+};
+
+/// Sketches, dimensions and ordered operations.
+pub static MECHANICAL_FEATURES: Family = Family {
+    id: "mechanical-features",
+    directory: "mechanical/",
+    extensions: &[".json"],
+    role: Role::Source,
+    operations: &["read", "set-dimension", "reorder-operations", "set-anchor"],
+};
+
+/// The KiCad families, validated through `lince_ecad::kicad`.
+struct Kicad(&'static Family);
+
+impl Kicad {
+    /// The root head symbol a member of this family must carry, for the s-expression families.
+    fn root(&self) -> Option<&'static [&'static str]> {
+        match self.0.id {
+            "kicad-sheet" => Some(&["kicad_sch"]),
+            "kicad-board" => Some(&["kicad_pcb"]),
+            "kicad-symbol-library" => Some(&["kicad_symbol_lib"]),
+            "kicad-footprint" => Some(&["footprint", "module"]),
+            "kicad-library-table" => Some(&["sym_lib_table", "fp_lib_table"]),
+            _ => None,
+        }
+    }
+
+    /// The newest format version this codec writes for the family.
+    fn newest(&self) -> u32 {
+        match self.0.id {
+            "kicad-sheet" => kicad::SHEET_VERSION,
+            "kicad-board" => kicad::BOARD_VERSION,
+            "kicad-footprint" => kicad::FOOTPRINT_VERSION,
+            "kicad-symbol-library" => kicad::SYMBOL_VERSION,
+            _ => kicad::LIB_TABLE_VERSION,
+        }
+    }
+
+    /// Parse the bytes as the codec does, so validation and support read the same tree.
+    fn parse(&self, path: &str, bytes: &[u8]) -> Result<kicad::sexpr::Source, Error> {
+        kicad::sexpr::Source::parse(path, bytes).map_err(Error::Package)
+    }
+}
+
+impl SourceHandler for Kicad {
+    fn family(&self) -> &'static Family {
+        self.0
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let Some(roots) = self.root() else {
+            // `.kicad_pro` is JSON.
+            serde_json::from_slice::<serde_json::Value>(bytes).map_err(|error| {
+                Error::Unsupported {
+                    what: path.to_owned(),
+                    reason: format!("the KiCad project file is not valid JSON: {error}"),
+                }
+            })?;
+            return Ok(());
+        };
+        let source = self.parse(path, bytes)?;
+        if !roots.contains(&source.kind()) {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason: format!(
+                    "the root expression is ({}), not one of ({})",
+                    source.kind(),
+                    roots.join("), (")
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Electronics,
+            key.clone(),
+        )?;
+        match key {
+            ObjectKey::SheetPin {
+                sheet_path,
+                symbol,
+                pin,
+            } => {
+                let source = self.parse(self.0.id, bytes)?;
+                let found = source.by_uuid(&["kicad_sch", "symbol"], symbol).is_some();
+                if !found {
+                    return Err(Error::Unresolved(object));
+                }
+                Ok(Resolved {
+                    object,
+                    revision: None,
+                    kind: key.kind(),
+                    value: None,
+                    links: vec![
+                        Link::Missing {
+                            relation: "net",
+                            reason: format!(
+                                "pin {pin} of symbol {symbol} on sheet {sheet_path} has no \
+                                 intended net on this sheet"
+                            ),
+                            editor: "kicad-sheet",
+                        },
+                        Link::Missing {
+                            relation: "contact",
+                            reason: "no bench contact is bound to this terminal".to_owned(),
+                            editor: "assembly-bindings",
+                        },
+                    ],
+                })
+            }
+            ObjectKey::BoardPad {
+                board: _,
+                footprint,
+                pad,
+            } => {
+                let source = self.parse(self.0.id, bytes)?;
+                let found = source
+                    .by_uuid(&["kicad_pcb", "footprint"], footprint)
+                    .is_some();
+                if !found {
+                    return Err(Error::Unresolved(object));
+                }
+                Ok(Resolved {
+                    object,
+                    revision: None,
+                    kind: key.kind(),
+                    value: None,
+                    links: vec![Link::Missing {
+                        relation: "terminal",
+                        reason: format!("pad {pad} is not yet bound to a sheet terminal"),
+                        editor: "assembly-bindings",
+                    }],
+                })
+            }
+            ObjectKey::Source { path } => Ok(Resolved {
+                object,
+                revision: None,
+                kind: key.kind(),
+                value: Some(Quantity::displayed(
+                    bytes.len() as f64,
+                    "B",
+                    &format!("{} bytes", bytes.len()),
+                )),
+                links: vec![Link::Missing {
+                    relation: "entry",
+                    reason: format!("{path} is not the manifest entry of this revision"),
+                    editor: "kicad-project",
+                }],
+            }),
+            _ => Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: format!("the {} family resolves no {} key", self.0.id, key.kind()),
+            }),
+        }
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        if self.root().is_none() {
+            return match serde_json::from_slice::<serde_json::Value>(bytes) {
+                Ok(_) => Support::Writable,
+                Err(error) => Support::read_only(format!("the project file is not JSON: {error}")),
+            };
+        }
+        let source = match kicad::sexpr::Source::parse(self.0.id, bytes) {
+            Ok(source) => source,
+            Err(detail) => return Support::read_only(detail),
+        };
+        let declared = source
+            .root()
+            .child("version")
+            .and_then(|node| node.text(1))
+            .and_then(|text| text.parse::<u32>().ok());
+        let Some(version) = declared else {
+            return Support::read_only(
+                "the file declares no (version ...), so an edit could change its meaning"
+                    .to_owned(),
+            );
+        };
+        match kicad::version_support(self.0.id, source.kind(), version, self.newest()) {
+            Ok(true) => Support::Writable,
+            Ok(false) => Support::read_only(format!(
+                "version {version} is newer than the {} this codec writes, so the file stays \
+                 exactly as it is",
+                self.newest()
+            )),
+            Err(detail) => Support::read_only(detail),
+        }
+    }
+}
+
+/// A JSON family with an optional `schema` literal this build understands.
+///
+/// An empty `schema` means the family accepts any `schema` value, as `experiments/*.json` must:
+/// a recipe, a behavior model and a fidelity policy all live there under their own schemas.
+struct Json(&'static Family, &'static str);
+
+impl Json {
+    /// The `schema` field, when the document declares one.
+    fn schema(bytes: &[u8]) -> Option<String> {
+        let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        value
+            .get("schema")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    }
+}
+
+impl SourceHandler for Json {
+    fn family(&self) -> &'static Family {
+        self.0
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|error| Error::Unsupported {
+                what: path.to_owned(),
+                reason: format!("not valid JSON: {error}"),
+            })?;
+        if !value.is_object() {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason: "the document is not a JSON object".to_owned(),
+            });
+        }
+        if value.get("schema").is_none() {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason: "the document declares no schema, so no reader owns it".to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let discipline = self.0.discipline().unwrap_or(Discipline::Requirements);
+        let object = ObjectRef::new(project.clone(), Vec::new(), discipline, key.clone())?;
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|error| Error::Package(error.to_string()))?;
+        let named = match key {
+            ObjectKey::Experiment { id } | ObjectKey::Dependency { id } => Some(id.as_str()),
+            ObjectKey::Contact { hole } => Some(hole.as_str()),
+            _ => None,
+        };
+        if let Some(wanted) = named
+            && !mentions(&value, wanted)
+        {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match Json::schema(bytes) {
+            None => Support::read_only(
+                "the document declares no schema, so an edit could change its meaning".to_owned(),
+            ),
+            Some(declared) if self.1.is_empty() => match declared.rsplit_once('/') {
+                Some((_, "1")) => Support::Writable,
+                _ => Support::read_only(format!(
+                    "schema {declared} is not a version this build writes"
+                )),
+            },
+            Some(declared) if declared == self.1 => Support::Writable,
+            Some(declared) => Support::read_only(format!(
+                "schema {declared} is not {}, so the file stays exactly as it is",
+                self.1
+            )),
+        }
+    }
+}
+
+/// Whether a JSON document mentions `wanted` as a string anywhere, which is what a selection
+/// resolver needs before it claims a key resolves.
+fn mentions(value: &serde_json::Value, wanted: &str) -> bool {
+    match value {
+        serde_json::Value::String(text) => text == wanted,
+        serde_json::Value::Array(items) => items.iter().any(|item| mentions(item, wanted)),
+        serde_json::Value::Object(fields) => fields
+            .iter()
+            .any(|(key, item)| key == wanted || mentions(item, wanted)),
+        _ => false,
+    }
+}
+
+/// `bench/contacts.csv`: the table that owns which socket is occupied.
+struct Contacts;
+
+/// The header `bench/contacts.csv` must carry, in order.
+pub const CONTACTS_HEADER: &[&str] = &["hole", "occupant", "terminal", "jumper"];
+
+impl SourceHandler for Contacts {
+    fn family(&self) -> &'static Family {
+        &BENCH_CONTACTS
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let text = std::str::from_utf8(bytes).map_err(|error| Error::Unsupported {
+            what: path.to_owned(),
+            reason: format!("the contact table is not UTF-8: {error}"),
+        })?;
+        let mut lines = text.lines().filter(|line| !line.trim().is_empty());
+        let header = lines.next().ok_or_else(|| Error::Unsupported {
+            what: path.to_owned(),
+            reason: "the contact table is empty: it must carry its header".to_owned(),
+        })?;
+        let columns: Vec<&str> = header.split(',').map(str::trim).collect();
+        if columns != CONTACTS_HEADER {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason: format!(
+                    "the contact table header is {} but must be {}",
+                    columns.join(","),
+                    CONTACTS_HEADER.join(",")
+                ),
+            });
+        }
+        let mut holes: BTreeSet<&str> = BTreeSet::new();
+        for (index, line) in lines.enumerate() {
+            let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+            if fields.len() != CONTACTS_HEADER.len() {
+                return Err(Error::Unsupported {
+                    what: path.to_owned(),
+                    reason: format!(
+                        "row {} has {} fields, not {}",
+                        index + 1,
+                        fields.len(),
+                        CONTACTS_HEADER.len()
+                    ),
+                });
+            }
+            if fields[0].is_empty() {
+                return Err(Error::Unsupported {
+                    what: path.to_owned(),
+                    reason: format!("row {} names no hole", index + 1),
+                });
+            }
+            if !holes.insert(fields[0]) {
+                return Err(Error::Unsupported {
+                    what: path.to_owned(),
+                    reason: format!(
+                        "hole {} appears twice; the contact table owns which socket is occupied, \
+                         so an ambiguous row is refused",
+                        fields[0]
+                    ),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(project.clone(), Vec::new(), Discipline::Bench, key.clone())?;
+        let ObjectKey::Contact { hole } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "the contact table resolves contacts only".to_owned(),
+            });
+        };
+        let text = std::str::from_utf8(bytes).map_err(|_| Error::Unresolved(object.clone()))?;
+        let row = text
+            .lines()
+            .skip(1)
+            .map(|line| line.split(',').map(str::trim).collect::<Vec<_>>())
+            .find(|fields| fields.first() == Some(&hole.as_str()))
+            .ok_or_else(|| Error::Unresolved(object.clone()))?;
+        let occupant = row.get(1).copied().unwrap_or_default();
+        let terminal = row.get(2).copied().unwrap_or_default();
+        let mut links = Vec::new();
+        if terminal.is_empty() {
+            links.push(Link::Missing {
+                relation: "terminal",
+                reason: format!(
+                    "hole {hole} holds {} but no sheet terminal is bound to it",
+                    if occupant.is_empty() {
+                        "nothing"
+                    } else {
+                        occupant
+                    }
+                ),
+                editor: "assembly-bindings",
+            });
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links,
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match self.validate("bench/contacts.csv", bytes) {
+            Ok(()) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// The schema `assembly/model-selections.json` declares in version 1.
+pub const MODEL_SELECTIONS_SCHEMA: &str = "ailuros.model-selections/1";
+
+/// For one occurrence: its variant, interface revision, model and revision, file, port
+/// associations and typed overrides.
+///
+/// This is the record that survives a reopen. Two instances of the same model carry two of these
+/// and stay independent; an interface revision that disagrees with the one the model was written
+/// for requires a review rather than a silent rebind. Terminal references resolve through
+/// `assembly/bindings.json`, never through a display label.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ModelSelection {
+    /// The occurrence this selection belongs to, by its stable binding id.
+    pub occurrence: String,
+    /// The variant of the part family that is fitted.
+    pub variant: String,
+    /// The interface revision the selected model was written for.
+    pub interface_revision: String,
+    /// The model object id.
+    pub model: String,
+    /// The exact model revision chosen. A newer revision does not replace it.
+    pub model_revision: String,
+    /// The project-relative file the model is defined in.
+    pub file: String,
+    /// Model port -> occurrence port, resolved through the bindings.
+    #[serde(default)]
+    pub ports: BTreeMap<String, String>,
+    /// Typed parameter overrides, by parameter name, in the model's declared unit.
+    #[serde(default)]
+    pub overrides: BTreeMap<String, f64>,
+}
+
+/// The document `assembly/model-selections.json` holds.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct ModelSelectionsDocument {
+    schema: String,
+    selections: Vec<ModelSelection>,
+}
+
+/// Read `assembly/model-selections.json`, refusing an unknown schema version, an empty identity
+/// and a repeated occurrence.
+///
+/// A repeated occurrence is a conflicting association, not a later override: version 1 resolves by
+/// the occurrence and port pair and rejects duplicates.
+pub fn read_model_selections(bytes: &[u8]) -> Result<Vec<ModelSelection>, Error> {
+    let document: ModelSelectionsDocument =
+        serde_json::from_slice(bytes).map_err(|error| Error::Unsupported {
+            what: "assembly/model-selections.json".to_owned(),
+            reason: error.to_string(),
+        })?;
+    if document.schema != MODEL_SELECTIONS_SCHEMA {
+        return Err(Error::Unsupported {
+            what: "assembly/model-selections.json".to_owned(),
+            reason: format!(
+                "schema {} is not {MODEL_SELECTIONS_SCHEMA}; the file is preserved and read-only",
+                document.schema
+            ),
+        });
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for selection in &document.selections {
+        for (field, value) in [
+            ("occurrence", &selection.occurrence),
+            ("variant", &selection.variant),
+            ("interface_revision", &selection.interface_revision),
+            ("model", &selection.model),
+            ("model_revision", &selection.model_revision),
+            ("file", &selection.file),
+        ] {
+            if value.trim().is_empty() {
+                return Err(Error::Refused(format!(
+                    "a model selection leaves {field} empty; a display name cannot identify a model"
+                )));
+            }
+        }
+        if !seen.insert(selection.occurrence.as_str()) {
+            return Err(Error::Refused(format!(
+                "occurrence {} selects a model twice; version 1 resolves by occurrence and port \
+                 and refuses a conflicting association",
+                selection.occurrence
+            )));
+        }
+    }
+    Ok(document.selections)
+}
+
+/// Write `assembly/model-selections.json` with its schema, occurrences in sorted order.
+pub fn write_model_selections(selections: &[ModelSelection]) -> Result<Vec<u8>, Error> {
+    let mut selections = selections.to_vec();
+    selections.sort_by(|a, b| a.occurrence.cmp(&b.occurrence));
+    let document = ModelSelectionsDocument {
+        schema: MODEL_SELECTIONS_SCHEMA.to_owned(),
+        selections,
+    };
+    let mut text =
+        serde_json::to_string_pretty(&document).map_err(|error| Error::Io(error.to_string()))?;
+    text.push('\n');
+    Ok(text.into_bytes())
+}
+
+/// `assembly/model-selections.json`, read through its versioned reader.
+struct ModelSelections;
+
+impl SourceHandler for ModelSelections {
+    fn family(&self) -> &'static Family {
+        &ASSEMBLY_MODEL_SELECTIONS
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        read_model_selections(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            key.clone(),
+        )?;
+        let ObjectKey::Port { occurrence, port } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "model selections resolve occurrence ports only".to_owned(),
+            });
+        };
+        let selections = read_model_selections(bytes)?;
+        let selection = selections
+            .iter()
+            .find(|selection| &selection.occurrence == occurrence)
+            .ok_or_else(|| Error::Unresolved(object.clone()))?;
+        let mut links = Vec::new();
+        match selection
+            .ports
+            .iter()
+            .find(|(_, occurrence_port)| *occurrence_port == port)
+        {
+            Some((model_port, _)) => links.push(Link::To {
+                relation: "model-port",
+                object: ObjectRef::new(
+                    project.clone(),
+                    Vec::new(),
+                    Discipline::Experiments,
+                    ObjectKey::Port {
+                        occurrence: selection.model.clone(),
+                        port: model_port.clone(),
+                    },
+                )?,
+            }),
+            None => links.push(Link::Missing {
+                relation: "model-port",
+                reason: format!(
+                    "the model {} revision {} associates no port with {port}",
+                    selection.model, selection.model_revision
+                ),
+                editor: "assembly-model-selections",
+            }),
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links,
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match read_model_selections(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// The directory a discipline's sources live under, re-exported so a caller does not need both
+/// modules to build a path.
+pub fn discipline_directory(discipline: Discipline) -> &'static str {
+    directory(discipline)
+}

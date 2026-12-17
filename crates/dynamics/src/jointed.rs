@@ -1,6 +1,12 @@
 //! A bounded rigid world with joints (Workspace 18.T01, D18.1, D18.3, D18.4, D18.8, stage 126):
 //! bodies with an explicit mode, mass and inertia with their provenance, contact parameters, and
-//! revolute joints with limits, on the Rapier engine of this crate, at a fixed step.
+//! joints with limits, on the Rapier engine of this crate, at a fixed step.
+//!
+//! A fixture carries its joints in two lists, because they answer two different questions. A
+//! [`HingeDef`] is the revolute pin this module was built on and the one [`driven`] drives, and
+//! it is what [`hinged_arms`] puts up. A [`MateDef`] is an assembly mate of any of the six
+//! [`JointKind`]s, which is what a motion study's mates become. Both end up as impulse joints of
+//! the same world, the hinges first.
 //!
 //! A [`Rig`] is built from a [`Fixture`] (plain data: each body names the source it came from, so
 //! a running body is traced back to its placement) and runs, pauses, steps once and resets.
@@ -9,16 +15,25 @@
 //! of its fixture and its command log at a fixed step (D18.3). Rapier's enhanced determinism is
 //! off, so the same state is claimed on one machine and build, not across machines.
 //!
+//! [`study`] extends this to a motion study of an edited assembly (Ailuros 08): one body per
+//! occurrence, one constraint per mate, mass and inertia moved into the study's reference frame
+//! once, the time step and contact parameters saved for `experiments/`, checkpoints keyed to the
+//! assembly, solver and inputs, and the reactions and power 17 and 07 take. It commands nothing:
+//! its inputs are prescribed motions and torques, never a drive.
+//!
 //! Lengths are metres, masses kilograms, inertias kg·m², angles radians, impulses N·s.
 
 pub mod driven;
+pub mod study;
 
 #[cfg(feature = "f32")]
 use rapier3d as rp;
 #[cfg(not(feature = "f32"))]
 use rapier3d_f64 as rp;
 use rp::dynamics::{
-    IntegrationParameters, MassProperties, RevoluteJointBuilder, RigidBodyBuilder, RigidBodyHandle,
+    FixedJointBuilder, GenericJoint, GenericJointBuilder, IntegrationParameters, JointAxesMask,
+    JointAxis, MassProperties, PrismaticJointBuilder, RevoluteJointBuilder, RigidBodyBuilder,
+    RigidBodyHandle, SphericalJointBuilder,
 };
 use rp::geometry::ColliderBuilder;
 use rp::math::{Real, Vector};
@@ -111,11 +126,137 @@ pub struct HingeDef {
     pub limits: Option<[f64; 2]>,
 }
 
+/// What a mate removes between two bodies.
+///
+/// Every kind reads its freedoms against the mate's **first axis**, the one [`MateDef::axes`]
+/// states in each body's own frame: a revolute mate turns about it, a prismatic mate slides
+/// along it, a cylindrical mate does both, a planar mate takes it as the plane's normal — so
+/// the two free slides lie across it and the free turn is about it — and a fixed and a
+/// spherical mate do not use it except to orient their stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JointKind {
+    /// Nothing is free: all six degrees of freedom are removed.
+    Fixed,
+    /// One turn about the axis.
+    Revolute,
+    /// One slide along the axis.
+    Prismatic,
+    /// One slide along the axis and one turn about the same axis.
+    Cylindrical,
+    /// Two slides across the axis and one turn about it: a body lying on a plane whose normal
+    /// is the axis.
+    Planar,
+    /// Three turns about the anchor and no slide: a ball joint.
+    Spherical,
+}
+
+impl JointKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            JointKind::Fixed => "fixed",
+            JointKind::Revolute => "revolute",
+            JointKind::Prismatic => "prismatic",
+            JointKind::Cylindrical => "cylindrical",
+            JointKind::Planar => "planar",
+            JointKind::Spherical => "spherical",
+        }
+    }
+
+    /// The degrees of freedom the kind removes, in the solver's joint frame, where the mate's
+    /// first axis is the local **x**: rapier leaves `ANG_X` free for a revolute joint
+    /// (`FREE_REVOLUTE_AXES`) and `LIN_X` for a prismatic one (`FREE_PRISMATIC_AXES`), so one
+    /// axis per body is all a mate has to state.
+    ///
+    /// Four of the six are rapier's own named sets. Rapier has no cylindrical or planar
+    /// builder, so both are written from the revolute set: a cylindrical mate is a revolute
+    /// mate with the slide along its axis freed, and a planar mate is a revolute mate about the
+    /// plane's normal with the two slides across that normal freed.
+    fn locked_axes(self) -> JointAxesMask {
+        let across = JointAxesMask::LIN_Y.union(JointAxesMask::LIN_Z);
+        match self {
+            JointKind::Fixed => JointAxesMask::LOCKED_FIXED_AXES,
+            JointKind::Revolute => JointAxesMask::LOCKED_REVOLUTE_AXES,
+            JointKind::Prismatic => JointAxesMask::LOCKED_PRISMATIC_AXES,
+            JointKind::Spherical => JointAxesMask::LOCKED_SPHERICAL_AXES,
+            JointKind::Cylindrical => {
+                JointAxesMask::LOCKED_REVOLUTE_AXES.difference(JointAxesMask::LIN_X)
+            }
+            JointKind::Planar => JointAxesMask::LOCKED_REVOLUTE_AXES.difference(across),
+        }
+    }
+
+    /// The axes one pair of travel stops binds, in the same joint frame. See
+    /// [`MateDef::limits`] for why each kind takes the ones it does.
+    fn limited(self) -> &'static [JointAxis] {
+        match self {
+            JointKind::Fixed => &[],
+            JointKind::Revolute | JointKind::Planar => &[JointAxis::AngX],
+            JointKind::Prismatic | JointKind::Cylindrical => &[JointAxis::LinX],
+            JointKind::Spherical => &[JointAxis::AngY, JointAxis::AngZ],
+        }
+    }
+
+    /// Which motions the kind leaves free, as
+    /// `[slide along the axis, slide across it, slide across it, turn about the axis, turn
+    /// across it, turn across it]`, read in the mate's own axes: the complement of the solver
+    /// axes it locks, so the two can never say different things.
+    pub fn freedoms(self) -> [bool; 6] {
+        let locked = self.locked_axes();
+        [
+            JointAxesMask::LIN_X,
+            JointAxesMask::LIN_Y,
+            JointAxesMask::LIN_Z,
+            JointAxesMask::ANG_X,
+            JointAxesMask::ANG_Y,
+            JointAxesMask::ANG_Z,
+        ]
+        .map(|axis| !locked.contains(axis))
+    }
+}
+
+/// One mate of a fixture: a joint of a named kind between two bodies, in the paired local frames
+/// the mate acts in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MateDef {
+    pub name: String,
+    /// The bodies, by index: the first is the base.
+    pub bodies: [usize; 2],
+    pub kind: JointKind,
+    /// The mate's point in each body's own frame.
+    pub anchors: [[f64; 3]; 2],
+    /// The mate's first axis in each body's own frame. The pair is what makes the two frames a
+    /// pair: each body states the axis in its own terms and the joint holds the two together.
+    pub axes: [[f64; 3]; 2],
+    /// The travel stops of the one axis the kind puts them on, or none. Radians for a turn,
+    /// metres for a slide:
+    ///
+    /// - [`JointKind::Revolute`]: the turn, radians. A range wider than a full turn is no
+    ///   limit at all, because the angle is read from the bodies' relative rotation and does
+    ///   not count revolutions.
+    /// - [`JointKind::Prismatic`]: the slide, metres.
+    /// - [`JointKind::Cylindrical`]: the slide, metres. A pin in a bore has an end stop at each
+    ///   end of its travel and turns without one.
+    /// - [`JointKind::Planar`]: the turn about the normal, radians. The two free slides are
+    ///   bounded by how far the plane itself reaches, not by the mate, and one pair of stops
+    ///   could not say which of the two it binds.
+    /// - [`JointKind::Spherical`]: the swing across the axis, radians, on both of the axes
+    ///   across it — a cone about the mate's axis, with the twist about it left free. One pair
+    ///   of stops cannot describe three independent turns, and what a ball joint states is its
+    ///   cone.
+    /// - [`JointKind::Fixed`]: nothing. Nothing is free, so stops have nothing to bind and are
+    ///   ignored.
+    pub limits: Option<[f64; 2]>,
+}
+
 /// What a rig is built from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub bodies: Vec<BodyDef>,
+    /// The revolute pins: the shorthand this module was built on, which [`driven`] drives.
     pub hinges: Vec<HingeDef>,
+    /// The assembly mates, of any [`JointKind`]. They enter the world after the hinges, so a
+    /// caller that walks the world's joints beside `hinges` still meets its own pins first.
+    pub mates: Vec<MateDef>,
     pub gravity: [f64; 3],
     /// The fixed step, seconds.
     pub step: f64,
@@ -192,7 +333,62 @@ pub fn check(fixture: &Fixture) -> Result<(), Refused> {
             )));
         }
     }
+    for m in &fixture.mates {
+        let named =
+            m.bodies.iter().all(|i| *i < fixture.bodies.len()) && m.bodies[0] != m.bodies[1];
+        // Each body states the axis in its own frame, and each must be a direction: the frames
+        // are completed from it, so a zero or non-finite axis has no frame to complete.
+        let axes = m.axes.iter().all(|axis| {
+            let length = axis.iter().map(|c| c * c).sum::<f64>().sqrt();
+            length.is_finite() && length > 0.0
+        });
+        let limits = m
+            .limits
+            .is_none_or(|[lo, hi]| lo.is_finite() && hi.is_finite() && lo <= hi);
+        if !named || !axes || !finite(&m.anchors.concat()) || !limits {
+            return Err(Refused::Invalid(format!(
+                "{}: a {} mate joins two bodies about non-zero axes within ordered limits",
+                m.name,
+                m.kind.name()
+            )));
+        }
+    }
     Ok(())
+}
+
+/// The rapier joint one mate becomes.
+///
+/// Four kinds have a builder of their own. A cylindrical and a planar mate have none in rapier,
+/// so they are [`GenericJointBuilder`]s locking exactly the axes
+/// [`JointKind::locked_axes`] names. The stops go on afterwards through the one call every
+/// dedicated builder's own `limits` makes, so the two can never drift apart.
+///
+/// The anchors stay the paired local points they were given, and the two axes stay a pair: each
+/// body's frame is completed from its own axis, so a mate whose two bodies state the axis
+/// differently is held the way it was authored rather than the way the first body sees it.
+fn mate_joint(m: &MateDef) -> GenericJoint {
+    let [axis1, axis2] = m.axes.map(|a| v(a).normalize());
+    let mut joint: GenericJoint = match m.kind {
+        JointKind::Fixed => FixedJointBuilder::new().into(),
+        JointKind::Revolute => RevoluteJointBuilder::new(axis1).into(),
+        JointKind::Prismatic => PrismaticJointBuilder::new(axis1).into(),
+        JointKind::Spherical => SphericalJointBuilder::new().into(),
+        JointKind::Cylindrical | JointKind::Planar => {
+            GenericJointBuilder::new(m.kind.locked_axes()).build()
+        }
+    };
+    joint
+        .set_local_axis1(axis1)
+        .set_local_axis2(axis2)
+        .set_local_anchor1(v(m.anchors[0]))
+        .set_local_anchor2(v(m.anchors[1]))
+        .set_contacts_enabled(false);
+    if let Some([lo, hi]) = m.limits {
+        for &axis in m.kind.limited() {
+            joint.set_limits(axis, [r(lo), r(hi)]);
+        }
+    }
+    joint
 }
 
 /// One body's state.
@@ -269,6 +465,14 @@ fn build(fixture: &Fixture) -> (PhysicsWorld, Vec<RigidBodyHandle>) {
             joint = joint.limits([r(lo), r(hi)]);
         }
         world.impulse_joints.insert(*a, *b, joint, true);
+    }
+    // The mates follow the hinges, so a caller that walks the world's joints beside `hinges`
+    // meets its own pins in their own order first.
+    for m in &fixture.mates {
+        let (Some(a), Some(b)) = (handles.get(m.bodies[0]), handles.get(m.bodies[1])) else {
+            continue;
+        };
+        world.impulse_joints.insert(*a, *b, mate_joint(m), true);
     }
     (world, handles)
 }
@@ -512,6 +716,7 @@ pub fn hinged_arms(
     Fixture {
         bodies,
         hinges,
+        mates: Vec::new(),
         gravity: [0.0, 0.0, -9.81],
         step: 1.0 / 120.0,
     }
@@ -626,5 +831,322 @@ mod tests {
         bad.hinges.clear();
         bad.bodies[1].mass.kilograms = 0.0;
         assert!(Rig::new(bad).is_err());
+    }
+}
+
+/// The six mate kinds as rapier joints, each checked by what it lets a body do and by what it
+/// takes away.
+///
+/// One cube, one mate, one probe. The cube is a 100 mm steel block in free space — no gravity,
+/// no contact — held to a fixed base by the mate alone, and the mate acts **at the cube's own
+/// centre of mass**: every constraint impulse then passes through the centre, so it changes no
+/// angular momentum, and the motion a free body would have can be written down exactly instead
+/// of being approximated. The probe is one newton-second along each axis applied 100, 200 and
+/// 300 mm from that centre, which excites all three slides and all three turns at once, so one
+/// step answers the whole six-component question: what the mate frees must match the free
+/// body's own answer, and what it holds must be gone.
+#[cfg(test)]
+mod mate_tests {
+    use super::*;
+
+    /// The mate's first axis throughout: the world's z, so [`Rig::turn`] reads the turn about
+    /// it directly.
+    const MATE_AXIS: [f64; 3] = [0.0, 0.0, 1.0];
+    /// The cube: 100 mm of steel, so 7.850 kg and 0.013083 kg·m² about each of its own axes.
+    const CUBE: [f64; 3] = [0.1; 3];
+    const STEEL_KG_M3: f64 = 7850.0;
+    /// One newton-second along each axis, applied at this point of the cube's own frame.
+    const PROBE_IMPULSE: [f64; 3] = [1.0, 1.0, 1.0];
+    const PROBE_POINT: [f64; 3] = [0.1, 0.2, 0.3];
+    /// How far a held component may stand from zero, and a free one from the free body's own
+    /// answer: one part in a hundred of that answer.
+    const PART: f64 = 0.01;
+
+    fn cube_mass() -> Mass {
+        Mass::solid_box(CUBE, STEEL_KG_M3, "steel 7850 kg/m³".into())
+    }
+
+    /// A cube on one mate to a fixed base, in free space. The base stands 200 mm along −x and
+    /// the mate acts at the world origin, which is the cube's centre.
+    fn mated(kind: JointKind, limits: Option<[f64; 2]>) -> Rig {
+        let body = |name: &str, mode, at: [f64; 3], half: [f64; 3], mass: Mass| BodyDef {
+            source: 1,
+            name: name.into(),
+            mode,
+            half,
+            at,
+            turn: 0.0,
+            mass,
+            contact: Contact {
+                friction: 0.0,
+                restitution: 0.0,
+            },
+        };
+        Rig::new(Fixture {
+            bodies: vec![
+                body(
+                    "Base",
+                    Mode::Fixed,
+                    [-0.2, 0.0, 0.0],
+                    [0.05; 3],
+                    Mass::solid_box([0.1; 3], STEEL_KG_M3, "declared: the base is fixed".into()),
+                ),
+                body("Cube", Mode::Dynamic, [0.0; 3], [0.05; 3], cube_mass()),
+            ],
+            hinges: Vec::new(),
+            mates: vec![MateDef {
+                name: format!("{} mate", kind.name()),
+                bodies: [0, 1],
+                kind,
+                anchors: [[0.2, 0.0, 0.0], [0.0; 3]],
+                axes: [MATE_AXIS; 2],
+                limits,
+            }],
+            gravity: [0.0; 3],
+            step: 1.0 / 120.0,
+        })
+        .expect("a mated rig")
+    }
+
+    /// The cube's six velocity components one step after the probe, from a reset.
+    fn probe(rig: &mut Rig) -> [f64; 6] {
+        rig.reset();
+        rig.impulse(1, PROBE_IMPULSE, PROBE_POINT);
+        rig.resume();
+        rig.run(1);
+        let s = rig.state(1).expect("the mated cube");
+        [
+            s.velocity[0],
+            s.velocity[1],
+            s.velocity[2],
+            s.spin[0],
+            s.spin[1],
+            s.spin[2],
+        ]
+    }
+
+    /// The same six components for a cube nothing holds: the probe's impulse over the mass, and
+    /// its moment about the centre over each principal moment.
+    fn free_cube() -> [f64; 6] {
+        let m = cube_mass();
+        let [x, y, z] = PROBE_POINT;
+        let [a, b, c] = PROBE_IMPULSE;
+        let moment = [y * c - z * b, z * a - x * c, x * b - y * a];
+        [
+            a / m.kilograms,
+            b / m.kilograms,
+            c / m.kilograms,
+            moment[0] / m.inertia[0],
+            moment[1] / m.inertia[1],
+            moment[2] / m.inertia[2],
+        ]
+    }
+
+    /// The kind's freedoms as world axes, for a mate whose first axis is [`MATE_AXIS`]: the
+    /// mate's first axis is the world's z and its other two are the world's x and y, which no
+    /// kind here tells apart.
+    fn world_freedoms(kind: JointKind) -> [bool; 6] {
+        let [slide_along, slide_across, _, turn_about, turn_across, _] = kind.freedoms();
+        [
+            slide_across,
+            slide_across,
+            slide_along,
+            turn_across,
+            turn_across,
+            turn_about,
+        ]
+    }
+
+    /// Asserts the mate answered the probe with exactly the freedoms `free` claims: every free
+    /// component within [`PART`] of the free cube's own answer, every held one below [`PART`]
+    /// of it.
+    fn assert_freedoms(kind: JointKind, measured: [f64; 6], free: [bool; 6]) {
+        let whole = free_cube();
+        let names = ["slide x", "slide y", "slide z", "turn x", "turn y", "turn z"];
+        for (((&got, &unheld), &is_free), name) in
+            measured.iter().zip(&whole).zip(&free).zip(names)
+        {
+            let span = PART * unheld.abs();
+            if is_free {
+                assert!(
+                    (got - unheld).abs() <= span,
+                    "a {} mate must leave {name} free: {got} against the free cube's {unheld}",
+                    kind.name()
+                );
+            } else {
+                assert!(
+                    got.abs() <= span,
+                    "a {} mate must remove {name}: {got} is left of the free cube's {unheld}",
+                    kind.name()
+                );
+            }
+        }
+    }
+
+    /// The cube's least and greatest reading of `read` over `steps` steps, from a reset, after
+    /// one `impulse` at the cube's centre or at `point`.
+    fn extremes(
+        rig: &mut Rig,
+        impulse: [f64; 3],
+        point: [f64; 3],
+        steps: u32,
+        read: impl Fn(&Rig) -> f64,
+    ) -> (f64, f64) {
+        rig.reset();
+        rig.impulse(1, impulse, point);
+        rig.resume();
+        let (mut low, mut high) = (0.0_f64, 0.0_f64);
+        for _ in 0..steps {
+            rig.run(1);
+            let value = read(rig);
+            low = low.min(value);
+            high = high.max(value);
+        }
+        (low, high)
+    }
+
+    /// The cube's turn about the world's x, radians, for a rotation that stays on that axis.
+    fn turn_x(rig: &Rig) -> f64 {
+        let q = rig.state(1).expect("the mated cube").rotation;
+        2.0 * q[0].atan2(q[3])
+    }
+
+    fn slide_z(rig: &Rig) -> f64 {
+        rig.state(1).expect("the mated cube").at[2]
+    }
+
+    #[test]
+    fn a_fixed_mate_removes_every_freedom() {
+        assert_eq!(world_freedoms(JointKind::Fixed), [false; 6]);
+        let mut rig = mated(JointKind::Fixed, None);
+        assert_freedoms(JointKind::Fixed, probe(&mut rig), [false; 6]);
+        // It is held by its own builder's six locks, not by a hinge pinched to zero width: a
+        // zero-width turn limit still leaves the solver an axis to drift along, and this does
+        // not. A second of pushing moves it nowhere.
+        let (low, high) = extremes(&mut rig, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
+        assert!(
+            high <= 1e-3 && low >= -1e-3,
+            "a fixed mate holds its body still: {low} to {high} m"
+        );
+    }
+
+    #[test]
+    fn a_prismatic_mate_slides_along_its_axis_and_never_turns() {
+        let kind = JointKind::Prismatic;
+        assert_eq!(
+            world_freedoms(kind),
+            [false, false, true, false, false, false],
+            "one slide along the axis and nothing else"
+        );
+        let mut rig = mated(kind, None);
+        assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
+
+        // Its stops are metres of travel, and they hold at both ends. The push is 2 N·s, so
+        // 0.255 m/s, which would run 0.255 m in a second against a 0.050 m stop.
+        let mut limited = mated(kind, Some([-0.05, 0.05]));
+        let (_, high) = extremes(&mut limited, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
+        assert!((0.045..=0.058).contains(&high), "the far stop: {high} m");
+        let (low, _) = extremes(&mut limited, [0.0, 0.0, -2.0], [0.0; 3], 120, slide_z);
+        assert!((-0.058..=-0.045).contains(&low), "the near stop: {low} m");
+    }
+
+    #[test]
+    fn a_cylindrical_mate_slides_and_turns_about_one_axis_alone() {
+        let kind = JointKind::Cylindrical;
+        assert_eq!(
+            world_freedoms(kind),
+            [false, false, true, false, false, true],
+            "one slide along the axis and one turn about that same axis"
+        );
+        let mut rig = mated(kind, None);
+        assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
+
+        // Its stops are the slide's, at both ends; the turn keeps none, as a pin in a bore
+        // turns without end.
+        let mut limited = mated(kind, Some([-0.05, 0.05]));
+        let (_, high) = extremes(&mut limited, [0.0, 0.0, 2.0], [0.0; 3], 120, slide_z);
+        assert!((0.045..=0.058).contains(&high), "the far stop: {high} m");
+        let (low, _) = extremes(&mut limited, [0.0, 0.0, -2.0], [0.0; 3], 120, slide_z);
+        assert!((-0.058..=-0.045).contains(&low), "the near stop: {low} m");
+        let read = |rig: &Rig| rig.turn(1).expect("the mated cube");
+        let turned = extremes(&mut limited, [0.0, 0.2, 0.0], [0.1, 0.0, 0.0], 240, read);
+        assert!(
+            turned.0 < -0.5 || turned.1 > 0.5,
+            "a slide stop must not bind the turn: {turned:?} rad"
+        );
+    }
+
+    #[test]
+    fn a_planar_mate_moves_in_its_plane_and_turns_about_its_normal() {
+        let kind = JointKind::Planar;
+        assert_eq!(
+            world_freedoms(kind),
+            [true, true, false, false, false, true],
+            "two slides across the normal and one turn about it"
+        );
+        let mut rig = mated(kind, None);
+        assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
+
+        // Its stops are radians about the normal, and they hold at both ends. The couple is
+        // 0.01 N·m·s, so 0.76 rad/s, which would turn 1.5 rad in two seconds against 0.5 rad.
+        let mut limited = mated(kind, Some([-0.5, 0.5]));
+        let spin = |sign: f64| [0.0, 0.1 * sign, 0.0];
+        let read = |rig: &Rig| rig.turn(1).expect("the mated cube");
+        let (_, high) = extremes(&mut limited, spin(1.0), [0.1, 0.0, 0.0], 240, read);
+        assert!((0.47..=0.56).contains(&high), "the upper stop: {high} rad");
+        let (low, _) = extremes(&mut limited, spin(-1.0), [0.1, 0.0, 0.0], 240, read);
+        assert!((-0.56..=-0.47).contains(&low), "the lower stop: {low} rad");
+    }
+
+    #[test]
+    fn a_spherical_mate_turns_about_three_axes_and_never_slides() {
+        let kind = JointKind::Spherical;
+        assert_eq!(
+            world_freedoms(kind),
+            [false, false, false, true, true, true],
+            "three turns about the anchor and no slide at all"
+        );
+        let mut rig = mated(kind, None);
+        assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
+
+        // Its stops are the swing across the mate's axis — a cone about it — and they hold on
+        // both sides. The couple is 0.01 N·m·s about the world's x, a pure swing.
+        let mut limited = mated(kind, Some([-0.5, 0.5]));
+        let swing = |sign: f64| [0.0, 0.1 * sign, 0.0];
+        let (_, high) = extremes(&mut limited, swing(-1.0), [0.0, 0.0, 0.1], 240, turn_x);
+        assert!((0.47..=0.56).contains(&high), "one side: {high} rad");
+        let (low, _) = extremes(&mut limited, swing(1.0), [0.0, 0.0, 0.1], 240, turn_x);
+        assert!((-0.56..=-0.47).contains(&low), "the other: {low} rad");
+    }
+
+    #[test]
+    fn a_mate_is_refused_before_a_world_is_built_from_it() {
+        let mut zero = mated(JointKind::Revolute, None).fixture().clone();
+        zero.mates[0].axes[1] = [0.0; 3];
+        assert!(matches!(Rig::new(zero), Err(Refused::Invalid(_))));
+        let mut crossed = mated(JointKind::Prismatic, None).fixture().clone();
+        crossed.mates[0].limits = Some([0.05, -0.05]);
+        assert!(matches!(Rig::new(crossed), Err(Refused::Invalid(_))));
+        let mut absent = mated(JointKind::Spherical, None).fixture().clone();
+        absent.mates[0].bodies = [0, 9];
+        assert!(matches!(Rig::new(absent), Err(Refused::Invalid(_))));
+    }
+
+    #[test]
+    fn a_revolute_mate_and_a_revolute_hinge_turn_alike() {
+        let kind = JointKind::Revolute;
+        assert_eq!(
+            world_freedoms(kind),
+            [false, false, false, false, false, true],
+            "one turn about the axis and nothing else"
+        );
+        let mut rig = mated(kind, None);
+        assert_freedoms(kind, probe(&mut rig), world_freedoms(kind));
+        let mut limited = mated(kind, Some([-0.5, 0.5]));
+        let read = |rig: &Rig| rig.turn(1).expect("the mated cube");
+        let (_, high) = extremes(&mut limited, [0.0, 0.1, 0.0], [0.1, 0.0, 0.0], 240, read);
+        assert!((0.47..=0.56).contains(&high), "the upper stop: {high} rad");
+        let (low, _) = extremes(&mut limited, [0.0, -0.1, 0.0], [0.1, 0.0, 0.0], 240, read);
+        assert!((-0.56..=-0.47).contains(&low), "the lower stop: {low} rad");
     }
 }

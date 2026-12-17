@@ -13,19 +13,60 @@
 //! the mount's point is looked for on the successor faces, and only a unique face that holds it,
 //! with the same plane, takes it. A repair ([`mount_at`]) places the mount on a chosen face from
 //! the retained pose; [`nearest_face`] only suggests the face (R0147).
+//!
+//! **Mates** (05.T02, stage 05): a placement also holds the mates between the occurrences below
+//! it ([`Mate`], [`super::DocOp::Mate`]): two paired local frames ([`Attachment`], one occurrence
+//! and a named [`Frame`] in it), the kind of connection ([`MateKind`]), the tolerances the fit
+//! admits ([`Tolerance`]) and the travel it permits ([`Limits`]), with the loads it is rated for
+//! ([`Bounded`]: a value with its unit, the source that states it and that source's revision).
+//! A mate is named in its placement by the two occurrences it pairs ([`Mate::key`]), so the
+//! placement keeps them in that order and holds at most [`MAX_MATES`].
+//!
+//! **A purchased module** may expose a measured envelope while its interior stays unknown
+//! ([`Envelope::Measured`]: a box and the source that measured it). A mate against one is
+//! allowed, and the fit claim stays open ([`Mate::fit_open`]): the interval of a measured box
+//! cannot establish clearance or interference by itself.
+//!
+//! **Harnesses** ([`Harness`], [`super::DocOp::Harness`]): the conductors of a cable, each from
+//! one contact to another ([`HarnessEnd`]: an occurrence, its port and the cavity of the
+//! connector), with the cable's length and whether it is shielded, at most
+//! [`MAX_HARNESS_ENDS`] conductors.
+//!
+//! **Installations** ([`Installation`], [`super::DocOp::Install`]): which serialized physical
+//! unit is fitted at a placement, from when until when, and the calibration that belongs to that
+//! interval. Two identical pods share a design and keep separate histories. Moving a unit ends
+//! its previous interval and begins another, so its history stands in the log. **A unit is
+//! installed in one place at a time**, checked over the whole document, and cloning a design
+//! creates no physical stock: a copy carries no installation.
+//!
+//! **Inert.** Nothing here solves a placement, meshes a part or measures a gap: a mate is the
+//! description a solver and the interference checker read.
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 
+use super::behavior::compare;
 use super::pose::{Rotation, from_degrees, multiply, normalized, rotate};
 use super::surface::{
     Chart, Correspondence, FaceId, Surface, Unresolved, cross, dot, successors, wall,
 };
-use super::{Coordinate, Definition, DefinitionKind, DocError, Document, Placement, Pose};
-use crate::ids::{ObjectId, RecordId, RevisionId, SlotId};
+use super::{
+    Coordinate, Decimal, Definition, DefinitionKind, DocError, Document, MAX_SCALE, Placement,
+    Pose, SlotPath, slot_at, valid_text,
+};
+use crate::ids::{ObjectId, PortId, RecordId, RevisionId, SlotId};
 use crate::model::Text;
 
 /// The farthest a mount's coordinates and offset reach, in metres.
 pub const MAX_REACH: f64 = 1_000_000.0;
+/// The most mates one placement holds: as many as it holds overrides, one per pair of its
+/// occurrences.
+pub const MAX_MATES: usize = 64;
+/// The most conductors one harness carries: a 256-way connector set is the largest a person
+/// edits by hand here.
+pub const MAX_HARNESS_ENDS: usize = 256;
+/// The most ratings one mate or harness carries, as a model takes parameters.
+pub const MAX_RATINGS: usize = 8;
 
 /// Which side of its face a mounted item stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -320,6 +361,540 @@ impl std::fmt::Display for MountError {
 }
 
 impl std::error::Error for MountError {}
+
+/// A frame local to an occurrence: the feature it stands on, by the name the part gives it, and
+/// its pose in the occurrence's own frame. "board-top" on the head's board.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    /// What the part calls it: "board-top", "shaft", "contact 1".
+    pub name: Text,
+    /// Its pose in the occurrence's own frame.
+    pub pose: Pose,
+}
+
+/// What is known of a module's outside. A purchased module may expose a measured envelope while
+/// its interior stays unknown.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Envelope {
+    /// A box measured on a real unit, in the occurrence's own frame and metres, with the source
+    /// that measured it. A fit against it is an interval, never an exact claim.
+    Measured {
+        min: [Decimal; 3],
+        max: [Decimal; 3],
+        /// Who measured it: "supplier drawing 4b", "calliper, bench 2".
+        source: Text,
+    },
+    /// A modelled solid: the revision of the definition that holds its geometry.
+    Modelled(RevisionId),
+}
+
+impl Envelope {
+    /// A measured box leaves a fit claim open: its interval may span zero.
+    pub fn measured(&self) -> bool {
+        matches!(self, Envelope::Measured { .. })
+    }
+
+    /// Who measured it, when it was measured.
+    pub fn source(&self) -> Option<&Text> {
+        match self {
+            Envelope::Measured { source, .. } => Some(source),
+            Envelope::Modelled(_) => None,
+        }
+    }
+}
+
+/// One side of a mate: an occurrence below the placement that holds the mate (the empty path:
+/// the placement itself), a frame local to it, and what is known of its outside.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attachment {
+    pub path: SlotPath,
+    pub frame: Frame,
+    /// What is known of the part's outside there; `None`: nothing is claimed.
+    pub envelope: Option<Envelope>,
+}
+
+/// What a mate joins, and what it leaves free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MateKind {
+    /// The frames coincide: nothing moves.
+    Fixed,
+    /// Turns about the frames' z axis.
+    Revolute,
+    /// Slides along the frames' z axis.
+    Prismatic,
+    /// Slides along and turns about the frames' z axis.
+    Cylindrical,
+    /// Stays on the frames' common plane.
+    Planar,
+    /// Turns freely about the common origin.
+    Spherical,
+    /// Fixed, and one way round only: a key admits one orientation.
+    Keyed,
+}
+
+impl MateKind {
+    /// Every kind, in tag order.
+    pub const ALL: [MateKind; 7] = [
+        MateKind::Fixed,
+        MateKind::Revolute,
+        MateKind::Prismatic,
+        MateKind::Cylindrical,
+        MateKind::Planar,
+        MateKind::Spherical,
+        MateKind::Keyed,
+    ];
+
+    /// Its name, in lower case.
+    pub fn word(self) -> &'static str {
+        match self {
+            MateKind::Fixed => "fixed",
+            MateKind::Revolute => "revolute",
+            MateKind::Prismatic => "prismatic",
+            MateKind::Cylindrical => "cylindrical",
+            MateKind::Planar => "planar",
+            MateKind::Spherical => "spherical",
+            MateKind::Keyed => "keyed",
+        }
+    }
+
+    /// A joint: it travels along one coordinate, which its limits bound.
+    pub fn travels(self) -> bool {
+        matches!(
+            self,
+            MateKind::Revolute | MateKind::Prismatic | MateKind::Cylindrical
+        )
+    }
+
+    /// The unit its travel is in; `None`: it travels along no coordinate of its own.
+    pub fn travel_unit(self) -> Option<&'static str> {
+        match self {
+            MateKind::Revolute => Some("degrees"),
+            MateKind::Prismatic | MateKind::Cylindrical => Some("metres"),
+            _ => None,
+        }
+    }
+
+    /// The motion it permits, in words.
+    pub fn permits(self) -> &'static str {
+        match self {
+            MateKind::Fixed => "no motion",
+            MateKind::Revolute => "turns about the frames' z axis",
+            MateKind::Prismatic => "slides along the frames' z axis",
+            MateKind::Cylindrical => "slides along and turns about the frames' z axis",
+            MateKind::Planar => "stays on the frames' common plane",
+            MateKind::Spherical => "turns freely about the common origin",
+            MateKind::Keyed => "no motion, one way round",
+        }
+    }
+}
+
+/// What the fit admits, each in its own unit: metres across the joint, degrees about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tolerance {
+    /// Metres of play across the frames.
+    pub linear: Decimal,
+    /// Degrees of play about them.
+    pub angular: Decimal,
+}
+
+impl Tolerance {
+    /// No play admitted: a nominal fit.
+    pub const EXACT: Tolerance = Tolerance {
+        linear: ZERO,
+        angular: ZERO,
+    };
+}
+
+/// The travel a joint permits, in its own quantity ([`MateKind::travel_unit`]), from `lower` to
+/// `upper`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub lower: Decimal,
+    pub upper: Decimal,
+}
+
+impl Limits {
+    /// No travel: what every mate that is no joint carries.
+    pub const NONE: Limits = Limits {
+        lower: ZERO,
+        upper: ZERO,
+    };
+
+    /// Whether `value` lies within them, by exact decimal comparison.
+    pub fn holds(&self, value: Decimal) -> bool {
+        compare(self.lower, value) != Ordering::Greater
+            && compare(value, self.upper) != Ordering::Greater
+    }
+
+    /// They permit no travel at all.
+    pub fn empty(&self) -> bool {
+        compare(self.lower, self.upper) == Ordering::Equal
+    }
+}
+
+/// A limit with its unit, the source that states it and that source's revision: what 02 requires
+/// of every rating, so a number is never read without knowing what states it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bounded {
+    pub value: Decimal,
+    /// Its unit: "A", "N·m", "°C".
+    pub unit: Text,
+    /// Who states it: "supplier datasheet 7a", "bench measurement 2026-11-04".
+    pub source: Text,
+    /// The revision of that source, from 1.
+    pub revision: u32,
+}
+
+/// A mate: the two local frames it pairs, its type, the tolerances it admits, the motion it
+/// permits and the loads it is rated for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mate {
+    pub a: Attachment,
+    pub b: Attachment,
+    pub kind: MateKind,
+    pub tolerance: Tolerance,
+    /// The travel the joint permits; [`Limits::NONE`] for a kind that travels along no
+    /// coordinate.
+    pub limits: Limits,
+    /// What the fit is rated for, by unit: a load, a torque, a temperature.
+    pub ratings: Vec<Bounded>,
+}
+
+impl Mate {
+    /// What names a mate in its placement: the two occurrences it pairs, in that order.
+    pub fn key(&self) -> (&[SlotId], &[SlotId]) {
+        (&self.a.path, &self.b.path)
+    }
+
+    /// The fit claim stays open: a side mates against a measured envelope, whose interval can
+    /// establish neither clearance nor interference by itself.
+    pub fn fit_open(&self) -> bool {
+        [&self.a, &self.b]
+            .into_iter()
+            .any(|side| side.envelope.as_ref().is_some_and(Envelope::measured))
+    }
+}
+
+/// A conductor of a harness, from one contact to another: the occurrence, the port on it and the
+/// cavity of the connector the contact sits in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HarnessEnd {
+    pub path: SlotPath,
+    pub port: PortId,
+    /// The cavity the contact sits in: "A3", "12".
+    pub cavity: Text,
+}
+
+/// A harness: its conductors, each from one contact to another, its length and whether it is
+/// shielded.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Harness {
+    pub ends: Vec<[HarnessEnd; 2]>,
+    /// Metres of cable.
+    pub length: Decimal,
+    pub shield: bool,
+    /// What the conductors are rated for: a current, a voltage.
+    pub rating: Option<Bounded>,
+}
+
+/// The serialized physical unit fitted at a placement, over one interval: a design revision and a
+/// placement say what should be there; this says what is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Installation {
+    /// The unit's serial: what tells two identical pods apart.
+    pub unit: Text,
+    /// The instant it was fitted, from 1.
+    pub from: u64,
+    /// The instant it was taken out; `None`: it is fitted now.
+    pub to: Option<u64>,
+    /// The pose calibration of this installation, which belongs to the interval, not to the
+    /// design.
+    pub calibration: Option<RevisionId>,
+}
+
+impl Installation {
+    /// The unit is fitted now: the interval has no end.
+    pub fn active(&self) -> bool {
+        self.to.is_none()
+    }
+
+    /// The same installation ended at `at`: what moving the unit writes where it was, so its
+    /// history is kept and the interval closes.
+    pub fn ended(&self, at: u64) -> Installation {
+        Installation {
+            to: Some(at),
+            ..self.clone()
+        }
+    }
+}
+
+/// The decimal zero, which a tolerance and a travel are compared against.
+const ZERO: Decimal = Decimal {
+    mantissa: 0,
+    scale: 0,
+};
+
+/// An exact decimal the store keeps: no more digits than [`MAX_SCALE`].
+fn exact(d: Decimal) -> bool {
+    d.scale <= MAX_SCALE
+}
+
+/// An exact decimal that is not negative.
+fn not_negative(d: Decimal) -> bool {
+    exact(d) && compare(d, ZERO) != Ordering::Less
+}
+
+/// Whether `path` names an occurrence below `placement` (the empty path: the placement itself).
+fn below(doc: &Document, placement: &Placement, path: &[SlotId]) -> bool {
+    path.is_empty() || slot_at(doc, placement.definition, path).is_some()
+}
+
+fn check_frame(frame: &Frame) -> Result<(), DocError> {
+    if valid_text(&frame.name) && frame.pose.valid() {
+        Ok(())
+    } else {
+        Err(DocError::Invalid(
+            "a local frame needs a name of 1 to 128 bytes and a finite pose",
+        ))
+    }
+}
+
+fn check_envelope(envelope: &Envelope) -> Result<(), DocError> {
+    match envelope {
+        Envelope::Modelled(revision) if revision.is_nil() => Err(DocError::Invalid(
+            "a modelled envelope names the revision that holds its geometry",
+        )),
+        Envelope::Modelled(_) => Ok(()),
+        Envelope::Measured { min, max, source } => {
+            let box_ok = min
+                .iter()
+                .zip(max)
+                .all(|(a, b)| exact(*a) && exact(*b) && compare(*a, *b) != Ordering::Greater);
+            if box_ok && valid_text(source) {
+                Ok(())
+            } else {
+                Err(DocError::Invalid(
+                    "a measured envelope names its source and a box its minimum does not exceed",
+                ))
+            }
+        }
+    }
+}
+
+fn check_rating(rating: &Bounded) -> Result<(), DocError> {
+    if exact(rating.value)
+        && valid_text(&rating.unit)
+        && valid_text(&rating.source)
+        && rating.revision >= 1
+    {
+        Ok(())
+    } else {
+        Err(DocError::Invalid(
+            "a rating names its value, unit, source and the revision that states it",
+        ))
+    }
+}
+
+fn check_attachment(
+    doc: &Document,
+    placement: &Placement,
+    attachment: &Attachment,
+) -> Result<(), DocError> {
+    if !below(doc, placement, &attachment.path) {
+        return Err(DocError::Invalid(
+            "a mate names two occurrences below its placement",
+        ));
+    }
+    check_frame(&attachment.frame)?;
+    match &attachment.envelope {
+        Some(envelope) => check_envelope(envelope),
+        None => Ok(()),
+    }
+}
+
+/// Checks one mate of `placement` (see the module's notes), always, so an inverse can never be
+/// refused. A mate against a measured envelope is admitted: the fit claim stays open
+/// ([`Mate::fit_open`]), it is not refused.
+pub(super) fn check_mate(
+    doc: &Document,
+    placement: &Placement,
+    mate: &Mate,
+) -> Result<(), DocError> {
+    check_attachment(doc, placement, &mate.a)?;
+    check_attachment(doc, placement, &mate.b)?;
+    if mate.a.path == mate.b.path {
+        return Err(DocError::Invalid("a mate pairs two different occurrences"));
+    }
+    if !not_negative(mate.tolerance.linear) || !not_negative(mate.tolerance.angular) {
+        return Err(DocError::Invalid(
+            "a fit tolerance is an exact decimal that is not negative",
+        ));
+    }
+    if !exact(mate.limits.lower)
+        || !exact(mate.limits.upper)
+        || compare(mate.limits.lower, mate.limits.upper) == Ordering::Greater
+    {
+        return Err(DocError::Invalid(
+            "a mate's travel runs from its lower bound to its upper",
+        ));
+    }
+    if !mate.kind.travels() && !mate.limits.empty() {
+        return Err(DocError::Invalid(
+            "only a joint mate names the travel it permits",
+        ));
+    }
+    if mate.ratings.len() > MAX_RATINGS {
+        return Err(DocError::Invalid("a mate carries at most eight ratings"));
+    }
+    for rating in &mate.ratings {
+        check_rating(rating)?;
+    }
+    Ok(())
+}
+
+/// Checks a placement's mates: at most [`MAX_MATES`], in the order of the occurrences they pair,
+/// each pair once, each valid.
+pub(super) fn check_mates(doc: &Document, placement: &Placement) -> Result<(), DocError> {
+    if placement.mates.len() > MAX_MATES
+        || placement.mates.windows(2).any(|w| w[0].key() >= w[1].key())
+    {
+        return Err(DocError::Invalid(
+            "a placement holds at most 64 mates, in occurrence order",
+        ));
+    }
+    for mate in &placement.mates {
+        check_mate(doc, placement, mate)?;
+    }
+    Ok(())
+}
+
+/// Checks a placement's harness: 1 to [`MAX_HARNESS_ENDS`] conductors, each joining two contacts
+/// below the placement, with a length that is not negative.
+pub(super) fn check_harness(
+    doc: &Document,
+    placement: &Placement,
+    harness: &Harness,
+) -> Result<(), DocError> {
+    if harness.ends.is_empty() || harness.ends.len() > MAX_HARNESS_ENDS {
+        return Err(DocError::Invalid("a harness holds 1 to 256 conductors"));
+    }
+    for conductor in &harness.ends {
+        for end in conductor {
+            if !below(doc, placement, &end.path) {
+                return Err(DocError::Invalid(
+                    "a harness conductor names contacts below its placement",
+                ));
+            }
+            if end.port.is_nil() || !valid_text(&end.cavity) {
+                return Err(DocError::Invalid(
+                    "a harness contact names its port and its cavity",
+                ));
+            }
+        }
+        if conductor[0].path == conductor[1].path && conductor[0].port == conductor[1].port {
+            return Err(DocError::Invalid(
+                "a conductor joins two different contacts",
+            ));
+        }
+    }
+    if !not_negative(harness.length) {
+        return Err(DocError::Invalid(
+            "a harness length is an exact decimal that is not negative",
+        ));
+    }
+    match &harness.rating {
+        Some(rating) => check_rating(rating),
+        None => Ok(()),
+    }
+}
+
+/// Checks one installation on its own: its unit, its interval and its calibration.
+pub(super) fn check_installation(installation: &Installation) -> Result<(), DocError> {
+    if !valid_text(&installation.unit) || installation.from < 1 {
+        return Err(DocError::Invalid(
+            "an installation names its unit and the instant it began",
+        ));
+    }
+    if installation.to.is_some_and(|to| to < installation.from) {
+        return Err(DocError::Invalid(
+            "an installation ends no earlier than it began",
+        ));
+    }
+    if installation.calibration.is_some_and(RevisionId::is_nil) {
+        return Err(DocError::Invalid(
+            "an installation's calibration names a revision",
+        ));
+    }
+    Ok(())
+}
+
+/// What a unit installed in two places at once is refused with.
+const TWO_PLACES: &str = "a physical unit is installed in one place at a time";
+
+/// Checks that installing `installation` in `slot` leaves every unit in one place: no other
+/// placement holds an active installation of the same unit. Moving a unit ends its previous
+/// interval ([`Installation::ended`]) in the same edit, so the move is admitted and the history
+/// is kept.
+pub(super) fn check_install(
+    doc: &Document,
+    slot: SlotId,
+    installation: &Installation,
+) -> Result<(), DocError> {
+    check_installation(installation)?;
+    if installation.active()
+        && doc.placements.iter().any(|(other, p)| {
+            *other != slot
+                && p.installation
+                    .as_ref()
+                    .is_some_and(|held| held.active() && held.unit == installation.unit)
+        })
+    {
+        return Err(DocError::Invalid(TWO_PLACES));
+    }
+    Ok(())
+}
+
+/// Checks the installations of the whole document: each one well formed, and every serialized
+/// unit installed in one place at a time (01: "Reject simultaneous active installation of a unit
+/// in two places").
+pub(super) fn check_installations(doc: &Document) -> Result<(), DocError> {
+    let mut active: BTreeSet<&str> = BTreeSet::new();
+    for placement in doc.placements.values() {
+        let Some(installation) = &placement.installation else {
+            continue;
+        };
+        check_installation(installation)?;
+        if installation.active() && !active.insert(&installation.unit) {
+            return Err(DocError::Invalid(TWO_PLACES));
+        }
+    }
+    Ok(())
+}
+
+impl Placement {
+    /// The mate of this placement that pairs the occurrences `key` names.
+    pub fn mate_of(&self, key: (&[SlotId], &[SlotId])) -> Option<&Mate> {
+        self.mates
+            .binary_search_by(|m| m.key().cmp(&key))
+            .ok()
+            .map(|i| &self.mates[i])
+    }
+
+    /// The unit fitted here now, if one is.
+    pub fn installed(&self) -> Option<&Installation> {
+        self.installation.as_ref().filter(|i| i.active())
+    }
+}
+
+impl Document {
+    /// Where the serialized unit `unit` is fitted now, if anywhere.
+    pub fn installed_at(&self, unit: &str) -> Option<SlotId> {
+        self.placements
+            .iter()
+            .find(|(_, p)| p.installed().is_some_and(|i| &*i.unit == unit))
+            .map(|(slot, _)| *slot)
+    }
+}
 
 /// The wall of stage 022's fixture: 2 m wide, 1.5 m high, 10 cm thick.
 pub const WALL_SIZE: [f64; 3] = [2.0, 1.5, 0.1];

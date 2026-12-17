@@ -23,6 +23,7 @@ use std::path::Path;
 use lince_av::feed::decode::SYNTHETIC_MAGIC;
 use lince_av::feed::fixture::{self, DOORWAY, FULL_HD, SURFACES, TABLE};
 use lince_av::feed::ingress::room_frame;
+use lince_av::feed::observation::{self, Change, MountPose, SensorRef, Usable};
 use lince_av::feed::{Access, Descriptor, Feeds, Pose as FeedPose, Status, Viewer};
 use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{
@@ -196,6 +197,89 @@ fn run() -> Result<(String, Vec<String>), String> {
         path.map_or("no path", |p| p.describe())
     ));
     drop((owner, visitor));
+
+    // One observation of each camera (Ailuros 16): the sensor occurrence, its calibration
+    // revision, the capture mapped into this process's clock with its bound, the sequence and
+    // the window a consumer admits it in. The doorway declares a 20 ms clock uncertainty, so its
+    // whole age interval fits a 100 ms limit; the table producer declares none, so nothing says
+    // its reading is fresh and it is withheld from control rather than assumed usable.
+    const FRESH_NS: u64 = 100_000_000;
+    let doorway_seen = feeds
+        .observe(
+            DOORWAY,
+            OWNER,
+            T0,
+            SensorRef::occurrence("Room ▸ Camera").with_unit("esp-1"),
+            "room",
+            FRESH_NS,
+        )
+        .map_err(|e| e.to_string())?;
+    let doorway_verdict = doorway_seen.usable(T0, FRESH_NS);
+    let table_seen = feeds
+        .observe(
+            TABLE,
+            OWNER,
+            T0,
+            SensorRef::occurrence("Room ▸ Table camera"),
+            "room",
+            FRESH_NS,
+        )
+        .ok();
+    let table_verdict = table_seen
+        .as_ref()
+        .map(|o| o.usable(T0, FRESH_NS))
+        .unwrap_or(Usable::Unbounded("no frame has come yet"));
+    if !doorway_verdict.admitted() || !matches!(table_verdict, Usable::Unbounded(_)) {
+        outside.push("the observation bounds");
+    }
+    out.push(format!(
+        "Observed · {} · installation {} · calibration {} · sequence {} · capture {:.3} s ± {} ms \
+         · {}",
+        doorway_seen.sensor.occurrence,
+        doorway_seen.installation,
+        doorway_seen.calibration,
+        doorway_seen.sequence,
+        doorway_seen.captured.monotonic_ns as f64 / 1e9,
+        doorway_seen.captured.error_ns / 1_000_000,
+        doorway_verdict.reason()
+    ));
+    out.push(format!(
+        "Observed · Room ▸ Table camera · {}",
+        table_verdict.reason()
+    ));
+    // Stale once the doorway stops: the whole age interval is compared, not its midpoint.
+    let stale_verdict = doorway_seen.usable(T0 + 3_000_000_000, FRESH_NS);
+    if stale_verdict.admitted() {
+        outside.push("the stale verdict");
+    }
+    // A moved mount invalidates the camera-to-base pose; no spatial observation is supplied
+    // until independent reference points are checked against the new one.
+    let mut pose = MountPose::unchecked("room", [[0.0; 4]; 4]);
+    let before_check = pose.supplies_spatial();
+    pose.checked_at([0.0, 0.0, 0.0]);
+    pose.checked_at([0.5, 0.0, 0.0]);
+    let after_check = pose.supplies_spatial();
+    let invalidated = observation::invalidate_on(Change::MountMoved {
+        installation: "room".into(),
+    });
+    pose.invalidate();
+    if before_check || !after_check || pose.supplies_spatial() || invalidated.len() < 4 {
+        outside.push("the mount check");
+    }
+    out.push(format!(
+        "Mount moved · invalidated {} · no spatial observation until the camera-to-base pose is \
+         checked again",
+        invalidated.join(", ")
+    ));
+    // The frame references these observations hold go back before the revocation below, so the
+    // surface counts stay what the acquisition says they are.
+    if let observation::Reading::Frame(r) = &doorway_seen.value {
+        feeds.release_ref(r);
+    }
+    if let Some(observation::Reading::Frame(r)) = table_seen.as_ref().map(|o| &o.value) {
+        feeds.release_ref(r);
+    }
+    drop((doorway_seen, table_seen));
 
     // Move the room by an accepted edit: the frustum follows, the descriptor does not change.
     let saved = feeds.descriptor(DOORWAY).map(Descriptor::encode);

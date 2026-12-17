@@ -1477,6 +1477,23 @@
             IDF_TARGET = "esp32s3";
           };
 
+          # The independent checks of the Ailuros trail. None of these is needed to use Lince:
+          # Commodity runs on the bundled native evaluators alone, and an absent provider is
+          # reported as an unverified comparison, never as a failure (Ailuros Openness, and
+          # Authoring's "report that job unavailable"). This shell is for a builder who wants the
+          # outside opinion: KiCad's own ERC, netlist, DRC and IPC-2581C export; ngspice's
+          # operating point; Icarus for the logic study. Each is reviewed separately in the
+          # dependency inventory before anything it produces is adopted.
+          devShells.ailuros-tools = pkgs.mkShell {
+            packages = with pkgs; [
+              kicad # kicad-cli: sch erc, sch export netlist, pcb drc, pcb export ipc2581
+              ngspice # the reference operating point and transient
+              verilog # iverilog and vvp, the logic comparison of stage 22
+              esptool # elf2image: the ELF a stage 14 build leaves becomes a flashable image
+              espflash # save-image --merge: the same ELF plus the bundled boot loader and partition table, as one image
+            ];
+          };
+
           devShells.ailuros-rust = pkgs.mkShell {
             packages = [
               esp-dev.packages.${system}.esp-idf-xtensa

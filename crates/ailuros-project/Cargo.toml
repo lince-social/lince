@@ -1,0 +1,37 @@
+[package]
+name = "lince-ailuros-project"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The Ailuros project session: one opened project and working branch, its selection resolution, checks, jobs, dependency review and atomic revisions."
+
+[dependencies]
+# Portable bytes: manifest, archive and unpacked readers, the atomic writer and recovery.
+lince-ailuros-package = { workspace = true }
+# The single editable electronic source: the versioned KiCad 10 codec.
+lince-ecad = { path = "../ecad" }
+# Durable identity of definitions, placements, occurrences and physical units.
+lince-scene = { path = "../scene" }
+# Guarded edits, drafts, change sets, receipts and recovery over the one store.
+lince-journal = { path = "../journal" }
+# Memoised queries for cheap dependent values and keyed products for expensive ones.
+lince-incremental = { path = "../incremental" }
+# Geometry and port identity the coupled-graph compiler reads.
+lince-kernel = { path = "../kernel" }
+# The native circuit evaluators the session plans jobs against.
+lince-network-solver = { path = "../network-solver" }
+lince-network-instruments = { path = "../network-instruments" }
+# `ailuros.behavior/1` model descriptors referenced by model selections.
+lince-mixed-signal = { path = "../mixed-signal" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# Bounded reading of an FMU's `modelDescription.xml`. Describing a model never runs it.
+quick-xml.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "=3.27.0"

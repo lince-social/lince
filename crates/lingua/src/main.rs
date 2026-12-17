@@ -74,8 +74,64 @@ fn run() -> Result<(), String> {
             let target = target.unwrap_or_else(|| PathBuf::from(lingua::LINCE_RECORDS));
             format_target(&target, write)
         }
+        "uids" => {
+            let mut write = false;
+            let mut target = None;
+            for argument in arguments {
+                if argument == "--write" {
+                    write = true;
+                } else if target.replace(PathBuf::from(argument)).is_some() {
+                    return Err(usage());
+                }
+            }
+            let target = target.unwrap_or_else(|| PathBuf::from(lingua::LINCE_RECORDS));
+            mint_target(&target, write)
+        }
         _ => Err(usage()),
     }
+}
+
+/// Mints the durable uid of every Record, Frequency and Rule that has none, through
+/// [`lingua::ensure_uids`]. A uid depends on the whole source, so a file is minted once and
+/// then carries its identity: a later edit never moves a uid that is already written. Without
+/// `--write` this reports what is missing and changes nothing.
+fn mint_target(target: &Path, write: bool) -> Result<(), String> {
+    let paths = if target.is_dir() {
+        lingua::lingua_paths(target).map_err(|error| error.to_string())?
+    } else {
+        vec![target.to_path_buf()]
+    };
+    let mut minted = Vec::new();
+    for path in paths {
+        let source = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let (identified, missing) = lingua::ensure_uids(&source)
+            .map_err(|error| format!("{}: {}", path.display(), error.message))?;
+        if missing.is_empty() {
+            continue;
+        }
+        for identity in &missing {
+            minted.push(format!(
+                "{}: {} {} -> {}",
+                path.display(),
+                identity.kind,
+                identity.name,
+                identity.uid
+            ));
+        }
+        if write {
+            atomic_write(&path, identified.as_bytes())?;
+        }
+    }
+    if minted.is_empty() {
+        println!("every Record, Frequency and Rule already carries a uid");
+    } else {
+        println!("{}", minted.join("\n"));
+        if !write {
+            return Err("run with --write to record them".to_string());
+        }
+    }
+    Ok(())
 }
 
 fn no_more(mut arguments: impl Iterator<Item = std::ffi::OsString>) -> Result<(), String> {
@@ -140,5 +196,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn usage() -> String {
-    "usage: lingua check [FILE_OR_DIR] | lingua fmt [--write] [FILE_OR_DIR]".to_string()
+    "usage: lingua check [FILE_OR_DIR] | lingua fmt [--write] [FILE_OR_DIR] \
+     | lingua uids [--write] [FILE_OR_DIR]"
+        .to_string()
 }

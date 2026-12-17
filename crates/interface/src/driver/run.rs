@@ -28,6 +28,15 @@
 //! timeout: `moving`, `wait rest`, `settle` and the placing of every store kind are not watched,
 //! and anything that moves or computes counts as a change. `patience 0` in a case (or
 //! `drive --patient`) turns both rules off.
+//!
+//! **What a journey's steps may and may not touch.** `advance` moves only the clock the program
+//! reads ([`Run::advance`]); `wait committed` and every `number` expectation read the program's own
+//! labels through the Content thread ([`super::find::ask`]), never the document; `interrupt` is a
+//! fault put to the root scope as an event, so the step writes nothing itself ([`Run::interrupt`]);
+//! and `relaunch` only *checks* identity — it tells a new process over the project's data
+//! directory from a second window of the same process, which proves neither a reopen nor a
+//! transfer ([`Run::relaunch`]). Counters stay read-only: a case that wants a different count
+//! must make the program produce it.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -275,6 +284,144 @@ struct Run<'a> {
     usable: Option<[f32; 4]>,
     /// The case's time limit: no wait polls past it.
     case_deadline: Option<Instant>,
+    /// The clock `advance` moves, installed on this thread and on the Content thread; `None`
+    /// without `clock virtual`, when the program reads the real clock and `advance` is refused.
+    clock: Option<Arc<lince_wire::time::test_clock::VirtualClock>>,
+    /// What the process before left over this case's project ([`LAUNCH`]); `None`: this is the
+    /// first process over it, or the case keeps no `data "…"` folder.
+    launch: Option<serde_json::Value>,
+    /// `recipient`: the case runs on a clean installation of its own.
+    recipient: bool,
+    /// The paths the case's grants name, resolved inside the run's scratch HOME.
+    grants: Vec<(super::case::GrantMode, PathBuf)>,
+}
+
+/// The file in a case's project folder naming the process that last opened it: how `relaunch`
+/// tells a new process over the same data directory from a second window of the same process.
+pub(super) const LAUNCH: &str = "launch.json";
+
+/// The event a case's `interrupt` puts to the root scope: a fault the Castle's writer honours at
+/// the named point. The step itself writes nothing of the document.
+pub(super) const INTERRUPT_EVENT: &str = "drive-interrupt";
+
+/// The number a readable value states: its first figure, its thousands' commas removed and its
+/// unit and the words around it ignored, so `30,720 changes`, `2.500 V` and `−1.667 V` all read as
+/// the figure the specification states. No exponent is read: a case asks for the figure a person
+/// sees. `None` when the value states none (`unsaved draft`).
+pub(super) fn reading(text: &str) -> Option<f64> {
+    let chars: Vec<char> = text
+        .chars()
+        .map(|c| if c == '\u{2212}' { '-' } else { c })
+        .collect();
+    let digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
+    let mut i = 0;
+    while i < chars.len() {
+        let mut figure = String::new();
+        let mut at = i;
+        if matches!(chars.get(at), Some('-' | '+')) && digit(at + 1) {
+            figure.push(chars[at]);
+            at += 1;
+        }
+        let mut seen = false;
+        while at < chars.len() {
+            let c = chars[at];
+            if c.is_ascii_digit() {
+                seen = true;
+                figure.push(c);
+                at += 1;
+            } else if c == ',' && seen && digit(at + 1) {
+                at += 1;
+            } else if c == '.' && seen && !figure.contains('.') && digit(at + 1) {
+                figure.push(c);
+                at += 1;
+            } else {
+                break;
+            }
+        }
+        if seen {
+            return figure.parse().ok();
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The mark this process leaves over a case's project, and the one it found there: the project
+/// folder is the case's `data "…"` folder of the run's scratch HOME, the one a later process
+/// reopens. A case without such a folder leaves no mark and finds none.
+fn mark_launch(case: &Case) -> Option<serde_json::Value> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let path = home.join(case.data.as_ref()?).join(LAUNCH);
+    let found = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(
+        &path,
+        json!({ "pid": std::process::id(), "case": case.name, "by": "the case's own program" })
+            .to_string(),
+    );
+    found
+}
+
+/// Whether a `relaunch` step is satisfied, and what it records ([`Run::relaunch`] for why):
+/// `mark` is what the project's folder holds, `me` this process's id, `recipient` whether the case
+/// is a clean installation, and `missing` the granted places that are not there.
+fn relaunched(
+    mark: Option<&serde_json::Value>,
+    me: u32,
+    recipient: bool,
+    missing: &[String],
+    granted: usize,
+) -> Result<serde_json::Value, String> {
+    if recipient {
+        if let Some(mark) = mark {
+            return Err(format!(
+                "this installation is not clean: {} opened the project before it, so a transfer would be proved by the sender's own leftovers ({mark})",
+                mark.get("case")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("another process")
+            ));
+        }
+        if !missing.is_empty() {
+            return Err(format!(
+                "the recipient was given nothing to open: {} is not there",
+                missing.join(", ")
+            ));
+        }
+        return Ok(json!({ "recipient": true, "pid": me, "granted": granted }));
+    }
+    let Some(mark) = mark else {
+        return Err(
+            "this is the first process over the project: a relaunch needs the `data \"…\"` folder a preceding case saved into, so the reopen happens in a process of its own"
+                .into(),
+        );
+    };
+    if mark.get("pid").and_then(serde_json::Value::as_u64) == Some(u64::from(me)) {
+        return Err(format!(
+            "the project was last opened by this same process ({me}): a second window in the same process is not a relaunch"
+        ));
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "the relaunched process was not given {}",
+            missing.join(", ")
+        ));
+    }
+    Ok(json!({ "pid": me, "was_opened_by": mark }))
+}
+
+/// The case's granted places, resolved inside the run's scratch HOME (the only HOME a case has).
+fn granted(case: &Case) -> Vec<(super::case::GrantMode, PathBuf)> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    case.grants
+        .iter()
+        .map(|g| (g.mode, home.join(&g.path)))
+        .collect()
 }
 
 fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
@@ -1149,6 +1296,23 @@ impl Run<'_> {
                         format!("{t} at {} is not inside {}", boxed(at), boxed(u)),
                     )
                 }
+                State::Number(value, within) => {
+                    let shown = s.found.value.as_deref().unwrap_or("");
+                    match reading(shown) {
+                        Some(found) => is(
+                            (found - value).abs() <= *within,
+                            format!(
+                                "{t} reads “{shown}” — {found}, not {value}{}",
+                                if *within > 0.0 {
+                                    format!(" within {within}")
+                                } else {
+                                    String::new()
+                                }
+                            ),
+                        ),
+                        None => Err(format!("{t} shows “{shown}”, which states no number")),
+                    }
+                }
                 State::Absent
                 | State::Count(_)
                 | State::Showing(_)
@@ -1157,6 +1321,145 @@ impl Run<'_> {
                 | State::Painted => is(true, String::new()),
             }
         })
+    }
+
+    /// `advance SECONDS`: the virtual clock moved forward, then the program given its whole
+    /// timeout to deliver the edges that fell due.
+    ///
+    /// Only the clock moves. A timer armed under a virtual clock keeps its distance from the real
+    /// one (`lince_wire::time::timer_ns`), so while the clock stands still a timer fires, finds
+    /// nothing due and is armed again; once the clock jumps past its deadline the same timer finds
+    /// it due at once, and each edge it delivers schedules the next inside the interval already
+    /// passed. A minute of a lamp's schedule is therefore drained here, in order, without a minute
+    /// of waiting and without the driver touching a single event.
+    ///
+    /// The step refuses rather than pretending: if the program's own time is not this clock, the
+    /// case is told so by name instead of passing on edges that never happened. `lince-wire`'s own
+    /// `test-clock` is never enabled in the product, so the driver's clock is an off-by-default
+    /// feature of this crate (`test-clock`, which passes it through) and a case that advances
+    /// simulated time names the build it needs. Refusing is the contract, not a workaround.
+    fn advance(&mut self, seconds: f64) -> Told {
+        use lince_wire::time::test_clock;
+        let Some(clock) = self.clock.clone() else {
+            return Err(
+                "advance needs `clock virtual` in the case's head: the real clock is not the driver's to move"
+                    .into(),
+            );
+        };
+        let before = clock.now();
+        let installed = {
+            let theirs = Arc::clone(&clock);
+            find::ask(self.poster()?, move |_: &mut World| {
+                test_clock::install(Some(theirs));
+                lince_wire::now_ns()
+            })?
+        };
+        if installed != before {
+            return Err(format!(
+                "the program does not read the virtual clock (it is at {installed} ns, the clock at {before} ns): run this case in a build that has the driver's virtual clock, `cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900`. `lince-wire`'s own `test-clock` is never enabled in the product, so a build without this crate's `test-clock` feature refuses here instead of reporting edges that never happened"
+            ));
+        }
+        let nanos = (seconds * 1e9).round().max(0.0) as u64;
+        clock.advance(nanos);
+        // Everything due in the interval just passed is now due at once; let it all land before
+        // the next step looks at a counter.
+        self.send(StageCtl::Redraw { output: 0 });
+        let drained = self.rest_within(self.timeout.max(Duration::from_secs(10)));
+        Ok(Some(json!({
+            "seconds": seconds,
+            "from_ns": before,
+            "to_ns": clock.now(),
+            "drained": drained.is_ok(),
+            "why": drained.err(),
+        })))
+    }
+
+    /// `wait committed "Name"`: the named live counter or status commits once more.
+    ///
+    /// The step reads the control's value, then polls until it reads something else *and* the
+    /// program has nothing left in flight — no job and no reactive work pending — so what the case
+    /// reached is the committed event and not the first frame on the way to it. It replaces a
+    /// `sleep` of about the length the event should take, which passes whether or not the event
+    /// happened.
+    fn committed(&mut self, name: &str) -> Told {
+        let t = Target {
+            role: None,
+            name: name.to_string(),
+            nth: None,
+            within: None,
+        };
+        let was = self
+            .one(&t)?
+            .found
+            .value
+            .as_deref()
+            .map(str::to_string)
+            .unwrap_or_default();
+        let now = self.watched(&t, |r| {
+            let shown = r
+                .one(&t)?
+                .found
+                .value
+                .as_deref()
+                .map(str::to_string)
+                .unwrap_or_default();
+            if shown == was {
+                return Err(format!(
+                    "{t} still reads “{was}”: nothing has been committed"
+                ));
+            }
+            if !find::ask(r.poster()?, |w: &mut World| {
+                w.jobs.in_flight() == 0 && !w.rt.pending()
+            })? {
+                return Err(format!(
+                    "{t} reads “{shown}” but the program is still working: the event is not committed yet"
+                ));
+            }
+            Ok(shown)
+        })?;
+        Ok(Some(json!({ "was": was, "committed": now })))
+    }
+
+    /// `interrupt "point"`: the fault put to the root scope as an event the Castle's package
+    /// writer honours at that point ([`INTERRUPT_EVENT`]).
+    ///
+    /// Injection stays outside the edit path on purpose: the step writes no source, stages no
+    /// bytes and moves no revision, so an interrupted save can never be mistaken for an edit the
+    /// case made. What the writer then does — keep the whole old snapshot or the whole new one —
+    /// is the case's next expectation to check, not this step's business.
+    fn interrupt(&mut self, point: &str) -> Told {
+        self.emit(INTERRUPT_EVENT, &Payload::Text(point.to_string()))?;
+        Ok(Some(json!({ "event": INTERRUPT_EVENT, "point": point })))
+    }
+
+    /// `relaunch`: this program must be a new process over the project's data directory.
+    ///
+    /// **A second window is not a relaunch.** The mark in the project's folder ([`LAUNCH`]) names
+    /// the process that opened it before this one: the case before it over the same `data "…"`
+    /// folder, or the `drive` command that started this program. A second window of *this*
+    /// process would find its own process id there, and the step fails — reopening in another
+    /// window shares the session, the caches and the journal, so it proves neither a reopen from
+    /// the archive nor a transfer to another installation.
+    ///
+    /// **A recipient is the other shape.** A `recipient` case is a clean installation: its HOME
+    /// and XDG folders are its own and empty, so there is no mark to find and no journal of the
+    /// sender to recover from. The step then requires exactly that — nothing left over — and that
+    /// every place the case was granted is there, which is all it was given.
+    fn relaunch(&mut self) -> Told {
+        let missing: Vec<String> = self
+            .grants
+            .iter()
+            .filter(|(_, path)| !path.exists())
+            .map(|(mode, path)| format!("{} {}", mode.word(), path.display()))
+            .collect();
+        relaunched(
+            self.launch.as_ref(),
+            std::process::id(),
+            self.recipient,
+            &missing,
+            self.grants.len(),
+        )
+        .map(Some)
     }
 
     /// The store's kind a name stands for: its store name or its kind.
@@ -1534,6 +1837,10 @@ impl Run<'_> {
             )),
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
+            Step::Advance(seconds) => self.advance(*seconds),
+            Step::Committed(name) => self.committed(name),
+            Step::Interrupt(point) => self.interrupt(point),
+            Step::Relaunch => self.relaunch(),
         }
     }
 }
@@ -1785,7 +2092,19 @@ impl Carrier for Run<'_> {
 /// every failure with its line, reason and tree and how it stands to the first failure
 /// ([`Failures`]), and the first failure (`failure`) with its file.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
+    use lince_wire::time::test_clock;
     let deadline = reach.limit.map(|limit| Instant::now() + limit);
+    // `clock virtual`: the driver's thread reads the same clock it moves, so a wait's own
+    // bookkeeping and the program's deadlines agree. The Content thread is given it by the first
+    // `advance` ([`Run::advance`]), which also refuses when the build cannot read it at all.
+    let clock = (case.clock == super::case::Clock::Virtual).then(|| {
+        let clock = test_clock::VirtualClock::new();
+        test_clock::install(Some(Arc::clone(&clock)));
+        clock
+    });
+    // Read what the process before left over this project, and leave this process's mark in its
+    // place, before the first step can ask for it.
+    let launch = mark_launch(case);
     let mut run = Run {
         r: reach,
         timeout: Duration::from_secs_f64(case.timeout),
@@ -1796,6 +2115,10 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         give_up: None,
         usable: None,
         case_deadline: None,
+        clock,
+        launch,
+        recipient: case.recipient,
+        grants: granted(case),
     };
     carry_out(case, deadline, &mut run)
 }
@@ -2170,6 +2493,78 @@ mod tests {
         );
         assert_eq!(record["steps"].as_array().map(Vec::len), Some(6));
         assert_eq!(late.noted.len(), 1);
+    }
+
+    #[test]
+    fn a_readable_value_states_the_figure_the_specification_names() {
+        for (text, figure) in [
+            ("2.500 V", Some(2.5)),
+            ("1.667 V", Some(1.667)),
+            ("1.984127 V", Some(1.984127)),
+            ("30,720 changes", Some(30_720.0)),
+            ("120", Some(120.0)),
+            ("0", Some(0.0)),
+            ("\u{2212}1.250 V", Some(-1.25)),
+            ("-0.526316 mA", Some(-0.526316)),
+            ("Active solvers: 1", Some(1.0)),
+            ("unsaved draft", None),
+            ("", None),
+            ("V", None),
+        ] {
+            assert_eq!(reading(text), figure, "{text}");
+        }
+        // A tolerance of zero is exact: a count may not drift.
+        assert!((reading("30,720").expect("a count") - 30_720.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_second_window_in_the_same_process_is_not_a_relaunch() {
+        let mark = |pid: u32, case: &str| json!({ "pid": pid, "case": case });
+        // A new process over the project: the mark names the one before it.
+        let ok = relaunched(
+            Some(&mark(41, "ailuros_project_round_trip")),
+            42,
+            false,
+            &[],
+            1,
+        )
+        .expect("a relaunch");
+        assert_eq!(ok["pid"], json!(42));
+        // The same process, however many windows it opens.
+        let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), 42, false, &[], 0)
+            .expect_err("a second window");
+        assert!(
+            e.contains("a second window in the same process is not a relaunch"),
+            "{e}"
+        );
+        // Nothing before it at all: the case was written without the project folder.
+        let e = relaunched(None, 42, false, &[], 0).expect_err("the first process");
+        assert!(e.contains("the first process over the project"), "{e}");
+        // A granted place that is not there is named.
+        let e = relaunched(
+            Some(&mark(41, "x")),
+            42,
+            false,
+            &["read /home/run/handoff/Head.ailuros".into()],
+            1,
+        )
+        .expect_err("nothing to open");
+        assert!(e.contains("Head.ailuros"), "{e}");
+        // A recipient is clean: no mark, and only what it was granted.
+        let clean = relaunched(None, 42, true, &[], 1).expect("a clean installation");
+        assert_eq!(
+            (clean["recipient"].clone(), clean["granted"].clone()),
+            (json!(true), json!(1))
+        );
+        let e = relaunched(Some(&mark(41, "ailuros_commodity")), 42, true, &[], 1)
+            .expect_err("the sender's leftovers");
+        assert!(
+            e.contains("ailuros_commodity") && e.contains("not clean"),
+            "{e}"
+        );
+        let e = relaunched(None, 42, true, &["read /home/run/x.ailuros".into()], 1)
+            .expect_err("given nothing");
+        assert!(e.contains("was given nothing to open"), "{e}");
     }
 
     #[test]

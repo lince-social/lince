@@ -53,14 +53,7 @@ fn circuit() -> Design {
 }
 
 fn instance(label: &str, x: i64) -> Instance {
-    Instance {
-        part: PART,
-        module: 1,
-        label: label.into(),
-        schematic_at: [x, 5_000_000],
-        board_at: [x, 7_000_000],
-        quarter_turns: 0,
-    }
+    Instance::placed(PART, 1, label.into(), [x, 5_000_000], [x, 7_000_000])
 }
 
 fn pin(instance: u64, terminal: u64) -> Pin {

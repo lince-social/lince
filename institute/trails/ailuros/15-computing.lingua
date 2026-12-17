@@ -1,4 +1,4 @@
-Ailuros 15 A computer assembled from modules (@ailuros-15: 0, #part-of @ailuros-commodity) {
+Ailuros 15 A computer assembled from modules (@ailuros-15: 0, #part-of @ailuros-commodity) { r_CPMMB5NYFSKN25P5ZGKBGQNR5B
 Begin with purchased modules on a desk. In Custom move the computer to the wheeled base and keep working on the same project. Start with the project and interface identities in 01–02, the bench in 03, the power and data budgets in 12 and the installed firmware identities in 14. Plan replacements with power off.
 
 ## Rust implementation in Lince
@@ -30,4 +30,4 @@ Record the actual extensions, ABI, boot chain, OS, graphics and media drivers. B
 
 - [ ] Replace a compute module, then a storage module, one at a time. Verify the same saved placements, recent edits and Signal history after each boot. Record boot time, peak memory, transfer throughput and storage use against the selected configuration.
 - [ ] Interrupt the copy, then interrupt ownership transfer after retirement. Require at most one writer throughout recovery. Save another edit on the new host and recover it on return. Try a duplicate identity, a missing driver and a slower link. Explain the degraded functions and verify zero inherited permissions and zero drive commands on discovery.
-}
+} r_CPMMB5NYFSKN25P5ZGKBGQNR5B

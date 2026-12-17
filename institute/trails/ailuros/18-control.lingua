@@ -1,4 +1,4 @@
-Ailuros 18 Controlled motion and stopping (@ailuros-18: 0, #part-of @ailuros-custom) {
+Ailuros 18 Controlled motion and stopping (@ailuros-18: 0, #part-of @ailuros-custom) { r_YXVNY1D9YS7GDY0D9H4T83762B
 Ask the computer to move a short distance, turn and stop in a marked area. Start with the wheeled assembly from 05 and 08, its drive and power limits from 12 and the simulated and measured observations from 14–17. Keep the first physical trials slow, supervised and local.
 
 ## Rust implementation in Lince
@@ -34,4 +34,4 @@ Use an exact virtual clock. Give one command a lease from 0 up to but excluding 
 - [ ] On a restrained rig, verify channel assignment, direction, encoder counts, command expiry and local stop response. Log the last valid input, stop request, controller response and wheel speed. A restrained rig cannot establish floor stopping distance.
 - [ ] Use an independently observed floor trial inside a preapproved operating envelope. Record detection delay, elapsed time to sustained rest and distance travelled from the triggering event, including the response delay. Compare the path with wheel odometry and explain slip. Requalify after a pod swap.
 - [ ] Inject a stale encoder, link loss, unrecognized pod and competing controllers in simulation. Keep a separate result for each physical condition actually tested. Verify zero automatic restarts after recovery.
-}
+} r_YXVNY1D9YS7GDY0D9H4T83762B

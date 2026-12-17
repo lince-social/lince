@@ -25,11 +25,17 @@
 //! Registering a source starts nothing: the acquisition opens with the first viewer allowed
 //! pixels and closes with the last one ([`Feeds::grant`], [`Feeds::revoke`]). Every viewer of a
 //! source shares one acquisition and one decoded surface a frame.
+//!
+//! [`observation`] carries each frame out of here as an observation of a sensor *occurrence*,
+//! with its installation, calibration revision, capture time mapped into this process's clock
+//! with its bounds, sequence and validity interval, beside temperature, airflow and inertial
+//! readings on the same path ([`Feeds::observe`], Ailuros 16).
 
 pub mod decode;
 pub mod fixture;
 pub mod ingress;
 pub mod model;
+pub mod observation;
 #[cfg(test)]
 mod tests;
 pub mod vision;
@@ -981,6 +987,67 @@ impl Feeds {
             viewer,
             meta,
             expires_ns,
+        })
+    }
+
+    /// One observation of `source` for `viewer` (Ailuros 16 "Extend Camera feeds and the Ailuros
+    /// Signal receiver to associate observations with an actual sensor occurrence, calibration,
+    /// capture time, clock uncertainty, sequence and validity interval").
+    ///
+    /// The frame travels as a permitted, expiring reference, never as pixels. The capture time
+    /// is the source's own stamp mapped into this process's clock: the frame's arrival is the
+    /// mapped instant and the descriptor's declared clock uncertainty is the bound on it. A
+    /// camera that declares none gets [`observation::Capture::UNBOUNDED`], so its observations
+    /// are unusable for control — never assumed fresh.
+    ///
+    /// `validity_ns` is how long after the capture the observation is admissible; the window
+    /// starts at the earliest the capture can have happened, so the bound is inside it.
+    pub fn observe(
+        &mut self,
+        source: SourceId,
+        viewer: Viewer,
+        now_ns: u64,
+        sensor: observation::SensorRef,
+        installation: &str,
+        validity_ns: u64,
+    ) -> Result<observation::Observation<observation::Reading>, RefRefused> {
+        let a = self.sources.get(&source).ok_or(RefRefused::NoSource)?;
+        let descriptor = a.descriptor.clone();
+        let reference = self.frame_ref(source, viewer, now_ns, vision::REF_TTL_NS)?;
+        let meta = reference.meta.clone();
+        let error_ns = match &descriptor.clock.uncertainty_ns {
+            Known::Estimated(ns) | Known::Calibrated(ns) => *ns,
+            Known::Absent | Known::Unknown => observation::Capture::UNBOUNDED,
+        };
+        let device_ns = meta.capture_ns.unwrap_or(meta.receive_ns);
+        let captured = observation::Capture {
+            device_ns,
+            monotonic_ns: meta.receive_ns,
+            offset_ns: i64::try_from(meta.receive_ns)
+                .unwrap_or(i64::MAX)
+                .saturating_sub(i64::try_from(device_ns).unwrap_or(i64::MAX)),
+            drift_ppm: 0.0,
+            error_ns,
+        };
+        Ok(observation::Observation {
+            sensor,
+            installation: installation.into(),
+            calibration: format!(
+                "revision {} · intrinsics {} · pose {}",
+                descriptor.revision,
+                descriptor.intrinsics.state(),
+                descriptor.pose.state()
+            ),
+            sequence: meta.sequence,
+            validity: observation::Validity::spanning(
+                captured.earliest_ns(),
+                error_ns
+                    .saturating_mul(2)
+                    .saturating_add(validity_ns),
+            ),
+            captured,
+            origin: observation::Origin::Live,
+            value: observation::Reading::Frame(reference),
         })
     }
 

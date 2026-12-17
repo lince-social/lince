@@ -184,12 +184,12 @@ fn definition(p: &Package) -> Result<(Definition, Vec<(String, Id)>)> {
     let mut seen = BTreeSet::new();
     let mut order = Vec::with_capacity(m.mappings.len());
     for map in &m.mappings {
-        if !seen.insert(map.pin.as_str()) {
-            return Err(format!("symbol pin {} is mapped twice", map.pin));
+        if !seen.insert(map.pin()) {
+            return Err(format!("symbol pin {} is mapped twice", map.pin()));
         }
-        order.push((map.pin.clone(), map.terminal));
-        let at = |field| Key::Pin(map.pin.clone(), field);
-        fields.insert(at(PinField::Pad), map.pad.clone());
+        order.push((map.pin().to_owned(), map.terminal));
+        let at = |field| Key::Pin(map.pin().to_owned(), field);
+        fields.insert(at(PinField::Pad), map.pad().to_owned());
         fields.insert(at(PinField::Role), role_name(&map.role).to_string());
         fields.insert(
             at(PinField::Required),
@@ -227,11 +227,13 @@ fn manifest(
         let role = get(at(PinField::Role))?;
         mappings.push(Mapping {
             terminal: *id,
-            pin: pin.clone(),
-            pad: get(at(PinField::Pad))?,
+            pins: vec![pin.clone()],
+            pads: vec![get(at(PinField::Pad))?],
             role: parse_role(&role).ok_or_else(|| format!("pin {pin}: unknown role {role}"))?,
             required: get(at(PinField::Required))? == "yes",
             model_pin: fields.get(&at(PinField::ModelPin)).cloned(),
+            unused: false,
+            unit: None,
         });
     }
     Ok(Manifest {
@@ -853,6 +855,20 @@ impl Fork {
             ids: c.ids,
             identity,
             part_id,
+            placements: doc
+                .design()
+                .instances
+                .iter()
+                .filter(|(_, i)| i.part == part_id)
+                .map(|(id, _)| *id)
+                .collect(),
+            unaffected: doc
+                .design()
+                .instances
+                .iter()
+                .filter(|(_, i)| i.part != part_id)
+                .map(|(id, _)| *id)
+                .collect(),
             expected: doc.revision(),
             fork_version: self.version,
         })
@@ -982,11 +998,64 @@ pub struct Review {
     ids: BTreeMap<String, Id>,
     identity: String,
     part_id: Id,
+    /// The occurrences of this part, and every other occurrence in the document.
+    placements: Vec<Id>,
+    unaffected: Vec<Id>,
     expected: u64,
     fork_version: u64,
 }
 
+/// What adopting this review invalidates: the placements of the refreshed part, the results that
+/// must be computed again, and the placements nothing touches. The third list is what makes
+/// "recompute only the studies whose inputs changed" testable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Affected {
+    pub placements: Vec<Id>,
+    pub results: Vec<String>,
+    pub unaffected: Vec<Id>,
+}
+
 impl Review {
+    /// Every affected placement and the verdicts the adoption invalidates, before adoption.
+    /// Only a field actually taken from upstream invalidates anything: a rejected change leaves
+    /// its results standing.
+    pub fn affected(&self) -> Affected {
+        let mut results = BTreeSet::new();
+        for change in self
+            .changes
+            .iter()
+            .filter(|c| c.choice == Some(Choice::Upstream) && c.upstream != c.base)
+        {
+            match &change.key {
+                Key::Footprint | Key::FootprintFile => {
+                    results.insert("fit".to_string());
+                    results.insert("routing".to_string());
+                }
+                Key::Symbol | Key::SymbolFile => {
+                    results.insert("schematic".to_string());
+                }
+                Key::Pin(_, PinField::Pad) => {
+                    results.insert("fit".to_string());
+                    results.insert("routing".to_string());
+                }
+                Key::Pin(_, PinField::ModelPin) => {
+                    results.insert("simulation".to_string());
+                }
+                Key::Pin(_, PinField::Role | PinField::Required) => {
+                    results.insert("electrical rules".to_string());
+                }
+                Key::Field(name) => {
+                    results.insert(format!("field {name}"));
+                }
+                Key::License => (),
+            }
+        }
+        Affected {
+            placements: self.placements.clone(),
+            results: results.into_iter().collect(),
+            unaffected: self.unaffected.clone(),
+        }
+    }
     pub fn change(&self, key: &Key) -> Option<&Change> {
         self.changes.iter().find(|c| c.key == *key)
     }

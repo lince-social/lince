@@ -1,0 +1,1697 @@
+//! One session per opened project and working branch.
+//!
+//! A session holds the journal store of the typed design, the live working draft over it, the
+//! immutable staged source bytes of every discipline, the source-family registry, the Openness
+//! review and the job ledger. Multiple views observe one session ([`Session::attach`]); closing a
+//! view releases its subscriptions and never deletes project data.
+//!
+//! **A view costs nothing.** [`View`] holds a subscription receiver and a reference count, and
+//! nothing else: opening another view adds no project import, no solver, no worker and no device
+//! lease of its own. [`Session::views`] is that count, so a test can assert it rather than trust
+//! it. Dropping a view releases the subscription; dropping the last one leaves the project exactly
+//! as it was.
+//!
+//! **Three identities, never one.** [`Session::base`] is the saved revision the draft sits on,
+//! [`Session::exported`] is the last revision durably written to a destination, and
+//! [`Session::generation`] counts accepted edits of the draft. They move independently: a save
+//! whose adoption is blocked advances `exported` and not `base`, which is what lets a builder keep
+//! editing a design that cannot yet be adopted.
+//!
+//! **Opening executes nothing.** [`Session::inspect`] answers version, inventory, dependencies and
+//! integrity without opening; [`Session::open`] rebuilds every cache from the snapshot's sources
+//! alone, so a transferred file needs neither the originating journal nor its caches. No command,
+//! plugin, build script or model runs on open, and no grant over real hardware comes with a
+//! snapshot.
+//!
+//! **Where the journal lives.** The store needs a directory and this crate never names the
+//! *project's* path — the caller resolves that grant. So a session keeps its journal and chunks in
+//! a process-local home: [`Session::new_project`] and [`Session::open`] create one under the
+//! system temporary directory and remove it when the session drops, and
+//! [`Session::new_project_in`] and [`Session::open_in`] take an explicit home from a caller that
+//! has one. Neither is the project file.
+
+mod edit;
+mod history;
+mod save;
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
+
+use lince_ailuros_package::manifest::Role;
+use lince_ailuros_package::read::{self, Package};
+use lince_ailuros_package::{Limits, PackagePath};
+use lince_incremental::digest::Content;
+use lince_incremental::{ContentHasher, Cx, Engine, Rules, Stats};
+use lince_journal::model::accept::Shared;
+use lince_journal::model::chunks::DirChunks;
+use lince_journal::model::overlay::{Kind, Overlay};
+use lince_journal::model::store::ModelStore;
+use lince_journal::storage::DirStorage;
+use lince_scene::doc::Document;
+use sha2::{Digest as _, Sha256};
+
+use crate::check::{Counts, Finding, Report, Severity};
+use crate::dependencies::{Phase, Review};
+use crate::jobs::{self, Jobs, Ledger, Plan, Reply, Running, Tool};
+use crate::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity, Resolved, directory};
+use crate::sources::{Registry, Support};
+use crate::{Error, Generation, ProjectId, RevisionId};
+
+pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
+pub use history::{ReadOnly, restore_from};
+pub use save::{
+    Expectation, Handoff, OperationCheck, Receipt, Reconciled, Recipient, SaveOutcome,
+};
+
+/// The domain of the incremental facts this session memoises.
+const FACT_DOMAIN: &str = "lince-ailuros-project 2026-12-16 source fact";
+/// The domain of a revision identity derived from content.
+const REVISION_DOMAIN: &str = "lince-ailuros-project 2026-12-16 revision";
+
+/// Findings this module's checks emit. The status is the last component of each id; see
+/// [`crate::check`] for why it is encoded there and not decided later.
+const SOURCE_VALID_PASSED: &str = "sources.valid.passed";
+const SOURCE_VALID_FAILED: &str = "sources.valid.failed";
+const SOURCE_FAMILIAR_PASSED: &str = "sources.familiar.passed";
+const SOURCE_FAMILIAR_INCONCLUSIVE: &str = "sources.familiar.inconclusive";
+const SOURCE_WRITABLE_PASSED: &str = "sources.writable.passed";
+const SOURCE_WRITABLE_BLOCKED: &str = "sources.writable.blocked";
+const RESULTS_CURRENT_PASSED: &str = "results.current.passed";
+const RESULTS_CURRENT_UNRUN: &str = "results.current.unrun";
+const DEPENDENCIES_ADOPTION_PASSED: &str = "dependencies.adoption.passed";
+const DEPENDENCIES_ADOPTION_BLOCKED: &str = "dependencies.adoption.blocked";
+const CAPABILITY_PRESENT_PASSED: &str = "capability.present.passed";
+const CAPABILITY_PRESENT_UNRUN: &str = "capability.present.unrun";
+
+/// A capability the session can offer, and why it is unavailable.
+///
+/// An unavailable capability is a missing provider, isolation or device, never a wrong answer. A
+/// reason is required whenever `available` is false, because "unavailable" with no reason is the
+/// same as no answer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Capability {
+    /// The capability id, such as `job.ngspice` or `editor.kicad-sheet`.
+    pub id: &'static str,
+    /// Whether it can be used here and now.
+    pub available: bool,
+    /// Why it cannot, when it cannot.
+    pub reason: Option<String>,
+}
+
+impl Capability {
+    /// An available capability.
+    pub fn available(id: &'static str) -> Capability {
+        Capability {
+            id,
+            available: true,
+            reason: None,
+        }
+    }
+
+    /// An unavailable capability with its reason.
+    pub fn unavailable(id: &'static str, reason: impl Into<String>) -> Capability {
+        Capability {
+            id,
+            available: false,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+/// What a view is told when it attaches.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    /// The project identity.
+    pub project: ProjectId,
+    /// The saved revision this draft is based on; `None` for a new project.
+    pub base: Option<RevisionId>,
+    /// The draft generation.
+    pub generation: Generation,
+    /// A display name and an opaque handle; never a path.
+    pub display: String,
+    /// What this session can and cannot do.
+    pub capabilities: Vec<Capability>,
+}
+
+/// What a new project starts with. Exactly one source, valid and empty.
+///
+/// A blank design is never populated with example parts; examples are offered as deliberate
+/// copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seed {
+    /// A component definition in the local library.
+    Component,
+    /// A KiCad project with one valid root sheet, project-local library tables and no board.
+    Sheet,
+    /// A protoboard layout and its empty contact table.
+    Protoboard,
+    /// A mechanical part: one empty feature list.
+    Part,
+    /// An assembly: one empty occurrence list.
+    Assembly,
+    /// An experiment recipe with no stimuli and no probes.
+    Experiment,
+}
+
+impl Seed {
+    /// The capability id of the editor this seed opens.
+    pub fn editor(self) -> &'static str {
+        match self {
+            Seed::Component => "editor.kicad-symbol-library",
+            Seed::Sheet => "editor.kicad-sheet",
+            Seed::Protoboard => "editor.bench-layout",
+            Seed::Part => "editor.mechanical-features",
+            Seed::Assembly => "editor.assembly-bindings",
+            Seed::Experiment => "editor.experiment-recipe",
+        }
+    }
+}
+
+/// One staged source: the exact bytes, how they arose and what they were made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Staged {
+    /// The exact bytes, carried through an unrelated edit unchanged.
+    pub bytes: Vec<u8>,
+    /// How these bytes arose.
+    pub role: Role,
+    /// The actual input paths, for a derived member.
+    pub inputs: Vec<String>,
+    /// The producing tool and version, for a derived member.
+    pub producer: Option<String>,
+    /// Lowercase hexadecimal SHA-256 over `bytes`.
+    pub digest: String,
+}
+
+impl Staged {
+    /// Stage bytes with a role, computing their digest.
+    pub fn new(bytes: Vec<u8>, role: Role) -> Staged {
+        let digest = sha256_hex(&bytes);
+        Staged {
+            bytes,
+            role,
+            inputs: Vec::new(),
+            producer: None,
+            digest,
+        }
+    }
+
+    /// Stage generated bytes with their actual inputs and producing tool.
+    pub fn derived(bytes: Vec<u8>, inputs: Vec<String>, producer: String) -> Staged {
+        let digest = sha256_hex(&bytes);
+        Staged {
+            bytes,
+            role: Role::Derived,
+            inputs,
+            producer: Some(producer),
+            digest,
+        }
+    }
+}
+
+/// Lowercase hexadecimal SHA-256, the only spelling a version 1 manifest digest uses.
+///
+/// The archive digest is verified independently with SHA-256 over the exact transferred bytes;
+/// the content identifiers used locally are BLAKE3 ([`lince_incremental::Digest`]). Neither digest
+/// grants access.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// What one inspection of a snapshot answers, without opening it and without executing anything.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inventory {
+    /// The stable project identifier.
+    pub project: ProjectId,
+    /// The immutable revision identifier.
+    pub revision: RevisionId,
+    /// The container contract version.
+    pub format_version: u64,
+    /// The primary design.
+    pub entry: String,
+    /// Every declared member, ordered by path.
+    pub files: Vec<Listed>,
+    /// The dependency item ids this revision declares.
+    pub dependencies: Vec<String>,
+    /// Whether every member's bytes matched its declared digest.
+    pub verified: bool,
+    /// Capabilities this snapshot needs that this build cannot offer.
+    pub unavailable: Vec<String>,
+}
+
+/// One member as Project contents previews it: path, role, origin, digest and missing capability.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    /// The package-relative path.
+    pub path: String,
+    /// How the bytes arose.
+    pub role: Role,
+    /// Lowercase hexadecimal SHA-256 as declared.
+    pub digest: String,
+    /// The actual input paths, for a derived member.
+    pub inputs: Vec<String>,
+    /// The producing tool and version, for a derived member.
+    pub producer: Option<String>,
+    /// The source family that claims this path; `None` keeps it intact and read-only.
+    pub family: Option<&'static str>,
+}
+
+/// One attached view of a session.
+///
+/// It holds a subscription receiver and a reference count, and nothing else. Dropping it releases
+/// the subscription; it never deletes project data. [`View::release`] is the explicit form of the
+/// same thing, for a caller that would rather say so than rely on scope.
+pub struct View {
+    changes: Receiver<Shared>,
+    views: Arc<AtomicUsize>,
+}
+
+impl View {
+    /// The change set of every edit acknowledged from now on, in log order.
+    pub fn changes(&self) -> &Receiver<Shared> {
+        &self.changes
+    }
+
+    /// Release this view's subscription. The project is untouched.
+    pub fn release(self) {
+        drop(self);
+    }
+}
+
+impl Drop for View {
+    fn drop(&mut self) {
+        self.views.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl fmt::Debug for View {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("View")
+            .field("views", &self.views.load(Ordering::SeqCst))
+            .finish()
+    }
+}
+
+/// One memoised fact about the staged sources: a content digest in a named domain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fact(pub String);
+
+impl Content for Fact {
+    fn feed(&self, hasher: &mut ContentHasher) {
+        hasher.str(&self.0);
+    }
+}
+
+/// The cheap dependent values the session memoises: for each tracked result, the digest of exactly
+/// the sources it read.
+///
+/// This is what makes an unrelated edit cost nothing. A result's query reads only its own inputs,
+/// so changing a source no result reads re-runs nothing, and changing one source re-runs only the
+/// results that read it. [`Session::take_stats`] reports what actually ran.
+#[derive(Clone, Debug, Default)]
+pub struct Facts {
+    /// query id -> the input slots it reads, in order.
+    deps: BTreeMap<u32, Vec<u32>>,
+}
+
+impl Rules for Facts {
+    type Input = u32;
+    type Query = u32;
+    type Value = Fact;
+
+    fn compute(&self, query: u32, cx: &mut Cx<'_, Self>) -> Fact {
+        let mut hasher = ContentHasher::new(FACT_DOMAIN);
+        let slots = self.deps.get(&query).cloned().unwrap_or_default();
+        hasher.u64(slots.len() as u64);
+        for slot in slots {
+            match cx.input(slot) {
+                Some(Fact(digest)) => hasher.str(&digest),
+                None => hasher.str(""),
+            };
+        }
+        Fact(hasher.finish().to_hex())
+    }
+}
+
+/// What the session remembers about one tracked result.
+#[derive(Clone, Debug)]
+struct Tracked {
+    /// The incremental query that reproduces its read-set digest.
+    query: u32,
+    /// The frozen read set it ran against: source path -> digest.
+    read: BTreeMap<String, String>,
+    /// The fact digest of that frozen read set, which is what a later refresh compares against.
+    frozen: String,
+    /// The experiment it belongs to.
+    experiment: String,
+}
+
+/// The fact digest of one frozen read set.
+///
+/// Computed exactly as [`Facts::compute`] does — the same domain, the same count, the same sorted
+/// order — so a freshly tracked result is never reported stale, and one whose inputs moved always
+/// is.
+fn fact_of(read: &BTreeMap<String, String>) -> String {
+    let mut hasher = ContentHasher::new(FACT_DOMAIN);
+    hasher.u64(read.len() as u64);
+    for digest in read.values() {
+        hasher.str(digest);
+    }
+    hasher.finish().to_hex()
+}
+
+/// One opened project and working branch.
+pub struct Session {
+    project: ProjectId,
+    display: String,
+    base: Option<RevisionId>,
+    exported: Option<RevisionId>,
+    exported_members: BTreeMap<String, Staged>,
+    generation: Generation,
+    capabilities: Vec<Capability>,
+    store: ModelStore<DirStorage, DirChunks>,
+    draft: Overlay,
+    home: PathBuf,
+    owns_home: bool,
+    limits: Limits,
+    registry: Registry,
+    review: Review,
+    staged: BTreeMap<String, Staged>,
+    entry: String,
+    ledger: Ledger,
+    views: Arc<AtomicUsize>,
+    pending: RefCell<BTreeMap<u64, edit::PendingEdit>>,
+    next_token: Cell<u64>,
+    engine: Engine<Facts>,
+    facts: Facts,
+    slots: BTreeMap<String, u32>,
+    next_slot: u32,
+    tracked: BTreeMap<ObjectRef, Tracked>,
+    undo: Vec<edit::Undoable>,
+    redo: Vec<edit::Undoable>,
+    pending_receipt: Option<Receipt>,
+    history: Vec<RevisionId>,
+    origin: Option<(ProjectId, RevisionId)>,
+    writers: BTreeMap<Discipline, Writer>,
+}
+
+impl Session {
+    /// Start an empty project.
+    ///
+    /// Seeds one valid, empty source for the chosen first editor and nothing else. A blank sheet
+    /// is a complete, valid KiCad project — project file, one root sheet, project-local library
+    /// tables, no board — *before any component exists*, which is what makes the first save a real
+    /// revision rather than a placeholder.
+    pub fn new_project(name: &str, first: Seed) -> Result<(Session, Opened), Error> {
+        let home = scratch_home(name)?;
+        Session::new_project_in(&home, name, first).map(|(mut session, opened)| {
+            session.owns_home = true;
+            (session, opened)
+        })
+    }
+
+    /// [`Session::new_project`] with an explicit journal home the caller owns.
+    pub fn new_project_in(
+        home: &Path,
+        name: &str,
+        first: Seed,
+    ) -> Result<(Session, Opened), Error> {
+        if name.trim().is_empty() {
+            return Err(Error::Refused("a project needs a name".to_owned()));
+        }
+        let mut session = Session::empty(ProjectId(name.to_owned()), name, home, Limits::DEFAULT)?;
+        let (entry, members) = seed_sources(name, first)?;
+        for (path, bytes) in members {
+            session.put_staged(&path, Staged::new(bytes, Role::Source));
+        }
+        session.entry = entry;
+        session.capabilities = default_capabilities(&session.registry);
+        let opened = session.opened();
+        Ok((session, opened))
+    }
+
+    /// Open an accepted snapshot through an already-granted reader.
+    ///
+    /// The caller resolves the grant; this crate never names a path. Every cache is rebuilt from
+    /// the snapshot's own sources, so neither the originating journal nor its caches are required,
+    /// and nothing in the snapshot is executed.
+    ///
+    /// The reader is `&mut` because streaming a member advances it
+    /// ([`lince_ailuros_package::read::Source::open`]).
+    pub fn open(source: &mut dyn read::Source, limits: Limits) -> Result<(Session, Opened), Error> {
+        let probe = Package::load(source, limits)?;
+        let name = probe.manifest().project.clone();
+        let home = scratch_home(&name)?;
+        Session::open_in(&home, source, limits).map(|(mut session, opened)| {
+            session.owns_home = true;
+            (session, opened)
+        })
+    }
+
+    /// [`Session::open`] with an explicit journal home the caller owns.
+    pub fn open_in(
+        home: &Path,
+        source: &mut dyn read::Source,
+        limits: Limits,
+    ) -> Result<(Session, Opened), Error> {
+        let package = Package::validate(source, limits)?;
+        let manifest = package.manifest().clone();
+        let project = ProjectId(manifest.project.clone());
+        let revision = RevisionId(manifest.revision.clone());
+        let mut session = Session::empty(project, &manifest.project, home, limits)?;
+        for file in package.files() {
+            let path = file.path.as_str().to_owned();
+            let bytes = read_member(source, &path)?;
+            let staged = Staged {
+                digest: file.sha256.clone(),
+                bytes,
+                role: file.role,
+                inputs: file
+                    .inputs
+                    .clone()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|input| input.as_str().to_owned())
+                    .collect(),
+                producer: file.producer.clone(),
+            };
+            session.put_staged(&path, staged);
+        }
+        session.entry = package.entry().as_str().to_owned();
+        session.base = Some(revision.clone());
+        session.exported = Some(revision.clone());
+        session.exported_members = session.staged.clone();
+        session.history = vec![revision];
+        session.review = session.rebuild_review();
+        session.capabilities = default_capabilities(&session.registry);
+        // Every cache is rebuilt from the snapshot's own sources: each derived member declares the
+        // inputs it was made from, so the dependency graph comes back without the originating
+        // journal or any of its caches.
+        let derived: Vec<(String, BTreeMap<String, String>)> = session
+            .staged
+            .iter()
+            .filter(|(_, staged)| staged.role == Role::Derived)
+            .map(|(path, staged)| {
+                let read = staged
+                    .inputs
+                    .iter()
+                    .filter_map(|input| {
+                        session
+                            .staged
+                            .get(input)
+                            .map(|source| (input.clone(), source.digest.clone()))
+                    })
+                    .collect();
+                (path.clone(), read)
+            })
+            .collect();
+        for (path, read) in derived {
+            session.track_result(&path, read)?;
+        }
+        let opened = session.opened();
+        Ok((session, opened))
+    }
+
+    /// Inspect the inventory, version, dependencies and integrity of a snapshot WITHOUT opening it
+    /// and without executing anything.
+    pub fn inspect(source: &mut dyn read::Source, limits: Limits) -> Result<Inventory, Error> {
+        let format_version = read::inspect_version(source)?;
+        let package = Package::load(source, limits)?;
+        let verified = package.verify(source).is_ok();
+        let registry = Registry::standard();
+        let mut files = Vec::with_capacity(package.files().len());
+        let mut unavailable = Vec::new();
+        for file in package.files() {
+            let path = file.path.as_str().to_owned();
+            let family = registry.family_of(&path);
+            if family.is_none() {
+                unavailable.push(format!(
+                    "{path} belongs to no known source family and opens read-only"
+                ));
+            }
+            files.push(Listed {
+                path,
+                role: file.role,
+                digest: file.sha256.clone(),
+                inputs: file
+                    .inputs
+                    .clone()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|input| input.as_str().to_owned())
+                    .collect(),
+                producer: file.producer.clone(),
+                family,
+            });
+        }
+        let dependencies = match inventory_path(package.files()) {
+            Some(path) => {
+                let bytes = read_member(source, path.as_str())?;
+                lince_ailuros_package::Inventory::from_json(&bytes)?
+                    .items
+                    .iter()
+                    .map(|item| item.id.clone())
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        Ok(Inventory {
+            project: ProjectId(package.manifest().project.clone()),
+            revision: RevisionId(package.manifest().revision.clone()),
+            format_version,
+            entry: package.entry().as_str().to_owned(),
+            files,
+            dependencies,
+            verified,
+            unavailable,
+        })
+    }
+
+    /// The project identity.
+    pub fn project(&self) -> &ProjectId {
+        &self.project
+    }
+
+    /// The saved revision this draft is based on; `None` for a new project.
+    pub fn base(&self) -> Option<&RevisionId> {
+        self.base.as_ref()
+    }
+
+    /// The last revision durably written to a destination.
+    ///
+    /// Kept separate from the working journal head on purpose: a save whose adoption was blocked
+    /// advances this and not [`Session::base`], and after a crash
+    /// [`Session::reconcile`] compares this against what actually survives before retrying.
+    pub fn exported(&self) -> Option<&RevisionId> {
+        self.exported.as_ref()
+    }
+
+    /// The draft generation: bumped on every accepted edit.
+    pub fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    /// What this session can and cannot do.
+    pub fn capabilities(&self) -> &[Capability] {
+        &self.capabilities
+    }
+
+    /// Replace the capability report, which the interface composes from its granted providers.
+    pub fn set_capabilities(&mut self, capabilities: Vec<Capability>) {
+        self.capabilities = capabilities;
+    }
+
+    /// Merge a runner's capability report into this session's.
+    pub fn offer(&mut self, jobs: &dyn Jobs) {
+        for capability in jobs.capabilities() {
+            match self
+                .capabilities
+                .iter_mut()
+                .find(|existing| existing.id == capability.id)
+            {
+                Some(existing) => *existing = capability,
+                None => self.capabilities.push(capability),
+            }
+        }
+    }
+
+    /// Whether one capability is available here.
+    pub fn has(&self, id: &str) -> bool {
+        self.capabilities
+            .iter()
+            .any(|capability| capability.id == id && capability.available)
+    }
+
+    /// The display name and opaque handle a view is given. Never a path.
+    pub fn display(&self) -> &str {
+        &self.display
+    }
+
+    /// What a view is told when it attaches.
+    pub fn opened(&self) -> Opened {
+        Opened {
+            project: self.project.clone(),
+            base: self.base.clone(),
+            generation: self.generation,
+            display: self.display.clone(),
+            capabilities: self.capabilities.clone(),
+        }
+    }
+
+    /// Attach another view.
+    ///
+    /// It adds a subscription and nothing else: no project import, no solver, no worker and no
+    /// device lease. [`Session::views`] counts the attached views.
+    pub fn attach(&mut self) -> View {
+        self.views.fetch_add(1, Ordering::SeqCst);
+        View {
+            changes: self.store.subscribe(),
+            views: Arc::clone(&self.views),
+        }
+    }
+
+    /// How many views are attached right now.
+    pub fn views(&self) -> usize {
+        self.views.load(Ordering::SeqCst)
+    }
+
+    /// The staged sources, by package-relative path.
+    pub fn sources(&self) -> &BTreeMap<String, Staged> {
+        &self.staged
+    }
+
+    /// One staged source's exact bytes.
+    pub fn bytes_of(&self, path: &str) -> Option<&[u8]> {
+        self.staged.get(path).map(|staged| staged.bytes.as_slice())
+    }
+
+    /// The primary design of this working branch.
+    pub fn entry(&self) -> &str {
+        &self.entry
+    }
+
+    /// The source-family registry this session resolves selections through.
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// The Openness review of this working branch.
+    pub fn review(&self) -> &Review {
+        &self.review
+    }
+
+    /// The Openness review, for recording a decision.
+    pub fn review_mut(&mut self) -> &mut Review {
+        &mut self.review
+    }
+
+    /// Where results land and what keeps a late one from replacing a newer one.
+    pub fn ledger(&self) -> &Ledger {
+        &self.ledger
+    }
+
+    /// The frozen read set of every staged source: path -> digest.
+    pub fn read_set(&self) -> BTreeMap<String, String> {
+        self.staged
+            .iter()
+            .map(|(path, staged)| (path.clone(), staged.digest.clone()))
+            .collect()
+    }
+
+    /// The frozen read set restricted to one discipline's directory.
+    pub fn read_set_of(&self, discipline: Discipline) -> BTreeMap<String, String> {
+        let prefix = directory(discipline);
+        self.staged
+            .iter()
+            .filter(|(path, _)| path.starts_with(prefix))
+            .map(|(path, staged)| (path.clone(), staged.digest.clone()))
+            .collect()
+    }
+
+    /// Resolve a reference at the viewed revision.
+    pub fn resolve(&self, object: &ObjectRef) -> Result<Resolved, Error> {
+        if object.project != self.project {
+            return Err(Error::Unresolved(object.clone()));
+        }
+        match &object.key {
+            ObjectKey::Definition(revision) => {
+                if !self.store.document().definitions.contains_key(revision) {
+                    return Err(Error::Unresolved(object.clone()));
+                }
+                Ok(self.scene_resolved(object))
+            }
+            ObjectKey::Placement(slot) => {
+                if !self.store.document().placements.contains_key(slot) {
+                    return Err(Error::Unresolved(object.clone()));
+                }
+                Ok(self.scene_resolved(object))
+            }
+            ObjectKey::Source { path } => {
+                // A source reference names a file of this revision: resolving it answers that the
+                // revision carries it, how big it is, and which editor owns it. It is the one key
+                // every discipline shares, so it is answered here rather than per family.
+                let staged = self
+                    .staged
+                    .get(path)
+                    .ok_or_else(|| Error::Unresolved(object.clone()))?;
+                let mut links = Vec::new();
+                match self.registry.handler(path) {
+                    Some(handler) => links.push(Link::To {
+                        relation: "family",
+                        object: ObjectRef::new(
+                            self.project.clone(),
+                            Vec::new(),
+                            object.discipline,
+                            ObjectKey::Source {
+                                path: handler.family().directory.to_owned(),
+                            },
+                        )?,
+                    }),
+                    None => links.push(Link::Missing {
+                        relation: "editor",
+                        reason: format!(
+                            "{path} belongs to no known source family, so it is kept intact and \
+                             read-only"
+                        ),
+                        editor: "none",
+                    }),
+                }
+                Ok(Resolved {
+                    object: object.clone(),
+                    revision: self.base.clone(),
+                    kind: object.key.kind(),
+                    value: Some(Quantity::displayed(
+                        staged.bytes.len() as f64,
+                        "B",
+                        &format!("{} bytes", staged.bytes.len()),
+                    )),
+                    links,
+                })
+            }
+            ObjectKey::Result { experiment, digest } => {
+                let tracked = self
+                    .tracked
+                    .iter()
+                    .find(|(_, tracked)| &tracked.experiment == experiment);
+                let Some((target, _)) = tracked else {
+                    return Err(Error::Unresolved(object.clone()));
+                };
+                let current = self.ledger.current(target);
+                let is_current = current.is_some_and(|result| match &result.key {
+                    ObjectKey::Result { digest: current, .. } => current == digest,
+                    _ => false,
+                });
+                Ok(Resolved {
+                    object: object.clone(),
+                    revision: self.base.clone(),
+                    kind: object.key.kind(),
+                    value: None,
+                    links: vec![if is_current {
+                        Link::To {
+                            relation: "inputs",
+                            object: target.clone(),
+                        }
+                    } else {
+                        Link::Missing {
+                            relation: "current",
+                            reason: format!(
+                                "this result answered for inputs {digest}, which are no longer the \
+                                 current ones; it stays inspectable against them"
+                            ),
+                            editor: "experiment-recipe",
+                        }
+                    }],
+                })
+            }
+            key => {
+                let path = self
+                    .path_of(key)
+                    .ok_or_else(|| Error::Unresolved(object.clone()))?;
+                let staged = self
+                    .staged
+                    .get(&path)
+                    .ok_or_else(|| Error::Unresolved(object.clone()))?;
+                let handler = self.registry.handler(&path).ok_or_else(|| {
+                    Error::Unsupported {
+                        what: path.clone(),
+                        reason: "this source belongs to no known family, so it is kept intact and \
+                                 read-only"
+                            .to_owned(),
+                    }
+                })?;
+                let mut resolved = handler.resolve(&self.project, &staged.bytes, key)?;
+                resolved.revision = self.base.clone();
+                Ok(resolved)
+            }
+        }
+    }
+
+    /// Restore a selection after a reopen, when its object still resolves.
+    ///
+    /// Returns `(resolved, lost)`. A lost reference is reported, never silently replaced: a label
+    /// that happens to match is not the same part.
+    pub fn restore_selection(&self, previous: &[ObjectRef]) -> (Vec<ObjectRef>, Vec<ObjectRef>) {
+        restore_from(self, previous)
+    }
+
+    /// Run the checks that apply to the selection over a frozen read set.
+    ///
+    /// Distinguishes a failed check, a missing capability and a job that has never run: a stale
+    /// result is reported [`crate::check::Status::Unrun`] for the current revision, an absent
+    /// provider is
+    /// reported as the capability it needs, and only a measured difference is a failure.
+    pub fn check(&self, scope: Option<&ObjectRef>) -> Result<Report, Error> {
+        let read = match scope {
+            Some(object) => self.read_set_of(object.discipline),
+            None => self.read_set(),
+        };
+        let mut findings = Vec::new();
+        for (path, staged) in &self.staged {
+            if !read.contains_key(path) {
+                continue;
+            }
+            let object = ObjectRef::source(&self.project, path).ok();
+            let objects = object.clone().into_iter().collect::<Vec<_>>();
+            match self.registry.handler(path) {
+                None => findings.push(Finding::plain(
+                    SOURCE_FAMILIAR_INCONCLUSIVE,
+                    Severity::Note,
+                    objects.clone(),
+                    &format!(
+                        "{path} belongs to no known source family: its bytes are kept exactly as \
+                         they arrived and survive an unrelated edit"
+                    ),
+                )),
+                Some(handler) => {
+                    match handler.validate(path, &staged.bytes) {
+                        Ok(()) => findings.push(Finding::plain(
+                            SOURCE_VALID_PASSED,
+                            Severity::Note,
+                            objects.clone(),
+                            &format!("{path} reads as a valid {}", handler.family().id),
+                        )),
+                        Err(error) => findings.push(Finding::plain(
+                            SOURCE_VALID_FAILED,
+                            Severity::Error,
+                            objects.clone(),
+                            &format!("{path} is not a valid {}: {error}", handler.family().id),
+                        )),
+                    }
+                    findings.push(Finding::plain(
+                        SOURCE_FAMILIAR_PASSED,
+                        Severity::Note,
+                        objects.clone(),
+                        &format!("{path} is read by the {} family", handler.family().id),
+                    ));
+                    match handler.support(&staged.bytes) {
+                        Support::Writable => findings.push(Finding::plain(
+                            SOURCE_WRITABLE_PASSED,
+                            Severity::Note,
+                            objects.clone(),
+                            &format!("{path} admits the edits its family expresses"),
+                        )),
+                        Support::ReadOnly { reason } => findings.push(Finding::plain(
+                            SOURCE_WRITABLE_BLOCKED,
+                            Severity::Warning,
+                            objects.clone(),
+                            &format!("{path} is read-only: {reason}"),
+                        )),
+                    }
+                }
+            }
+        }
+        for (target, tracked) in &self.tracked {
+            if scope.is_some_and(|object| object.discipline != target.discipline) {
+                continue;
+            }
+            match self.ledger.current(target) {
+                Some(result) => findings.push(Finding {
+                    id: RESULTS_CURRENT_PASSED,
+                    severity: Severity::Note,
+                    objects: vec![target.clone()],
+                    expected: None,
+                    observed: None,
+                    evidence: vec![result.clone()],
+                    text: format!(
+                        "{} has a result for the current inputs",
+                        tracked.experiment
+                    ),
+                }),
+                None => findings.push(Finding {
+                    id: RESULTS_CURRENT_UNRUN,
+                    severity: Severity::Warning,
+                    objects: vec![target.clone()],
+                    expected: None,
+                    observed: None,
+                    evidence: self
+                        .ledger
+                        .superseded(target)
+                        .into_iter()
+                        .cloned()
+                        .collect(),
+                    text: format!(
+                        "{} has not run for the current revision; any earlier result stays \
+                         inspectable against its own inputs",
+                        tracked.experiment
+                    ),
+                }),
+            }
+        }
+        match self.review.adoptable(Phase::Custom) {
+            Ok(()) => findings.push(Finding::plain(
+                DEPENDENCIES_ADOPTION_PASSED,
+                Severity::Note,
+                Vec::new(),
+                "every declared dependency carries a recorded decision",
+            )),
+            Err(blocked) => {
+                for one in blocked {
+                    let object = ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Requirements,
+                        ObjectKey::Dependency {
+                            id: one.item.clone(),
+                        },
+                    )
+                    .ok();
+                    findings.push(Finding {
+                        id: DEPENDENCIES_ADOPTION_BLOCKED,
+                        severity: Severity::Error,
+                        objects: object.into_iter().collect(),
+                        expected: None,
+                        observed: None,
+                        evidence: Vec::new(),
+                        text: one.to_string(),
+                    });
+                }
+            }
+        }
+        for capability in &self.capabilities {
+            if capability.available {
+                findings.push(Finding::plain(
+                    CAPABILITY_PRESENT_PASSED,
+                    Severity::Note,
+                    Vec::new(),
+                    capability.id,
+                ));
+            } else {
+                findings.push(Finding::plain(
+                    CAPABILITY_PRESENT_UNRUN,
+                    Severity::Warning,
+                    Vec::new(),
+                    &format!(
+                        "{} is unavailable: {}",
+                        capability.id,
+                        capability.reason.as_deref().unwrap_or("no reason recorded")
+                    ),
+                ));
+            }
+        }
+        Ok(Report::new(read, findings))
+    }
+
+    /// The counts for one operation across the whole session.
+    pub fn counts_for(&self, operation: &str) -> Result<Counts, Error> {
+        Ok(self.check(None)?.counts_for(operation))
+    }
+
+    /// Describe a job before starting it: model, inputs, tool, expected outputs and limits.
+    ///
+    /// Starting is a separate, explicit step. A non-empty [`Plan::unavailable`] means the job
+    /// cannot run here, and each string names one missing capability — an over-expanded input set
+    /// among them, with the excess paths listed.
+    pub fn plan(&self, spec: &jobs::JobSpec) -> Result<Plan, Error> {
+        let mut unavailable = Vec::new();
+        if let Err(error) = jobs::check_inputs(spec) {
+            unavailable.push(error.to_string());
+        }
+        for path in spec.read.keys() {
+            match self.staged.get(path) {
+                None => unavailable.push(format!("{path} is not staged in this revision")),
+                Some(staged) if Some(&staged.digest) != spec.read.get(path) => {
+                    unavailable.push(format!(
+                        "{path} has changed since the read set was frozen; freeze it again"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        match self
+            .capabilities
+            .iter()
+            .find(|capability| capability.id == spec.kind.id())
+        {
+            Some(capability) if !capability.available => unavailable.push(format!(
+                "{} is unavailable: {}",
+                capability.id,
+                capability.reason.as_deref().unwrap_or("no reason recorded")
+            )),
+            Some(_) => {}
+            None => unavailable.push(format!(
+                "{} is not offered by any configured runner",
+                spec.kind.id()
+            )),
+        }
+        Ok(Plan {
+            kind: spec.kind,
+            model: spec.kind.model().to_owned(),
+            inputs: spec.read.keys().cloned().collect(),
+            tool: spec.kind.tool().map(|id| Tool {
+                id,
+                version: None,
+                provider: None,
+                self_tested: false,
+            }),
+            outputs: spec.expect.clone(),
+            limits: spec.limits,
+            unavailable,
+        })
+    }
+
+    /// Start a job against immutable staged inputs.
+    ///
+    /// Refuses an over-expanded input set and an unavailable capability *before* dispatch, so no
+    /// process is ever asked to do something this session already knows it cannot do.
+    pub fn run(&mut self, spec: jobs::JobSpec, runner: &dyn Jobs) -> Result<Running, Error> {
+        jobs::check_inputs(&spec)?;
+        let plan = self.plan(&spec)?;
+        if !plan.unavailable.is_empty() {
+            return Err(Error::Unavailable {
+                capability: spec.kind.id(),
+                reason: plan.unavailable.join("; "),
+            });
+        }
+        let experiment = experiment_of(&spec);
+        let target = ObjectRef::new(
+            self.project.clone(),
+            Vec::new(),
+            Discipline::Experiments,
+            ObjectKey::Experiment {
+                id: experiment.clone(),
+            },
+        )?;
+        self.track(&target, &experiment, spec.read.clone());
+        let running = runner.dispatch(&spec)?;
+        self.ledger
+            .start(&running, &target, &experiment, &spec.expect);
+        Ok(running)
+    }
+
+    /// Release this session's claim on a run.
+    ///
+    /// The session never spawned the process, so it cannot kill it: cancellation reaches the child
+    /// through the [`Jobs`] that dispatched it ([`Session::stop_with`]). This drops the ledger's
+    /// pending entry, so a reply that arrives afterwards adopts nothing and the last good result
+    /// stays current.
+    pub fn stop(&mut self, running: &Running) -> Result<(), Error> {
+        self.ledger.forget(running);
+        Ok(())
+    }
+
+    /// [`Session::stop`] and cancel the run through the runner that dispatched it.
+    ///
+    /// The lease is returned whether or not the child had already finished, and nothing partial is
+    /// published either way.
+    pub fn stop_with(&mut self, running: &Running, runner: &dyn Jobs) -> Result<(), Error> {
+        let cancelled = runner.cancel(running);
+        self.ledger.forget(running);
+        cancelled
+    }
+
+    /// Attach a reply to its own inputs.
+    ///
+    /// A late result can never replace a newer one: the reply is offered against the generation
+    /// its inputs had when it started, and a superseded generation lands
+    /// [`jobs::Landed::Superseded`] — inspectable, and changing no newer verdict.
+    pub fn deliver(&mut self, reply: Reply) -> Result<jobs::Landed, Error> {
+        if !self.has(reply.running.kind.id()) {
+            // Access is rechecked at publication, not only at execution: a grant revoked between
+            // completion and adoption must not adopt. The lease is returned and the last good
+            // result stays current.
+            self.ledger.forget(&reply.running);
+            return Err(Error::Unavailable {
+                capability: reply.running.kind.id(),
+                reason: "the capability was revoked between completion and adoption, so nothing \
+                         was published"
+                    .to_owned(),
+            });
+        }
+        let now_current = self.inputs_are_current(&reply.running.read_digest);
+        Ok(self.ledger.land(reply, now_current))
+    }
+
+    /// Whether a frozen read set digest still matches what this revision stages.
+    ///
+    /// A reply is current only when some tracked target froze exactly this read set *and* every
+    /// path in it still carries the digest it was frozen at. One changed byte is enough to make
+    /// the answer no, which is what sends a late reply to the older lane.
+    fn inputs_are_current(&self, read_digest: &str) -> bool {
+        self.tracked.values().any(|tracked| {
+            jobs::read_digest(&tracked.read) == read_digest
+                && tracked.read.iter().all(|(path, digest)| {
+                    self.staged.get(path).map(|staged| &staged.digest) == Some(digest)
+                })
+        })
+    }
+
+    /// Track one result target and the sources it reads, so an edit can say what it makes stale.
+    fn track(&mut self, target: &ObjectRef, experiment: &str, read: BTreeMap<String, String>) {
+        let query = self.query_of(target);
+        let slots: Vec<u32> = read.keys().map(|path| self.slot_of(path)).collect();
+        self.facts.deps.insert(query, slots);
+        for (path, digest) in &read {
+            let slot = self.slot_of(path);
+            self.engine.set(slot, Fact(digest.clone()));
+        }
+        let frozen = fact_of(&read);
+        self.tracked.insert(
+            target.clone(),
+            Tracked {
+                query,
+                read,
+                frozen,
+                experiment: experiment.to_owned(),
+            },
+        );
+    }
+
+    /// Recompute the tracked read-set digests and report which results went stale.
+    ///
+    /// Only the queries whose inputs moved run; [`Session::take_stats`] is what proves it. Compare
+    /// one against [`Session::reconstruct`], which computes the same digest with no cache at all.
+    pub fn refresh(&mut self) -> Vec<ObjectRef> {
+        for (path, staged) in &self.staged {
+            if let Some(slot) = self.slots.get(path) {
+                self.engine.set(*slot, Fact(staged.digest.clone()));
+            }
+        }
+        let targets: Vec<(ObjectRef, u32, String)> = self
+            .tracked
+            .iter()
+            .map(|(target, tracked)| (target.clone(), tracked.query, tracked.frozen.clone()))
+            .collect();
+        let mut stale = Vec::new();
+        for (target, query, frozen) in targets {
+            let current = self.engine.get(&self.facts, query);
+            debug_assert_eq!(
+                current.0,
+                self.reconstruct_query(query),
+                "the memoised read-set digest disagrees with a cache-free rebuild"
+            );
+            if current.0 != frozen {
+                stale.push(target);
+            }
+        }
+        stale.sort();
+        stale.dedup();
+        stale
+    }
+
+    /// What ran since the last call: ran, unchanged, reused, recalled, hits and marked.
+    pub fn take_stats(&mut self) -> Stats {
+        self.engine.take_stats()
+    }
+
+    /// The read-set digest of one tracked result, computed with no cache at all.
+    ///
+    /// The cache-free reconstruction at the same revision that [`Session::refresh`] must agree
+    /// with.
+    pub fn reconstruct(&self, target: &ObjectRef) -> Option<String> {
+        let tracked = self.tracked.get(target)?;
+        Some(self.reconstruct_query(tracked.query))
+    }
+
+    /// [`Session::reconstruct`] by query id.
+    fn reconstruct_query(&self, query: u32) -> String {
+        let mut hasher = ContentHasher::new(FACT_DOMAIN);
+        let slots = self.facts.deps.get(&query).cloned().unwrap_or_default();
+        hasher.u64(slots.len() as u64);
+        for slot in slots {
+            let digest = self
+                .slots
+                .iter()
+                .find(|(_, candidate)| **candidate == slot)
+                .and_then(|(path, _)| self.staged.get(path))
+                .map(|staged| staged.digest.clone())
+                .unwrap_or_default();
+            hasher.str(&digest);
+        }
+        hasher.finish().to_hex()
+    }
+
+    /// Save the working draft so it outlasts the process, separately from any saved snapshot.
+    ///
+    /// A recoverable local draft is distinct from an accepted revision: this writes the draft
+    /// whole, and [`Session::recover_draft`] holds the store's current document again with the
+    /// draft over it.
+    pub fn save_draft(&self, path: &Path) -> Result<(), Error> {
+        self.draft.save(path).map_err(Error::from)
+    }
+
+    /// Recover a draft saved by [`Session::save_draft`], over this session's current document.
+    pub fn recover_draft(&mut self, path: &Path) -> Result<(), Error> {
+        let mut draft = Overlay::load(path, &self.store)?;
+        draft.rehold(&self.store);
+        self.draft = draft;
+        Ok(())
+    }
+
+    /// Whether the working draft holds unpublished edits.
+    pub fn draft_is_empty(&self) -> bool {
+        self.draft.is_empty()
+    }
+
+    /// Stage one source directly, for a caller building a project's first revision or restoring
+    /// one.
+    ///
+    /// An edit of an existing revision goes through [`Session::preview`] and [`Session::apply`],
+    /// which publish one guarded journal edit. This is the other case: adding the first
+    /// `bench/contacts.csv` to a project that had only a sheet, or putting a snapshot's members
+    /// back after a reopen. The path must lie under one of the eleven version 1 directories, and
+    /// the bytes are kept exactly as given.
+    pub fn stage_source(&mut self, path: &str, bytes: Vec<u8>, role: Role) -> Result<(), Error> {
+        let path = PackagePath::new(path)?;
+        let path = path.as_str().to_owned();
+        if crate::objects::discipline_of(&path).is_none() {
+            return Err(Error::Refused(format!(
+                "{path} is not under one of the eleven version 1 directories"
+            )));
+        }
+        self.put_staged(&path, Staged::new(bytes, role));
+        Ok(())
+    }
+
+    /// Stage one generated source with its actual input paths and producing tool.
+    ///
+    /// A `derived` member must name what it was made from and what made it, which is also how a
+    /// reopened snapshot rebuilds its dependency graph without any of the original caches.
+    pub fn stage_derived(
+        &mut self,
+        path: &str,
+        bytes: Vec<u8>,
+        inputs: Vec<String>,
+        producer: String,
+    ) -> Result<(), Error> {
+        let path = PackagePath::new(path)?;
+        let path = path.as_str().to_owned();
+        if crate::objects::discipline_of(&path).is_none() {
+            return Err(Error::Refused(format!(
+                "{path} is not under one of the eleven version 1 directories"
+            )));
+        }
+        if inputs.is_empty() || producer.trim().is_empty() {
+            return Err(Error::Refused(format!(
+                "{path} is derived, so it must name its actual inputs and the tool that produced it"
+            )));
+        }
+        for input in &inputs {
+            if !self.staged.contains_key(input) {
+                return Err(Error::Refused(format!(
+                    "{path} names the input {input}, which this revision does not carry"
+                )));
+            }
+        }
+        let read: BTreeMap<String, String> = inputs
+            .iter()
+            .filter_map(|input| {
+                self.staged
+                    .get(input)
+                    .map(|source| (input.clone(), source.digest.clone()))
+            })
+            .collect();
+        self.put_staged(&path, Staged::derived(bytes, inputs, producer));
+        self.track_result(&path, read)?;
+        Ok(())
+    }
+
+    /// Rebuild the Openness review from the staged dependency inventory.
+    ///
+    /// Call it after the inventory member changes outside the edit path, such as when a project's
+    /// first `requirements/dependencies.json` is staged.
+    pub fn reload_review(&mut self) -> Result<(), Error> {
+        self.review = self.rebuild_review();
+        Ok(())
+    }
+
+    /// Remove one staged source, for a caller restoring a revision that no longer carries it.
+    pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
+        self.staged.remove(path)
+    }
+
+    /// Track one result target and the exact sources it read.
+    ///
+    /// This is what makes a later edit able to say which results it makes stale and which it
+    /// leaves alone. [`Session::run`] calls it for the job it is about to dispatch, and
+    /// [`Session::open`] calls it for every `derived` member of the snapshot, which is how a
+    /// reopened project knows its dependency graph without the originating caches.
+    pub fn track_result(
+        &mut self,
+        experiment: &str,
+        read: BTreeMap<String, String>,
+    ) -> Result<ObjectRef, Error> {
+        let target = ObjectRef::new(
+            self.project.clone(),
+            Vec::new(),
+            Discipline::Experiments,
+            ObjectKey::Experiment {
+                id: experiment.to_owned(),
+            },
+        )?;
+        self.track(&target, experiment, read);
+        Ok(target)
+    }
+
+    /// The result targets this session tracks, in reference order.
+    pub fn tracked_results(&self) -> Vec<&ObjectRef> {
+        self.tracked.keys().collect()
+    }
+
+    /// Install the writer a discipline's own module uses to turn its typed edit into source bytes.
+    ///
+    /// The session stages bytes and publishes them as one guarded edit; it does not know how to
+    /// rewrite a sheet or a layout, and it must not pretend to. A discipline registers its writer
+    /// here, and without one an edit of that discipline restages its sources unchanged and still
+    /// reports every object it affects.
+    pub fn install_writer(&mut self, discipline: Discipline, writer: Writer) {
+        self.writers.insert(discipline, writer);
+    }
+
+    /// An empty session over a fresh journal home.
+    fn empty(
+        project: ProjectId,
+        display: &str,
+        home: &Path,
+        limits: Limits,
+    ) -> Result<Session, Error> {
+        std::fs::create_dir_all(home)?;
+        let store = ModelStore::create_dir(home, Document::new())?;
+        let draft = Overlay::hold(&store, Kind::Draft, None);
+        let ledger = Ledger::new(project.clone());
+        Ok(Session {
+            project,
+            display: display.to_owned(),
+            base: None,
+            exported: None,
+            exported_members: BTreeMap::new(),
+            generation: Generation::START,
+            capabilities: Vec::new(),
+            store,
+            draft,
+            home: home.to_path_buf(),
+            owns_home: false,
+            limits,
+            registry: Registry::standard(),
+            review: Review::new(),
+            staged: BTreeMap::new(),
+            entry: String::new(),
+            ledger,
+            views: Arc::new(AtomicUsize::new(0)),
+            pending: RefCell::new(BTreeMap::new()),
+            next_token: Cell::new(1),
+            engine: Engine::new(),
+            facts: Facts::default(),
+            slots: BTreeMap::new(),
+            next_slot: 0,
+            tracked: BTreeMap::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            pending_receipt: None,
+            history: Vec::new(),
+            origin: None,
+            writers: BTreeMap::new(),
+        })
+    }
+
+    /// Stage one source, assigning it an incremental input slot.
+    fn put_staged(&mut self, path: &str, staged: Staged) {
+        let slot = self.slot_of(path);
+        self.engine.set(slot, Fact(staged.digest.clone()));
+        self.staged.insert(path.to_owned(), staged);
+    }
+
+    /// The incremental input slot of one source path, assigning one on first sight.
+    fn slot_of(&mut self, path: &str) -> u32 {
+        if let Some(slot) = self.slots.get(path) {
+            return *slot;
+        }
+        let slot = self.next_slot;
+        self.next_slot += 1;
+        self.slots.insert(path.to_owned(), slot);
+        slot
+    }
+
+    /// The incremental query of one result target, assigning one on first sight.
+    fn query_of(&mut self, target: &ObjectRef) -> u32 {
+        if let Some(tracked) = self.tracked.get(target) {
+            return tracked.query;
+        }
+        let query = self.next_slot;
+        self.next_slot += 1;
+        query
+    }
+
+    /// The staged path that owns one key.
+    fn path_of(&self, key: &ObjectKey) -> Option<String> {
+        match key {
+            ObjectKey::Source { path } => Some(path.clone()),
+            ObjectKey::SheetPin { .. } => self.first_under("electronics/", ".kicad_sch"),
+            ObjectKey::BoardPad { board, .. } => Some(board.clone()),
+            ObjectKey::Contact { .. } => self.first_under("bench/", "contacts.csv"),
+            ObjectKey::Port { .. } => self
+                .first_under("assembly/", "model-selections.json")
+                .or_else(|| self.first_under("assembly/", "bindings.json")),
+            ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => {
+                self.first_under("experiments/", ".json")
+            }
+            ObjectKey::Dependency { .. } => self.first_under("requirements/", "dependencies.json"),
+            ObjectKey::Criterion { .. } => self.first_under("requirements/", ".json"),
+            ObjectKey::Unit { .. } => self.first_under("assembly/", ".json"),
+            ObjectKey::Definition(_) | ObjectKey::Placement(_) => None,
+        }
+    }
+
+    /// The first staged path under `prefix` whose name ends with `suffix`.
+    fn first_under(&self, prefix: &str, suffix: &str) -> Option<String> {
+        self.staged
+            .keys()
+            .find(|path| path.starts_with(prefix) && path.ends_with(suffix))
+            .cloned()
+    }
+
+    /// A resolved scene object: the typed design, not a source file.
+    fn scene_resolved(&self, object: &ObjectRef) -> Resolved {
+        Resolved {
+            object: object.clone(),
+            revision: self.base.clone(),
+            kind: object.key.kind(),
+            value: None,
+            links: Vec::new(),
+        }
+    }
+
+    /// Rebuild the Openness review from the staged inventory alone.
+    fn rebuild_review(&self) -> Review {
+        let Some(path) = self.first_under("requirements/", "dependencies.json") else {
+            return Review::new();
+        };
+        let Some(staged) = self.staged.get(&path) else {
+            return Review::new();
+        };
+        match lince_ailuros_package::Inventory::from_json(&staged.bytes) {
+            Ok(inventory) => Review::from_inventory(&inventory),
+            Err(_) => Review::new(),
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.owns_home {
+            // Only the process-local journal home this session created. Never project data.
+            let _ = std::fs::remove_dir_all(&self.home);
+        }
+    }
+}
+
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Session")
+            .field("project", &self.project)
+            .field("base", &self.base)
+            .field("exported", &self.exported)
+            .field("generation", &self.generation)
+            .field("sources", &self.staged.len())
+            .field("views", &self.views())
+            .finish()
+    }
+}
+
+/// The experiment a job spec belongs to: its `experiment` setting, or the kind itself.
+fn experiment_of(spec: &jobs::JobSpec) -> String {
+    spec.settings
+        .get("experiment")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_else(|| spec.kind.id().to_owned())
+}
+
+/// The dependency inventory member of a package, if it declares one.
+fn inventory_path(files: &[lince_ailuros_package::FileEntry]) -> Option<PackagePath> {
+    files
+        .iter()
+        .find(|file| file.path.as_str() == "requirements/dependencies.json")
+        .map(|file| file.path.clone())
+}
+
+/// Stream one member whole.
+fn read_member(source: &mut dyn read::Source, path: &str) -> Result<Vec<u8>, Error> {
+    use std::io::Read as _;
+    let mut reader = source.open(path)?;
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).map_err(Error::from)?;
+    Ok(bytes)
+}
+
+/// A process-local journal home for one session, under the system temporary directory.
+///
+/// This is not the project file: the project's path is the caller's grant and this crate never
+/// names it. The directory holds only the journal, its chunks and the draft, and
+/// [`Session::new_project`] and [`Session::open`] remove it when the session drops.
+fn scratch_home(name: &str) -> Result<PathBuf, Error> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let unique = NEXT.fetch_add(1, Ordering::SeqCst);
+    let home = std::env::temp_dir().join(format!(
+        "lince-ailuros-{}-{}-{unique}",
+        std::process::id(),
+        safe
+    ));
+    std::fs::create_dir_all(&home)?;
+    Ok(home)
+}
+
+/// The capabilities a session offers with no job runner configured.
+///
+/// Every editor whose family is registered is available; every job kind is unavailable until a
+/// runner reports otherwise ([`Session::offer`]). That ordering is deliberate: editing a project
+/// never depends on a provider, and claiming a job is available before a runner says so is the
+/// mistake this default exists to prevent.
+fn default_capabilities(registry: &Registry) -> Vec<Capability> {
+    let mut capabilities: Vec<Capability> = registry
+        .families()
+        .into_iter()
+        .map(|family| Capability {
+            id: editor_capability(family.id),
+            available: true,
+            reason: None,
+        })
+        .collect();
+    capabilities.extend(jobs::NoJobs.capabilities());
+    capabilities.sort_by(|a, b| a.id.cmp(b.id));
+    capabilities.dedup_by(|a, b| a.id == b.id);
+    capabilities
+}
+
+/// The capability id of one source family's editor.
+fn editor_capability(family: &'static str) -> &'static str {
+    match family {
+        "kicad-project" => "editor.kicad-project",
+        "kicad-sheet" => "editor.kicad-sheet",
+        "kicad-board" => "editor.kicad-board",
+        "kicad-symbol-library" => "editor.kicad-symbol-library",
+        "kicad-footprint" => "editor.kicad-footprint",
+        "kicad-library-table" => "editor.kicad-library-table",
+        "bench-layout" => "editor.bench-layout",
+        "bench-contacts" => "editor.bench-contacts",
+        "assembly-bindings" => "editor.assembly-bindings",
+        "assembly-model-selections" => "editor.assembly-model-selections",
+        "experiment-recipe" => "editor.experiment-recipe",
+        "dependency-inventory" => "editor.dependency-inventory",
+        "material-set" => "editor.material-set",
+        "mechanical-features" => "editor.mechanical-features",
+        _ => "editor.unknown",
+    }
+}
+
+/// The one valid, empty source a new project starts with, and the entry that names it.
+///
+/// [`Seed::Sheet`] delegates to `lince_ecad::kicad::sheet::blank_files`, which authors a complete
+/// KiCad project: the project file, one root sheet with fresh identities, the project-local
+/// symbol library and both library tables. No board, and no example parts.
+fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec<u8>>), Error> {
+    let mut members = BTreeMap::new();
+    let entry = match first {
+        Seed::Sheet | Seed::Component => {
+            let mut ids = lince_ecad::kicad::Identities::fresh();
+            let files = lince_ecad::kicad::sheet::blank_files(name, &mut ids)
+                .map_err(|detail| Error::Refused(format!("the blank sheet is invalid: {detail}")))?;
+            for (relative, bytes) in files {
+                members.insert(format!("electronics/{relative}"), bytes);
+            }
+            format!("electronics/{name}.kicad_pro")
+        }
+        Seed::Protoboard => {
+            let entry = "bench/layout.json".to_owned();
+            members.insert(
+                entry.clone(),
+                blank_json("ailuros.layout/1", "holes", name).into_bytes(),
+            );
+            members.insert(
+                "bench/contacts.csv".to_owned(),
+                format!("{}\n", crate::sources::CONTACTS_HEADER.join(",")).into_bytes(),
+            );
+            entry
+        }
+        Seed::Part => {
+            let entry = format!("mechanical/{name}.json");
+            members.insert(
+                entry.clone(),
+                blank_json("ailuros.features/1", "features", name).into_bytes(),
+            );
+            entry
+        }
+        Seed::Assembly => {
+            let entry = "assembly/bindings.json".to_owned();
+            members.insert(
+                entry.clone(),
+                blank_json("ailuros.bindings/1", "bindings", name).into_bytes(),
+            );
+            entry
+        }
+        Seed::Experiment => {
+            let entry = format!("experiments/{name}.json");
+            members.insert(
+                entry.clone(),
+                blank_json("ailuros.experiment/1", "probes", name).into_bytes(),
+            );
+            entry
+        }
+    };
+    if !members.contains_key(&entry) {
+        return Err(Error::Refused(format!(
+            "the {first:?} seed produced no {entry}"
+        )));
+    }
+    Ok((entry, members))
+}
+
+/// One valid, empty versioned JSON document: a schema, a name and an empty list.
+fn blank_json(schema: &str, list: &str, name: &str) -> String {
+    format!("{{\n  \"schema\": \"{schema}\",\n  \"name\": \"{name}\",\n  \"{list}\": []\n}}\n")
+}
+
+/// An immutable revision identity derived from the exact content of a snapshot.
+///
+/// The same bytes always produce the same revision, so an unchanged byte copy keeps its revision
+/// and changed contents always get a fresh one. The identity is content-derived, which is why it
+/// can be issued offline and why two installations agree on it without talking.
+pub fn revision_of(
+    project: &ProjectId,
+    entry: &str,
+    members: &BTreeMap<String, Staged>,
+) -> RevisionId {
+    let mut hasher = ContentHasher::new(REVISION_DOMAIN);
+    hasher.str(&project.0).str(entry).u64(members.len() as u64);
+    for (path, staged) in members {
+        hasher
+            .str(path)
+            .str(&staged.digest)
+            .str(staged.role.as_str());
+    }
+    RevisionId(hasher.finish().to_hex()[..32].to_owned())
+}

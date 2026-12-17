@@ -1,0 +1,872 @@
+//! The **Project** panel and the save family: step 3's left-hand answer and step 5 whole.
+//!
+//! Project shows the revision, the unpublished changes, the sources, the experiments, the evidence
+//! and the deliveries, each row a selectable labelled control that puts its object into the one
+//! shared selection. `Project contents` previews every member of the opened snapshot with its path,
+//! role, origin, digest and the capability it needs that is unavailable here, which is what
+//! `Package.lingua` requires of an inventory shown before anything is opened.
+//!
+//! **Saving.** `Save revision` opens the destination picker on first use, suggests the project name
+//! with `.ailuros` and shows exactly which sources and results travel. An unfinished design is
+//! saved with its findings visible: a finding is reported, never a refusal. Serialization and
+//! adoption are separate outcomes — [`SaveOutcome::Blocked`] is a save that *succeeded* with
+//! adoption blocked, and each blocked item is listed with the operations it affects.
+//!
+//! **No component names a path.** The snapshot is staged in this view's own scratch directory,
+//! validated there by the package's own reader, and then published to the destination the write
+//! grant names (`World::save_file`), guarded by the stamp of what was last read there, so a
+//! concurrent external edit is refused with a readable reason instead of being overwritten.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_ailuros_package::read::{Package, Source};
+use lince_ailuros_package::write::Expectation;
+use lince_ailuros_package::{Inventory, Item, Role};
+use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
+use lince_ailuros_project::session::{Recipient, SaveOutcome, Session};
+use lince_content::bus::SaveOutcome as Written;
+use lince_content::reactive::RtExt;
+use lince_content::rows::NodeIdx;
+use lince_content::world::World;
+use lince_controls::look;
+
+use super::{Ask, Castle, Shared, caption, describe, group, refusal, row_button};
+
+/// One member of the opened snapshot, as `Project contents` shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Content {
+    pub(crate) path: String,
+    pub(crate) role: Role,
+    /// Where the bytes came from: authored, an independent fixture, a recorded observation, or the
+    /// tool and the actual inputs that produced them.
+    pub(crate) origin: String,
+    pub(crate) digest: String,
+}
+
+impl Content {
+    /// The discipline that owns these bytes, when the path is under one of the eleven directories.
+    fn discipline(&self) -> Option<Discipline> {
+        lince_ailuros_project::objects::discipline_of(&self.path)
+    }
+}
+
+/// How bytes of `role` arose, when no producing tool is declared.
+fn arose(role: Role) -> String {
+    match role {
+        Role::Source => "authored in this project".to_owned(),
+        Role::Reference => "an independent fixture, written by hand".to_owned(),
+        Role::Evidence => "a recorded observation, immutable".to_owned(),
+        Role::Derived => "generated, with no producer declared".to_owned(),
+    }
+}
+
+/// Every member of `package`, with its role, origin and digest.
+///
+/// This is the inventory of a snapshot as it was *opened*, which is what `Package.lingua` asks to
+/// be shown before anything is read further. [`staged_contents`] is the same view of the working
+/// draft, which is what the Project panel shows once a project is open.
+pub(crate) fn contents_of(package: &Package) -> Vec<Content> {
+    package
+        .files()
+        .iter()
+        .map(|entry| Content {
+            path: entry.path.as_str().to_owned(),
+            role: entry.role,
+            origin: match (&entry.producer, &entry.inputs) {
+                (Some(tool), Some(inputs)) => format!(
+                    "produced by {tool} from {}",
+                    inputs
+                        .iter()
+                        .map(|p| p.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                _ => arose(entry.role),
+            },
+            digest: entry.sha256.clone(),
+        })
+        .collect()
+}
+
+/// Every source the session holds staged now, which includes a project that has never been saved.
+pub(crate) fn staged_contents(session: &Session) -> Vec<Content> {
+    session
+        .sources()
+        .iter()
+        .map(|(path, staged)| Content {
+            path: path.clone(),
+            role: staged.role,
+            origin: match (&staged.producer, staged.inputs.is_empty()) {
+                (Some(tool), false) => {
+                    format!("produced by {tool} from {}", staged.inputs.join(", "))
+                }
+                (Some(tool), true) => format!("produced by {tool}"),
+                (None, _) => arose(staged.role),
+            },
+            digest: staged.digest.clone(),
+        })
+        .collect()
+}
+
+/// The dependency inventory of the opened snapshot, when it declares one.
+///
+/// An absent inventory is not an error: a project may have no declared dependency yet. A malformed
+/// one is reported, because an obligation this reader cannot type is one it must not drop.
+pub(crate) fn inventory_of(
+    package: &Package,
+    source: &mut dyn Source,
+) -> Result<Vec<Item>, String> {
+    const PATH: &str = "requirements/dependencies.json";
+    if !package.files().iter().any(|e| e.path.as_str() == PATH) {
+        return Ok(Vec::new());
+    }
+    let mut bytes = Vec::new();
+    {
+        use std::io::Read;
+        let mut member = source.open(PATH).map_err(|e| e.to_string())?;
+        member
+            .by_ref()
+            .take(1 << 20)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+    }
+    Inventory::from_json(&bytes)
+        .map(|inventory| inventory.items)
+        .map_err(|e| format!("{PATH} could not be typed: {e}"))
+}
+
+/// The Project group: what the project holds, and the commands that save it.
+pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    let section = group(w, body, "Project");
+    lists(w, section, view);
+    saves(w, section, view);
+    {
+        let v = view.clone();
+        look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));
+    }
+}
+
+/// The sources, experiments, evidence and deliveries, each row selectable.
+fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    for (title, name, discipline) in [
+        ("Sources", "Select source", None),
+        (
+            "Experiments",
+            "Select experiment",
+            Some(Discipline::Experiments),
+        ),
+        ("Evidence", "Select evidence", Some(Discipline::Evidence)),
+        ("Deliveries", "Select delivery", Some(Discipline::Release)),
+    ] {
+        caption(w, section, title);
+        let host = look::column(w, section, 2.);
+        let keys = view.clone();
+        let built = view.clone();
+        look::keyed(
+            w,
+            host,
+            move |w| rows(w, &keys, discipline),
+            move |w, parent, path| {
+                let chosen = path.clone();
+                let v = built.clone();
+                row_button(w, parent, name, path, move |w| {
+                    let Some(shared) = v.shared() else { return };
+                    let object = reference(&shared, &chosen);
+                    match object {
+                        Some(object) => {
+                            let line = describe(&object);
+                            shared.select(w, Some(object));
+                            v.say(w, format!("Selected {line}"));
+                        }
+                        None => v.say(
+                            w,
+                            format!(
+                                "{chosen} is not under one of the eleven version 1 directories"
+                            ),
+                        ),
+                    }
+                })
+            },
+        );
+    }
+}
+
+/// The member paths of one discipline, or every source when `discipline` is `None`.
+fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec<String> {
+    let Some(shared) = view.shared() else {
+        return Vec::new();
+    };
+    let _ = w.get(shared.turn);
+    // The working draft, not the snapshot it was opened from: a source added since the last save
+    // is listed, and a source removed since is not.
+    *shared.work.contents.borrow_mut() = staged_contents(&shared.session.borrow());
+    shared
+        .work
+        .contents
+        .borrow()
+        .iter()
+        .filter(|c| match discipline {
+            Some(d) => c.discipline() == Some(d),
+            None => c.role == Role::Source,
+        })
+        .map(|c| c.path.clone())
+        .collect()
+}
+
+/// The reference one listed path names: an experiment recipe keeps its recipe identity, and every
+/// other member is named by its package path.
+fn reference(shared: &Rc<Shared>, path: &str) -> Option<ObjectRef> {
+    if let Some(id) = path
+        .strip_prefix("experiments/")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        && !id.is_empty()
+    {
+        return ObjectRef::new(
+            shared.project.clone(),
+            Vec::new(),
+            Discipline::Experiments,
+            ObjectKey::Experiment { id: id.to_owned() },
+        )
+        .ok();
+    }
+    ObjectRef::source(&shared.project, path).ok()
+}
+
+/// `Save revision`, `Save a copy`, `Fork`, `Prepare handoff` and `Add board from sheet`.
+fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    for (label, copy) in [("Save revision", false), ("Save a copy", true)] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared() else {
+                return v.say(w, "Open or start a project before saving it.");
+            };
+            if shared.destination.borrow().is_none() {
+                v.say(
+                    w,
+                    format!(
+                        "Choose where to write {}.ailuros. {}",
+                        suggested(&shared),
+                        travelling(&shared)
+                    ),
+                );
+                let ask = if copy {
+                    Ask::SaveCopy
+                } else {
+                    Ask::SaveRevision
+                };
+                return super::pick(w, v.item, ask);
+            }
+            publish(w, &v, &shared, copy);
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Fork", move |w| {
+            let Some(shared) = v.shared() else {
+                return v.say(w, "Open or start a project before forking it.");
+            };
+            let name = format!("{} fork", shared.project);
+            let forked = shared.session.borrow().fork(&name);
+            match forked {
+                Ok(session) => {
+                    let project = session.project().clone();
+                    super::install_forked(w, &v, session, project.clone());
+                    v.say(
+                        w,
+                        format!(
+                            "Forked to project {project}, linked to the source revision. No \
+                             physical unit and no authority was copied."
+                        ),
+                    );
+                }
+                Err(e) => v.say(w, refusal("Fork", &e)),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Prepare handoff", move |w| {
+            let Some(shared) = v.shared() else {
+                return v.say(w, "Open or start a project before preparing a handoff.");
+            };
+            v.say(w, handoff(&shared));
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Add board from sheet", move |w| {
+            let Some(shared) = v.shared() else {
+                return v.say(w, "Open or start a project before adding its board.");
+            };
+            let proposed = shared.session.borrow().add_board_from_sheet();
+            match proposed {
+                Ok(preview) => {
+                    let summary = format!(
+                        "Board proposal · {} target(s) · {} change(s) · {} source(s) restaged · {} \
+                         result(s) made stale · {} finding(s) · {} conflict(s). The sockets stay as \
+                         an earlier implementation; the proposal is editable until it is applied.",
+                        preview.targets.len(),
+                        preview.changes.len(),
+                        preview.sources.len(),
+                        preview.stale.len(),
+                        preview.findings.len(),
+                        preview.conflicts.len()
+                    );
+                    *shared.work.board.borrow_mut() = Some(preview);
+                    shared.changed(w);
+                    v.say(w, summary);
+                }
+                Err(e) => v.say(w, refusal("Add board from sheet", &e)),
+            }
+        });
+    }
+    // The proposal stays editable: nothing is written until it is accepted here.
+    {
+        let v = view.clone();
+        look::button(w, row, "Accept board proposal", move |w| {
+            let Some(shared) = v.shared() else { return };
+            let Some(preview) = shared.work.board.borrow_mut().take() else {
+                return v.say(
+                    w,
+                    "Press Add board from sheet first: there is no proposal to accept.",
+                );
+            };
+            let applied = shared.session.borrow_mut().apply(preview);
+            match applied {
+                Ok(applied) => {
+                    shared.changed(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Board adopted as one guarded edit · generation {} · {} changed · {} \
+                             stale",
+                            applied.generation.0,
+                            applied.changed.len(),
+                            applied.stale.len()
+                        ),
+                    );
+                }
+                Err(e) => v.say(w, refusal("The board proposal", &e)),
+            }
+        });
+    }
+}
+
+/// The file name `Save revision` suggests.
+fn suggested(shared: &Rc<Shared>) -> String {
+    shared
+        .project
+        .0
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// Exactly what travels in the next revision.
+fn travelling(shared: &Rc<Shared>) -> String {
+    let contents = shared.work.contents.borrow();
+    let sources = contents.iter().filter(|c| c.role == Role::Source).count();
+    let derived = contents.iter().filter(|c| c.role == Role::Derived).count();
+    let evidence = contents.iter().filter(|c| c.role == Role::Evidence).count();
+    let reference = contents
+        .iter()
+        .filter(|c| c.role == Role::Reference)
+        .count();
+    format!(
+        "{sources} source(s), {derived} generated result(s), {evidence} recorded observation(s) \
+         and {reference} independent fixture(s) will travel."
+    )
+}
+
+/// The recipient the handoff is prepared for: the operations a second builder must be able to
+/// perform, with no vendor service, no local library of this machine and no access token.
+fn recipient(shared: &Rc<Shared>) -> Recipient {
+    Recipient {
+        id: format!("{} recipient", shared.project),
+        operations: shared
+            .work
+            .report
+            .borrow()
+            .as_ref()
+            .map(|report| {
+                report
+                    .operations()
+                    .iter()
+                    .map(|o| (*o).to_owned())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        services: false,
+        local_libraries: false,
+        tokens: false,
+    }
+}
+
+/// The recipient review: which capabilities the recipient needs, which dependencies may not be
+/// redistributed, and which delivery would be sent.
+fn handoff(shared: &Rc<Shared>) -> String {
+    let prepared = shared.session.borrow().prepare_handoff(&recipient(shared));
+    match prepared {
+        Ok(handoff) => format!(
+            "Handoff for project {} at revision {} · {} path(s) travel · {} payload(s) \
+                 withheld: {} · {} notice(s) must travel · {} blocked operation(s): {} · \
+                 operations checked: {} · no device is activated by any of it; the editable \
+                 project stays here.",
+            handoff.project,
+            handoff.revision,
+            handoff.include.len(),
+            handoff.exclude.len(),
+            if handoff.exclude.is_empty() {
+                "none".to_owned()
+            } else {
+                handoff.exclude.join(", ")
+            },
+            handoff.notices.len(),
+            handoff.blocked.len(),
+            if handoff.blocked.is_empty() {
+                "none".to_owned()
+            } else {
+                handoff
+                    .blocked
+                    .iter()
+                    .map(|b| b.to_string())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            },
+            handoff
+                .operations
+                .iter()
+                .map(|check| format!("{} {}", check.operation, check.status))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        // No delivery can be prepared yet; the review says what the recipient would still need,
+        // which is the thing a builder has to act on.
+        Err(e) => format!("{} · {}", refusal("Prepare handoff", &e), review(shared)),
+    }
+}
+
+/// What a recipient would need, from what this session already knows.
+fn review(shared: &Rc<Shared>) -> String {
+    let session = shared.session.borrow();
+    let missing: Vec<String> = session
+        .capabilities()
+        .iter()
+        .filter(|c| !c.available)
+        .map(|c| {
+            format!(
+                "{}: {}",
+                c.id,
+                c.reason.clone().unwrap_or_else(|| "unavailable".to_owned())
+            )
+        })
+        .collect();
+    let withheld: Vec<String> = shared
+        .work
+        .dependencies
+        .borrow()
+        .iter()
+        .filter(|item| item.is_unresolved())
+        .map(|item| format!("{} ({})", item.id, item.redistribution))
+        .collect();
+    let delivery: Vec<String> = shared
+        .work
+        .contents
+        .borrow()
+        .iter()
+        .filter(|c| c.discipline() == Some(Discipline::Release))
+        .map(|c| c.path.clone())
+        .collect();
+    format!(
+        "Handoff review · delivery: {} · recipient needs {} unavailable capability(ies){} · {} \
+         dependency(ies) withheld as unresolved{}. The editable project stays here; preparing a \
+         handoff grants no authority over hardware.",
+        if delivery.is_empty() {
+            "none selected".to_owned()
+        } else {
+            delivery.join(", ")
+        },
+        missing.len(),
+        if missing.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", missing.join("; "))
+        },
+        withheld.len(),
+        if withheld.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", withheld.join("; "))
+        }
+    )
+}
+
+/// Stages the snapshot, validates it where it is staged, and publishes it through the write grant.
+pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, copy: bool) {
+    let Some(destination) = shared.destination.borrow().clone() else {
+        return view.say(
+            w,
+            "No destination is granted yet. Press Save revision again.",
+        );
+    };
+    // An unfinished design is saved with its findings visible, never refused for having them.
+    let findings = {
+        let session = shared.session.borrow();
+        match session.check(None) {
+            Ok(report) => report.findings.len(),
+            Err(_) => 0,
+        }
+    };
+    let staging = match tempfile::TempDir::new() {
+        Ok(dir) => dir,
+        Err(e) => return view.say(w, format!("No scratch directory for the snapshot: {e}")),
+    };
+    let staged = staging
+        .path()
+        .join(format!("{}.ailuros", suggested(shared)));
+    let outcome = {
+        let mut session = shared.session.borrow_mut();
+        if copy {
+            session
+                .save_copy(&staged)
+                .map(|receipt| SaveOutcome::Saved {
+                    revision: lince_ailuros_project::RevisionId(receipt.revision.clone()),
+                    receipt,
+                })
+        } else {
+            let expect = match (shared.stamp.get(), session.base()) {
+                (Some(_), Some(revision)) => Expectation::at(&shared.project.0, &revision.0),
+                _ => Expectation::absent(),
+            };
+            session.save_revision(&staged, expect)
+        }
+    };
+    let said = match outcome {
+        Ok(SaveOutcome::Saved { receipt, revision }) => {
+            let bytes = match std::fs::read(&staged) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    return view.say(
+                        w,
+                        format!("The staged snapshot could not be read back: {e}"),
+                    );
+                }
+            };
+            let id = w.save_file(&destination, Arc::from(bytes), shared.stamp.get());
+            let v = view.clone();
+            let s = shared.clone();
+            w.on_saved(id, move |w, written| written_text(w, &v, &s, written));
+            format!(
+                "Staged project {} revision {revision} · digest {} · {findings} finding(s) \
+                 travel with it · {}",
+                receipt.project,
+                receipt.sha256,
+                travelling(shared)
+            )
+        }
+        Ok(SaveOutcome::Blocked { receipt, blocked }) => {
+            let each = blocked
+                .iter()
+                .map(|b| b.to_string())
+                .collect::<Vec<_>>()
+                .join("; ");
+            format!(
+                "Saved with adoption blocked{} · {} blocked item(s): {each}. Editing and saving \
+                 stay available; the draft is intact.",
+                receipt
+                    .map(|r| format!(" · digest {}", r.sha256))
+                    .unwrap_or_default(),
+                blocked.len()
+            )
+        }
+        Ok(SaveOutcome::Conflicted(conflict)) => format!(
+            "The destination disagrees with this draft: {conflict}. Both alternatives stay \
+             readable; nothing was overwritten."
+        ),
+        Err(e) => refusal("Save revision", &e),
+    };
+    *shared.staging.borrow_mut() = Some(staging);
+    *shared.work.receipt.borrow_mut() = Some(said.clone());
+    shared.changed(w);
+    view.say(w, said);
+}
+
+/// What became of the publish through the grant.
+fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: Written) {
+    if view.gone.get() {
+        return;
+    }
+    let said = match written {
+        Written::Accepted { hash } => {
+            shared.stamp.set(Some(hash));
+            "The revision was written and flushed through its grant.".to_owned()
+        }
+        Written::Changed(why) => format!(
+            "Not written: the destination changed since it was read ({why}). Reopen it, compare \
+             both alternatives and save again. The draft is intact."
+        ),
+        Written::Refused(why) => format!(
+            "Not written: the write grant does not cover it ({why}). Press Save revision to choose \
+             a destination again. The draft is intact."
+        ),
+        Written::Failed(why) => {
+            format!("Not written ({why}). The destination is as it was and the draft is intact.")
+        }
+    };
+    *shared.work.receipt.borrow_mut() = Some(said.clone());
+    shared.changed(w);
+    view.say(w, said);
+}
+
+fn receipt_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
+    let Some(shared) = view.shared() else {
+        return Arc::from("no project saved from this view yet");
+    };
+    let _ = w.get(shared.turn);
+    let staged = if shared.staging.borrow().is_some() {
+        " · a validated snapshot is staged in this view's own scratch directory until it is \
+         published through the write grant"
+    } else {
+        ""
+    };
+    match shared.work.receipt.borrow().clone() {
+        Some(text) => Arc::from(format!("{text}{staged}")),
+        None => Arc::from(format!("nothing saved yet · {}", travelling(&shared))),
+    }
+}
+
+/// The `Project contents` panel: path, role, origin, digest and missing capability per member.
+pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
+    let section = group(w, parent, "Project contents");
+    let host = look::column(w, section, 2.);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let Some(shared) = keys.shared() else {
+                return Vec::new();
+            };
+            let _ = w.get(shared.turn);
+            let unavailable: Vec<&'static str> = shared
+                .session
+                .borrow()
+                .capabilities()
+                .iter()
+                .filter(|c| !c.available)
+                .map(|c| c.id)
+                .collect();
+            shared
+                .work
+                .contents
+                .borrow()
+                .iter()
+                .map(|c| {
+                    let missing = c
+                        .discipline()
+                        .filter(|d| unavailable.contains(&d.id()))
+                        .map(|d| format!(" · needs {}, unavailable here", d.id()))
+                        .unwrap_or_default();
+                    format!(
+                        "{} · {} · {} · {}{missing}",
+                        c.path,
+                        c.role.as_str(),
+                        c.origin,
+                        &c.digest[..c.digest.len().min(12)]
+                    )
+                })
+                .collect()
+        },
+        move |w, parent, line| {
+            let path = line.split(" · ").next().unwrap_or_default().to_owned();
+            let v = built.clone();
+            row_button(w, parent, "Select content", line, move |w| {
+                let Some(shared) = v.shared() else { return };
+                match ObjectRef::source(&shared.project, &path) {
+                    Ok(object) => {
+                        let line = describe(&object);
+                        shared.select(w, Some(object));
+                        v.say(w, format!("Selected {line}"));
+                    }
+                    Err(e) => v.say(w, format!("{path} cannot be selected: {e}")),
+                }
+            })
+        },
+    );
+    let v = view.clone();
+    look::status(w, section, "Project contents", move |w| {
+        let Some(shared) = v.shared() else {
+            return Arc::from("no snapshot opened");
+        };
+        let _ = w.get(shared.turn);
+        let contents = shared.work.contents.borrow();
+        Arc::from(format!(
+            "{} member(s) · {}",
+            contents.len(),
+            travelling(&shared)
+        ))
+    });
+    section
+}
+
+/// The `Dependencies` panel: what must change before a design can be adopted in Custom.
+pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
+    let section = group(w, parent, "Dependencies");
+    let host = look::column(w, section, 2.);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let Some(shared) = keys.shared() else {
+                return Vec::new();
+            };
+            let _ = w.get(shared.turn);
+            shared
+                .work
+                .dependencies
+                .borrow()
+                .iter()
+                .map(|item| {
+                    format!(
+                        "{} · {} {} · licence {} · redistribution {} · {} · affects {}{}",
+                        item.id,
+                        item.kind,
+                        item.revision,
+                        item.license,
+                        item.redistribution,
+                        if item.included {
+                            "bytes included"
+                        } else {
+                            "bytes absent"
+                        },
+                        item.affects.join(", "),
+                        item.alternative
+                            .as_ref()
+                            .map(|a| format!(" · alternative: {a}"))
+                            .unwrap_or_default()
+                    )
+                })
+                .collect()
+        },
+        move |w, parent, line| {
+            let id = line.split(" · ").next().unwrap_or_default().to_owned();
+            let v = built.clone();
+            row_button(w, parent, "Select dependency", line, move |w| {
+                let Some(shared) = v.shared() else { return };
+                let object = ObjectRef::new(
+                    shared.project.clone(),
+                    Vec::new(),
+                    Discipline::Requirements,
+                    ObjectKey::Dependency { id: id.clone() },
+                );
+                match object {
+                    Ok(object) => {
+                        let line = describe(&object);
+                        shared.select(w, Some(object));
+                        v.say(w, format!("Selected {line}"));
+                    }
+                    Err(e) => v.say(w, format!("{id} cannot be selected: {e}")),
+                }
+            })
+        },
+    );
+    let v = view.clone();
+    look::status(w, section, "Dependencies", move |w| {
+        let Some(shared) = v.shared() else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let items = shared.work.dependencies.borrow();
+        let unresolved: Vec<&Item> = items.iter().filter(|i| i.is_unresolved()).collect();
+        if items.is_empty() {
+            return Arc::from(
+                "no dependency inventory declared · uncovered inputs are reported as unknown, \
+                 never as permitted",
+            );
+        }
+        if unresolved.is_empty() {
+            return Arc::from(format!(
+                "{} dependency(ies), all with reviewed terms · adoption is not blocked by them",
+                items.len()
+            ));
+        }
+        Arc::from(format!(
+            "{} of {} dependency(ies) block adoption: {}",
+            unresolved.len(),
+            items.len(),
+            unresolved
+                .iter()
+                .map(|i| format!("{} affects {}", i.id, i.affects.join(", ")))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ))
+    });
+    section
+}
+
+/// The `History` panel: every local revision, each openable read-only.
+pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
+    let section = group(w, parent, "History");
+    let host = look::column(w, section, 2.);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let Some(shared) = keys.shared() else {
+                return Vec::new();
+            };
+            let _ = w.get(shared.turn);
+            shared
+                .session
+                .borrow()
+                .history()
+                .into_iter()
+                .map(|r| r.0)
+                .collect()
+        },
+        move |w, parent, revision| {
+            let id = lince_ailuros_project::RevisionId(revision.clone());
+            let v = built.clone();
+            row_button(w, parent, "Select revision", revision, move |w| {
+                let Some(shared) = v.shared() else { return };
+                let opened = shared.session.borrow().at(&id).map(|_| ());
+                match opened {
+                    Ok(()) => v.say(
+                        w,
+                        format!(
+                            "Revision {} is open read-only. Its evidence stays under its own \
+                             revision; nothing here edits it.",
+                            id.0
+                        ),
+                    ),
+                    Err(e) => v.say(w, refusal("That revision", &e)),
+                }
+            })
+        },
+    );
+    let v = view.clone();
+    look::status(w, section, "Project history", move |w| {
+        let Some(shared) = v.shared() else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let session = shared.session.borrow();
+        Arc::from(format!(
+            "{} local revision(s) · the working draft is {} edit(s) ahead of {}",
+            session.history().len(),
+            session.generation().0,
+            session
+                .base()
+                .map(|r| r.0.clone())
+                .unwrap_or_else(|| "no saved base".to_owned())
+        ))
+    });
+    section
+}

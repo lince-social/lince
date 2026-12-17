@@ -1,16 +1,40 @@
-//! The Laboratory's circuit experiment (Workspace stage 119): a repeatable experiment on the
-//! native network solver (`lince-network-instruments::experiment`), its candidates advanced by
-//! the event kernel's one master.
+//! Circuit experiments built from selected sources (Workspace stage 119; Ailuros 13, "Refactor
+//! `crates/interface/src/driver/experiment.rs` to build `lince-network-instruments` experiments
+//! from selected sources").
 //!
-//! Revision 1 of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment: the supply is
-//! held at 0 V (an override), stepped to 5 V at 0.1 ms (the input timeline), and the capacitor
-//! is recorded every 10 µs of simulated time to 4.1 ms while the resistor is swept over 470 Ω,
-//! 1 kΩ, 2.2 kΩ and 4.7 kΩ. Three assertions from the design's specification decide each run:
-//! half the step 0.693 ms after it (± 20 µs), 3.161 V 1 ms after it (± 5 mV), and 4.7 V to 5 V
-//! from 3 ms after it. Every sample is compared with the analytic 5 V (1 − exp(−t/RC)). The
-//! passing value is adopted as revision 2; adopting a failing one is refused; the experiment is
-//! saved, reopened and run again to the same samples and verdicts; a step limit stops the runs
-//! early and says what it left unchecked.
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`circuit`] | [`compile`]: one selected implementation into one checked circuit, [`Mapping`] back to its terminals, and every [`Unsupported`] model at its own pins. Instruments bound to the chosen topology, and one authoritative solve |
+//! | [`recipe`] | [`Recipe`] (a source), [`Generated`] (a derived deck or graph) and [`Trace`] (a derived result bound to its read set), with [`Study::sources`] reporting each at the role it actually has |
+//! | [`reference`] | The independent ngspice comparison through `lince-worker`'s reviewed adapter, with its availability and its result as two separate pieces of state |
+//! | [`editable`] | [`Editable`]: the whole behaviour of the view with no `World` in it — the plan before anything starts, a loaded meter that changes the circuit once, a changed input that leaves the previous result stale and readable, and a cancelled run that adopts nothing |
+//! | [`view`] | Those controls mounted in the Ailuros Project Castle under the names of its contract |
+//! | [`authoring`] | [`authoring_paths`]: the inventory of Ailuros 01, honest about which paths are fixed examples |
+//!
+//! **The prepared RC case stays a regression.** [`bench`]'s status line is unchanged: revision 1
+//! of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment whose supply is held at 0 V,
+//! stepped to 5 V at 0.1 ms and recorded every 10 µs to 4.1 ms while the resistor is swept over
+//! 470 Ω, 1 kΩ, 2.2 kΩ and 4.7 kΩ; three assertions decide each run, every sample is compared with
+//! the analytic 5 V (1 − exp(−t/RC)), the passing value is adopted as revision 2, adopting a
+//! failing one is refused, the experiment is saved, reopened and run again to the same samples and
+//! verdicts, and a step limit stops the runs early and says what it left unchecked. The divider
+//! built from the selected sources is reported under it.
+
+pub mod authoring;
+pub mod circuit;
+pub mod editable;
+pub mod recipe;
+pub mod reference;
+pub mod view;
+
+pub use authoring::{AuthoringPath, Level, authoring_paths};
+pub use circuit::{
+    Declared, Device, Instrument, Instrumented, Mapping, Measured, Unsupported, Which, compile,
+    declared, device, diagnose, instrument, passive_subcircuit, read, same_circuit,
+};
+pub use editable::Editable;
+pub use recipe::{Generated, Recipe, Study, Trace};
+pub use view::view;
 
 use lince_network_instruments::Probe;
 use lince_network_instruments::experiment::{
@@ -20,7 +44,7 @@ use lince_network_instruments::experiment::{
 use lince_network_instruments::solver::{Element, Model};
 use lince_network_instruments::{Edge, Sample};
 
-/// The panel's button that runs the experiment.
+/// The panel's button that runs the bench.
 pub const BENCH: &str = "Circuit experiment";
 
 const FARADS: f64 = 1e-6;
@@ -369,17 +393,160 @@ fn experiment_lines() -> Result<(String, Vec<String>), String> {
     Ok((status, out))
 }
 
+/// The divider built from the selected sources, as lines under the prepared case.
+///
+/// It reports what the selected implementation compiles to, the ideal and loaded readings, the
+/// three roles of the saved study, the inventory of stage 01 and the independent comparison's
+/// availability — which, on an installation with no selected ngspice, is an unverified
+/// comparison and not a failure.
+fn divider_lines() -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut editable = Editable::divider()?;
+    for which in [Which::AsDrawn, Which::AsWired] {
+        editable.which = which;
+        editable.restate()?;
+        let (circuit, mapping, unsupported) = editable.compiled()?;
+        let design = editable.document.design();
+        let groups: Vec<String> = (0..=circuit
+            .elements
+            .iter()
+            .flat_map(|e| [e.a, e.b])
+            .max()
+            .unwrap_or(0))
+            .map(|node| {
+                let pins: Vec<String> = mapping
+                    .pins_of(node)
+                    .iter()
+                    .map(|&p| crate::driver::named_nets::graph::pin_text(design, p))
+                    .collect();
+                format!("node {node} {{{}}}", pins.join(", "))
+            })
+            .collect();
+        out.push(format!(
+            "{which} · {} elements · {} · {}",
+            circuit.elements.len(),
+            groups.join(" · "),
+            if unsupported.is_empty() {
+                "every model is supported".to_string()
+            } else {
+                format!("{} unsupported models", unsupported.len())
+            }
+        ));
+    }
+
+    editable.which = Which::AsDrawn;
+    editable.restate()?;
+    for ohms in [None, Some(1000.)] {
+        editable.load_ohms = ohms;
+        let instrumented = editable.instrumented()?;
+        let readings = editable.readings()?;
+        let shown: Vec<String> = readings
+            .iter()
+            .map(|m| format!("{} {:.6} {}", m.name, m.value, m.unit))
+            .collect();
+        out.push(format!(
+            "Probe {} · {} · design revision {} · {} loading element{}",
+            match ohms {
+                Some(ohms) => format!("{ohms} Ω"),
+                None => "ideal".to_string(),
+            },
+            shown.join(" · "),
+            editable.document.revision(),
+            instrumented.loads.len(),
+            if instrumented.loads.len() == 1 {
+                ""
+            } else {
+                "s"
+            }
+        ));
+    }
+    editable.load_ohms = None;
+    editable.restate()?;
+
+    let (plan, _, _) = editable.plan()?;
+    out.push(format!(
+        "Plan · {} candidate · {} samples · {} unknowns · at most {} solver steps · nothing has started",
+        plan.candidates.len(),
+        plan.samples,
+        plan.unknowns,
+        plan.steps
+    ));
+
+    let (results, _) = editable.run()?;
+    let digest = results.digest();
+    editable.adopt(false, results)?;
+    out.push(format!(
+        "Run · digest {digest:016x} · {} trace · {} stale",
+        editable.study.traces.len(),
+        editable.stale().len()
+    ));
+    editable.set_value("2k")?;
+    out.push(format!(
+        "R2 changed to 2 kΩ · revision {} · {} earlier result stale and still readable",
+        editable.document.revision(),
+        editable.stale().len()
+    ));
+
+    for generated in editable.generate()? {
+        editable.study = editable.study.clone().generating(generated);
+    }
+    let roles: Vec<String> = editable
+        .study
+        .sources()
+        .into_iter()
+        .map(|(path, role)| format!("{path} ({})", role.as_str()))
+        .collect();
+    out.push(format!("Project contents · {}", roles.join(" · ")));
+
+    let availability = reference::availability(None);
+    out.push(format!("Independent comparison · {}", availability.words()));
+    out.extend(authoring::inventory_lines());
+    Ok(out)
+}
+
 /// "Circuit experiment": the status line and the lines under it.
 pub fn bench() -> (String, Vec<String>) {
     match experiment_lines() {
-        Ok(shown) => shown,
+        Ok((status, mut shown)) => {
+            match divider_lines() {
+                Ok(lines) => shown.extend(lines),
+                Err(why) => shown.push(format!("The selected divider did not build: {why}")),
+            }
+            (status, shown)
+        }
         Err(why) => (format!("{BENCH}: {why}"), Vec::new()),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use lince_ecad::Pin;
+
+    use super::editable::{
+        DECK, METER, REFERENCE_DECK, SHEET, SUBCIRCUIT, SUPPLY as SUPPLY_LABEL, expected_sense,
+        expected_supply_amps,
+    };
     use super::*;
+    use crate::driver::named_nets::fixture;
+
+    /// The three intended groups as pin sets.
+    fn intended() -> Vec<BTreeSet<Pin>> {
+        fixture::INTENDED
+            .iter()
+            .map(|(_, pins)| pins.iter().copied().collect())
+            .collect()
+    }
+
+    /// Every compiled node's terminals, as pin sets, dropping nodes with no terminals.
+    fn compiled_groups(mapping: &Mapping) -> Vec<BTreeSet<Pin>> {
+        let mut by_node: std::collections::BTreeMap<u64, BTreeSet<Pin>> = Default::default();
+        for (pin, node) in mapping.terminals() {
+            by_node.entry(node).or_default().insert(pin);
+        }
+        by_node.into_values().collect()
+    }
 
     #[test]
     fn the_sweep_passes_one_resistor_adopts_it_and_reproduces_on_reopening() {
@@ -407,5 +574,534 @@ mod tests {
         assert!(begins("Reopened · the same samples and verdicts "));
         assert!(lines.contains(&"Revision 2 · 1 kΩ alone · passes 3 of 3".to_string()));
         assert!(begins("Step limit of 50 · every run stopped by "));
+        // The divider built from the selected sources is reported under the prepared case.
+        assert!(begins("As drawn · 2 elements · "));
+        assert!(begins("Project contents · "));
+    }
+
+    #[test]
+    fn as_drawn_compiles_the_three_terminal_groups_by_pin_identity() {
+        let document = fixture::divider().expect("the sheet builds");
+        let (circuit, mapping, unsupported) =
+            compile(&document, Which::AsDrawn, None).expect("As drawn compiles");
+        assert!(unsupported.is_empty());
+        // J1 is a header: terminal identity and nothing to solve. Two resistors remain.
+        assert_eq!(circuit.elements.len(), 2);
+        assert_eq!(circuit.reference, 0);
+        let groups = compiled_groups(&mapping);
+        assert_eq!(groups.len(), 3);
+        for group in intended() {
+            assert!(groups.contains(&group), "{group:?} is not a compiled node");
+        }
+        // RET carries the reference role, so it is node 0 and nothing else is.
+        assert_eq!(mapping.node_of(fixture::J1_3), Some(0));
+        assert_eq!(mapping.node_of(fixture::R2_2), Some(0));
+        assert_ne!(mapping.node_of(fixture::J1_2), Some(0));
+    }
+
+    #[test]
+    fn as_wired_compiles_the_authored_groups_and_differs_exactly_where_the_fault_is() {
+        let document = fixture::divider().expect("the sheet builds");
+        let right = fixture::divider_bench(&document).expect("the bench builds");
+        let wrong = fixture::divider_bench_wrong_row(&document).expect("the wrong row builds");
+        let (_, drawn, _) = compile(&document, Which::AsDrawn, None).expect("As drawn compiles");
+        let (_, wired, _) =
+            compile(&document, Which::AsWired, Some(&right)).expect("As wired compiles");
+        let (_, moved, _) =
+            compile(&document, Which::AsWired, Some(&wrong)).expect("the wrong row compiles");
+
+        // Wired from `bench/contacts.csv`, the two implementations hold the same terminals
+        // together: three groups, seven terminals, by pin identity.
+        assert_eq!(compiled_groups(&drawn), compiled_groups(&wired));
+        assert_eq!(compiled_groups(&drawn).len(), 3);
+
+        // W1's C6 end moved to E3 joins row 2 to row 3, so SENSE and RET share a conductor and
+        // R1.2 is stranded on row 6. VIN, a row away, keeps exactly its own terminals.
+        let company = |m: &Mapping, p: Pin| -> BTreeSet<Pin> {
+            m.pins_of(m.node_of(p).expect("a node"))
+                .iter()
+                .copied()
+                .collect()
+        };
+        let changed: Vec<Pin> = [
+            fixture::J1_1,
+            fixture::J1_2,
+            fixture::J1_3,
+            fixture::R1_1,
+            fixture::R1_2,
+            fixture::R2_1,
+            fixture::R2_2,
+        ]
+        .into_iter()
+        .filter(|&p| company(&drawn, p) != company(&moved, p))
+        .collect();
+        assert_eq!(
+            changed,
+            vec![
+                fixture::J1_2,
+                fixture::J1_3,
+                fixture::R1_2,
+                fixture::R2_1,
+                fixture::R2_2
+            ]
+        );
+        assert_eq!(
+            company(&moved, fixture::J1_1),
+            company(&drawn, fixture::J1_1)
+        );
+        assert_eq!(
+            company(&moved, fixture::R1_2),
+            BTreeSet::from([fixture::R1_2])
+        );
+
+        // RET carries the reference, so the shorted conductor is node 0 and SENSE's terminals are
+        // on it: the short is visible as a potential difference of zero, not hidden.
+        let ret = moved.node_of(fixture::J1_3).expect("RET has a node");
+        assert_eq!(ret, 0);
+        assert_eq!(moved.node_of(fixture::J1_2), Some(0));
+        assert_eq!(moved.node_of(fixture::R2_1), Some(0));
+        assert_ne!(moved.node_of(fixture::R1_2), Some(0));
+    }
+
+    #[test]
+    fn r1_and_r2_are_two_occurrences_of_one_part_each_stating_its_own_value() {
+        let document = fixture::sheet("1k", "2k").expect("the sheet builds");
+        let design = document.design();
+        let part_of = |pin: Pin| design.instances[&pin.instance].part;
+        assert_eq!(part_of(fixture::R1_1), part_of(fixture::R2_1));
+        assert_eq!(
+            design.instances[&fixture::R1_1.instance].value(),
+            Some("1k")
+        );
+        assert_eq!(
+            design.instances[&fixture::R2_1.instance].value(),
+            Some("2k")
+        );
+        // A connector states no component value, and that is not the same as an empty one.
+        assert_eq!(design.instances[&fixture::J1_1.instance].value(), None);
+        let (circuit, mapping, unsupported) =
+            compile(&document, Which::AsDrawn, None).expect("As drawn compiles");
+        assert!(unsupported.is_empty());
+        let ohms = |pin: Pin| {
+            circuit
+                .elements
+                .iter()
+                .find(|e| Some(e.id) == mapping.element_of(pin))
+                .map(|e| e.model)
+        };
+        assert_eq!(
+            ohms(fixture::R1_1),
+            Some(lince_network_instruments::solver::Model::Resistor { ohms: 1000. })
+        );
+        assert_eq!(
+            ohms(fixture::R2_1),
+            Some(lince_network_instruments::solver::Model::Resistor { ohms: 2000. })
+        );
+    }
+
+    #[test]
+    fn the_mapping_round_trips_and_a_node_of_three_pins_returns_all_three() {
+        let document = fixture::divider().expect("the sheet builds");
+        let (_, mapping, _) = compile(&document, Which::AsDrawn, None).expect("As drawn compiles");
+        for (pin, node) in mapping.terminals() {
+            assert_eq!(mapping.node_of(pin), Some(node));
+            assert!(
+                mapping.pins_of(node).contains(&pin),
+                "{pin:?} is not on the node it maps to"
+            );
+        }
+        // SENSE carries three terminals; `pins_of` returns all of them rather than guessing one.
+        let sense = mapping.node_of(fixture::J1_2).expect("SENSE has a node");
+        let on_sense: BTreeSet<Pin> = mapping.pins_of(sense).iter().copied().collect();
+        assert_eq!(
+            on_sense,
+            BTreeSet::from([fixture::J1_2, fixture::R1_2, fixture::R2_1])
+        );
+        assert_eq!(mapping.pins_of(sense).len(), 3);
+        // A node the compilation does not have returns nothing, not a guess.
+        assert!(mapping.pins_of(9_999).is_empty());
+        // Both ends of one part resolve to the same element, and that element is the occurrence.
+        assert_eq!(mapping.element_of(fixture::R2_1), Some(3));
+        assert_eq!(mapping.element_of(fixture::R2_2), Some(3));
+        assert_eq!(mapping.element_of(fixture::J1_1), None);
+    }
+
+    #[test]
+    fn an_unsupported_model_is_reported_at_its_pins_and_never_replaced() {
+        let document = fixture::unsupported("Q_NPN_BCE").expect("the sheet builds");
+        let (circuit, mapping, unsupported) =
+            compile(&document, Which::AsDrawn, None).expect("the circuit still compiles");
+        // Reported at both of its own pins, with the analyses it blocks.
+        let at: BTreeSet<Pin> = unsupported.iter().map(|u| u.pin).collect();
+        assert_eq!(at, BTreeSet::from([fixture::R2_1, fixture::R2_2]));
+        for u in &unsupported {
+            // The kind carries what the sheet actually says: the symbol, and the value stated on
+            // the occurrence. Neither is interpreted.
+            assert_eq!(u.kind, "Q_NPN_BCE 1k");
+            assert_eq!(
+                u.analyses,
+                vec![
+                    "operating point",
+                    "transient",
+                    "frequency response",
+                    "noise"
+                ]
+            );
+        }
+        // It is not substituted by an ideal element: only R1 is in the solver's element list, and
+        // nothing of R2's occurrence appears there at all.
+        assert_eq!(circuit.elements.len(), 1);
+        assert_eq!(circuit.elements[0].id, fixture::R1_1.instance);
+        assert!(
+            !circuit
+                .elements
+                .iter()
+                .any(|e| Some(e.id) == mapping.element_of(fixture::R2_1))
+        );
+        // Its model stays what its author declared.
+        assert_eq!(
+            declared("transistor BC547"),
+            Declared::Other {
+                kind: "transistor BC547".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_thousand_ohm_meter_changes_the_reading_once_and_detaching_recovers_it() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let revision = editable.document.revision();
+
+        // Ideal: the unloaded divider.
+        let ideal = editable.reading(METER).expect("the meter reads");
+        assert!((ideal - 2.5).abs() < 1e-6, "ideal reading {ideal}");
+        let amps = editable.reading(SUPPLY_LABEL).expect("the supply reads");
+        assert!(
+            (amps - (-2.5e-3)).abs() < 1e-6,
+            "ideal supply current {amps}"
+        );
+        assert!(
+            editable
+                .instrumented()
+                .expect("it instruments")
+                .loads
+                .is_empty()
+        );
+
+        // A 1 kΩ meter, whose resistor enters the group exactly once.
+        editable.load_ohms = Some(1000.);
+        let instrumented = editable.instrumented().expect("it instruments");
+        assert_eq!(instrumented.loads.len(), 1);
+        assert_eq!(instrumented.occurrences(instrumented.loads[0]), 1);
+        let loaded = editable.reading(METER).expect("the meter reads");
+        assert!((loaded - 5. / 3.).abs() < 1e-6, "loaded reading {loaded}");
+        assert!((loaded - expected_sense(Some(1000.))).abs() < 1e-9);
+        let amps = editable.reading(SUPPLY_LABEL).expect("the supply reads");
+        assert!(
+            (amps - (-10e-3 / 3.)).abs() < 1e-6,
+            "loaded supply current {amps}"
+        );
+        assert!((amps - expected_supply_amps(Some(1000.))).abs() < 1e-9);
+
+        // A second scope display on the same terminal adds no second load.
+        editable.scope = true;
+        let two_displays = editable.instrumented().expect("it instruments");
+        assert_eq!(two_displays.loads.len(), 1);
+        assert_eq!(two_displays.occurrences(two_displays.loads[0]), 1);
+        assert_eq!(two_displays.probes.len(), 3);
+        editable.scope = false;
+
+        // Detached: the unloaded reading comes back.
+        editable.load_ohms = None;
+        let again = editable.reading(METER).expect("the meter reads");
+        assert!((again - 2.5).abs() < 1e-6, "recovered reading {again}");
+
+        // None of it was a design edit.
+        assert_eq!(editable.document.revision(), revision);
+    }
+
+    #[test]
+    fn a_changed_input_leaves_the_previous_result_readable_and_stale() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let (results, _) = editable.run().expect("the experiment runs");
+        let digest = results.digest();
+        editable
+            .adopt(false, results)
+            .expect("a completed run adopts");
+        assert_eq!(editable.study.traces.len(), 1);
+        assert!(editable.stale().is_empty(), "the fresh result is current");
+
+        let before = editable.document.revision();
+        editable.set_value("2k").expect("R2 takes a new value");
+        assert_eq!(editable.document.revision(), before + 1);
+
+        // The earlier result is still there and still readable, and it is marked stale for the
+        // new input rather than deleted.
+        assert_eq!(editable.study.traces.len(), 1);
+        assert_eq!(editable.study.traces[0].results.digest(), digest);
+        assert!(!editable.study.traces[0].results.runs.is_empty());
+        let stale = editable.stale();
+        assert_eq!(stale.len(), 1);
+        assert!(stale[0].1.contains("the recipe now asks revision"));
+        assert!(!editable.study.traces[0].current(&editable.study.recipe.experiment));
+
+        // The new input reads what the new divider gives: 2 kΩ under 1 kΩ is 10/3 V.
+        let reading = editable.reading(METER).expect("the meter reads");
+        assert!(
+            (reading - 10. / 3.).abs() < 1e-6,
+            "after the edit {reading}"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_run_adopts_nothing() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let (results, _) = editable.run().expect("the experiment runs");
+        let refused = editable.adopt(true, results);
+        assert_eq!(
+            refused,
+            Err("the run was cancelled; nothing is adopted".to_string())
+        );
+        assert!(editable.study.traces.is_empty());
+        assert_eq!(editable.study.recipe.experiment.recorded, None);
+    }
+
+    #[test]
+    fn the_recipe_the_deck_and_the_trace_carry_three_different_roles() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let project = lince_ailuros_project::ProjectId("ailuros-divider".to_string());
+        editable.study.recipe = editable
+            .study
+            .recipe
+            .clone()
+            .against(&project, REFERENCE_DECK);
+        for generated in editable.generate().expect("the products generate") {
+            assert_eq!(generated.producer, "lince-interface experiment");
+            assert_eq!(generated.inputs, vec![SHEET.to_string()]);
+            editable.study = editable.study.clone().generating(generated);
+        }
+        let (results, _) = editable.run().expect("the experiment runs");
+        editable.adopt(false, results).expect("it adopts");
+
+        let roles = editable.study.sources();
+        let role_of = |path: &str| {
+            roles
+                .iter()
+                .find(|(p, _)| p == path)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("{path} is not in the contents"))
+        };
+        assert_eq!(
+            role_of("experiments/divider-op.json"),
+            lince_ailuros_package::Role::Source
+        );
+        assert_eq!(role_of(SUBCIRCUIT), lince_ailuros_package::Role::Derived);
+        assert_eq!(role_of(DECK), lince_ailuros_package::Role::Derived);
+        // The hand-written reference deck stays a reference, and the generated deck is written to
+        // a path of its own, so a regeneration can never overwrite the independent evidence.
+        assert_eq!(
+            role_of(REFERENCE_DECK),
+            lince_ailuros_package::Role::Reference
+        );
+        assert_ne!(DECK, REFERENCE_DECK);
+        assert_ne!(SUBCIRCUIT, "experiments/divider.sub");
+        assert!(
+            roles
+                .iter()
+                .any(|(p, r)| p.starts_with("evidence/divider-op-")
+                    && *r == lince_ailuros_package::Role::Derived)
+        );
+    }
+
+    #[test]
+    fn the_recipe_round_trips_through_save_and_open() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let project = lince_ailuros_project::ProjectId("ailuros-divider".to_string());
+        editable.study.recipe = editable
+            .study
+            .recipe
+            .clone()
+            .against(&project, REFERENCE_DECK);
+        let text = editable.study.recipe.save();
+        let reopened = Recipe::open(&text).expect("the recipe reopens");
+        assert_eq!(reopened, editable.study.recipe);
+        assert_eq!(reopened.which, Which::AsDrawn);
+        assert_eq!(
+            Recipe::open("nonsense").unwrap_err(),
+            String::from("a recipe begins with \"lince recipe 1\"")
+        );
+    }
+
+    #[test]
+    fn both_solvers_are_fed_from_the_same_checked_circuit() {
+        let editable = Editable::divider().expect("the divider builds");
+        let (circuit, mapping, _) = editable.compiled().expect("it compiles");
+        let ports = editable.ports();
+        let text =
+            passive_subcircuit("DIVIDER", &circuit, &mapping, &ports).expect("it writes a model");
+        assert_eq!(
+            text,
+            ".SUBCKT DIVIDER VIN SENSE RET\nR1 VIN SENSE 1000\nR2 SENSE RET 1000\n.ENDS DIVIDER\n"
+        );
+        assert!(
+            same_circuit(&circuit, &mapping, &text, &ports).expect("the reader admits it"),
+            "the passive reader lowers the same elements the native solver has"
+        );
+        // Reversing the last two port names must fail, exactly as Ailuros 13 requires.
+        let reversed = [
+            ("VIN", fixture::J1_1),
+            ("RET", fixture::J1_3),
+            ("SENSE", fixture::J1_2),
+        ];
+        assert!(same_circuit(&circuit, &mapping, &text, &reversed).is_err());
+    }
+
+    #[test]
+    fn the_ngspice_comparison_is_unverified_without_a_worker_and_never_runs_an_imported_control() {
+        let editable = Editable::divider().expect("the divider builds");
+        let (circuit, mapping, _) = editable.compiled().expect("it compiles");
+        let instrumented = editable.instrumented().expect("it instruments");
+        let ports = editable.ports();
+        let cards =
+            reference::cards(&instrumented.circuit, &mapping, &ports).expect("it writes cards");
+        let expected = [
+            reference::Expected {
+                vector: "v(sense)",
+                value: 2.5,
+                tolerance: 1e-3,
+            },
+            reference::Expected {
+                vector: "i(v4)",
+                value: -2.5e-3,
+                tolerance: 1e-6,
+            },
+        ];
+
+        // No selected installation: an unverified comparison, not a failure.
+        let unverified = reference::compare(&cards, &expected, None, None, None);
+        assert!(!unverified.availability.available);
+        assert!(matches!(
+            unverified.outcome,
+            reference::Outcome::Unverified { .. }
+        ));
+        assert!(!unverified.outcome.verified());
+        // The deck is generated locally every time, including when nothing will run it.
+        assert!(unverified.deck.starts_with("Lince generated deck\n"));
+        assert!(unverified.deck.contains("R2 VIN SENSE 1000"));
+        assert!(unverified.deck.contains("R3 SENSE 0 1000"));
+        assert!(unverified.deck.contains("V4 VIN 0 DC 5"));
+        assert!(unverified.deck.contains("\n.control\nop\n"));
+        assert!(unverified.deck.contains("print v(sense) i(v4)"));
+        assert!(unverified.deck.ends_with("quit\n.endc\n.end\n"));
+        assert!(!unverified.deck.contains("shell"));
+
+        // A deck a builder received carries its own control section and is never executed.
+        let imported = "Divider operating point\nVtest VIN 0 DC 5\n.control\nop\nshell rm -rf .\nquit\n.endc\n.end\n";
+        let refused = reference::compare(&cards, &expected, Some(imported), None, None);
+        match &refused.outcome {
+            reference::Outcome::Refused { why } => {
+                assert!(why.contains("opens a `.control` section"));
+                assert!(why.contains("runs `shell`"));
+            }
+            other => panic!("an imported control section must be refused, not {other:?}"),
+        }
+        assert!(!refused.outcome.verified());
+        // Even then the locally generated deck is what would run.
+        assert!(refused.deck.starts_with("Lince generated deck\n"));
+        assert!(!refused.deck.contains("shell"));
+
+        // Availability and result stay two separate pieces of state.
+        assert_eq!(
+            unverified.availability.id,
+            lince_worker::tool::ngspice::BATCH.id
+        );
+        assert_eq!(circuit.elements.len(), 2);
+    }
+
+    #[test]
+    fn the_authoring_inventory_names_b42_b43_and_the_bracket() {
+        let paths = authoring_paths();
+        let find = |needle: &str| {
+            paths
+                .iter()
+                .find(|p| p.entry.contains(needle))
+                .unwrap_or_else(|| panic!("{needle} is not in the inventory"))
+        };
+        // B42's bench is an editor over a pinned fixture: selections are checked before they are
+        // accepted, but nothing is created, saved and reopened.
+        assert_eq!(find("B42").level, Level::EditableParameters);
+        // B43 is reopened byte for byte by a bench with no input at all.
+        assert_eq!(find("B43").level, Level::FixedExample);
+        // The bracket is created from the store, edited by typed parameters, saved into the
+        // item's settings and decoded again on reopen.
+        assert_eq!(find("bracket").level, Level::FullWorkflow);
+        // A prepared Laboratory bench is a fixed example, never a workflow.
+        for path in paths
+            .iter()
+            .filter(|p| p.entry.starts_with("Laboratory · "))
+        {
+            assert!(
+                path.level < Level::FullWorkflow,
+                "{} is reported as a workflow",
+                path.entry
+            );
+        }
+        assert_eq!(authoring::regressions().len(), 3);
+        assert_eq!(authoring::inventory_lines().len(), paths.len());
+    }
+
+    #[test]
+    fn a_missing_reference_is_explained_at_the_original_pins() {
+        let document = fixture::sheet("1k", "1k").expect("the sheet builds");
+        // Every reference role removed: the compilation refuses and says what is missing.
+        let mut design = document.design().clone();
+        for part in design.parts.values_mut() {
+            for terminal in part.terminals.values_mut() {
+                terminal.role = lince_ecad::Role::Passive;
+            }
+        }
+        let document = lince_ecad::Document::new(fixture::DOCUMENT, design).expect("it validates");
+        let why = compile(&document, Which::AsDrawn, None).expect_err("it is refused");
+        assert!(
+            why.contains("no terminal declares the simulation reference"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn as_routed_compiles_only_where_copper_exists() {
+        let document = fixture::divider().expect("the sheet builds");
+        let prototype = fixture::divider_bench(&document).expect("the bench builds");
+        let why = compile(&document, Which::AsRouted, Some(&prototype))
+            .expect_err("the Commodity sheet has no board");
+        assert!(why.contains("no copper is authored"), "{why}");
+
+        let board = fixture::divider_board().expect("the card builds");
+        let bench = fixture::divider_bench(&board).expect("the bench rebinds");
+        // The routed card extracts; whether it then solves is the diagnosis's answer, not a
+        // silent substitution of the intended netlist.
+        let extracted = compile(&board, Which::AsRouted, Some(&bench));
+        assert!(
+            extracted.is_ok() || extracted.as_ref().is_err_and(|e| !e.contains("no copper")),
+            "{extracted:?}"
+        );
+    }
+
+    #[test]
+    fn as_wired_without_a_bound_prototype_says_so() {
+        let document = fixture::divider().expect("the sheet builds");
+        let why = compile(&document, Which::AsWired, None).expect_err("it is refused");
+        assert!(why.contains("As wired needs the prototype"), "{why}");
+    }
+
+    #[test]
+    fn the_value_field_reads_the_lince_convention_not_the_spice_one() {
+        assert_eq!(circuit::value("1k"), Some(1000.));
+        assert_eq!(circuit::value("1M"), Some(1e6));
+        assert_eq!(circuit::value("1m"), Some(1e-3));
+        assert_eq!(circuit::value("4.7"), Some(4.7));
+        assert_eq!(circuit::value(" 2k2 "), None);
+        assert_eq!(circuit::value(""), None);
+        assert_eq!(circuit::value("one"), None);
     }
 }

@@ -1,0 +1,881 @@
+//! Ailuros 09: typed pad geometry, explicit terminal associations and the schema-2 migration.
+use lince_ecad::{
+    library::{Manifest, Mapping, import, unmapped},
+    prototype::divider_board,
+    routing::{View, pick, place_rotated},
+    *,
+};
+
+/// The Record's `Ailuros.pretty/J1_Test.kicad_mod`: pad 1 is a square, pads 2 and 3 are round,
+/// all three are plated through holes on `*.Cu` and `*.Mask`.
+const J1_FOOTPRINT: &str = r#"(footprint "J1_Test"
+  (version 20260206)
+  (generator "lince")
+  (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2 0) (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" "J1_Test" (at 0 7.08 0) (layer "F.Fab")
+    (effects (font (size 1 1) (thickness 0.15))))
+  (attr through_hole)
+  (pad "1" thru_hole rect (at 0 0) (size 1.8 1.8)
+    (drill 1) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at 0 2.54) (size 1.8 1.8)
+    (drill 1) (layers "*.Cu" "*.Mask"))
+  (pad "3" thru_hole circle (at 0 5.08) (size 1.8 1.8)
+    (drill 1) (layers "*.Cu" "*.Mask")))"#;
+
+const J1_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
+  (symbol "J1_Test"
+    (symbol "J1_Test_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "VIN") (number "1"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "SENSE") (number "2"))
+      (pin passive line (at 0 5.08 0) (length 2.54) (name "RET") (number "3")))))"#;
+
+/// `Ailuros:R_Test`: two square 1.2 mm surface pads on a 2.54 mm pitch, anchored at pad 1.
+const R_FOOTPRINT: &str = r#"(footprint "R_Test"
+  (version 20260206)
+  (generator "lince")
+  (layer "F.Cu")
+  (attr smd)
+  (pad "1" smd rect (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 2.54 0) (size 1.2 1.2) (layers "F.Cu" "F.Mask" "F.Paste")))"#;
+
+const R_SYMBOL: &str = r#"(kicad_symbol_lib (version 20260206) (generator "lince")
+  (symbol "R_Test"
+    (symbol "R_Test_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 2.54 0 0) (length 2.54) (name "B") (number "2")))))"#;
+
+fn manifest(symbol: &str, footprint: &str, pads: &[(Id, &str, &str)]) -> Manifest {
+    Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: symbol.into(),
+        footprint: footprint.into(),
+        license: "CC-BY-4.0".into(),
+        mappings: pads
+            .iter()
+            .map(|(terminal, pin, pad)| {
+                Mapping::one_to_one(*terminal, pin, pad, Role::Passive, true, None)
+            })
+            .collect(),
+    }
+}
+
+/// `local_part`: author J1 with its square first pad and two round pads, verify numbering, sizes,
+/// drills and layer sets, require a precise finding for an unmapped contact, and reopen the
+/// design without the supplier library.
+#[test]
+fn local_part() {
+    let full = manifest("J1_Test", "J1_Test", &[(1, "1", "1"), (2, "2", "2"), (3, "3", "3")]);
+    assert_eq!(
+        unmapped(&full, J1_SYMBOL, J1_FOOTPRINT).unwrap(),
+        vec![],
+        "a complete manifest leaves nothing unmapped"
+    );
+    let part = import(&full, J1_SYMBOL, J1_FOOTPRINT).expect("J1_Test imports");
+    assert_eq!(part.terminals.len(), 3);
+
+    // Numbering, sizes, drills and layer sets, each read back from the typed geometry.
+    let first = &part.terminals[&1];
+    assert_eq!(first.pin, "1");
+    assert_eq!(first.pads(), ["1"]);
+    assert_eq!(
+        first.land(),
+        Land::Rect {
+            size: [1_800_000, 1_800_000]
+        },
+        "pad 1 is a square, which a single diameter cannot describe"
+    );
+    assert_eq!(
+        first.hole(),
+        Hole::Round {
+            diameter: 1_000_000
+        }
+    );
+    assert_eq!(first.drill(), 1_000_000);
+    assert_eq!(first.diameter(), 1_800_000, "its inscribed width");
+    assert_eq!(first.layers().copper, ["*.Cu"]);
+    assert_eq!(first.layers().mask, ["*.Mask"]);
+    assert!(first.layers().paste.is_empty());
+    assert_eq!(first.side, Side::Both);
+    assert_eq!(first.offset, [0, 0]);
+    for (id, pin, y) in [(2, "2", 2_540_000), (3, "3", 5_080_000)] {
+        let t = &part.terminals[&id];
+        assert_eq!(t.pin, pin);
+        assert_eq!(
+            t.land(),
+            Land::Circle {
+                diameter: 1_800_000
+            }
+        );
+        assert_eq!(t.drill(), 1_000_000);
+        assert_eq!(t.offset, [0, y], "pads 2 and 3 sit on the 2.54 mm pitch");
+    }
+
+    // An unmapped contact is a precise finding naming the object and its source location.
+    let partial = manifest("J1_Test", "J1_Test", &[(1, "1", "1"), (2, "2", "2")]);
+    let findings = unmapped(&partial, J1_SYMBOL, J1_FOOTPRINT).expect("coverage read");
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    let contact = findings
+        .iter()
+        .find(|f| f.what == "package contact")
+        .expect("the unmapped pad");
+    assert_eq!(contact.name, "3");
+    assert!(contact.at.starts_with("line "), "{}", contact.at);
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.what == "symbol pin" && f.name == "3")
+    );
+    let refused = import(&partial, J1_SYMBOL, J1_FOOTPRINT).expect_err("coverage is incomplete");
+    assert!(refused.contains("3") && refused.contains("line "), "{refused}");
+
+    // Genuinely unsupported geometry is refused with its source location, before any edit.
+    let trapezoid = J1_FOOTPRINT.replace("thru_hole rect", "thru_hole trapezoid");
+    let err = import(&full, J1_SYMBOL, &trapezoid).expect_err("trapezoid geometry");
+    assert!(err.contains("pad 1 at line "), "{err}");
+    assert!(err.contains("refusing before a lossy edit"), "{err}");
+
+    // Reopened without the supplier library, the pin map and geometry stand.
+    let mut design = divider_board().unwrap().design().clone();
+    design.parts.insert(9, part.clone());
+    let doc = Document::new(77, design).expect("the authored part validates");
+    let saved = doc.save().unwrap();
+    let reopened = Document::reopen(&saved).expect("reopens with no catalogue");
+    let stored = &reopened.design().parts[&9];
+    for id in [1, 2, 3] {
+        assert_eq!(stored.terminals[&id].pin, part.terminals[&id].pin);
+        assert_eq!(stored.terminals[&id].pad, part.terminals[&id].pad);
+        assert_eq!(stored.terminals[&id].land(), part.terminals[&id].land());
+        assert_eq!(stored.terminals[&id].hole(), part.terminals[&id].hole());
+        assert_eq!(
+            stored.terminals[&id].layers(),
+            part.terminals[&id].layers()
+        );
+    }
+}
+
+/// `R_Test`: two square 1.2 mm surface pads on a 2.54 mm pitch, anchored at pad 1.
+#[test]
+fn r_test_surface_lands() {
+    let m = manifest("R_Test", "R_Test", &[(1, "1", "1"), (2, "2", "2")]);
+    let part = import(&m, R_SYMBOL, R_FOOTPRINT).expect("R_Test imports");
+    for (id, x) in [(1, 0), (2, 2_540_000)] {
+        let t = &part.terminals[&id];
+        assert_eq!(
+            t.land(),
+            Land::Rect {
+                size: [1_200_000, 1_200_000]
+            }
+        );
+        assert_eq!(t.hole(), Hole::None);
+        assert_eq!(t.drill(), 0);
+        assert_eq!(t.side, Side::Top);
+        assert_eq!(t.layers().copper, ["F.Cu"]);
+        assert_eq!(t.layers().paste, ["F.Paste"]);
+        assert_eq!(t.offset, [x, 0], "anchored at pad 1");
+    }
+    // A surface land with a drill is refused at its source, not silently accepted.
+    let drilled = R_FOOTPRINT.replace("(size 1.2 1.2) (layers \"F.Cu\"", "(size 1.2 1.2) (drill 1) (layers \"F.Cu\"");
+    let err = import(&m, R_SYMBOL, &drilled).expect_err("a surface land takes no drill");
+    assert!(err.contains("surface land takes no drill"), "{err}");
+}
+
+/// The schema-1 reader keeps working: B43 loads, validates and gives the same five nets and the
+/// same connectivity, its terminals migrate to typed lands and its placements to free rotations.
+#[test]
+fn schema_one_migrates_and_schema_three_is_refused() {
+    let doc = Document::reopen(include_bytes!("fixtures/b43.json")).expect("B43 still loads");
+    assert_eq!(doc.schema(), 2, "it is migrated as it is read");
+    let names: Vec<&str> = doc
+        .design()
+        .nets
+        .values()
+        .map(|n| n.name.as_str())
+        .collect();
+    assert_eq!(names, ["VCC", "GND", "STIM", "TIMER", "DRIVE"]);
+    doc.design().validate().expect("B43 validates");
+    let d1 = Pin {
+        instance: 5,
+        terminal: 1,
+    };
+    let c = routing::connectivity(doc.design(), routing::B43_DRIVE).expect("connectivity");
+    assert!(c.connected(), "DRIVE stays routed through its via");
+    assert_eq!(
+        routing::cross_select(doc.design(), d1).unwrap().copper.len(),
+        3
+    );
+
+    // A schema-1 terminal becomes Land::Circle with a round hole and the layer set its side implies.
+    let t = &doc.design().parts[&1].terminals[&1];
+    assert_eq!(
+        t.land(),
+        Land::Circle {
+            diameter: 1_000_000
+        }
+    );
+    assert_eq!(t.hole(), Hole::Round { diameter: 400_000 });
+    assert_eq!(t.layers().copper, ["*.Cu"]);
+    assert_eq!(t.diameter(), 1_000_000);
+    assert_eq!(t.drill(), 400_000);
+
+    // A schema-1 instance migrates its quarter turns into the free rotation.
+    let mut record: serde_json::Value =
+        serde_json::from_slice(include_bytes!("fixtures/b43.json")).unwrap();
+    record["design"]["instances"]["1"]["quarter_turns"] = serde_json::json!(1);
+    let turned = Document::reopen(&serde_json::to_vec(&record).unwrap()).expect("schema 1");
+    let i = &turned.design().instances[&1];
+    assert_eq!(i.rotation_mdeg, 90_000);
+    assert_eq!(i.quarter_turns, 1);
+    assert_eq!(i.quarter_turn().unwrap(), 1);
+    assert!(!i.mirrored);
+
+    // Schema 3 is refused outright.
+    record["schema"] = serde_json::json!(3);
+    let err = Document::reopen(&serde_json::to_vec(&record).unwrap()).expect_err("schema 3");
+    assert!(err.contains("unsupported document revision"), "{err}");
+}
+
+/// A free rotation places pads where the trigonometry says, `pick` finds them there, and a
+/// mirrored placement reports the other face. A non-quarter rotation has no quarter turn.
+#[test]
+fn free_rotation_and_mirrored_side() {
+    let mut doc = divider_board().unwrap();
+    let r2 = Pin {
+        instance: 3,
+        terminal: 2,
+    };
+    assert_eq!(
+        doc.design().select(r2).unwrap().board_at,
+        [30_000_000, 10_080_000],
+        "the quarter turn of the accepted card"
+    );
+    assert_eq!(doc.design().pad_side(r2), Some(Side::Bottom));
+    assert_eq!(
+        doc.design().pad_side(Pin {
+            instance: 1,
+            terminal: 1
+        }),
+        Some(Side::Both),
+        "a plated through hole reaches both faces"
+    );
+
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        place_rotated(d, 3, [30_000_000, 7_540_000], 30_000, true)
+    })
+    .expect("30 degrees on the back");
+    let i = &doc.design().instances[&3];
+    assert_eq!(i.rotation_mdeg, 30_000);
+    assert!(i.quarter_turn().is_err(), "30 degrees is not a quarter turn");
+    assert!(i.mirrored);
+
+    // 2.54 mm at 30 degrees: (2.199705, 1.270000) mm from the anchor.
+    let at = doc.design().select(r2).unwrap().board_at;
+    let expected = [32_199_705, 8_810_000];
+    for k in 0..2 {
+        assert!(
+            (at[k] - expected[k]).abs() <= 2,
+            "pad at {at:?} nm, expected {expected:?} nm"
+        );
+    }
+    assert_eq!(
+        pick(
+            doc.design(),
+            &View::Board {
+                at,
+                side: Side::Bottom
+            },
+            0
+        ),
+        Some(r2),
+        "the rotated land is picked on the face it is on"
+    );
+    assert_eq!(
+        pick(
+            doc.design(),
+            &View::Board {
+                at,
+                side: Side::Top
+            },
+            0
+        ),
+        None,
+        "and not on the other one"
+    );
+    assert_eq!(doc.design().pad_side(r2), Some(Side::Bottom));
+    let outline = doc.design().pad_outline(r2).expect("a real pad polygon");
+    assert_eq!(outline.len(), 4, "a square land has four corners");
+}
+
+/// Exact source decimals scale to nanometres or are refused by name: no unapproved rounding and
+/// no overflow reaches the coordinate domain.
+#[test]
+fn exact_nanometres_or_a_named_refusal() {
+    assert_eq!(exact_nm("10").unwrap(), 10_000_000);
+    assert_eq!(exact_nm("7.54").unwrap(), 7_540_000);
+    assert_eq!(exact_nm("-7.54").unwrap(), -7_540_000);
+    assert_eq!(exact_nm("0.000001").unwrap(), 1);
+    let rounding = exact_nm("0.0000001").expect_err("finer than a nanometre");
+    assert!(rounding.contains("would need rounding"), "{rounding}");
+    assert!(rounding.contains("original bytes stay intact"), "{rounding}");
+    let overflow = exact_nm("1001").expect_err("past the board frame");
+    assert!(overflow.contains("board frame"), "{overflow}");
+    assert!(exact_nm("1.2.3").is_err());
+    assert!(exact_nm("").is_err());
+    // The worked example's J1.2 is exactly these nanometres.
+    let doc = divider_board().unwrap();
+    assert_eq!(
+        doc.design()
+            .select(Pin {
+                instance: 1,
+                terminal: 2
+            })
+            .unwrap()
+            .board_at,
+        [10_000_000, 7_540_000]
+    );
+}
+
+/// The occurrence's own typed fields: two occurrences of one part carry their own nominal
+/// values, the mirror is skipped when empty, and the migration never invents one.
+#[test]
+fn an_occurrence_projects_its_own_value() {
+    let mut doc = lince_ecad::prototype::divider_sheet().unwrap();
+    let part = doc.design().instances[&2].part;
+    assert_eq!(
+        doc.design().instances[&3].part,
+        part,
+        "R1 and R2 are two occurrences of one part"
+    );
+    assert_eq!(doc.design().instances[&2].value(), Some("1k"));
+    assert_eq!(doc.design().instances[&3].value(), Some("1k"));
+    assert_eq!(
+        doc.design().instances[&1].value(),
+        None,
+        "a connector states no component value"
+    );
+
+    // One occurrence takes a different value; its sibling is untouched.
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        d.instances
+            .get_mut(&3)
+            .ok_or("R2")?
+            .properties
+            .insert(VALUE.into(), "2k".into());
+        Ok(())
+    })
+    .expect("the projected field is editable in memory");
+    assert_eq!(doc.design().instances[&2].value(), Some("1k"));
+    assert_eq!(doc.design().instances[&3].value(), Some("2k"));
+    assert_eq!(
+        doc.design().instances[&2].part,
+        doc.design().instances[&3].part,
+        "and they are still one part"
+    );
+
+    // The mirror survives the round trip.
+    let reopened = Document::reopen(&doc.save().unwrap()).expect("reopens");
+    assert_eq!(reopened.design().instances[&3].value(), Some("2k"));
+    assert_eq!(
+        reopened.design().instances[&3].property("Value"),
+        Some("2k")
+    );
+
+    // An occurrence that states nothing writes nothing, so schema-1 and earlier schema-2
+    // records are byte-identical, and the migration never invents a value.
+    let b43 = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
+    for i in b43.design().instances.values() {
+        assert!(i.properties.is_empty(), "migration invents no property");
+        assert_eq!(i.value(), None);
+    }
+    let encoded = serde_json::to_value(b43.design()).unwrap();
+    assert!(
+        encoded["instances"]["1"].get("properties").is_none(),
+        "an empty projection is not written: {}",
+        encoded["instances"]["1"]
+    );
+
+    // The projection is bounded like everything else in the subset.
+    let mut design = doc.design().clone();
+    let wide = design.instances.get_mut(&3).unwrap();
+    for n in 0..=MAX_PROPERTIES {
+        wide.properties.insert(format!("field{n}"), "x".into());
+    }
+    let err = Document::new(9, design).expect_err("past the property budget");
+    assert!(err.contains("unsupported property set"), "{err}");
+}
+
+/// An occurrence holds two independent poses. Turning its symbol on the sheet moves its pin
+/// anchors and nothing else; the board pose is untouched. A sheet admits quarter turns only, so
+/// anything else is refused by name, and an occurrence that states no sheet rotation writes no
+/// field, which is why every schema-1 and earlier schema-2 document is unchanged in and out.
+#[test]
+fn the_sheet_pose_turns_on_its_own() {
+    let mut doc = lince_ecad::prototype::divider_sheet().unwrap();
+    let sense = Pin {
+        instance: 1,
+        terminal: 2,
+    };
+    let before = doc.design().select(sense).expect("J1.2");
+    assert_eq!(before.schematic_at, [0, 2_540_000], "where the sheet draws it");
+    let board_before = before.board_at;
+
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        d.instances.get_mut(&1).ok_or("J1")?.symbol_rotation_mdeg = 90_000;
+        Ok(())
+    })
+    .expect("a quarter turn on the sheet");
+    let after = doc.design().select(sense).expect("J1.2 after the turn");
+    assert_eq!(
+        after.schematic_at,
+        [-2_540_000, 0],
+        "the pin anchor follows the sheet rotation"
+    );
+    assert_eq!(after.board_at, board_before, "and the board pose is untouched");
+    assert_eq!(
+        doc.design().instances[&1].rotation_mdeg,
+        0,
+        "turning a symbol never turns its package"
+    );
+    assert_eq!(doc.design().instances[&1].symbol_quarter_turn().unwrap(), 1);
+    assert_eq!(
+        pick(doc.design(), &View::Schematic([-2_540_000, 0]), 0),
+        Some(sense),
+        "and picking follows the rotated anchor"
+    );
+    assert_eq!(
+        pick(doc.design(), &View::Schematic([0, 2_540_000]), 0),
+        None,
+        "nothing is left where the symbol used to be drawn"
+    );
+
+    // The sheet format admits 0, 90, 180 and 270 and nothing between them.
+    let revision = doc.revision();
+    let err = doc
+        .edit(revision, |d| {
+            d.instances.get_mut(&1).ok_or("J1")?.symbol_rotation_mdeg = 45_000;
+            Ok(())
+        })
+        .expect_err("45 degrees is not a quarter turn");
+    assert!(err.contains("J1") && err.contains("quarter turn"), "{err}");
+
+    // The turn survives the round trip.
+    let reopened = Document::reopen(&doc.save().unwrap()).expect("reopens");
+    assert_eq!(reopened.design().instances[&1].symbol_rotation_mdeg, 90_000);
+
+    // An occurrence that states no sheet rotation writes no field, in a new document and in a
+    // migrated schema-1 one.
+    let plain = lince_ecad::prototype::divider_sheet().unwrap();
+    let encoded = serde_json::to_value(plain.design()).unwrap();
+    assert!(
+        encoded["instances"]["1"]
+            .get("symbol_rotation_mdeg")
+            .is_none(),
+        "an unturned sheet pose is not written: {}",
+        encoded["instances"]["1"]
+    );
+    let b43 = Document::reopen(include_bytes!("fixtures/b43.json")).unwrap();
+    assert!(
+        b43.design()
+            .instances
+            .values()
+            .all(|i| i.symbol_rotation_mdeg == 0),
+        "schema 1 migrates the sheet rotation as zero"
+    );
+    assert!(
+        serde_json::to_value(b43.design()).unwrap()["instances"]["1"]
+            .get("symbol_rotation_mdeg")
+            .is_none(),
+        "so a migrated document is byte-identical in and out"
+    );
+}
+
+/// A track that passes the corner of J1's square first pad, on the front copper the pad's
+/// plated hole also reaches. Its line is `x - y = 7.1` mm, which is 0.3 mm beyond the corner
+/// at (10.9, 4.1) mm and 2.1 mm beyond the pad centre at (10, 5) mm.
+fn past_the_corner(d: &mut Design) -> Result<()> {
+    d.board.copper.insert(
+        7,
+        Copper::new(
+            3,
+            [11_500_000, 4_400_000],
+            Shape::Track {
+                end: [10_600_000, 3_500_000],
+                width: 250_000,
+                side: Side::Top,
+            },
+        ),
+    );
+    Ok(())
+}
+
+/// Clearance is measured against the real land. A rectangular pad reaches further at its corner
+/// than its inscribed width says, so a track that would actually short it is a finding with the
+/// true corner distance, where the same pad taken as a circle passes.
+#[test]
+fn a_clearance_is_measured_at_the_real_corner() {
+    use lince_ecad::rules::{Limits, Object, Rule, check};
+    let limits = Limits {
+        clearance: 200_000,
+        min_width: 200_000,
+        min_drill: 250_000,
+        min_ring: 100_000,
+        edge: 300_000,
+    };
+    let vin = Pin {
+        instance: 1,
+        terminal: 1,
+    };
+    let corner = |report: &lince_ecad::rules::Report| {
+        report
+            .findings
+            .iter()
+            .find(|f| {
+                f.rule == Rule::Clearance
+                    && f.objects.contains(&Object::Pin(vin))
+                    && f.objects.contains(&Object::Copper(7))
+            })
+            .cloned()
+    };
+
+    let mut doc = divider_board().unwrap();
+    let revision = doc.revision();
+    doc.edit(revision, past_the_corner)
+        .expect("a track past the corner");
+    let report = check(&doc, limits, &[]).expect("checked");
+    let found = corner(&report)
+        .unwrap_or_else(|| panic!("no corner clearance in {:?}", report.findings));
+    let measured = found.measured_nm.expect("a measured distance");
+    // 0.3 mm across the diagonal is 212132.034 nm to the corner, less the track's half width.
+    assert!(
+        (measured - 87_132.034).abs() < 0.1,
+        "the corner distance is {measured} nm"
+    );
+    assert_eq!(found.limit_nm, Some(limits.clearance));
+    assert!(
+        measured < limits.clearance as f64,
+        "which is inside the clearance"
+    );
+
+    // The same pad taken as a circle of its inscribed width would have passed: its centre is
+    // 1484924 nm from the track, leaving 459924 nm once both radii are removed.
+    let mut design = divider_board().unwrap().design().clone();
+    design
+        .parts
+        .get_mut(&lince_ecad::prototype::J1_TEST)
+        .expect("J1_Test")
+        .terminals
+        .get_mut(&1)
+        .expect("the square first pad")
+        .land = Land::Circle {
+        diameter: 1_800_000,
+    };
+    let mut round = Document::new(78, design).expect("the same card with a round first pad");
+    let revision = round.revision();
+    round
+        .edit(revision, past_the_corner)
+        .expect("the same track");
+    assert_eq!(
+        round.design().parts[&lince_ecad::prototype::J1_TEST].terminals[&1].land(),
+        Land::Circle {
+            diameter: 1_800_000
+        },
+        "the land really is a circle of the inscribed width"
+    );
+    let rounded = check(&round, limits, &[]).expect("checked");
+    assert!(
+        corner(&rounded).is_none(),
+        "the inscribed width understates the copper and lets the design through: {:?}",
+        rounded.findings
+    );
+}
+
+// ------------------------------------------------- the land orientation a Gerber artwork states
+
+/// The accepted card with one more surface occurrence whose single land is `land`, turned
+/// `land_mdeg` on its own. The occurrence is placed unturned and unmirrored, so the land's
+/// orientation in the board frame is exactly `land_mdeg`.
+fn turned_card(land: Land, land_mdeg: i32) -> Document {
+    let mut doc = divider_board().expect("the accepted card");
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        d.parts.insert(
+            9,
+            Part {
+                library: "Ailuros".into(),
+                version: "1".into(),
+                license: "CC-BY-4.0".into(),
+                symbol: "Turned".into(),
+                footprint: "Turned".into(),
+                terminals: std::collections::BTreeMap::from([(
+                    1,
+                    Terminal {
+                        label: "1".into(),
+                        pin: "1".into(),
+                        pad: "1".into(),
+                        pins: vec!["1".into()],
+                        role: Role::Passive,
+                        offset: [0, 0],
+                        diameter: land.min_extent(),
+                        side: Side::Top,
+                        layers: LayerSet::for_side(&Side::Top),
+                        land: land.clone(),
+                        hole: Hole::None,
+                        rotation_mdeg: land_mdeg,
+                        ..Terminal::default()
+                    },
+                )]),
+            },
+        );
+        d.instances.insert(
+            4,
+            Instance::placed(9, 1, "U4".into(), [0, 0], [35_000_000, 20_000_000]),
+        );
+        Ok(())
+    })
+    .expect("the turned occurrence is authored");
+    doc
+}
+
+/// The body of the aperture macro named `name`: the text between `%AM<name>*` and the `%` that
+/// closes it.
+fn macro_body(artwork: &str, name: &str) -> String {
+    let head = format!("%AM{name}*\n");
+    let at = artwork
+        .find(&head)
+        .unwrap_or_else(|| panic!("no macro {name} in\n{artwork}"));
+    let rest = &artwork[at + head.len()..];
+    let end = rest.find("%\n").expect("an unterminated aperture macro");
+    rest[..end].to_string()
+}
+
+/// The `%ADD` definition of the first aperture whose text starts with `prefix`.
+fn aperture_text(artwork: &str, prefix: &str) -> String {
+    artwork
+        .lines()
+        .filter_map(|l| l.strip_prefix("%ADD")?.strip_suffix("*%"))
+        .map(|d| {
+            d.trim_start_matches(|c: char| c.is_ascii_digit())
+                .to_owned()
+        })
+        .find(|d| d.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no aperture starting {prefix} in\n{artwork}"))
+}
+
+/// The front copper artwork of a card carrying one land turned `land_mdeg` on the board.
+fn turned_top(land: Land, land_mdeg: i32) -> String {
+    let doc = turned_card(land, land_mdeg);
+    let files =
+        lince_ecad::fabrication::export(&doc, doc.revision()).expect("the turned delivery exports");
+    files["top.gbr"].clone()
+}
+
+/// Gerber's `R` and `O` apertures are axis-aligned by definition, so a rectangular or oval land
+/// that sits at any other angle is written as an aperture macro that states the turn: the
+/// rotation is never dropped. A land on a multiple of a quarter turn keeps the standard
+/// aperture it always had, with width and height swapped on the odd multiples.
+#[test]
+fn a_turned_rectangular_land_becomes_a_macro_that_carries_its_orientation() {
+    let rect = Land::Rect {
+        size: [2_000_000, 1_000_000],
+    };
+
+    // 30 degrees: one centre-line primitive, instantiated with the real orientation.
+    let top = turned_top(rect.clone(), 30_000);
+    assert_eq!(
+        aperture_text(&top, "LINCERECT"),
+        "LINCERECT,2.000000X1.000000X30",
+        "2 mm by 1 mm turned 30 degrees on the board: {top}"
+    );
+    assert_eq!(
+        macro_body(&top, "LINCERECT"),
+        "21,1,$1,$2,0,0,$3*\n",
+        "one centre line of the full width and height, turned: {top}"
+    );
+    assert!(
+        !top.contains("R,2.000000X1.000000"),
+        "and no axis-aligned rectangle is written beside it: {top}"
+    );
+
+    // The quarter turns keep the standard aperture, with the axes swapped on the odd ones.
+    for (mdeg, definition) in [
+        (0, "R,2.000000X1.000000"),
+        (90_000, "R,1.000000X2.000000"),
+        (180_000, "R,2.000000X1.000000"),
+        (270_000, "R,1.000000X2.000000"),
+    ] {
+        let top = turned_top(rect.clone(), mdeg);
+        assert!(
+            top.contains(&format!("{definition}*%")),
+            "{mdeg} mdeg is written {definition}: {top}"
+        );
+        assert!(
+            !top.contains("LINCERECT"),
+            "an axis-aligned rectangle needs no aperture macro: {top}"
+        );
+    }
+
+    // A land turned by the placement rather than by itself is the same land on the board, and
+    // is written the same way.
+    let mut doc = turned_card(rect, 0);
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        place_rotated(d, 4, [35_000_000, 20_000_000], 30_000, false)
+    })
+    .expect("the occurrence turns 30 degrees");
+    let placed = lince_ecad::fabrication::export(&doc, doc.revision()).expect("the delivery");
+    assert_eq!(
+        aperture_text(&placed["top.gbr"], "LINCERECT"),
+        "LINCERECT,2.000000X1.000000X30",
+        "the placement turn reaches the aperture exactly as the land's own does"
+    );
+}
+
+/// A turned oval is the rectangular core between its two round ends: one centre line and two
+/// circles of the narrow side, every one of them carrying the turn. An axis-aligned one keeps
+/// the standard `O` aperture.
+#[test]
+fn a_turned_oval_land_becomes_a_core_and_two_ends() {
+    let oval = Land::Oval {
+        size: [2_000_000, 1_000_000],
+    };
+    let top = turned_top(oval.clone(), 30_000);
+    assert_eq!(
+        aperture_text(&top, "LINCEOVAL"),
+        "LINCEOVAL,2.000000X1.000000X30",
+        "the long side, the narrow side and the real orientation: {top}"
+    );
+    assert_eq!(
+        macro_body(&top, "LINCEOVAL"),
+        concat!(
+            "21,1,$1-$2,$2,0,0,$3*\n",
+            "1,1,$2,$1/2-$2/2,0,$3*\n",
+            "1,1,$2,0-$1/2+$2/2,0,$3*\n"
+        ),
+        "the core and the two ends: {top}"
+    );
+    let body = macro_body(&top, "LINCEOVAL");
+    let codes: Vec<&str> = body.lines().filter_map(|p| p.split(',').next()).collect();
+    assert_eq!(
+        codes,
+        ["21", "1", "1"],
+        "one centre line and two circles, in that order: {body}"
+    );
+
+    // A tall oval is the same macro with the quarter turn that lays it down folded in, so one
+    // geometry is one macro however the land states it.
+    let tall = turned_top(
+        Land::Oval {
+            size: [1_000_000, 2_000_000],
+        },
+        30_000,
+    );
+    assert_eq!(
+        aperture_text(&tall, "LINCEOVAL"),
+        "LINCEOVAL,2.000000X1.000000X120",
+        "a tall oval turned 30 degrees is the same stadium at 120 degrees: {tall}"
+    );
+
+    // The quarter turns keep the standard aperture, with the axes swapped on the odd ones.
+    for (mdeg, definition) in [
+        (0, "O,2.000000X1.000000"),
+        (90_000, "O,1.000000X2.000000"),
+        (270_000, "O,1.000000X2.000000"),
+    ] {
+        let top = turned_top(oval.clone(), mdeg);
+        assert!(
+            top.contains(&format!("{definition}*%")),
+            "{mdeg} mdeg is written {definition}: {top}"
+        );
+        assert!(
+            !top.contains("%AM"),
+            "an axis-aligned oval needs no aperture macro: {top}"
+        );
+    }
+
+    // An oval whose sides are equal is a circle: `O` states it exactly at any angle, so no
+    // degenerate core is ever written.
+    let round = turned_top(
+        Land::Oval {
+            size: [1_000_000, 1_000_000],
+        },
+        30_000,
+    );
+    assert!(
+        round.contains("O,1.000000X1.000000*%") && !round.contains("%AM"),
+        "a round oval is the standard stadium of equal sides: {round}"
+    );
+}
+
+/// A board with no turned land exports exactly as it did before the turn was carried at all.
+/// Every land the accepted card holds is a square or a circle, so turning each of them through
+/// a quarter turn cannot move a single byte of any artwork: only the IPC test record, which
+/// states the rotation in a field of its own, records the turn.
+#[test]
+fn the_accepted_card_exports_byte_identically() {
+    use lince_ecad::fabrication::export;
+
+    let card = divider_board().expect("the accepted card");
+    let plain = export(&card, card.revision()).expect("the two-layer delivery");
+    for (name, text) in &plain {
+        assert!(
+            !text.contains("%AM"),
+            "{name} needs no aperture macro: {text}"
+        );
+    }
+    // Every aperture of every artwork is one of the three standard ones.
+    for (name, text) in &plain {
+        for definition in text
+            .lines()
+            .filter_map(|l| l.strip_prefix("%ADD")?.strip_suffix("*%"))
+            .map(|d| {
+                d.trim_start_matches(|c: char| c.is_ascii_digit())
+                    .to_owned()
+            })
+        {
+            assert!(
+                definition.starts_with("C,")
+                    || definition.starts_with("R,")
+                    || definition.starts_with("O,"),
+                "{name} states {definition}, which is not a standard aperture"
+            );
+        }
+    }
+    assert!(
+        plain["top.gbr"].contains("%ADD10R,1.800000X1.800000*%"),
+        "the square first pad keeps its rectangular aperture byte for byte"
+    );
+    assert!(
+        plain["top.gbr"].contains("%ADD11C,1.800000*%"),
+        "and the round land keeps its circular aperture byte for byte"
+    );
+
+    // Turning every land a quarter turn leaves every artwork byte-identical.
+    let mut turned = divider_board().expect("the accepted card");
+    let revision = turned.revision();
+    turned
+        .edit(revision, |d| {
+            for part in d.parts.values_mut() {
+                for terminal in part.terminals.values_mut() {
+                    terminal.rotation_mdeg = 90_000;
+                }
+            }
+            Ok(())
+        })
+        .expect("a quarter turn on every land");
+    let after = export(&turned, turned.revision()).expect("the turned delivery");
+    for name in ["top.gbr", "bottom.gbr", "mask-top.gbr", "mask-bottom.gbr"] {
+        assert_eq!(
+            after[name], plain[name],
+            "{name} is byte-identical: every land of this card is a square or a circle"
+        );
+    }
+    assert_ne!(
+        after["netlist.d356"], plain["netlist.d356"],
+        "only the IPC record, which states the rotation in a field of its own, records the turn"
+    );
+}

@@ -1,4 +1,4 @@
-Ailuros 22 Designing a processor on replaceable hardware (@ailuros-22: 0, #part-of @ailuros-custom) {
+Ailuros 22 Designing a processor on replaceable hardware (@ailuros-22: 0, #part-of @ailuros-custom) { r_3VC6F07RFZD0T2Y53G0ZQ39WSR
 Begin after the modular computer in 20 works with purchased chips. Choose a measured bottleneck such as image correction. Use the same input trace, numerical tolerance and energy boundary to compare the host, a replaceable accelerator and a proposed processor. Keep the host implementation available throughout.
 
 ## Rust implementation in Lince
@@ -76,4 +76,4 @@ vvp pixel_test
 Run a short program with a dependent load, branch, interrupt and reset. Schedule the interrupt at a fixed retirement boundary. Delay the load response one cycle. Check that the waiting cycle changes latency while retired values and order agree. Separately corrupt a returned bit and identify the first divergent retirement.
 
 Compare one image tile through software, simulation and a replaceable FPGA module. Include transfers and whole-module energy. A missed timing constraint keeps a candidate experimental even if all pixels match. Restore the ordinary compute module with power off and reopen the project.
-}
+} r_3VC6F07RFZD0T2Y53G0ZQ39WSR

@@ -1,4 +1,4 @@
-How to verify an Ailuros feature (@ailuros-verification: 0, #part-of @ailuros-authoring) {
+How to verify an Ailuros feature (@ailuros-verification: 0, #part-of @ailuros-authoring) { r_4M6AMDHHXCP5G3M4H4V8TECQ72
 A result should tell the builder which question was answered, on which revision and how to reproduce it. Start each operation with a failing test in the responsible crate. Exercise the same operation through [Workspace](Authoring.lingua). Keep independent comparisons, [performance](Performance.lingua) and real hardware trials separately visible. The cases on this page are planned acceptance tests.
 
 ## Decide what will count before implementing
@@ -67,4 +67,4 @@ Use an isolated scratch HOME and XDG directories for every run and a Cargo targe
 3. **Journeys.** Run `ailuros_native_bench`, `ailuros_component_behavior`, `ailuros_simulation_detail` and `ailuros_commodity` without external CAD, compiler, solver or network access, using the bundled native evaluators. Add `ailuros_independent_build`, the complete `ailuros_project_round_trip` and `ailuros_custom` as their operations become available. Test missing tools explicitly. An unavailable mandatory comparison stays open.
 4. **Independent tools.** Use pinned readers and separately calculated expectations. Check KiCad terminal partitions, UUID links, sides and geometry. Compare ngspice voltages, currents and event times. Check solids, drawings and delivery files with a separate reader. Verify Rust target artifacts and the selected logic and FMI comparisons on equipped installations. Introduce a mismatch in each comparison and require it to fail. Retain source and provider versions. A round trip through a single codec cannot prove interoperability.
 5. **Physical work.** Use [03](03-bench.lingua) and [20](20-acceptance.lingua) for the separate bench and machine trials. Record the actual units, calibration, conditions and uncertainty. Repeat on the held-out configuration. Keep software cost, predicted behavior, observed performance and authority for a physical action separate. Reopening, replay, undo and a failed or successful test must initiate zero real operations without explicit authorization.
-}
+} r_4M6AMDHHXCP5G3M4H4V8TECQ72

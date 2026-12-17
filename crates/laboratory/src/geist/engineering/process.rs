@@ -283,9 +283,8 @@ mod tests {
         let mut d = doc.design().clone();
         let valid = probe(&d).unwrap();
         assert!((valid.series_ohm - routing::track_resistance(0.008, 0.0003, 0.000035)).abs() < 1e-12);
-        let track = |at, end, side| Copper {
-            net: 1, at, shape: Shape::Track { end, side, width: 300_000 },
-        };
+        let track =
+            |at, end, side| Copper::new(1, at, Shape::Track { end, side, width: 300_000 });
         // Same-face crossing of two non-adjacent tracks. Their endpoints
         // alone still form an apparently valid chain.
         let points = [[2_i64, 2], [8, 6], [3, 6], [10, 2]].map(|p| p.map(|v| v * 1_000_000));
@@ -299,7 +298,10 @@ mod tests {
         let mut d = doc.design().clone();
         let via = [6_000_000, 2_000_000];
         d.board.copper.insert(1, track(points[0], via, Side::Top));
-        d.board.copper.insert(10, Copper { net: 1, at: via, shape: Shape::Via { diameter: 800_000, drill: 300_000 } });
+        d.board.copper.insert(
+            10,
+            Copper::new(1, via, Shape::Via { diameter: 800_000, drill: 300_000 }),
+        );
         d.board.copper.insert(11, track(via, points[3], Side::Bottom));
         assert!(probe(&d).unwrap().series_ohm > valid.series_ohm);
         let ring = [[20_i64, 6], [24, 6], [24, 8], [20, 8], [20, 6]]

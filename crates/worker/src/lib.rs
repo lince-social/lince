@@ -30,6 +30,13 @@
 //! its own pure methods (the Laboratory's studies), run confined as [`Job::Method`] with their
 //! answer adopted by hash.
 //!
+//! **Reviewed external tools** ([`tool`], [`launcher::Launcher::run_tool`]): a method cannot start
+//! a program, so a foreign tool runs as `<this program> bounded-tool`
+//! ([`child::exec_tool`](child::exec_tool)) — a shim that applies the same confinement, reports
+//! what the kernel held, and only then `exec`s the reviewed program. The tool inherits the Landlock
+//! domain and the system-call filter across the exec; its exit status comes from `wait`, and a
+//! non-zero one is a finding, not a failure.
+//!
 //! **Guests** ([`guest`]): the runner seam; the runtime linked today is a small interpreter of a
 //! WebAssembly subset, written in the tree, until a full runtime is added.
 
@@ -37,6 +44,7 @@ pub mod admission;
 pub mod cache;
 pub mod cgroup;
 pub mod child;
+pub mod closure;
 pub mod frame;
 pub mod guest;
 pub mod landlock;
@@ -46,13 +54,18 @@ pub mod protocol;
 pub mod sealed;
 pub mod seccomp;
 pub mod staging;
+pub mod tool;
 
 pub use admission::{Budget, Lease, Saturated};
 pub use cache::{Key, WorkerCache};
-pub use child::{CHILD_COMMAND, Method};
+pub use child::{CHILD_COMMAND, EXECUTABLE_STAGING, Method, TOOL_COMMAND};
+pub use closure::{Closure, Excess};
 pub use guest::{GuestLimits, GuestOutcome, GuestRuntime};
-pub use launcher::{Cancel, Input, Launcher, Limit, Outcome, Report, Request};
-pub use limits::{Enforcement, Hold, Limits, MIB, Requirement, Trust};
-pub use protocol::{Job, JobResult, Probe, ProbeResult};
+pub use launcher::{
+    Cancel, Input, Launcher, Limit, Outcome, Report, Request, ToolReport, ToolRequest,
+};
+pub use limits::{Enforcement, Hold, Limits, MIB, Requirement, Staging, Trust};
+pub use protocol::{Job, JobResult, Probe, ProbeResult, ToolJob};
 pub use sealed::SealedBlob;
 pub use staging::{Adopt, ContentDir, Discard};
+pub use tool::{Adapter, Arg, Invocation, Outcome2, Refused, Rights};

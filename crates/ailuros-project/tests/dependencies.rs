@@ -1,0 +1,344 @@
+//! The Openness review: three independent decisions, what travels, what is withheld and what a
+//! changed input invalidates.
+//!
+//! These are the `ailuros_independent_build` assertions at the crate level, with synthetic
+//! evidence: an allowed notice travels with its notice, an unreviewed asset is withheld, a
+//! required service blocks acceptance until the replacement run passes, and changing one input
+//! invalidates only dependent decisions.
+
+use lince_ailuros_package::dependencies::{Inventory, Item};
+use lince_ailuros_project::dependencies::{
+    Decision, Obligation, ObligationKind, Phase, Review, Tri,
+};
+use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
+use lince_ailuros_project::{Error, ProjectId, RevisionId};
+
+/// One inventory item. `source` is where the dependency itself can be obtained; `unavailable`
+/// means it cannot.
+fn item(id: &str, license: &str, redistribution: &str, affects: &[&str]) -> Item {
+    Item {
+        affects: affects.iter().map(|one| (*one).to_owned()).collect(),
+        alternative: None,
+        digest_scope: None,
+        id: id.to_owned(),
+        included: true,
+        kind: "external-tool".to_owned(),
+        license: license.to_owned(),
+        origin: "synthetic review case".to_owned(),
+        reason: None,
+        redistribution: redistribution.to_owned(),
+        revision: "1".to_owned(),
+        sha256: None,
+        source: "https://example.invalid/tool".to_owned(),
+    }
+}
+
+/// A reference to one piece of synthetic evidence under `evidence/`.
+fn evidence(project: &ProjectId, name: &str) -> ObjectRef {
+    ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Evidence,
+        ObjectKey::Source {
+            path: format!("evidence/{name}.json"),
+        },
+    )
+    .expect("the evidence reference is complete")
+}
+
+/// A reference to another inventory item, which is how one decision depends on another.
+fn depends_on(project: &ProjectId, id: &str) -> ObjectRef {
+    ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Requirements,
+        ObjectKey::Dependency { id: id.to_owned() },
+    )
+    .expect("the dependency reference is complete")
+}
+
+#[test]
+fn three_independent_decisions_are_never_one() {
+    let project = ProjectId("Head".to_owned());
+    let mut review = Review::from_inventory(&Inventory::new(vec![
+        item("kicad-cli", "GPL-3.0-or-later", "permitted", &["run the erc"]),
+        {
+            let mut absent = item("housing-thermal", "unknown", "unverified", &["repeat the housing temperature run"]);
+            absent.included = false;
+            absent.source = "unavailable".to_owned();
+            absent
+        },
+    ]));
+
+    // No decision has been recorded, so nothing is established — whatever the licence field says.
+    // A detected licence name is evidence to review, not an acceptance.
+    let before = review.status("kicad-cli");
+    assert_eq!(before.included, Tri::Unknown);
+    assert_eq!(before.available, Tri::Unknown);
+    assert_eq!(before.independent, Tri::No);
+
+    review
+        .record(Decision {
+            item: "kicad-cli".to_owned(),
+            obligations: vec![Obligation::new(
+                ObligationKind::RetainNotice,
+                &["electronics/"],
+                "retain the upstream copyright notice beside the generated files",
+            )],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: vec![evidence(&project, "erc-independent-run")],
+        })
+        .expect("a complete decision records");
+
+    let after = review.status("kicad-cli");
+    assert_eq!(after.included, Tri::Yes);
+    assert_eq!(after.available, Tri::Yes);
+    assert_eq!(after.independent, Tri::Yes);
+
+    // Availability is decided by the dependency itself, not by the decision: an accepted item
+    // whose bytes and source are both absent is still unavailable.
+    review
+        .record(Decision::accept("housing-thermal", "builder"))
+        .expect("a decision on an absent item is still a decision");
+    let absent = review.status("housing-thermal");
+    assert_eq!(absent.available, Tri::No);
+    assert_eq!(absent.included, Tri::No, "its bytes do not travel");
+    assert_eq!(absent.independent, Tri::No, "no replacement run has passed");
+}
+
+#[test]
+fn an_allowed_notice_travels_with_its_notice() {
+    let project = ProjectId("Head".to_owned());
+    let mut review = Review::from_inventory(&Inventory::new(vec![item(
+        "symbol-library",
+        "CC-BY-SA-4.0",
+        "permitted with attribution",
+        &["open the sheet"],
+    )]));
+    let notice = Obligation::new(
+        ObligationKind::RetainNotice,
+        &["electronics/Ailuros.kicad_sym"],
+        "keep the upstream copyright notice with the copied symbols",
+    );
+    review
+        .record(Decision {
+            item: "symbol-library".to_owned(),
+            obligations: vec![notice.clone()],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: vec![evidence(&project, "symbol-provenance")],
+        })
+        .expect("the decision records");
+
+    let shared = review.shareable();
+    assert!(
+        !shared.excluded.contains(&"symbol-library".to_owned()),
+        "a permitted payload travels"
+    );
+    assert!(
+        shared.notices.contains(&notice),
+        "and its notice travels with it"
+    );
+    assert!(
+        shared.needs_review.is_empty(),
+        "nothing derived needs review"
+    );
+    review
+        .adoptable(Phase::Custom)
+        .expect("a duty that travels with the payload does not block adoption");
+}
+
+#[test]
+fn an_unreviewed_asset_is_withheld() {
+    let mut review = Review::from_inventory(&Inventory::new(vec![
+        item("reviewed-part", "MIT", "permitted", &["build the board"]),
+        item("mystery-model", "unknown", "unverified", &["repeat the thermal run"]),
+    ]));
+    review
+        .record(Decision::accept("reviewed-part", "builder"))
+        .expect("the reviewed part records");
+
+    // The unreviewed asset is withheld from a shared copy, and the operation that depended on it
+    // is named for review rather than quietly disappearing.
+    let shared = review.shareable();
+    assert!(shared.excluded.contains(&"mystery-model".to_owned()));
+    assert!(!shared.excluded.contains(&"reviewed-part".to_owned()));
+    assert!(
+        shared
+            .needs_review
+            .contains(&"repeat the thermal run".to_owned())
+    );
+
+    let blocked = review
+        .adoptable(Phase::Custom)
+        .expect_err("unverified terms block adoption from Custom onward");
+    assert!(blocked.iter().all(|one| one.item == "mystery-model"));
+    assert!(
+        blocked
+            .iter()
+            .any(|one| one.operation == "repeat the thermal run")
+    );
+
+    // Commodity blocks nothing: the equipment is used under its terms and the limits are recorded
+    // for the next review.
+    review
+        .adoptable(Phase::Commodity)
+        .expect("Commodity blocks nothing");
+}
+
+#[test]
+fn a_required_service_blocks_acceptance_until_the_replacement_passes() {
+    let project = ProjectId("Head".to_owned());
+    let mut inventory = Inventory::new(vec![item(
+        "vendor-thermal",
+        "proprietary",
+        "prohibited",
+        &["repeat the housing temperature run"],
+    )]);
+    inventory.items[0].alternative =
+        Some("native insulated-body comparison in stage 17".to_owned());
+    let mut review = Review::from_inventory(&inventory);
+
+    let subscription = Obligation::new(
+        ObligationKind::Subscription,
+        &["experiments/housing.json"],
+        "the model only runs while the vendor subscription is active",
+    );
+    review
+        .record(Decision {
+            item: "vendor-thermal".to_owned(),
+            obligations: vec![subscription.clone()],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: Vec::new(),
+        })
+        .expect("accepting the obligation is a decision, not an approval");
+
+    let blocked = review
+        .adoptable(Phase::Custom)
+        .expect_err("a required subscription blocks adoption");
+    let one = blocked
+        .iter()
+        .find(|one| one.operation == "repeat the housing temperature run")
+        .expect("the affected operation is named");
+    assert!(one.reason.contains("subscription"));
+    assert_eq!(
+        one.replacement.as_deref(),
+        Some("native insulated-body comparison in stage 17"),
+        "the replacement path is offered beside the block"
+    );
+
+    // The replacement run passes: the same obligation now carries evidence that an independent
+    // procedure answers the same question.
+    review
+        .record(Decision {
+            item: "vendor-thermal".to_owned(),
+            obligations: vec![subscription],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: vec![evidence(&project, "insulated-body-comparison")],
+        })
+        .expect("the decision records again");
+    review
+        .adoptable(Phase::Custom)
+        .expect("a tested replacement unblocks adoption");
+    review
+        .releasable(&RevisionId("head-2".to_owned()))
+        .expect("and the release is against the exact selected revision");
+
+    // A shared copy still withholds the payload: the terms prohibit redistribution.
+    let shared = review.shareable();
+    assert!(shared.excluded.contains(&"vendor-thermal".to_owned()));
+}
+
+#[test]
+fn changing_one_input_invalidates_only_dependent_decisions() {
+    let project = ProjectId("Head".to_owned());
+    let mut review = Review::from_inventory(&Inventory::new(vec![
+        item("ngspice", "BSD-3-Clause", "permitted", &["compare the divider"]),
+        item("deck-generator", "MIT", "permitted", &["compare the divider"]),
+        item("plate-steel", "MIT", "permitted", &["check the mount"]),
+    ]));
+    review
+        .record(Decision::accept("ngspice", "builder"))
+        .expect("records");
+    // The deck generator's decision rests on the ngspice comparison, so it depends on it.
+    review
+        .record(Decision {
+            item: "deck-generator".to_owned(),
+            obligations: Vec::new(),
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: vec![
+                evidence(&project, "divider-comparison"),
+                depends_on(&project, "ngspice"),
+            ],
+        })
+        .expect("records");
+    review
+        .record(Decision::accept("plate-steel", "builder"))
+        .expect("records");
+
+    let invalidated = review.invalidate("ngspice");
+    assert_eq!(
+        invalidated,
+        vec!["deck-generator".to_owned(), "ngspice".to_owned()],
+        "the changed input and the decision that rested on it, and nothing else"
+    );
+    assert!(review.decision("ngspice").is_none());
+    assert!(review.decision("deck-generator").is_none());
+    assert!(
+        review.decision("plate-steel").is_some(),
+        "an unrelated decision is untouched"
+    );
+}
+
+#[test]
+fn a_private_contract_cannot_reach_the_portable_copy() {
+    let mut review = Review::from_inventory(&Inventory::new(vec![item(
+        "vendor-kit",
+        "proprietary",
+        "prohibited",
+        &["read the kit"],
+    )]));
+    let error = review
+        .record(Decision {
+            item: "vendor-kit".to_owned(),
+            obligations: vec![Obligation::new(
+                ObligationKind::Approval,
+                &["logic/"],
+                "see the agreement at /home/builder/contracts/vendor-kit.pdf",
+            )],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: Vec::new(),
+        })
+        .expect_err("an obligation carrying a local path is refused");
+    match error {
+        Error::Refused(reason) => {
+            assert!(reason.contains("/home/builder/contracts/vendor-kit.pdf"));
+        }
+        other => panic!("expected a refusal naming the path, got {other:?}"),
+    }
+    assert!(review.decision("vendor-kit").is_none());
+}
+
+#[test]
+fn an_item_outside_the_inventory_has_nothing_to_decide_about() {
+    let mut review = Review::from_inventory(&Inventory::new(vec![item(
+        "ngspice",
+        "BSD-3-Clause",
+        "permitted",
+        &["compare the divider"],
+    )]));
+    let error = review
+        .record(Decision::accept("not-declared", "builder"))
+        .expect_err("a decision about an undeclared item is refused");
+    assert!(matches!(error, Error::Refused(_)));
+
+    let unnamed = review
+        .record(Decision::accept("ngspice", "   "))
+        .expect_err("a decision with no author is not a decision");
+    assert!(matches!(unnamed, Error::Refused(_)));
+}

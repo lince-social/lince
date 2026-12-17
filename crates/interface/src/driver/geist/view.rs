@@ -784,6 +784,32 @@ fn board_frame(bytes: &[u8]) -> Option<Arc<ScaleView>> {
                     STEEL,
                 );
             }
+            // A copper region (schema 2): drawn as the slab of its outline's extent, so a pour
+            // is visible without this view claiming to render its exact boundary.
+            Shape::Region { outline, side } => {
+                let tint = if *side == Side::Bottom { WATER } else { MINT };
+                let (mut low, mut high) = ([i64::MAX; 2], [i64::MIN; 2]);
+                for corner in outline {
+                    for axis in 0..2 {
+                        low[axis] = low[axis].min(corner[axis]);
+                        high[axis] = high[axis].max(corner[axis]);
+                    }
+                }
+                if outline.is_empty() {
+                    continue;
+                }
+                let centre = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2];
+                scene.add(
+                    shade(false),
+                    point(centre, 0.12),
+                    [
+                        (high[0] - low[0]) as f32 * 1e-6,
+                        (high[1] - low[1]) as f32 * 1e-6,
+                        0.1,
+                    ],
+                    tint,
+                );
+            }
         }
     }
     for (&instance, part) in &d.instances {

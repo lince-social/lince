@@ -16,8 +16,8 @@
 //! ```
 //!
 //! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
-//! (the requirements of `Lince.lingua` the case checks), `tags WORD…` (the selections of the suite
-//! it belongs to), `output WxH [scale S]`, `timeout SECONDS`
+//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `tags WORD…` (the
+//! selections of the suite it belongs to), `output WxH [scale S]`, `timeout SECONDS`
 //! (how long a wait or an expectation polls; 5 by default), `patience SECONDS` (a wait ends
 //! early, failed, once nothing in the program changed for this long: the accessible tree, the
 //! labels' values, the jobs and the Stage's transactions; 5 by default, `patience 0`: every wait
@@ -31,6 +31,16 @@
 //! process, the canvas this one saved) and `continue` (read and kept for the cases that say it:
 //! every case now goes on after a failed step to the next one, and reports every failure,
 //! `super::run`).
+//!
+//! **The head of a journey** (the same place, for the cases that walk a project through its
+//! phases): `clock virtual` (time moves only when an `advance` step moves it, so a sixty-second
+//! schedule is checked exactly and at once; `clock real` is the default), `grant read|write|create
+//! "relative/path"` (a bounded test grant on one prepared file of the run's scratch HOME, so a
+//! case opens an archive the case before it saved without a picker: `super::suite::prepare` makes
+//! and checks the place before the program starts) and `recipient` (this case is the receiving
+//! installation: its HOME and XDG folders are its own, empty, and hold only what its grants name —
+//! no Cell, journal or cache of the case that saved the archive, so a transfer is never proved by
+//! the sender's own leftovers).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -145,6 +155,11 @@ pub enum State {
     /// Its text on the frame: pixels inside its box that stand out from the box's background
     /// (`05am` §5). Needs a host that gives its picture.
     Painted,
+    /// `number N [within T]`: the number its value reads as, within the tolerance (exactly `N`
+    /// without one). The first number of the text, its thousands' commas removed and its unit
+    /// ignored, so `30,720` and `2.500 V` both read: a count and a measured quantity are checked
+    /// against the figure the specification states, not against its spelling.
+    Number(f64, f64),
     /// How many controls match.
     Count(usize),
     /// How many controls match on the output (built, not hidden, meeting it).
@@ -241,6 +256,71 @@ pub enum Step {
     Stress(String, f64, usize),
     /// `components`: every kind of the store placed in turn; each must show something.
     Components,
+    /// `advance SECONDS`: the virtual clock moved forward (`clock virtual`), then the program let
+    /// run until the edges that fell due have been delivered. Real time does not pass, so a
+    /// minute of a lamp's schedule is checked in a case's ordinary timeout.
+    Advance(f64),
+    /// `wait committed "Name"`: the named live counter or status of the program commits once
+    /// more — its value changes and nothing is in flight — so the case reaches the event itself
+    /// instead of sleeping for about as long as the event should take.
+    Committed(String),
+    /// `interrupt "point"`: the program is interrupted at one of the package writer's named
+    /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
+    /// document is written by the step itself.
+    Interrupt(String),
+    /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
+    /// not a second window of the same process, which proves neither a reopen nor a transfer.
+    Relaunch,
+}
+
+/// The points at which `interrupt` may stop the package writer: after the sources are staged,
+/// after the candidate archive is verified, immediately before it replaces the destination and
+/// after the replacement but before the receipt is recorded (`Package.lingua`).
+pub const INTERRUPTIONS: [&str; 4] = [
+    "after-staging",
+    "after-verification",
+    "before-replacement",
+    "after-replacement",
+];
+
+/// Which clock the program reads while the case runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Clock {
+    /// `CLOCK_MONOTONIC`: time passes as it does for a person.
+    #[default]
+    Real,
+    /// A clock that stands still until an `advance` step moves it.
+    Virtual,
+}
+
+/// What a bounded test grant allows on its one prepared path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrantMode {
+    /// `grant read "…"`: the file or folder may be read, never written.
+    Read,
+    /// `grant write "…"`: it may be read and replaced.
+    Write,
+    /// `grant create "…"`: one new file of that name, which must not exist yet.
+    Create,
+}
+
+impl GrantMode {
+    pub fn word(self) -> &'static str {
+        match self {
+            GrantMode::Read => "read",
+            GrantMode::Write => "write",
+            GrantMode::Create => "create",
+        }
+    }
+}
+
+/// One bounded grant a case asks for: a single prepared place of the run's scratch HOME and what
+/// may be done there. A case names no path of the machine; the driver resolves it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestGrant {
+    pub mode: GrantMode,
+    /// Relative to the run's scratch HOME, without `..` or a leading `/`.
+    pub path: String,
 }
 
 /// A Record the case's Cell holds before the program starts.
@@ -307,6 +387,13 @@ pub struct Case {
     /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
     /// and saved scene (its own directory otherwise), for a later case to reopen.
     pub data: Option<String>,
+    /// `clock virtual`: the program's time stands still between `advance` steps.
+    pub clock: Clock,
+    /// `grant …` lines: the bounded places this case may open, in the order written.
+    pub grants: Vec<TestGrant>,
+    /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
+    /// HOME and XDG folders holding only what its grants name.
+    pub recipient: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -452,6 +539,18 @@ impl Reader {
             "inside" => State::Inside,
             "painted" => State::Painted,
             "count" => State::Count(self.number("a count")?),
+            "number" => {
+                let value: f64 = self.number("the number it must read")?;
+                let within = if self.word("within") {
+                    self.number("the tolerance")?
+                } else {
+                    0.0
+                };
+                if !value.is_finite() || !(0.0..=1e12).contains(&within) {
+                    return Err("number: use a finite value and a tolerance of 0 or more".into());
+                }
+                State::Number(value, within)
+            }
             "showing" => State::Showing(self.number("a count")?),
             "still" => State::Still(self.number("seconds")?),
             "moving" => State::Moving,
@@ -498,7 +597,7 @@ impl Reader {
             }
             other => {
                 return Err(format!(
-                    "{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                    "{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
                 ));
             }
         })
@@ -520,6 +619,16 @@ fn size(text: &str) -> Result<[u32; 2], String> {
 /// otherwise (`patience SECONDS`).
 pub const DEFAULT_PATIENCE: f64 = 5.0;
 
+/// Whether a path a case names stays inside the run's scratch HOME: relative, without `..`, a
+/// leading `/` or any other name of this machine. What `folder`, `data` and `grant` all take, so
+/// no case can reach the user's files however it is written.
+fn inside_home(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 /// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let stem = Path::new(path)
@@ -539,6 +648,9 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         steps: Vec::new(),
         folders: Vec::new(),
         data: None,
+        clock: Clock::Real,
+        grants: Vec::new(),
+        recipient: false,
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -610,12 +722,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "folder" => {
                 head(&case).map_err(at)?;
                 let folder = r.text("the folder, relative to HOME").map_err(at)?;
-                let path = Path::new(&folder);
-                if folder.is_empty()
-                    || !path
-                        .components()
-                        .all(|c| matches!(c, std::path::Component::Normal(_)))
-                {
+                if !inside_home(&folder) {
                     return Err(at(
                         "a folder is a relative path inside HOME, without .. or /".into(),
                     ));
@@ -626,17 +733,51 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "data" => {
                 head(&case).map_err(at)?;
                 let folder = r.text("the data folder, relative to HOME").map_err(at)?;
-                let path = Path::new(&folder);
-                if folder.is_empty()
-                    || !path
-                        .components()
-                        .all(|c| matches!(c, std::path::Component::Normal(_)))
-                {
+                if !inside_home(&folder) {
                     return Err(at(
                         "a data folder is a relative path inside HOME, without .. or /".into(),
                     ));
                 }
                 case.data = Some(folder);
+                None
+            }
+            "clock" => {
+                head(&case).map_err(at)?;
+                case.clock = match r.bare("virtual or real").map_err(at)?.as_str() {
+                    "virtual" => Clock::Virtual,
+                    "real" => Clock::Real,
+                    other => {
+                        return Err(at(format!(
+                            "clock {other}: use clock virtual or clock real"
+                        )));
+                    }
+                };
+                None
+            }
+            "grant" => {
+                head(&case).map_err(at)?;
+                let mode = match r.bare("read, write or create").map_err(at)?.as_str() {
+                    "read" => GrantMode::Read,
+                    "write" => GrantMode::Write,
+                    "create" => GrantMode::Create,
+                    other => {
+                        return Err(at(format!(
+                            "grant {other}: use grant read, grant write or grant create"
+                        )));
+                    }
+                };
+                let path = r.text("the granted path, relative to HOME").map_err(at)?;
+                if !inside_home(&path) {
+                    return Err(at(
+                        "a grant is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                case.grants.push(TestGrant { mode, path });
+                None
+            }
+            "recipient" => {
+                head(&case).map_err(at)?;
+                case.recipient = true;
                 None
             }
             "record" => {
@@ -753,7 +894,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Expect(target, r.state().map_err(at)?))
             }
             "wait" => {
-                let what = r.bare("for, gone or rest").map_err(at)?;
+                let what = r.bare("for, gone, rest or committed").map_err(at)?;
                 match what.as_str() {
                     "for" => {
                         let target = r.target().map_err(at)?;
@@ -761,13 +902,39 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     }
                     "gone" => Some(Step::Gone(r.target().map_err(at)?)),
                     "rest" => Some(Step::Rest),
+                    "committed" => Some(Step::Committed(
+                        r.text("the name of the counter or status that commits")
+                            .map_err(at)?,
+                    )),
                     other => {
                         return Err(at(format!(
-                            "wait {other}: use wait for, wait gone or wait rest"
+                            "wait {other}: use wait for, wait gone, wait rest or wait committed"
                         )));
                     }
                 }
             }
+            "advance" => {
+                let seconds = r.number::<f64>("seconds").map_err(at)?;
+                if !(seconds.is_finite() && (0.0..=86_400.0).contains(&seconds)) {
+                    return Err(at(
+                        "advance: move the virtual clock by 0 to 86400 seconds".into()
+                    ));
+                }
+                Some(Step::Advance(seconds))
+            }
+            "interrupt" => {
+                let point = r
+                    .text("the writer's point, such as \"before-replacement\"")
+                    .map_err(at)?;
+                if !INTERRUPTIONS.contains(&point.as_str()) {
+                    return Err(at(format!(
+                        "interrupt \"{point}\": use {}",
+                        INTERRUPTIONS.join(", ")
+                    )));
+                }
+                Some(Step::Interrupt(point))
+            }
+            "relaunch" => Some(Step::Relaunch),
             "sleep" => Some(Step::Sleep(
                 r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0),
             )),
@@ -1132,6 +1299,94 @@ mod tests {
         assert!(
             parse("x.case", "# nothing\n").is_err(),
             "a case without steps"
+        );
+    }
+
+    #[test]
+    fn a_journey_reads_its_clock_its_grants_and_its_clean_installation() {
+        let case = parse(
+            "j.case",
+            "case ailuros_commodity\nclock virtual\nrecipient\ngrant read \"handoff/Head.ailuros\"\ngrant create \"out/Next.ailuros\"\nadvance 60\nwait committed \"Edge count\"\ninterrupt \"before-replacement\"\nrelaunch\nexpect label \"Edge count\" number 30720\nexpect label \"Meter reading\" number 2.5 within 0.001\n",
+        )
+        .expect("the case reads");
+        assert_eq!((case.clock, case.recipient), (Clock::Virtual, true));
+        assert_eq!(
+            case.grants,
+            [
+                TestGrant {
+                    mode: GrantMode::Read,
+                    path: "handoff/Head.ailuros".into()
+                },
+                TestGrant {
+                    mode: GrantMode::Create,
+                    path: "out/Next.ailuros".into()
+                }
+            ]
+        );
+        let steps: Vec<&Step> = case.steps.iter().map(|l| &l.step).collect();
+        let label = |name: &str| Target {
+            role: Some(Role::Label),
+            name: name.into(),
+            nth: None,
+            within: None,
+        };
+        assert_eq!(steps[0], &Step::Advance(60.0));
+        assert_eq!(steps[1], &Step::Committed("Edge count".into()));
+        assert_eq!(steps[2], &Step::Interrupt("before-replacement".into()));
+        assert_eq!(steps[3], &Step::Relaunch);
+        assert_eq!(
+            steps[4],
+            &Step::Expect(label("Edge count"), State::Number(30_720.0, 0.0))
+        );
+        assert_eq!(
+            steps[5],
+            &Step::Expect(label("Meter reading"), State::Number(2.5, 0.001))
+        );
+        // A real clock is the default, and a case is no recipient unless it says so.
+        let plain = parse("p.case", "key Tab\n").expect("a case");
+        assert_eq!((plain.clock, plain.recipient), (Clock::Real, false));
+        assert!(plain.grants.is_empty());
+        assert_eq!(
+            parse("r.case", "clock real\nkey Tab\n")
+                .expect("real")
+                .clock,
+            Clock::Real
+        );
+    }
+
+    #[test]
+    fn a_journey_refuses_a_grant_outside_home_and_an_unnamed_interruption() {
+        for invalid in [
+            "grant read \"../elsewhere/Head.ailuros\"\nkey Tab\n",
+            "grant read \"/abs/Head.ailuros\"\nkey Tab\n",
+            "grant read \"\"\nkey Tab\n",
+            "grant peek \"Head.ailuros\"\nkey Tab\n",
+            "grant read Head.ailuros\nkey Tab\n",
+            "key Tab\ngrant read \"Head.ailuros\"\n",
+            "clock fast\nkey Tab\n",
+            "key Tab\nclock virtual\n",
+            "key Tab\nrecipient\n",
+            "interrupt \"halfway\"\n",
+            "interrupt before-replacement\n",
+            "advance -1\n",
+            "advance 86401\n",
+            "advance soon\n",
+            "wait landed \"Edge count\"\n",
+            "wait committed Edge\n",
+            "expect label \"Edge count\" number\n",
+            "expect label \"Edge count\" number inf\n",
+        ] {
+            assert!(parse("x.case", invalid).is_err(), "{invalid}");
+        }
+        // Each of the writer's four points is named, and only those.
+        for point in INTERRUPTIONS {
+            let case = parse("i.case", &format!("interrupt \"{point}\"\n")).expect("a point");
+            assert_eq!(case.steps[0].step, Step::Interrupt(point.into()));
+        }
+        let e = parse("x.case", "interrupt \"later\"\n").expect_err("an unnamed point");
+        assert!(
+            e.contains("after-staging") && e.contains("after-replacement"),
+            "{e}"
         );
     }
 

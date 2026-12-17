@@ -1,4 +1,4 @@
-Ailuros 14 Rust firmware and RISC-V controllers (@ailuros-14: 0, #part-of @ailuros-commodity) {
+Ailuros 14 Rust firmware and RISC-V controllers (@ailuros-14: 0, #part-of @ailuros-commodity) { r_7F8QN3FDCKMEZNY6HVAGBC4YES
 Follow a scalar observation from a purchased sensor through a Rust driver to a Signal in Karma. Begin on a wired bench. Move the same source onto the carrier in [Custom](Custom.lingua) and show what changed. Keep the purchased camera separate. The 5 V divider in [13](13-circuits.lingua) is a simulation fixture.
 
 ## Rust implementation in Lince
@@ -83,4 +83,4 @@ The subset in `crates/laboratory/src/firmware_mcu.rs` exercises RV32I and Labora
 
 - [ ] Preserve the old projects, camera profile, signing protocol and S3 worker as compatibility tests. Open old sources without rewriting them. Offer a reviewed port to Rust with explicit gaps in drivers and tests. Keep board-specific memory, boot and calibration data with the original device.
 - [ ] Run the known S3 regression on its own worker. Verify that a C3 request cannot silently use it. A missing emulator must leave source editing and host tests available.
-}
+} r_7F8QN3FDCKMEZNY6HVAGBC4YES

@@ -1,5 +1,11 @@
 //! Opt-in selection for the proved stage-074 DC timer pair. Demand is supplied
 //! by the run owner. Presentation reads snapshots and cannot activate a backend.
+//!
+//! [`budget`] carries the general cost-driven policy: separate inclusive entry and return
+//! thresholds, a minimum residence at a level, a required duration beyond each threshold and a
+//! peak-memory admission test, recorded separately from this prepared RC pair.
+pub mod budget;
+
 use crate::{
     Error,
     transition::{Boundary, Fidelity, Load, Occurrence},

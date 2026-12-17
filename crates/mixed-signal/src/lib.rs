@@ -1,5 +1,6 @@
 //! One electrically coupled mixed-signal bus. The 044a master drives this
 //! Stepping domain. The 071 group owns its time and every circuit unknown.
+pub mod behavior;
 pub mod dialect;
 pub mod firmware_pin;
 pub mod hdl;

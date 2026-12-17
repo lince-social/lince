@@ -1,10 +1,58 @@
-//! Independent reader for the two-layer, circular-land export profile.
-//! All geometric operations below use integer micrometres. Net attributes never join copper.
+//! Independent readers for the delivered fabrication set. Net attributes never join copper.
+//!
+//! [`compare`] reconstructs terminal partitions from the Gerber, Excellon and CSV profile for
+//! every [`crate::Land`] variant, not only circular ones. [`readback_ipc2581`] is a second,
+//! independent reader over **bounded** XML, driven by `quick-xml`: it refuses a doctype
+//! declaration and an external DTD outright, resolves character references and the five XML
+//! predefines so an escaped `&amp;` in a part name reads as the `&` it stands for, refuses every
+//! other named entity by name, and it reconstructs copper islands from the layer features
+//! themselves — net assignments alone cannot prove physical continuity. [`blocks_release`]
+//! returns the reasons a delivery may not be published; it never aborts the document, so editing
+//! stays available while a deliberately missing check blocks the release.
+//!
+//! The Gerber side reads every construct the writer emits and shares no code with it: the
+//! standard `C`, `R` and `O` apertures, an `%AM` aperture macro built from circle (1), outline
+//! (4) and centre-line (21) primitives with `$n` substitution and `+ - / x` arithmetic, and a
+//! `G36` … `G37` filled region carrying its own `%TO.N` net. Every macro is reduced to one
+//! polygon outline before the comparison, so the rest of the review is the one it always was.
+//!
+//! **This reviewer never states more copper than the delivery carries: it is exact, or it
+//! refuses by name.** A macro of one primitive is that primitive. A macro of several is the
+//! convex hull of their vertices only where the union is *proved* to be that hull, which this
+//! reader admits for the rounded-rectangle construction and for nothing else; every
+//! multi-primitive macro the writer emits is that construction, its rotated oval included. Any
+//! other union is refused with the macro's name and the reason, because hulling it would state
+//! copper the delivery does not carry, and an overstatement in a reviewer hides the very short
+//! it invents. A circle is approximated by inscribed chords, so it never overstates one either,
+//! and the chord count is adaptive: [`circle_chords`] takes the least multiple of four whose
+//! shortfall is within [`MAX_SAGITTA_NM`] — half a micrometre in **absolute** terms, at any
+//! radius — up to the [`MAX_CIRCLE_CHORDS`] ceiling, which it reports when it binds.
+//!
+//! Every angle the IPC-2581 delivery states about a land is checked, not merely parsed: the
+//! `rotation` of a pad primitive is read back beside the pad and compared, in [`blocks_release`],
+//! against the orientation this reader re-derives from the document with its own `land_rotation`.
+//! An exporter that states a land's angle inside its own footprint instead of its angle on the
+//! board passes every internal check and still ships wrong data to the shop, so the independent
+//! reader is the thing that has to catch it.
+//!
+//! Both solder mask artworks are read by the same reader, into the same polygon terms. Every
+//! land a shop has to reach needs an opening on its own face, every opening has to sit over a
+//! land, and an opening has to **cover** the land it exposes rather than merely equal it, since
+//! the usual expansion makes it larger. A land with a hole through the board needs an opening
+//! on both faces, a surface land only on its own. A land whose layer set names no mask face is
+//! one the revision covers on purpose: no opening is expected over it, and an opening delivered
+//! over it is reported.
+use crate::routing::physical::{Form, Piece};
+use crate::routing::{AssemblyFrame, to_assembly};
+use crate::rules::Object;
 use crate::{
-    Design, Document, Pin, Point, Result, Shape, Side,
-    geometry::{Land, Sets},
-    rules::Object,
+    Design, Document, Hole, Pin, Point, Result, Shape, Side,
+    geometry::{Land, Sets, spacing_with},
 };
+use quick_xml::errors::{Error as XmlError, IllFormedError};
+use quick_xml::escape::{EscapeError, resolve_predefined_entity};
+use quick_xml::events::{BytesRef, BytesStart, Event};
+use quick_xml::{Reader, XmlVersion};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Terminal = (String, String);
@@ -15,6 +63,103 @@ pub struct Review {
     pub holes: usize,
     pub terminals: usize,
     pub nets: usize,
+    /// Openings read back from the two solder mask artworks, each one proved to cover a land.
+    pub mask_openings: usize,
+}
+
+/// How many aperture macros one artwork may define before this reader refuses it.
+pub const MAX_MACROS: usize = 64;
+/// How many bytes one aperture macro body may carry.
+pub const MAX_MACRO_BYTES: usize = 16 * 1024;
+/// How many primitives one aperture macro body may carry.
+pub const MAX_MACRO_PRIMITIVES: usize = 64;
+/// How many vertices one outline primitive or one region contour may carry.
+pub const MAX_OUTLINE_VERTICES: usize = 256;
+/// How many filled regions one copper artwork may carry.
+pub const MAX_REGIONS: usize = 256;
+/// How many records one artwork may carry: flashes, tracks and regions together. The mask
+/// artworks are bounded by it exactly as the copper ones are.
+const MAX_RECORDS: usize = 4096;
+
+/// The widest an inscribed chord may fall short of the arc it replaces, in nanometres: half a
+/// micrometre, **whatever the radius**. A fixed chord count bounds that shortfall in proportion
+/// to the radius instead, so a large round pad and a pour's rounded corner are approximated more
+/// loosely in absolute terms than a small one; this bound is absolute.
+pub const MAX_SAGITTA_NM: i64 = 500;
+/// The fewest chords a circle is inscribed with. A multiple of four, so the four axis extremes
+/// stay vertices and an unrotated round land keeps the extent it was authored with exactly.
+pub const MIN_CIRCLE_CHORDS: usize = 8;
+/// The most chords a circle is inscribed with, a multiple of four. This ceiling keeps a
+/// pathological radius from exploding the vertex count; it holds [`MAX_SAGITTA_NM`] out to
+/// [`MAX_SAGITTA_RADIUS_NM`] and no further, and past that radius [`circle_chords`] says so.
+///
+/// It is not [`MAX_OUTLINE_VERTICES`] and is deliberately larger: that limit bounds a vertex
+/// list the *file* states for an outline primitive or a region contour, which stays enforced
+/// where it is read, while this one bounds a circle this reader discretises for itself.
+pub const MAX_CIRCLE_CHORDS: usize = 512;
+/// A radius [`MAX_CIRCLE_CHORDS`] still holds [`MAX_SAGITTA_NM`] at: 26.5 mm, which is wider
+/// than any land or corner radius a board carries. The true crossing is a few hundred nanometres
+/// above this, so the ceiling binds only well past it.
+pub const MAX_SAGITTA_RADIUS_NM: i64 = 26_500_000;
+
+/// Which bound settled a circle's chord count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChordBound {
+    /// The sagitta bound: the count is the least multiple of four whose chords fall short of the
+    /// true arc by no more than [`MAX_SAGITTA_NM`], or [`MIN_CIRCLE_CHORDS`] where even that
+    /// floor already clears it.
+    Sagitta,
+    /// The vertex ceiling [`MAX_CIRCLE_CHORDS`]: the radius is wider than
+    /// [`MAX_SAGITTA_RADIUS_NM`], so the count stops at the ceiling and the shortfall is wider
+    /// than [`MAX_SAGITTA_NM`]. The polygon is still inscribed, so the copper is still
+    /// understated rather than overstated — only less tightly.
+    Ceiling,
+}
+
+/// The shortfall of an `n`-chord inscribed polygon on a radius of `radius_nm`, in nanometres:
+/// `r (1 - cos(pi / n))`, the sagitta of one chord.
+fn sagitta(radius_nm: i64, chords: usize) -> f64 {
+    radius_nm.max(0) as f64 * (1. - (std::f64::consts::PI / chords as f64).cos())
+}
+
+/// How many chords a circle of `radius_nm` is inscribed with, and the bound that settled the
+/// count. The count is always a multiple of four, between [`MIN_CIRCLE_CHORDS`] and
+/// [`MAX_CIRCLE_CHORDS`], and it is the **least** such count that holds [`MAX_SAGITTA_NM`]
+/// wherever the ceiling does not bind.
+///
+/// It is a function of the radius alone, in whole nanometres, so the document side and the file
+/// side of a comparison discretise one circle identically and two readings of one land are the
+/// same ring rather than two approximations of it.
+pub fn circle_chords(radius_nm: i64) -> (usize, ChordBound) {
+    let bound = MAX_SAGITTA_NM as f64;
+    // n >= pi / acos(1 - eps / r) solves r (1 - cos(pi / n)) = eps; the floor covers r <= eps,
+    // where no chord count is needed at all.
+    let estimate = if radius_nm > MAX_SAGITTA_NM {
+        let step = (1. - bound / radius_nm as f64).acos();
+        let exact = std::f64::consts::PI / step;
+        if exact.is_finite() && exact > 0. {
+            (exact.ceil() as usize).clamp(MIN_CIRCLE_CHORDS, MAX_CIRCLE_CHORDS)
+        } else {
+            MAX_CIRCLE_CHORDS
+        }
+    } else {
+        MIN_CIRCLE_CHORDS
+    };
+    let mut chords = estimate.div_ceil(4) * 4;
+    // The estimate is trigonometry in floating point; these two walks make the answer the exact
+    // least multiple of four that clears the bound, as this reader measures it.
+    while chords > MIN_CIRCLE_CHORDS && sagitta(radius_nm, chords - 4) <= bound {
+        chords -= 4;
+    }
+    while chords < MAX_CIRCLE_CHORDS && sagitta(radius_nm, chords) > bound {
+        chords += 4;
+    }
+    let applied = if sagitta(radius_nm, chords) <= bound {
+        ChordBound::Sagitta
+    } else {
+        ChordBound::Ceiling
+    };
+    (chords, applied)
 }
 
 fn um(nm: i64) -> Result<i64> {
@@ -35,6 +180,24 @@ fn mm(s: &str) -> Result<i64> {
         return Err(format!("invalid mm value {s:?}"));
     }
     um(integer(&format!("{a}{b}"))?)
+}
+/// Degrees from the placement list, in thousandths, exactly.
+fn mdeg(s: &str) -> Result<i32> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    if frac.len() > 3 {
+        return Err(format!("invalid rotation {s:?}"));
+    }
+    let scale = 10i64.pow(3 - frac.len() as u32);
+    let magnitude = whole.trim_start_matches('-').parse::<i64>().map_err(|_| {
+        format!("invalid rotation {s:?}")
+    })? * 1000
+        + frac.parse::<i64>().unwrap_or(0) * scale;
+    let signed = if s.starts_with('-') {
+        -magnitude
+    } else {
+        magnitude
+    };
+    i32::try_from(signed).map_err(|_| format!("rotation {s:?} out of range"))
 }
 
 fn body<'a>(s: &'a str, start: &str, end: &str) -> Result<&'a str> {
@@ -84,8 +247,786 @@ fn plated(s: &str) -> Result<Holes> {
 
 struct Stroke {
     land: Land,
+    /// The real polygon of this copper where it has one: a macro flash or a filled region.
+    /// Empty where the round-ended segment in `land` already is the copper, so a delivery with
+    /// no macro and no region joins exactly the pieces it always did.
+    outline: Vec<Point>,
+    /// The delivered figure of a flash, in micrometres: it is compared against the real pad.
+    shape: Option<Figure>,
     label: String,
     pin: Option<Terminal>,
+    /// A filled region declares a net without proving it: it founds a group only where no
+    /// terminal does, and it never counts as a net's connection.
+    region: bool,
+}
+
+/// What one aperture puts on the copper, in micrometres.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Figure {
+    /// A standard `C`, `R` or `O` aperture, exactly as the file states it.
+    Standard(crate::Land),
+    /// The polygon an aperture macro reduces to, about the flash point.
+    Outline(Vec<Point>),
+}
+impl Figure {
+    /// The bounding size, width then height.
+    fn extent(&self) -> Point {
+        match self {
+            Figure::Standard(land) => land.extent(),
+            Figure::Outline(points) => {
+                let span = |k: usize| {
+                    let low = points.iter().map(|p| p[k]).min().unwrap_or(0);
+                    let high = points.iter().map(|p| p[k]).max().unwrap_or(0);
+                    high - low
+                };
+                [span(0), span(1)]
+            }
+        }
+    }
+    /// The inscribed width a clearance and an annulus are measured against.
+    fn min_extent(&self) -> i64 {
+        let [w, h] = self.extent();
+        w.min(h)
+    }
+    /// The real polygon this figure covers flashed at `at`. A standard aperture keeps the
+    /// round-ended segment the reader already measured, so an artwork of standard apertures
+    /// measures byte for byte as it did before macros existed.
+    fn outline_at(&self, at: Point) -> Vec<Point> {
+        match self {
+            Figure::Standard(_) => Vec::new(),
+            Figure::Outline(points) => points
+                .iter()
+                .map(|p| [at[0] + p[0], at[1] + p[1]])
+                .collect(),
+        }
+    }
+}
+
+/// One Gerber aperture: a circle, a rectangle or an oval, in micrometres.
+fn aperture(definition: &str) -> Result<crate::Land> {
+    let (kind, rest) = definition
+        .split_once(',')
+        .ok_or_else(|| format!("unsupported aperture {definition:?}"))?;
+    let two = |rest: &str| -> Result<Point> {
+        let (x, y) = rest
+            .split_once('X')
+            .ok_or_else(|| format!("unsupported aperture {definition:?}"))?;
+        Ok([mm(x)?, mm(y)?])
+    };
+    Ok(match kind {
+        "C" => crate::Land::Circle {
+            diameter: mm(rest)?,
+        },
+        "R" => crate::Land::Rect { size: two(rest)? },
+        "O" => crate::Land::Oval { size: two(rest)? },
+        _ => return Err(format!("unsupported aperture {definition:?}")),
+    })
+}
+
+/// A macro coordinate in millimetres as the micrometre the rest of this reader works in. The
+/// writer's own vertices sit on the micrometre grid, so a centre line and an outline survive
+/// this exactly; only a circle's chords ever land between two micrometres.
+fn micrometre(millimetres: f64) -> Result<i64> {
+    let scaled = (millimetres * 1000.).round();
+    if !scaled.is_finite() || scaled.abs() > 999_999. {
+        return Err(format!("unrepresentable macro coordinate {millimetres} mm"));
+    }
+    Ok(scaled as i64)
+}
+
+/// A macro value in millimetres as the nanometre it was written as. Every length the writer can
+/// state lies on the nanometre grid, so this is exact for all of them; it is the grid the
+/// convexity proof in [`reduce`] compares its parameters on.
+fn nanometre(millimetres: f64) -> Result<i64> {
+    let scaled = (millimetres * 1e6).round();
+    if !scaled.is_finite() || scaled.abs() > 999_999_000. {
+        return Err(format!("unrepresentable macro length {millimetres} mm"));
+    }
+    Ok(scaled as i64)
+}
+
+/// A macro rotation in degrees as the millidegree it was written as.
+fn millidegree(degrees: f64) -> Result<i64> {
+    let scaled = (degrees * 1000.).round();
+    if !scaled.is_finite() || scaled.abs() > 360_000_000. {
+        return Err(format!("unrepresentable macro rotation {degrees} degrees"));
+    }
+    Ok(scaled as i64)
+}
+
+/// A point of the macro frame turned counter-clockwise about the macro origin, in degrees.
+fn turn([x, y]: [f64; 2], degrees: f64) -> [f64; 2] {
+    if degrees == 0. {
+        return [x, y];
+    }
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    [x * cos - y * sin, x * sin + y * cos]
+}
+
+/// A circle primitive as an inscribed polygon of [`circle_chords`] chords, its first vertex on
+/// the positive x axis. A circle is its own rotation, so a primitive's rotation turns its centre
+/// and never its chord phase. The approximation never overstates copper — every vertex is on the
+/// true circle and every chord inside it — and it falls short of the arc by at most
+/// [`MAX_SAGITTA_NM`], in absolute terms, at every radius up to [`MAX_SAGITTA_RADIUS_NM`].
+///
+/// The chord count is taken from the radius in whole nanometres, which is the grid every length
+/// the writer can state already lies on, so one circle discretises to one ring however it was
+/// spelled.
+fn circle(centre: [f64; 2], radius: f64) -> Result<Vec<Point>> {
+    let (chords, _) = circle_chords(nanometre(radius)?);
+    (0..chords)
+        .map(|k| {
+            let angle = std::f64::consts::TAU * k as f64 / chords as f64;
+            Ok([
+                micrometre(centre[0] + radius * angle.cos())?,
+                micrometre(centre[1] + radius * angle.sin())?,
+            ])
+        })
+        .collect()
+}
+
+/// A centre-line primitive: the rectangle `width` by `height` centred on `at`, turned about the
+/// macro origin. Exact — no approximation takes part.
+fn rectangle(width: f64, height: f64, [x, y]: [f64; 2], rotation: f64) -> Result<Vec<Point>> {
+    [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+        .into_iter()
+        .map(|[u, v]| {
+            let p = turn([x + u * width, y + v * height], rotation);
+            Ok([micrometre(p[0])?, micrometre(p[1])?])
+        })
+        .collect()
+}
+
+/// Only an exposed primitive is copper. Exposure 0 clears what the primitives before it drew,
+/// which one polygon outline cannot state: keeping it would overstate the copper and dropping it
+/// would understate it, so it is refused by name instead of guessed at.
+fn exposed(site: &str, value: f64) -> Result<()> {
+    if value == 1. {
+        return Ok(());
+    }
+    Err(format!(
+        "{site}: exposure {value}; only an exposed (1) primitive is read"
+    ))
+}
+
+/// `(b - a) x (p - a)`, exactly: positive where `a`, `b`, `p` turn counter-clockwise.
+fn cross(a: Point, b: Point, p: Point) -> i128 {
+    i128::from(b[0] - a[0]) * i128::from(p[1] - a[1])
+        - i128::from(b[1] - a[1]) * i128::from(p[0] - a[0])
+}
+
+/// Twice the signed area of a closed ring, exactly, in square micrometres.
+fn doubled_area(ring: &[Point]) -> i128 {
+    (0..ring.len())
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            i128::from(a[0]) * i128::from(b[1]) - i128::from(b[0]) * i128::from(a[1])
+        })
+        .sum()
+}
+
+/// The convex hull of a point set, counter-clockwise, without its collinear points.
+fn hull(mut points: Vec<Point>) -> Vec<Point> {
+    points.sort();
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let mut out: Vec<Point> = Vec::new();
+    for reverse in [false, true] {
+        let floor = out.len();
+        for i in 0..points.len() {
+            let p = points[if reverse { points.len() - 1 - i } else { i }];
+            while out.len() >= floor + 2 && cross(out[out.len() - 2], out[out.len() - 1], p) <= 0 {
+                out.pop();
+            }
+            out.push(p);
+        }
+        out.pop();
+    }
+    out
+}
+
+/// A ring turned counter-clockwise where it is convex, and nothing where it is not. Convexity is
+/// the sign of its consecutive turns: a ring that turns both ways is not convex, and neither is
+/// one whose vertices all lie on one line.
+fn convex_ccw(ring: &[Point]) -> Option<Vec<Point>> {
+    let n = ring.len();
+    if n < 3 {
+        return None;
+    }
+    let mut sign = 0i8;
+    for turn in (0..n).map(|i| cross(ring[i], ring[(i + 1) % n], ring[(i + 2) % n])) {
+        if turn != 0 {
+            let this = if turn > 0 { 1 } else { -1 };
+            if sign != 0 && sign != this {
+                return None;
+            }
+            sign = this;
+        }
+    }
+    match sign {
+        1 => Some(ring.to_vec()),
+        -1 => Some(ring.iter().rev().copied().collect()),
+        _ => None,
+    }
+}
+
+/// Whether `ring`, counter-clockwise and convex, holds `p` on or inside its boundary.
+fn holds(ring: &[Point], p: Point) -> bool {
+    (0..ring.len()).all(|i| cross(ring[i], ring[(i + 1) % ring.len()], p) >= 0)
+}
+
+/// A ring's canonical form: the least of its rotations and of its reversal's, so the same
+/// polygon written from another first vertex, or wound the other way, is the same ring. Two
+/// lands are compared as the shapes they are, never as the text that states them.
+fn ring_key(ring: &[Point]) -> Vec<Point> {
+    let n = ring.len();
+    let mut best: Option<Vec<Point>> = None;
+    for reversed in [false, true] {
+        let base: Vec<Point> = if reversed {
+            ring.iter().rev().copied().collect()
+        } else {
+            ring.to_vec()
+        };
+        for start in 0..n {
+            let candidate: Vec<Point> = (0..n).map(|i| base[(start + i) % n]).collect();
+            if best.as_ref().is_none_or(|b| candidate < *b) {
+                best = Some(candidate);
+            }
+        }
+    }
+    best.unwrap_or_default()
+}
+
+/// Whether two closed rings are the same polygon. The sorted vertices settle it in every case
+/// but a true match, which the canonical form then confirms.
+fn same_ring(a: &[Point], b: &[Point]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let (mut x, mut y) = (a.to_vec(), b.to_vec());
+    x.sort();
+    y.sort();
+    x == y && ring_key(a) == ring_key(b)
+}
+
+/// Whether the mask opening `a` covers the land `b`, both closed rings of absolute micrometres.
+///
+/// An opening that is the land's own ring covers it by identity, whatever shape that ring has.
+/// Any other opening has to be convex and hold every vertex of the land: a convex set holds the
+/// hull of the points it holds, so it then holds the whole land. A non-convex opening that is
+/// not the land itself is reported rather than assumed covering, which is the direction that
+/// never passes an uncovered pad. The inscribed chords of a circle shorten a round opening by at
+/// most [`MAX_SAGITTA_NM`], so an expansion thinner than that reads as uncovered: a report that
+/// is too careful, never one that is too kind.
+fn covers(a: &[Point], b: &[Point]) -> bool {
+    if same_ring(a, b) {
+        return true;
+    }
+    match convex_ccw(a) {
+        Some(ccw) => b.iter().all(|p| holds(&ccw, *p)),
+        None => false,
+    }
+}
+
+/// One primitive of an aperture macro: the polygon it covers, in micrometres about the macro
+/// origin, and the parameters it was stated with, in nanometres and millidegrees about that same
+/// origin before its own rotation turns it. The parameters are what [`convex_union`] proves a
+/// union convex from — a bag of vertices cannot say which rectangle a circle rounds.
+struct Drawn {
+    outline: Vec<Point>,
+    stated: Stated,
+}
+
+/// What a primitive states about itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stated {
+    /// Primitive 1: the centre it is drawn about and its radius.
+    Disc {
+        centre: [i64; 2],
+        radius: i64,
+        turn_mdeg: i64,
+    },
+    /// Primitive 21: the centre it is drawn about and its full width and height.
+    Bar {
+        centre: [i64; 2],
+        size: [i64; 2],
+        turn_mdeg: i64,
+    },
+    /// Primitive 4: a vertex list, which states no construction a proof can read.
+    Ring,
+}
+
+/// Prove that the union of these primitives is exactly its own convex hull, or say why it is not.
+///
+/// The one construction admitted is the rounded rectangle: `w` by `h` about the macro origin on
+/// a corner radius `r`, under one shared rotation. That shape is the Minkowski sum of the
+/// rectangle `w-2r` by `h-2r` with the disc of radius `r`, so it is convex, and it is exactly
+/// the union of the two crossed centre rectangles `w-2r` by `h` and `w` by `h-2r` with the four
+/// discs of radius `r` centred on that inner rectangle's corners. Every multi-primitive macro the
+/// writer emits is this construction: the rounded land states all six pieces, and a turned oval
+/// is the same at `r` half the narrow side, where one centre rectangle has no area and the four
+/// corner discs fall together in pairs — a turned rectangle is a single primitive and never
+/// arrives here at all.
+///
+/// Nothing is guessed. `r` is the discs' own radius and `w` and `h` follow from the discs' own
+/// centres, after which every centre rectangle and every disc is *checked* against the
+/// construction and every piece of it that has area has to be present. A union that is not this
+/// one — two squares side by side, say — is refused, never hulled.
+fn convex_union(shapes: &[&Drawn]) -> Result<()> {
+    let mut rotation: Option<i64> = None;
+    let mut radius: Option<i64> = None;
+    let mut bars: Vec<[i64; 2]> = Vec::new();
+    let mut discs: Vec<[i64; 2]> = Vec::new();
+    for s in shapes {
+        let turned = match s.stated {
+            Stated::Ring => {
+                return Err("an outline primitive states no construction this proof reads".into());
+            }
+            Stated::Bar {
+                centre,
+                size,
+                turn_mdeg,
+            } => {
+                if centre != [0, 0] {
+                    return Err(format!(
+                        "a centre line drawn about {centre:?} nm rather than the macro origin"
+                    ));
+                }
+                if size[0] < 0 || size[1] < 0 {
+                    return Err(format!("a centre line of {size:?} nm, which is not an extent"));
+                }
+                bars.push(size);
+                turn_mdeg
+            }
+            Stated::Disc {
+                centre,
+                radius: r,
+                turn_mdeg,
+            } => {
+                if *radius.get_or_insert(r) != r {
+                    return Err("circles of more than one radius".into());
+                }
+                discs.push(centre);
+                turn_mdeg
+            }
+        };
+        if *rotation.get_or_insert(turned) != turned {
+            return Err("primitives turned by more than one rotation".into());
+        }
+    }
+    // Centre rectangles alone are a cross unless they are all the one rectangle.
+    let Some(r) = radius else {
+        return if bars.windows(2).all(|pair| pair[0] == pair[1]) {
+            Ok(())
+        } else {
+            Err("centre lines of more than one size and no corner circle to round them".into())
+        };
+    };
+    if r <= 0 {
+        return Err("a corner circle of no radius".into());
+    }
+    // A corner disc of the rounded rectangle `w` by `h` sits at (±(w/2 - r), ±(h/2 - r)), so the
+    // rectangle it rounds follows from the disc: w = 2|x| + 2r and h = 2|y| + 2r.
+    let [x, y] = [discs[0][0].abs(), discs[0][1].abs()];
+    let (w, h) = (2 * x + 2 * r, 2 * y + 2 * r);
+    let corners: BTreeSet<[i64; 2]> = [[x, y], [-x, y], [-x, -y], [x, -y]].into_iter().collect();
+    let stated: BTreeSet<[i64; 2]> = discs.iter().copied().collect();
+    if stated != corners {
+        return Err(format!(
+            "corner circles at {stated:?} nm, not the {corners:?} nm of a {w} by {h} nm rounded rectangle"
+        ));
+    }
+    // Every centre rectangle that has area has to be present, and no other one may be. A member
+    // of the construction with no area is not written at all, here or by the writer: the
+    // reduction dropped it before this proof ever saw it.
+    let crossed: BTreeSet<[i64; 2]> = [[w - 2 * r, h], [w, h - 2 * r]]
+        .into_iter()
+        .filter(|size| size[0] > 0 && size[1] > 0)
+        .collect();
+    let drawn: BTreeSet<[i64; 2]> = bars.iter().copied().collect();
+    if drawn != crossed {
+        return Err(format!(
+            "centre lines {drawn:?} nm, not the {crossed:?} nm of a {w} by {h} nm rounded rectangle on a {r} nm corner"
+        ));
+    }
+    Ok(())
+}
+
+/// The copper of one aperture macro as a single polygon outline, exactly — never more.
+///
+/// A primitive of no area puts no copper down, so it is dropped first: that is exact, and it
+/// keeps a degenerate member of a construction from standing in the way of the proof. A macro of
+/// one remaining primitive is that primitive, a non-convex outline included. A macro of several
+/// is the convex hull of their vertices only where [`convex_union`] proves the union is that
+/// hull; any other union is refused with this macro's name and the reason, because hulling it
+/// would state copper the delivery does not carry.
+fn reduce(name: &str, shapes: &[Drawn]) -> Result<Vec<Point>> {
+    if shapes.is_empty() {
+        return Err(format!("aperture macro {name} defines no primitive"));
+    }
+    let drawn: Vec<&Drawn> = shapes
+        .iter()
+        .filter(|s| doubled_area(&s.outline) != 0)
+        .collect();
+    match drawn.as_slice() {
+        [] => Err(format!("aperture macro {name} defines no copper")),
+        [only] => Ok(only.outline.clone()),
+        many => {
+            convex_union(many).map_err(|why| {
+                format!(
+                    "aperture macro {name}: the union of its {} primitives is not proved convex: {why}",
+                    many.len()
+                )
+            })?;
+            Ok(hull(many.iter().flat_map(|s| s.outline.iter().copied()).collect()))
+        }
+    }
+}
+
+/// One arithmetic expression of a macro body or an `%ADD` argument, in the macro's own units.
+/// `$k` is the k-th instantiation argument; `+`, `-`, `/` and `x` are the whole grammar, `x`
+/// being the multiplication symbol because `*` ends a macro statement. A sign on a decimal is
+/// part of the number, which is how an outline primitive writes a coordinate left of the macro
+/// origin. A minus applied to anything else, and a parenthesis, are refused by name: the writer
+/// emits neither, and guessing at one would move copper silently.
+fn evaluate(expression: &str, args: &[f64]) -> Result<f64> {
+    let bytes = expression.as_bytes();
+    let mut at = 0;
+    let value = sum(expression, bytes, &mut at, args)?;
+    if at != bytes.len() {
+        return Err(format!(
+            "macro arithmetic {expression:?}: unexpected {:?} at byte {at}",
+            &expression[at..]
+        ));
+    }
+    Ok(value)
+}
+/// `term (('+' | '-') term)*`, left to right.
+fn sum(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
+    let mut total = product(text, bytes, at, args)?;
+    while let Some(&c) = bytes.get(*at) {
+        match c {
+            b'+' => {
+                *at += 1;
+                total += product(text, bytes, at, args)?;
+            }
+            b'-' => {
+                *at += 1;
+                total -= product(text, bytes, at, args)?;
+            }
+            _ => break,
+        }
+    }
+    Ok(total)
+}
+/// `factor (('x' | 'X' | '/') factor)*`, left to right, binding tighter than `+` and `-`.
+fn product(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
+    let mut total = factor(text, bytes, at, args)?;
+    while let Some(&c) = bytes.get(*at) {
+        match c {
+            b'x' | b'X' => {
+                *at += 1;
+                total *= factor(text, bytes, at, args)?;
+            }
+            b'/' => {
+                *at += 1;
+                let divisor = factor(text, bytes, at, args)?;
+                if divisor == 0. {
+                    return Err(format!("macro arithmetic {text:?}: division by zero"));
+                }
+                total /= divisor;
+            }
+            _ => break,
+        }
+    }
+    Ok(total)
+}
+/// A signed decimal number or a `$k` instantiation argument.
+fn factor(text: &str, bytes: &[u8], at: &mut usize, args: &[f64]) -> Result<f64> {
+    // A minus directly on a decimal is that decimal's sign; anywhere else it is refused below.
+    let negative = bytes.get(*at) == Some(&b'-')
+        && bytes
+            .get(*at + 1)
+            .is_some_and(|c| c.is_ascii_digit() || *c == b'.');
+    if negative {
+        *at += 1;
+    }
+    match bytes.get(*at) {
+        Some(b'$') => {
+            *at += 1;
+            let from = *at;
+            while bytes.get(*at).is_some_and(u8::is_ascii_digit) {
+                *at += 1;
+            }
+            let index: usize = text[from..*at]
+                .parse()
+                .map_err(|_| format!("macro arithmetic {text:?}: a parameter without a number"))?;
+            args.get(index.wrapping_sub(1)).copied().ok_or_else(|| {
+                format!("macro arithmetic {text:?}: ${index} has no instantiation argument")
+            })
+        }
+        Some(b'(') => Err(format!(
+            "macro arithmetic {text:?}: parenthesised arithmetic is not implemented"
+        )),
+        Some(b'-') => Err(format!(
+            "macro arithmetic {text:?}: a minus on anything but a decimal is not implemented"
+        )),
+        Some(c) if c.is_ascii_digit() || *c == b'.' => {
+            let from = *at;
+            let mut dot = false;
+            while let Some(&c) = bytes.get(*at) {
+                match c {
+                    b'.' if !dot => dot = true,
+                    _ if c.is_ascii_digit() => (),
+                    _ => break,
+                }
+                *at += 1;
+            }
+            let value: f64 = text[from..*at]
+                .parse()
+                .map_err(|_| format!("macro arithmetic {text:?}: invalid number"))?;
+            Ok(if negative { -value } else { value })
+        }
+        _ => Err(format!(
+            "macro arithmetic {text:?}: expected a number at byte {at}"
+        )),
+    }
+}
+
+/// One macro primitive as the polygon it covers, in micrometres about the macro origin.
+/// Implemented: 1 (circle), 4 (outline) and 21 (centre line). Every other code is refused by
+/// its own number rather than guessed at.
+fn primitive(name: &str, index: usize, statement: &str, args: &[f64]) -> Result<Drawn> {
+    let site = format!("aperture macro {name}, primitive {index}");
+    let mut fields = statement.split(',');
+    let code = fields.next().unwrap_or_default();
+    let mut operands = Vec::new();
+    for (i, f) in fields.enumerate() {
+        operands
+            .push(evaluate(f, args).map_err(|why| format!("{site}, operand {}: {why}", i + 1))?);
+    }
+    let count = operands.len();
+    match code {
+        "1" => {
+            if count != 4 && count != 5 {
+                return Err(format!(
+                    "{site}: a circle takes 4 or 5 operands, not {count}"
+                ));
+            }
+            exposed(&site, operands[0])?;
+            let rotation = operands.get(4).copied().unwrap_or(0.);
+            Ok(Drawn {
+                outline: circle(turn([operands[2], operands[3]], rotation), operands[1] / 2.)?,
+                stated: Stated::Disc {
+                    centre: [nanometre(operands[2])?, nanometre(operands[3])?],
+                    radius: nanometre(operands[1] / 2.)?,
+                    turn_mdeg: millidegree(rotation)?,
+                },
+            })
+        }
+        "21" => {
+            if count != 6 {
+                return Err(format!(
+                    "{site}: a centre line takes 6 operands, not {count}"
+                ));
+            }
+            exposed(&site, operands[0])?;
+            Ok(Drawn {
+                outline: rectangle(
+                    operands[1],
+                    operands[2],
+                    [operands[3], operands[4]],
+                    operands[5],
+                )?,
+                stated: Stated::Bar {
+                    centre: [nanometre(operands[3])?, nanometre(operands[4])?],
+                    size: [nanometre(operands[1])?, nanometre(operands[2])?],
+                    turn_mdeg: millidegree(operands[5])?,
+                },
+            })
+        }
+        "4" => {
+            if count < 4 {
+                return Err(format!("{site}: an outline takes at least 4 operands"));
+            }
+            exposed(&site, operands[0])?;
+            let vertices = operands[1];
+            if vertices.fract() != 0. || vertices < 3. {
+                return Err(format!("{site}: an outline of {vertices} vertices"));
+            }
+            if vertices > MAX_OUTLINE_VERTICES as f64 {
+                return Err(format!(
+                    "{site}: an outline of {vertices} vertices exceeds the {MAX_OUTLINE_VERTICES} vertex limit"
+                ));
+            }
+            let n = vertices as usize;
+            if count != 2 * n + 5 {
+                return Err(format!(
+                    "{site}: an outline of {n} vertices needs {} operands, not {count}",
+                    2 * n + 5
+                ));
+            }
+            let rotation = operands[count - 1];
+            let mut points = Vec::new();
+            for pair in operands[2..count - 1].chunks(2) {
+                let p = turn([pair[0], pair[1]], rotation);
+                points.push([micrometre(p[0])?, micrometre(p[1])?]);
+            }
+            if points.first() != points.last() {
+                return Err(format!(
+                    "{site}: the outline does not close on its first point"
+                ));
+            }
+            points.pop();
+            Ok(Drawn {
+                outline: points,
+                stated: Stated::Ring,
+            })
+        }
+        other => Err(format!("{site}: primitive {other} is not implemented")),
+    }
+}
+
+/// One `%ADD` of an aperture macro: every primitive of the body evaluated against this
+/// instantiation's arguments, reduced to one polygon about the flash point.
+fn instantiate(name: &str, statements: &[&str], args: &str) -> Result<Vec<Point>> {
+    let values: Vec<f64> = if args.is_empty() {
+        Vec::new()
+    } else {
+        args.split('X')
+            .enumerate()
+            .map(|(i, a)| {
+                evaluate(a, &[])
+                    .map_err(|why| format!("%ADD of macro {name}, argument {}: {why}", i + 1))
+            })
+            .collect::<Result<_>>()?
+    };
+    let shapes: Vec<Drawn> = statements
+        .iter()
+        .enumerate()
+        .map(|(i, s)| primitive(name, i + 1, s, &values))
+        .collect::<Result<_>>()?;
+    reduce(name, &shapes)
+}
+
+/// The aperture block of one artwork: the `%AM` macro definitions, then the `%ADD` definitions
+/// that instantiate them, each reduced to the figure it puts on the copper. A macro opens with
+/// `%AM<name>*`, carries one primitive statement per line and closes on a line that is just `%`.
+fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
+    let mut macros: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    let mut lines = tools.lines();
+    while let Some(line) = lines.next() {
+        if let Some(name) = line.strip_prefix("%AM").and_then(|l| l.strip_suffix('*')) {
+            if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+                return Err(format!("unsupported aperture macro name {name:?}"));
+            }
+            if macros.len() >= MAX_MACROS {
+                return Err(format!(
+                    "the artwork defines more aperture macros than the {MAX_MACROS} macro limit"
+                ));
+            }
+            let mut statements: Vec<&str> = Vec::new();
+            let mut bytes = 0;
+            loop {
+                let statement = lines
+                    .next()
+                    .ok_or_else(|| format!("aperture macro {name} is never closed by %"))?;
+                if statement == "%" {
+                    break;
+                }
+                bytes += statement.len() + 1;
+                if bytes > MAX_MACRO_BYTES {
+                    return Err(format!(
+                        "aperture macro {name} carries {bytes} bytes, past the {MAX_MACRO_BYTES} byte body limit"
+                    ));
+                }
+                if statements.len() >= MAX_MACRO_PRIMITIVES {
+                    return Err(format!(
+                        "aperture macro {name} carries more primitives than the {MAX_MACRO_PRIMITIVES} primitive limit"
+                    ));
+                }
+                statements.push(statement.strip_suffix('*').ok_or_else(|| {
+                    format!("aperture macro {name}: unterminated primitive {statement:?}")
+                })?);
+            }
+            if macros.insert(name, statements).is_some() {
+                return Err(format!("aperture macro {name} is defined twice"));
+            }
+            continue;
+        }
+        let definition = body(line, "%ADD", "*%")?;
+        let split = definition
+            .find(|c: char| !c.is_ascii_digit())
+            .ok_or("expected an aperture shape")?;
+        let (id, shape) = definition.split_at(split);
+        let (kind, args) = shape.split_once(',').unwrap_or((shape, ""));
+        let figure = match macros.get(kind) {
+            Some(statements) => Figure::Outline(instantiate(kind, statements, args)?),
+            None if matches!(kind, "C" | "R" | "O") => Figure::Standard(aperture(shape)?),
+            None => {
+                return Err(format!(
+                    "%ADD{id} names {kind:?}, which no aperture macro of this artwork defines"
+                ));
+            }
+        };
+        if figure.min_extent() <= 0 || out.insert(id, figure).is_some() {
+            return Err("invalid aperture".into());
+        }
+    }
+    Ok(out)
+}
+
+/// One position record: `X…Y…D<op>*`, in micrometres.
+fn position(line: &str, suffix: &str) -> Result<Point> {
+    let (x, y) = body(line, "X", suffix)?
+        .split_once('Y')
+        .ok_or("invalid artwork position")?;
+    point([integer(x)?, integer(y)?])
+}
+
+/// The closed contour of one `G36` … `G37` region, in micrometres, without its repeated first
+/// point. A contour is one `D02` move and then `D01` draws that return to where they started; a
+/// contour that does not close, and an aperture flash between `G36` and `G37`, are each refused
+/// by name.
+fn contour<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Result<Vec<Point>> {
+    match lines.next() {
+        Some("G36*") => (),
+        other => {
+            return Err(format!(
+                "a net attribute followed by {other:?}, not by a G36 region"
+            ));
+        }
+    }
+    let mut points = Vec::new();
+    loop {
+        let line = lines.next().ok_or("a G36 region that no G37 closes")?;
+        if line == "G37*" {
+            break;
+        }
+        if line.ends_with("D03*") {
+            return Err(format!("an aperture flash {line:?} inside a G36 region"));
+        }
+        if points.len() > MAX_OUTLINE_VERTICES {
+            return Err(format!(
+                "a region contour longer than the {MAX_OUTLINE_VERTICES} vertex limit"
+            ));
+        }
+        points.push(position(
+            line,
+            if points.is_empty() { "D02*" } else { "D01*" },
+        )?);
+    }
+    if points.len() < 4 || points.first() != points.last() {
+        return Err(format!(
+            "a region contour of {} points that does not close on its first point",
+            points.len()
+        ));
+    }
+    points.pop();
+    Ok(points)
 }
 
 fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
@@ -94,21 +1035,49 @@ fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
     let (tools, records) = body(s, &header, "M02*\n")?
         .split_once("G01*\n")
         .ok_or("expected linear artwork")?;
-    let mut apertures = BTreeMap::new();
-    for line in tools.lines() {
-        let (id, size) = body(line, "%ADD", "*%")?
-            .split_once("C,")
-            .ok_or("expected circular aperture")?;
-        let size = mm(size)?;
-        if size <= 0 || apertures.insert(id, size).is_some() {
-            return Err("invalid aperture".into());
-        }
-    }
+    let apertures = apertures(tools)?;
+    let side = if top { Side::Top } else { Side::Bottom };
+    let mut regions = 0;
     let mut lines = records.lines().peekable();
-    while let Some(select) = lines.next() {
-        let diameter = *apertures
-            .get(body(select, "D", "*")?)
+    while let Some(record) = lines.next() {
+        // A filled region takes no aperture at all: its own net attribute opens the record.
+        if let Some(net) = record
+            .strip_prefix("%TO.N,")
+            .and_then(|l| l.strip_suffix("*%"))
+        {
+            regions += 1;
+            if regions > MAX_REGIONS {
+                return Err(format!(
+                    "the artwork carries more filled regions than the {MAX_REGIONS} region limit"
+                ));
+            }
+            let outline = contour(&mut lines)?;
+            if lines.next() != Some("%TD*%") || strokes.len() >= MAX_RECORDS {
+                return Err("invalid or oversized artwork for connectivity review".into());
+            }
+            strokes.push(Stroke {
+                land: Land {
+                    id: Object::Copper(strokes.len() as u64),
+                    side,
+                    start: outline[0],
+                    end: outline[0],
+                    diameter: 0,
+                    drill: 0,
+                    net: None,
+                },
+                outline,
+                shape: None,
+                label: net.to_owned(),
+                pin: None,
+                region: true,
+            });
+            continue;
+        }
+        let shape = apertures
+            .get(body(record, "D", "*")?)
+            .cloned()
             .ok_or("unknown aperture")?;
+        let diameter = shape.min_extent();
         let label = body(lines.next().ok_or("missing net")?, "%TO.N,", "*%")?.to_owned();
         let pin = if let Some(p) = lines.next_if(|s| s.starts_with("%TO.P,")) {
             let (reference, number) = body(p, "%TO.P,", "*%")?
@@ -118,40 +1087,115 @@ fn copper(s: &str, top: bool, strokes: &mut Vec<Stroke>) -> Result<()> {
         } else {
             None
         };
-        let coordinate = |l: &str, suffix: &str| -> Result<Point> {
-            let (x, y) = body(l, "X", suffix)?
-                .split_once('Y')
-                .ok_or("invalid artwork position")?;
-            point([integer(x)?, integer(y)?])
-        };
         let first = lines.next().ok_or("missing artwork position")?;
-        let (start, end) = if first.ends_with("D03*") {
-            let at = coordinate(first, "D03*")?;
-            (at, at)
+        let (start, end, flash) = if first.ends_with("D03*") {
+            let at = position(first, "D03*")?;
+            (at, at, true)
         } else {
             if pin.is_some() {
                 return Err("terminal attached to track".into());
             }
             (
-                coordinate(first, "D02*")?,
-                coordinate(lines.next().ok_or("missing track end")?, "D01*")?,
+                position(first, "D02*")?,
+                position(lines.next().ok_or("missing track end")?, "D01*")?,
+                false,
             )
         };
-        if lines.next() != Some("%TD*%") || strokes.len() >= 4096 {
+        // A macro aperture dragged along a track sweeps a shape no outline of this reader
+        // states, so it is refused rather than measured as the aperture standing still.
+        if !flash && matches!(shape, Figure::Outline(_)) {
+            return Err(format!(
+                "a macro aperture drawn as a track from {start:?} µm is not read"
+            ));
+        }
+        if lines.next() != Some("%TD*%") || strokes.len() >= MAX_RECORDS {
             return Err("invalid or oversized artwork for connectivity review".into());
         }
         let land = Land {
             id: Object::Copper(strokes.len() as u64),
-            side: if top { Side::Top } else { Side::Bottom },
+            side,
             start,
             end,
             diameter,
             drill: 0,
             net: None,
         };
-        strokes.push(Stroke { land, label, pin });
+        strokes.push(Stroke {
+            land,
+            outline: if flash {
+                shape.outline_at(start)
+            } else {
+                Vec::new()
+            },
+            shape: flash.then_some(shape),
+            label,
+            pin,
+            region: false,
+        });
     }
     Ok(())
+}
+
+/// One solder mask artwork: every opening it carries, as the point it was put at and the
+/// absolute polygon it covers, in micrometres. A mask states no net and no `%TD`: an opening
+/// belongs to whatever copper it exposes, which the comparison establishes rather than believes.
+/// Bounded exactly as a copper artwork is — the same aperture macro limits through
+/// [`apertures`], the same contour and region limits, the same record count — and every record
+/// that is not an opening is refused by name rather than skipped.
+fn mask(s: &str, top: bool) -> Result<Vec<(Point, Vec<Point>)>> {
+    let layer = if top { "Soldermask,Top" } else { "Soldermask,Bot" };
+    let header = format!("%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,{layer}*%\n%LPD*%\n");
+    let (tools, records) = body(s, &header, "M02*\n")?
+        .split_once("G01*\n")
+        .ok_or("expected linear mask artwork")?;
+    let apertures = apertures(tools)?;
+    let mut out: Vec<(Point, Vec<Point>)> = Vec::new();
+    let mut regions = 0;
+    let mut selected: Option<Figure> = None;
+    let mut lines = records.lines();
+    while let Some(record) = lines.next() {
+        if out.len() >= MAX_RECORDS {
+            return Err(format!(
+                "the mask artwork carries more openings than the {MAX_RECORDS} record limit"
+            ));
+        }
+        // A mask opening may be a filled region as much as a flash; it carries no net either way.
+        if record == "G36*" {
+            regions += 1;
+            if regions > MAX_REGIONS {
+                return Err(format!(
+                    "the mask artwork carries more filled regions than the {MAX_REGIONS} region limit"
+                ));
+            }
+            let outline = {
+                let mut rest = std::iter::once(record).chain(lines.by_ref());
+                contour(&mut rest)?
+            };
+            out.push((outline[0], outline));
+            continue;
+        }
+        if let Some(tool) = record.strip_prefix('D').and_then(|r| r.strip_suffix('*')) {
+            selected = Some(
+                apertures
+                    .get(tool)
+                    .cloned()
+                    .ok_or_else(|| format!("unknown mask aperture D{tool}"))?,
+            );
+            continue;
+        }
+        if record.ends_with("D03*") {
+            let at = position(record, "D03*")?;
+            let figure = selected
+                .clone()
+                .ok_or_else(|| format!("a mask opening at {at:?} µm before any aperture"))?;
+            out.push((at, placed(&figure, at)?));
+            continue;
+        }
+        return Err(format!(
+            "a mask record {record:?} that is not an opening is not read"
+        ));
+    }
+    Ok(out)
 }
 
 // CSV subset of the board profile. Quoted cells can contain commas and escaped quotes.
@@ -230,10 +1274,11 @@ fn assembly(design: &Design, bom: &str, placements: &str) -> Result<()> {
         let i = expected
             .remove(reference.as_str())
             .ok_or("unknown or duplicate placement")?;
+        let face = if i.mirrored { "Bottom" } else { "Top" };
         if footprint != design.parts[&i.part].footprint
             || [mm(&x)?, mm(&y)?] != point(i.board_at)?
-            || integer(&angle)? != i64::from(i.quarter_turns) * 90
-            || side != "Top"
+            || mdeg(&angle)? != i.rotation_mdeg
+            || side != face
         {
             return Err(format!("placement differs for {reference}"));
         }
@@ -244,8 +1289,166 @@ fn assembly(design: &Design, bom: &str, placements: &str) -> Result<()> {
     Ok(())
 }
 
+/// The orientation of a land in the board frame: the occurrence's turn with the land's own, and
+/// the land's own reversed where the package is reflected onto the back face. Re-derived here
+/// from the document; this reader never calls the writer's own code.
+fn land_rotation(i: &crate::Instance, land_mdeg: i32) -> i32 {
+    let total = if i.mirrored {
+        i.rotation_mdeg - land_mdeg
+    } else {
+        i.rotation_mdeg + land_mdeg
+    };
+    total.rem_euclid(360_000)
+}
+
+/// The rounded rectangle `size` on corner `radius`, turned `rotation_mdeg`, as the very
+/// primitives an aperture macro states it with: the two crossed centre rectangles and the four
+/// corner circles. Sizes are nanometres, as the document holds them. A degenerate member — a
+/// centre rectangle of no width, corners that fall together — is kept here and dropped by
+/// [`reduce`], which is what a macro that never stated it reads back as.
+fn rounded(size: Point, radius: i64, rotation_mdeg: i32) -> Result<Vec<Drawn>> {
+    let (w, h) = (size[0] as f64 / 1e6, size[1] as f64 / 1e6);
+    let r = radius as f64 / 1e6;
+    let rotation = f64::from(rotation_mdeg) / 1000.;
+    let turn_mdeg = millidegree(rotation)?;
+    let mut out = Vec::new();
+    for [bw, bh] in [[w - 2. * r, h], [w, h - 2. * r]] {
+        out.push(Drawn {
+            outline: rectangle(bw, bh, [0., 0.], rotation)?,
+            stated: Stated::Bar {
+                centre: [0, 0],
+                size: [nanometre(bw)?, nanometre(bh)?],
+                turn_mdeg,
+            },
+        });
+    }
+    for (x, y) in [
+        (w / 2. - r, h / 2. - r),
+        (r - w / 2., h / 2. - r),
+        (r - w / 2., r - h / 2.),
+        (w / 2. - r, r - h / 2.),
+    ] {
+        out.push(Drawn {
+            outline: circle(turn([x, y], rotation), r)?,
+            stated: Stated::Disc {
+                centre: [nanometre(x)?, nanometre(y)?],
+                radius: nanometre(r)?,
+                turn_mdeg,
+            },
+        });
+    }
+    Ok(out)
+}
+
+/// The polygon a land covers about its own centre, in micrometres, turned `rotation_mdeg` in the
+/// board frame. Sizes arrive in nanometres. A rectangle and a circle are exact; a stadium and a
+/// rounded rectangle go through the same reduction an aperture macro of them goes through, so the
+/// comparison is between the document's parameters and the file's, never between two different
+/// approximations of one shape.
+fn land_outline(land: &crate::Land, rotation_mdeg: i32) -> Result<Vec<Point>> {
+    let degrees = f64::from(rotation_mdeg) / 1000.;
+    Ok(match land {
+        crate::Land::Circle { diameter } => circle([0., 0.], *diameter as f64 / 2e6)?,
+        crate::Land::Rect { size } => rectangle(
+            size[0] as f64 / 1e6,
+            size[1] as f64 / 1e6,
+            [0., 0.],
+            degrees,
+        )?,
+        crate::Land::Oval { size } => reduce(
+            "an oval land",
+            &rounded(*size, size[0].min(size[1]) / 2, rotation_mdeg)?,
+        )?,
+        crate::Land::RoundRect { size, radius } => {
+            reduce("a rounded land", &rounded(*size, *radius, rotation_mdeg)?)?
+        }
+        // No aperture of this reader is an outlined standard land: an outlined pad is read from
+        // the board polygon the document states for it, which arrives already turned.
+        crate::Land::Polygon { outline } => {
+            outline.iter().copied().map(point).collect::<Result<_>>()?
+        }
+    })
+}
+
+/// A file aperture states its land in micrometres; this is that same land in the nanometres the
+/// shared reduction works in. The two units meet only here.
+fn as_nanometres(land: &crate::Land) -> crate::Land {
+    let up = |v: i64| v * 1000;
+    match land {
+        crate::Land::Circle { diameter } => crate::Land::Circle {
+            diameter: up(*diameter),
+        },
+        crate::Land::Rect { size } => crate::Land::Rect { size: size.map(up) },
+        crate::Land::Oval { size } => crate::Land::Oval { size: size.map(up) },
+        crate::Land::RoundRect { size, radius } => crate::Land::RoundRect {
+            size: size.map(up),
+            radius: up(*radius),
+        },
+        crate::Land::Polygon { outline } => crate::Land::Polygon {
+            outline: outline.iter().map(|p| p.map(up)).collect(),
+        },
+    }
+}
+
+/// The polygon one aperture puts on the copper, in micrometres about the flash point. A standard
+/// aperture is reduced here exactly as a macro is, so a round land and a macro of the same radius
+/// read back as the same ring: the review compares two shapes, never two spellings of one shape.
+fn figure_outline(figure: &Figure) -> Result<Vec<Point>> {
+    match figure {
+        Figure::Outline(points) => Ok(points.clone()),
+        Figure::Standard(land) => land_outline(&as_nanometres(land), 0),
+    }
+}
+
+/// The polygon a figure covers flashed at `at`, in absolute micrometres.
+fn placed(figure: &Figure, at: Point) -> Result<Vec<Point>> {
+    Ok(figure_outline(figure)?
+        .into_iter()
+        .map(|p| [at[0] + p[0], at[1] + p[1]])
+        .collect())
+}
+
+/// The polygon a terminal's land has to be delivered as, in absolute micrometres about `at`.
+/// `local` is an outlined land's real board polygon about its own flash point, in nanometres,
+/// which the document states directly.
+fn delivered_ring(
+    land: &crate::Land,
+    rotation_mdeg: i32,
+    local: &[Point],
+    at: Point,
+) -> Result<Vec<Point>> {
+    let own = match land {
+        crate::Land::Polygon { .. } => {
+            if local.len() < 3 {
+                return Err("an outlined land without a board polygon".into());
+            }
+            local.iter().copied().map(point).collect::<Result<Vec<_>>>()?
+        }
+        other => land_outline(other, rotation_mdeg)?,
+    };
+    Ok(own.into_iter().map(|p| [at[0] + p[0], at[1] + p[1]]).collect())
+}
+
+/// Whether the revision exposes this land at all. The layer set names the mask faces a pad takes;
+/// *which* face an opening belongs on is settled by the copper it exposes, so the set is read here
+/// only to tell a land the revision deliberately covers from one it means to expose. A set naming
+/// no mask face at all is a covered land.
+fn mask_opened(t: &crate::Terminal) -> bool {
+    t.layers()
+        .mask
+        .iter()
+        .any(|name| matches!(name.as_str(), "F.Mask" | "B.Mask" | "*.Mask"))
+}
+
 /// Reconstruct terminal partitions from the delivered files. Require a plated annulus
 /// on both sides at each drill. A single-sided flash cannot conduct through the board.
+///
+/// A macro aperture and a filled region take part as the polygons they reduce to, so copper
+/// poured over a pad of another net reads as the short it is.
+///
+/// Both solder mask artworks are read the same way and compared against the copper they have to
+/// open over: a land the revision exposes needs an opening on its own face, that opening has to
+/// cover the land rather than merely meet it, and an opening that covers no land is reported too.
 pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Review> {
     let get = |name: &str| {
         files
@@ -260,7 +1463,10 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     let mut strokes = vec![];
     copper(get("top.gbr")?, true, &mut strokes)?;
     copper(get("bottom.gbr")?, false, &mut strokes)?;
+    let mask_top = mask(get("mask-top.gbr")?, true)?;
+    let mask_bottom = mask(get("mask-bottom.gbr")?, false)?;
     let mut expected = Holes::new();
+    let mut exposed: BTreeMap<Terminal, bool> = BTreeMap::new();
     let mut pads = BTreeMap::new();
     let mut terminals = BTreeMap::new();
     for (&instance, i) in &d.instances {
@@ -270,14 +1476,34 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 .select(Pin { instance, terminal })
                 .ok_or("missing terminal")?;
             let at = point(selection.board_at)?;
-            if t.drill > 0 {
-                expected.insert(at, um(t.drill)?);
+            if t.drill() > 0 {
+                expected.insert(at, um(t.drill())?);
             }
+            let land = t.land();
+            // An outlined land is delivered as its own board polygon about the flash point,
+            // which the document states directly; nothing of the writer is consulted for it.
+            let local: Vec<Point> = match land {
+                crate::Land::Polygon { .. } => d
+                    .pad_outline(Pin { instance, terminal })
+                    .ok_or("invalid pad outline")?
+                    .into_iter()
+                    .map(|v| [v[0] - selection.board_at[0], v[1] - selection.board_at[1]])
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let ring = ring_key(&delivered_ring(
+                &land,
+                land_rotation(i, t.rotation_mdeg),
+                &local,
+                at,
+            )?);
+            let face = crate::pad_side(i, t);
             for top in [true, false] {
-                if t.side == Side::Both || (t.side == Side::Top) == top {
-                    pads.insert((pin.clone(), top), (at, um(t.diameter)?));
+                if t.hole().through() || face == Side::Both || (face == Side::Top) == top {
+                    pads.insert((pin.clone(), top), ring.clone());
                 }
             }
+            exposed.insert(pin.clone(), mask_opened(t));
             terminals.insert(pin, selection.net);
         }
     }
@@ -299,7 +1525,11 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         let a = &s.land;
         let top = a.side == Side::Top;
         if let Some(pin) = &s.pin {
-            if pads.remove(&(pin.clone(), top)) != Some((a.start, a.diameter)) {
+            let delivered = match &s.shape {
+                Some(shape) => Some(ring_key(&placed(shape, a.start)?)),
+                None => None,
+            };
+            if pads.remove(&(pin.clone(), top)) != delivered {
                 return Err(format!("incorrect TO.P or land for {pin:?}"));
             }
         }
@@ -307,7 +1537,9 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             annuli.insert((a.start, top), idx);
         }
         for (j, other) in strokes[..idx].iter().enumerate() {
-            if a.side == other.land.side && a.spacing(&other.land).0 <= 0.0 {
+            if a.side == other.land.side
+                && spacing_with(a, &s.outline, &other.land, &other.outline).0 <= 0.0
+            {
                 sets.join(idx, j);
             }
         }
@@ -341,13 +1573,99 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             return Err(format!("open copper on {} at {pin:?}", d.nets[&id].name));
         }
     }
+    // A filled region declares a net it cannot prove. Where it reaches a terminal group the two
+    // names have to agree, and where it reaches none it founds a group of its own so that its
+    // copper is still accounted for. It is never counted as a net's connection.
+    let mut poured: BTreeMap<usize, &str> = BTreeMap::new();
     for (idx, s) in strokes.iter().enumerate() {
-        let &(net, pin) = groups
-            .get(&sets.root(idx))
-            .ok_or("isolated copper without terminal")?;
-        let name = net.map_or("N/C", |id| d.nets[&id].name.as_str());
-        if name != s.label {
-            return Err(format!("TO.N differs from copper at {pin:?}"));
+        if !s.region {
+            continue;
+        }
+        let root = sets.root(idx);
+        let at = s.land.start;
+        if let Some(&(net, pin)) = groups.get(&root) {
+            let name = net.map_or("N/C", |id| d.nets[&id].name.as_str());
+            if name != s.label {
+                return Err(format!(
+                    "short between the {} region at {at:?} µm and {name} at {pin:?}",
+                    s.label
+                ));
+            }
+        } else if let Some(other) = poured.insert(root, s.label.as_str())
+            && other != s.label
+        {
+            return Err(format!(
+                "short between the {} region at {at:?} µm and the {other} region",
+                s.label
+            ));
+        }
+    }
+    for (idx, s) in strokes.iter().enumerate() {
+        let root = sets.root(idx);
+        match groups.get(&root) {
+            Some(&(net, pin)) => {
+                let name = net.map_or("N/C", |id| d.nets[&id].name.as_str());
+                if name != s.label {
+                    return Err(format!("TO.N differs from copper at {pin:?}"));
+                }
+            }
+            None => {
+                let name = *poured
+                    .get(&root)
+                    .ok_or("isolated copper without terminal")?;
+                if name != s.label {
+                    return Err(format!(
+                        "TO.N differs from the {name} region at {:?} µm",
+                        s.land.start
+                    ));
+                }
+            }
+        }
+    }
+    // The solder mask, against the copper it has to open over. Every delivered land is a land
+    // the comparison above already proved equal to the one the revision states, so measuring the
+    // mask against the delivered flash measures it against the revision.
+    let mut lands: BTreeMap<bool, Vec<(Terminal, Point, Vec<Point>, bool)>> = BTreeMap::new();
+    for s in &strokes {
+        if let (Some(pin), Some(shape)) = (&s.pin, &s.shape) {
+            lands.entry(s.land.side == Side::Top).or_default().push((
+                pin.clone(),
+                s.land.start,
+                placed(shape, s.land.start)?,
+                exposed.get(pin).copied().unwrap_or(true),
+            ));
+        }
+    }
+    let mut mask_openings = 0;
+    for (top, delivered) in [(true, &mask_top), (false, &mask_bottom)] {
+        let face = if top { "top" } else { "bottom" };
+        let here = lands.get(&top).map(Vec::as_slice).unwrap_or_default();
+        mask_openings += delivered.len();
+        for (pin, centre, land, open) in here {
+            if !*open || delivered.iter().any(|(_, opening)| covers(opening, land)) {
+                continue;
+            }
+            // An opening that holds the land's centre is there and too small; none at all is a
+            // land the mask never opened over, or opened over on the other face only.
+            return Err(
+                match delivered.iter().find(|(_, o)| covers(o, &[*centre])) {
+                    Some((at, _)) => format!(
+                        "the {face} mask opening at {at:?} µm does not cover the land of {pin:?}"
+                    ),
+                    None => format!("the {face} mask has no opening over {pin:?}"),
+                },
+            );
+        }
+        for (at, opening) in delivered {
+            match here.iter().find(|(_, _, land, _)| covers(opening, land)) {
+                None => return Err(format!("a {face} mask opening at {at:?} µm covers no land")),
+                Some((pin, _, _, false)) => {
+                    return Err(format!(
+                        "the {face} mask opens over {pin:?}, which the revision covers"
+                    ));
+                }
+                Some(_) => (),
+            }
         }
     }
     Ok(Review {
@@ -355,5 +1673,662 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
         holes: holes.len(),
         terminals: terminals.len(),
         nets: connected.len(),
+        mask_openings,
     })
+}
+
+/// The bounds a delivered XML document is read under. Defaults: 4 MiB of input, 32 nested
+/// elements, 65 536 elements and 4 096 bytes in one attribute value. A doctype declaration and an
+/// external DTD are refused outright, at any size, and so is any entity the five XML predefines do
+/// not define.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadLimits {
+    pub max_bytes: usize,
+    pub max_depth: usize,
+    pub max_elements: usize,
+    pub max_attr_bytes: usize,
+}
+impl Default for ReadLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: 4 * 1024 * 1024,
+            max_depth: 32,
+            max_elements: 65_536,
+            max_attr_bytes: 4_096,
+        }
+    }
+}
+
+/// One element of the bounded document: its local name, its attributes and the elements inside
+/// it. There is no parent link: every reader here descends from a known element — the document,
+/// a step, a layer feature — and none of them ever walks back up, so storing one would be a
+/// second edge to keep correct for no reader's benefit.
+#[derive(Clone, Debug)]
+struct Node {
+    name: String,
+    attrs: BTreeMap<String, String>,
+    children: Vec<usize>,
+}
+impl Node {
+    fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs.get(name).map(String::as_str)
+    }
+}
+
+/// The IPC-2581 namespace the delivery must declare.
+pub const IPC2581_NAMESPACE: &str = "http://webstds.ipc.org/2581";
+
+/// A bounded pull over the document, driven by `quick-xml`. There is no DTD support and no
+/// external resolution: a doctype is refused outright rather than honoured. Character references
+/// and the five predefined entities resolve; any other named entity is an error that names it.
+fn scan(text: &str, limits: &ReadLimits) -> Result<Vec<Node>> {
+    if text.len() > limits.max_bytes {
+        return Err(format!(
+            "delivery of {} bytes exceeds the {} byte read limit",
+            text.len(),
+            limits.max_bytes
+        ));
+    }
+    if !text.is_ascii() {
+        return Err("the delivery profile is ASCII".into());
+    }
+    let mut reader = Reader::from_str(text);
+    let config = reader.config_mut();
+    // A mismatched close is an error, never silence; an empty element stays one event; a lone
+    // `&` is ill-formed rather than literal text.
+    config.check_end_names = true;
+    config.allow_unmatched_ends = false;
+    config.expand_empty_elements = false;
+    config.allow_dangling_amp = false;
+
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    loop {
+        match reader.read_event().map_err(refusal)? {
+            Event::Eof => break,
+            // A DTD is a declaration this reader has no business honouring, whatever it says.
+            Event::DocType(_) => return Err("doctype declaration or DTD refused".into()),
+            Event::CData(_) => return Err("markup declaration refused".into()),
+            // Text is not read, but a reference inside it is still resolved, so an unknown
+            // entity is refused by name rather than passing as an empty string.
+            Event::GeneralRef(reference) => {
+                resolve(&reference)?;
+            }
+            Event::Start(start) => {
+                let index = open(&mut nodes, &stack, &start, limits)?;
+                if stack.len() >= limits.max_depth {
+                    return Err(format!(
+                        "delivery nests past the {} element depth limit",
+                        limits.max_depth
+                    ));
+                }
+                stack.push(index);
+            }
+            Event::Empty(start) => {
+                open(&mut nodes, &stack, &start, limits)?;
+            }
+            Event::End(_) => {
+                // `check_end_names` already proved this closes the open element.
+                stack.pop();
+            }
+            Event::Text(_) | Event::Comment(_) | Event::Decl(_) | Event::PI(_) => (),
+        }
+    }
+    if !stack.is_empty() {
+        return Err("unclosed element".into());
+    }
+    if nodes.is_empty() {
+        return Err("empty delivery".into());
+    }
+    Ok(nodes)
+}
+
+/// Record one opened element, counting it against the element bound and reading its attributes.
+/// Returns its index in the walked list.
+fn open(
+    nodes: &mut Vec<Node>,
+    stack: &[usize],
+    start: &BytesStart<'_>,
+    limits: &ReadLimits,
+) -> Result<usize> {
+    let name = start.local_name().as_ref().to_owned();
+    if name.is_empty() {
+        return Err("element without a name".into());
+    }
+    let attrs = attributes(start, limits)?;
+    if nodes.len() >= limits.max_elements {
+        return Err(format!(
+            "delivery exceeds the {} element limit",
+            limits.max_elements
+        ));
+    }
+    let parent = stack.last().copied();
+    let index = nodes.len();
+    nodes.push(Node {
+        name,
+        attrs,
+        children: Vec::new(),
+    });
+    // The one edge the tree keeps: the enclosing element gains this one as a child.
+    if let Some(p) = parent {
+        nodes[p].children.push(index);
+    }
+    Ok(index)
+}
+
+/// The attributes of one element, keyed by the name as written so that `xmlns` and `xmlns:ipc`
+/// stay distinguishable. Each raw value is measured against the bound before it is unescaped.
+fn attributes(start: &BytesStart<'_>, limits: &ReadLimits) -> Result<BTreeMap<String, String>> {
+    let mut attrs = BTreeMap::new();
+    for attribute in start.attributes() {
+        let attribute = attribute.map_err(|why| format!("malformed attribute: {why}"))?;
+        let key = attribute.key.as_ref().to_owned();
+        if attribute.value.len() > limits.max_attr_bytes {
+            return Err(format!(
+                "attribute {key} carries {} bytes, past the {} byte limit",
+                attribute.value.len(),
+                limits.max_attr_bytes
+            ));
+        }
+        let value = attribute
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(refusal)?;
+        attrs.insert(key, value.into_owned());
+    }
+    Ok(attrs)
+}
+
+/// One reference in text: a character reference or one of the five XML predefines. Anything else
+/// is refused by name, because a silently empty expansion would read as missing data.
+fn resolve(reference: &BytesRef<'_>) -> Result<String> {
+    if let Some(character) = reference.resolve_char_ref().map_err(refusal)? {
+        return Ok(character.to_string());
+    }
+    let name: &str = reference;
+    resolve_predefined_entity(name)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("entity reference refused: unknown entity &{name};"))
+}
+
+/// A `quick-xml` failure in this reader's own words, keeping the wording each refusal already had.
+fn refusal(error: XmlError) -> String {
+    match error {
+        XmlError::Escape(EscapeError::UnrecognizedEntity(_, name)) => {
+            format!("entity reference refused: unknown entity &{name};")
+        }
+        XmlError::Escape(other) => format!("entity reference refused: {other}"),
+        XmlError::IllFormed(IllFormedError::MismatchedEndTag { expected, found }) => {
+            format!("{expected:?} closed by {found:?}")
+        }
+        XmlError::IllFormed(IllFormedError::UnmatchedEndTag(_)) => {
+            "unbalanced closing element".into()
+        }
+        XmlError::IllFormed(IllFormedError::MissingEndTag(_)) => "unclosed element".into(),
+        other => format!("malformed delivery: {other}"),
+    }
+}
+
+/// Every element of `nodes` with this local name.
+fn named<'a>(nodes: &'a [Node], name: &'static str) -> impl Iterator<Item = &'a Node> + 'a {
+    nodes.iter().filter(move |n| n.name == name)
+}
+
+/// What an independent reader reconstructs from an IPC-2581C delivery. `groups` is built from
+/// the copper geometry alone; `nets` is what the file claims. Comparing the two is the only way
+/// to show that a broken path with unchanged net attributes is in fact broken.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Readback {
+    pub placements: Vec<(String, Point, i32, Side)>,
+    /// Component holes: where, the hole itself, and whether it is plated.
+    pub holes: Vec<(Point, Hole, bool)>,
+    pub vias: Vec<(Point, Hole)>,
+    /// Connected groups of component pins, reconstructed from the copper.
+    pub groups: Vec<BTreeSet<String>>,
+    /// The pin sets the file assigns to each net name, counted once per pin per net.
+    pub nets: BTreeMap<String, BTreeSet<String>>,
+    /// Every delivered pad: its pin, its centre and the copper layer it stands on.
+    pub pads: Vec<(String, Point, usize)>,
+    /// The orientation every delivered pad **states**, in thousandths of a degree, beside the pin
+    /// it names. Read and kept rather than believed: [`blocks_release`] compares it against the
+    /// orientation re-derived from the document, which is the only way a stated angle can be
+    /// shown wrong. A pad that states no `rotation` reads back as zero, which is what a reader
+    /// that cannot find one has to assume.
+    pub pad_rotations: Vec<(String, i32)>,
+}
+
+/// An exact decimal in millimetres from the delivery, in nanometres.
+fn xml_nm(value: &str) -> Result<i64> {
+    crate::exact_nm(value)
+}
+
+/// Read a delivered IPC-2581 revision C document, independently of the exporter.
+pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
+    let nodes = scan(xml, &limits)?;
+    let root = &nodes[0];
+    if root.name != "IPC-2581" {
+        return Err(format!("{} is not an IPC-2581 delivery", root.name));
+    }
+    if !root
+        .attrs
+        .iter()
+        .any(|(k, v)| (k == "xmlns" || k.starts_with("xmlns:")) && v == IPC2581_NAMESPACE)
+    {
+        return Err("the delivery does not declare the IPC-2581 namespace".into());
+    }
+    if root.attr("revision") != Some("C") {
+        return Err(format!(
+            "unsupported IPC-2581 revision {:?}",
+            root.attr("revision").unwrap_or("absent")
+        ));
+    }
+
+    // The copper stack, by declared sequence.
+    let mut order: Vec<(usize, String)> = Vec::new();
+    for layer in named(&nodes, "Layer").filter(|l| l.attr("layerFunction") == Some("CONDUCTOR")) {
+        let name = layer.attr("name").ok_or("a layer without a name")?;
+        let sequence = layer
+            .attr("sequence")
+            .and_then(|s| s.parse::<usize>().ok())
+            .ok_or_else(|| format!("layer {name} has no sequence"))?;
+        order.push((sequence, name.to_owned()));
+    }
+    order.sort();
+    let index: BTreeMap<&str, usize> = order
+        .iter()
+        .enumerate()
+        .map(|(i, (_, name))| (name.as_str(), i))
+        .collect();
+    if index.is_empty() {
+        return Err("the delivery declares no conductor layer".into());
+    }
+    let bottom = index.len() - 1;
+    let mut out = Readback::default();
+    for part in named(&nodes, "Component") {
+        let reference = part.attr("refDes").ok_or("a component without a refDes")?;
+        let place = part
+            .children
+            .iter()
+            .map(|c| &nodes[*c])
+            .find(|c| c.name == "Location")
+            .ok_or_else(|| format!("component {reference} has no location"))?;
+        let at = [
+            xml_nm(place.attr("x").ok_or("a location without x")?)?,
+            xml_nm(place.attr("y").ok_or("a location without y")?)?,
+        ];
+        let rotation = part.attr("rotation").unwrap_or("0");
+        let (whole, frac) = rotation.split_once('.').unwrap_or((rotation, ""));
+        if frac.len() > 3 {
+            return Err(format!("rotation {rotation:?} is finer than a millidegree"));
+        }
+        let mdeg = whole.parse::<i32>().map_err(|_| "invalid rotation")? * 1000
+            + frac.parse::<i32>().unwrap_or(0) * 10i32.pow(3 - frac.len() as u32);
+        let side = match part.attr("layerRef") {
+            Some(name) if index.get(name) == Some(&0) => Side::Top,
+            Some(name) if index.get(name) == Some(&bottom) => Side::Bottom,
+            _ => Side::Both,
+        };
+        out.placements.push((reference.to_owned(), at, mdeg, side));
+    }
+    let mut spans: Vec<(Point, (usize, usize))> = Vec::new();
+    for hole in named(&nodes, "Hole") {
+        let diameter = xml_nm(hole.attr("diameter").ok_or("a hole without a diameter")?)?;
+        let at = [
+            xml_nm(hole.attr("x").ok_or("a hole without x")?)?,
+            xml_nm(hole.attr("y").ok_or("a hole without y")?)?,
+        ];
+        let span = (
+            hole.attr("spanFrom")
+                .and_then(|s| s.parse::<usize>().ok())
+                .map_or(0, |s| s.saturating_sub(1)),
+            hole.attr("spanTo")
+                .and_then(|s| s.parse::<usize>().ok())
+                .map_or(bottom, |s| s.saturating_sub(1).min(bottom)),
+        );
+        spans.push((at, span));
+        match hole.attr("platingStatus") {
+            Some("VIA") => out.vias.push((at, Hole::Round { diameter })),
+            Some("PLATED") => out.holes.push((at, Hole::Round { diameter }, true)),
+            Some("NON_PLATED") | Some("NONPLATED") => {
+                out.holes.push((at, Hole::Round { diameter }, false))
+            }
+            other => {
+                return Err(format!(
+                    "hole plating status {:?} is not read",
+                    other.unwrap_or("absent")
+                ));
+            }
+        }
+    }
+    // Copper, layer by layer, as geometry. The net attribute is recorded beside it, never used
+    // to join two pieces.
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut owners: Vec<Option<String>> = Vec::new();
+    for feature in named(&nodes, "LayerFeature") {
+        let layer = feature
+            .attr("layerRef")
+            .ok_or("a layer feature without a layer")?;
+        let Some(&on) = index.get(layer) else {
+            continue;
+        };
+        for set in feature.children.iter().map(|c| &nodes[*c]) {
+            if set.name != "Set" {
+                continue;
+            }
+            let net = set.attr("net").unwrap_or("N/C").to_owned();
+            for item in set.children.iter().map(|c| &nodes[*c]) {
+                let mut push = |form: Form, owner: Option<String>| {
+                    pieces.push(Piece {
+                        object: Object::Copper(pieces.len() as u64),
+                        net: None,
+                        span: (on, on),
+                        form,
+                    });
+                    owners.push(owner);
+                };
+                match item.name.as_str() {
+                    "Pad" => {
+                        let kids: Vec<&Node> = item.children.iter().map(|c| &nodes[*c]).collect();
+                        let place = kids
+                            .iter()
+                            .find(|c| c.name == "Location")
+                            .ok_or("a pad without a location")?;
+                        let at = [
+                            xml_nm(place.attr("x").ok_or("a pad without x")?)?,
+                            xml_nm(place.attr("y").ok_or("a pad without y")?)?,
+                        ];
+                        let size = kids.iter().find(|c| c.name == "StandardPrimitive");
+                        let width = size
+                            .and_then(|s| s.attr("sizeX"))
+                            .map(xml_nm)
+                            .transpose()?
+                            .unwrap_or(0);
+                        let height = size
+                            .and_then(|s| s.attr("sizeY"))
+                            .map(xml_nm)
+                            .transpose()?
+                            .unwrap_or(width);
+                        // The orientation the primitive states. It is recorded, never folded
+                        // into the geometry below: this profile reverses y for positions while
+                        // stating angles in the board frame, so mixing the two would reconstruct
+                        // copper in neither frame. It is compared against the document instead.
+                        let stated_turn = size
+                            .and_then(|s| s.attr("rotation"))
+                            .map(mdeg)
+                            .transpose()?
+                            .unwrap_or(0);
+                        let owner = match kids.iter().find(|c| c.name == "PinRef") {
+                            None => None,
+                            Some(reference) => {
+                                let part =
+                                    reference.attr("componentRef").ok_or("a pin without a part")?;
+                                let pin = reference.attr("pin").ok_or("a pin without a number")?;
+                                let name = format!("{part}.{pin}");
+                                out.nets.entry(net.clone()).or_default().insert(name.clone());
+                                out.pads.push((name.clone(), at, on));
+                                out.pad_rotations.push((name.clone(), stated_turn));
+                                Some(name)
+                            }
+                        };
+                        let form = if width == height {
+                            Form::Capsule {
+                                a: at,
+                                b: at,
+                                width,
+                            }
+                        } else {
+                            let (w, h) = (width / 2, height / 2);
+                            Form::Polygon {
+                                points: vec![
+                                    [at[0] - w, at[1] - h],
+                                    [at[0] + w, at[1] - h],
+                                    [at[0] + w, at[1] + h],
+                                    [at[0] - w, at[1] + h],
+                                ],
+                            }
+                        };
+                        push(form, owner);
+                    }
+                    "Features" => {
+                        for shape in item.children.iter().map(|c| &nodes[*c]) {
+                            match shape.name.as_str() {
+                                "Line" => {
+                                    let read = |key: &str| -> Result<i64> {
+                                        xml_nm(
+                                            shape
+                                                .attr(key)
+                                                .ok_or_else(|| format!("a line without {key}"))?,
+                                        )
+                                    };
+                                    push(
+                                        Form::Capsule {
+                                            a: [read("startX")?, read("startY")?],
+                                            b: [read("endX")?, read("endY")?],
+                                            width: read("width")?,
+                                        },
+                                        None,
+                                    );
+                                }
+                                "Polygon" => {
+                                    let mut points = Vec::new();
+                                    for step in shape.children.iter().map(|c| &nodes[*c]) {
+                                        if step.name == "PolyStepSegment" {
+                                            points.push([
+                                                xml_nm(step.attr("x").ok_or("a step without x")?)?,
+                                                xml_nm(step.attr("y").ok_or("a step without y")?)?,
+                                            ]);
+                                        }
+                                    }
+                                    if points.len() >= 3 {
+                                        push(Form::Polygon { points }, None);
+                                    }
+                                }
+                                _ => (),
+                            }
+                        }
+                    }
+                    _ => (),
+                }
+            }
+        }
+    }
+    // A hole joins the copper it passes through, on every layer of its span.
+    for (at, span) in spans {
+        pieces.push(Piece {
+            object: Object::Copper(pieces.len() as u64),
+            net: None,
+            span,
+            form: Form::Capsule {
+                a: at,
+                b: at,
+                width: 1,
+            },
+        });
+        owners.push(None);
+    }
+    let mut sets = Sets::new(pieces.len());
+    for (i, a) in pieces.iter().enumerate() {
+        for (j, b) in pieces.iter().enumerate().skip(i.saturating_add(1)) {
+            if a.touches(b) {
+                sets.join(i, j);
+            }
+        }
+    }
+    let mut islands: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+    for (i, owner) in owners.iter().enumerate() {
+        let root = sets.root(i);
+        let group = islands.entry(root).or_default();
+        if let Some(name) = owner {
+            group.insert(name.clone());
+        }
+    }
+    out.groups = islands.into_values().filter(|g| !g.is_empty()).collect();
+    out.placements.sort();
+    out.holes.sort();
+    out.vias.sort();
+    out.pads.sort();
+    out.pad_rotations.sort();
+    Ok(out)
+}
+
+/// One reason a delivery may not be published. Editing the document stays available: a blocked
+/// release is a list of reasons, never an error that aborts the source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocking {
+    pub reason: String,
+    pub objects: Vec<String>,
+}
+
+/// Why this readback may not be published against `doc`. A mirrored bottom placement, a missing
+/// review and a changed source are each a distinct reason, and so is copper that does not carry
+/// the continuity the file claims.
+pub fn blocks_release(
+    readback: &Readback,
+    doc: &Document,
+    reviewed: bool,
+    source_digest: &str,
+    published_digest: &str,
+) -> Vec<Blocking> {
+    let mut out = Vec::new();
+    let mut block = |reason: String, objects: Vec<String>| out.push(Blocking { reason, objects });
+    if !reviewed {
+        block(
+            "the manufacturing review has not been recorded for this revision".into(),
+            Vec::new(),
+        );
+    }
+    if source_digest != published_digest {
+        block(
+            "the source changed after the review was recorded".into(),
+            vec![source_digest.to_owned(), published_digest.to_owned()],
+        );
+    }
+    let d = doc.design();
+    let frame = AssemblyFrame {
+        stack_nm: 1_600_000,
+        origin_nm: [0, 0],
+    };
+    let mut expected_face = BTreeMap::new();
+    for i in d.instances.values() {
+        expected_face.insert(
+            i.label.as_str(),
+            if i.mirrored {
+                Side::Bottom
+            } else {
+                Side::Top
+            },
+        );
+    }
+    for (reference, _, _, side) in &readback.placements {
+        match expected_face.get(reference.as_str()) {
+            None => block(
+                format!("the delivery places {reference}, which the revision does not"),
+                vec![reference.clone()],
+            ),
+            Some(face) if face != side => block(
+                format!("a mirrored bottom placement: {reference} is delivered on the other face"),
+                vec![reference.clone()],
+            ),
+            Some(_) => (),
+        }
+    }
+    // Transformed pad centres, in one frame. A reflection about an unchanged origin keeps every
+    // summary and still moves the copper.
+    let mut expected_pads = BTreeMap::new();
+    // And the orientation each land actually has on the board, re-derived here from the
+    // document's own placement and land angles. A delivery that states a land's angle inside its
+    // own footprint keeps every position, every face and every net name intact, so this is the
+    // only comparison that can show the stated angle wrong.
+    let mut expected_turn = BTreeMap::new();
+    for (&instance, i) in &d.instances {
+        for (&terminal, t) in &d.parts[&i.part].terminals {
+            if let Some(s) = d.select(Pin { instance, terminal }) {
+                let face = if t.hole().through() {
+                    Side::Both
+                } else {
+                    crate::pad_side(i, t)
+                };
+                let [x, y, _] = to_assembly(&frame, s.board_at, face);
+                let name = format!("{}.{}", i.label, t.pin);
+                expected_turn.insert(name.clone(), land_rotation(i, t.rotation_mdeg));
+                expected_pads.insert(name, [x, y]);
+            }
+        }
+    }
+    for (name, stated) in &readback.pad_rotations {
+        if let Some(expected) = expected_turn.get(name)
+            && stated.rem_euclid(360_000) != *expected
+        {
+            block(
+                format!(
+                    "pad {name} states a {} mdeg orientation, not the {expected} mdeg the land has on the board",
+                    stated.rem_euclid(360_000)
+                ),
+                vec![name.clone()],
+            );
+        }
+    }
+    for (name, at, _) in &readback.pads {
+        match expected_pads.get(name) {
+            None => block(
+                format!("the delivery carries pad {name}, which the revision does not"),
+                vec![name.clone()],
+            ),
+            Some(expected) if expected != at => block(
+                format!(
+                    "pad {name} lands at {at:?} nm, away from the accepted placement at {expected:?} nm"
+                ),
+                vec![name.clone()],
+            ),
+            Some(_) => (),
+        }
+    }
+    for name in expected_pads.keys() {
+        if !readback.pads.iter().any(|(pad, _, _)| pad == name) {
+            block(
+                format!("the delivery omits pad {name}"),
+                vec![name.clone()],
+            );
+        }
+    }
+    // Declared nets against the accepted revision.
+    let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for net in d.nets.values() {
+        for pin in &net.pins {
+            if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
+                intended
+                    .entry(net.name.clone())
+                    .or_default()
+                    .insert(format!("{}.{}", i.label, s.symbol_pin));
+            }
+        }
+    }
+    // An unconnected contact is not a net: it is left out of both comparisons.
+    let delivered: BTreeMap<String, BTreeSet<String>> = readback
+        .nets
+        .iter()
+        .filter(|(name, _)| name.as_str() != "N/C")
+        .map(|(name, pins)| (name.clone(), pins.clone()))
+        .collect();
+    if delivered != intended {
+        block(
+            "the delivered net assignment differs from the accepted revision".into(),
+            intended.keys().cloned().collect(),
+        );
+    }
+    // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
+    let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
+    let physical: BTreeSet<BTreeSet<String>> = readback.groups.iter().cloned().collect();
+    if declared != physical {
+        let mut objects: Vec<String> = declared
+            .symmetric_difference(&physical)
+            .flat_map(|g| g.iter().cloned())
+            .collect();
+        objects.sort();
+        objects.dedup();
+        block(
+            "the copper does not carry the continuity the delivery declares".into(),
+            objects,
+        );
+    }
+    out
 }

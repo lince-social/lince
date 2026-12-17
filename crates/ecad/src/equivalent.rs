@@ -1,7 +1,38 @@
-//! The DC driving-point equivalent of B44's conducting driver plus its return.
+//! The DC driving-point equivalent of a conducting driver plus its return.
+//!
+//! [`Equivalent::identify`] is the B44 case: the two fixed [`PORTS`] over a 50-400 ohm window.
+//! [`identify_at`] takes any [`Terminals`] and any load window inside the fixture's measurable
+//! range, and every equivalent carries [`Covers`]: which terminals, operating conditions, loads
+//! and study types the substitution is good for. [`Equivalent::refuses`] answers why a request
+//! outside that boundary - a battery current, a transient, a frequency response - needs the
+//! detailed model instead.
 use crate::powered::{Lamp, Reading};
 const MIN: f64 = 50.;
 const MAX: f64 = 400.;
+/// The measurable load window of the B44 fixture.
+const MEASURABLE: (f64, f64) = (10., 1000.);
+
+/// The terminals a substitution exposes, in their declared order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Terminals(pub Vec<String>);
+impl Terminals {
+    /// The B44 lamp port pair.
+    pub fn b44() -> Self {
+        Terminals(PORTS.iter().map(|p| (*p).to_string()).collect())
+    }
+}
+
+/// What a substitution covers: the terminals it exposes, the studies it can answer, the
+/// operating conditions it was identified under, the load window it was fitted over and the
+/// frequency range, when one applies.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Covers {
+    pub terminals: Vec<String>,
+    pub analyses: Vec<&'static str>,
+    pub conditions: String,
+    pub loads: (f64, f64),
+    pub frequencies: Option<(f64, f64)>,
+}
 pub const PORTS: [&str; 2] = ["LAMP+", "LAMP−"];
 #[derive(Debug, Clone, Copy)]
 pub struct OperatingPoint {
@@ -38,6 +69,8 @@ pub struct Equivalent {
     pub max_v_error: f64,
     pub max_a_error: f64,
     pub calibration_points: u32,
+    /// The boundary of this substitution. A request outside it is refused, not extrapolated.
+    pub covers: Covers,
 }
 fn measured(load: f64, t: u64) -> Result<Reading, String> {
     let mut lamp = Lamp::new(73).map_err(|e| format!("{e:?}"))?;
@@ -56,8 +89,21 @@ impl Equivalent {
     /// Additional loads and times are held out of the fit. The exact B44 switch
     /// on resistance supplies a separate closed-form comparison.
     pub fn identify() -> Result<Self, String> {
-        let a = measured(MIN, 20_000_000)?;
-        let b = measured(MAX, 20_000_000)?;
+        identify_at(&Terminals::b44(), (MIN, MAX))
+    }
+    fn fit(terminals: &Terminals, range: (f64, f64)) -> Result<Self, String> {
+        let (low, high) = range;
+        if terminals.0.len() != 2
+            || terminals.0.iter().any(|t| t.trim().is_empty())
+            || !(low.is_finite() && high.is_finite())
+            || low >= high
+            || low < MEASURABLE.0
+            || high > MEASURABLE.1
+        {
+            return Err("a two-terminal DC fit needs a load window inside the fixture".into());
+        }
+        let a = measured(low, 20_000_000)?;
+        let b = measured(high, 20_000_000)?;
         if (a.amps - b.amps).abs() < 1e-12 {
             return Err("singular port identification".into());
         }
@@ -73,8 +119,20 @@ impl Equivalent {
             max_v_error: 0.,
             max_a_error: 0.,
             calibration_points: 2,
+            covers: Covers {
+                terminals: terminals.0.clone(),
+                analyses: vec!["operating-point"],
+                conditions: "5 V supply, gate high, return closed, 20 to 100 ms on the 1 ms grid"
+                    .into(),
+                loads: (low, high),
+                frequencies: None,
+            },
         };
-        for (load, ns) in [(75., 20_000_000), (100., 60_000_000), (300., 100_000_000)] {
+        let held: Vec<(f64, u64)> = [(75., 20_000_000), (100., 60_000_000), (300., 100_000_000)]
+            .into_iter()
+            .filter(|(load, _)| (low..=high).contains(load))
+            .collect();
+        for (load, ns) in held {
             let p = OperatingPoint {
                 time_ns: ns,
                 ..OperatingPoint::fixture(load)
@@ -99,7 +157,7 @@ impl Equivalent {
     pub fn sample(&self, p: OperatingPoint) -> Result<PortReading, String> {
         if self.source_revision != p.source_revision
             || p.supply_v != 5.
-            || !(MIN..=MAX).contains(&p.load_ohm)
+            || !(self.covers.loads.0..=self.covers.loads.1).contains(&p.load_ohm)
             || !(20_000_000..=100_000_000).contains(&p.time_ns)
             || p.time_ns % 1_000_000 != 0
             || !p.gate_high
@@ -119,6 +177,39 @@ impl Equivalent {
         let reduced = self.sample(p)?;
         Ok((reduced, measured(p.load_ohm, p.time_ns)?))
     }
+    /// Why this substitution cannot answer `request`, or `None` when it can. An output-only
+    /// equivalent reproduces the port; it does not keep the current the source still delivers,
+    /// so a battery-current request must select a model that preserves it.
+    pub fn refuses(&self, request: &str) -> Option<String> {
+        let asked = request.to_lowercase();
+        let names = |words: &[&str]| words.iter().any(|w| asked.contains(w));
+        if names(&["battery", "supply current", "source current", "internal"]) {
+            return Some(format!(
+                "{request:?} asks for current inside the boundary; this equivalent exposes {} only, so the request needs the detailed circuit",
+                self.covers.terminals.join(" and ")
+            ));
+        }
+        if names(&["transient", "step", "settling"]) {
+            return Some(format!(
+                "{request:?} is a transient; this equivalent covers {} alone",
+                self.covers.analyses.join(", ")
+            ));
+        }
+        if names(&["frequency", "impedance", "noise", "spectrum"])
+            && self.covers.frequencies.is_none()
+        {
+            return Some(format!(
+                "{request:?} needs a frequency range; this equivalent declares none"
+            ));
+        }
+        None
+    }
+}
+
+/// The DC terminal equivalent at `terminals` over the load window `range`. The window must lie
+/// inside the fixture's measurable range and be wide enough to separate two solutions.
+pub fn identify_at(terminals: &Terminals, range: (f64, f64)) -> Result<Equivalent, String> {
+    Equivalent::fit(terminals, range)
 }
 #[cfg(test)]
 mod tests {

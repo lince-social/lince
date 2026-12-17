@@ -1,4 +1,5 @@
-//! Export one accepted B43 revision and review its delivered copper, drills, assembly and IPC records.
+//! Export one accepted B43 revision and review its delivered copper, solder masks, drills,
+//! assembly and IPC records.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -14,9 +15,14 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 fn review(doc: &Document, dir: &std::path::Path) -> Result<String, String> {
     use std::io::Read;
     let mut files = Files::new();
+    // Every file the review reads: both copper artworks, both solder masks, the drills, the
+    // assembly lists, and the IPC records this panel checks itself. A name missing here reaches
+    // `compare` as "missing or oversized", so the list is the reader's own requirement.
     for name in [
         "top.gbr",
         "bottom.gbr",
+        "mask-top.gbr",
+        "mask-bottom.gbr",
         "plated.xnc",
         "placement.csv",
         "bom.csv",
@@ -54,8 +60,8 @@ fn review(doc: &Document, dir: &std::path::Path) -> Result<String, String> {
         }
     }
     Ok(format!(
-        "{} plated holes and tools · {} BOM placements · {} terminals · {} copper nets match design and IPC",
-        checked.holes, checked.packages, checked.terminals, checked.nets
+        "{} plated holes and tools · {} BOM placements · {} terminals · {} mask openings · {} copper nets match design and IPC",
+        checked.holes, checked.packages, checked.terminals, checked.mask_openings, checked.nets
     ))
 }
 #[derive(Default)]

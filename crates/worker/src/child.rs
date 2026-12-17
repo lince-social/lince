@@ -5,11 +5,47 @@
 //! A program routes [`CHILD_COMMAND`] here first thing in `main`, before it starts a thread,
 //! through [`main`], or [`main_with`] to give its workers the [`Method`]s it registers (the
 //! Laboratory's studies, stage 135).
+//!
+//! **The second mode** ([`TOOL_COMMAND`], [`exec_tool`]) is the confining shim for a reviewed
+//! external tool: the same confinement, then `exec`. It serves no method and answers no job; the
+//! program it starts speaks no protocol at all. It is what makes a foreign program run under this
+//! crate's guarantees instead of beside them, and what it deliberately refuses is as much the
+//! point as what it allows:
+//!
+//! - **no degraded run.** Without Landlock and the system-call filter the shim reports what is
+//!   missing and ends. There is no mode in which a reviewed tool runs unconfined;
+//! - **no writable-and-executable directory, unless the capability declares one.** The staging
+//!   folder is writable and not executable; the declared readable paths are readable and
+//!   executable. A tool that must run a program it wrote itself gets that one combination only
+//!   when the launcher starts the shim with [`EXECUTABLE_STAGING`], which it does only for an
+//!   adapter that declares
+//!   [`runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes) — today `cargo.build`
+//!   alone, because a compiler that builds a program and then runs it is a code-execution tool by
+//!   definition. The grant covers that job's own staging tree and nothing else, the tree is made
+//!   fresh and removed when the job ends, and every other limit is unchanged. A registered
+//!   [`Method`] never takes this path at all: [`confine`] grants [`Access::ReadWrite`] and has no
+//!   way to ask for more;
+//! - **no network, unless the capability declares one.** The grant is two-sided and the shim owns
+//!   one side of it. The **namespace** is the launcher's to make, not the shim's; the shim is
+//!   started with [`NETWORK`] on its own argument list for the one capability that declares
+//!   [`needs_network`](crate::tool::Adapter::needs_network), so the grant is visible in `ps` and
+//!   in the job's [`Enforcement`](crate::limits::Enforcement). The **filter** is the shim's: on
+//!   that word, and only on it, [`confine_tool`] installs the one built with
+//!   [`seccomp::Sockets::Admitted`], which admits
+//!   [`seccomp::NETWORK_CALLS`](crate::seccomp::NETWORK_CALLS) and keeps every other refusal
+//!   intact. Either side alone leaves the job unable to fetch, never quietly unconfined, and the
+//!   `system calls` hold names the exception and the capability that declared it. A registered
+//!   [`Method`] never takes this path either: [`confine`] installs the filter with no exception
+//!   and reads no argument that could ask for one;
+//! - **no inherited environment, no inherited descriptors, no `PATH`.** Only the reviewed
+//!   environment reaches the tool; the channel and the inputs are marked close-on-exec first; the
+//!   program is an absolute path the launcher checked.
 
-use std::ffi::c_void;
-use std::fs::File;
+use std::ffi::{CString, c_void};
+use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -19,15 +55,58 @@ use std::time::Duration;
 use crate::frame;
 use crate::guest::{self, GuestRuntime};
 use crate::landlock::{self, Access};
+use crate::launcher::MAX_INPUTS;
 use crate::limits::{Hold, MIB};
 use crate::protocol::{
     Confinement, ConfinementReport, FromWorker, InputSlot, Job, JobResult, METHOD_ANSWER, Output,
-    Probe, ProbeResult, ToWorker,
+    Probe, ProbeResult, ToWorker, ToolJob,
 };
-use crate::seccomp;
+use crate::seccomp::{self, Sockets};
 
 /// The first argument that starts a worker.
 pub const CHILD_COMMAND: &str = "bounded-worker";
+
+/// The argument that makes this program confine itself and then `exec` a reviewed external tool,
+/// instead of serving registered methods.
+pub const TOOL_COMMAND: &str = "bounded-tool";
+
+/// The second argument the launcher adds when, and only when, the reviewed adapter declares
+/// [`runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes): the staging folder is then
+/// granted [`Access::ReadWriteExecute`] instead of [`Access::ReadWrite`].
+///
+/// It is a word of the shim's **own** `argv`, written by the launcher that starts it — the same
+/// party that writes the confinement frame and the job — so it carries exactly the launcher's
+/// authority and no more. It is also the most visible place it could be: a reviewer reading `ps`
+/// during a build sees `bounded-tool --executable-staging`, and a reviewer reading the code finds
+/// one caller ([`crate::launcher::Launcher::run_tool`]) and one list
+/// ([`crate::tool::RUNS_WHAT_IT_WRITES`]).
+pub const EXECUTABLE_STAGING: &str = "--executable-staging";
+
+/// The word the launcher adds when, and only when, the reviewed adapter declares
+/// [`needs_network`](crate::tool::Adapter::needs_network): the child then keeps this program's
+/// network namespace instead of being given one of its own with no interfaces. Today one
+/// capability declares it ([`crate::tool::NEEDS_NETWORK`]) — `cargo.vendor`, a dependency fetch,
+/// which has nothing to fetch from without a network.
+///
+/// **The grant is two-sided, and this word is what joins the halves.** The **namespace** is
+/// decided between fork and exec, in the launcher's own pre-exec step ([`crate::launcher`]),
+/// which is the only place it can be decided. The **system-call filter** is the shim's own, and
+/// this word is the only thing that selects it: [`confine_tool`] installs
+/// [`seccomp::Sockets::Admitted`] on this word and [`seccomp::Sockets::Refused`] without it, so a
+/// socket is refused for every other job exactly as before.
+///
+/// It is on the shim's `argv` so that the grant is visible where a reviewer is already looking —
+/// `ps` during a vendor job shows `bounded-tool --network` — and so that a reader of the code
+/// finds one caller ([`shim_arguments`](crate::launcher::shim_arguments)) and one list
+/// ([`crate::tool::NEEDS_NETWORK`]). It is reported back in
+/// [`Enforcement::interfaces`](crate::limits::Enforcement::interfaces) either way, and the
+/// `system calls` hold of such a job names the exception and the capability that declared it.
+///
+/// Neither half is of any use alone: with the namespace and no exception the tool is ended on its
+/// first `socket`; with the exception and no namespace it has no interface to connect through.
+/// A missing half is a failed fetch, not a widened job — which is why the launcher writes this one
+/// word for both halves and never one of them.
+pub const NETWORK: &str = "--network";
 
 /// The channel's descriptor in the worker.
 pub const CHANNEL_FD: RawFd = 3;
@@ -112,23 +191,318 @@ fn serve(channel: &UnixStream, methods: &[Method]) -> io::Result<()> {
     Ok(())
 }
 
+/// The worker's own confinement: the staging folder to write, its inputs to read, and the filter
+/// with **no exception at all**.
+///
+/// There is no parameter here and no argument read on this path, so a registered [`Method`] can
+/// never obtain either declared grant: its staging folder is [`Access::ReadWrite`] and its filter
+/// is [`Sockets::Refused`], whatever the job asks for.
 fn confine(c: &Confinement) -> ConfinementReport {
     let mut rules: Vec<(&Path, Access)> = vec![(c.staging.as_path(), Access::ReadWrite)];
     rules.extend(c.readable.iter().map(|p| (p.as_path(), Access::Read)));
-    let files = match landlock::restrict(&rules) {
-        Ok(abi) => Hold::Kernel(format!(
-            "Landlock ABI {abi}: reads only its inputs, writes only its staging folder"
-        )),
+    confined(
+        "reads only its inputs, writes only its staging folder",
+        &rules,
+        Sockets::Refused,
+    )
+}
+
+/// The shim's confinement for one reviewed tool: the rule set of [`tool_rules`], and the filter
+/// built for `sockets`.
+///
+/// The two declared grants arrive here and nowhere else, each from one word of this process's own
+/// argument list, which the launcher wrote: `staging` from [`EXECUTABLE_STAGING`] and `sockets`
+/// from [`NETWORK`]. Each is named in the hold it changes, so one job's report says which
+/// confinement it actually ran under.
+fn confine_tool(
+    c: &Confinement,
+    program: &Path,
+    staging: Access,
+    sockets: Sockets,
+) -> ConfinementReport {
+    confined(
+        match staging {
+            Access::ReadWriteExecute => {
+                "reads and executes only its declared paths, writes and executes only its own \
+                 staging folder, as this capability declares"
+            }
+            _ => "reads and executes only its declared paths, writes only its staging folder",
+        },
+        &tool_rules(c, program, staging),
+        sockets,
+    )
+}
+
+/// Applies `rules` with Landlock and installs the system-call filter: the one confinement both a
+/// worker ([`confine`]) and the shim ([`confine_tool`]) use, so both report the same two holds by
+/// the same means. `what` is what the rule set amounts to, for the report a person reads.
+///
+/// `sockets` is [`Sockets::Refused`] for every worker and every tool but one. Where it is
+/// [`Sockets::Admitted`] the hold says the filter was built with the exception and names the
+/// capability that declared it, read from [`crate::tool::NEEDS_NETWORK`] — the same one list the
+/// launcher's grant is read from — so a reviewer of one job's enforcement sees the exception
+/// without reading any code.
+fn confined(what: &str, rules: &[(&Path, Access)], sockets: Sockets) -> ConfinementReport {
+    let files = match landlock::restrict(rules) {
+        Ok(abi) => Hold::Kernel(format!("Landlock ABI {abi}: {what}")),
         Err(why) => Hold::Missing(why),
     };
-    let system_calls = match seccomp::install() {
-        Ok(n) => Hold::Kernel(format!("seccomp filter: {n} kinds of system call end it")),
+    let system_calls = match seccomp::install_with(sockets) {
+        Ok(n) => Hold::Kernel(match sockets {
+            Sockets::Refused => format!("seccomp filter: {n} kinds of system call end it"),
+            Sockets::Admitted => format!(
+                "seccomp filter: {n} kinds of system call end it; the socket exception ({}) is in \
+                 it, as `{}` declares",
+                seccomp::admitted_calls(),
+                crate::tool::NEEDS_NETWORK.join("` and `")
+            ),
+        }),
         Err(why) => Hold::Missing(why),
     };
     ConfinementReport {
         files,
         system_calls,
     }
+}
+
+/// The whole of the confining shim: confine this process, say what was held, and let the reviewed
+/// tool replace it. Returns only when the tool did **not** start, and then says why over the
+/// channel and on its error output.
+pub fn exec_tool() -> ExitCode {
+    let Some(channel) = inherited_socket(CHANNEL_FD) else {
+        eprintln!("bounded-tool: started without its channel; only the worker launcher starts it");
+        return ExitCode::from(64);
+    };
+    // The two declared grants, read from this process's own argument list, which the launcher
+    // wrote. Each is absent for every tool whose adapter does not declare it, and for every
+    // worker — a worker is a different command and never reaches this function at all.
+    let staging = if declared(EXECUTABLE_STAGING) {
+        Access::ReadWriteExecute
+    } else {
+        Access::ReadWrite
+    };
+    let sockets = if declared(NETWORK) {
+        Sockets::Admitted
+    } else {
+        Sockets::Refused
+    };
+    // A successful exec never comes back here: this process becomes the tool.
+    let why = shim(&channel, staging, sockets);
+    let _ = frame::write(&channel, &FromWorker::Done(JobResult::Failed(why.clone())));
+    eprintln!("bounded-tool: {why}");
+    ExitCode::from(71)
+}
+
+/// Whether `word` — one of [`EXECUTABLE_STAGING`] or [`NETWORK`] — is on this process's own
+/// argument list. Nothing else is read from it, and a word that is not there is simply the
+/// absence of that grant.
+fn declared(word: &str) -> bool {
+    let word = std::ffi::OsStr::new(word);
+    std::env::args_os().any(|given| given.as_os_str() == word)
+}
+
+/// Confines this process and execs the tool its frames name; the reason it did not.
+///
+/// The order is the whole point, and each step is there because the next one needs it:
+///
+/// 1. **both frames are read first.** The program's own path has to be in the rule set: a
+///    Landlock domain that does not allow executing the program denies the exec itself, and the
+///    kernel opens a dynamically linked program's interpreter for execution too. So the shim
+///    learns the program before it restricts itself, never after.
+/// 2. **Landlock and the system-call filter are applied** ([`confine_tool`], over the same
+///    [`confined`] the worker uses), and the report goes back over the channel. This is what makes
+///    a tool run's [`Enforcement`](crate::limits::Enforcement) honest: the two declared grants are
+///    applied here, each named in the hold it changes.
+/// 3. **a missing hold ends it here**, with no exec at all. A reviewed external tool has no
+///    degraded mode, so this refusal does not consult the caller's
+///    [`Requirement`](crate::limits::Requirement): without files and system calls held, the tool
+///    does not run, whatever the caller would have accepted.
+/// 4. **the captures are opened inside `work`**, the working directory is set, the channel and
+///    the inputs are marked close-on-exec, and `execve` replaces this process with the tool,
+///    carrying only the reviewed environment.
+///
+/// **Why the filter does not stop the exec.** A seccomp filter and a Landlock domain belong to
+/// the process, not to the program: both survive `execve` and bind the tool exactly as they bind
+/// this shim. [`seccomp`] refuses no `exec` — it is not in its refused list, and the program ends
+/// in `ALLOW` — so the one exec this shim performs is permitted, and the filter the tool inherits
+/// is the filter this report named. Nothing is staged, re-applied or relaxed for the exec, which
+/// is why there is no window in which the tool is less confined than the report says.
+fn shim(channel: &UnixStream, staging: Access, sockets: Sockets) -> String {
+    let confinement = match read_frame(channel) {
+        Ok(ToWorker::Confine(confinement)) => confinement,
+        Ok(_) => return "the first frame was not the confinement".into(),
+        Err(why) => return format!("the confinement did not arrive: {why}"),
+    };
+    let job = match read_frame(channel) {
+        Ok(ToWorker::Run(Job::Tool(job))) => job,
+        Ok(_) => return "the second frame was not a tool job".into(),
+        Err(why) => return format!("the tool job did not arrive: {why}"),
+    };
+    if let Err(why) = job.check() {
+        return why;
+    }
+    // Before the rule set, so a program that is simply not installed says so, instead of coming
+    // back as a Landlock rule that could not be made.
+    if !job.program.is_file() {
+        return format!("{} is not a program on this host", job.program.display());
+    }
+    if job.work != confinement.staging {
+        return format!(
+            "the tool would write {}, which is not the confined staging folder {}",
+            job.work.display(),
+            confinement.staging.display()
+        );
+    }
+    let report = confine_tool(&confinement, &job.program, staging, sockets);
+    let missing: Vec<&str> = [
+        ("files", &report.files),
+        ("system calls", &report.system_calls),
+    ]
+    .into_iter()
+    .filter(|(_, hold)| !hold.is_held())
+    .map(|(name, _)| name)
+    .collect();
+    if let Err(e) = frame::write(channel, &FromWorker::Ready(report.clone())) {
+        return format!("the confinement report was not sent: {e}");
+    }
+    if !missing.is_empty() {
+        return format!(
+            "a reviewed tool has no degraded mode and these are not held: {}",
+            missing.join(", ")
+        );
+    }
+    if let Err(e) = capture(&job.work, &job.stdout, 1).and_then(|()| {
+        // After this line the error output is the capture file, which the launcher reads back.
+        capture(&job.work, &job.stderr, 2)
+    }) {
+        return format!("its captures were not put in place: {e}");
+    }
+    if let Err(e) = std::env::set_current_dir(&job.work) {
+        return format!(
+            "{} could not become the working directory: {e}",
+            job.work.display()
+        );
+    }
+    for fd in CHANNEL_FD..=CHANNEL_FD + MAX_INPUTS as RawFd {
+        cloexec(fd);
+    }
+    match exec(&job) {
+        Ok(()) => "the tool returned from its own exec".into(),
+        Err(why) => why,
+    }
+}
+
+/// The shim's rule set: its staging folder to write, the declared paths to read **and execute**,
+/// and the program itself to execute.
+///
+/// A foreign program is not one file. The kernel opens its interpreter for execution, and a
+/// reviewed invocation may name helper programs among its readable paths, so a readable path here
+/// is read-and-execute ([`Access::Execute`] is `EXECUTE | READ_FILE | READ_DIR`): execute over
+/// exactly the paths the adapter already declared readable, and nothing else.
+///
+/// `staging` is [`Access::ReadWrite`] for every job but one kind: a capability that declares
+/// [`runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes) gets
+/// [`Access::ReadWriteExecute`] over **its own staging folder**, because compiling a program and
+/// then running it is what that tool does. The caller cannot choose this — the launcher passes
+/// [`EXECUTABLE_STAGING`] only for an adapter on [`crate::tool::RUNS_WHAT_IT_WRITES`] — and it
+/// widens nothing else: the readable paths stay read-and-execute, no new path is added, the
+/// folder is made fresh for the job and removed when it ends, and the network namespace, the
+/// system-call filter and every cgroup ceiling are exactly what they were.
+fn tool_rules<'a>(
+    c: &'a Confinement,
+    program: &'a Path,
+    staging: Access,
+) -> Vec<(&'a Path, Access)> {
+    let mut rules: Vec<(&Path, Access)> = vec![(c.staging.as_path(), staging)];
+    rules.extend(c.readable.iter().map(|p| (p.as_path(), Access::Execute)));
+    rules.push((program, Access::Execute));
+    rules
+}
+
+/// One frame from the launcher.
+fn read_frame(channel: &UnixStream) -> Result<ToWorker, String> {
+    let read: io::Result<(ToWorker, u64)> = frame::read(channel);
+    read.map(|(message, _)| message).map_err(|e| e.to_string())
+}
+
+/// Puts `name`, a new file in `work`, at descriptor `target`. `create_new` so a name that is
+/// already taken — by a link above all — is refused instead of written through.
+fn capture(work: &Path, name: &str, target: RawFd) -> io::Result<()> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(work.join(name))?;
+    // SAFETY: duplicating an open descriptor onto 1 or 2, which the launcher gave this process
+    // (/dev/null and its error pipe) and which the tool must not keep. The source closes with
+    // `file`; the duplicate stays, and `dup2` leaves it open across the exec.
+    if unsafe { libc::dup2(file.as_raw_fd(), target) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Marks `fd` close-on-exec, if it is open: the channel and the inputs are the shim's, not the
+/// tool's. The launcher already marked every descriptor above these close-on-exec.
+fn cloexec(fd: RawFd) {
+    // SAFETY: F_GETFD only reads one descriptor number's flags and F_SETFD writes them back with
+    // FD_CLOEXEC added; a number that is not open answers -1 and nothing is written.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFD);
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+        }
+    }
+}
+
+/// Replaces this process with the tool. `execve`, not `execv`: the environment is replaced in the
+/// same call, so no reviewed variable is ever mixed with an inherited one. Returns only on
+/// failure (`Ok(())` is unreachable and reported as a fault by the caller).
+fn exec(job: &ToolJob) -> Result<(), String> {
+    let program = word(job.program.as_os_str().as_bytes())?;
+    let mut argv: Vec<CString> = Vec::with_capacity(2 + job.argv.len());
+    // argv[0] is the program itself, as `std::process::Command` passes it.
+    argv.push(program.clone());
+    for arg in &job.argv {
+        argv.push(word(arg.as_bytes())?);
+    }
+    let mut env: Vec<CString> = Vec::with_capacity(1 + job.env.len());
+    for (name, value) in &job.env {
+        env.push(word(format!("{name}={value}").as_bytes())?);
+    }
+    let argv_ptrs: Vec<*const libc::c_char> = argv
+        .iter()
+        .map(|part| part.as_ptr())
+        .chain(std::iter::once(std::ptr::null()))
+        .collect();
+    let env_ptrs: Vec<*const libc::c_char> = env
+        .iter()
+        .map(|part| part.as_ptr())
+        .chain(std::iter::once(std::ptr::null()))
+        .collect();
+    // SAFETY: setting one signal's disposition back to the default in a single-threaded process
+    // that is about to be replaced. A Rust program ignores SIGPIPE for itself, and
+    // `std::process::Command` restores the default for every child it starts; this exec, which
+    // starts a foreign program by hand, owes it the same.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+    // SAFETY: both arrays are null-terminated and every pointer in them is a live `CString` of
+    // this frame, which outlives the call; `program` is likewise live. On success nothing of this
+    // process remains to be unwound, and on failure the call has changed nothing.
+    unsafe {
+        libc::execve(program.as_ptr(), argv_ptrs.as_ptr(), env_ptrs.as_ptr());
+    }
+    Err(format!(
+        "{} did not start: {}",
+        job.program.display(),
+        io::Error::last_os_error()
+    ))
+}
+
+/// One word of the exec table. [`ToolJob::check`] has already refused a NUL byte; this refuses it
+/// again rather than trusting that.
+fn word(bytes: &[u8]) -> Result<CString, String> {
+    CString::new(bytes).map_err(|_| "a word of the exec table holds a NUL byte".to_string())
 }
 
 /// An input mapped read-only, read in place.
@@ -226,6 +600,17 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
                 Err(why) => JobResult::Failed(format!("{name}: {why}")),
             }
         }
+        // A worker is not the shim. A tool job is read by [`exec_tool`], which is a different
+        // command (`bounded-tool`) confining itself differently before it `exec`s, and
+        // [`Launcher::run_tool`](crate::launcher::Launcher::run_tool) refuses to start anything
+        // else. One arriving here would mean a worker had been started for an external program,
+        // so it is refused by name instead of interpreted: this process has already dropped the
+        // ability to exec one, and running it as a method is not a thing it could mean.
+        Job::Tool(_) => JobResult::Failed(
+            "a tool job reached a worker: a reviewed external program is exec'd by bounded-tool \
+             and never run here"
+                .to_string(),
+        ),
     }
 }
 

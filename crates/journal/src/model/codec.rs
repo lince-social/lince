@@ -9,7 +9,7 @@
 //! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
 //! to an unmerged branch that will bring them.
 //!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 43:
+//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 46:
 //!
 //! | tag    | op                                                      | stage     |
 //! |--------|---------------------------------------------------------|-----------|
@@ -40,6 +40,9 @@
 //! | 39     | free                                                    |           |
 //! | 40, 41 | place, remove a placement record (below)                | codec     |
 //! | 42     | shape a wall (`DocOp::Wall`)                            | 028       |
+//! | 43     | mate two occurrences below a placement                  | 05        |
+//! | 44     | install a serialized physical unit                      | 01        |
+//! | 45     | the harness a placement carries                         | 05        |
 //! | 50     | relate: a placement's joints and mates                  | 034       |
 //! | 51     | shape: a placement's exact part history                 | 062       |
 //!
@@ -47,7 +50,7 @@
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
 //! ascending bit order. A bit set for a field this version does not know is refused, and so is a
 //! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 8:
+//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 11:
 //!
 //! | bit | field                                      | stage | leaf column |
 //! |-----|--------------------------------------------|-------|-------------|
@@ -59,15 +62,33 @@
 //! | 5   | an analytic wall (`Wall`)                  | 028   | 18          |
 //! | 6   | relations to the frame parent (`Vec<Relation>`) | 034 | 20        |
 //! | 7   | an exact part's history (`finish::Shape`)  | 062   | 21          |
+//! | 8   | mates (`Vec<mount::Mate>`)                 | 05    | 19          |
+//! | 9   | the unit installed (`mount::Installation`) | 01    | 22          |
+//! | 10  | the harness carried (`mount::Harness`)     | 05    | 23          |
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
-//! of whose placements holds that field. Columns 14, 16 and 19 are free; a new optional field takes
-//! the next free column from 19. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
+//! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
+//! the next free column from 24. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
 //! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 18:
+//! **Definition kinds** ([`DefinitionKind`]); a new kind takes the next free tag from 7:
+//!
+//! | tag | kind                                                             | stage |
+//! |-----|------------------------------------------------------------------|-------|
+//! | 0–2 | a part, a material, a unit                                       | 005b  |
+//! | 3   | a device whose ports are all directed signals                    | 006   |
+//! | 4   | a behavior model whose parameters all have a default             | 006   |
+//! | 5   | a device with typed ports: terminals and streams                 | 02    |
+//! | 6   | a behavior model with a required parameter (no default)          | 02    |
+//!
+//! Tags 3 and 4 keep stage 006's bytes and are written for every definition that stage 006 could
+//! express, so a device of signals and a model of defaulted parameters keep their digests. A
+//! device with a terminal or a stream is tag 5, a model with a required parameter tag 6: an
+//! older reader refuses that tag (a rejected downgrade), never a truncated interface.
+//!
+//! **Field tags** ([`Field`]); a new field takes the next free tag from 23:
 //!
 //! | tag | field                        | stage |
 //! |-----|------------------------------|-------|
@@ -86,20 +107,27 @@
 //! | 15  | a support                    | 013   |
 //! | 16  | a mount                      | 022   |
 //! | 17  | a wall                       | 028   |
+//! | 18  | a placement's mates          | 05    |
+//! | 19  | the unit installed at it     | 01    |
 //! | 20  | a placement's relations      | 034   |
 //! | 21  | a placement's exact history  | 062   |
+//! | 22  | the harness it carries       | 05    |
 
 use std::collections::BTreeMap;
 
 use lince_scene::doc::finish::{Anchor, Feature, Shape};
+use lince_scene::doc::mount::{
+    Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits as MateLimits,
+    Mate, MateKind, Tolerance,
+};
 use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::surface::{Chart, FaceId};
 use lince_scene::doc::wall::{Appearance, FeatureId, Length, Opening, Shading, Wall};
 use lince_scene::doc::{
     Behavior, BehaviorModel, Calibration, CanvasLink, Cardinality, Coordinate, Decimal, Definition,
     DefinitionKind, Direction, DocOp, Field, FrameUnit, Interface, Limits, MAX_SCALE, Motion,
-    Mount, NO_ROTATION, NamedSelection, Override, Parameter, ParameterSpec, Placement, Port, Pose,
-    Provenance, Relation, Selection, Side, Slot, SourceEdit, Support,
+    Mount, NO_ROTATION, NamedSelection, Override, Parameter, ParameterSpec, Placement, Port,
+    PortKind, Pose, Provenance, Relation, Selection, Side, Slot, SourceEdit, Support, TerminalKind,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -353,23 +381,105 @@ impl Codec for Direction {
     }
 }
 
-impl Codec for Port {
+/// The domain of a physical terminal (stage 02): tags 1 to 5 in the order of
+/// [`TerminalKind::ALL`].
+impl Codec for TerminalKind {
     fn put(&self, w: &mut Writer<'_>) {
-        self.id.put(w);
-        w.text(&self.name);
-        self.direction.put(w);
-        w.text(&self.signal);
+        w.u8(match self {
+            TerminalKind::Electrical => 1,
+            TerminalKind::Thermal => 2,
+            TerminalKind::Rotation => 3,
+            TerminalKind::Translation => 4,
+            TerminalKind::Hydraulic => 5,
+        });
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Port {
-            id: r.get()?,
-            name: r.text()?,
-            direction: r.get()?,
-            signal: r.text()?,
+        Ok(match r.u8()? {
+            1 => TerminalKind::Electrical,
+            2 => TerminalKind::Thermal,
+            3 => TerminalKind::Rotation,
+            4 => TerminalKind::Translation,
+            5 => TerminalKind::Hydraulic,
+            tag => return Err(bad("terminal kind", tag)),
         })
     }
 }
 
+/// What a port is (stage 02): tag 1 a directed signal and its direction, tag 2 a physical
+/// terminal and its domain, tag 3 a stream with its direction and its format.
+impl Codec for PortKind {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            PortKind::Signal(direction) => {
+                w.u8(1);
+                direction.put(w);
+            }
+            PortKind::Terminal(kind) => {
+                w.u8(2);
+                kind.put(w);
+            }
+            PortKind::Stream { direction, format } => {
+                w.u8(3);
+                direction.put(w);
+                w.text(format);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => PortKind::Signal(r.get()?),
+            2 => PortKind::Terminal(r.get()?),
+            3 => PortKind::Stream {
+                direction: r.get()?,
+                format: r.text()?,
+            },
+            tag => return Err(bad("port kind", tag)),
+        })
+    }
+}
+
+/// A port as stage 006 wrote it, inside a device of definition kind 3: a directed signal, with
+/// no kind of its own. It migrates to `PortKind::Signal(direction)`: the direction it had.
+fn port_v1(r: &mut Reader<'_>) -> Decoded<Port> {
+    let id = r.get()?;
+    let name = r.text()?;
+    let direction = r.get()?;
+    let signal = r.text()?;
+    Ok(Port::directed(id, name, direction, signal))
+}
+
+/// Writes what [`port_v1`] reads: only for a port that is a directed signal.
+fn put_port_v1(w: &mut Writer<'_>, port: &Port) {
+    port.id.put(w);
+    w.text(&port.name);
+    port.direction.put(w);
+    w.text(&port.signal);
+}
+
+/// A typed port (stage 02), inside a device of definition kind 5: its kind in place of the bare
+/// direction, which is derived from the kind and never written twice.
+impl Codec for Port {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.id.put(w);
+        w.text(&self.name);
+        w.put(&self.kind);
+        w.text(&self.signal);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let id = r.get()?;
+        let name = r.text()?;
+        let kind: PortKind = r.get()?;
+        Ok(Port {
+            id,
+            name,
+            direction: kind.direction(),
+            signal: r.text()?,
+            kind,
+        })
+    }
+}
+
+/// A device's interface with typed ports (definition kind 5).
 impl Codec for Interface {
     fn put(&self, w: &mut Writer<'_>) {
         put_u32(w, self.revision);
@@ -381,6 +491,35 @@ impl Codec for Interface {
             ports: r.get()?,
         })
     }
+}
+
+/// A device's interface as stage 006 wrote it (definition kind 3): every port a directed signal.
+fn interface_v1(r: &mut Reader<'_>) -> Decoded<Interface> {
+    let revision = get_u32(r)?;
+    // A port is at least its id, two lengths and a direction.
+    let n = r.count(19)?;
+    let mut ports = Vec::with_capacity(n);
+    for _ in 0..n {
+        ports.push(port_v1(r)?);
+    }
+    Ok(Interface { revision, ports })
+}
+
+/// Writes what [`interface_v1`] reads: only for an interface of directed signals alone.
+fn put_interface_v1(w: &mut Writer<'_>, interface: &Interface) {
+    put_u32(w, interface.revision);
+    w.var(interface.ports.len() as u64);
+    for port in &interface.ports {
+        put_port_v1(w, port);
+    }
+}
+
+/// Whether stage 006's layout carries this interface whole: every port a directed signal.
+fn directed_only(interface: &Interface) -> bool {
+    interface
+        .ports
+        .iter()
+        .all(|p| matches!(p.kind, PortKind::Signal(_)))
 }
 
 impl Codec for Provenance {
@@ -405,13 +544,36 @@ impl Codec for Provenance {
     }
 }
 
+/// A parameter as stage 006 wrote it, inside a behavior model of definition kind 4: a default
+/// every parameter had. It migrates to `default: Some(..)`: the value it had.
+fn parameter_spec_v1(r: &mut Reader<'_>) -> Decoded<ParameterSpec> {
+    Ok(ParameterSpec {
+        name: r.text()?,
+        unit: r.text()?,
+        min: r.get()?,
+        max: r.get()?,
+        default: Some(r.get()?),
+    })
+}
+
+/// Writes what [`parameter_spec_v1`] reads: only for a parameter that has a default.
+fn put_parameter_spec_v1(w: &mut Writer<'_>, spec: &ParameterSpec, default: Decimal) {
+    w.text(&spec.name);
+    w.text(&spec.unit);
+    spec.min.put(w);
+    spec.max.put(w);
+    default.put(w);
+}
+
+/// A parameter whose default is an option (stage 02), inside a behavior model of definition kind
+/// 6: no default means required, and a missing value stays unresolved.
 impl Codec for ParameterSpec {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.name);
         w.text(&self.unit);
         self.min.put(w);
         self.max.put(w);
-        self.default.put(w);
+        w.put(&self.default);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(ParameterSpec {
@@ -424,27 +586,71 @@ impl Codec for ParameterSpec {
     }
 }
 
+/// A behavior model whose parameters carry an optional default (definition kind 6).
 impl Codec for BehaviorModel {
     fn put(&self, w: &mut Writer<'_>) {
-        self.device.put(w);
-        put_u32(w, self.interface);
-        w.text(&self.domain);
-        w.text(&self.evaluator);
-        put_u32(w, self.version);
-        self.provenance.put(w);
+        put_model_head(w, self);
         w.put(&self.parameters);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(BehaviorModel {
-            device: r.get()?,
-            interface: get_u32(r)?,
-            domain: r.text()?,
-            evaluator: r.text()?,
-            version: get_u32(r)?,
-            provenance: r.get()?,
-            parameters: r.get()?,
-        })
+        let mut model = model_head(r)?;
+        model.parameters = r.get()?;
+        Ok(model)
     }
+}
+
+/// Everything a behavior model holds before its parameters, which both layouts share.
+fn put_model_head(w: &mut Writer<'_>, model: &BehaviorModel) {
+    model.device.put(w);
+    put_u32(w, model.interface);
+    w.text(&model.domain);
+    w.text(&model.evaluator);
+    put_u32(w, model.version);
+    model.provenance.put(w);
+}
+
+/// Reads what [`put_model_head`] wrote, with no parameters yet.
+fn model_head(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
+    Ok(BehaviorModel {
+        device: r.get()?,
+        interface: get_u32(r)?,
+        domain: r.text()?,
+        evaluator: r.text()?,
+        version: get_u32(r)?,
+        provenance: r.get()?,
+        parameters: Vec::new(),
+    })
+}
+
+/// A behavior model as stage 006 wrote it (definition kind 4): every parameter with a default.
+fn behavior_model_v1(r: &mut Reader<'_>) -> Decoded<BehaviorModel> {
+    let mut model = model_head(r)?;
+    // A parameter is at least two lengths, three decimals.
+    let n = r.count(8)?;
+    let mut parameters = Vec::with_capacity(n);
+    for _ in 0..n {
+        parameters.push(parameter_spec_v1(r)?);
+    }
+    model.parameters = parameters;
+    Ok(model)
+}
+
+/// Writes what [`behavior_model_v1`] reads: only for a model every parameter of which has a
+/// default.
+fn put_behavior_model_v1(w: &mut Writer<'_>, model: &BehaviorModel) {
+    put_model_head(w, model);
+    w.var(model.parameters.len() as u64);
+    for spec in &model.parameters {
+        // Every parameter has a default here: `defaulted_only` said so.
+        if let Some(default) = spec.default {
+            put_parameter_spec_v1(w, spec, default);
+        }
+    }
+}
+
+/// Whether stage 006's layout carries this model whole: every parameter has a default.
+fn defaulted_only(model: &BehaviorModel) -> bool {
+    model.parameters.iter().all(|p| p.default.is_some())
 }
 
 impl Codec for Parameter {
@@ -488,8 +694,11 @@ impl Codec for Selection {
     }
 }
 
-/// Kinds of definition: tags 0 to 2 are stage 005b's; 3 (a device) and 4 (a behavior model)
-/// are stage 006's.
+/// Kinds of definition (the registry at the top): tags 0 to 2 are stage 005b's; 3 (a device of
+/// directed signals) and 4 (a behavior model whose parameters all have a default) are stage
+/// 006's, kept byte for byte; 5 (a device with a terminal or a stream) and 6 (a model with a
+/// required parameter) are stage 02's, written only when stage 006's layout cannot carry the
+/// definition whole. An older reader refuses 5 and 6 instead of reading a truncated interface.
 impl Codec for DefinitionKind {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -502,12 +711,20 @@ impl Codec for DefinitionKind {
                 w.u8(2);
                 w.text(symbol);
             }
-            DefinitionKind::Device { interface } => {
+            DefinitionKind::Device { interface } if directed_only(interface) => {
                 w.u8(3);
+                put_interface_v1(w, interface);
+            }
+            DefinitionKind::Device { interface } => {
+                w.u8(5);
                 interface.put(w);
             }
-            DefinitionKind::Behavior(model) => {
+            DefinitionKind::Behavior(model) if defaulted_only(model) => {
                 w.u8(4);
+                put_behavior_model_v1(w, model);
+            }
+            DefinitionKind::Behavior(model) => {
+                w.u8(6);
                 model.put(w);
             }
         }
@@ -518,9 +735,13 @@ impl Codec for DefinitionKind {
             1 => Ok(DefinitionKind::Material { grade: r.text()? }),
             2 => Ok(DefinitionKind::Unit { symbol: r.text()? }),
             3 => Ok(DefinitionKind::Device {
+                interface: interface_v1(r)?,
+            }),
+            4 => Ok(DefinitionKind::Behavior(Box::new(behavior_model_v1(r)?))),
+            5 => Ok(DefinitionKind::Device {
                 interface: r.get()?,
             }),
-            4 => Ok(DefinitionKind::Behavior(r.get()?)),
+            6 => Ok(DefinitionKind::Behavior(r.get()?)),
             tag => Err(bad("definition kind", tag)),
         }
     }
@@ -594,6 +815,9 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         wall: None,
         relations: Vec::new(),
         shape: None,
+        mates: Vec::new(),
+        installation: None,
+        harness: None,
     })
 }
 
@@ -804,6 +1028,12 @@ const WITH_WALL: u64 = 1 << 5;
 const WITH_RELATIONS: u64 = 1 << 6;
 /// Bit 7: the placement's exact part history (stage 062).
 const WITH_SHAPE: u64 = 1 << 7;
+/// Bit 8: the mates between the occurrences below the placement (stage 05).
+const WITH_MATES: u64 = 1 << 8;
+/// Bit 9: the serialized physical unit fitted at the placement (stage 01).
+const WITH_INSTALLATION: u64 = 1 << 9;
+/// Bit 10: the harness the placement carries (stage 05).
+const WITH_HARNESS: u64 = 1 << 10;
 /// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_UNIT
@@ -812,7 +1042,10 @@ const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_SUPPORT
     | WITH_WALL
     | WITH_RELATIONS
-    | WITH_SHAPE;
+    | WITH_SHAPE
+    | WITH_MATES
+    | WITH_INSTALLATION
+    | WITH_HARNESS;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -840,6 +1073,15 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.shape.is_some() {
         flags |= WITH_SHAPE;
+    }
+    if !p.mates.is_empty() {
+        flags |= WITH_MATES;
+    }
+    if p.installation.is_some() {
+        flags |= WITH_INSTALLATION;
+    }
+    if p.harness.is_some() {
+        flags |= WITH_HARNESS;
     }
     flags
 }
@@ -874,6 +1116,15 @@ impl Codec for Placement {
         }
         if let Some(shape) = &self.shape {
             shape.put(w);
+        }
+        if flags & WITH_MATES != 0 {
+            w.put(&self.mates);
+        }
+        if let Some(installation) = &self.installation {
+            installation.put(w);
+        }
+        if let Some(harness) = &self.harness {
+            harness.put(w);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -915,6 +1166,18 @@ impl Codec for Placement {
         }
         if flags & WITH_SHAPE != 0 {
             placement.shape = Some(r.get()?);
+        }
+        if flags & WITH_MATES != 0 {
+            placement.mates = r.get()?;
+            if placement.mates.is_empty() {
+                return Err(bad("empty placement field", 8));
+            }
+        }
+        if flags & WITH_INSTALLATION != 0 {
+            placement.installation = Some(r.get()?);
+        }
+        if flags & WITH_HARNESS != 0 {
+            placement.harness = Some(r.get()?);
         }
         Ok(placement)
     }
@@ -1150,6 +1413,252 @@ impl Codec for Mount {
     }
 }
 
+/// A frame local to an occurrence (stage 05): its name, then its pose.
+impl Codec for Frame {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.name);
+        self.pose.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Frame {
+            name: r.text()?,
+            pose: r.get()?,
+        })
+    }
+}
+
+/// Three exact decimals, a corner of a measured box.
+fn put_corner(w: &mut Writer<'_>, corner: &[Decimal; 3]) {
+    for v in corner {
+        v.put(w);
+    }
+}
+
+fn get_corner(r: &mut Reader<'_>) -> Decoded<[Decimal; 3]> {
+    Ok([r.get()?, r.get()?, r.get()?])
+}
+
+/// What is known of a module's outside (stage 05): tag 1 a measured box and its source, tag 2 the
+/// revision that models it.
+impl Codec for Envelope {
+    fn put(&self, w: &mut Writer<'_>) {
+        match self {
+            Envelope::Measured { min, max, source } => {
+                w.u8(1);
+                put_corner(w, min);
+                put_corner(w, max);
+                w.text(source);
+            }
+            Envelope::Modelled(revision) => {
+                w.u8(2);
+                revision.put(w);
+            }
+        }
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => Envelope::Measured {
+                min: get_corner(r)?,
+                max: get_corner(r)?,
+                source: r.text()?,
+            },
+            2 => Envelope::Modelled(r.get()?),
+            tag => return Err(bad("mate envelope", tag)),
+        })
+    }
+}
+
+/// One side of a mate (stage 05): the occurrence's path, its local frame, then what is known of
+/// its outside.
+impl Codec for Attachment {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.path);
+        self.frame.put(w);
+        w.put(&self.envelope);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Attachment {
+            path: r.get()?,
+            frame: r.get()?,
+            envelope: r.get()?,
+        })
+    }
+}
+
+/// What a mate joins (stage 05): tags 1 to 7 in the order of [`MateKind::ALL`].
+impl Codec for MateKind {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.u8(match self {
+            MateKind::Fixed => 1,
+            MateKind::Revolute => 2,
+            MateKind::Prismatic => 3,
+            MateKind::Cylindrical => 4,
+            MateKind::Planar => 5,
+            MateKind::Spherical => 6,
+            MateKind::Keyed => 7,
+        });
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(match r.u8()? {
+            1 => MateKind::Fixed,
+            2 => MateKind::Revolute,
+            3 => MateKind::Prismatic,
+            4 => MateKind::Cylindrical,
+            5 => MateKind::Planar,
+            6 => MateKind::Spherical,
+            7 => MateKind::Keyed,
+            tag => return Err(bad("mate kind", tag)),
+        })
+    }
+}
+
+/// What a fit admits (stage 05): the play across the frames, then the play about them.
+impl Codec for Tolerance {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.linear.put(w);
+        self.angular.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Tolerance {
+            linear: r.get()?,
+            angular: r.get()?,
+        })
+    }
+}
+
+/// The travel a joint permits (stage 05): the lower bound, then the upper.
+impl Codec for MateLimits {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.lower.put(w);
+        self.upper.put(w);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(MateLimits {
+            lower: r.get()?,
+            upper: r.get()?,
+        })
+    }
+}
+
+/// A rating (stage 05): its value, its unit, the source that states it and that source's
+/// revision.
+impl Codec for Bounded {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.value.put(w);
+        w.text(&self.unit);
+        w.text(&self.source);
+        put_u32(w, self.revision);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Bounded {
+            value: r.get()?,
+            unit: r.text()?,
+            source: r.text()?,
+            revision: get_u32(r)?,
+        })
+    }
+}
+
+/// A mate (stage 05): its two sides, its kind, its tolerances, its travel and its ratings.
+impl Codec for Mate {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.a.put(w);
+        self.b.put(w);
+        self.kind.put(w);
+        self.tolerance.put(w);
+        self.limits.put(w);
+        w.put(&self.ratings);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Mate {
+            a: r.get()?,
+            b: r.get()?,
+            kind: r.get()?,
+            tolerance: r.get()?,
+            limits: r.get()?,
+            ratings: r.get()?,
+        })
+    }
+}
+
+/// One contact of a conductor (stage 05): the occurrence's path, its port and its cavity.
+impl Codec for HarnessEnd {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.path);
+        self.port.put(w);
+        w.text(&self.cavity);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(HarnessEnd {
+            path: r.get()?,
+            port: r.get()?,
+            cavity: r.text()?,
+        })
+    }
+}
+
+/// A harness (stage 05): a count of conductors, each as its two contacts, then the length,
+/// whether it is shielded and its rating.
+impl Codec for Harness {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.var(self.ends.len() as u64);
+        for [a, b] in &self.ends {
+            a.put(w);
+            b.put(w);
+        }
+        self.length.put(w);
+        w.bool(self.shield);
+        w.put(&self.rating);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        // A conductor is two contacts, each at least a path length, a port and a cavity length.
+        let n = r.count(36)?;
+        let mut ends = Vec::with_capacity(n);
+        for _ in 0..n {
+            ends.push([HarnessEnd::get(r)?, HarnessEnd::get(r)?]);
+        }
+        Ok(Harness {
+            ends,
+            length: r.get()?,
+            shield: r.bool()?,
+            rating: r.get()?,
+        })
+    }
+}
+
+/// The physical unit fitted at a placement (stage 01): its serial, the instant it was fitted, the
+/// instant it was taken out (as an option, the way every option is written) and the calibration
+/// of that interval.
+impl Codec for Installation {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.unit);
+        w.var(self.from);
+        match self.to {
+            None => w.u8(0),
+            Some(to) => {
+                w.u8(1);
+                w.var(to);
+            }
+        }
+        w.put(&self.calibration);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        let unit = r.text()?;
+        let from = r.var()?;
+        let to = match r.u8()? {
+            0 => None,
+            1 => Some(r.var()?),
+            tag => return Err(bad("installation end", tag)),
+        };
+        Ok(Installation {
+            unit,
+            from,
+            to,
+            calibration: r.get()?,
+        })
+    }
+}
+
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
         self.slot.put(w);
@@ -1173,7 +1682,8 @@ impl Codec for CanvasLink {
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
 /// 19 (stage 007); mounting is tag 22 (stage 022); shaping a wall is tag 42 (stage 028).
 /// A support edit is tag 34 (stage 013); a placement with a support is a placement record
-/// with flag bit 4.
+/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44 and
+/// editing a harness tag 45 (stages 01 and 05).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1285,6 +1795,24 @@ impl Codec for DocOp {
             }
             DocOp::Shape { slot, from, to } => {
                 w.u8(51);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Mate { slot, from, to } => {
+                w.u8(43);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Install { slot, from, to } => {
+                w.u8(44);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
+            DocOp::Harness { slot, from, to } => {
+                w.u8(45);
                 slot.put(w);
                 w.put(from);
                 w.put(to);
@@ -1425,14 +1953,30 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            43 => DocOp::Mate {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            44 => DocOp::Install {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
+            45 => DocOp::Harness {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
 }
 
 /// Tags of fields (stage 005d): what an edit read, as a draft keeps it. Tags 8 (stage 006), 9
-/// and 10 (stage 007) came later; 13 is hidden paths (stage 076), 15 a support (stage 013)
-/// and 16 a mount (stage 022) (the registry at the top).
+/// and 10 (stage 007) came later; 13 is hidden paths (stage 076), 15 a support (stage 013),
+/// 16 a mount (stage 022), 18 a placement's mates, 19 the unit installed at it and 22 the
+/// harness it carries (stages 01 and 05) (the registry at the top).
 impl Codec for Field {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1497,6 +2041,18 @@ impl Codec for Field {
                 w.u8(21);
                 slot.put(w);
             }
+            Field::Mate(slot) => {
+                w.u8(18);
+                slot.put(w);
+            }
+            Field::Installation(slot) => {
+                w.u8(19);
+                slot.put(w);
+            }
+            Field::Harness(slot) => {
+                w.u8(22);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1515,8 +2071,11 @@ impl Codec for Field {
             15 => Field::Support(r.get()?),
             16 => Field::Mount(r.get()?),
             17 => Field::Wall(r.get()?),
+            18 => Field::Mate(r.get()?),
+            19 => Field::Installation(r.get()?),
             20 => Field::Relations(r.get()?),
             21 => Field::Shape(r.get()?),
+            22 => Field::Harness(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }
@@ -2077,8 +2636,8 @@ mod tests {
             );
         }
 
-        // A bit this version does not know is refused.
-        for bit in [8u32, 63] {
+        // A bit this version does not know is refused (bits 8, 9 and 10 are stages 01 and 05's).
+        for bit in [11u32, 63] {
             let mut bytes = Vec::new();
             let mut w = Writer { buf: &mut bytes };
             put_placement_v2(&mut w, &plain);

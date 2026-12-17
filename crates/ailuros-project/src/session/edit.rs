@@ -1,0 +1,957 @@
+//! The typed changes, what previewing one answers, and how applying one lands.
+//!
+//! **One edit, one guarded journal edit.** [`Session::apply`] stages the new immutable bytes
+//! first, then publishes the new references and the scene edit together through one
+//! `lince_journal` guarded edit. A [`Edit::Batch`] of cross-discipline changes is that same single
+//! edit, so a cross-discipline change is all-or-nothing: either every discipline's bytes are
+//! staged and the edit is accepted, or nothing moved.
+//!
+//! **A preview is a promise about a generation.** [`Session::preview`] computes the affected
+//! sources, the checks, the conflicts and the results the edit would make stale, and issues a
+//! token. [`Session::apply`] takes the preview back and refuses it if the draft generation has
+//! moved since — with [`Conflict::Stale`] and a `rebase` string that names what to re-read, never
+//! with a bare failure. The token also makes a preview single-use: applying the same preview twice
+//! is refused, because the second application would be an edit nobody previewed.
+//!
+//! **Who writes the bytes.** The session writes three families itself: the KiCad sources, through
+//! `lince_ecad::kicad::edit::apply`, which rewrites every affected file, reopens it, re-parses it
+//! and compares terminals, bindings, layers, coordinates, orientations and rules against the
+//! intent before anything is committed; the model selections; and the dependency inventory with
+//! its decisions. Every other discipline owns the transformation of its own source and registers
+//! it with [`Session::install_writer`]. With no writer registered, an edit of that discipline
+//! restages no bytes at all and still reports every object it affects: the session never invents
+//! bytes for a format it does not own, and never claims a source changed when it cannot say how.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use lince_ailuros_package::manifest::Role;
+use lince_journal::model::accept::Guard;
+use lince_journal::model::codec::Edit as JournalEdit;
+use lince_scene::model::Text;
+
+use super::{Session, Staged};
+use crate::check::Finding;
+use crate::dependencies;
+use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity, directory};
+use crate::sources::{self, ModelSelection};
+use crate::{Error, Generation, ProjectId, RevisionId};
+
+/// How a discipline turns its own typed edit into new source bytes.
+///
+/// A function pointer rather than a trait object so that installing one needs no generic
+/// parameter on [`Session`]: the discipline's module owns the types its edit carries, and the
+/// session only needs the bytes back.
+pub type Writer = fn(&Edit, &BTreeMap<String, Staged>) -> Result<BTreeMap<String, Vec<u8>>, Error>;
+
+/// The typed changes.
+///
+/// One enum, exhaustive for what the editors support. A variant that an editor cannot write is
+/// absent, not silently ignored.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// A supported change to one KiCad source.
+    Sheet(lince_ecad::kicad::edit::Edit),
+    /// A workbench command: occupy a hole, move a lead, bend a jumper.
+    Bench(crate::bench::Command),
+    /// A change to an occurrence and port binding.
+    Binding(crate::bindings::Change),
+    /// The model one occurrence selects, with its ports and typed overrides.
+    Model {
+        /// The occurrence, by its stable binding id.
+        occurrence: String,
+        /// The selection to record for it.
+        selection: ModelSelection,
+    },
+    /// A simulation detail policy over a scope of placement paths.
+    Fidelity {
+        /// The placement paths the policy applies to.
+        scope: Vec<String>,
+        /// The policy itself.
+        policy: crate::fidelity::Policy,
+    },
+    /// The material revision assigned to one region.
+    Material {
+        /// The region the assignment covers.
+        region: ObjectRef,
+        /// The material revision to assign.
+        revision: String,
+    },
+    /// A change to an experiment recipe.
+    Study(crate::study::Change),
+    /// A change to the dependency inventory or to a decision recorded against it.
+    Dependency(dependencies::Change),
+    /// A change to a requirement's acceptance criterion.
+    Criterion(crate::acceptance::Change),
+    /// A batch applied as one guarded journal edit, all or nothing.
+    Batch(Vec<Edit>),
+}
+
+impl Edit {
+    /// The disciplines this edit writes to.
+    pub fn disciplines(&self) -> BTreeSet<Discipline> {
+        let mut out = BTreeSet::new();
+        self.collect_disciplines(&mut out);
+        out
+    }
+
+    fn collect_disciplines(&self, out: &mut BTreeSet<Discipline>) {
+        match self {
+            Edit::Sheet(_) => {
+                out.insert(Discipline::Electronics);
+            }
+            Edit::Bench(_) => {
+                out.insert(Discipline::Bench);
+            }
+            Edit::Binding(_) | Edit::Model { .. } => {
+                out.insert(Discipline::Assembly);
+            }
+            Edit::Fidelity { .. } | Edit::Study(_) => {
+                out.insert(Discipline::Experiments);
+            }
+            Edit::Material { region, .. } => {
+                out.insert(Discipline::Materials);
+                out.insert(region.discipline);
+            }
+            Edit::Dependency(_) | Edit::Criterion(_) => {
+                out.insert(Discipline::Requirements);
+            }
+            Edit::Batch(edits) => {
+                for edit in edits {
+                    edit.collect_disciplines(out);
+                }
+            }
+        }
+    }
+
+    /// Whether this edit crosses discipline boundaries, which is what makes its adoption
+    /// all-or-nothing.
+    pub fn is_cross_discipline(&self) -> bool {
+        self.disciplines().len() > 1
+    }
+
+    /// The field name this edit writes, for [`Change::field`].
+    pub fn field(&self) -> &'static str {
+        match self {
+            Edit::Sheet(_) => "sheet",
+            Edit::Bench(_) => "contact",
+            Edit::Binding(_) => "binding",
+            Edit::Model { .. } => "model-selection",
+            Edit::Fidelity { .. } => "fidelity-policy",
+            Edit::Material { .. } => "material-revision",
+            Edit::Study(_) => "experiment",
+            Edit::Dependency(_) => "dependency",
+            Edit::Criterion(_) => "criterion",
+            Edit::Batch(_) => "batch",
+        }
+    }
+}
+
+/// One typed field change, as the Inspector shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    /// The object whose field changes.
+    pub object: ObjectRef,
+    /// The field name.
+    pub field: &'static str,
+    /// The value before, with its unit.
+    pub from: Option<Quantity>,
+    /// The value after, with its unit.
+    pub to: Option<Quantity>,
+}
+
+/// What previewing an edit answers, and the token [`Session::apply`] must match.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preview {
+    /// The saved revision the draft is based on.
+    pub base: Option<RevisionId>,
+    /// The draft generation this preview was built at.
+    pub generation: Generation,
+    /// The token `apply` must match. Issued per preview and consumed once: the generation alone
+    /// cannot tell two previews of the same generation apart, and applying a preview twice would
+    /// be an edit nobody previewed.
+    pub token: u64,
+    /// The objects this edit targets.
+    pub targets: Vec<ObjectRef>,
+    /// The typed changes it makes.
+    pub changes: Vec<Change>,
+    /// The sources whose bytes this edit restages.
+    pub sources: Vec<String>,
+    /// The results this edit makes stale, transitively.
+    pub stale: Vec<ObjectRef>,
+    /// The checks that apply to what it touches.
+    pub findings: Vec<Finding>,
+    /// Why it may not apply as it stands.
+    pub conflicts: Vec<Conflict>,
+}
+
+impl Preview {
+    /// Whether this preview can be applied as it stands.
+    pub fn is_clean(&self) -> bool {
+        self.conflicts.is_empty()
+    }
+}
+
+/// What applying an edit changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Applied {
+    /// The draft generation after the edit.
+    pub generation: Generation,
+    /// The objects whose fields changed.
+    pub changed: Vec<ObjectRef>,
+    /// The results this edit made stale, transitively.
+    pub stale: Vec<ObjectRef>,
+}
+
+/// Why an edit or a save may not proceed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Conflict {
+    /// The preview read a field another edit has written since.
+    Stale {
+        /// The object whose field moved.
+        object: ObjectRef,
+        /// What to re-read before previewing again.
+        rebase: String,
+    },
+    /// The destination holds the same project and revision with different content.
+    Destination {
+        /// The project both hold.
+        project: ProjectId,
+        /// The revision both claim.
+        revision: RevisionId,
+        /// The digest actually found at the destination.
+        digest: String,
+    },
+    /// Another program changed a source on disk since it was opened.
+    External {
+        /// The source that moved.
+        source: String,
+        /// The digest it was opened at.
+        base_digest: String,
+        /// The digest it carries now.
+        found_digest: String,
+    },
+}
+
+impl fmt::Display for Conflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Conflict::Stale { object, rebase } => {
+                write!(f, "{object} moved since the preview was built: {rebase}")
+            }
+            Conflict::Destination {
+                project,
+                revision,
+                digest,
+            } => write!(
+                f,
+                "the destination holds {project} at {revision} with different content ({digest})"
+            ),
+            Conflict::External {
+                source,
+                base_digest,
+                found_digest,
+            } => write!(
+                f,
+                "{source} was opened at {base_digest} and now reads {found_digest}"
+            ),
+        }
+    }
+}
+
+/// What the session holds between a preview and its application.
+pub(super) struct PendingEdit {
+    /// The edit itself, kept so `apply` publishes exactly what was previewed.
+    pub(super) edit: Edit,
+    /// The generation it was built at.
+    pub(super) generation: Generation,
+    /// The sources it restages, with their new bytes.
+    pub(super) bytes: BTreeMap<String, Staged>,
+    /// The digest each affected source carried when the preview read it.
+    pub(super) base: BTreeMap<String, String>,
+    /// The objects it targets.
+    pub(super) targets: Vec<ObjectRef>,
+    /// The results it makes stale.
+    pub(super) stale: Vec<ObjectRef>,
+}
+
+/// What undoing one applied edit restores.
+pub(super) struct Undoable {
+    /// What the edit reported when it applied.
+    pub(super) applied: Applied,
+    /// The previous staged bytes of every source it touched; `None` for one it created.
+    pub(super) before: BTreeMap<String, Option<Staged>>,
+    /// The edit itself, so redo republishes the same thing.
+    pub(super) edit: Edit,
+}
+
+impl Session {
+    /// Preview an edit.
+    ///
+    /// Returns the affected sources, checks and conflicts, and a token that
+    /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
+    /// computed and held aside until the matching `apply`.
+    pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
+        let bytes = self.compose(edit)?;
+        // Exactly the sources this edit restages, and nothing else: an edit of the board must not
+        // be allowed to claim the sheet changed merely because they share a directory.
+        let sources: BTreeSet<String> = bytes.keys().cloned().collect();
+        let mut base = BTreeMap::new();
+        let mut conflicts = Vec::new();
+        for path in &sources {
+            if let Some(staged) = self.staged.get(path) {
+                let found = super::sha256_hex(&staged.bytes);
+                if found != staged.digest {
+                    conflicts.push(Conflict::External {
+                        source: path.clone(),
+                        base_digest: staged.digest.clone(),
+                        found_digest: found.clone(),
+                    });
+                }
+                base.insert(path.clone(), staged.digest.clone());
+            }
+        }
+        let targets = self.targets_of(edit)?;
+        let stale = self.stale_for(&sources);
+        let changes = targets
+            .iter()
+            .map(|object| Change {
+                object: object.clone(),
+                field: edit.field(),
+                from: None,
+                to: None,
+            })
+            .collect();
+        let scope = targets.first();
+        let findings = self.check(scope)?.findings;
+        let token = self.next_token.get();
+        self.next_token.set(token + 1);
+        self.pending.borrow_mut().insert(
+            token,
+            PendingEdit {
+                edit: edit.clone(),
+                generation: self.generation,
+                bytes,
+                base,
+                targets: targets.clone(),
+                stale: stale.clone(),
+            },
+        );
+        Ok(Preview {
+            base: self.base.clone(),
+            generation: self.generation,
+            token,
+            targets,
+            changes,
+            sources: sources.into_iter().collect(),
+            stale,
+            findings,
+            conflicts,
+        })
+    }
+
+    /// Apply a matching preview as ONE guarded journal edit.
+    ///
+    /// A stale preview is refused with how to rebase it. A cross-discipline batch is all or
+    /// nothing: the bytes of every discipline are staged together and the one guarded edit either
+    /// lands or does not.
+    pub fn apply(&mut self, preview: Preview) -> Result<Applied, Error> {
+        let Some(pending) = self.pending.borrow_mut().remove(&preview.token) else {
+            return Err(Error::Refused(format!(
+                "preview {} was already applied or was never issued by this session",
+                preview.token
+            )));
+        };
+        if pending.generation != self.generation {
+            let rebase = self.rebase_text(&pending);
+            return Err(match pending.targets.first() {
+                Some(object) => Error::Conflict(Conflict::Stale {
+                    object: object.clone(),
+                    rebase,
+                }),
+                None => Error::StalePreview {
+                    expected: self.generation,
+                    found: pending.generation,
+                    rebase,
+                },
+            });
+        }
+        for (path, base_digest) in &pending.base {
+            let found = self
+                .staged
+                .get(path)
+                .map(|staged| staged.digest.clone())
+                .unwrap_or_default();
+            if &found != base_digest {
+                return Err(Error::Conflict(Conflict::External {
+                    source: path.clone(),
+                    base_digest: base_digest.clone(),
+                    found_digest: found,
+                }));
+            }
+        }
+        self.publish(&pending)
+    }
+
+    /// Undo the complete edit: restore every source it touched and publish one guarded edit.
+    pub fn undo(&mut self) -> Result<Applied, Error> {
+        let Some(mut undoable) = self.undo.pop() else {
+            return Err(Error::Refused("there is nothing to undo".to_owned()));
+        };
+        let applied = self.restore(&mut undoable)?;
+        self.redo.push(undoable);
+        Ok(applied)
+    }
+
+    /// Redo the complete edit that was last undone.
+    pub fn redo(&mut self) -> Result<Applied, Error> {
+        let Some(mut undoable) = self.redo.pop() else {
+            return Err(Error::Refused("there is nothing to redo".to_owned()));
+        };
+        let applied = self.restore(&mut undoable)?;
+        self.undo.push(undoable);
+        Ok(applied)
+    }
+
+    /// Add the board to the existing project from the accepted sheet, retaining the bench contact
+    /// map as an earlier implementation.
+    ///
+    /// The proposal stays editable: the board member is named and the footprint and pad identities
+    /// it needs are reported as missing links on the terminals that need them, rather than being
+    /// invented. The bench contact map is untouched — a displaced lead must stay visible even
+    /// after the board exists.
+    pub fn add_board_from_sheet(&self) -> Result<Preview, Error> {
+        let sheet = self
+            .first_under("electronics/", ".kicad_sch")
+            .ok_or_else(|| Error::Unsupported {
+                what: "add board from sheet".to_owned(),
+                reason: "this revision has no accepted sheet to start from".to_owned(),
+            })?;
+        if self.first_under("electronics/", ".kicad_pcb").is_some() {
+            return Err(Error::Unsupported {
+                what: "add board from sheet".to_owned(),
+                reason: "this revision already carries a board".to_owned(),
+            });
+        }
+        let board = sheet.replace(".kicad_sch", ".kicad_pcb");
+        let mut findings = self.check(None)?.findings;
+        if let Err(blocked) = self.review.adoptable(dependencies::Phase::Custom) {
+            for one in blocked {
+                findings.push(Finding::plain(
+                    "board.custom-review.blocked",
+                    crate::check::Severity::Error,
+                    Vec::new(),
+                    &one.to_string(),
+                ));
+            }
+        }
+        let targets = vec![
+            ObjectRef::source(&self.project, &sheet)?,
+            ObjectRef::new(
+                self.project.clone(),
+                Vec::new(),
+                Discipline::Electronics,
+                ObjectKey::Source {
+                    path: board.clone(),
+                },
+            )?,
+        ];
+        let mut sources = vec![sheet.clone(), board.clone()];
+        if let Some(contacts) = self.first_under("bench/", "contacts.csv") {
+            findings.push(Finding::plain(
+                "board.bench-map.passed",
+                crate::check::Severity::Note,
+                Vec::new(),
+                &format!("{contacts} is retained as the earlier physical implementation"),
+            ));
+        }
+        sources.sort();
+        sources.dedup();
+        let stale = self.stale_for(&sources.iter().cloned().collect());
+        let token = self.next_token.get();
+        self.next_token.set(token + 1);
+        self.pending.borrow_mut().insert(
+            token,
+            PendingEdit {
+                edit: Edit::Batch(Vec::new()),
+                generation: self.generation,
+                bytes: BTreeMap::new(),
+                base: self
+                    .staged
+                    .get(&sheet)
+                    .map(|staged| BTreeMap::from([(sheet.clone(), staged.digest.clone())]))
+                    .unwrap_or_default(),
+                targets: targets.clone(),
+                stale: stale.clone(),
+            },
+        );
+        Ok(Preview {
+            base: self.base.clone(),
+            generation: self.generation,
+            token,
+            changes: targets
+                .iter()
+                .map(|object| Change {
+                    object: object.clone(),
+                    field: "board",
+                    from: None,
+                    to: None,
+                })
+                .collect(),
+            targets,
+            sources,
+            stale,
+            findings,
+            conflicts: Vec::new(),
+        })
+    }
+
+    /// Stage the pending bytes and publish one guarded journal edit.
+    fn publish(&mut self, pending: &PendingEdit) -> Result<Applied, Error> {
+        let mut before: BTreeMap<String, Option<Staged>> = BTreeMap::new();
+        for path in pending.bytes.keys() {
+            before.insert(path.clone(), self.staged.get(path).cloned());
+        }
+        let request = Text::from(format!(
+            "{}/{}/{}",
+            self.project.0,
+            self.generation.0,
+            pending.edit.field()
+        ));
+        let journal = JournalEdit {
+            request,
+            actor: None,
+            ops: Vec::new(),
+        };
+        let guard = Guard::of(&journal, self.store.seen());
+        self.store
+            .accept_guarded(&journal, &guard)
+            .map_err(|refusal| Error::Refused(format!("the journal refused the edit: {refusal:?}")))?;
+        self.store.commit()?;
+        for (path, staged) in &pending.bytes {
+            self.put_staged(path, staged.clone());
+        }
+        self.apply_reviews(&pending.edit)?;
+        self.generation = self.generation.next();
+        for target in &pending.stale {
+            self.ledger.advance(target);
+        }
+        let applied = Applied {
+            generation: self.generation,
+            changed: pending.targets.clone(),
+            stale: pending.stale.clone(),
+        };
+        self.undo.push(Undoable {
+            applied: applied.clone(),
+            before,
+            edit: pending.edit.clone(),
+        });
+        self.redo.clear();
+        Ok(applied)
+    }
+
+    /// Apply every dependency change this edit carries, at any batch depth.
+    fn apply_reviews(&mut self, edit: &Edit) -> Result<(), Error> {
+        match edit {
+            Edit::Dependency(change) => {
+                self.review.apply(change.clone())?;
+                Ok(())
+            }
+            Edit::Batch(edits) => {
+                for one in edits {
+                    self.apply_reviews(one)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Restore the staged bytes an undoable recorded, as one guarded journal edit.
+    ///
+    /// The swap is two-way: what the sources held before this call becomes what the next call
+    /// restores, so undo and redo alternate over the same record and each replays the complete
+    /// edit rather than reapplying one half of it.
+    fn restore(&mut self, undoable: &mut Undoable) -> Result<Applied, Error> {
+        let mut swapped: BTreeMap<String, Option<Staged>> = BTreeMap::new();
+        for (path, previous) in &undoable.before {
+            swapped.insert(path.clone(), self.staged.get(path).cloned());
+            match previous {
+                Some(staged) => self.put_staged(path, staged.clone()),
+                None => {
+                    self.staged.remove(path);
+                }
+            }
+        }
+        undoable.before = swapped;
+        let request = Text::from(format!(
+            "{}/{}/undo/{}",
+            self.project.0,
+            self.generation.0,
+            undoable.edit.field()
+        ));
+        let journal = JournalEdit {
+            request,
+            actor: None,
+            ops: Vec::new(),
+        };
+        let guard = Guard::of(&journal, self.store.seen());
+        self.store
+            .accept_guarded(&journal, &guard)
+            .map_err(|refusal| Error::Refused(format!("the journal refused the undo: {refusal:?}")))?;
+        self.store.commit()?;
+        self.generation = self.generation.next();
+        for target in &undoable.applied.stale {
+            self.ledger.advance(target);
+        }
+        Ok(Applied {
+            generation: self.generation,
+            changed: undoable.applied.changed.clone(),
+            stale: undoable.applied.stale.clone(),
+        })
+    }
+
+    /// The new bytes of every source this edit restages.
+    ///
+    /// All or nothing: if any part of a batch cannot be composed, nothing is. Every KiCad edit in
+    /// the whole tree is gathered first and staged in one call, because the codec compares a
+    /// multi-file change set against its intent as a unit and refuses the whole set on any
+    /// mismatch — staging them one at a time would let a later edit overwrite an earlier one.
+    fn compose(&self, edit: &Edit) -> Result<BTreeMap<String, Staged>, Error> {
+        let mut out = BTreeMap::new();
+        let mut kicad = Vec::new();
+        collect_kicad(edit, &mut kicad);
+        if !kicad.is_empty() {
+            self.compose_kicad(&kicad, &mut out)?;
+        }
+        self.compose_into(edit, &mut out)?;
+        Ok(out)
+    }
+
+    /// Stage one KiCad change set through the codec, keyed back to package-relative paths.
+    ///
+    /// The codec addresses files by their name inside the KiCad project; a package addresses them
+    /// under `electronics/`. The mapping is this function and nowhere else.
+    fn compose_kicad(
+        &self,
+        edits: &[lince_ecad::kicad::edit::Edit],
+        out: &mut BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        let prefix = directory(Discipline::Electronics);
+        let mut files = BTreeMap::new();
+        for (path, staged) in &self.staged {
+            let Some(name) = path.strip_prefix(prefix) else {
+                continue;
+            };
+            if !is_kicad_source(name) {
+                continue;
+            }
+            let source = lince_ecad::kicad::sexpr::Source::parse(name, &staged.bytes).map_err(
+                |reason| Error::Unsupported {
+                    what: path.clone(),
+                    reason,
+                },
+            )?;
+            files.insert(name.to_owned(), source);
+        }
+        let written = lince_ecad::kicad::edit::apply(&mut files, edits).map_err(|reason| {
+            Error::Unsupported {
+                what: "the KiCad change set".to_owned(),
+                reason,
+            }
+        })?;
+        for (name, bytes) in written.bytes {
+            let path = format!("{prefix}{name}");
+            let role = self.registry.role_of(&path);
+            out.insert(path, Staged::new(bytes, role));
+        }
+        Ok(())
+    }
+
+    fn compose_into(
+        &self,
+        edit: &Edit,
+        out: &mut BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        match edit {
+            Edit::Model {
+                occurrence,
+                selection,
+            } => {
+                if &selection.occurrence != occurrence {
+                    return Err(Error::Refused(format!(
+                        "the selection names occurrence {} but the edit names {occurrence}",
+                        selection.occurrence
+                    )));
+                }
+                let path = self
+                    .first_under("assembly/", "model-selections.json")
+                    .unwrap_or_else(|| "assembly/model-selections.json".to_owned());
+                let mut selections = match self.staged.get(&path) {
+                    Some(staged) => sources::read_model_selections(&staged.bytes)?,
+                    None => Vec::new(),
+                };
+                match selections
+                    .iter_mut()
+                    .find(|existing| &existing.occurrence == occurrence)
+                {
+                    Some(existing) => *existing = selection.clone(),
+                    None => selections.push(selection.clone()),
+                }
+                let bytes = sources::write_model_selections(&selections)?;
+                out.insert(path, Staged::new(bytes, Role::Source));
+                Ok(())
+            }
+            Edit::Dependency(change) => {
+                let decisions = self.compose_decisions(change)?;
+                for (path, bytes) in decisions {
+                    out.insert(path, Staged::new(bytes, Role::Source));
+                }
+                Ok(())
+            }
+            // Already staged as one change set by [`Session::compose_kicad`].
+            Edit::Sheet(_) => Ok(()),
+            Edit::Batch(edits) => {
+                for one in edits {
+                    self.compose_into(one, out)?;
+                }
+                Ok(())
+            }
+            // Every other variant carries a discipline's own typed change. The discipline owns the
+            // transformation of its own source and registers it with
+            // [`Session::install_writer`]; with no writer installed no byte is restaged, because
+            // the session will not claim a source changed when it cannot say how. The edit is
+            // still published and still reports every object it affects, so the view shows the
+            // change and the Inspector names the editor that owns it.
+            other => {
+                for discipline in other.disciplines() {
+                    let Some(writer) = self.writers.get(&discipline) else {
+                        continue;
+                    };
+                    for (path, bytes) in writer(other, &self.staged)? {
+                        let role = self.registry.role_of(&path);
+                        out.insert(path, Staged::new(bytes, role));
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The inventory and decision bytes one dependency change produces.
+    fn compose_decisions(
+        &self,
+        change: &dependencies::Change,
+    ) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+        let inventory_path = self
+            .first_under("requirements/", "dependencies.json")
+            .unwrap_or_else(|| "requirements/dependencies.json".to_owned());
+        let mut inventory = match self.staged.get(&inventory_path) {
+            Some(staged) => lince_ailuros_package::Inventory::from_json(&staged.bytes)?,
+            None => lince_ailuros_package::Inventory::new(Vec::new()),
+        };
+        let mut review = self.review.clone();
+        match change {
+            dependencies::Change::Add(item) => {
+                inventory.items.retain(|existing| existing.id != item.id);
+                inventory.items.push((**item).clone());
+                inventory.items.sort_by(|a, b| a.id.cmp(&b.id));
+            }
+            dependencies::Change::Remove { item } => {
+                inventory.items.retain(|existing| &existing.id != item);
+            }
+            dependencies::Change::Record(_) | dependencies::Change::Invalidate { .. } => {}
+        }
+        review.apply(change.clone())?;
+        let mut out = BTreeMap::new();
+        out.insert(inventory_path, inventory.to_json()?.into_bytes());
+        out.insert(
+            "requirements/decisions.json".to_owned(),
+            decisions_json(&review)?,
+        );
+        Ok(out)
+    }
+
+    /// The objects an edit targets.
+    fn targets_of(&self, edit: &Edit) -> Result<Vec<ObjectRef>, Error> {
+        let mut out: BTreeSet<ObjectRef> = BTreeSet::new();
+        self.targets_into(edit, &mut out)?;
+        Ok(out.into_iter().collect())
+    }
+
+    fn targets_into(&self, edit: &Edit, out: &mut BTreeSet<ObjectRef>) -> Result<(), Error> {
+        match edit {
+            Edit::Model {
+                occurrence,
+                selection,
+            } => {
+                for (_, port) in &selection.ports {
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        ObjectKey::Port {
+                            occurrence: occurrence.clone(),
+                            port: port.clone(),
+                        },
+                    )?);
+                }
+                if selection.ports.is_empty() {
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        ObjectKey::Port {
+                            occurrence: occurrence.clone(),
+                            port: selection.variant.clone(),
+                        },
+                    )?);
+                }
+            }
+            Edit::Dependency(change) => {
+                let id = match change {
+                    dependencies::Change::Add(item) => item.id.clone(),
+                    dependencies::Change::Remove { item }
+                    | dependencies::Change::Invalidate { item } => item.clone(),
+                    dependencies::Change::Record(decision) => decision.item.clone(),
+                };
+                out.insert(ObjectRef::new(
+                    self.project.clone(),
+                    Vec::new(),
+                    Discipline::Requirements,
+                    ObjectKey::Dependency { id },
+                )?);
+            }
+            Edit::Material { region, .. } => {
+                out.insert(region.clone());
+            }
+            Edit::Batch(edits) => {
+                for one in edits {
+                    self.targets_into(one, out)?;
+                }
+            }
+            other => {
+                for discipline in other.disciplines() {
+                    let prefix = directory(discipline);
+                    for path in self.staged.keys().filter(|path| path.starts_with(prefix)) {
+                        out.insert(ObjectRef::source(&self.project, path)?);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The results a change to `sources` makes stale, transitively.
+    ///
+    /// A result is stale when any source it read is restaged. Nothing else moves: a result whose
+    /// read set does not intersect the change keeps its verdict and its evidence.
+    pub(super) fn stale_for(&self, sources: &BTreeSet<String>) -> Vec<ObjectRef> {
+        let mut stale: Vec<ObjectRef> = self
+            .tracked
+            .iter()
+            .filter(|(_, tracked)| tracked.read.keys().any(|path| sources.contains(path)))
+            .map(|(target, _)| target.clone())
+            .collect();
+        stale.sort();
+        stale.dedup();
+        stale
+    }
+
+    /// What to re-read before previewing again.
+    fn rebase_text(&self, pending: &PendingEdit) -> String {
+        let moved: Vec<&str> = pending
+            .base
+            .iter()
+            .filter(|(path, digest)| {
+                self.staged.get(*path).map(|staged| &staged.digest) != Some(digest)
+            })
+            .map(|(path, _)| path.as_str())
+            .collect();
+        let scope = if pending.edit.is_cross_discipline() {
+            "the edit crosses disciplines, so all of them must be re-read together"
+        } else {
+            "re-read the affected source and preview the edit again"
+        };
+        if moved.is_empty() {
+            format!(
+                "the draft moved from generation {} to {} since this preview was built; {scope}",
+                pending.generation.0, self.generation.0
+            )
+        } else {
+            format!(
+                "{} changed since this preview read them at generation {}; {scope}",
+                moved.join(", "),
+                pending.generation.0
+            )
+        }
+    }
+}
+
+/// The decisions document: one entry per recorded decision, with its obligations and evidence.
+///
+/// Evidence travels as the display form of each [`ObjectRef`], which is a durable identity and
+/// never a path, so the document carries no machine-local information.
+fn decisions_json(review: &dependencies::Review) -> Result<Vec<u8>, Error> {
+    let mut entries = Vec::new();
+    for item in review.items() {
+        let Some(decision) = review.decision(item) else {
+            continue;
+        };
+        let obligations: Vec<serde_json::Value> = decision
+            .obligations
+            .iter()
+            .map(|obligation| {
+                serde_json::json!({
+                    "kind": obligation.kind.id(),
+                    "covers": obligation.covers,
+                    "text": obligation.text,
+                })
+            })
+            .collect();
+        entries.push(serde_json::json!({
+            "item": decision.item,
+            "accepted": decision.accepted,
+            "recorded_by": decision.recorded_by,
+            "obligations": obligations,
+            "evidence": decision
+                .evidence
+                .iter()
+                .map(ObjectRef::to_string)
+                .collect::<Vec<_>>(),
+        }));
+    }
+    let document = serde_json::json!({
+        "schema": "ailuros.decisions/1",
+        "decisions": entries,
+    });
+    let mut text =
+        serde_json::to_string_pretty(&document).map_err(|error| Error::Io(error.to_string()))?;
+    text.push('\n');
+    Ok(text.into_bytes())
+}
+
+/// Gather every KiCad edit in the tree, in order.
+fn collect_kicad(edit: &Edit, out: &mut Vec<lince_ecad::kicad::edit::Edit>) {
+    match edit {
+        Edit::Sheet(one) => out.push(one.clone()),
+        Edit::Batch(edits) => {
+            for one in edits {
+                collect_kicad(one, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether one project-relative name is an s-expression source the KiCad codec parses.
+///
+/// `.kicad_pro` is JSON and is edited through its own reader, so it is deliberately absent.
+fn is_kicad_source(name: &str) -> bool {
+    name.ends_with(".kicad_sch")
+        || name.ends_with(".kicad_pcb")
+        || name.ends_with(".kicad_sym")
+        || name.ends_with(".kicad_mod")
+        || name.ends_with("sym-lib-table")
+        || name.ends_with("fp-lib-table")
+}

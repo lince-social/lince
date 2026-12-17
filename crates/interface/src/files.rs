@@ -291,6 +291,12 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     match (&choice.what, choice.choice) {
         (Dropped::File { place, name }, Choice::Show(Shape::Document))
         | (Dropped::File { place, name }, Choice::Show(Shape::Text))
+            if !place.is_empty() && name.to_ascii_lowercase().ends_with(AILUROS) =>
+        {
+            open_ailuros(w, place, name, choice.at);
+        }
+        (Dropped::File { place, name }, Choice::Show(Shape::Document))
+        | (Dropped::File { place, name }, Choice::Show(Shape::Text))
             if !place.is_empty() =>
         {
             let as_document = choice.choice == Choice::Show(Shape::Document);
@@ -364,6 +370,40 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     }
 }
 
+/// The suffix that offers the Ailuros Project opener.
+const AILUROS: &str = ".ailuros";
+
+/// A `.ailuros` the explorer opened or the user dropped: the Ailuros Project Castle is placed with
+/// the file's **granted place** in its settings, and it offers the choice between opening it as a
+/// project and opening it as text.
+///
+/// The suffix only offers the opener. Nothing is read or decided here: the Castle's bounded reader
+/// validates the bytes when "Open as project" is pressed, so a misleading extension fails
+/// validation there with a readable reason and the same grant still opens as text. Saving a
+/// revision needs a separate write grant, which the Castle asks for when it is asked to save.
+fn open_ailuros(w: &mut World, place: &str, name: &str, at: Option<[f64; 2]>) {
+    if !place::is_place(place) {
+        return;
+    }
+    let placement = crate::adding::new_placement(
+        Content::Native {
+            kind: Text::from(crate::driver::ailuros_project::ENTRY.kind),
+        },
+        [0.0, 0.0],
+        crate::driver::ailuros_project::ENTRY.size,
+        name,
+    );
+    crate::store::add_at(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings: crate::driver::ailuros_project::offered(place, name),
+        }],
+        at,
+    );
+}
+
 /// A file the user opened (FE13), at the centre of the view, as one user action: a PDF or an
 /// EPUB in the document viewer (DV4), anything else in the code editor, which reads it through
 /// its grant and saves it back with Ctrl+S (C-92).
@@ -372,6 +412,10 @@ fn open_file(w: &mut World, file: &OpenFile) {
         return;
     }
     let lower = file.name.to_ascii_lowercase();
+    if lower.ends_with(AILUROS) {
+        open_ailuros(w, &file.place, &file.name, None);
+        return;
+    }
     if lower.ends_with(".pdf") || lower.ends_with(".epub") {
         let placement = crate::adding::new_placement(
             Content::Native {

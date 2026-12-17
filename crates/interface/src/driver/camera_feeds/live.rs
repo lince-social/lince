@@ -1,6 +1,16 @@
 //! Consume only frames admitted by the Ailuros iroh receiver. Its Signal
 //! subscription controls demand, authenticates the device and retains just
 //! the newest encoded picture. Reframe those bytes for the ESP wire parser.
+//!
+//! Each turn also takes one leased observation of the head (Ailuros 16): its sensor occurrence,
+//! installation, calibration revision, sequence, and the capture mapped into this process's
+//! clock with its bound. The verdict shown beside the feed is the whole-interval one — the age
+//! plus its bound against the freshness limit, never the midpoint — so a camera that declares no
+//! clock uncertainty reads as unusable for control instead of fresh.
+//!
+//! The stop control is a button of this ordinary panel and the `stop` channel it writes to
+//! ([`local_stop`]): it needs no projected view, so losing the projection does not take the stop
+//! away.
 mod inspection;
 #[cfg(test)]
 mod offline_tests;
@@ -19,6 +29,7 @@ use lince_av::feed::{
     Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
     decode::{Decoder, Pool},
     ingress::{EspWire, MAX_DATA, esp_picture},
+    observation::{Reading, SensorRef},
 };
 use lince_content::{
     image::{ImageFit, ImageKey},
@@ -86,8 +97,17 @@ struct Ui {
 }
 const PREVIEW: [u32; 2] = [192, 108];
 const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
+/// The freshness limit a control consumer takes an observation under (Ailuros 16's synthetic
+/// 100 ms).
+const FRESH_NS: u64 = 100_000_000;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// The local stop, reachable without the projected view: it writes to the session's stop channel
+/// and reads nothing of the display. `false` when the session has already ended.
+pub(crate) fn local_stop(stop: &mpsc::Sender<()>) -> bool {
+    stop.try_send(()).is_ok()
 }
 impl Ui {
     fn update(&self, report: String, preview: Option<Vec<u8>>) {
@@ -192,6 +212,28 @@ impl Camera {
                     "{name} · place {} · {state:?}\n{} decoded · {} malformed · {} unsupported · {} dropped",
                     self.place, stats.decoded, stats.malformed, stats.unsupported, stats.dropped
                 );
+                // One leased observation of the head: identity, calibration revision, sequence,
+                // and the capture mapped into this process's clock with its bound. The reference
+                // goes straight back: the verdict needs its metadata, not its pixels.
+                if let Ok(seen) = feeds.observe(
+                    DOORWAY,
+                    VIEWERS[0],
+                    now,
+                    SensorRef::occurrence("Ailuros head").with_unit(&self.signal),
+                    "head",
+                    FRESH_NS,
+                ) {
+                    report.push_str(&format!(
+                        "\nObservation · {} · calibration {} · sequence {} · {}",
+                        seen.sensor.occurrence,
+                        seen.calibration,
+                        seen.sequence,
+                        seen.usable(now, FRESH_NS).reason()
+                    ));
+                    if let Reading::Frame(reference) = &seen.value {
+                        feeds.release_ref(reference);
+                    }
+                }
                 let mut preview = None;
                 if let Some(lease) = views[0].pixels.as_ref() {
                     let shared = views
@@ -382,7 +424,8 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     let revoke=look::button(w, page, "Revoke all three views", move |_| {
         controls.stop();
         if let Some(tx) = running.borrow().as_ref() {
-            let _ = tx.try_send(());
+            // The local stop: this panel's own channel, reached without the projected view.
+            local_stop(tx);
         }
     });
     w.part_key(revoke,"geist-authority");

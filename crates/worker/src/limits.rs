@@ -123,6 +123,81 @@ impl Hold {
     }
 }
 
+/// Whether this job's own staging folder was executable as well as writable.
+///
+/// It is **not a hold**: nothing is missing when a staging tree is executable, and nothing is
+/// gained when it is not. It is a property of the grant the job declared, recorded here so that a
+/// reader of an [`Enforcement`] sees it without reading the adapter, the launcher or the shim.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Staging {
+    /// Writable and **not** executable: what every worker and every other tool gets. A program
+    /// written here cannot be run from here.
+    #[default]
+    NoExecute,
+    /// Writable **and** executable, because the capability named declared
+    /// [`runs_what_it_writes`](crate::tool::Adapter::runs_what_it_writes): a compiler that builds
+    /// a program into its staging folder and then runs it, which is what a Cargo build script is.
+    /// The tree is made fresh for the job and removed when it ends, and every other limit is
+    /// unchanged — no network, the same memory, CPU, process and descriptor ceilings, and no path
+    /// outside this tree and the job's declared read-only inputs.
+    Executable { declared_by: String },
+}
+
+impl Staging {
+    /// What a reviewer is shown, in words they can act on.
+    pub fn words(&self) -> String {
+        match self {
+            Staging::NoExecute => "not executable".into(),
+            Staging::Executable { declared_by } => {
+                format!("executable, as `{declared_by}` declares")
+            }
+        }
+    }
+
+    pub fn is_executable(&self) -> bool {
+        matches!(self, Staging::Executable { .. })
+    }
+}
+
+/// Whether this job's tool could reach a network at all.
+///
+/// It is **not a hold** either, and for the same reason [`Staging`] is not one: nothing is missing
+/// when a job has no interfaces, and nothing failed when one was given them. It is a property of
+/// the grant the capability declared ([`crate::tool::NEEDS_NETWORK`]), recorded here so that a
+/// reader of an [`Enforcement`] sees it without reading the adapter, the launcher or the shim.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Interfaces {
+    /// A network namespace of its own with no interfaces: what every worker and every other tool
+    /// gets. There is nothing to connect to, so a dependency that is not already present is named
+    /// rather than fetched.
+    #[default]
+    None,
+    /// The job kept this program's network namespace, because the capability named declared
+    /// [`needs_network`](crate::tool::Adapter::needs_network): a dependency fetch, which has
+    /// nothing to fetch from without one. The same capability declares the other half of the
+    /// grant, the filter's socket exception, which [`Enforcement::system_calls`] names. The user
+    /// namespace is still unshared and every other limit is unchanged — the same memory, CPU,
+    /// process and descriptor ceilings, a staging tree it alone may write, the declared read-only
+    /// paths, no `$HOME` and no credential.
+    Declared { declared_by: String },
+}
+
+impl Interfaces {
+    /// What a reviewer is shown, in words they can act on.
+    pub fn words(&self) -> String {
+        match self {
+            Interfaces::None => "none: its own namespace has no interfaces".into(),
+            Interfaces::Declared { declared_by } => {
+                format!("reachable, as `{declared_by}` declares")
+            }
+        }
+    }
+
+    pub fn is_declared(&self) -> bool {
+        matches!(self, Interfaces::Declared { .. })
+    }
+}
+
 /// What the kernel held for one worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Enforcement {
@@ -132,6 +207,17 @@ pub struct Enforcement {
     pub files: Hold,
     pub system_calls: Hold,
     pub network: Hold,
+    /// Whether the staging tree this job wrote was executable too. A declared property, never a
+    /// hold: it is outside [`Enforcement::entries`] on purpose, so that
+    /// [`Enforcement::missing`] keeps meaning exactly what it meant before — the limits the
+    /// kernel did not hold — and no declared grant can ever read as a failure or hide one.
+    pub staging: Staging,
+    /// Whether this job's tool could reach a network. A declared property like `staging`, never a
+    /// hold: it is outside [`Enforcement::entries`] on purpose. Where it is
+    /// [`Interfaces::Declared`] the `network` hold above is honest about what the kernel did —
+    /// no namespace was made for this job — and [`Enforcement::missing`] does not count it,
+    /// because a grant the capability declared is not a limit that slipped.
+    pub interfaces: Interfaces,
 }
 
 impl Enforcement {
@@ -148,37 +234,80 @@ impl Enforcement {
     }
 
     /// The limits not held.
+    ///
+    /// The **network** entry is the one thing this skips, and only for a job whose capability
+    /// declared that its tool must reach the network ([`Interfaces::Declared`],
+    /// [`crate::tool::NEEDS_NETWORK`]): such a job has no namespace of its own because it asked
+    /// for none, which is a declared grant and not a limit that slipped. A job that did not
+    /// declare it is counted exactly as it always was, and no other entry is ever skipped — so a
+    /// grant can neither read as a failure nor hide one.
     pub fn missing(&self) -> Vec<&'static str> {
         self.entries()
             .iter()
-            .filter(|(_, hold)| !hold.is_held())
+            .filter(|(name, hold)| {
+                !hold.is_held() && !(*name == "network" && self.interfaces.is_declared())
+            })
             .map(|(name, _)| *name)
             .collect()
     }
 
     /// Confined when every limit is held; otherwise trusted, with what is missing visible.
+    ///
+    /// Neither declared grant changes that decision — each is a grant, not a missing limit — but
+    /// each changes which **kind** of confinement this is, so it reaches the reader through
+    /// [`Trust::ConfinedExecutableStaging`] or [`Trust::ConfinedWithNetwork`] rather than being
+    /// dropped.
+    ///
+    /// The two grants are disjoint by declaration: a dependency fetch compiles nothing and a
+    /// build has no network, which a test asserts over
+    /// [`RUNS_WHAT_IT_WRITES`](crate::tool::RUNS_WHAT_IT_WRITES) and
+    /// [`NEEDS_NETWORK`](crate::tool::NEEDS_NETWORK). The arms below still answer for an
+    /// enforcement that carries both — the network grant is the louder of the two, so it is the
+    /// one named — and [`Enforcement::lines`] prints both whatever this says, so neither is ever
+    /// hidden.
     pub fn trust(&self) -> Trust {
         let missing = self.missing();
-        if missing.is_empty() {
-            Trust::Confined
-        } else {
-            Trust::Trusted { missing }
+        if !missing.is_empty() {
+            return Trust::Trusted { missing };
+        }
+        match (&self.staging, &self.interfaces) {
+            (Staging::NoExecute, Interfaces::None) => Trust::Confined,
+            (Staging::Executable { declared_by }, Interfaces::None) => {
+                Trust::ConfinedExecutableStaging {
+                    declared_by: declared_by.clone(),
+                }
+            }
+            (_, Interfaces::Declared { declared_by }) => Trust::ConfinedWithNetwork {
+                declared_by: declared_by.clone(),
+            },
         }
     }
 
-    /// One line per limit: "memory: cgroup v2 memory.max 64 MiB".
+    /// One line per limit: "memory: cgroup v2 memory.max 64 MiB", then the two declared grants,
+    /// which are grants and not limits: "interfaces: reachable, as `cargo.vendor` declares" and
+    /// "staging: executable, as `cargo.build` declares".
+    ///
+    /// The network line reads "granted" rather than "not held" where the capability declared the
+    /// grant: the hold's own words still say what the kernel did, and the state word says why
+    /// nothing is missing. Every other line is exactly what it always was.
     pub fn lines(&self) -> Vec<String> {
-        self.entries()
+        let mut lines: Vec<String> = self
+            .entries()
             .iter()
             .map(|(name, hold)| {
+                let granted = *name == "network" && self.interfaces.is_declared();
                 let state = match hold {
+                    _ if granted => "granted",
                     Hold::Kernel(_) => "held",
                     Hold::Fallback(_) => "held weakly",
                     Hold::Missing(_) => "not held",
                 };
                 format!("{name}: {state} · {}", hold.words())
             })
-            .collect()
+            .collect();
+        lines.push(format!("interfaces: {}", self.interfaces.words()));
+        lines.push(format!("staging: {}", self.staging.words()));
+        lines
     }
 }
 
@@ -188,14 +317,38 @@ impl Enforcement {
 pub enum Trust {
     /// Every limit held.
     Confined,
+    /// Every limit held, over a staging tree that was executable as well as writable, because the
+    /// capability named declared that it compiles a program and then runs it. The same confinement
+    /// in every other respect; the difference is stated rather than left for a reader to find.
+    ConfinedExecutableStaging { declared_by: String },
+    /// Every limit held, in a job that kept this program's network namespace because the
+    /// capability named declared that its tool must reach the network — a dependency fetch, which
+    /// has nothing to fetch from without one. The same confinement in every other respect: the
+    /// user namespace, the ceilings, the staging tree, the declared read-only paths and the
+    /// system-call filter are unchanged. The difference is stated rather than left for a reader
+    /// to find.
+    ConfinedWithNetwork { declared_by: String },
     /// Run as trusted code: these limits were not held.
     Trusted { missing: Vec<&'static str> },
 }
 
 impl Trust {
+    /// Whether every limit was held — the question this type was made to answer. True for every
+    /// confined shape: an executable staging tree and a declared network are grants, not limits
+    /// that slipped.
+    pub fn is_confined(&self) -> bool {
+        !matches!(self, Trust::Trusted { .. })
+    }
+
     pub fn words(&self) -> String {
         match self {
             Trust::Confined => "confined".into(),
+            Trust::ConfinedExecutableStaging { declared_by } => {
+                format!("confined, with an executable staging tree, as `{declared_by}` declares")
+            }
+            Trust::ConfinedWithNetwork { declared_by } => {
+                format!("confined, with the network reachable, as `{declared_by}` declares")
+            }
             Trust::Trusted { missing } => format!("trusted (not held: {})", missing.join(", ")),
         }
     }
@@ -223,7 +376,106 @@ mod tests {
             files: hold.clone(),
             system_calls: hold.clone(),
             network: hold,
+            staging: Staging::NoExecute,
+            interfaces: Interfaces::None,
         }
+    }
+
+    /// The second declared grant, carried exactly like the first: not a missing hold, printed in
+    /// the lines, named by the trust.
+    #[test]
+    fn a_declared_network_is_reported_and_is_never_a_missing_hold() {
+        let plain = all(Hold::Kernel("k".into()));
+        assert_eq!(plain.trust(), Trust::Confined);
+        assert_eq!(plain.lines()[6], "interfaces: none: its own namespace has no interfaces");
+        assert_eq!(plain.lines().last().unwrap(), "staging: not executable");
+
+        // What a dependency fetch really looks like: no namespace of its own, because it asked
+        // for none, and the hold says exactly that.
+        let mut granted = all(Hold::Kernel("k".into()));
+        granted.network = Hold::Missing("no network namespace was made for it".into());
+        granted.interfaces = Interfaces::Declared {
+            declared_by: "cargo.vendor".into(),
+        };
+        assert_eq!(granted.missing(), plain.missing());
+        assert!(granted.missing().is_empty(), "a grant is not a failed limit");
+        assert_eq!(granted.entries().len(), 6);
+        assert_eq!(
+            granted.lines()[5],
+            "network: granted · no network namespace was made for it"
+        );
+        assert_eq!(
+            granted.lines()[6],
+            "interfaces: reachable, as `cargo.vendor` declares"
+        );
+        assert!(granted.trust().is_confined());
+        assert_eq!(
+            granted.trust(),
+            Trust::ConfinedWithNetwork {
+                declared_by: "cargo.vendor".into()
+            }
+        );
+        assert!(granted.trust().words().contains("cargo.vendor"));
+        assert!(granted.trust().words().contains("confined"));
+
+        // Another missing limit still outranks it, and the network stays uncounted: the grant
+        // neither hides a hold that slipped nor adds one of its own.
+        let mut broken = granted.clone();
+        broken.files = Hold::Missing("no Landlock".into());
+        assert_eq!(
+            broken.trust(),
+            Trust::Trusted {
+                missing: vec!["files"]
+            }
+        );
+        assert!(!broken.trust().is_confined());
+
+        // And a job that declared nothing counts a missing network exactly as it always did.
+        let mut undeclared = all(Hold::Kernel("k".into()));
+        undeclared.network = Hold::Missing("no namespace".into());
+        assert_eq!(undeclared.missing(), vec!["network"]);
+        assert_eq!(undeclared.lines()[5], "network: not held · no namespace");
+    }
+
+    #[test]
+    fn an_executable_staging_tree_is_reported_and_is_never_a_missing_hold() {
+        let plain = all(Hold::Kernel("k".into()));
+        assert_eq!(plain.trust(), Trust::Confined);
+        assert_eq!(plain.lines().last().unwrap(), "staging: not executable");
+
+        let mut declared = all(Hold::Kernel("k".into()));
+        declared.staging = Staging::Executable {
+            declared_by: "cargo.build".into(),
+        };
+        // The limits are the same six, and none of them is missing because of this.
+        assert_eq!(declared.missing(), plain.missing());
+        assert!(declared.missing().is_empty());
+        assert_eq!(declared.entries().len(), 6);
+        assert_eq!(
+            declared.lines().last().unwrap(),
+            "staging: executable, as `cargo.build` declares"
+        );
+        // Trust still says every limit was held, and says which kind of confinement it was.
+        assert!(declared.trust().is_confined());
+        assert_eq!(
+            declared.trust(),
+            Trust::ConfinedExecutableStaging {
+                declared_by: "cargo.build".into()
+            }
+        );
+        assert!(declared.trust().words().contains("cargo.build"));
+        assert!(declared.trust().words().contains("confined"));
+
+        // A missing limit still outranks it: a declared grant never hides a hold that slipped.
+        let mut broken = declared.clone();
+        broken.network = Hold::Missing("no namespace".into());
+        assert_eq!(
+            broken.trust(),
+            Trust::Trusted {
+                missing: vec!["network"]
+            }
+        );
+        assert!(!broken.trust().is_confined());
     }
 
     #[test]

@@ -15,7 +15,9 @@ use lince_wire::stepping::{
     Advanced, Clock, Port, PortId, Snapshot, StateHasher, StepError, Stepping, Time, Ty, Value,
 };
 
-use crate::capture::{Capture, Edge, Phase, Setup, SetupError};
+use crate::capture::{
+    Capture, CaptureCheckpoint, Edge, Phase, Setup, SetupError, circuit_fingerprint,
+};
 use crate::probe::{Probe, ProbeId, VOLT};
 
 /// What a bench refuses.
@@ -42,6 +44,15 @@ impl fmt::Display for Fault {
             ),
             Fault::Setup(SetupError::TooLarge) => {
                 f.write_str("The capture would hold more values than a capture may.")
+            }
+            Fault::Setup(SetupError::NoSuchChannel) => {
+                f.write_str("The capture does not record that channel.")
+            }
+            Fault::Setup(SetupError::OtherCircuit) => {
+                f.write_str("That record was taken on another circuit.")
+            }
+            Fault::Setup(SetupError::OtherTime) => {
+                f.write_str("That record was taken at another instant than the circuit is at.")
             }
         }
     }
@@ -113,6 +124,7 @@ impl Bench {
         }
         self.ports.push(port_of(Some(&probe)));
         self.probes.push(Some(probe));
+        self.sync_capture();
         Ok(self.probes.len() - 1)
     }
 
@@ -128,6 +140,7 @@ impl Bench {
             self.group.remove(self.group.revision(), element.id)?;
         }
         self.probes[id] = None;
+        self.sync_capture();
         Ok(())
     }
 
@@ -136,6 +149,7 @@ impl Bench {
     /// currents over and leaves the old revision intact when it fails.
     pub fn edit(&mut self, element: ElementId, model: Model) -> Result<(), Fault> {
         self.group.edit(self.group.revision(), element, model)?;
+        self.sync_capture();
         Ok(())
     }
 
@@ -153,14 +167,68 @@ impl Bench {
         for &id in setup.channels.iter().chain([&setup.source]) {
             self.probe(id).ok_or(Fault::UnknownProbe)?;
         }
-        let capture = Capture::arm(setup, self.group.time_ns()).map_err(Fault::Setup)?;
+        let units: Vec<&'static str> = setup
+            .channels
+            .iter()
+            .map(|&id| self.probe(id).map_or("", Probe::unit))
+            .collect();
+        let mut capture = Capture::arm(setup, self.group.time_ns()).map_err(Fault::Setup)?;
+        capture.label(units);
         self.capture = Some(capture);
+        self.sync_capture();
         Ok(())
     }
 
     /// Stops the capture: whatever it took stays, nothing more is due.
     pub fn disarm(&mut self) {
         self.capture = None;
+    }
+
+    /// The circuit the bench's probes and capture are on ([`circuit_fingerprint`]).
+    pub fn circuit(&self) -> u64 {
+        circuit_fingerprint(&self.group)
+    }
+
+    /// Everything the capture is now: its trigger, its channels, its record and the circuit the
+    /// record is of.
+    pub fn capture_checkpoint(&self) -> Option<CaptureCheckpoint> {
+        self.capture.as_ref().map(Capture::checkpoint)
+    }
+
+    /// Puts a capture's record and trigger back on this bench.
+    ///
+    /// It is refused unless the bench is the circuit the record was taken on and stands at the
+    /// instant it was taken at: a record belongs to one circuit at one time, and replaying it
+    /// onto another is not evidence about that other one. Restore the circuit first
+    /// ([`Stepping::set_state`]), then the display.
+    pub fn restore_capture(&mut self, checkpoint: &CaptureCheckpoint) -> Result<(), Fault> {
+        if checkpoint.circuit() != Some(self.circuit()) {
+            return Err(Fault::Setup(SetupError::OtherCircuit));
+        }
+        if checkpoint.time_ns() != self.group.time_ns() {
+            return Err(Fault::Setup(SetupError::OtherTime));
+        }
+        for &id in checkpoint.channels() {
+            self.probe(id).ok_or(Fault::UnknownProbe)?;
+        }
+        // On a clone, so a refusal leaves the display that is there as it is.
+        let mut capture = match self.capture.as_ref() {
+            Some(capture) => capture.clone(),
+            None => Capture::arm(checkpoint.setup().clone(), self.group.time_ns())
+                .map_err(Fault::Setup)?,
+        };
+        capture.at(self.group.time_ns(), self.circuit());
+        capture.restore(checkpoint).map_err(Fault::Setup)?;
+        self.capture = Some(capture);
+        Ok(())
+    }
+
+    /// Tells the capture where the circuit stands: which circuit it is and at what instant.
+    fn sync_capture(&mut self) {
+        let (time_ns, circuit) = (self.group.time_ns(), circuit_fingerprint(&self.group));
+        if let Some(c) = self.capture.as_mut() {
+            c.at(time_ns, circuit);
+        }
     }
 
     /// The bench a snapshot of one holds, built again: how a caller reads a bench the master
@@ -332,6 +400,7 @@ impl Stepping for Bench {
                 0
             }
         };
+        self.sync_capture();
         Advanced {
             reached: self.group.time_ns(),
             work: u32::try_from(work).unwrap_or(u32::MAX),

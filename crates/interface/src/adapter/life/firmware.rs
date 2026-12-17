@@ -278,8 +278,18 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 return Err("Choose an empty project folder".into());
             }
             let board = text(form, "board").to_string();
+            // The ESP-IDF C project is the S3's; the C3 is the RISC-V Rust project of Ailuros 14,
+            // whose sources, locked Cargo inputs and pin bindings come from its own provider.
+            // `export_for_board` refuses a C3 id, so the selection is routed by chip here.
             let profile = local(move |_| {
-                project::export_for_board(&project, &board)?;
+                match lince_ailuros::profile::builtin(&board)?.chip()? {
+                    lince_ailuros::profile::Chip::Esp32C3 => {
+                        project::c3::export(&project, &board)?;
+                    }
+                    lince_ailuros::profile::Chip::Esp32S3 => {
+                        project::export_for_board(&project, &board)?;
+                    }
+                }
                 project::board(&project)
             })
             .await?;

@@ -1,8 +1,18 @@
 //! Feature products for the bounded bracket adapter. Record each patch at
 //! the instant its facets are generated. Neither facet labels nor proximity
 //! participate in reference resolution.
+//!
+//! The reusable parts are no longer here: the per-operation face correspondence is
+//! [`lince_world::cad_history::Correspondence`] (re-exported as [`History`], the same name, fields
+//! and encoding as before), and the ordered features with their united parameters and persistent
+//! references are [`lince_world::cad::history`]. This module is a client of both: it keeps only
+//! what is specific to the bounded bracket — its patches, their facet ranges and the fixture
+//! [`BRACKET`] — and [`carrier`] expresses one bracket sketch as a native feature history.
 use super::{Sketch, Solid, TOL_MM};
 use lince_worker::{Cancel, Launcher};
+use lince_world::cad::history::{
+    self as part, FeatureKind, Parameter, Placement, Reference as PartReference,
+};
 use lince_world::cad_history::{Cache, Error, Face, Key, Product};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -10,6 +20,9 @@ use std::{
     ops::Range,
     sync::Arc,
 };
+
+/// What one bracket operation did to the faces it was given (`lince-world`).
+pub use lince_world::cad_history::Correspondence as History;
 
 pub const METHOD: &str = "cad.bracket-feature/1";
 pub const BRACKET: Sketch = Sketch {
@@ -43,18 +56,26 @@ impl Patch {
             Self::Top => "top",
         }
     }
+
+    /// This patch as a persistent reference published by `feature`. A face is named by the feature
+    /// that made it and its role, never by a facet index.
+    pub fn reference(self, feature: part::FeatureId) -> PartReference {
+        let tag = match self {
+            Self::Outer => "left",
+            Self::Base => "bottom",
+            Self::Bore => "bore",
+            Self::Ledge => "floor",
+            Self::Wall => "wall",
+            Self::Top => "top",
+        };
+        PartReference::new(feature, "face", tag)
+    }
 }
+
 #[derive(Serialize, Deserialize)]
 pub struct Surface {
     pub handle: Face,
     pub facets: Range<usize>,
-}
-#[derive(Default, Serialize, Deserialize)]
-pub struct History {
-    pub generated: BTreeSet<Face>,
-    pub modified: BTreeMap<Face, BTreeSet<Face>>,
-    pub deleted: BTreeSet<Face>,
-    pub map: BTreeMap<Face, BTreeSet<Face>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,13 +123,7 @@ impl Build {
                 }
             }
         })?;
-        for (&source, targets) in &history.map {
-            if targets.is_empty() {
-                history.deleted.insert(source);
-            } else {
-                history.modified.insert(source, targets.clone());
-            }
-        }
+        history.classify();
         Ok(Self {
             solid,
             faces,
@@ -205,6 +220,90 @@ impl Build {
         }
         Ok(())
     }
+}
+
+/// One bracket sketch as a native ordered feature history: a plane, a rectangular sketch whose
+/// width is the named dimension `width_mm`, an extrusion, the central through bore and, where the
+/// sketch asks for them, the four edge rounds or the top pocket. The left face is the assembly
+/// datum, held at x = 0.
+///
+/// A lofted bracket (`top_scale` ≠ 1) and a bracket that is both rounded and shelled have no
+/// native features yet: the inner round of a shelled section is not in the part evaluator, so both
+/// are refused by name rather than rebuilt into a wrong volume. The analytic bracket in
+/// [`super::Sketch`] stays the independent reference either way.
+pub fn carrier(sketch: Sketch) -> Result<part::History, String> {
+    sketch.validate()?;
+    if sketch.top_scale != 1. {
+        return Err("top_scale: a lofted section has no native feature yet".into());
+    }
+    if sketch.fillet > 0. && sketch.shell > 0. {
+        return Err("fillet with shell: the inner round of a pocket has no native feature yet".into());
+    }
+    let say = |e: part::Error| e.to_string();
+    let mm = |value: f64| Parameter::of(value, "mm").map_err(say);
+    let mut history = part::History::default();
+    history
+        .parameters
+        .insert("width_mm".into(), mm(sketch.width)?);
+    let plane = history
+        .push(FeatureKind::Plane, Vec::new(), BTreeMap::new())
+        .map_err(say)?;
+    let profile = history
+        .push(
+            FeatureKind::Sketch,
+            vec![PartReference::new(plane, "plane", "base")],
+            BTreeMap::from([
+                (
+                    "width_mm".into(),
+                    Parameter::driven("width_mm", "mm").map_err(say)?,
+                ),
+                ("depth_mm".into(), mm(sketch.depth)?),
+            ]),
+        )
+        .map_err(say)?;
+    let body = history
+        .push(
+            FeatureKind::Extrude,
+            vec![PartReference::new(profile, "face", "profile")],
+            BTreeMap::from([("height_mm".into(), mm(sketch.height)?)]),
+        )
+        .map_err(say)?;
+    if sketch.shell > 0. {
+        history
+            .push(
+                FeatureKind::Shell,
+                vec![PartReference::new(body, "face", "top")],
+                BTreeMap::from([("thickness_mm".into(), mm(sketch.shell)?)]),
+            )
+            .map_err(say)?;
+    }
+    history
+        .push(
+            FeatureKind::Hole,
+            vec![PartReference::new(body, "face", "top")],
+            BTreeMap::from([
+                ("diameter_mm".into(), mm(sketch.bore)?),
+                ("x_mm".into(), mm(0.)?),
+                ("y_mm".into(), mm(0.)?),
+            ]),
+        )
+        .map_err(say)?;
+    if sketch.fillet > 0. {
+        for edge in ["left-front", "left-back", "right-front", "right-back"] {
+            history
+                .push(
+                    FeatureKind::Fillet,
+                    vec![PartReference::new(body, "edge", edge)],
+                    BTreeMap::from([("radius_mm".into(), mm(sketch.fillet)?)]),
+                )
+                .map_err(say)?;
+        }
+    }
+    history.placement = Some(Placement {
+        datum: PartReference::new(body, "face", "left"),
+        at_mm: [0., 0., 0.],
+    });
+    Ok(history)
 }
 
 pub fn source_key(sketch: Sketch) -> Key {
@@ -343,6 +442,51 @@ impl Rebuild {
 mod tests {
     use super::*;
     use lince_world::cad_history::{Match, trace};
+
+    /// The native feature history of a bracket sketch rebuilds to the very volume the analytic
+    /// bracket states. The analytic evaluator stays the independent reference: nothing here
+    /// replaces it.
+    #[test]
+    fn the_native_feature_history_reproduces_the_analytic_bracket() {
+        for (label, sketch) in [
+            ("plain", BRACKET),
+            ("rounded", Sketch { fillet: 4., ..BRACKET }),
+            ("shelled", Sketch { shell: 2., ..BRACKET }),
+        ] {
+            let history = carrier(sketch).expect("a native feature history");
+            let built = part::rebuild(&history).expect("the rebuilt part");
+            let analytic = Build::first(sketch)
+                .expect("the analytic bracket")
+                .solid
+                .exact_mm3;
+            assert!(
+                (built.solid.volume_mm3 - analytic).abs() <= 0.01,
+                "{label}: {} mm³ against the analytic {analytic} mm³",
+                built.solid.volume_mm3
+            );
+        }
+        // A lofted section, and a section that is both rounded and shelled, have no native
+        // feature yet: both are refused by name rather than rebuilt into a wrong volume.
+        assert!(carrier(Sketch { top_scale: 1.1, ..BRACKET }).is_err());
+        assert!(
+            carrier(Sketch {
+                fillet: 4.,
+                shell: 2.,
+                ..BRACKET
+            })
+            .is_err()
+        );
+        // The bore keeps a persistent reference of its own, named by the feature that drilled it.
+        let history = carrier(BRACKET).expect("a native feature history");
+        let hole = history
+            .features
+            .iter()
+            .find(|f| f.kind == FeatureKind::Hole)
+            .expect("the bore feature")
+            .id;
+        let built = part::rebuild(&history).expect("the rebuilt part");
+        assert!(built.bore(&Patch::Bore.reference(hole)).is_some());
+    }
 
     #[test]
     fn resize_preserves_the_bore_and_pocket_splits_the_top() {

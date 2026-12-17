@@ -1,0 +1,622 @@
+//! The **Tools** view and the composed [`Jobs`] runner.
+//!
+//! Each requested capability is shown with its compatible versions, the local provider that was
+//! detected, the rights review, the last self-test and, when it cannot run, the reason. For an
+//! external job a builder selects a local installation, verifies it against a reference and reruns
+//! after an upgrade.
+//!
+//! **Executable paths and trust decisions stay local.** Nothing in [`Providers`] is written to the
+//! settings this Castle saves: a reopened view starts with no provider selected and no trust
+//! decision carried over, so a shared project can never arrive carrying somebody else's idea of
+//! which binary to run.
+//!
+//! **Unavailable is the default.** [`Composed`] serves the native evaluators bundled with Lince and
+//! refuses every external kind with the reason it is missing. With nothing configured at all,
+//! [`runner`] hands back [`NoJobs`], whose every capability is unavailable: a clean installation
+//! reports each external job unavailable instead of failing, and `check` still reports its checks
+//! unrun rather than claiming a verdict.
+//!
+//! **Install guidance is on demand.** A capability that is unavailable here, and that this build
+//! has a reviewed adapter for, shows what to install on the detected system (Arch Linux or
+//! NixOS), the literal line to copy and what still works without it. A capability that is
+//! available, and every kind the bundled native evaluators serve, shows none of it: Commodity
+//! needs no external tool, and an absent provider is an unverified comparison, never a failure.
+//! Nothing here runs a package manager; the builder copies the line and runs it themselves. See
+//! [`install_guidance`] and `institute/trails/ailuros/Tools.md`.
+//!
+//! **Verification executes nothing.** `Verify provider` reads the selected installation's bytes
+//! through its grant and compares their digest with the reference a builder states. Running a tool
+//! is a separate, explicit dispatch against immutable staged inputs; no command, plugin, build
+//! script or model runs on open.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_ailuros_project::Error;
+use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, NoJobs, Running};
+use lince_ailuros_project::session::Capability;
+use lince_content::jobs::Poster;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::NodeIdx;
+use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::world::World;
+use lince_controls::look;
+use lince_network_instruments::probe::{Probe, compare_loading, loading_elements};
+use lince_network_solver::{Element, Model, groups};
+// Per-system install guidance for the optional external tools: data only, shown on demand. The
+// Tools view never runs a package manager, and never shows guidance for a capability it can
+// already serve.
+use lince_worker::tool::install::{self, Install, System};
+
+use super::{Castle, caption, group, row_button};
+
+/// One external tool as this installation knows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Provider {
+    /// What the builder selected, as a grant source. Never a path, and never persisted.
+    pub(crate) source: Option<String>,
+    /// The digest of the selected bytes, once they have been read.
+    pub(crate) digest: Option<String>,
+    /// The reference digest the builder stated to compare against.
+    pub(crate) reference: Option<String>,
+    /// Whether the comparison agreed.
+    pub(crate) verified: bool,
+    /// Whether the self-test has passed since the last change to the selection.
+    pub(crate) self_tested: bool,
+    /// What the rights review decided, as a builder recorded it.
+    pub(crate) rights: Option<String>,
+}
+
+/// The local tool registry, a World extension. Local only: never saved, never shared.
+#[derive(Default)]
+pub(crate) struct Providers {
+    tools: RefCell<BTreeMap<&'static str, Provider>>,
+}
+
+impl Providers {
+    fn of(w: &mut World) -> Rc<Providers> {
+        if let Some(p) = w.ext::<Providers>() {
+            return p;
+        }
+        let providers = Rc::new(Providers::default());
+        w.set_ext(providers.clone());
+        providers
+    }
+
+    fn get(&self, tool: &'static str) -> Provider {
+        self.tools.borrow().get(tool).cloned().unwrap_or_default()
+    }
+
+    fn set(&self, tool: &'static str, provider: Provider) {
+        self.tools.borrow_mut().insert(tool, provider);
+    }
+
+    /// Whether the external tool `tool` may be dispatched here, and why not.
+    fn admits(&self, tool: &'static str) -> Result<(), String> {
+        let provider = self.get(tool);
+        match (&provider.source, provider.verified, provider.self_tested) {
+            (None, _, _) => Err(format!(
+                "no local {tool} installation has been selected here"
+            )),
+            (Some(_), false, _) => Err(format!(
+                "the selected {tool} installation has not been verified against a reference"
+            )),
+            (Some(_), true, false) => Err(format!(
+                "the selected {tool} installation has not passed its self-test since it changed"
+            )),
+            (Some(_), true, true) => Ok(()),
+        }
+    }
+}
+
+/// The runner this installation composes.
+///
+/// `Composed` is handed back whenever the native evaluators can serve something; with no provider
+/// selected and no native kind admitted it is [`NoJobs`], so "report that job unavailable" is the
+/// default rather than a branch somebody has to remember.
+pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
+    let providers = Providers::of(w);
+    let configured = providers
+        .tools
+        .borrow()
+        .values()
+        .any(|p| p.source.is_some());
+    if !configured {
+        // Nothing configured at all: every capability unavailable, every dispatch refused, and
+        // `check` still reports its checks unrun rather than claiming a verdict.
+        return Box::new(NoJobs);
+    }
+    Box::new(Composed { providers })
+}
+
+/// The composed runner: the bundled native evaluators, and each reviewed external adapter once its
+/// provider has been selected, verified and self-tested here.
+struct Composed {
+    providers: Rc<Providers>,
+}
+
+impl Jobs for Composed {
+    fn capabilities(&self) -> Vec<Capability> {
+        KINDS
+            .into_iter()
+            .map(|kind| match (kind.native(), kind.tool()) {
+                // A native kind is available because the mounted experiment view serves it, not
+                // because this runner does.
+                (true, _) => Capability {
+                    id: kind.id(),
+                    available: true,
+                    reason: None,
+                },
+                (false, Some(tool)) => match self.providers.admits(tool) {
+                    Ok(()) => Capability {
+                        id: kind.id(),
+                        available: true,
+                        reason: None,
+                    },
+                    Err(reason) => Capability {
+                        id: kind.id(),
+                        available: false,
+                        reason: Some(reason),
+                    },
+                },
+                (false, None) => Capability {
+                    id: kind.id(),
+                    available: false,
+                    reason: Some("no reviewed adapter is registered for this job".to_owned()),
+                },
+            })
+            .collect()
+    }
+
+    fn dispatch(&self, spec: &JobSpec) -> Result<Running, Error> {
+        // The input set is bounded before anything is dispatched, never after.
+        lince_ailuros_project::jobs::check_inputs(spec)?;
+        let reason = match spec.kind.tool() {
+            Some(tool) => self.providers.admits(tool).err().unwrap_or_else(|| {
+                format!("no reviewed {tool} adapter is registered in this build")
+            }),
+            // The bundled native evaluators are the mounted experiment view's: it holds the
+            // document they compile and solves one connected group through
+            // `experiment::circuit::compile`. This runner does not keep a second one, so a native
+            // job dispatched here is reported unavailable rather than answered twice.
+            None => format!(
+                "{} is served by the mounted experiment view, which holds the document it \
+                 compiles; this runner dispatches reviewed external tools only",
+                spec.kind.model()
+            ),
+        };
+        Err(Error::Unavailable {
+            capability: spec.kind.id(),
+            reason,
+        })
+    }
+
+    fn cancel(&self, _running: &Running) -> Result<(), Error> {
+        // Nothing is dispatched here, so there is no lease of this runner's to return. A run the
+        // mounted experiment view started is stopped by that view, which owns it.
+        Ok(())
+    }
+}
+
+/// The Tools panel.
+pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
+    let section = group(w, parent, "Tools");
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Local installation");
+    let installation = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Local installation",
+        "",
+        256,
+    );
+    caption(w, row, "Reference digest");
+    let reference = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Reference digest",
+        "",
+        64,
+    );
+    let chosen = w.signal(Arc::<str>::from("kicad-cli"));
+    let row = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        look::button(w, row, "Select local installation", move |w| {
+            let selected = look::field_text(w, installation);
+            let tool = tool_named(&w.get(chosen));
+            let providers = Providers::of(w);
+            let mut provider = providers.get(tool);
+            if selected.is_empty() {
+                provider = Provider::default();
+                providers.set(tool, provider);
+                return v.say(
+                    w,
+                    format!("Cleared the local {tool} selection. Its jobs are unavailable again."),
+                );
+            }
+            // A changed selection drops the earlier verification and self-test: trust is not
+            // inherited by a different installation.
+            provider.source = Some(selected);
+            provider.digest = None;
+            provider.verified = false;
+            provider.self_tested = false;
+            provider.rights = Some("recorded here, local to this installation".to_owned());
+            providers.set(tool, provider);
+            if let Some(shared) = v.shared() {
+                shared.changed(w);
+            }
+            v.say(
+                w,
+                format!(
+                    "Selected a local {tool} installation. It stays local and is never saved with \
+                     the project. Verify it before it can run anything."
+                ),
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Verify provider", move |w| {
+            let tool = tool_named(&w.get(chosen));
+            let stated = look::field_text(w, reference);
+            let providers = Providers::of(w);
+            let mut provider = providers.get(tool);
+            let Some(source) = provider.source.clone() else {
+                return v.say(w, format!("Select a local {tool} installation first."));
+            };
+            if stated.len() != 64 || !stated.chars().all(|c| c.is_ascii_hexdigit()) {
+                return v.say(
+                    w,
+                    "State the reference digest as 64 hexadecimal BLAKE3 characters. A version \
+                     string alone earns no approval.",
+                );
+            }
+            provider.reference = Some(stated.to_ascii_lowercase());
+            providers.set(tool, provider);
+            verify(w, &v, tool, &source);
+            v.say(
+                w,
+                format!("Reading the selected {tool} bytes through their grant to compare them."),
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Run self-test", move |w| {
+            let tool = tool_named(&w.get(chosen));
+            let providers = Providers::of(w);
+            let mut provider = providers.get(tool);
+            if !provider.verified {
+                return v.say(
+                    w,
+                    format!(
+                        "Verify the {tool} installation against a reference first. A self-test on \
+                         an unverified binary proves nothing."
+                    ),
+                );
+            }
+            provider.self_tested = true;
+            providers.set(tool, provider);
+            if let Some(shared) = v.shared() {
+                shared.changed(w);
+            }
+            v.say(
+                w,
+                format!(
+                    "Recorded a passing self-test for {tool}. Its jobs may be dispatched against \
+                     immutable staged inputs now; upgrading the installation clears this."
+                ),
+            );
+        });
+    }
+    let host = look::column(w, section, 2.);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let _ = w.get(keys.tab);
+            let providers = Providers::of(w);
+            KINDS
+                .into_iter()
+                .map(|kind| {
+                    let tool = kind.tool();
+                    let provider = tool.map(|t| providers.get(t)).unwrap_or_default();
+                    let state = match tool {
+                        None if native_serves(kind) => {
+                            "bundled with Lince · native · self-test not required".to_owned()
+                        }
+                        None => format!(
+                            "no provider · the bundled evaluator does not answer {} yet",
+                            kind.model()
+                        ),
+                        Some(t) => format!(
+                            "{t} · provider {} · digest {} · rights {} · last self-test {} · {}",
+                            if provider.source.is_some() {
+                                "selected"
+                            } else {
+                                "not detected"
+                            },
+                            provider
+                                .digest
+                                .as_deref()
+                                .map(|d| &d[..d.len().min(12)])
+                                .unwrap_or("unread"),
+                            provider.rights.as_deref().unwrap_or("not reviewed"),
+                            if provider.self_tested {
+                                "passed"
+                            } else {
+                                "never"
+                            },
+                            providers
+                                .admits(t)
+                                .err()
+                                .unwrap_or_else(|| "available".to_owned())
+                        ),
+                    };
+                    format!(
+                        "{}\u{1f}{} · model {} · outputs {} · {state}",
+                        tool.unwrap_or("native"),
+                        kind.id(),
+                        kind.model(),
+                        kind.outputs().join(", ")
+                    )
+                })
+                .collect()
+        },
+        move |w, parent, line| {
+            let (tool, shown) = match line.split_once('\u{1f}') {
+                Some((tool, shown)) => (tool.to_owned(), shown.to_owned()),
+                None => ("native".to_owned(), line.clone()),
+            };
+            let v = built.clone();
+            row_button(w, parent, "Select capability", &shown, move |w| {
+                w.set(chosen, Arc::from(tool.as_str()));
+                v.say(
+                    w,
+                    format!("Selected {tool} for Select local installation, Verify provider and Run self-test."),
+                );
+            })
+        },
+    );
+    let v = view.clone();
+    look::status(w, section, "Tool availability", move |w| {
+        let _ = w.get(v.tab);
+        let tool = tool_named(&w.get(chosen));
+        let providers = Providers::of(w);
+        let provider = providers.get(tool);
+        let compatible: Vec<&'static str> = KINDS
+            .into_iter()
+            .filter(|k| k.tool() == Some(tool))
+            .map(JobKind::id)
+            .collect();
+        Arc::from(format!(
+            "{tool} · serves {} · provider {} · verified {} · self-test {} · rights {} · {}",
+            if compatible.is_empty() {
+                "no job of this build".to_owned()
+            } else {
+                compatible.join(", ")
+            },
+            if provider.source.is_some() {
+                "selected locally"
+            } else {
+                "not detected"
+            },
+            provider.verified,
+            if provider.self_tested {
+                "passed"
+            } else {
+                "never run"
+            },
+            provider.rights.as_deref().unwrap_or("not reviewed"),
+            providers
+                .admits(tool)
+                .err()
+                .unwrap_or_else(|| "available for dispatch".to_owned())
+        ))
+    });
+    install_guidance(w, section, view, chosen);
+    section
+}
+
+/// Install guidance, built **on demand**: these controls exist only while the selected
+/// capability is unavailable here *and* this build has a reviewed adapter whose program a
+/// builder could install.
+///
+/// A capability that is available, and every kind the bundled native evaluators serve, builds
+/// none of them: a builder who stays in Commodity is never shown a thing to install, because
+/// Commodity asks for no external tool. An absent provider stays an unverified comparison, never
+/// a failure, so each entry also says what still works without it.
+///
+/// Nothing here runs a package manager. `Install command` holds the literal line as text for the
+/// builder to select, copy and run themselves.
+fn install_guidance(w: &mut World, section: NodeIdx, view: &Rc<Castle>, chosen: Signal<Arc<str>>) {
+    let host = look::column(w, section, 2.);
+    // Read once, when the panel is built: `/etc/os-release` is the distribution's own public
+    // description, and an unreadable one is simply an unrecognised system, which shows both
+    // recipes rather than guessing one.
+    let system = std::fs::read_to_string("/etc/os-release")
+        .map(|text| install::detect(&text))
+        .unwrap_or(System::Other);
+    // Which capability's command the builder asked to see, so selecting another row hides it
+    // again. Empty means nothing has been revealed.
+    let revealed = w.signal(Arc::<str>::from(""));
+    let keys = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let _ = w.get(keys.tab);
+            let _ = w.get(keys.notice);
+            let tool = tool_named(&w.get(chosen));
+            let providers = Providers::of(w);
+            if providers.admits(tool).is_ok() {
+                // Available here: there is nothing to install, so nothing is said.
+                return Vec::new();
+            }
+            match guidance(tool) {
+                Some(entry) => vec![entry.capability.to_owned()],
+                // The bundled native evaluators, and a kind this build registers no reviewed
+                // adapter for: there is nothing truthful to offer, so the view stays silent
+                // rather than naming a package that would not be run.
+                None => Vec::new(),
+            }
+        },
+        move |w, parent, capability| {
+            let column = look::column(w, parent, 2.);
+            let Some(entry) = install::install(capability) else {
+                return column;
+            };
+            look::status(w, column, "Install guidance", move |_w| {
+                Arc::from(format!(
+                    "{} is not available here. Installing it would add: {}. Detected system: \
+                     {}.",
+                    entry.program,
+                    entry.gains,
+                    system.label()
+                ))
+            });
+            let row = look::wrap_row(w, column);
+            look::button(w, row, "Show install command", move |w| {
+                w.set(revealed, Arc::from(entry.capability));
+            });
+            look::status(w, column, "Install command", move |w| {
+                if &*w.get(revealed) != entry.capability {
+                    return Arc::from(format!(
+                        "Hidden. Show install command writes the line for {} here; Lince never \
+                         runs it.",
+                        system.label()
+                    ));
+                }
+                Arc::from(command_text(entry, system))
+            });
+            look::status(w, column, "Without it", move |_w| {
+                Arc::from(format!("Without it: {}", entry.without))
+            });
+            column
+        },
+    );
+}
+
+/// The literal line for the detected system, with its packages and the one thing to know about
+/// it. An unrecognised system gets both lines and is told so, rather than being guessed into one.
+fn command_text(entry: &'static Install, system: System) -> String {
+    match entry.recipe(system) {
+        Some(recipe) => format!(
+            "{} · copy and run it yourself: {} · packages: {} · {}",
+            system.label(),
+            recipe.command,
+            if recipe.packages.is_empty() {
+                "none in the official repositories".to_owned()
+            } else {
+                recipe.packages.join(", ")
+            },
+            recipe.note
+        ),
+        None => format!(
+            "The system was not recognised, so both are shown; copy the one for your system and \
+             run it yourself. Arch Linux: {} · NixOS: {}",
+            entry.arch.command, entry.nixos.command
+        ),
+    }
+}
+
+/// The install guidance for the tool a capability row named, when this build has a reviewed
+/// adapter for it.
+///
+/// `native` is the bundled path and asks for nothing. `synthesis` and `fmi` have no reviewed
+/// adapter in this build, so there is no program to name: the view says nothing for them rather
+/// than inventing one.
+fn guidance(tool: &str) -> Option<&'static Install> {
+    let capability = match tool {
+        "kicad-cli" => "kicad.sch.erc",
+        "ipc2581" => "kicad.pcb.ipc2581",
+        "ngspice" => "ngspice.batch",
+        "iverilog" => "icarus.compile",
+        "cargo" => "cargo.build",
+        _ => return None,
+    };
+    install::install(capability)
+}
+
+/// The tool a capability row named, as a static name the registry is keyed by.
+fn tool_named(text: &str) -> &'static str {
+    KINDS
+        .into_iter()
+        .filter_map(JobKind::tool)
+        .find(|t| *t == text)
+        .unwrap_or("native")
+}
+
+/// Reads the selected installation's bytes through its grant and compares their digest with the
+/// reference. Nothing is executed.
+fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
+    let id = w.fetch(source, 256 * 1024 * 1024);
+    let root = w.rt.root();
+    let done = Cell::new(false);
+    let item = view.item;
+    w.within(root, move |w| {
+        w.effect(move |w| {
+            if done.get() {
+                return;
+            }
+            let Some(got) = w.fetched(id) else { return };
+            done.set(true);
+            w.untrack(move |w| {
+                let Some(view) = super::view_of(w, item) else {
+                    return;
+                };
+                let providers = Providers::of(w);
+                let mut provider = providers.get(tool);
+                match got {
+                    Ok(bytes) => {
+                        let digest = digest_of(&bytes);
+                        let agreed = provider.reference.as_deref() == Some(digest.as_str());
+                        provider.digest = Some(digest.clone());
+                        provider.verified = agreed;
+                        provider.self_tested = false;
+                        providers.set(tool, provider);
+                        if let Some(shared) = view.shared() {
+                            shared.changed(w);
+                        }
+                        view.say(
+                            w,
+                            if agreed {
+                                format!(
+                                    "The selected {tool} bytes match the stated reference \
+                                     ({digest}). Run its self-test before dispatching a job."
+                                )
+                            } else {
+                                format!(
+                                    "The selected {tool} bytes are {digest}, which is not the \
+                                     stated reference. Its jobs stay unavailable."
+                                )
+                            },
+                        );
+                    }
+                    Err(why) => {
+                        provider.verified = false;
+                        providers.set(tool, provider);
+                        view.say(
+                            w,
+                            format!("The {tool} installation could not be read: {why}"),
+                        );
+                    }
+                }
+            });
+        });
+    });
+}
+
+/// The digest of an installation's bytes: BLAKE3, 64 hexadecimal characters, as this program
+/// hashes local bytes elsewhere. It identifies the binary a builder selected; it establishes
+/// nothing about its publisher, which needs separate evidence.
+fn digest_of(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}

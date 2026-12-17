@@ -2,7 +2,7 @@
 //! separately admitted, atomic load/reset operation for a specific source.
 use crate::state::{self, Kept};
 use lince_content::world::World;
-use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN};
+use lince_firmware_build::{Editor, Image, MAX_SOURCE, TOOLCHAIN, inspect};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 type Install = Rc<dyn Fn(&Image) -> Result<(), String>>;
 /// A provider registers the callback only after its device grants image-load
@@ -65,12 +65,33 @@ pub(crate) fn build(w: &mut World, k: &Rc<Kept>) {
             .editor
             .build()
             .map_err(|e| format!("Line {} · {}", e.line, e.reason))?;
+        // What the image needs is reported with the build, so an unsupported
+        // instruction or peripheral is visible before anyone offers it a
+        // device. A refusal here leaves the source and host tests available.
+        let requirements =
+            inspect(image.elf()).map_err(|e| format!("{} · {}", tab.name, e.reason()))?;
         let message = format!(
-            "{} · {} · revision {} · {} ELF bytes · SHA-256 {}",
+            "{} · {} · revision {} · {} ELF bytes · {} words · {} · SHA-256 {}",
             tab.name,
             TOOLCHAIN,
             doc.revision,
             image.elf().len(),
+            requirements.words,
+            match (requirements.peripherals.len(), requirements.unresolved) {
+                (0, 0) => "no simulated peripheral".to_owned(),
+                (_, unresolved) => {
+                    let mut listed = requirements
+                        .peripherals
+                        .iter()
+                        .map(|address| format!("{address:#010x}"))
+                        .collect::<Vec<_>>();
+                    if unresolved > 0 {
+                        // The emulator decides these at run time.
+                        listed.push(format!("{unresolved} unresolved store(s)"));
+                    }
+                    listed.join(" ")
+                }
+            },
             image
                 .elf_hash
                 .iter()
@@ -107,6 +128,9 @@ pub(crate) fn load(w: &mut World, k: &Rc<Kept>) {
         if tab.source != built.source || doc.borrow().revision != built.doc_revision {
             return Err("Source changed · compile again".into());
         }
+        // Check the image again before the load: the emulator is offered only
+        // what it can actually run, and the reason names the object.
+        inspect(built.image.elf()).map_err(|e| e.reason())?;
         let install = w
             .ext::<Targets>()
             .and_then(|t| t.0.borrow().get(&tab.source).cloned())

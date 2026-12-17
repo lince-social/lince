@@ -78,6 +78,8 @@ members = [
     "crates/av",
     "crates/worker",
     "crates/laboratory",
+    "crates/ailuros-package",
+    "crates/ailuros-project",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
 ]
@@ -122,6 +124,8 @@ protein-authority = { version = "=0.8.0", path = "crates/protein-authority" }
 transport = { version = "=0.8.0", path = "crates/transport" }
 fiote = { version = "=0.8.0", path = "crates/fiote", package = "lince-fiote" }
 lince-ailuros = { version = "=0.8.0", path = "crates/ailuros" }
+lince-ailuros-package = { version = "=0.8.0", path = "crates/ailuros-package" }
+lince-ailuros-project = { version = "=0.8.0", path = "crates/ailuros-project" }
 
 argon2 = "0.6.0"
 async-trait = "0.1.92"
@@ -181,6 +185,14 @@ uuid = { version = "1.26.1", features = ["v4"] }
 vodozemac = { version = "=0.11.2", default-features = false }
 zeroize = "1.9.0"
 zip = { version = "9.7.0", default-features = false, features = ["deflate"] }
+# Bounded XML readback (Ailuros Authoring, "Choose and qualify tools"): the IPC-2581C delivery
+# read back independently of the writer that made it, KiCad's `kicadxml` netlist, and an FMU's
+# `modelDescription.xml`. A pull reader with no DTD and no entity expansion of its own, so a
+# delivery is read under declared limits rather than by a hand-written scanner per format.
+quick-xml = { version = "0.42.0", default-features = false }
+# Unicode NFC for `.ailuros` member paths (Ailuros Package: "Normalize to Unicode NFC"). Without
+# it a legitimate name carrying a combining mark can only be refused, never normalized.
+unicode-normalization = "0.1.26"
 
 [patch.crates-io]
 gemm-common = { path = "crates/vendor/gemm-common" }

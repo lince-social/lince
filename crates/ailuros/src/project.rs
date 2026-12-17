@@ -12,10 +12,21 @@ use std::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha384};
 
-use crate::{Result, serial::Cancellation};
+use crate::{
+    Result,
+    profile::{BoardProfile, Chip},
+    serial::{Cancellation, Identity},
+};
 
 const SDK: &str = "5.5.2";
+pub mod c3;
+pub mod counter;
 pub mod iroh;
+
+pub use c3::{
+    BuildRequest, Locked, Pin, PinBindings, PinRole, TargetDescriptor, adopt_build, bindings,
+    bindings_sha384, build_request, controller_source, locked, write_bindings,
+};
 const NIX_SDK: &str =
     "github:mirrexagon/nixpkgs-esp-dev/5287d6e1ca9e15ebd5113c41b9590c468e1e001b#esp32s3-idf";
 
@@ -164,8 +175,16 @@ pub fn export(destination: &Path) -> Result<()> {
     export_for_board(destination, crate::profile::DEFAULT_BOARD)
 }
 
+/// Create the editable ESP-IDF C project. It is the ESP32-S3 path; the
+/// ESP32-C3 has its own Rust project in [`c3::export`].
 pub fn export_for_board(destination: &Path, board_id: &str) -> Result<()> {
     let profile = crate::profile::builtin(board_id)?;
+    if profile.chip()? != Chip::Esp32S3 {
+        return Err(
+            "The ESP-IDF project builds for the ESP32-S3; create a Rust ESP32-C3 project instead"
+                .into(),
+        );
+    }
     if destination.exists()
         && fs::read_dir(destination)
             .map_err(|e| e.to_string())?
@@ -221,8 +240,14 @@ pub fn export_for_board(destination: &Path, board_id: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn select_board(root: &Path, board_id: &str) -> Result<crate::profile::BoardProfile> {
+pub fn select_board(root: &Path, board_id: &str) -> Result<BoardProfile> {
     let profile = crate::profile::builtin(board_id)?;
+    if profile.chip()? != Chip::Esp32S3 {
+        return Err(
+            "This ESP-IDF project builds for the ESP32-S3; select an S3 profile or open the Rust ESP32-C3 project"
+                .into(),
+        );
+    }
     let package: Package =
         serde_json::from_slice(&regular_bytes(&root.join("lince-firmware.json"), 16384)?)
             .map_err(|_| "Invalid firmware package manifest")?;
@@ -346,6 +371,16 @@ pub struct Image {
     pub sha384: String,
 }
 
+/// A compiled firmware image set bound to one project and board.
+///
+/// `idf` names the pinned platform SDK of whichever chip produced the image:
+/// ESP-IDF for the ESP32-S3, the pinned board layer for the ESP32-C3.
+///
+/// `bindings_sha384` and `target` were added for the C3 and are the migration
+/// path for artifacts written before them: both default to the empty string,
+/// are omitted from the serialized document when empty, and an empty `target`
+/// resolves from `chip`. An ESP32-S3 artifact therefore still reads, still
+/// serializes byte for byte and keeps the same fingerprint.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Artifact {
@@ -355,6 +390,10 @@ pub struct Artifact {
     pub idf: String,
     pub flash_bytes: u32,
     pub source_sha384: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bindings_sha384: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
     pub images: Vec<Image>,
 }
 
@@ -374,12 +413,36 @@ impl Artifact {
         ))
     }
 
+    /// The Rust target this image was built for. An artifact written before
+    /// the field existed resolves it from `chip`.
+    pub fn target(&self) -> Result<&'static str> {
+        if self.target.is_empty() {
+            return Ok(crate::profile::architecture(Chip::parse(&self.chip)?).target);
+        }
+        let expected = crate::profile::architecture(Chip::parse(&self.chip)?).target;
+        if self.target != expected {
+            return Err(format!(
+                "Artifact declares target `{}` which does not build for {}",
+                self.target, self.chip
+            ));
+        }
+        Ok(expected)
+    }
+
     pub fn verify(&self, root: &Path) -> Result<Vec<Vec<u8>>> {
-        board(root)?;
-        if self.version != 1
-            || self.chip != "esp32s3"
-            || self.idf != SDK
-            || ![4, 8, 16, 32].contains(&(self.flash_bytes / (1024 * 1024)))
+        let profile = board(root)?;
+        let chip = Chip::parse(&self.chip)?;
+        self.target()?;
+        let platform = match chip {
+            Chip::Esp32S3 => self.idf == SDK,
+            Chip::Esp32C3 => self.idf == c3::BOARD_LAYER,
+        };
+        if self.chip != profile.chip
+            || self.version != 1
+            || !platform
+            || !chip
+                .flash_sizes()
+                .contains(&(self.flash_bytes / (1024 * 1024)))
             || !self.flash_bytes.is_multiple_of(1024 * 1024)
             || self.images.len() != 3
             || source_digest(root)? != self.source_sha384
@@ -410,16 +473,7 @@ impl Artifact {
                 return Err("Artifact escaped its build folder".into());
             }
             let bytes = regular_bytes(&path, self.flash_bytes.into())?;
-            let maximum = match image.offset {
-                0 => 0x8000,
-                0x8000 => 0x1000,
-                0x10000 => (self.flash_bytes - 0x10000) as usize,
-                _ => {
-                    return Err(
-                        "Artifact would overwrite protected configuration/identity storage".into(),
-                    );
-                }
-            };
+            let maximum = image_capacity(chip, image.offset, self.flash_bytes)?;
             if bytes.is_empty()
                 || bytes.len() > maximum
                 || !ranges.insert(image.offset)
@@ -500,6 +554,353 @@ fn validate_partitions(table: &[u8], app_bytes: usize, flash_bytes: u32) -> Resu
     Ok(())
 }
 
+/// The flash offsets an installation may write. Every other offset is
+/// refused: the configuration and identity storage between them is retained
+/// across installations, so an image can never reach it.
+///
+/// The two chips share these offsets today. They are listed per chip so a
+/// future C3 layout change cannot silently move the S3's.
+pub fn installable_offsets(chip: Chip) -> &'static [u32] {
+    match chip {
+        Chip::Esp32S3 => &[0, 0x8000, 0x10000],
+        Chip::Esp32C3 => &[0, 0x8000, 0x10000],
+    }
+}
+
+/// `(offset, length)` of the storage an installation must never overwrite:
+/// the non-volatile settings and identity, and the radio calibration.
+pub fn protected_storage(chip: Chip) -> &'static [(u32, u32)] {
+    match chip {
+        Chip::Esp32S3 => &[(0x9000, 0x6000), (0xf000, 0x1000)],
+        Chip::Esp32C3 => &[(0x9000, 0x6000), (0xf000, 0x1000)],
+    }
+}
+
+/// How many bytes may be written at an installable offset.
+fn image_capacity(chip: Chip, offset: u32, flash_bytes: u32) -> Result<usize> {
+    if !installable_offsets(chip).contains(&offset) {
+        return Err("Artifact would overwrite protected configuration/identity storage".into());
+    }
+    match offset {
+        0 => Ok(0x8000),
+        0x8000 => Ok(0x1000),
+        0x10000 => Ok((flash_bytes - 0x10000) as usize),
+        _ => Err("Artifact would overwrite protected configuration/identity storage".into()),
+    }
+}
+
+/// Why an image may not be installed. Checked BEFORE any device write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stale {
+    PinsChanged { expected: String, found: String },
+    SourceChanged { expected: String, found: String },
+    WrongTarget { expected: String, found: String },
+    WrongChip { expected: String, found: String },
+    Fingerprint { expected: String, found: String },
+}
+
+impl Stale {
+    /// The project input that moved.
+    pub fn field(&self) -> &'static str {
+        match self {
+            Self::PinsChanged { .. } => "pin bindings",
+            Self::SourceChanged { .. } => "source",
+            Self::WrongTarget { .. } => "target",
+            Self::WrongChip { .. } => "chip",
+            Self::Fingerprint { .. } => "fingerprint",
+        }
+    }
+
+    fn pair(&self) -> (&str, &str) {
+        match self {
+            Self::PinsChanged { expected, found }
+            | Self::SourceChanged { expected, found }
+            | Self::WrongTarget { expected, found }
+            | Self::WrongChip { expected, found }
+            | Self::Fingerprint { expected, found } => (expected, found),
+        }
+    }
+}
+
+impl std::fmt::Display for Stale {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (expected, found) = self.pair();
+        let lead = match self {
+            Self::Fingerprint { .. } => "Firmware selection changed; review the artifact again",
+            Self::WrongChip { .. } => "This image was built for another controller",
+            Self::WrongTarget { .. } => "This image was built for another target",
+            Self::PinsChanged { .. } => {
+                "A pin changed after compilation; compile the project again"
+            }
+            Self::SourceChanged { .. } => {
+                "The source changed after compilation; compile the project again"
+            }
+        };
+        write!(
+            out,
+            "{lead} · {} expected {expected}, found {found}",
+            self.field()
+        )
+    }
+}
+
+/// Whether an artifact may be installed on the selected board.
+///
+/// Call this before the port, the device probe and every write. The checks run
+/// chip first, so an image built for the other controller is refused as a
+/// wrong chip rather than as a changed source.
+pub fn admits(
+    artifact: &Artifact,
+    profile: &BoardProfile,
+    bindings: &PinBindings,
+    source_sha384: &str,
+    expected_fingerprint: &str,
+) -> std::result::Result<(), Stale> {
+    if artifact.chip != profile.chip {
+        return Err(Stale::WrongChip {
+            expected: profile.chip.clone(),
+            found: artifact.chip.clone(),
+        });
+    }
+    let expected_target = match profile.chip() {
+        Ok(chip) => crate::profile::architecture(chip).target.to_owned(),
+        Err(_) => {
+            return Err(Stale::WrongChip {
+                expected: crate::profile::DEFAULT_BOARD.to_owned(),
+                found: profile.chip.clone(),
+            });
+        }
+    };
+    let found_target = match artifact.target() {
+        Ok(target) => target.to_owned(),
+        Err(_) => artifact.target.clone(),
+    };
+    if found_target != expected_target {
+        return Err(Stale::WrongTarget {
+            expected: expected_target,
+            found: found_target,
+        });
+    }
+    let expected_pins = bindings_sha384(bindings).unwrap_or_default();
+    if artifact.bindings_sha384 != expected_pins {
+        return Err(Stale::PinsChanged {
+            expected: expected_pins,
+            found: artifact.bindings_sha384.clone(),
+        });
+    }
+    if artifact.source_sha384 != source_sha384 {
+        return Err(Stale::SourceChanged {
+            expected: source_sha384.to_owned(),
+            found: artifact.source_sha384.clone(),
+        });
+    }
+    let fingerprint = artifact.fingerprint().unwrap_or_default();
+    if fingerprint != expected_fingerprint {
+        return Err(Stale::Fingerprint {
+            expected: expected_fingerprint.to_owned(),
+            found: fingerprint,
+        });
+    }
+    Ok(())
+}
+
+/// How a board that will not start is brought back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RecoveryMode {
+    /// The mask ROM download mode entered by holding a strapping pin.
+    RomBootloader { strap: String },
+    /// A serial download path with no strapping pin to hold.
+    SerialDownload,
+    /// No recovery path is described for this board.
+    None,
+}
+
+/// The documented recovery path for a board.
+///
+/// `evidence` stays `None` until a trial is recorded: the physical recovery
+/// test happens on an identified board with a person holding it and is not
+/// automated here. Nothing in this crate enters download mode, resets a board
+/// or writes to one while producing this value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recovery {
+    pub mode: RecoveryMode,
+    pub entry: String,
+    pub evidence: Option<String>,
+}
+
+pub fn recovery(profile: &BoardProfile) -> Recovery {
+    match profile.chip() {
+        Ok(Chip::Esp32C3) => Recovery {
+            mode: RecoveryMode::RomBootloader {
+                strap: "Hold BOOT (GPIO9) low, pulse EN, then release BOOT".into(),
+            },
+            entry: "USB Serial/JTAG or UART0 download mode in the ESP32-C3 mask ROM. The ROM cannot be erased by an installation, so a bad application image is always recoverable over the cable.".into(),
+            evidence: None,
+        },
+        Ok(Chip::Esp32S3) => Recovery {
+            mode: RecoveryMode::RomBootloader {
+                strap: "Hold BOOT (GPIO0) low, pulse EN, then release BOOT".into(),
+            },
+            entry: "USB-OTG, USB Serial/JTAG or UART0 download mode in the ESP32-S3 mask ROM. The retained NVS and PHY partitions survive, so board calibration and identity are not lost.".into(),
+            evidence: None,
+        },
+        Err(_) => Recovery {
+            mode: RecoveryMode::None,
+            entry: "No recovery path is recorded for this controller. Do not install until one is.".into(),
+            evidence: None,
+        },
+    }
+}
+
+/// One result. `Unavailable` is not a failure: it records a provider or a
+/// device that was absent, which leaves the question open.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Outcome {
+    Passed,
+    Failed(String),
+    Unavailable(String),
+    #[default]
+    Unrun,
+}
+
+impl Outcome {
+    pub fn passed(&self) -> bool {
+        matches!(self, Self::Passed)
+    }
+}
+
+/// The five results a firmware project displays. They are never collapsed
+/// into one: a passing host test says nothing about an installation, and a
+/// missing emulator leaves source editing and host tests available.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Results {
+    pub host_tests: Outcome,
+    pub target_build: Outcome,
+    pub simulation: Outcome,
+    pub installation: Outcome,
+    pub enrollment: Outcome,
+}
+
+impl Results {
+    /// Every result with its label, in display order.
+    pub fn rows(&self) -> [(&'static str, &Outcome); 5] {
+        [
+            ("Host tests", &self.host_tests),
+            ("Target build", &self.target_build),
+            ("Simulation", &self.simulation),
+            ("Installation", &self.installation),
+            ("Enrollment", &self.enrollment),
+        ]
+    }
+}
+
+/// Permission to write an image to one device.
+///
+/// The fields are private and there is no public constructor other than
+/// [`authorize`], so an installation cannot be started from a port name alone.
+/// The value carries no key material: only the public key the device reported,
+/// the hardware address confirmed on it and the artifact fingerprint reviewed
+/// for it.
+#[derive(Clone, Debug)]
+pub struct InstallAuthorization {
+    device: Option<String>,
+    chip: String,
+    mac: String,
+    fingerprint: String,
+}
+
+/// The authorized device adapter's grant: the device reported an identity and
+/// it is the one expected.
+pub fn authorize(device: &Identity, expected_public_key: &str) -> Result<InstallAuthorization> {
+    let chip = Chip::parse(&device.chip)?;
+    if device.protocol != 1
+        || device.public_key.len() != 66
+        || !matches!(device.public_key.get(..2), Some("02" | "03"))
+        || !device
+            .public_key
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err("This device does not report a compatible Lince firmware identity".into());
+    }
+    if expected_public_key.len() != device.public_key.len()
+        || expected_public_key
+            .bytes()
+            .zip(device.public_key.bytes())
+            .fold(0_u8, |differs, (a, b)| differs | (a ^ b))
+            != 0
+    {
+        return Err("The device reports a different identity than the one admitted; installation is refused".into());
+    }
+    Ok(InstallAuthorization {
+        device: Some(device.public_key.clone()),
+        chip: chip.id().to_owned(),
+        mac: String::new(),
+        fingerprint: String::new(),
+    })
+}
+
+impl InstallAuthorization {
+    /// The grant for a device that has not enrolled an identity yet: the
+    /// hardware address confirmed on the board is the only grant available.
+    /// This is the compatibility path the deprecated [`flash`] wrapper uses.
+    pub(crate) fn confirmed_hardware(
+        chip: Chip,
+        expected_mac: &str,
+        expected_fingerprint: &str,
+    ) -> Result<Self> {
+        Self {
+            device: None,
+            chip: chip.id().to_owned(),
+            mac: String::new(),
+            fingerprint: String::new(),
+        }
+        .confirm(expected_mac, expected_fingerprint)
+    }
+
+    /// Bind the grant to the confirmed hardware address and the reviewed
+    /// artifact. Installation requires both, so a grant cannot be reused for
+    /// another board or another image.
+    pub fn confirm(mut self, expected_mac: &str, expected_fingerprint: &str) -> Result<Self> {
+        let mac = expected_mac.to_lowercase();
+        if mac.len() != 17
+            || !mac
+                .split(':')
+                .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err("Confirm the device hardware address before installing".into());
+        }
+        if expected_fingerprint.len() != 96
+            || !expected_fingerprint
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err("Review the artifact fingerprint before installing".into());
+        }
+        self.mac = mac;
+        self.fingerprint = expected_fingerprint.to_owned();
+        Ok(self)
+    }
+
+    /// The enrolled device identity, when the device reported one.
+    pub fn device(&self) -> Option<&str> {
+        self.device.as_deref()
+    }
+    pub fn chip(&self) -> &str {
+        &self.chip
+    }
+    pub fn mac(&self) -> &str {
+        &self.mac
+    }
+    pub fn fingerprint(&self) -> &str {
+        &self.fingerprint
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub enum Toolchain {
     #[default]
@@ -515,12 +916,27 @@ pub struct ChipProbe {
     pub flash_bytes: u32,
 }
 
+/// [`parse_probe_for`] with the chip the tests use, so a case that is about the parsing and not
+/// about the chip does not restate it. The product never takes a default chip: every caller comes
+/// through [`probe`], which is given the selected one.
+#[cfg(test)]
 fn parse_probe(output: &str) -> Result<ChipProbe> {
-    if !output
-        .lines()
-        .any(|line| line.trim().starts_with("Chip is ESP32-S3"))
-    {
-        return Err("The selected port did not identify an ESP32-S3".into());
+    parse_probe_for(output, Chip::Esp32S3)
+}
+
+fn parse_probe_for(output: &str, chip: Chip) -> Result<ChipProbe> {
+    let label = match chip {
+        Chip::Esp32S3 => "Chip is ESP32-S3",
+        Chip::Esp32C3 => "Chip is ESP32-C3",
+    };
+    if !output.lines().any(|line| line.trim().starts_with(label)) {
+        return Err(format!(
+            "The selected port did not identify an {}",
+            match chip {
+                Chip::Esp32S3 => "ESP32-S3",
+                Chip::Esp32C3 => "ESP32-C3",
+            }
+        ));
     }
     let mac = output
         .lines()
@@ -551,7 +967,7 @@ fn parse_probe(output: &str) -> Result<ChipProbe> {
     }
     .ok_or("Invalid flash capacity")?;
     Ok(ChipProbe {
-        chip: "esp32s3".into(),
+        chip: chip.id().into(),
         mac,
         flash_bytes,
     })
@@ -559,6 +975,7 @@ fn parse_probe(output: &str) -> Result<ChipProbe> {
 
 fn probe_unlocked(
     port: &str,
+    chip: Chip,
     toolchain: Toolchain,
     cancellation: &Cancellation,
 ) -> Result<ChipProbe> {
@@ -567,14 +984,31 @@ fn probe_unlocked(
     }
     let mut command = toolchain.command("python");
     command.args([
-        "-m", "esptool", "--chip", "esp32s3", "--port", port, "flash_id",
+        "-m",
+        "esptool",
+        "--chip",
+        chip.id(),
+        "--port",
+        port,
+        "flash_id",
     ]);
-    parse_probe(&run(command, cancellation)?)
+    parse_probe_for(&run(command, cancellation)?, chip)
 }
 
 pub fn probe(port: &str, toolchain: Toolchain, cancellation: &Cancellation) -> Result<ChipProbe> {
+    probe_chip(port, Chip::Esp32S3, toolchain, cancellation)
+}
+
+/// Identify the controller on a port. Reading an identity is not a write: a
+/// probe never changes the flash.
+pub fn probe_chip(
+    port: &str,
+    chip: Chip,
+    toolchain: Toolchain,
+    cancellation: &Cancellation,
+) -> Result<ChipProbe> {
     let _lease = crate::serial::lease(port)?;
-    probe_unlocked(port, toolchain, cancellation)
+    probe_unlocked(port, chip, toolchain, cancellation)
 }
 
 impl Toolchain {
@@ -790,6 +1224,9 @@ fn finish_artifact(
     images: Vec<Image>,
     source_sha384: &str,
 ) -> Result<Artifact> {
+    // The ESP-IDF and iroh providers leave `bindings_sha384` and `target`
+    // empty, which serializes to exactly the document they wrote before those
+    // fields existed, so S3 fingerprints are unchanged.
     let artifact = Artifact {
         version: 1,
         mode,
@@ -797,6 +1234,8 @@ fn finish_artifact(
         idf: SDK.into(),
         flash_bytes,
         source_sha384: source_sha384.into(),
+        bindings_sha384: String::new(),
+        target: String::new(),
         images,
     };
     artifact.verify(root)?;
@@ -816,41 +1255,71 @@ pub fn artifact(root: &Path) -> Result<Artifact> {
     .map_err(|_| "Invalid firmware artifact manifest".into())
 }
 
-pub fn board(root: &Path) -> Result<crate::profile::BoardProfile> {
-    let profile: crate::profile::BoardProfile =
+pub fn board(root: &Path) -> Result<BoardProfile> {
+    let profile: BoardProfile =
         serde_json::from_slice(&regular_bytes(&root.join("board.json"), 8192)?)
             .map_err(|_| "Invalid board profile")?;
     profile.validate()?;
     Ok(profile)
 }
 
-pub fn flash(
+/// Install an image on the device the adapter authorized.
+///
+/// Every refusal that can be decided from the project is decided here, before
+/// the port is opened: [`admits`] compares the chip, the target, the pin
+/// bindings, the source and the fingerprint. Only then is the device probed,
+/// and the detected chip, hardware address and capacity are checked again
+/// against the board before the first byte is written.
+pub fn install(
     root: &Path,
     artifact: &Artifact,
-    expected_fingerprint: &str,
+    authorization: &InstallAuthorization,
     port: &str,
-    expected_mac: &str,
     toolchain: Toolchain,
     cancellation: &Cancellation,
 ) -> Result<()> {
+    let profile = board(root)?;
+    let pins = bindings(root)?;
+    admits(
+        artifact,
+        &profile,
+        &pins,
+        &source_digest(root)?,
+        authorization.fingerprint(),
+    )
+    .map_err(|stale| stale.to_string())?;
+    let chip = profile.chip()?;
+    if authorization.chip() != chip.id() {
+        return Err(format!(
+            "The authorized device is an {}; the selected board is an {}",
+            authorization.chip(),
+            chip.id()
+        ));
+    }
+    if authorization.mac().is_empty() || authorization.fingerprint().is_empty() {
+        return Err(
+            "Installation requires a confirmed hardware address and a reviewed artifact".into(),
+        );
+    }
     if port.is_empty() || port.starts_with('-') || port.contains('\0') {
         return Err("Select a serial port".into());
     }
-    if artifact.fingerprint()? != expected_fingerprint {
-        return Err("Firmware selection changed; review the artifact again".into());
-    }
     let images = artifact.verify(root)?;
-    let profile = board(root)?;
     let _lease = crate::serial::lease(port)?;
-    let chip = probe_unlocked(port, toolchain, cancellation)?;
-    validate_hardware(&chip, &profile, expected_mac, artifact.flash_bytes)?;
+    let detected = probe_unlocked(port, chip, toolchain, cancellation)?;
+    validate_hardware(
+        &detected,
+        &profile,
+        authorization.mac(),
+        artifact.flash_bytes,
+    )?;
     let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut command = toolchain.command("python");
     command.args([
         "-m",
         "esptool",
         "--chip",
-        "esp32s3",
+        chip.id(),
         "--port",
         port,
         "--baud",
@@ -866,9 +1335,39 @@ pub fn flash(
     Ok(())
 }
 
+/// Deprecated: the pre-enrollment compatibility path, kept so the existing
+/// ESP32-S3 callers keep working unchanged. It builds an
+/// [`InstallAuthorization`] from the hardware address already confirmed on the
+/// board and the artifact fingerprint already reviewed, then calls
+/// [`install`]. New callers should authorize the device through
+/// [`authorize`] and call [`install`] directly.
+pub fn flash(
+    root: &Path,
+    artifact: &Artifact,
+    expected_fingerprint: &str,
+    port: &str,
+    expected_mac: &str,
+    toolchain: Toolchain,
+    cancellation: &Cancellation,
+) -> Result<()> {
+    let authorization = InstallAuthorization::confirmed_hardware(
+        board(root)?.chip()?,
+        expected_mac,
+        expected_fingerprint,
+    )?;
+    install(
+        root,
+        artifact,
+        &authorization,
+        port,
+        toolchain,
+        cancellation,
+    )
+}
+
 fn validate_hardware(
     chip: &ChipProbe,
-    profile: &crate::profile::BoardProfile,
+    profile: &BoardProfile,
     expected_mac: &str,
     artifact_flash_bytes: u32,
 ) -> Result<()> {
@@ -985,7 +1484,18 @@ mod tests {
 
     #[test]
     fn exports_and_profile_switches_preserve_custom_source_and_have_no_private_state() {
-        for (id, _) in crate::profile::catalog() {
+        // The ESP-IDF project is the ESP32-S3 path; the C3 catalog entry has
+        // its own Rust project and is refused here on purpose.
+        let s3: Vec<&str> = crate::profile::catalog()
+            .into_iter()
+            .map(|(id, _)| id)
+            .filter(|&id| {
+                crate::profile::builtin(id).unwrap().chip() == Ok(crate::profile::Chip::Esp32S3)
+            })
+            .collect();
+        assert_eq!(s3.len(), 2);
+        assert!(export_for_board(tempfile::tempdir().unwrap().path(), "esp32c3").is_err());
+        for id in s3 {
             let folder = tempfile::tempdir().unwrap();
             export_for_board(folder.path(), id).unwrap();
             let selected = board(folder.path()).unwrap();
@@ -1094,9 +1604,14 @@ mod tests {
             idf: SDK.into(),
             flash_bytes: 4 * 1024 * 1024,
             source_sha384: source_digest(folder.path()).unwrap(),
+            bindings_sha384: String::new(),
+            target: String::new(),
             images,
         };
         assert_eq!(artifact.verify(folder.path()).unwrap().len(), 3);
+        let document = serde_json::to_string(&artifact).unwrap();
+        assert!(!document.contains("bindings_sha384") && !document.contains("\"target\""));
+        assert_eq!(artifact.target().unwrap(), "xtensa-esp32s3-espidf");
         let original_fingerprint = artifact.fingerprint().unwrap();
         artifact.flash_bytes = 16 * 1024 * 1024;
         assert_ne!(artifact.fingerprint().unwrap(), original_fingerprint);

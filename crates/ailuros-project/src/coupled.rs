@@ -1,0 +1,1019 @@
+//! Stage 17's graph compiler onto [`lince_kernel::ports`]: one experiment across the machine.
+//!
+//! A [`Graph`] names the devices of a coupled experiment and the edges between their ports. Every
+//! edge states its **units, sign, frame and sampling interval before it is connected**
+//! ([`preview`]), because those four are exactly what a silent mismatch hides.
+//!
+//! **What `compile` checks, before anything executes.**
+//!
+//! - *Terminal groups.* Terminals joined by edges form a node: the across value is shared and the
+//!   signed through values sum to zero. A **node with no return is rejected**: a supply that
+//!   reaches a load and never comes back is not a circuit.
+//! - *Causal dependencies.* Closed physical circuits stay legal — a loop of terminals is the
+//!   domain solver's business — while an **instantaneous cycle of directed signals is refused**,
+//!   named port by port. That distinction is the whole reason terminals and signals are separate
+//!   port kinds.
+//! - *Unique writers.* One writer per signal input, and **one owner per inertia**: two models
+//!   both integrating the same mass is caught here, before dispatch, not discovered in a
+//!   disagreeing trace.
+//! - *One clock authority.* Exactly one device holds the clock. Every other device is scheduled
+//!   by it, so step, batch and checkpoint replay agree on the order of events.
+//!
+//! A failed connection is reported at **both** ends ([`Refusal::ends`]), never at one.
+//!
+//! **The input sequence is journalled** ([`Compiled::journal`]) and **checkpoints are invalidated
+//! on a changed model or assembly hash** ([`Compiled::admits`]): a checkpoint records exact
+//! solver, model and input compatibility, and when it cannot be used a fresh run from the recipe
+//! is offered instead of a silent reuse.
+//!
+//! **Prescribed is not powered.** [`NodeSpec::prescribed`] marks an imposed motion — a wheel
+//! turned at a stated speed on a test stand — and such a study is never reported as powered
+//! travel. The work the stand absorbs is accounted for separately.
+//!
+//! **Marks travel with the numbers.** [`Marked`] labels an injected signal, externally supplied
+//! energy and a hypothetical material property wherever they appear, so a report can never
+//! present a hypothesis as a measurement.
+//!
+//! **Energy is balanced explicitly** ([`balance`]). Supplied, delivered and dissipated are
+//! compared over the same boundary and interval, and a double-counted thermal input — an
+//! electrical loss entered once as a loss and again as a heat input — produces a named balance
+//! failure rather than disappearing into the residual.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use lince_kernel::ports::{Bench, DeviceId, End, Interface, Kind, Port, Refused};
+use lince_network_solver::domains::Domain;
+
+use crate::Error;
+
+/// Which way an edge carries its quantity relative to the writing port's convention.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// As the writer states it.
+    Positive,
+    /// Negated on arrival: the reader's convention is the opposite one.
+    Negated,
+}
+
+/// What a value is, where it is not a plain measurement of this design.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Marked {
+    /// Supplied by the experiment rather than produced by the model.
+    Injected,
+    /// Energy crossing the boundary from outside the accounted system.
+    ExternallySupplied,
+    /// A material property assumed for the study, not measured.
+    Hypothetical,
+}
+
+impl Marked {
+    /// How it is said in a report.
+    pub fn label(self) -> &'static str {
+        match self {
+            Marked::Injected => "injected",
+            Marked::ExternallySupplied => "externally supplied",
+            Marked::Hypothetical => "hypothetical",
+        }
+    }
+}
+
+/// One device of the experiment.
+#[derive(Clone, Debug)]
+pub struct NodeSpec {
+    /// The identity the graph's edges use. Mapped onto the bench's own ids by [`compile`].
+    pub device: DeviceId,
+    /// The device's name on the bench; names are distinct.
+    pub name: String,
+    pub interface: Arc<Interface>,
+    /// The digest of the model this device runs. A change invalidates checkpoints.
+    pub model_hash: String,
+    /// Exactly one device of a graph holds the clock.
+    pub clock_authority: bool,
+    /// The inertias this device integrates, by name. Each has exactly one owner.
+    pub owns_inertia: BTreeSet<String>,
+    /// `true` when this device imposes a motion rather than producing one. A prescribed study is
+    /// never reported as powered travel.
+    pub prescribed: bool,
+}
+
+impl NodeSpec {
+    /// A device that produces its own motion and holds no clock.
+    pub fn new(device: DeviceId, name: &str, interface: Arc<Interface>, model_hash: &str) -> NodeSpec {
+        NodeSpec {
+            device,
+            name: name.to_string(),
+            interface,
+            model_hash: model_hash.to_string(),
+            clock_authority: false,
+            owns_inertia: BTreeSet::new(),
+            prescribed: false,
+        }
+    }
+
+    /// The same device, holding the clock.
+    pub fn with_clock(mut self) -> NodeSpec {
+        self.clock_authority = true;
+        self
+    }
+
+    /// The same device, imposing its motion.
+    pub fn imposed(mut self) -> NodeSpec {
+        self.prescribed = true;
+        self
+    }
+
+    /// The same device, owning one inertia.
+    pub fn owning(mut self, inertia: &str) -> NodeSpec {
+        self.owns_inertia.insert(inertia.to_string());
+        self
+    }
+}
+
+/// One connection of the experiment, with everything a person must see before accepting it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edge {
+    pub from: End,
+    pub to: End,
+    /// The unit the value crosses in.
+    pub units: String,
+    pub sign: Sign,
+    /// The coordinate frame the value is stated in, for a vector quantity.
+    pub frame: String,
+    /// The exchange interval, integer nanoseconds. `0` is a direct, same-instant connection and
+    /// is legal only for terminals.
+    pub sample_ns: u64,
+    /// What this value is, where it is not a measurement of this design.
+    pub marked: Option<Marked>,
+}
+
+impl Edge {
+    /// A plain signal edge sampled every `sample_ns`.
+    pub fn new(from: End, to: End, units: &str, sample_ns: u64) -> Edge {
+        Edge {
+            from,
+            to,
+            units: units.to_string(),
+            sign: Sign::Positive,
+            frame: "device".to_string(),
+            sample_ns,
+            marked: None,
+        }
+    }
+
+    /// The same edge, marked.
+    pub fn mark(mut self, marked: Marked) -> Edge {
+        self.marked = Some(marked);
+        self
+    }
+
+    /// The same edge, with the reader's opposite convention.
+    pub fn negated(mut self) -> Edge {
+        self.sign = Sign::Negated;
+        self
+    }
+}
+
+/// The devices of one coupled experiment and the edges between their ports.
+#[derive(Clone, Debug, Default)]
+pub struct Graph {
+    pub nodes: Vec<NodeSpec>,
+    pub edges: Vec<Edge>,
+}
+
+/// One edge as it reads before it is connected: units, sign, frame and sampling interval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EdgePreview {
+    pub from: String,
+    pub to: String,
+    pub units: String,
+    pub sign: Sign,
+    pub frame: String,
+    pub sample_ns: u64,
+    pub marked: Option<Marked>,
+    /// One line, for the Inspector.
+    pub summary: String,
+}
+
+/// What every edge of `graph` would join, and how. Nothing is connected.
+pub fn preview(graph: &Graph) -> Vec<EdgePreview> {
+    let names: BTreeMap<DeviceId, &NodeSpec> =
+        graph.nodes.iter().map(|n| (n.device, n)).collect();
+    graph
+        .edges
+        .iter()
+        .map(|edge| {
+            let from = end_name(&names, edge.from);
+            let to = end_name(&names, edge.to);
+            let sign = match edge.sign {
+                Sign::Positive => "as written",
+                Sign::Negated => "negated",
+            };
+            let marked = edge
+                .marked
+                .map(|m| format!(" · {}", m.label()))
+                .unwrap_or_default();
+            EdgePreview {
+                summary: format!(
+                    "{from} → {to} · {} · {sign} · {} frame · every {} ns{marked}",
+                    edge.units, edge.frame, edge.sample_ns
+                ),
+                from,
+                to,
+                units: edge.units.clone(),
+                sign: edge.sign,
+                frame: edge.frame.clone(),
+                sample_ns: edge.sample_ns,
+                marked: edge.marked,
+            }
+        })
+        .collect()
+}
+
+fn end_name(names: &BTreeMap<DeviceId, &NodeSpec>, end: End) -> String {
+    match names.get(&end.device) {
+        Some(node) => match node.interface.port(end.port) {
+            Some(port) => format!("{}.{}", node.name, port.name),
+            None => format!("{}.#{}", node.name, end.port),
+        },
+        None => format!("device {}.#{}", end.device.0, end.port),
+    }
+}
+
+/// Why a graph may not run. Every variant names the ends at fault, both of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The port check refused the connection. Carries that refusal and its endpoints.
+    Ports {
+        refused: Refused,
+        endpoints: Vec<String>,
+    },
+    /// The graph names a device or port the bench does not have.
+    Unknown { end: String },
+    /// Two devices declared the same name, or one device twice.
+    Device { name: String, why: String },
+    /// An input with two writers, named with both of them.
+    Writer {
+        to: String,
+        writer: String,
+        second: String,
+    },
+    /// One inertia with two owners, detected before dispatch.
+    Inertia {
+        inertia: String,
+        owner: String,
+        second: String,
+    },
+    /// A zero-delay loop of directed signals, port by port.
+    Cycle { path: Vec<String> },
+    /// Not exactly one clock authority.
+    Clock { authorities: Vec<String> },
+    /// A physical node with no return path.
+    OpenReturn { domain: &'static str, node: Vec<String> },
+    /// A checkpoint whose model or assembly hash no longer matches.
+    StaleCheckpoint {
+        what: &'static str,
+        expected: String,
+        found: String,
+    },
+    /// A signal edge with no exchange interval, or a terminal edge given one.
+    Sampling { edge: String, why: String },
+}
+
+impl Refusal {
+    /// The endpoints at fault, each once, in the order the refusal says them. A failed connection
+    /// is shown at both of its ends.
+    pub fn ends(&self) -> Vec<String> {
+        match self {
+            Refusal::Ports { endpoints, .. } => endpoints.clone(),
+            Refusal::Unknown { end } | Refusal::Sampling { edge: end, .. } => vec![end.clone()],
+            Refusal::Device { name, .. } => vec![name.clone()],
+            Refusal::Writer { to, writer, second } => {
+                vec![to.clone(), writer.clone(), second.clone()]
+            }
+            Refusal::Inertia {
+                inertia,
+                owner,
+                second,
+            } => vec![inertia.clone(), owner.clone(), second.clone()],
+            Refusal::Cycle { path } | Refusal::OpenReturn { node: path, .. } => path.clone(),
+            Refusal::Clock { authorities } => authorities.clone(),
+            Refusal::StaleCheckpoint { .. } => Vec::new(),
+        }
+    }
+}
+
+/// One accepted input, as the journal records it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Journalled {
+    /// Simulated time, integer nanoseconds.
+    pub at_ns: u64,
+    /// The microstep within that instant: the order of simultaneous inputs.
+    pub microstep: u32,
+    /// Which edge of the graph carried it.
+    pub edge: usize,
+    pub value: f64,
+    pub marked: Option<Marked>,
+}
+
+/// A checkpoint's compatibility: the exact model and assembly it was taken on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Checkpoint {
+    /// The digests of every device's model, in device order.
+    pub model_hash: String,
+    /// The digest of the assembly the graph was compiled from.
+    pub assembly_hash: String,
+    /// The simulated instant it holds.
+    pub at_ns: u64,
+}
+
+/// A graph that may run: its nodes, its accepted connections and the one clock that drives them.
+#[derive(Clone, Debug)]
+pub struct Compiled {
+    /// The bench revision the connections were accepted at.
+    pub revision: u64,
+    /// The physical nodes the terminals formed.
+    pub nodes: Vec<lince_kernel::ports::Node>,
+    /// The devices in causal order: a writer before every reader it has no delay to.
+    pub order: Vec<DeviceId>,
+    /// Signal input to the one end that writes it.
+    pub writers: BTreeMap<End, End>,
+    /// Inertia to the one device that integrates it.
+    pub inertia_owners: BTreeMap<String, DeviceId>,
+    /// The one clock authority.
+    pub clock: DeviceId,
+    /// Digest over every device's model hash, in device order.
+    pub model_hash: String,
+    /// Digest over the assembly the graph came from.
+    pub assembly_hash: String,
+    /// How many edges the graph declared, so a journalled input can name one of them.
+    pub edges: usize,
+    /// The accepted input sequence, in the order the clock delivered it.
+    pub journal: Vec<Journalled>,
+    /// Which devices impose a motion. A study with any of these is a prescribed study.
+    pub prescribed: BTreeSet<DeviceId>,
+    /// Everything in this run that is injected, externally supplied or hypothetical.
+    pub marks: BTreeMap<Marked, Vec<String>>,
+}
+
+impl Compiled {
+    /// Whether a checkpoint may be resumed. A changed model or assembly hash invalidates it; the
+    /// recipe can still be run afresh.
+    pub fn admits(&self, checkpoint: &Checkpoint) -> Result<(), Refusal> {
+        if checkpoint.model_hash != self.model_hash {
+            return Err(Refusal::StaleCheckpoint {
+                what: "model",
+                expected: self.model_hash.clone(),
+                found: checkpoint.model_hash.clone(),
+            });
+        }
+        if checkpoint.assembly_hash != self.assembly_hash {
+            return Err(Refusal::StaleCheckpoint {
+                what: "assembly",
+                expected: self.assembly_hash.clone(),
+                found: checkpoint.assembly_hash.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Record one accepted input in the journal, in clock order.
+    pub fn accept_input(&mut self, entry: Journalled) -> Result<(), Error> {
+        if let Some(last) = self.journal.last() {
+            if (entry.at_ns, entry.microstep) < (last.at_ns, last.microstep) {
+                return Err(Error::Refused(format!(
+                    "an input at {} ns microstep {} arrived after {} ns microstep {}; the clock \
+                     authority orders the journal",
+                    entry.at_ns, entry.microstep, last.at_ns, last.microstep
+                )));
+            }
+        }
+        if entry.edge >= self.edges {
+            return Err(Error::Refused(format!(
+                "input edge {} is not one of this graph's {} edges",
+                entry.edge, self.edges
+            )));
+        }
+        if let Some(marked) = entry.marked {
+            self.marks
+                .entry(marked)
+                .or_default()
+                .push(format!("input on edge {} at {} ns", entry.edge, entry.at_ns));
+        }
+        self.journal.push(entry);
+        Ok(())
+    }
+
+    /// Whether this is a prescribed study. A prescribed result is never reported as powered
+    /// travel: the imposed motion and the work the stand absorbs are stated separately.
+    pub fn is_prescribed(&self) -> bool {
+        !self.prescribed.is_empty()
+    }
+}
+
+/// Compile a coupled experiment.
+///
+/// Every check runs before anything executes, and every refusal is collected rather than the
+/// first one returned, so a person sees the whole set at once.
+pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
+    let mut refusals = Vec::new();
+    let names: BTreeMap<DeviceId, &NodeSpec> =
+        graph.nodes.iter().map(|n| (n.device, n)).collect();
+    if names.len() != graph.nodes.len() {
+        refusals.push(Refusal::Device {
+            name: "graph".to_string(),
+            why: "one device identity appears twice".to_string(),
+        });
+    }
+
+    // Exactly one clock authority.
+    let authorities: Vec<&NodeSpec> = graph.nodes.iter().filter(|n| n.clock_authority).collect();
+    let clock = match authorities.as_slice() {
+        [one] => Some(one.device),
+        other => {
+            refusals.push(Refusal::Clock {
+                authorities: other.iter().map(|n| n.name.clone()).collect(),
+            });
+            None
+        }
+    };
+
+    // One owner per inertia, before dispatch.
+    let mut inertia_owners: BTreeMap<String, DeviceId> = BTreeMap::new();
+    for node in &graph.nodes {
+        for inertia in &node.owns_inertia {
+            if let Some(first) = inertia_owners.insert(inertia.clone(), node.device) {
+                refusals.push(Refusal::Inertia {
+                    inertia: inertia.clone(),
+                    owner: names.get(&first).map_or_else(
+                        || format!("device {}", first.0),
+                        |n| n.name.clone(),
+                    ),
+                    second: node.name.clone(),
+                });
+            }
+        }
+    }
+
+    // Exchange intervals: a signal needs one, a terminal must not have one.
+    for edge in &graph.edges {
+        let kind = names
+            .get(&edge.from.device)
+            .and_then(|n| n.interface.port(edge.from.port))
+            .map(|p| p.kind.clone());
+        match kind {
+            Some(Kind::Terminal(_)) if edge.sample_ns != 0 => refusals.push(Refusal::Sampling {
+                edge: end_name(&names, edge.from),
+                why: "a terminal shares a node at every instant and takes no exchange interval"
+                    .to_string(),
+            }),
+            Some(Kind::Signal(_) | Kind::Stream(_)) if edge.sample_ns == 0 => {
+                // Legal, but only when it closes no cycle; the port check below decides.
+            }
+            None => refusals.push(Refusal::Unknown {
+                end: end_name(&names, edge.from),
+            }),
+            _ => (),
+        }
+    }
+
+    // The port check: kinds, domains, directions, units, writers and zero-delay signal cycles.
+    // Terminal loops stay legal there; a signal cycle does not.
+    let mut bench = Bench::new();
+    let mut assigned: BTreeMap<DeviceId, DeviceId> = BTreeMap::new();
+    for node in &graph.nodes {
+        match bench.add(&node.name, Arc::clone(&node.interface)) {
+            Ok(id) => {
+                assigned.insert(node.device, id);
+            }
+            Err(refused) => refusals.push(Refusal::Ports {
+                endpoints: refused.endpoints(),
+                refused,
+            }),
+        }
+    }
+    let mut writers: BTreeMap<End, End> = BTreeMap::new();
+    for edge in &graph.edges {
+        let (Some(&from_device), Some(&to_device)) = (
+            assigned.get(&edge.from.device),
+            assigned.get(&edge.to.device),
+        ) else {
+            refusals.push(Refusal::Unknown {
+                end: end_name(&names, edge.to),
+            });
+            continue;
+        };
+        let from = End {
+            device: from_device,
+            port: edge.from.port,
+        };
+        let to = End {
+            device: to_device,
+            port: edge.to.port,
+        };
+        if let Some(existing) = writers.insert(edge.to, edge.from) {
+            if existing != edge.from {
+                refusals.push(Refusal::Writer {
+                    to: end_name(&names, edge.to),
+                    writer: end_name(&names, existing),
+                    second: end_name(&names, edge.from),
+                });
+                continue;
+            }
+        }
+        let checked = bench.check(from, to, edge.sample_ns);
+        match checked {
+            Ok(proposal) => {
+                if let Err(refused) = bench.accept(&proposal) {
+                    refusals.push(Refusal::Ports {
+                        endpoints: refused.endpoints(),
+                        refused,
+                    });
+                }
+            }
+            Err(refused) => refusals.push(Refusal::Ports {
+                endpoints: refused.endpoints(),
+                refused,
+            }),
+        }
+    }
+
+    // Terminal groups: at a physical node the across value is shared and the signed through
+    // values sum to zero, which only holds when the circuit closes. A device whose supply
+    // terminal is joined and whose required return is not is an open return, and it is rejected
+    // here rather than discovered as a non-converging solve.
+    let nodes = bench.nodes();
+    let connected: BTreeSet<End> = nodes.iter().flat_map(|n| n.ends.iter().copied()).collect();
+    for node in &graph.nodes {
+        let Some(&device) = assigned.get(&node.device) else {
+            continue;
+        };
+        let terminals: Vec<&Port> = node
+            .interface
+            .ports
+            .iter()
+            .filter(|p| matches!(p.kind, Kind::Terminal(_)))
+            .collect();
+        if !terminals
+            .iter()
+            .any(|p| connected.contains(&End { device, port: p.id }))
+        {
+            // Nothing of this device is wired at all: that is an unused device, not a half
+            // circuit, and the clock simply never calls it.
+            continue;
+        }
+        for port in terminals.iter().filter(|p| p.required) {
+            let end = End {
+                device,
+                port: port.id,
+            };
+            if !connected.contains(&end) {
+                refusals.push(Refusal::OpenReturn {
+                    domain: match &port.kind {
+                        Kind::Terminal(domain) => domain.ports().name,
+                        _ => Domain::Electrical.ports().name,
+                    },
+                    node: vec![bench.name(end), node.name.clone()],
+                });
+            }
+        }
+    }
+
+    if !refusals.is_empty() {
+        return Err(refusals);
+    }
+    // Established above: a graph with none or several clock authorities already returned.
+    let Some(clock) = clock else {
+        return Err(vec![Refusal::Clock {
+            authorities: Vec::new(),
+        }]);
+    };
+
+    // Causal order: a writer before every reader it reaches with no delay. The port check already
+    // refused a zero-delay cycle, so this terminates.
+    let order = causal_order(graph, &names);
+    let mut marks: BTreeMap<Marked, Vec<String>> = BTreeMap::new();
+    for edge in &graph.edges {
+        if let Some(marked) = edge.marked {
+            marks.entry(marked).or_default().push(format!(
+                "{} → {}",
+                end_name(&names, edge.from),
+                end_name(&names, edge.to)
+            ));
+        }
+    }
+    Ok(Compiled {
+        revision: bench.revision(),
+        nodes,
+        order,
+        writers,
+        inertia_owners,
+        clock,
+        model_hash: digest(graph.nodes.iter().map(|n| n.model_hash.as_str())),
+        assembly_hash: digest(graph.nodes.iter().map(|n| n.name.as_str())),
+        edges: graph.edges.len(),
+        journal: Vec::new(),
+        prescribed: graph
+            .nodes
+            .iter()
+            .filter(|n| n.prescribed)
+            .map(|n| n.device)
+            .collect(),
+        marks,
+    })
+}
+
+fn causal_order(graph: &Graph, names: &BTreeMap<DeviceId, &NodeSpec>) -> Vec<DeviceId> {
+    let mut incoming: BTreeMap<DeviceId, BTreeSet<DeviceId>> =
+        names.keys().map(|&d| (d, BTreeSet::new())).collect();
+    for edge in graph.edges.iter().filter(|e| e.sample_ns == 0) {
+        if edge.from.device != edge.to.device {
+            incoming
+                .entry(edge.to.device)
+                .or_default()
+                .insert(edge.from.device);
+        }
+    }
+    let mut order = Vec::new();
+    let mut placed: BTreeSet<DeviceId> = BTreeSet::new();
+    while order.len() < incoming.len() {
+        let ready: Vec<DeviceId> = incoming
+            .iter()
+            .filter(|(device, before)| {
+                !placed.contains(device) && before.iter().all(|b| placed.contains(b))
+            })
+            .map(|(device, _)| *device)
+            .collect();
+        if ready.is_empty() {
+            // Unreachable while the port check refuses zero-delay cycles; placing the rest in
+            // device order keeps the result total rather than panicking.
+            order.extend(incoming.keys().filter(|d| !placed.contains(d)).copied());
+            break;
+        }
+        for device in ready {
+            placed.insert(device);
+            order.push(device);
+        }
+    }
+    order
+}
+
+fn digest<'a>(parts: impl Iterator<Item = &'a str>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part.as_bytes());
+        hasher.update([0]);
+    }
+    // Byte by byte: the digest crate's output array states no hex formatting of its own, and the
+    // two-digit form is what every other digest in this workspace is written as.
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// An energy balance that did not close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Imbalance {
+    pub supplied_j: f64,
+    pub delivered_j: f64,
+    pub dissipated_j: f64,
+    /// `supplied − delivered − dissipated`. Negative means more left the boundary than entered.
+    pub residual_j: f64,
+    pub tolerance_j: f64,
+    /// `true` when more energy leaves than enters, which is what a double-counted thermal input
+    /// looks like: an electrical loss entered once as a loss and again as a heat input.
+    pub double_counted: bool,
+}
+
+impl Imbalance {
+    /// How it is said in a report.
+    pub fn reason(&self) -> String {
+        if self.double_counted {
+            format!(
+                "{} J supplied against {} J delivered and {} J dissipated: {} J more leaves the \
+                 boundary than enters it, which is what counting a thermal input twice looks like",
+                self.supplied_j,
+                self.delivered_j,
+                self.dissipated_j,
+                -self.residual_j
+            )
+        } else {
+            format!(
+                "{} J supplied against {} J delivered and {} J dissipated leaves {} J \
+                 unaccounted, past the {} J bound",
+                self.supplied_j,
+                self.delivered_j,
+                self.dissipated_j,
+                self.residual_j,
+                self.tolerance_j
+            )
+        }
+    }
+}
+
+/// Compare supplied energy with what was delivered and what was dissipated, over the same
+/// boundary and interval.
+///
+/// A residual within `tolerance_j` closes. Anything else is a named failure: an electrical loss
+/// that also entered the thermal model is counted twice, and that must surface as an explicit
+/// balance failure rather than being absorbed into the residual.
+pub fn balance(
+    supplied_j: f64,
+    delivered_j: f64,
+    dissipated_j: f64,
+    tolerance_j: f64,
+) -> Result<(), Imbalance> {
+    let residual_j = supplied_j - delivered_j - dissipated_j;
+    if residual_j.abs() <= tolerance_j.abs() && residual_j.is_finite() {
+        return Ok(());
+    }
+    Err(Imbalance {
+        supplied_j,
+        delivered_j,
+        dissipated_j,
+        residual_j,
+        tolerance_j,
+        double_counted: residual_j < 0.0,
+    })
+}
+
+/// How samples between stated instants are read in an exported trace.
+pub type Interpolation = crate::study::Interpolation;
+
+/// What a run was, beside its numbers: where the trace came from, which revision, what instant
+/// zero is, how to read between samples, which properties were assumed and how far each column
+/// may be wrong.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunMetadata {
+    /// "synthetic", "solver", "measured".
+    pub source: String,
+    pub revision: u32,
+    /// What instant zero is: "run start".
+    pub clock_origin: String,
+    pub interpolation: Interpolation,
+    /// The model assumptions this run rests on, by name: `loop_ohm`, a hypothetical conductivity.
+    pub assumptions: BTreeMap<String, f64>,
+    /// The absolute error bound of each reported quantity, by name.
+    pub absolute_error: BTreeMap<String, f64>,
+}
+
+impl RunMetadata {
+    /// The run metadata as UTF-8 JSON, one line, with a trailing newline.
+    pub fn write(&self) -> Vec<u8> {
+        let mut members = vec![
+            format!("\"source\":{}", json_text(&self.source)),
+            format!("\"revision\":{}", self.revision),
+            format!("\"clock_origin\":{}", json_text(&self.clock_origin)),
+            format!(
+                "\"interpolation\":{}",
+                json_text(match self.interpolation {
+                    Interpolation::Constant => "constant",
+                    Interpolation::Linear => "linear",
+                })
+            ),
+        ];
+        for (name, value) in &self.assumptions {
+            members.push(format!("{}:{value}", json_text(name)));
+        }
+        for (name, value) in &self.absolute_error {
+            members.push(format!("\"absolute_error_{name}\":{value}"));
+        }
+        format!("{{{}}}\n", members.join(",")).into_bytes()
+    }
+}
+
+fn json_text(text: &str) -> String {
+    serde_json::Value::String(text.to_string()).to_string()
+}
+
+/// One exported numeric trace: `name_unit` columns over integer-nanosecond stamps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trace {
+    /// The column names, without their unit suffix, in file order.
+    pub columns: Vec<String>,
+    /// The unit of each column, in the same order.
+    pub units: Vec<String>,
+    /// One row per stamp: the time in nanoseconds and one value per column.
+    pub rows: Vec<(u64, Vec<f64>)>,
+    pub metadata: RunMetadata,
+}
+
+impl Trace {
+    /// The trace as UTF-8 CSV with `name_unit` headers and a trailing newline. The first column
+    /// is always `time_ns`.
+    pub fn to_csv(&self) -> Vec<u8> {
+        let mut out = String::from("time_ns");
+        for (name, unit) in self.columns.iter().zip(&self.units) {
+            out.push(',');
+            out.push_str(&format!("{name}_{unit}"));
+        }
+        out.push('\n');
+        for (at_ns, values) in &self.rows {
+            out.push_str(&at_ns.to_string());
+            for value in values {
+                out.push(',');
+                out.push_str(&value.to_string());
+            }
+            out.push('\n');
+        }
+        out.into_bytes()
+    }
+
+    /// Read a trace, enforcing the `name_unit` header convention.
+    ///
+    /// A header with no unit suffix is refused by name: a column of bare numbers cannot be
+    /// compared with a prediction, and guessing its unit is exactly the mistake the convention
+    /// exists to prevent.
+    pub fn from_csv(bytes: &[u8], metadata: RunMetadata) -> Result<Trace, Error> {
+        let text = std::str::from_utf8(bytes)
+            .map_err(|e| Error::Package(format!("trace is not UTF-8: {e}")))?;
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+        let header = lines
+            .next()
+            .ok_or_else(|| Error::Package("trace has no header".to_string()))?;
+        let mut fields = header.trim().split(',').map(str::trim);
+        match fields.next() {
+            Some("time_ns") => (),
+            other => {
+                return Err(Error::Package(format!(
+                    "trace: the first column is time_ns; found {}",
+                    other.unwrap_or("nothing")
+                )));
+            }
+        }
+        let mut columns = Vec::new();
+        let mut units = Vec::new();
+        for field in fields {
+            let (name, unit) = field.rsplit_once('_').ok_or_else(|| {
+                Error::Package(format!(
+                    "trace column {field} has no unit; headers are name_unit"
+                ))
+            })?;
+            if name.is_empty() || unit.is_empty() {
+                return Err(Error::Package(format!(
+                    "trace column {field} has no unit; headers are name_unit"
+                )));
+            }
+            columns.push(name.to_string());
+            units.push(unit.to_string());
+        }
+        let mut rows = Vec::new();
+        for (number, line) in lines.enumerate() {
+            let mut cells = line.trim().split(',').map(str::trim);
+            let at_ns: u64 = cells
+                .next()
+                .unwrap_or_default()
+                .parse()
+                .map_err(|_| {
+                    Error::Package(format!(
+                        "trace line {}: the stamp is integer nanoseconds",
+                        number + 2
+                    ))
+                })?;
+            let values: Vec<f64> = cells
+                .map(|c| {
+                    c.parse::<f64>().map_err(|_| {
+                        Error::Package(format!("trace line {}: {c} is not a number", number + 2))
+                    })
+                })
+                .collect::<Result<_, Error>>()?;
+            if values.len() != columns.len() {
+                return Err(Error::Package(format!(
+                    "trace line {}: {} values for {} columns",
+                    number + 2,
+                    values.len(),
+                    columns.len()
+                )));
+            }
+            if rows
+                .last()
+                .is_some_and(|(previous, _): &(u64, Vec<f64>)| *previous >= at_ns)
+            {
+                return Err(Error::Package(format!(
+                    "trace line {}: stamps are strictly increasing",
+                    number + 2
+                )));
+            }
+            rows.push((at_ns, values));
+        }
+        Ok(Trace {
+            columns,
+            units,
+            rows,
+            metadata,
+        })
+    }
+
+    /// The energy a power column carries over the whole trace, joules, under the trace's own
+    /// interpolation. `volts` and `amps` name two of its columns.
+    pub fn energy_j(&self, volts: &str, amps: &str) -> Result<f64, Error> {
+        let v = self.column(volts)?;
+        let a = self.column(amps)?;
+        let mut joules = 0.0;
+        for pair in self.rows.windows(2) {
+            let seconds = (pair[1].0 - pair[0].0) as f64 * 1e-9;
+            let start = pair[0].1[v] * pair[0].1[a];
+            let power = match self.metadata.interpolation {
+                Interpolation::Constant => start,
+                Interpolation::Linear => (start + pair[1].1[v] * pair[1].1[a]) / 2.0,
+            };
+            joules += power * seconds;
+        }
+        Ok(joules)
+    }
+
+    fn column(&self, name: &str) -> Result<usize, Error> {
+        self.columns
+            .iter()
+            .position(|c| c == name)
+            .ok_or_else(|| Error::Refused(format!("the trace has no {name} column")))
+    }
+}
+
+/// One digital edge of a VCD export.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DigitalEdge {
+    pub at_ns: u64,
+    pub signal: String,
+    pub high: bool,
+}
+
+/// The digital edges as a VCD body: one `$var` per signal, then the edges in time order.
+///
+/// Both edges of a short pulse are emitted even when they fall between two mechanical updates,
+/// and the stamps survive a checkpoint replay because they are recorded in nanoseconds rather
+/// than in frames.
+pub fn to_vcd(edges: &[DigitalEdge]) -> Vec<u8> {
+    let signals: BTreeSet<&str> = edges.iter().map(|e| e.signal.as_str()).collect();
+    let symbols: BTreeMap<&str, char> = signals
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (*name, (b'!' + (index % 90) as u8) as char))
+        .collect();
+    let mut out = String::from("$timescale 1ns $end\n$scope module coupled $end\n");
+    for name in &signals {
+        out.push_str(&format!("$var wire 1 {} {name} $end\n", symbols[name]));
+    }
+    out.push_str("$upscope $end\n$enddefinitions $end\n");
+    let mut ordered: Vec<&DigitalEdge> = edges.iter().collect();
+    ordered.sort_by_key(|e| (e.at_ns, e.signal.as_str()));
+    let mut at = None;
+    for edge in ordered {
+        if at != Some(edge.at_ns) {
+            out.push_str(&format!("#{}\n", edge.at_ns));
+            at = Some(edge.at_ns);
+        }
+        out.push_str(&format!(
+            "{}{}\n",
+            u8::from(edge.high),
+            symbols[edge.signal.as_str()]
+        ));
+    }
+    out.into_bytes()
+}
+
+/// Two wheels of equal radius on a common axle, turned at stated speeds with ideal rolling.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FreeRolling {
+    /// Wheel radius, metres.
+    pub radius_m: f64,
+    /// Track width between the two wheels, metres.
+    pub track_m: f64,
+    /// Left and right wheel speeds, radians per second.
+    pub left_rad_s: f64,
+    pub right_rad_s: f64,
+    /// How long the speeds are held, seconds.
+    pub seconds: f64,
+}
+
+/// What a free-rolling interval moved.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Travelled {
+    /// Distance along the heading, metres.
+    pub distance_m: f64,
+    /// Heading change, radians.
+    pub yaw_rad: f64,
+    /// Always `true` here: an imposed speed is prescribed motion, never powered travel, and the
+    /// work the stand absorbs is accounted for separately.
+    pub prescribed: bool,
+}
+
+impl FreeRolling {
+    /// The travel and yaw of one interval at the stated speeds.
+    ///
+    /// With two 50 mm wheels 200 mm apart turned at 2 rad/s for one second this is 100 mm of
+    /// straight travel and no yaw change. An aligned passive caster carries load and imposes no
+    /// constraint on either number.
+    pub fn travel(&self) -> Travelled {
+        let left = self.left_rad_s * self.radius_m;
+        let right = self.right_rad_s * self.radius_m;
+        Travelled {
+            distance_m: (left + right) / 2.0 * self.seconds,
+            yaw_rad: (right - left) / self.track_m * self.seconds,
+            prescribed: true,
+        }
+    }
+}

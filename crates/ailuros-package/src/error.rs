@@ -50,6 +50,14 @@ pub enum Error {
         /// The digest the streamed bytes produce.
         actual: String,
     },
+    /// The container could not deliver this member's bytes intact: its own checksum disagrees,
+    /// or the stream broke while the member was being read.
+    CorruptMember {
+        /// The member whose bytes could not be read.
+        path: String,
+        /// What the container reported.
+        detail: String,
+    },
     /// `entry` names a member whose role is not `source`.
     EntryNotSource(String),
     /// A `derived` entry names an input that no file entry declares.
@@ -116,6 +124,9 @@ impl fmt::Display for Error {
                 f,
                 "digest mismatch for {path}: declared {declared}, read {actual}"
             ),
+            Self::CorruptMember { path, detail } => {
+                write!(f, "member {path} could not be read intact: {detail}")
+            }
             Self::EntryNotSource(path) => write!(f, "entry is not a source {path}"),
             Self::MissingInput { path, input } => {
                 write!(f, "derived member {path} names missing input {input}")

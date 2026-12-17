@@ -44,7 +44,7 @@
 //!
 //! **Two value dialects, both shown.** [`parse_quantity`] is the Lince value field: `1 MΩ` is one
 //! megohm, because `M` is the SI mega prefix. [`spice_passive_quantity`] is the existing
-//! `spice-passive/1` reader of [`lince_mixed_signal`]: `1M` is one *milli*ohm, because SPICE
+//! `spice-passive/1` reader of `lince_mixed_signal`: `1M` is one *milli*ohm, because SPICE
 //! spells mega `Meg` and is case-insensitive. The two disagree by nine orders of magnitude on the
 //! same three characters, so both are exported and [`import_preview`] shows both readings side by
 //! side rather than guessing.
@@ -1989,7 +1989,7 @@ pub fn parse_quantity(text: &str) -> Result<Quantity, Error> {
 }
 
 /// The scale suffixes the `spice-passive/1` dialect reads, longest first, case-insensitive.
-/// This is the table [`lince_mixed_signal::dialect`] already uses.
+/// This is the table `lince_mixed_signal::dialect` already uses.
 const SPICE_SUFFIXES: [(&str, f64); 9] = [
     ("meg", 1e6),
     ("t", 1e12),

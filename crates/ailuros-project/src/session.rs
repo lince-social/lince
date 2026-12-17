@@ -64,9 +64,7 @@ use crate::{Error, Generation, ProjectId, RevisionId};
 
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
-pub use save::{
-    Expectation, Handoff, OperationCheck, Receipt, Reconciled, Recipient, SaveOutcome,
-};
+pub use save::{Expectation, Handoff, OperationCheck, Receipt, Recipient, Reconciled, SaveOutcome};
 
 /// The domain of the incremental facts this session memoises.
 const FACT_DOMAIN: &str = "lince-ailuros-project 2026-12-16 source fact";
@@ -558,11 +556,19 @@ impl Session {
         let dependencies = match inventory_path(package.files()) {
             Some(path) => {
                 let bytes = read_member(source, path.as_str())?;
-                lince_ailuros_package::Inventory::from_json(&bytes)?
-                    .items
-                    .iter()
-                    .map(|item| item.id.clone())
-                    .collect()
+                let items = lince_ailuros_package::Inventory::from_json(&bytes)?.items;
+                // Every dependency whose bytes do not travel must still be supplied before the
+                // operations it affects can run; inspection of everything else stays available.
+                for item in items.iter().filter(|item| !item.included) {
+                    unavailable.push(format!(
+                        "{} {} ({}) is not included and must be supplied for: {}",
+                        item.id,
+                        item.revision,
+                        item.kind,
+                        item.affects.join(", ")
+                    ));
+                }
+                items.iter().map(|item| item.id.clone()).collect()
             }
             None => Vec::new(),
         };
@@ -575,6 +581,47 @@ impl Session {
             dependencies,
             verified,
             unavailable,
+        })
+    }
+
+    /// Whether an inspected snapshot claims a revision this session holds but carries other
+    /// content.
+    ///
+    /// Two archives with the same project and revision and different bytes are a conflict, never
+    /// a newer version of each other. The session can only judge the revision whose members it
+    /// holds — the one it opened or last exported — and answers `None` for any other.
+    pub fn conflict_with(&self, other: &Inventory) -> Option<Conflict> {
+        if other.project != self.project || self.exported.as_ref() != Some(&other.revision) {
+            return None;
+        }
+        let theirs: BTreeMap<&str, &str> = other
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.digest.as_str()))
+            .collect();
+        let ours: BTreeMap<&str, &str> = self
+            .exported_members
+            .iter()
+            .map(|(path, staged)| (path.as_str(), staged.digest.as_str()))
+            .collect();
+        if theirs == ours {
+            return None;
+        }
+        let differing = theirs
+            .iter()
+            .filter(|(path, digest)| ours.get(*path) != Some(*digest))
+            .map(|(path, _)| *path)
+            .chain(
+                ours.keys()
+                    .copied()
+                    .filter(|path| !theirs.contains_key(path)),
+            )
+            .next()
+            .unwrap_or_default();
+        Some(Conflict::Destination {
+            project: other.project.clone(),
+            revision: other.revision.clone(),
+            digest: format!("{differing} differs"),
         })
     }
 
@@ -789,7 +836,9 @@ impl Session {
                 };
                 let current = self.ledger.current(target);
                 let is_current = current.is_some_and(|result| match &result.key {
-                    ObjectKey::Result { digest: current, .. } => current == digest,
+                    ObjectKey::Result {
+                        digest: current, ..
+                    } => current == digest,
                     _ => false,
                 });
                 Ok(Resolved {
@@ -822,14 +871,15 @@ impl Session {
                     .staged
                     .get(&path)
                     .ok_or_else(|| Error::Unresolved(object.clone()))?;
-                let handler = self.registry.handler(&path).ok_or_else(|| {
-                    Error::Unsupported {
+                let handler = self
+                    .registry
+                    .handler(&path)
+                    .ok_or_else(|| Error::Unsupported {
                         what: path.clone(),
                         reason: "this source belongs to no known family, so it is kept intact and \
                                  read-only"
                             .to_owned(),
-                    }
-                })?;
+                    })?;
                 let mut resolved = handler.resolve(&self.project, &staged.bytes, key)?;
                 resolved.revision = self.base.clone();
                 Ok(resolved)
@@ -923,10 +973,7 @@ impl Session {
                     expected: None,
                     observed: None,
                     evidence: vec![result.clone()],
-                    text: format!(
-                        "{} has a result for the current inputs",
-                        tracked.experiment
-                    ),
+                    text: format!("{} has a result for the current inputs", tracked.experiment),
                 }),
                 None => findings.push(Finding {
                     id: RESULTS_CURRENT_UNRUN,
@@ -1540,7 +1587,12 @@ fn read_member(source: &mut dyn read::Source, path: &str) -> Result<Vec<u8>, Err
     use std::io::Read as _;
     let mut reader = source.open(path)?;
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).map_err(Error::from)?;
+    reader.read_to_end(&mut bytes).map_err(|error| {
+        Error::from(lince_ailuros_package::Error::CorruptMember {
+            path: path.to_owned(),
+            detail: error.to_string(),
+        })
+    })?;
     Ok(bytes)
 }
 
@@ -1618,8 +1670,10 @@ fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec
     let entry = match first {
         Seed::Sheet | Seed::Component => {
             let mut ids = lince_ecad::kicad::Identities::fresh();
-            let files = lince_ecad::kicad::sheet::blank_files(name, &mut ids)
-                .map_err(|detail| Error::Refused(format!("the blank sheet is invalid: {detail}")))?;
+            let files =
+                lince_ecad::kicad::sheet::blank_files(name, &mut ids).map_err(|detail| {
+                    Error::Refused(format!("the blank sheet is invalid: {detail}"))
+                })?;
             for (relative, bytes) in files {
                 members.insert(format!("electronics/{relative}"), bytes);
             }
@@ -1629,7 +1683,7 @@ fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec
             let entry = "bench/layout.json".to_owned();
             members.insert(
                 entry.clone(),
-                blank_json("ailuros.layout/1", "holes", name).into_bytes(),
+                crate::bench::LayoutDoc::new(name, PROTOBOARD_PITCH_NM).write()?,
             );
             members.insert(
                 "bench/contacts.csv".to_owned(),
@@ -1671,6 +1725,9 @@ fn seed_sources(name: &str, first: Seed) -> Result<(String, BTreeMap<String, Vec
 }
 
 /// One valid, empty versioned JSON document: a schema, a name and an empty list.
+/// The hole spacing of a blank protoboard: 0.1 in, the common solderless board's.
+const PROTOBOARD_PITCH_NM: i64 = 2_540_000;
+
 fn blank_json(schema: &str, list: &str, name: &str) -> String {
     format!("{{\n  \"schema\": \"{schema}\",\n  \"name\": \"{name}\",\n  \"{list}\": []\n}}\n")
 }

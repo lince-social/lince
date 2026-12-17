@@ -293,6 +293,28 @@ impl Session {
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
         let bytes = self.compose(edit)?;
+        // A source this installation can only preserve is never rewritten by an edit, whichever
+        // writer produced the bytes. That is a file a known family declares read-only — a newer
+        // version, an unknown schema, an unsupported construct — and an unfamiliar file whose own
+        // discipline has no editor installed here. The boundary is named, not crossed.
+        for path in bytes.keys() {
+            let Some(staged) = self.staged.get(path) else {
+                continue;
+            };
+            let sources::Support::ReadOnly { reason } = self.registry.support(path, &staged.bytes)
+            else {
+                continue;
+            };
+            let owned = self.registry.handler(path).is_none()
+                && crate::objects::discipline_of(path)
+                    .is_some_and(|discipline| self.writers.contains_key(&discipline));
+            if !owned {
+                return Err(Error::Unsupported {
+                    what: format!("an edit of {path}"),
+                    reason,
+                });
+            }
+        }
         // Exactly the sources this edit restages, and nothing else: an edit of the board must not
         // be allowed to claim the sheet changed merely because they share a directory.
         let sources: BTreeSet<String> = bytes.keys().cloned().collect();
@@ -526,7 +548,9 @@ impl Session {
         let guard = Guard::of(&journal, self.store.seen());
         self.store
             .accept_guarded(&journal, &guard)
-            .map_err(|refusal| Error::Refused(format!("the journal refused the edit: {refusal:?}")))?;
+            .map_err(|refusal| {
+                Error::Refused(format!("the journal refused the edit: {refusal:?}"))
+            })?;
         self.store.commit()?;
         for (path, staged) in &pending.bytes {
             self.put_staged(path, staged.clone());
@@ -598,7 +622,9 @@ impl Session {
         let guard = Guard::of(&journal, self.store.seen());
         self.store
             .accept_guarded(&journal, &guard)
-            .map_err(|refusal| Error::Refused(format!("the journal refused the undo: {refusal:?}")))?;
+            .map_err(|refusal| {
+                Error::Refused(format!("the journal refused the undo: {refusal:?}"))
+            })?;
         self.store.commit()?;
         self.generation = self.generation.next();
         for target in &undoable.applied.stale {
@@ -646,12 +672,13 @@ impl Session {
             if !is_kicad_source(name) {
                 continue;
             }
-            let source = lince_ecad::kicad::sexpr::Source::parse(name, &staged.bytes).map_err(
-                |reason| Error::Unsupported {
-                    what: path.clone(),
-                    reason,
-                },
-            )?;
+            let source =
+                lince_ecad::kicad::sexpr::Source::parse(name, &staged.bytes).map_err(|reason| {
+                    Error::Unsupported {
+                        what: path.clone(),
+                        reason,
+                    }
+                })?;
             files.insert(name.to_owned(), source);
         }
         let written = lince_ecad::kicad::edit::apply(&mut files, edits).map_err(|reason| {
@@ -668,11 +695,7 @@ impl Session {
         Ok(())
     }
 
-    fn compose_into(
-        &self,
-        edit: &Edit,
-        out: &mut BTreeMap<String, Staged>,
-    ) -> Result<(), Error> {
+    fn compose_into(&self, edit: &Edit, out: &mut BTreeMap<String, Staged>) -> Result<(), Error> {
         match edit {
             Edit::Model {
                 occurrence,

@@ -93,8 +93,8 @@ impl ReadOnly {
                 links: Vec::new(),
             });
         }
-        let path = path_of(&self.staged, &object.key)
-            .ok_or_else(|| Error::Unresolved(object.clone()))?;
+        let path =
+            path_of(&self.staged, &object.key).ok_or_else(|| Error::Unresolved(object.clone()))?;
         let staged = self
             .staged
             .get(&path)
@@ -240,12 +240,7 @@ impl Session {
             .clone()
             .unwrap_or_else(|| super::revision_of(&self.project, &self.entry, &self.staged));
         let home = super::scratch_home(name)?;
-        let mut fork = Session::empty(
-            ProjectId(name.to_owned()),
-            name,
-            &home,
-            self.limits,
-        )?;
+        let mut fork = Session::empty(ProjectId(name.to_owned()), name, &home, self.limits)?;
         fork.owns_home = true;
         for (path, staged) in &self.staged {
             fork.put_staged(path, staged.clone());

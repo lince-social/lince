@@ -7039,7 +7039,6 @@ dependencies = [
  "lince-journal",
  "lince-kernel",
  "lince-mixed-signal",
- "lince-network-instruments",
  "lince-network-solver",
  "lince-scene",
  "quick-xml 0.42.0",

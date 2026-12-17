@@ -142,15 +142,30 @@ impl Registry {
         registry.register(Box::new(Kicad(&KICAD_SYMBOL_LIBRARY)));
         registry.register(Box::new(Kicad(&KICAD_FOOTPRINT)));
         registry.register(Box::new(Kicad(&KICAD_LIBRARY_TABLE)));
-        registry.register(Box::new(Json(&BENCH_LAYOUT, "ailuros.layout/1")));
+        registry.register(Box::new(Json(
+            &BENCH_LAYOUT,
+            &[crate::bench::LAYOUT_SCHEMA, EARLIER_LAYOUT_SCHEMA],
+        )));
         registry.register(Box::new(Contacts));
-        registry.register(Box::new(Json(&ASSEMBLY_BINDINGS, "ailuros.bindings/1")));
+        registry.register(Box::new(Json(
+            &ASSEMBLY_BINDINGS,
+            &[crate::bindings::SCHEMA, EARLIER_BINDINGS_SCHEMA],
+        )));
         registry.register(Box::new(ModelSelections));
-        registry.register(Box::new(Json(&EXPERIMENT_RECIPE, "")));
-        registry.register(Box::new(Json(&DEPENDENCY_INVENTORY, "ailuros.dependencies/1")));
-        registry.register(Box::new(Json(&REQUIREMENT_DECISIONS, "ailuros.decisions/1")));
-        registry.register(Box::new(Json(&MATERIAL_SET, "ailuros.materials/1")));
-        registry.register(Box::new(Json(&MECHANICAL_FEATURES, "ailuros.features/1")));
+        registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
+        registry.register(Box::new(Json(
+            &DEPENDENCY_INVENTORY,
+            &["ailuros.dependencies/1"],
+        )));
+        registry.register(Box::new(Json(
+            &REQUIREMENT_DECISIONS,
+            &["ailuros.decisions/1"],
+        )));
+        registry.register(Box::new(Json(&MATERIAL_SET, &["ailuros.materials/1"])));
+        registry.register(Box::new(Json(
+            &MECHANICAL_FEATURES,
+            &["ailuros.features/1"],
+        )));
         registry
     }
 
@@ -230,7 +245,12 @@ pub static KICAD_PROJECT: Family = Family {
     directory: "electronics/",
     extensions: &[".kicad_pro"],
     role: Role::Source,
-    operations: &["read", "set-title", "set-library-table", "set-text-variable"],
+    operations: &[
+        "read",
+        "set-title",
+        "set-library-table",
+        "set-text-variable",
+    ],
 };
 
 /// A schematic sheet.
@@ -545,6 +565,20 @@ impl SourceHandler for Kicad {
                 Err(error) => Support::read_only(format!("the project file is not JSON: {error}")),
             };
         }
+        if self.0.id == "kicad-library-table" {
+            // Library tables number their versions with small integers, not dates: the table
+            // codec, not the dated check below, knows which ones it can write.
+            return match kicad::library_table::LibraryTable::parse(self.0.id, bytes) {
+                Ok(table) if table.writable() => Support::Writable,
+                Ok(table) => Support::read_only(format!(
+                    "table version {} is newer than the {} this codec writes, so the file stays \
+                     exactly as it is",
+                    table.version(),
+                    kicad::LIB_TABLE_VERSION
+                )),
+                Err(detail) => Support::read_only(detail),
+            };
+        }
         let source = match kicad::sexpr::Source::parse(self.0.id, bytes) {
             Ok(source) => source,
             Err(detail) => return Support::read_only(detail),
@@ -572,11 +606,19 @@ impl SourceHandler for Kicad {
     }
 }
 
-/// A JSON family with an optional `schema` literal this build understands.
+/// A JSON family with the `schema` literals this build writes.
 ///
-/// An empty `schema` means the family accepts any `schema` value, as `experiments/*.json` must:
+/// An empty list means the family accepts any version 1 `schema`, as `experiments/*.json` must:
 /// a recipe, a behavior model and a fidelity policy all live there under their own schemas.
-struct Json(&'static Family, &'static str);
+struct Json(&'static Family, &'static [&'static str]);
+
+/// The schema the blank protoboard seed of earlier builds wrote for `bench/layout.json`. It
+/// carries no holes, so the bench writer replaces it under [`crate::bench::LAYOUT_SCHEMA`].
+pub const EARLIER_LAYOUT_SCHEMA: &str = "ailuros.layout/1";
+
+/// The schema the blank assembly seed writes for `assembly/bindings.json` before any contact is
+/// bound. The binding editor writes [`crate::bindings::SCHEMA`], the plan's.
+pub const EARLIER_BINDINGS_SCHEMA: &str = "ailuros.bindings/1";
 
 impl Json {
     /// The `schema` field, when the document declares one.
@@ -655,10 +697,10 @@ impl SourceHandler for Json {
                     "schema {declared} is not a version this build writes"
                 )),
             },
-            Some(declared) if declared == self.1 => Support::Writable,
+            Some(declared) if self.1.contains(&declared.as_str()) => Support::Writable,
             Some(declared) => Support::read_only(format!(
                 "schema {declared} is not {}, so the file stays exactly as it is",
-                self.1
+                self.1.join(" or ")
             )),
         }
     }
@@ -680,15 +722,14 @@ fn mentions(value: &serde_json::Value, wanted: &str) -> bool {
 /// `bench/contacts.csv`: the table that owns which socket is occupied.
 struct Contacts;
 
-/// The header `bench/contacts.csv` must carry, in order.
-pub const CONTACTS_HEADER: &[&str] = &["hole", "occupant", "terminal", "jumper"];
+/// The header `bench/contacts.csv` must carry, in order: the table 10-schematics.lingua gives and
+/// [`crate::bench::Contacts`] reads and writes. Jumper ends are rows like any lead (`W1,1,C2`).
+pub const CONTACTS_HEADER: &[&str] = &["part", "pin", "socket"];
 
-impl SourceHandler for Contacts {
-    fn family(&self) -> &'static Family {
-        &BENCH_CONTACTS
-    }
-
-    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+impl Contacts {
+    /// The table's rows, through the one reader the bench uses. A table with its header and no
+    /// rows is a protoboard with nothing seated yet: valid, and empty.
+    fn rows(path: &str, bytes: &[u8]) -> Result<Vec<crate::bench::Contact>, Error> {
         let text = std::str::from_utf8(bytes).map_err(|error| Error::Unsupported {
             what: path.to_owned(),
             reason: format!("the contact table is not UTF-8: {error}"),
@@ -709,38 +750,25 @@ impl SourceHandler for Contacts {
                 ),
             });
         }
-        let mut holes: BTreeSet<&str> = BTreeSet::new();
-        for (index, line) in lines.enumerate() {
-            let fields: Vec<&str> = line.split(',').map(str::trim).collect();
-            if fields.len() != CONTACTS_HEADER.len() {
-                return Err(Error::Unsupported {
-                    what: path.to_owned(),
-                    reason: format!(
-                        "row {} has {} fields, not {}",
-                        index + 1,
-                        fields.len(),
-                        CONTACTS_HEADER.len()
-                    ),
-                });
-            }
-            if fields[0].is_empty() {
-                return Err(Error::Unsupported {
-                    what: path.to_owned(),
-                    reason: format!("row {} names no hole", index + 1),
-                });
-            }
-            if !holes.insert(fields[0]) {
-                return Err(Error::Unsupported {
-                    what: path.to_owned(),
-                    reason: format!(
-                        "hole {} appears twice; the contact table owns which socket is occupied, \
-                         so an ambiguous row is refused",
-                        fields[0]
-                    ),
-                });
-            }
+        if lines.next().is_none() {
+            return Ok(Vec::new());
         }
-        Ok(())
+        crate::bench::Contacts::read(bytes)
+            .map(|contacts| contacts.rows().to_vec())
+            .map_err(|error| Error::Unsupported {
+                what: path.to_owned(),
+                reason: error.to_string(),
+            })
+    }
+}
+
+impl SourceHandler for Contacts {
+    fn family(&self) -> &'static Family {
+        &BENCH_CONTACTS
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        Contacts::rows(path, bytes).map(|_| ())
     }
 
     fn resolve(
@@ -756,36 +784,18 @@ impl SourceHandler for Contacts {
                 reason: "the contact table resolves contacts only".to_owned(),
             });
         };
-        let text = std::str::from_utf8(bytes).map_err(|_| Error::Unresolved(object.clone()))?;
-        let row = text
-            .lines()
-            .skip(1)
-            .map(|line| line.split(',').map(str::trim).collect::<Vec<_>>())
-            .find(|fields| fields.first() == Some(&hole.as_str()))
-            .ok_or_else(|| Error::Unresolved(object.clone()))?;
-        let occupant = row.get(1).copied().unwrap_or_default();
-        let terminal = row.get(2).copied().unwrap_or_default();
-        let mut links = Vec::new();
-        if terminal.is_empty() {
-            links.push(Link::Missing {
-                relation: "terminal",
-                reason: format!(
-                    "hole {hole} holds {} but no sheet terminal is bound to it",
-                    if occupant.is_empty() {
-                        "nothing"
-                    } else {
-                        occupant
-                    }
-                ),
-                editor: "assembly-bindings",
-            });
+        let rows = Contacts::rows("bench/contacts.csv", bytes)?;
+        // An occupied hole resolves; the lead in it is named by display label, and binding that
+        // label to a sheet identity is the bench's import step, not this reader's.
+        if !rows.iter().any(|row| &row.socket == hole) {
+            return Err(Error::Unresolved(object));
         }
         Ok(Resolved {
             object,
             revision: None,
             kind: key.kind(),
             value: None,
-            links,
+            links: Vec::new(),
         })
     }
 

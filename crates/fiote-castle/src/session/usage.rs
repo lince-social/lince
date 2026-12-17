@@ -68,7 +68,7 @@ pub(super) fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, th
         p.send_button(
             w,
             body,
-            "Apply current instructions",
+            "Use the new instructions",
             "RefreshInstructions",
             p.fields(json!({"thread":thread})),
         );

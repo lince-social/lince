@@ -1,0 +1,1131 @@
+//! Threads with several participants: standing recipients, one reply per addressed Fiote,
+//! waiting, stopping and asking again, the sidebar's list, new threads, writing and the files of
+//! threads from before.
+
+use super::*;
+use fiote::config::{Activity, ParticipantKind, Recipient, ThreadQuery, ThreadRow};
+
+fn always(id: &str) -> Recipient {
+    Recipient {
+        id: id.into(),
+        mode: RecipientMode::Always,
+    }
+}
+
+/// Another configured Fiote with the same connection as `base`.
+async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
+    let record = host
+        .handle(Request::Create { head: head.into() })
+        .await
+        .unwrap()
+        .record;
+    let mut config = host.load(base).unwrap().unwrap();
+    config.author = record.clone();
+    save(&host.path(&record).unwrap(), &config).unwrap();
+    record
+}
+
+async fn person(host: &Host, head: &str) -> String {
+    host.engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Person,
+                head: head.into(),
+                body: String::new(),
+                quantity: 0.0,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap()
+}
+
+/// How many of the messages people wrote, given every Fiote in the thread.
+fn by_people(authors: &[String], fiotes: &[&str]) -> usize {
+    authors
+        .iter()
+        .filter(|author| !fiotes.contains(&author.as_str()))
+        .count()
+}
+
+/// The authors of the thread's messages, oldest first.
+async fn authors(host: &Host, thread: &str) -> Vec<String> {
+    let mut authors = Vec::new();
+    for row in rows(host, thread).await.into_iter().rev() {
+        let metadata =
+            store::records::get_extension(&host.engine.store.pool, &row.uid, "lince.message")
+                .await
+                .unwrap()
+                .unwrap();
+        authors.push(metadata["author"].as_str().unwrap().to_string());
+    }
+    authors
+}
+
+fn count(authors: &[String], who: &str) -> usize {
+    authors.iter().filter(|author| *author == who).count()
+}
+
+/// Waits until no reply runs and nothing waits, for long enough that a reply that just ended
+/// would have asked the Fiotes it mentions.
+async fn settle(host: &Host) {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        let mut quiet = 0;
+        while quiet < 30 {
+            let busy = !host.running.lock().await.is_empty();
+            if !busy && host.waiting.lock().await.is_empty() {
+                quiet += 1;
+            } else {
+                quiet = 0;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+async fn list(host: &Host, query: ThreadQuery) -> Vec<ThreadRow> {
+    host.handle(Request::ThreadList { query })
+        .await
+        .unwrap()
+        .thread_list
+        .unwrap()
+        .rows
+}
+
+fn row<'a>(rows: &'a [ThreadRow], thread: &str) -> &'a ThreadRow {
+    rows.iter().find(|row| row.thread == thread).unwrap()
+}
+
+/// A provider that answers as each Fiote with its own text, holds the replies of the gated ones
+/// until their gate opens, and keeps what each was sent.
+struct Gate {
+    /// Each Fiote it answers as, and the reply.
+    replies: Vec<(String, String)>,
+    gates: Vec<(String, Arc<tokio::sync::Semaphore>)>,
+    observed: std::sync::Mutex<Vec<(String, Vec<Message>)>>,
+}
+
+impl Gate {
+    /// Every Fiote in `records` answers "Done." once its gate opens.
+    fn new(records: &[&str]) -> Arc<Self> {
+        Self::talking(
+            records
+                .iter()
+                .map(|record| ((*record).to_string(), "Done.".to_string()))
+                .collect(),
+            records,
+        )
+    }
+
+    /// Each Fiote answers with its text; those in `held` once their gate opens.
+    fn talking(replies: Vec<(String, String)>, held: &[&str]) -> Arc<Self> {
+        Arc::new(Self {
+            replies,
+            gates: held
+                .iter()
+                .map(|record| {
+                    (
+                        (*record).to_string(),
+                        Arc::new(tokio::sync::Semaphore::new(0)),
+                    )
+                })
+                .collect(),
+            observed: Default::default(),
+        })
+    }
+
+    fn open(&self, record: &str) {
+        for (gated, gate) in &self.gates {
+            if gated == record {
+                gate.add_permits(1);
+            }
+        }
+    }
+
+    fn sent(&self, record: &str) -> Vec<Vec<Message>> {
+        self.observed
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(sent, _)| sent == record)
+            .map(|(_, messages)| messages.clone())
+            .collect()
+    }
+
+    async fn calls(&self, record: &str, calls: usize) {
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            while self.sent(record).len() < calls {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[async_trait::async_trait]
+impl Provider for Gate {
+    fn validate_content(&self, content: &[nucleus::message::MessagePart]) -> Result<(), String> {
+        nucleus::message::validate(content)
+    }
+
+    async fn complete(
+        &self,
+        prompt: &str,
+        messages: &[Message],
+        _: &[ToolDefinition],
+    ) -> Result<Reply, String> {
+        let fiote = self
+            .replies
+            .iter()
+            .find(|(record, _)| {
+                prompt.contains(&format!("Primary conversation with Fiote {record}."))
+            })
+            .cloned();
+        let text = match fiote {
+            Some((record, text)) => {
+                self.observed
+                    .lock()
+                    .unwrap()
+                    .push((record.clone(), messages.to_vec()));
+                let gate = self
+                    .gates
+                    .iter()
+                    .find(|(gated, _)| *gated == record)
+                    .map(|(_, gate)| gate.clone());
+                if let Some(gate) = gate {
+                    gate.acquire()
+                        .await
+                        .map_err(|error| error.to_string())?
+                        .forget();
+                }
+                text
+            }
+            None => "Done.".into(),
+        };
+        Ok(Reply {
+            usage: None,
+            replay: Vec::new(),
+            text,
+            calls: vec![],
+        })
+    }
+}
+
+#[tokio::test]
+async fn routing_examples_start_one_reply_per_addressed_fiote_and_no_loop() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let third = add_fiote(&host, &design, "Fiote-3").await;
+    let gabriel = person(&host, "Gabriel").await;
+    let status = host
+        .handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![
+                always(&design),
+                always(&research),
+                always(&gabriel),
+                Recipient {
+                    id: third.clone(),
+                    mode: RecipientMode::Mentioned,
+                },
+            ],
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.recipients.len(), 4);
+    let mut session = local(&host);
+
+    // "Review this": Design and Research each respond once.
+    let response = session.handle(send(&thread, "Review this")).await;
+    assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(by_people(&seen, &[&design, &research, &third]), 1);
+    assert_eq!(count(&seen, &design), 1);
+    assert_eq!(count(&seen, &research), 1);
+    assert_eq!(count(&seen, &third), 0);
+    // Whom the message addressed is kept with it, once.
+    let standing: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(host.directory.join("recipients.json")).unwrap())
+            .unwrap();
+    let sent = standing["sent"].as_array().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][1], json!([design, research]));
+
+    // A mention adds Fiote-3 once; the next untagged message returns to the defaults.
+    session
+        .handle(send(&thread, &format!("@{third} check navigation")))
+        .await;
+    settle(&host).await;
+    session.handle(send(&thread, "And now?")).await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 3);
+    assert_eq!(count(&seen, &research), 3);
+    assert_eq!(count(&seen, &third), 1);
+
+    // Repeated mentions of defaults start two runs in all.
+    session
+        .handle(send(
+            &thread,
+            &format!("@{design} @{design} ask @{research}"),
+        ))
+        .await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 4);
+    assert_eq!(count(&seen, &research), 4);
+    assert_eq!(count(&seen, &third), 1);
+
+    // A message a Fiote posts outside its own reply starts nothing, whom it mentions too.
+    session
+        .handle(ClientMessage::Act {
+            id: "fiote".into(),
+            action: Action::CreateMessage {
+                content: Vec::new(),
+                thread: thread.clone(),
+                body: format!("@{research} please check this"),
+                author: Some(design.clone()),
+                state: MessageState::Finished,
+                parent: None,
+                references: vec![],
+            },
+        })
+        .await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &research), 4);
+    assert_eq!(count(&seen, &design), 5, "the Fiote's own message");
+
+    // With no defaults a plain message is only posted.
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: Vec::new(),
+    })
+    .await
+    .unwrap();
+    let before = authors(&host, &thread).await.len();
+    let response = session.handle(send(&thread, "Just a note")).await;
+    assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
+    settle(&host).await;
+    assert_eq!(authors(&host, &thread).await.len(), before + 1);
+
+    // Mentioning two Fiotes starts both once; a handle inside code starts nobody.
+    session
+        .handle(send(&thread, &format!("@{design} and @{third}, please")))
+        .await;
+    settle(&host).await;
+    session
+        .handle(send(&thread, &format!("Example: `@{research}`")))
+        .await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 6);
+    assert_eq!(count(&seen, &third), 2);
+    assert_eq!(count(&seen, &research), 4);
+}
+
+#[tokio::test]
+async fn a_failed_participant_is_asked_again_alone() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    // Research uses an account with no key on this computer: it cannot answer.
+    let mut config = host.load(&research).unwrap().unwrap();
+    config.settings.account = "second-account".into();
+    save(&host.path(&research).unwrap(), &config).unwrap();
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design), always(&research)],
+    })
+    .await
+    .unwrap();
+    let response = local(&host).handle(send(&thread, "Review this")).await;
+    assert!(
+        matches!(&response[0], ServerMessage::ActionOk { warnings, .. } if !warnings.is_empty())
+    );
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(by_people(&seen, &[&design, &research]), 1);
+    assert_eq!(count(&seen, &design), 1);
+    assert_eq!(count(&seen, &research), 1);
+    let rows = list(&host, ThreadQuery::default()).await;
+    let listed = row(&rows, &thread);
+    let failed = listed
+        .participants
+        .iter()
+        .find(|participant| participant.id == research)
+        .unwrap();
+    assert_eq!(failed.activity, Activity::Failed);
+    assert_eq!(failed.kind, ParticipantKind::Fiote);
+    assert!(
+        listed.words.ends_with("couldn't answer"),
+        "{}",
+        listed.words
+    );
+
+    host.credentials
+        .put(
+            credentials::slot(&config.settings),
+            Secret("second-key".into()),
+        )
+        .await
+        .unwrap();
+    host.handle(Request::AskAgain {
+        thread: thread.clone(),
+        fiote: research.clone(),
+    })
+    .await
+    .unwrap();
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(
+        by_people(&seen, &[&design, &research]),
+        1,
+        "the message was not posted again"
+    );
+    assert_eq!(count(&seen, &design), 1, "only the failed Fiote was asked");
+    assert_eq!(count(&seen, &research), 2);
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert!(
+        row(&rows, &thread)
+            .participants
+            .iter()
+            .all(|participant| participant.activity != Activity::Failed)
+    );
+}
+
+#[tokio::test]
+async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
+    let (mut host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let gate = Gate::new(&[&design, &research]);
+    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design), always(&research)],
+    })
+    .await
+    .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "first")).await;
+    gate.calls(&design, 1).await;
+    gate.calls(&research, 1).await;
+    // Two more messages while both write: posted at once, each waits for both.
+    for body in ["second", "third"] {
+        let response = session.handle(send(&thread, body)).await;
+        assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
+    }
+    assert_eq!(rows(&host, &thread).await.len(), 5);
+    {
+        let waiting = host.waiting.lock().await;
+        assert_eq!(waiting.len(), 2);
+        assert!(waiting.iter().all(|entry| entry.messages.len() == 2));
+    }
+    // Stopping Design ends its reply and what waited for it; Research goes on.
+    host.handle(Request::StopFiote {
+        thread: thread.clone(),
+        fiote: design.clone(),
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        while host
+            .running
+            .lock()
+            .await
+            .contains_key(&(thread.clone(), design.clone()))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        host.running
+            .lock()
+            .await
+            .contains_key(&(thread.clone(), research.clone()))
+    );
+    assert!(
+        host.waiting
+            .lock()
+            .await
+            .iter()
+            .all(|entry| entry.fiote == research)
+    );
+    // When Research's reply ends, it answers both waiting messages in one reply.
+    gate.open(&research);
+    gate.calls(&research, 2).await;
+    let answered = gate.sent(&research);
+    assert!(matches!(
+        answered[1].last(),
+        Some(Message::User(body)) if body == "second\n\nthird"
+    ));
+    assert_eq!(
+        gate.sent(&design).len(),
+        1,
+        "nothing followed Stop by itself"
+    );
+    // Ask again starts one Design run for what it had not answered.
+    host.handle(Request::AskAgain {
+        thread: thread.clone(),
+        fiote: design.clone(),
+    })
+    .await
+    .unwrap();
+    gate.calls(&design, 2).await;
+    assert!(matches!(
+        gate.sent(&design)[1].last(),
+        Some(Message::User(body)) if body == "first\n\nsecond\n\nthird"
+    ));
+    gate.open(&design);
+    gate.open(&research);
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 2);
+    assert_eq!(count(&seen, &research), 2);
+    assert_eq!(seen.len(), 7);
+}
+
+#[tokio::test]
+async fn a_ninth_run_waits_instead_of_being_refused() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    for index in 0..8 {
+        let (stop, _) = watch::channel(false);
+        host.running.lock().await.insert(
+            (format!("busy-{index}"), design.clone()),
+            Running {
+                record: design.clone(),
+                stop,
+            },
+        );
+    }
+    let response = local(&host).handle(send(&thread, "ninth")).await;
+    assert!(matches!(&response[0], ServerMessage::ActionOk { .. }));
+    assert_eq!(rows(&host, &thread).await.len(), 1);
+    assert_eq!(host.waiting.lock().await.len(), 1);
+    host.running.lock().await.clear();
+    host.dispatch_waiting().await;
+    settle(&host).await;
+    assert_eq!(count(&authors(&host, &thread).await, &design), 1);
+}
+
+#[tokio::test]
+async fn the_list_orders_pins_first_searches_titles_and_sources_and_marks_unread() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let groceries = host
+        .engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Plain,
+                head: "Groceries".into(),
+                body: "Milk".into(),
+                quantity: 0.0,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let notes = host
+        .handle(Request::NewThread {
+            source: Some(groceries.clone()),
+            title: "Weekly list".into(),
+            recipients: vec![always(&design)],
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    host.send(&thread, "hello").await.unwrap().unwrap();
+    settle(&host).await;
+
+    let rows = list(&host, ThreadQuery::default()).await;
+    let first = rows.iter().position(|row| row.thread == thread).unwrap();
+    let second = rows.iter().position(|row| row.thread == notes).unwrap();
+    assert!(first < second, "newest activity first");
+    let listed = row(&rows, &thread);
+    assert!(listed.unread);
+    assert_eq!(listed.preview, "Hello!");
+    assert_eq!(listed.words, "");
+    assert!(
+        listed
+            .participants
+            .iter()
+            .any(|participant| participant.id == design
+                && participant.kind == ParticipantKind::Fiote
+                && participant.activity == Activity::Rest)
+    );
+    assert_eq!(row(&rows, &notes).source_title, "Groceries");
+
+    host.handle(Request::ThreadMark {
+        thread: notes.clone(),
+        pinned: Some(true),
+        read: false,
+    })
+    .await
+    .unwrap();
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert_eq!(rows[0].thread, notes);
+    assert!(rows[0].pinned);
+
+    for search in ["weekly", "grocer"] {
+        let found = list(
+            &host,
+            ThreadQuery {
+                search: search.into(),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(found.len(), 1, "{search}");
+        assert_eq!(found[0].thread, notes);
+    }
+    let by_record = list(
+        &host,
+        ThreadQuery {
+            record: Some(groceries.clone()),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(by_record.len(), 1);
+    let page = host
+        .handle(Request::ThreadList {
+            query: ThreadQuery {
+                limit: 1,
+                ..Default::default()
+            },
+        })
+        .await
+        .unwrap()
+        .thread_list
+        .unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert!(page.total >= 2);
+
+    host.handle(Request::ThreadMark {
+        thread: thread.clone(),
+        pinned: None,
+        read: true,
+    })
+    .await
+    .unwrap();
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert!(!row(&rows, &thread).unread);
+    host.send(&thread, "again").await.unwrap().unwrap();
+    settle(&host).await;
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert!(row(&rows, &thread).unread, "a new reply is unread again");
+}
+
+#[tokio::test]
+async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
+    let (host, _, _root, design, _) = fixture(false).await;
+    let groceries = host
+        .engine
+        .act(
+            Action::CreateRecord {
+                slug: None,
+                kind: RecordKind::Plain,
+                head: "Groceries".into(),
+                body: "Milk".into(),
+                quantity: 0.0,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let before = host.record(&groceries).await.unwrap();
+    let thread = host
+        .handle(Request::NewThread {
+            source: Some(groceries.clone()),
+            title: "   ".into(),
+            recipients: vec![always(&design), always(&design)],
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    assert_eq!(host.record(&thread).await.unwrap().head, "Thread");
+    let after = host.record(&groceries).await.unwrap();
+    assert_eq!((after.head, after.body), (before.head, before.body));
+    assert!(
+        store::records::get_extension(&host.engine.store.pool, &groceries, "lince.fiote")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let status = host
+        .handle(Request::InspectThread {
+            thread: thread.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.recipients, vec![always(&design)]);
+    host.send(&thread, "hello").await.unwrap().unwrap();
+    settle(&host).await;
+    assert_eq!(count(&authors(&host, &thread).await, &design), 1);
+
+    // With no source, the thread belongs to its first Fiote.
+    let own = host
+        .handle(Request::NewThread {
+            source: None,
+            title: "Plans".into(),
+            recipients: vec![always(&design)],
+            choices: Vec::new(),
+        })
+        .await
+        .unwrap()
+        .opened_thread
+        .unwrap();
+    assert_eq!(host.thread_fiote(&own).await.unwrap(), design);
+    assert!(
+        host.handle(Request::NewThread {
+            source: None,
+            title: "Nobody".into(),
+            recipients: Vec::new(),
+            choices: Vec::new(),
+        })
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn writing_travels_as_presence_without_text_and_ends_at_once() {
+    let (host, _, _root, _, thread) = fixture(false).await;
+    host.handle(Request::Writing {
+        thread: thread.clone(),
+        writing: true,
+    })
+    .await
+    .unwrap();
+    let cursors = host.engine.presence.cursors(&thread);
+    assert!(
+        cursors
+            .iter()
+            .any(|cursor| cursor.property == engine::presence::WRITING
+                && cursor.anchor.is_empty()
+                && cursor.focus.is_empty())
+    );
+    // The local person's own writing is not shown back to them.
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert_eq!(row(&rows, &thread).words, "");
+    host.handle(Request::Writing {
+        thread: thread.clone(),
+        writing: false,
+    })
+    .await
+    .unwrap();
+    assert!(host.engine.presence.cursors(&thread).is_empty());
+
+    let gabriel = person(&host, "Gabriel").await;
+    host.engine.presence.cursor(
+        &thread,
+        engine::presence::Cursor {
+            session: "gabriel-composer".into(),
+            person: Some(gabriel.clone()),
+            organ: None,
+            property: engine::presence::WRITING.into(),
+            anchor: String::new(),
+            focus: String::new(),
+        },
+    );
+    let rows = list(&host, ThreadQuery::default()).await;
+    let listed = row(&rows, &thread);
+    assert_eq!(listed.words, "Gabriel is writing…");
+    assert_eq!(listed.participants[0].id, gabriel);
+    assert_eq!(listed.participants[0].activity, Activity::Writing);
+    host.engine
+        .presence
+        .stop_writing(&thread, "gabriel-composer");
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert!(
+        row(&rows, &thread)
+            .participants
+            .iter()
+            .all(|participant| participant.id != gabriel || participant.activity == Activity::Rest)
+    );
+}
+
+#[tokio::test]
+async fn files_of_threads_from_before_are_read_as_their_fiotes() {
+    let (host, script, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let legacy = |prefix: &str| host.directory.join(format!("{prefix}-{thread}.json"));
+    save(
+        &legacy("instructions"),
+        &json!({"fiote": design, "sources": [], "system": "Old pinned system"}),
+    )
+    .unwrap();
+    save(
+        &legacy("context"),
+        &json!({"thread": thread, "fiote": design}),
+    )
+    .unwrap();
+    save(&legacy("usage"), &json!([])).unwrap();
+    save(&legacy("agent-session"), &json!({"session": "older"})).unwrap();
+    assert!(
+        host.instruction_snapshot(&thread, &research)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        legacy("instructions").exists(),
+        "another Fiote adopts nothing"
+    );
+    host.handle(Request::InspectThread {
+        thread: thread.clone(),
+    })
+    .await
+    .unwrap();
+    for prefix in ["instructions", "context", "usage", "agent-session"] {
+        assert!(!legacy(prefix).exists(), "{prefix}");
+        assert!(host.run_path(prefix, &thread, &design).exists(), "{prefix}");
+    }
+    assert_eq!(
+        host.instruction_snapshot(&thread, &design)
+            .unwrap()
+            .unwrap()["system"],
+        "Old pinned system"
+    );
+    host.send(&thread, "hello").await.unwrap().unwrap();
+    settle(&host).await;
+    {
+        let observed = script.observed.lock().unwrap();
+        let (prompt, _) = observed.last().unwrap();
+        assert!(prompt.contains("Old pinned system"));
+    }
+    // Reading again changes nothing.
+    host.adopt_run_files(&thread, &design).unwrap();
+    assert!(host.run_path("usage", &thread, &design).exists());
+}
+
+#[tokio::test]
+async fn a_fiote_mentioned_in_another_fiotes_reply_answers_that_reply_once() {
+    let (mut host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let gate = Gate::talking(
+        vec![
+            (
+                design.clone(),
+                format!("@{research} please check the numbers"),
+            ),
+            (research.clone(), "Checked.".into()),
+        ],
+        &[],
+    );
+    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design)],
+    })
+    .await
+    .unwrap();
+    local(&host).handle(send(&thread, "Plan this")).await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 1);
+    assert_eq!(count(&seen, &research), 1);
+    // Research reads Design's reply with Design's name, and answers that reply.
+    assert!(matches!(
+        gate.sent(&research)[0].last(),
+        Some(Message::User(body)) if body.starts_with("Fiote wrote:\n@")
+    ));
+    let messages = rows(&host, &thread).await;
+    let reply_to = store::concepts::resolve(&host.engine.store.pool, "reply-to")
+        .await
+        .unwrap()
+        .unwrap();
+    let answers = store::assertions::subjects_pointing_to(
+        &host.engine.store.pool,
+        &reply_to,
+        &messages[1].uid,
+    )
+    .await
+    .unwrap();
+    assert!(answers.iter().any(|answer| answer.uid == messages[0].uid));
+}
+
+#[tokio::test]
+async fn two_fiotes_answer_each_other_at_most_twice_in_a_row() {
+    let (mut host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let gate = Gate::talking(
+        vec![
+            (design.clone(), format!("@{research} your turn")),
+            (research.clone(), format!("@{design} your turn")),
+        ],
+        &[],
+    );
+    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design)],
+    })
+    .await
+    .unwrap();
+    local(&host).handle(send(&thread, "Start")).await;
+    settle(&host).await;
+    // Design answers the person; then Research and Design answer each other once each.
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 2);
+    assert_eq!(count(&seen, &research), 1);
+}
+
+#[tokio::test]
+async fn fiotes_talk_at_most_four_replies_after_each_message_of_a_person() {
+    let (mut host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let writer = add_fiote(&host, &design, "Writer").await;
+    let gate = Gate::talking(
+        vec![
+            (design.clone(), format!("@{research} over to you")),
+            (research.clone(), format!("@{writer} over to you")),
+            (writer.clone(), format!("@{design} over to you")),
+        ],
+        &[],
+    );
+    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design)],
+    })
+    .await
+    .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "Start")).await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 2);
+    assert_eq!(count(&seen, &research), 2);
+    assert_eq!(count(&seen, &writer), 1);
+    // A message of the person renews the budget.
+    session.handle(send(&thread, "Again")).await;
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 4);
+    assert_eq!(count(&seen, &research), 4);
+    assert_eq!(count(&seen, &writer), 2);
+}
+
+#[tokio::test]
+async fn stop_ends_fiotes_answering_each_other() {
+    let (mut host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    let gate = Gate::talking(
+        vec![
+            (design.clone(), format!("@{research} check this")),
+            (research.clone(), format!("@{design} done")),
+        ],
+        &[&research],
+    );
+    Arc::get_mut(&mut host).unwrap().provider = Some(gate.clone());
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design)],
+    })
+    .await
+    .unwrap();
+    local(&host).handle(send(&thread, "Start")).await;
+    gate.calls(&research, 1).await;
+    // While Research answers Design, the row says how much of the talk is used.
+    let listed = list(&host, ThreadQuery::default()).await;
+    assert_eq!(row(&listed, &thread).talk, Some((1, 4)));
+    host.handle(Request::Stop {
+        thread: thread.clone(),
+    })
+    .await
+    .unwrap();
+    settle(&host).await;
+    let seen = authors(&host, &thread).await;
+    assert_eq!(count(&seen, &design), 1);
+    assert_eq!(count(&seen, &research), 1);
+    assert_eq!(host.talk_budget(&thread).await, None);
+    // A reply that ends after Stop asks nobody, until the person writes again.
+    let last = rows(&host, &thread).await[0].uid.clone();
+    host.talk_after(&thread, &design, &last, &format!("@{research} again"))
+        .await;
+    settle(&host).await;
+    assert_eq!(count(&authors(&host, &thread).await, &research), 1);
+    assert_eq!(gate.sent(&research).len(), 1);
+}
+
+#[tokio::test]
+async fn automatic_asks_the_fiote_the_hierarchy_picks_when_nobody_else_answers() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let picked = host.intake_selection().await.unwrap().unwrap().record;
+    let mut config = host.load(&design).unwrap().unwrap();
+    config.author = picked.clone();
+    save(&host.path(&picked).unwrap(), &config).unwrap();
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always("automatic")],
+    })
+    .await
+    .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "Who answers this?")).await;
+    settle(&host).await;
+    assert_eq!(count(&authors(&host, &thread).await, &picked), 1);
+    // When the picked Fiote cannot answer, the message stays and a reply says why.
+    config.settings.enabled = false;
+    save(&host.path(&picked).unwrap(), &config).unwrap();
+    let response = session.handle(send(&thread, "And now?")).await;
+    assert!(
+        matches!(&response[0], ServerMessage::ActionOk { warnings, .. } if !warnings.is_empty())
+    );
+    settle(&host).await;
+    let messages = rows(&host, &thread).await;
+    assert!(messages[0].body.contains("is off"), "{}", messages[0].body);
+    assert_eq!(messages[1].body, "And now?");
+    // Another recipient answering leaves "automatic" out.
+    if picked != design {
+        config.settings.enabled = true;
+        save(&host.path(&picked).unwrap(), &config).unwrap();
+        host.handle(Request::Recipients {
+            thread: thread.clone(),
+            recipients: vec![always("automatic"), always(&design)],
+        })
+        .await
+        .unwrap();
+        session.handle(send(&thread, "Only Design")).await;
+        settle(&host).await;
+        let seen = authors(&host, &thread).await;
+        assert_eq!(count(&seen, &picked), 2);
+        assert_eq!(count(&seen, &design), 1);
+    }
+}
+
+#[tokio::test]
+async fn each_fiote_keeps_its_own_session_entry_and_older_sessions_are_read() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&research), always(&design)],
+    })
+    .await
+    .unwrap();
+    let mut session = local(&host);
+    session.handle(send(&thread, "Review this")).await;
+    settle(&host).await;
+    let saved =
+        store::records::get_extension(&host.engine.store.pool, &thread, "lince.fiote-session")
+            .await
+            .unwrap()
+            .unwrap();
+    for fiote in [&design, &research] {
+        assert!(
+            saved["fiotes"][fiote.as_str()]["sources"].is_array(),
+            "{saved}"
+        );
+        assert!(host.thread_participant(&thread, fiote).await.unwrap());
+    }
+    // The thread's Fiote is its first recipient, else the latest Fiote that answered.
+    assert_eq!(host.thread_fiote(&thread).await.unwrap(), research);
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: Vec::new(),
+    })
+    .await
+    .unwrap();
+    session
+        .handle(send(&thread, &format!("@{design} one more")))
+        .await;
+    settle(&host).await;
+    assert_eq!(host.thread_fiote(&thread).await.unwrap(), design);
+
+    // A session saved before keeps its Fiote when another one pins its instructions.
+    let older = host
+        .engine
+        .act(
+            Action::CreateThread {
+                target: design.clone(),
+                head: "Older".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let revision = "0".repeat(64);
+    let sources = json!([{"record": design, "revision": revision}]);
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: older.clone(),
+                namespace: "lince.fiote-session".into(),
+                fds: json!({"fiote": design, "sources": sources}),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    host.engine
+        .record_fiote_session(&older, &research, &[(research.as_str(), revision.as_str())])
+        .await
+        .unwrap();
+    let saved =
+        store::records::get_extension(&host.engine.store.pool, &older, "lince.fiote-session")
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(saved["fiote"], research);
+    assert_eq!(saved["fiotes"][design.as_str()]["sources"], sources);
+    assert!(host.thread_participant(&older, &design).await.unwrap());
+    assert!(host.thread_participant(&older, &research).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_side_thread_is_listed_under_the_thread_it_came_from() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let child = host
+        .engine
+        .act(
+            Action::CreateThread {
+                target: design.clone(),
+                head: "Delegated from Fiote".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    host.engine
+        .act(
+            Action::SetExtension {
+                target: child.clone(),
+                namespace: "lince.fiote-handoff".into(),
+                fds: json!({
+                    "chain": [design, design],
+                    "request_id": "side-thread",
+                    "source": {"fiote": design, "author": design, "thread": thread, "message": thread}
+                }),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let rows = list(&host, ThreadQuery::default()).await;
+    assert_eq!(
+        row(&rows, &child).parent_thread.as_deref(),
+        Some(thread.as_str())
+    );
+    assert_eq!(row(&rows, &thread).parent_thread, None);
+}

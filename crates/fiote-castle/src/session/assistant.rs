@@ -116,6 +116,20 @@ impl Panel {
             w.set(self.voice_status, reason.into());
             return;
         }
+        drop(receipt);
+        // In a thread, the text goes to its message field, for review before it is sent.
+        let shown = self.handle.borrow().clone();
+        if let Some(handle) = shown {
+            (handle.draft)(w, text(&recovery["request"], "text"));
+            self.voice.borrow_mut().recovered = Some(id.into());
+            self.voice.borrow_mut().recovery = None;
+            w.notify(self.voice_changed.id);
+            w.set(
+                self.voice_status,
+                "Voice text added to the message for review".into(),
+            );
+            return;
+        }
         let mut draft = self.value(w, "activation");
         if !draft.is_empty() && !draft.ends_with('\n') {
             draft.push_str("\n\n");
@@ -379,7 +393,7 @@ fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     if let Some(uid) = target {
         p.button(w, body, "Configure recipient", move |p, w| {
             p.choose(w, &uid);
-            w.set(p.page, Page::Manage);
+            p.open_page(w, Page::Settings(Section::Fiotes));
         });
     }
     for (i, f) in p.entry.files.borrow().iter().enumerate() {
@@ -421,10 +435,7 @@ fn details(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             );
             p.button(w, body, "Open request conversation", move |p, w| {
                 p.record.replace(target.clone());
-                p.thread.replace(thread.clone());
-                w.notify(p.conversation.id);
-                w.notify(p.target_changed.id);
-                w.set(p.page, Page::Conversations);
+                p.open_thread(w, "", &thread);
             });
         }
     }

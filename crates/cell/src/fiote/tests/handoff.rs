@@ -197,7 +197,7 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
     assert!(delivered.iter().any(|part| matches!(part,
         nucleus::message::MessagePart::Reference { uri, .. } if uri == &format!("record:{}", receipt.source.message))));
     let pinned = host
-        .instruction_snapshot(receipt.thread.as_ref().unwrap())
+        .instruction_snapshot(receipt.thread.as_ref().unwrap(), &target)
         .unwrap()
         .unwrap();
     assert!(
@@ -207,7 +207,10 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
             .contains("Delegation chain and source references")
     );
     assert!(
-        host.inspect_context(&thread).await.unwrap().unwrap()["children"]
+        host.inspect_context(&thread, &record)
+            .await
+            .unwrap()
+            .unwrap()["children"]
             .as_array()
             .unwrap()
             .iter()
@@ -430,7 +433,7 @@ async fn handoff_four_hop_limit_does_not_create_a_child_or_receipt() {
         .delegate_request(
             Source {
                 fiote: record.clone(),
-                author: record,
+                author: record.clone(),
                 thread: thread.clone(),
                 message: request.created.unwrap(),
             },
@@ -450,7 +453,10 @@ async fn handoff_four_hop_limit_does_not_create_a_child_or_receipt() {
             .is_empty()
     );
     assert!(
-        host.inspect_context(&thread).await.unwrap().unwrap()["children"]
+        host.inspect_context(&thread, &record)
+            .await
+            .unwrap()
+            .unwrap()["children"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -535,7 +541,7 @@ async fn handoff_busy_limit_preserves_request_and_stop_marks_a_child_interrupted
         .unwrap();
     assert_eq!(status.record, record);
     tokio::time::timeout(std::time::Duration::from_secs(15), async {
-        while host.running.lock().await.contains_key(child) {
+        while host.running.lock().await.in_thread(child) {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     })
@@ -544,8 +550,12 @@ async fn handoff_busy_limit_preserves_request_and_stop_marks_a_child_interrupted
     let stopped = host.delegate_request(source, request).await.unwrap();
     assert_eq!(stopped.thread, receipt.thread);
     assert_eq!(stopped.state, "interrupted");
-    assert!(host.running.lock().await.contains_key(&thread));
-    let context = host.inspect_context(&thread).await.unwrap().unwrap();
+    assert!(host.running.lock().await.in_thread(&thread));
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         context["children"]
             .as_array()

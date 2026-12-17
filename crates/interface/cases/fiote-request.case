@@ -1,5 +1,6 @@
 # The assistant driven by its controls (the old Laboratory's "Test real Fiote conversation"):
-# the Fiotes element's Assistant page takes a request, sends it and says what became of it.
+# New thread with Automatic in To, when a local model decides who answers, takes a request,
+# sends it and says what became of it.
 #
 # The case runs in a Cell of its own, like every case: it holds no Fiote and no connection, so
 # what the status says after the send is the assistant's own answer for such a Cell (a receipt's
@@ -11,13 +12,20 @@ tags fiote
 output 1600x900
 timeout 60
 
-# The element and its page.
+# The element and its page: a Castle with no thread opens at New thread. Automatic is the
+# assistant's request when a local model decides who answers (Settings → Threads).
 place "Fiote Castle"
 wait for group "Fiote Castle"
-wait for button "Manage Fiote" in "Fiote Castle"
-click button "Manage Fiote" in "Fiote Castle"
-wait for button "Assistant" in "Fiote Castle"
-click button "Assistant" in "Fiote Castle"
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Threads" in "Fiote Castle"
+click button "Threads" in "Fiote Castle"
+wait for combo "When I choose Automatic" in "Fiote Castle"
+click combo "When I choose Automatic" in "Fiote Castle"
+wait for button "A local model decides"
+click button "A local model decides"
+click button "←*" in "Fiote Castle"
+wait for button "Automatic" in "Fiote Castle"
 wait for field "Assistant request" in "Fiote Castle"
 wait for button "Send assistant request" in "Fiote Castle"
 # The page asks for its last request when built; nothing is sent while that is out, so the

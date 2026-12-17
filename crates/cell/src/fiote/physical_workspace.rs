@@ -117,10 +117,18 @@ impl Host {
             store::records::get_extension(&self.engine.store.pool, &turn.reply, "lince.message")
                 .await
                 .map_err(|e| e.to_string())?;
-        if metadata.as_ref().is_some_and(|m| m["state"] == "writing")
-            && let Some(active) = running.get(&turn.thread)
-        {
-            let _ = active.stop.send(true);
+        if let Some(metadata) = metadata.filter(|m| m["state"] == "writing") {
+            // The reply's author is the Fiote that writes it; another Fiote's reply in the same
+            // thread goes on.
+            let author = metadata["author"].as_str().unwrap_or_default();
+            let writer = running
+                .keys()
+                .any(|(thread, fiote)| *thread == turn.thread && fiote == author);
+            for ((thread, fiote), active) in running.iter() {
+                if *thread == turn.thread && (!writer || fiote == author) {
+                    let _ = active.stop.send(true);
+                }
+            }
         }
         Ok(())
     }

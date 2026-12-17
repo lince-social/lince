@@ -14,7 +14,7 @@ const ITEM: ItemId = 391;
 const VIEW: &str = "synthetic-voice-session";
 const PRIVATE: &str = "synthetic reply kept inside the Assistant";
 const GRANT: &str = "file:0123456789abcdef0123456789abcdef";
-const CHOOSE: &str = "One-time voice permissions";
+const CHOOSE: &str = "Allow one voice action";
 const CANCEL: &str = "Cancel voice permission";
 const IMPORT: &str = "Choose one wake reference for import";
 const CHECK: &str = "Allow one microphone check";
@@ -33,6 +33,26 @@ fn reply(w: &mut World, id: u64, value: Reply) {
 fn click(d: &mut StageDouble, label: &str) {
     d.click(Role::Button, label)
         .unwrap_or_else(|e| panic!("Assistant button {label}: {e:?}"));
+    d.pump();
+}
+
+/// Opens the closed section `label` of the page (the sidebar may hold a button of that name).
+fn open_section(d: &mut StageDouble, label: &str) {
+    let w = d.w();
+    let n = w
+        .rows
+        .semantics
+        .iter()
+        .find(|(n, s)| {
+            w.rows.is_live(**n)
+                && s.role == Role::Button
+                && s.expanded == Some(false)
+                && s.name.as_deref() == Some(label)
+        })
+        .map(|(n, _)| *n)
+        .unwrap_or_else(|| panic!("No closed section {label}"));
+    let r = d.node_rect(n).expect("The closed section has no box");
+    assert!(d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
     d.pump();
 }
 
@@ -89,7 +109,7 @@ fn protected(d: &mut StageDouble, label: &str) {
 #[test]
 fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
     use lince_content::bus::Progress;
-    use lince_fiote_castle::session::{Status, WATCH};
+    use lince_fiote_castle::session::{PREFIX, Status, WATCH};
     for thread_tools in [true, false] {
         let (content, block) =
             headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
@@ -107,6 +127,8 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                     let body = lince_controls::look::stack(w, root);
                     panel.watch(w);
                     panel.thread_controls(w, body);
+                    // The strip above a thread's composer: what waits for the person.
+                    panel.asking(w, body, |_, _| ());
                 }),
             );
         } else {
@@ -116,15 +138,40 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
         d.attach();
         d.pump();
         if !thread_tools {
-            let open = d.find(Role::Button, "Manage Fiote").unwrap();
+            let open = d.find(Role::Button, "Settings").unwrap();
             assert!(
                 control::catalog(d.w(), ITEM)
                     .unwrap()
                     .iter()
                     .any(|p| p.node == open)
             );
-            click(&mut d, "Manage Fiote");
-            click(&mut d, "Agent");
+            click(&mut d, "Settings");
+            click(&mut d, "Providers");
+            // Providers lists this computer's accounts; an agent program's own fields are under
+            // its account's Advanced.
+            let accounts = d
+                .w()
+                .store
+                .out
+                .drain(..)
+                .filter_map(|row| match row {
+                    Bus::Run { id, spec, .. } if *spec == *format!("{PREFIX}\"Accounts\"") => Some(id),
+                    _ => None,
+                })
+                .last()
+                .unwrap();
+            reply(
+                d.w(),
+                accounts,
+                Reply::new(Arc::new(Status {
+                    visible: json!({"accounts":[{"id":"agent-program","route":"harness",
+                        "provider_label":"Synthetic agent","used_by":["reference"],"state":"ready"}]}),
+                    tokens: BTreeMap::new(),
+                })),
+            );
+            d.pump();
+            click(&mut d, "Synthetic agent");
+            open_section(&mut d, "Advanced");
         }
         let id = d
             .w()
@@ -166,6 +213,14 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
                 "Close conversation tools",
                 "Copy MCP connection",
                 "Copy private tool token",
+                "Allow synthetic choice",
+                "Dismiss permission request",
+            ] {
+                protected(&mut d, label);
+            }
+            // One request at a time: the question is the next one.
+            click(&mut d, "Next request");
+            for label in [
                 "Copy requested URL",
                 "Continue after browser interaction",
                 "Decline",
@@ -175,8 +230,6 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             }
         } else {
             for label in [
-                "Allow synthetic choice",
-                "Dismiss permission request",
                 "Save agent",
                 "Copy agent sign-in link",
                 "Browse and add directory",
@@ -212,12 +265,15 @@ fn mounted() -> StageDouble {
     let panel = d
         .w()
         .within(scope, |w| Panel::new(w, ITEM, "reference", "thread", VIEW));
+    // Automatic is the assistant's request when a local model decides (Settings → Threads).
+    panel.restore(d.w(), "", false, r#"{"automatic":"local"}"#);
     d.w().add_item(ITEM, "Fiote", panel.builder());
     d.place(ITEM, [0., 0.], [1390., 2730.], Lod::Live);
     d.attach();
     d.pump();
-    click(&mut d, "Manage Fiote");
-    click(&mut d, "Assistant");
+    // The Assistant request is New thread with Automatic in To.
+    click(&mut d, "New thread");
+    click(&mut d, "Automatic");
     // Fulfil the page's initial inspection with a completed local reply.
     let mut inspect = None;
     for row in d.w().store.out.drain(..) {
@@ -242,17 +298,32 @@ fn mounted() -> StageDouble {
         }),
     );
     d.pump();
+    // The microphone, Hey Fiote and spoken replies are in Settings → Voice; nothing there starts
+    // listening.
+    click(&mut d, "Settings");
+    click(&mut d, "Voice");
     for label in [
-        CHOOSE,
+        "Choose audio devices",
         "Check microphone (3 seconds)",
-        "Listen for Hey Fiote",
+        "Record wake example (4 seconds)",
+        "Save wake examples",
         "Import wake reference",
-        "Enable automatic spoken replies",
-        "Read last reply aloud",
-        "End voice conversation",
+        "Clear wake reference",
     ] {
         protected(&mut d, label);
     }
+    for gone in [
+        "Listen for Hey Fiote",
+        "End voice conversation",
+        "Read last reply aloud",
+    ] {
+        assert!(d.find(Role::Button, gone).is_none(), "{gone} is on the Voice page");
+    }
+    // One voice action for Geist is allowed in Settings → Permissions. Leaving Voice discards
+    // the examples not saved.
+    click(&mut d, "Permissions");
+    take(d.w(), &json!("Forget"));
+    protected(&mut d, CHOOSE);
     click(&mut d, CHOOSE);
     d
 }
@@ -339,7 +410,8 @@ pub(super) fn exercise(cases: &mut Cases) {
         (
             "Listen",
             "Allow wake listening",
-            json!({"Listen":{"mode":"Wake","target":null,"routing":false}}),
+            // Settings → Threads chose a local model for Automatic, so listening routes with it.
+            json!({"Listen":{"mode":"Wake","target":null,"routing":true}}),
         ),
         (
             "EndConversation",
@@ -435,7 +507,7 @@ pub(super) fn exercise(cases: &mut Cases) {
     assert!(d.w().run_state(current_listener.unwrap()).is_none());
     click(&mut d, CHECK);
     let stale = handle(d.w(), Intent::Check(check.clone()), true).unwrap();
-    click(&mut d, "Back to conversations");
+    click(&mut d, "← New thread");
     assert!(handle(d.w(), apply(&check, stale["guard"].clone()), true).is_err());
     // The manual teardown releases this view's in-memory examples.
     take(d.w(), &json!("Forget"));

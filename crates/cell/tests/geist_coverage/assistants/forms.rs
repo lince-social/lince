@@ -53,6 +53,18 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"Configure":{"record":"agent","settings":settings,"api_key":null}}),
         json!({"Stop":{"thread":"thread"}}),
         json!({"StopChild":{"record":"agent","thread":"thread"}}),
+        json!({"StopFiote":{"thread":"thread","fiote":"agent"}}),
+        json!({"AskAgain":{"thread":"thread","fiote":"agent"}}),
+        json!("Accounts"),
+        json!({"UseAccount":{"record":"agent","account":"local:default:http://127.0.0.1:1/:","model":"fixture"}}),
+        json!({"AccountModel":{"account":"local:default:http://127.0.0.1:1/:","model":"fixture","favorite":true,"default":false}}),
+        json!("StopAll"),
+        json!({"ThreadList":{"query":{"search":"","offset":0,"limit":8}}}),
+        json!({"ThreadMark":{"thread":"thread","pinned":true,"read":true}}),
+        json!({"NewThread":{"source":null,"title":"Example","recipients":[{"id":"agent","mode":"always"}],"choices":[]}}),
+        json!({"Recipients":{"thread":"thread","recipients":[{"id":"agent","mode":"mentioned"}]}}),
+        json!({"ThreadChoose":{"thread":"thread","choice":{"fiote":"agent","model":"fixture"}}}),
+        json!({"Writing":{"thread":"thread","writing":false}}),
     ] {
         all.push(("fiote",value));
     }

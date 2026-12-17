@@ -1,5 +1,6 @@
 //! Configuration commands and status snapshots exchanged with Fiote's host.
 
+mod people;
 mod settings;
 
 use std::{collections::BTreeMap, path::PathBuf};
@@ -10,6 +11,10 @@ use serde_json::Value;
 
 use crate::{acp, adapters, assistant, connection};
 
+pub use people::{
+    Account, AccountState, Activity, ModelChoice, Participant, ParticipantKind, Recipient,
+    RecipientMode, ThreadChoice, ThreadList, ThreadQuery, ThreadRow, face,
+};
 pub use settings::{ProviderKind, Secret, Settings};
 
 /// An operation sent to the Fiote configuration service.
@@ -169,10 +174,74 @@ pub enum Request {
         record: String,
         thread: String,
     },
+    /// Every provider account on this computer, joined across Fiotes, in `Status::accounts`.
+    Accounts,
+    /// Give `record` the account `account` (an [`Account::id`]) with `model`, without signing in
+    /// again. An empty model keeps a usable one and says which in the reply.
+    UseAccount {
+        record: String,
+        account: String,
+        model: String,
+    },
+    /// Star or unstar a model of an account, or make it the default for new Fiotes.
+    AccountModel {
+        account: String,
+        model: String,
+        favorite: Option<bool>,
+        default: bool,
+    },
+    /// Stop every reply, waiting run, agent session and outside access. Accounts stay signed in.
+    StopAll,
+    /// The sidebar's threads, in `Status::thread_list`.
+    ThreadList {
+        query: ThreadQuery,
+    },
+    /// Pin or unpin a thread, or mark it read up to its newest message.
+    ThreadMark {
+        thread: String,
+        #[serde(default)]
+        pinned: Option<bool>,
+        #[serde(default)]
+        read: bool,
+    },
+    /// Create a thread for its first message. The thread is in `Status::opened_thread`; its
+    /// recipients and choices are stored before the message is sent.
+    NewThread {
+        source: Option<String>,
+        title: String,
+        recipients: Vec<Recipient>,
+        choices: Vec<ThreadChoice>,
+    },
+    /// The local person's standing recipients in a thread.
+    Recipients {
+        thread: String,
+        recipients: Vec<Recipient>,
+    },
+    /// One Fiote's account, model, thinking and speed in one thread, from its next reply.
+    ThreadChoose {
+        thread: String,
+        choice: ThreadChoice,
+    },
+    /// The local person is writing in `thread`; `false` ends it at once.
+    Writing {
+        thread: String,
+        writing: bool,
+    },
+    /// End one Fiote's reply in `thread` and clear what waited for it. Other replies go on.
+    StopFiote {
+        thread: String,
+        fiote: String,
+    },
+    /// Ask one Fiote again in `thread`, answering the message its last reply answered, without
+    /// posting that message again. It waits if the Fiote is busy there.
+    AskAgain {
+        thread: String,
+        fiote: String,
+    },
 }
 
 /// Fiote's settings, connections, and running activity as reported to the host.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default)]
     pub assistant_reply: Option<String>,
@@ -215,6 +284,27 @@ pub struct Status {
     #[serde(default)]
     pub provider_diagnostics: Vec<String>,
     pub tool_connections: Vec<ToolConnection>,
+    /// This computer's accounts, for `Accounts` and after any account change.
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    /// The sidebar's threads, for `ThreadList`.
+    #[serde(default)]
+    pub thread_list: Option<ThreadList>,
+    /// The thread `NewThread` created.
+    #[serde(default)]
+    pub opened_thread: Option<String>,
+    /// The local person's standing recipients in the inspected thread.
+    #[serde(default)]
+    pub recipients: Vec<Recipient>,
+    /// The choices the inspected thread keeps, one per Fiote.
+    #[serde(default)]
+    pub thread_choices: Vec<ThreadChoice>,
+    /// The inspected thread's participants and what they are doing.
+    #[serde(default)]
+    pub participants: Vec<Participant>,
+    /// What a save changed, read back from storage, in words: "Saved", or the reason it was not.
+    #[serde(default)]
+    pub saved: Option<String>,
 }
 
 /// The configured and resolved directory, including any resolution error.

@@ -1956,6 +1956,51 @@ fn parse_optional_instant(text: Option<&str>) -> Result<Option<DateTime<Utc>>, E
     text.map(parse_instant_field).transpose()
 }
 
+/// The most Fiotes one thread keeps a session entry for.
+const FIOTE_SESSIONS: usize = 32;
+
+/// A thread's Fiote sessions once `recipient` pinned `sources`. Each Fiote that answers in the
+/// thread keeps its own entry under `fiotes`; `fiote` and `sources` stay those of the latest,
+/// the shape older readers know. An older single-Fiote value becomes the first entry.
+fn fiote_sessions(
+    stored: Option<&serde_json::Value>,
+    recipient: &str,
+    sources: Vec<serde_json::Value>,
+    now: DateTime<Utc>,
+) -> serde_json::Value {
+    let mut fiotes = serde_json::Map::new();
+    if let Some(stored) = stored {
+        if let Some(kept) = stored.get("fiotes").and_then(serde_json::Value::as_object) {
+            fiotes = kept.clone();
+        } else if let Some(fiote) = stored.get("fiote").and_then(serde_json::Value::as_str) {
+            let sources = stored.get("sources").cloned().unwrap_or_default();
+            fiotes.insert(fiote.into(), serde_json::json!({ "sources": sources }));
+        }
+    }
+    fiotes.insert(
+        recipient.into(),
+        serde_json::json!({ "sources": sources.clone(), "at": now.to_rfc3339() }),
+    );
+    // The Fiote that pinned longest ago leaves first.
+    while fiotes.len() > FIOTE_SESSIONS {
+        let oldest = fiotes
+            .iter()
+            .filter(|(fiote, _)| fiote.as_str() != recipient)
+            .min_by(|left, right| {
+                let at = |entry: &serde_json::Value| {
+                    entry.get("at").and_then(serde_json::Value::as_str).unwrap_or_default().to_string()
+                };
+                at(left.1).cmp(&at(right.1))
+            })
+            .map(|(fiote, _)| fiote.clone());
+        let Some(oldest) = oldest else {
+            break;
+        };
+        fiotes.remove(&oldest);
+    }
+    serde_json::json!({ "fiote": recipient, "sources": sources, "fiotes": fiotes })
+}
+
 fn transfer_request_id_conflict() -> EngineError {
     EngineError::Conflict {
         code: "transfer_request_id_conflict",
@@ -2191,23 +2236,27 @@ impl Engine {
         }
         let sources:Vec<_> = sources.iter().map(|(record,revision)|
             serde_json::json!({"record":record,"revision":revision})).collect();
-        let action = Action::SetExtension {
-            target:thread.to_owned(),
-            namespace:"lince.fiote-session".into(),
-            fds:serde_json::json!({"fiote":recipient,"sources":sources}),
-        };
-        if !crate::operation_origin::is_fiote() {
-            self.act(action,None).await?;
-            return Ok(());
-        }
+        let fiote = crate::operation_origin::is_fiote();
         self.access_scope(true, async {
-            let handoff=store::records::get_extension(&self.store.pool,thread,"lince.fiote-handoff").await?;
-            if !handoff.as_ref().is_some_and(|stored|
-                crate::operation_origin::permits_child_session(stored,recipient))
-            {
-                return Err(EngineError::Forbidden("This turn did not delegate to that conversation".into()));
+            if fiote {
+                let handoff=store::records::get_extension(&self.store.pool,thread,"lince.fiote-handoff").await?;
+                if !handoff.as_ref().is_some_and(|stored|
+                    crate::operation_origin::permits_child_session(stored,recipient))
+                {
+                    return Err(EngineError::Forbidden("This turn did not delegate to that conversation".into()));
+                }
             }
-            Box::pin(self.act_authorized(action,None,Utc::now(),None)).await?;
+            let stored = store::records::get_extension(&self.store.pool,thread,"lince.fiote-session").await?;
+            let action = Action::SetExtension {
+                target:thread.to_owned(),
+                namespace:"lince.fiote-session".into(),
+                fds:fiote_sessions(stored.as_ref(),recipient,sources,Utc::now()),
+            };
+            if fiote {
+                Box::pin(self.act_authorized(action,None,Utc::now(),None)).await?;
+            } else {
+                self.act(action,None).await?;
+            }
             Ok(())
         }).await
     }

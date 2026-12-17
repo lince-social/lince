@@ -59,6 +59,31 @@ pub trait ThreadAgent {
     fn controls(&self, w: &mut World, parent: NodeIdx);
     fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)>;
     fn account(&self, w: &mut World);
+    /// `/connect`, and `/login` as before: where a provider is connected.
+    fn connect(&self, w: &mut World) {
+        self.account(w);
+    }
+    /// `/stop-all`: every reply, waiting run, agent session and outside access stops.
+    fn stop_all(&self, _w: &mut World) {}
+    /// The person is writing in this thread's message field (at most every 3 s while they type),
+    /// or stopped (`false`: sent, left the field or emptied it).
+    fn writing(&self, _w: &mut World, _writing: bool) {}
+    /// The single-thread view's To line above the message field: who the next message addresses.
+    fn recipients(&self, _w: &mut World, _parent: NodeIdx) {}
+    /// The single-thread view's strip above the composer: what waits for the person's answer.
+    fn asking(&self, _w: &mut World, _parent: NodeIdx) {}
+    /// The single-thread view's line below the last message: who is writing or working now.
+    fn activity(&self, _w: &mut World, _parent: NodeIdx) {}
+    /// The single-thread view's face of a message's author, `size` px; none for one's own.
+    fn face(&self, _w: &mut World, _parent: NodeIdx, _author: &str, _size: f32) {}
+    /// When a message was written (`created_at`), in words for its author line; empty: none.
+    fn when(&self, _at: &str) -> String {
+        String::new()
+    }
+    /// The names linked with @ in the message field now: they hear this message too.
+    fn mentions(&self, _w: &mut World, _names: Vec<String>) {}
+    /// The agent's own entries in the message tools (a voice conversation, for one).
+    fn tools(&self, _w: &mut World, _parent: NodeIdx) {}
 }
 /// Messages fetched per page (T7).
 pub const PAGE: u32 = 50;
@@ -66,8 +91,9 @@ pub const PAGE: u32 = 50;
 pub const MESSAGE_MAX: usize = 65_536;
 pub const PRIVATE_MAX: usize = 8_000;
 /// The fields of a message row.
-pub const FIELDS: [&str; 10] = [
+pub const FIELDS: [&str; 11] = [
     "body",
+    "created_at",
     "author_name",
     "message_state",
     "parts",
@@ -109,6 +135,7 @@ pub(crate) struct F {
     pub privacy: Option<FieldId>,
     pub body: Option<FieldId>,
     pub author: Option<FieldId>,
+    pub created: Option<FieldId>,
     pub state: Option<FieldId>,
     pub parts: Option<FieldId>,
     pub plan: Option<FieldId>,
@@ -179,6 +206,11 @@ pub(crate) struct St {
     pub open_record: EventName,
     /// The section's scope: named events leave from it.
     pub scope: ScopeId,
+    /// One thread shown alone ([`thread_view`]): no header, tabs, title save state, call bar or
+    /// settings; the agent's To line, asking strip and activity line instead.
+    pub single: bool,
+    /// What runs when the thread shown alone is deleted from it.
+    left: Option<Rc<dyn Fn(&mut World)>>,
 }
 
 impl St {
@@ -265,22 +297,7 @@ pub fn threads_at(
     changed: Option<Rc<dyn Fn(&mut World, RecordId)>>,
     catalog: Option<lince_component_hosts::ThreadCatalog>,
 ) {
-    let id = |n: &str| w.schema.id(n);
-    let f = F {
-        head: id("head"),
-        slug: id("slug"),
-        privacy: id("privacy"),
-        body: id("body"),
-        author: id("author_name"),
-        state: id("message_state"),
-        parts: id("parts"),
-        plan: id("plan"),
-        tool: id("tool"),
-        transcript: id("transcript"),
-        mentions: id("mentions"),
-        delivery: id("delivery"),
-        delivery_error: id("delivery_error"),
-    };
+    let f = fields(w);
     if !w.store.subs.contains_key(&def.threads) {
         let fields: Vec<FieldId> = [f.head, f.privacy].into_iter().flatten().collect();
         w.subscribe(
@@ -325,41 +342,22 @@ pub fn threads_at(
         list
     });
     let shown = w.signal(None::<RecordId>);
-    let privacy = f.privacy;
-    let private = w.memo(move |w| match (w.get(shown), privacy) {
-        (Some(t), Some(p)) => &*w.cell(t, p).display() == "private",
-        _ => false,
-    });
-    let st = Rc::new(St {
-        picked: Cell::new(initial.is_some()),
-        catalog,
-        agent: w.signal(None),
-        agent_commands: w.signal(false),
-        def,
-        item,
-        outbox,
-        drafts,
-        f,
-        threads,
-        shown,
-        private,
-        gone,
-        creating: w.signal(Vec::new()),
-        sending: w.signal(Vec::new()),
-        deleted: w.signal(Vec::new()),
-        window: w.signal(PAGE),
-        windows: RefCell::new(FxHashMap::default()),
-        status: w.signal(Arc::from("")),
-        confirm: w.signal(None),
-        confirm_message: w.signal(None),
-        editing: w.signal(None),
-        stopping: w.signal(false),
-        transcripts: w.signal(Vec::new()),
-        composer: composer::Composer::new(w),
-        pick: RefCell::new(None),
-        open_record: w.rt.event_name(crate::assertions::view::OPEN_RECORD),
-        scope: w.current_scope(),
-    });
+    let st = section(
+        w,
+        Section {
+            item,
+            def,
+            outbox,
+            drafts,
+            f,
+            threads,
+            gone,
+            shown,
+            catalog,
+            picked: initial.is_some(),
+            left: None,
+        },
+    );
     let col = w.node(
         parent,
         NodeKind::Box,
@@ -419,6 +417,216 @@ pub fn threads_at(
         }
         unsubscribe(w, s.composer.msub);
     });
+}
+
+/// One thread of `def.record` alone under `parent`: its messages and composer, without the
+/// threads' header, tabs, title save state, call bar or "Fiote conversation settings". The host
+/// draws its own header from the handle; the agent ([`AgentHost`]) gives the To line, the strip
+/// that asks and the activity line. Deleting the thread from it runs `left`.
+#[expect(clippy::too_many_arguments, reason = "the parts of one threads view")]
+pub fn thread_view(
+    w: &mut World,
+    item: ItemId,
+    parent: NodeIdx,
+    def: ThreadsDef,
+    outbox: Rc<Outbox>,
+    drafts: Rc<drafts::Drafts>,
+    thread: RecordId,
+    left: Rc<dyn Fn(&mut World)>,
+) -> lince_component_hosts::ThreadHandle {
+    let f = fields(w);
+    // The Record's threads keep the shown thread's title and privacy in the store, for the
+    // host's title field.
+    if !w.store.subs.contains_key(&def.threads) {
+        let fields: Vec<FieldId> = [f.head, f.privacy].into_iter().flatten().collect();
+        w.subscribe(
+            def.threads,
+            threads_query(def.record),
+            SubDemand {
+                live: true,
+                window: 0..u32::MAX,
+                fields: fields.into(),
+                keys_only: false,
+            },
+        );
+    }
+    let gone = w.signal(Vec::<RecordId>::new());
+    let threads = w.memo(move |w| {
+        if w.get(gone).contains(&thread) {
+            Vec::new()
+        } else {
+            vec![(thread, thread)]
+        }
+    });
+    let shown = w.signal(Some(thread));
+    let st = section(
+        w,
+        Section {
+            item,
+            def,
+            outbox,
+            drafts,
+            f,
+            threads,
+            gone,
+            shown,
+            catalog: None,
+            picked: true,
+            left: Some(left),
+        },
+    );
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(8.0),
+        Visual::NONE,
+    );
+    let s = st.clone();
+    kit::status(w, col, move |w| w.get(s.status));
+    follow_messages(w, &st);
+    page(w, col, &st);
+    dialog(w, col, &st);
+    receipts(w, &st);
+    let s = st.clone();
+    w.on_cleanup(move |w| {
+        if let Some(agent) = w.peek(s.agent).flatten() {
+            agent.writing(w, false);
+        }
+        for (_, _, sub) in w.peek(s.transcripts).unwrap_or_default() {
+            unsubscribe(w, sub);
+        }
+        unsubscribe(w, s.composer.msub);
+    });
+    let (s1, s2, s3, s4, s5) = (st.clone(), st.clone(), st.clone(), st.clone(), st.clone());
+    lince_component_hosts::ThreadHandle {
+        thread,
+        delete: Rc::new(move |w: &mut World| w.set(s1.confirm, Some(thread))),
+        submit: Rc::new(move |w: &mut World, text: &str| {
+            kit::set_field_text(w, s2.composer.field.get(), text);
+            composer::send(w, &s2);
+        }),
+        focus: Rc::new(move |w: &mut World| {
+            let field = s3.composer.field.get();
+            if w.rows.is_live(field) {
+                w.set_focus(Some(field));
+            }
+        }),
+        open: Rc::new(move |w: &mut World, record| s4.open(w, record)),
+        call: Rc::new(move |w: &mut World, parent| {
+            crate::communication::call_bar(w, parent, thread)
+        }),
+        live_call: Rc::new(move |w: &mut World, parent| {
+            crate::communication::call_line(w, parent, thread)
+        }),
+        draft: Rc::new(move |w: &mut World, text: &str| {
+            let field = s5.composer.field.get();
+            let Some(original) = w.field_text(field).map(str::to_owned) else {
+                return;
+            };
+            let separator = if original.is_empty() || original.ends_with('\n') {
+                ""
+            } else {
+                "\n\n"
+            };
+            kit::set_field_text(w, field, &format!("{original}{separator}{text}"));
+            if w.rows.is_live(field) {
+                w.set_focus(Some(field));
+            }
+        }),
+    }
+}
+
+/// Field ids by name, from the Program's catalogue.
+fn fields(w: &World) -> F {
+    let id = |n: &str| w.schema.id(n);
+    F {
+        head: id("head"),
+        slug: id("slug"),
+        privacy: id("privacy"),
+        body: id("body"),
+        author: id("author_name"),
+        created: id("created_at"),
+        state: id("message_state"),
+        parts: id("parts"),
+        plan: id("plan"),
+        tool: id("tool"),
+        transcript: id("transcript"),
+        mentions: id("mentions"),
+        delivery: id("delivery"),
+        delivery_error: id("delivery_error"),
+    }
+}
+
+/// What a threads view starts from.
+struct Section {
+    item: ItemId,
+    def: ThreadsDef,
+    outbox: Rc<Outbox>,
+    drafts: Rc<drafts::Drafts>,
+    f: F,
+    threads: Memo<Vec<(RowKey, RecordId)>>,
+    gone: Signal<Vec<RecordId>>,
+    shown: Signal<Option<RecordId>>,
+    catalog: Option<lince_component_hosts::ThreadCatalog>,
+    picked: bool,
+    left: Option<Rc<dyn Fn(&mut World)>>,
+}
+
+/// The section's state, in the scope it is built in.
+fn section(w: &mut World, s: Section) -> Rc<St> {
+    let Section {
+        item,
+        def,
+        outbox,
+        drafts,
+        f,
+        threads,
+        gone,
+        shown,
+        catalog,
+        picked,
+        left,
+    } = s;
+    let privacy = f.privacy;
+    let private = w.memo(move |w| match (w.get(shown), privacy) {
+        (Some(t), Some(p)) => &*w.cell(t, p).display() == "private",
+        _ => false,
+    });
+    Rc::new(St {
+        picked: Cell::new(picked),
+        catalog,
+        agent: w.signal(None),
+        agent_commands: w.signal(false),
+        def,
+        item,
+        outbox,
+        drafts,
+        f,
+        threads,
+        shown,
+        private,
+        gone,
+        creating: w.signal(Vec::new()),
+        sending: w.signal(Vec::new()),
+        deleted: w.signal(Vec::new()),
+        window: w.signal(PAGE),
+        windows: RefCell::new(FxHashMap::default()),
+        status: w.signal(Arc::from("")),
+        confirm: w.signal(None),
+        confirm_message: w.signal(None),
+        editing: w.signal(None),
+        stopping: w.signal(false),
+        transcripts: w.signal(Vec::new()),
+        composer: composer::Composer::new(w),
+        pick: RefCell::new(None),
+        open_record: w.rt.event_name(crate::assertions::view::OPEN_RECORD),
+        scope: w.current_scope(),
+        single: left.is_some(),
+        left,
+    })
 }
 
 /// "+": a thread "Thread N", its tab at once (T26, T27 changed).
@@ -728,6 +936,11 @@ fn follow_threads(w: &mut World, st: &Rc<St>, initial: Option<RecordId>) {
             w.set(s.shown, threads.first().map(|x| x.1));
         }
     });
+    follow_messages(w, st);
+}
+
+/// The shown thread's messages' query follows it, with the window it had (T30).
+fn follow_messages(w: &mut World, st: &Rc<St>) {
     let s = st.clone();
     let asked: Rc<Cell<Option<RecordId>>> = Rc::default();
     w.effect(move |w| {
@@ -737,6 +950,7 @@ fn follow_threads(w: &mut World, st: &Rc<St>, initial: Option<RecordId>) {
             let ids: Vec<FieldId> = [
                 s.f.body,
                 s.f.author,
+                s.f.created,
                 s.f.state,
                 s.f.parts,
                 s.f.plan,
@@ -786,8 +1000,30 @@ fn follow_threads(w: &mut World, st: &Rc<St>, initial: Option<RecordId>) {
     });
 }
 
-/// The shown thread's page (T5): the title's field, the messages, the composer.
+/// The shown thread's page (T5): the title's field, the messages, the composer. A thread shown
+/// alone has its host's header instead of the title's save state, call bar and settings.
 fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
+    if st.single {
+        if let Some(host) = w.ext::<AgentHost>() {
+            let s = st.clone();
+            w.effect(move |w| {
+                let thread = w.get(s.shown);
+                let provider =
+                    thread.and_then(|thread| (host.0)(w, s.item, s.def.record, thread));
+                w.set_always(s.agent, provider.clone());
+                let Some(provider) = provider else { return };
+                let commands = s.agent_commands;
+                w.effect(move |w| {
+                    if w.get(commands) {
+                        provider.watch(w);
+                    }
+                });
+            });
+        }
+        messages(w, col, st);
+        composer::composer(w, col, st);
+        return;
+    }
     let title_slot = w.node(
         col,
         NodeKind::Box,
@@ -934,10 +1170,66 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         },
     );
     w.list_stick_end(list, true);
+    if !st.single {
+        w.effect(move |w| {
+            let n = w.read(rows).len() as u32;
+            w.set_list_count(list, n);
+        });
+        return;
+    }
+    let line = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    let s = st.clone();
+    w.effect(move |w| {
+        if let Some(agent) = w.get(s.agent) {
+            agent.activity(w, line);
+        }
+    });
+    let newer = w.signal(false);
+    let count = Cell::new(0u32);
     w.effect(move |w| {
         let n = w.read(rows).len() as u32;
+        let before = count.replace(n);
+        let end = w.untrack(|w| at_end(w, list));
         w.set_list_count(list, n);
+        if end {
+            w.set(newer, false);
+        } else if before > 0 && n > before {
+            w.set(newer, true);
+        }
     });
+    let slot = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    w.effect(move |w| {
+        if !w.get(newer) {
+            return;
+        }
+        control(w, slot, LayoutStyle::row(), "New reply ↓", move |w| {
+            let n = w.untrack(|w| w.read(rows)).len() as u32;
+            if n > 0 {
+                w.list_scroll_to(list, n - 1);
+            }
+            w.set(newer, false);
+        });
+    });
+}
+
+/// Whether list `list` shows its last rows.
+fn at_end(w: &mut World, list: NodeIdx) -> bool {
+    let offset = w.lists.get(&list).map_or(0.0, |l| l.offset);
+    let view = w.rows.lbox[list as usize].h;
+    let total = lince_content::list::content_size(w, list)[1];
+    offset + view >= total - 24.0
 }
 
 /// Receipts: a sent message stays "Sending…" until its row arrives; a refusal returns its text
@@ -1061,6 +1353,9 @@ fn question(w: &mut World, b: NodeIdx, st: &Rc<St>, t: RecordId) {
                     );
                 }
                 w.delete_record(t);
+                if let Some(left) = &s3.left {
+                    left(w);
+                }
             },
         );
         let s4 = s.clone();

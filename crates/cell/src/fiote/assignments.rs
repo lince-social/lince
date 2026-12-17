@@ -183,11 +183,21 @@ impl Host {
                             .map_err(|e| e.to_string())?
                             .is_some_and(|row| row.retracted_at.is_none());
                     if !assigned || !self.behavior(&entry.fiote).await?.run_assigned {
-                        if let Some(run) = self.running.lock().await.get(thread) {
+                        if let Some(run) = self
+                            .running
+                            .lock()
+                            .await
+                            .get(&(thread.clone(), entry.fiote.clone()))
+                        {
                             let _ = run.stop.send(true);
                         }
                     }
-                    if !self.running.lock().await.contains_key(thread) {
+                    if !self
+                        .running
+                        .lock()
+                        .await
+                        .contains_key(&(thread.clone(), entry.fiote.clone()))
+                    {
                         let messages = self.history(thread, &entry.fiote).await?;
                         let interrupted = messages
                             .iter()
@@ -359,7 +369,12 @@ impl Host {
 
     pub(super) async fn retry_assignment(&self, record: &str, thread: &str) -> Result<(), String> {
         let mut queue = self.assignments.lock().await;
-        if self.running.lock().await.contains_key(thread) {
+        if self
+            .running
+            .lock()
+            .await
+            .contains_key(&(thread.to_string(), record.to_string()))
+        {
             return Err("This task is already running.".into());
         }
         let entry = queue

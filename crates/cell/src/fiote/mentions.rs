@@ -33,7 +33,8 @@ fn linked_reference(text: &str) -> Option<(&str, usize)> {
     None
 }
 
-fn references(body: &str) -> BTreeSet<String> {
+/// The names, slugs and Record identifiers `body` mentions with `@`, outside code.
+pub(super) fn references(body: &str) -> BTreeSet<String> {
     let mut references = BTreeSet::new();
     let mut code = 0;
     let mut rest = body;
@@ -85,11 +86,13 @@ fn references(body: &str) -> BTreeSet<String> {
 }
 
 impl Host {
-    pub(super) async fn mentioned_fiote(
+    /// The Fiotes `body` mentions, each once. A mentioned Fiote that cannot answer is refused
+    /// with what to do.
+    pub(super) async fn mentioned_fiotes(
         &self,
         body: &str,
-    ) -> Result<Option<(store::records::RecordRow, Configuration)>, String> {
-        let mut selected = None;
+    ) -> Result<Vec<(store::records::RecordRow, Configuration)>, String> {
+        let mut selected: Vec<(store::records::RecordRow, Configuration)> = Vec::new();
         let references = references(body);
         if references.len() > 16 {
             return Err("Use at most 16 mentions in one message.".into());
@@ -112,6 +115,12 @@ impl Host {
                     self.record(uid).await?
                 }
             };
+            if selected
+                .iter()
+                .any(|(previous, _)| previous.uid == record.uid)
+            {
+                continue;
+            }
             if store::records::get_extension(&self.engine.store.pool, &record.uid, "lince.fiote")
                 .await
                 .map_err(|e| e.to_string())?
@@ -131,39 +140,9 @@ impl Host {
                     record.head
                 ));
             }
-            if let Some((previous, _)) = &selected {
-                let previous: &store::records::RecordRow = previous;
-                if previous.uid != record.uid {
-                    return Err(
-                        "Mention one Fiote at a time so its reply has a clear recipient.".into(),
-                    );
-                }
-            }
-            selected = Some((record, config));
+            selected.push((record, config));
         }
         Ok(selected)
-    }
-
-    pub(super) async fn prepare_mentioned_session(
-        &self,
-        record: &str,
-        thread: &str,
-        mentioned: bool,
-    ) -> Result<(), String> {
-        let changed = self
-            .instruction_snapshot(thread)?
-            .is_some_and(|snapshot| snapshot["fiote"] != record);
-        if mentioned || changed {
-            self.agents.close_thread(thread).await;
-            let session = self.directory.join(format!("agent-session-{thread}.json"));
-            if session.exists() {
-                std::fs::remove_file(session).map_err(|e| e.to_string())?;
-            }
-        }
-        if changed {
-            std::fs::remove_file(self.instruction_path(thread)?).map_err(|e| e.to_string())?;
-        }
-        Ok(())
     }
 }
 

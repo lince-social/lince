@@ -11,7 +11,7 @@ mod speaking;
 use super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
 pub(super) use audio::{Input as SpeechInput, Voice, encode as encode_speech};
-use lince_fiote_castle::session::{PREFIX, SPEECH, Status, WATCH, Watch};
+use lince_fiote_castle::session::{PREFIX, SPEECH, Status, THREADS, WATCH, Watch};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -136,6 +136,58 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
     }
 }
 
+/// Whether a thread list's participants are working, writing or waiting.
+fn moving(visible: &serde_json::Value) -> bool {
+    visible["thread_list"]["rows"].as_array().is_some_and(|rows| {
+        rows.iter().any(|row| {
+            row["participants"].as_array().is_some_and(|people| {
+                people.iter().any(|p| {
+                    matches!(
+                        p["activity"].as_str(),
+                        Some("working" | "writing" | "waiting")
+                    )
+                })
+            })
+        })
+    })
+}
+
+/// The Fiote Castle's sidebar: its threads for `query` (`fiote::config::ThreadQuery`), as
+/// progress only when they changed, asked again every second while someone in them works,
+/// writes or waits and every three seconds otherwise, and at once when the data changes. It
+/// lives until the sidebar forgets it.
+async fn threads(
+    cell: cell::CellRuntime,
+    query: serde_json::Value,
+    ctx: super::runs::RunCtx,
+) -> Outcome {
+    let host = cell
+        .fiote
+        .as_deref()
+        .ok_or("Fiote is unavailable in this Cell")?;
+    let request: cell::FioteRequest =
+        serde_json::from_value(serde_json::json!({"ThreadList": {"query": query}}))
+            .map_err(|e| e.to_string())?;
+    let mut previous = None;
+    loop {
+        if ctx.stopped() {
+            return Ok(None);
+        }
+        let status = transport::fiote::Service::handle(host, request.clone()).await?;
+        let next = snapshot(status)?;
+        let busy = moving(&next.visible);
+        if previous.as_ref() != Some(&next) {
+            ctx.progress(crate::bus::Progress {
+                partial: Some(Reply::new(next.clone())),
+                ..Default::default()
+            });
+            previous = Some(next);
+        }
+        let delay = Duration::from_secs(if busy { 1 } else { 3 });
+        tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
+    }
+}
+
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
         if let Some(body) = spec.strip_prefix(crate::fiote::login::PREFIX) {
@@ -163,6 +215,14 @@ impl Adapter {
             let entries = self.entries.clone();
             self.runs.start(id, false, move |ctx| {
                 Box::pin(async move { voice.run(cell, op?, ctx, entries).await })
+            });
+            return true;
+        }
+        if let Some(body) = spec.strip_prefix(THREADS) {
+            let query = serde_json::from_str::<serde_json::Value>(body).map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move { threads(cell, query?, ctx).await })
             });
             return true;
         }

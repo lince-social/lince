@@ -1,0 +1,34 @@
+# The Fiote Castle's frame (Fiote.md, The frame): a sidebar beside one page. A Castle with no
+# thread opens at New thread; Settings replaces both columns with its sections and "←" goes back
+# to the threads. The case runs in a Cell of its own, with no Fiote and no thread.
+case fiote_frame
+tags fiote design
+output 1600x900
+timeout 30
+
+# 1. The sidebar: Search, New thread and Settings; the page is New thread.
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for field "Search" in "Fiote Castle"
+wait for button "New thread" in "Fiote Castle"
+wait for button "Settings" in "Fiote Castle"
+wait for button "Automatic" in "Fiote Castle"
+wait for combo "In" in "Fiote Castle"
+
+# 2. Search takes the keyboard as any field.
+click field "Search" in "Fiote Castle"
+expect field "Search" in "Fiote Castle" focused
+type "plan"
+expect field "Search" in "Fiote Castle" value "plan"
+
+# 3. Settings: its sections instead of the threads.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+wait for button "Voice" in "Fiote Castle"
+expect field "Search" in "Fiote Castle" absent
+
+# 4. "←" goes back: the threads again.
+click button "←*" in "Fiote Castle"
+wait for field "Search" in "Fiote Castle"
+wait for button "New thread" in "Fiote Castle"
+tree

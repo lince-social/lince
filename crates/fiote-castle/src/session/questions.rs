@@ -1,46 +1,8 @@
 use super::*;
 
-/// Keep the scope of each outstanding answer until that particular request changes.
-pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let owner = w.current_scope();
-    let cards = RefCell::new(BTreeMap::new());
-    let p = p.clone();
-    w.effect(move |w| {
-        w.get(p.redraw);
-        w.get(p.target_changed);
-        w.untrack(|w| {
-            let status = p.data.borrow().clone();
-            let current = p.thread.borrow().clone();
-            let mut cards = cards.borrow_mut();
-            let requests = status
-                .as_ref()
-                .map(|s| array(&s.visible["questions"]))
-                .unwrap_or(&[]);
-            cards.retain(|id, (old, scope)| {
-                let present = requests.iter().any(|q| {
-                    text(q, "thread") == current
-                        && text(&q["request"], "id") == id
-                        && &q["request"] == old
-                });
-                if !present {
-                    w.dispose(*scope);
-                }
-                present
-            });
-            for q in requests.iter().filter(|q| text(q, "thread") == current) {
-                let request = &q["request"];
-                let id = text(request, "id");
-                if id.is_empty() || cards.contains_key(id) {
-                    continue;
-                }
-                let scope = w.new_scope_in(owner);
-                w.within(scope, |w| card(&p, w, body, request));
-                cards.insert(id.to_owned(), (request.clone(), scope));
-            }
-        });
-    });
-}
-fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
+/// A private question from an agent: its prompt, its form or the page it asks to open, and its
+/// answers. The asking strip shows it; a question that changes is a new card.
+pub(super) fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
     // Answers, permission choices and sign-in URLs share the same scope.
     let body = operator_group(w, body);
     let id = text(question, "id");

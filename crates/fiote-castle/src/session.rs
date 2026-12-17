@@ -1,15 +1,23 @@
-//! A Fiote dashboard lives with its placement. Only mounted panels observe their Cell.
+//! The Fiote Castle (institute/trails/design/Fiote.md): one frame, the threads on the left and one
+//! page on the right. A dashboard lives with its placement; only mounted panels observe their
+//! Cell, and a hidden Castle asks for nothing.
 mod agent;
 pub mod assistant;
-mod connections;
+mod conversation;
+mod details;
 mod directories;
-mod management;
+mod faces;
+mod new_thread;
 mod questions;
+mod settings;
+mod sidebar;
+mod strip;
 mod usage;
 pub mod voice;
 
-use crate::character;
+use lince_component_hosts::ThreadHandle;
 use lince_content::{
+    bus::RecordId,
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind, Role, Semantics},
     runs::RunState,
@@ -28,14 +36,34 @@ use std::{
 
 /// A private sign-in URL goes directly to the browser on the user's click.
 pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
-/// The Program resolves both uids inside the dashboard's Cell.
-pub type ConversationTab = Rc<dyn Fn(&mut World, String)>;
-pub type ConversationCatalog = Rc<dyn Fn(&mut World) -> Vec<(String, String, String, bool)>>;
-pub type ConversationView =
-    dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab, ConversationCatalog);
-pub struct Conversations(pub Rc<ConversationView>);
+/// `(world, parent, castle, record, thread, left)`: thread `thread` (a uid) of Record `record`
+/// alone under `parent`, resolved in the Castle's Cell; `left` runs when it is deleted there.
+pub type ForThread =
+    dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, Rc<dyn Fn(&mut World)>) -> Option<ThreadHandle>;
+/// The Program shows one thread of the Castle's Cell (Boards' single-thread view) and resolves a
+/// Record's uid there.
+pub struct ThreadPage {
+    pub show: Rc<ForThread>,
+    pub record: Rc<dyn Fn(&mut World, ItemId, &str) -> Option<RecordId>>,
+}
+/// Where a Fiote Castle is placed: its Fiote, its thread, the Record it came from, and whether it
+/// is the compact Sand of one thread.
+pub struct Place {
+    pub record: String,
+    pub thread: String,
+    pub source: String,
+    pub compact: bool,
+}
+/// The Program places Fiote Castles.
+pub struct Placing(pub Rc<dyn Fn(&mut World, ItemId, Place)>);
+/// Whether the person asked for reduced motion: Appearance's setting, read tracked.
+pub struct ReducedMotion(pub Rc<dyn Fn(&mut World) -> bool>);
+
 pub const PREFIX: &str = "fiote.session ";
 pub const WATCH: &str = "fiote.watch ";
+/// The sidebar's threads: a run that answers `fiote::config::Request::ThreadList` with this
+/// query as progress, again while it lives.
+pub const THREADS: &str = "fiote.threads ";
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Watch {
     pub record: String,
@@ -49,26 +77,139 @@ pub struct Status {
     /// A thread's MCP token is available only through its Copy control, never as a visual label.
     pub tokens: BTreeMap<String, Arc<str>>,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
-    Conversations,
-    Manage,
-    Agent,
-    Connections,
-    Questions,
-    Assistant,
+
+/// The sections of Settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Section {
+    Providers,
+    Fiotes,
+    Threads,
+    Voice,
+    Permissions,
+    Advanced,
 }
-impl Page {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Conversations => "Conversations",
-            Self::Manage => "Manage Fiote",
-            Self::Agent => "Agent",
-            Self::Connections => "Connections",
-            Self::Questions => "Questions",
-            Self::Assistant => "Assistant",
-        }
+
+/// The page right of the sidebar. Settings replaces both columns.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Page {
+    Conversation,
+    NewThread,
+    Details,
+    Settings(Section),
+}
+
+/// The sidebar's query (`fiote::config::ThreadQuery`), with how the list is grouped.
+#[derive(Clone, Default, PartialEq, serde::Serialize)]
+struct Query {
+    search: String,
+    record: Option<String>,
+    participant: Option<String>,
+    open_work: bool,
+    offset: usize,
+    limit: usize,
+    /// Recent threads under their Records' titles.
+    #[serde(skip)]
+    group: bool,
+}
+
+/// A participant of a thread as the Cell reports it (`fiote::config::Participant`).
+#[derive(Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+struct Person {
+    id: String,
+    name: String,
+    kind: String,
+    initials: String,
+    tint: u8,
+    activity: String,
+}
+
+impl Person {
+    fn fiote(&self) -> bool {
+        self.kind == "fiote"
     }
+}
+
+/// A row of the sidebar (`fiote::config::ThreadRow`).
+#[derive(Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+struct Row {
+    thread: String,
+    title: String,
+    source: Option<String>,
+    source_title: String,
+    task: Option<String>,
+    last_activity: String,
+    pinned: bool,
+    unread: bool,
+    participants: Vec<Person>,
+    words: String,
+    preview: String,
+    /// For a side thread, the thread it was delegated from.
+    parent_thread: Option<String>,
+    /// While Fiotes answer each other: the replies used and the most they may use.
+    talk: Option<(u8, u8)>,
+}
+
+/// How urgent an activity is: lower first (`fiote::config::Activity`'s order).
+fn urgency(activity: &str) -> u8 {
+    match activity {
+        "mentioned" => 0,
+        "asked" => 1,
+        "failed" => 2,
+        "working" => 3,
+        "writing" => 4,
+        "waiting" => 5,
+        "stopped" => 6,
+        _ => 7,
+    }
+}
+/// Mentioned, asked or failed: the person is needed.
+fn needs_you(activity: &str) -> bool {
+    urgency(activity) <= 2
+}
+
+impl Row {
+    /// "Design and Research are talking · 2 of 4" while Fiotes answer each other.
+    fn talking(&self) -> Option<String> {
+        let (used, limit) = self.talk?;
+        let names: Vec<&str> = self
+            .participants
+            .iter()
+            .filter(|p| p.fiote())
+            .map(|p| p.name.as_str())
+            .collect();
+        let who = match names.as_slice() {
+            [] => "Fiotes".to_owned(),
+            [one] => (*one).to_owned(),
+            [a, b] => format!("{a} and {b}"),
+            [a, rest @ ..] => format!("{a} and {} others", rest.len()),
+        };
+        Some(format!("{who} are talking · {used} of {limit}"))
+    }
+    /// The most urgent activity of its participants.
+    fn activity(&self) -> &str {
+        self.participants
+            .iter()
+            .map(|p| p.activity.as_str())
+            .min_by_key(|a| urgency(a))
+            .unwrap_or("rest")
+    }
+}
+
+/// What a new thread starts from, kept while the person goes elsewhere.
+#[derive(Clone, Default)]
+struct Fresh {
+    text: String,
+    /// The Record it goes in; empty for the Fiote's own threads.
+    source: Option<String>,
+    /// The Fiotes and people who answer, unless `automatic`; none: no Fiote answers.
+    to: Vec<String>,
+    automatic: bool,
+    /// To was filled in from the person's defaults (Settings → Threads) for this draft.
+    ready: bool,
+    /// One choice per Fiote: `fiote::config::ThreadChoice`.
+    choices: BTreeMap<String, Value>,
 }
 
 #[derive(Default)]
@@ -100,20 +241,66 @@ pub struct Panel {
     directory_grants: RefCell<BTreeMap<(String, String), String>>,
     busy: Cell<bool>,
     inspecting: Cell<bool>,
-    confirmed: RefCell<Option<String>>,
-    connection: RefCell<Option<Value>>,
-    roster_page: Cell<usize>,
-    /// The Manage view's open accordions, by name (the old `ExpandedSections`).
-    sections: RefCell<BTreeMap<&'static str, bool>>,
     target_changed: Signal<()>,
     conversation: Signal<()>,
     live: Cell<u64>,
     /// The subscription to the managed Fiote's Record that its Name and System prompt edit.
     profile_sub: Cell<Option<lince_content::bus::SubId>>,
+    /// The shown thread's Record (uid); empty for the Fiote's own threads.
+    source: RefCell<String>,
+    /// The Record the Castle was opened from: where a new thread goes by default.
+    origin: RefCell<String>,
+    /// The sidebar's threads and how many match its query.
+    rows: Signal<Rc<Vec<Row>>>,
+    total: Signal<usize>,
+    query: Signal<Query>,
+    /// The person's Fiote defaults (Settings → Threads), saved with the placement.
+    defaults: Signal<Value>,
+    /// This computer's accounts (`Status::accounts`), asked when a page needs them.
+    accounts: Signal<Rc<Value>>,
+    /// The compact Sand of one thread: no sidebar.
+    compact: Cell<bool>,
+    /// Below 680 px the sidebar is a drawer over the page.
+    drawer: Signal<bool>,
+    /// Where "←" in Settings returns, and the Settings section last open.
+    before: Cell<Page>,
+    section: Cell<Section>,
+    fresh: RefCell<Fresh>,
+    /// A new thread's first message, sent once its thread is shown.
+    first: RefCell<Option<(String, String)>>,
+    /// The shown thread's view.
+    handle: RefCell<Option<ThreadHandle>>,
+    /// Faces moving now (at most eight).
+    moving: Cell<u32>,
+    /// Put the caret in the message field when the conversation is next shown.
+    focus: Cell<bool>,
+    /// The thread last marked read, while its row still says unread.
+    marking: RefCell<String>,
+    /// The names linked with @ in the shown thread's message field now.
+    mentioned: Signal<Vec<String>>,
+    /// The workspace access controls of the shown thread, from the Program.
+    access: RefCell<Option<Rc<dyn Fn(&mut World, NodeIdx)>>>,
+    /// What the Settings pages keep while the Castle is open (drafts, the accounts, the open
+    /// Fiote).
+    settings: settings::State,
 }
 
-/// A roster row's second line: the old 12 px detail.
-const DETAIL: f32 = 12.0;
+/// The sidebar's width.
+const SIDEBAR: f32 = 240.0;
+/// Below this width the sidebar is a drawer.
+const NARROW: f32 = 680.0;
+/// Text that says less: Ink mixed two thirds into the Sand background.
+const SECONDARY: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    10,
+);
+/// The sidebar's ground, a little off the page's.
+const SIDE: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    1,
+);
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
@@ -138,6 +325,114 @@ fn named(name: &str, fields: Value) -> Value {
         json!({(name):fields})
     }
 }
+/// A button with no edge (edges are for fields, popovers and the main button): 14 px Ink, at
+/// least 30 high, tinted while the pointer is over it.
+fn plain(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(
+        parent,
+        look::button_layout(),
+        look::text(look::BODY, look::INK),
+        s,
+    );
+    look::make_button(w, n, Some(s.into()), f);
+    look::hover_visual(
+        w,
+        n,
+        Visual::NONE,
+        Visual {
+            fill: look::HOVER_TINT,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
+    n
+}
+/// A page's heading, 20 px.
+fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
+    let n = w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::text(look::TITLE, look::INK),
+        s,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
+    n
+}
+/// A page under the frame: one scroll area, its column at most 720 wide.
+fn scroll_page(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let scroll = w.node(
+        parent,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .pad(16.)
+            .scroll_y(),
+        Visual::NONE,
+    );
+    w.node(
+        scroll,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .max_w(720.)
+            .gap(16.),
+        Visual::NONE,
+    )
+}
+/// The first words of `s`, cut at a word, at most 60 characters: a new thread's title.
+fn first_words(s: &str) -> String {
+    let mut out = String::new();
+    for word in s.split_whitespace() {
+        let more = out.chars().count() + usize::from(!out.is_empty()) + word.chars().count();
+        if more > 60 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    if out.is_empty() {
+        out = s.trim().chars().take(60).collect();
+    }
+    out
+}
+/// The first control under `root` that takes the keyboard, depth first.
+fn first_focusable(w: &World, root: NodeIdx) -> Option<NodeIdx> {
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if n != root && w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
+            return Some(n);
+        }
+        let mut children: Vec<NodeIdx> = w.rows.children(n).collect();
+        children.reverse();
+        stack.extend(children);
+    }
+    None
+}
+/// Whether node `n` is `root` or lies under it.
+fn under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
+    loop {
+        if n == root {
+            return true;
+        }
+        let Some(&parent) = w.rows.parent.get(n as usize) else {
+            return false;
+        };
+        if parent == n || !w.rows.is_live(parent) {
+            return false;
+        }
+        n = parent;
+    }
+}
 
 impl Panel {
     pub fn new(w: &mut World, item: ItemId, record: &str, thread: &str, view: &str) -> Rc<Self> {
@@ -154,7 +449,11 @@ impl Panel {
             recipient: Default::default(),
             record: RefCell::new(record.into()),
             thread: RefCell::new(thread.into()),
-            page: w.signal(Page::Conversations),
+            page: w.signal(if thread.is_empty() {
+                Page::NewThread
+            } else {
+                Page::Conversation
+            }),
             redraw: w.signal(()),
             status: w.signal("".into()),
             data: Default::default(),
@@ -163,14 +462,30 @@ impl Panel {
             directory_grants: Default::default(),
             busy: Cell::new(false),
             inspecting: Cell::new(false),
-            confirmed: Default::default(),
-            connection: Default::default(),
-            roster_page: Cell::new(0),
-            sections: Default::default(),
             target_changed: w.signal(()),
             conversation: w.signal(()),
             live: Cell::new(0),
             profile_sub: Cell::new(None),
+            source: Default::default(),
+            origin: Default::default(),
+            rows: w.signal(Rc::new(Vec::new())),
+            total: w.signal(0),
+            query: w.signal(Query::default()),
+            defaults: w.signal(Value::Null),
+            accounts: w.signal(Rc::new(Value::Null)),
+            compact: Cell::new(false),
+            drawer: w.signal(false),
+            before: Cell::new(Page::NewThread),
+            section: Cell::new(Section::Providers),
+            fresh: Default::default(),
+            first: Default::default(),
+            handle: Default::default(),
+            moving: Cell::new(0),
+            focus: Cell::new(false),
+            marking: Default::default(),
+            mentioned: w.signal(Vec::new()),
+            access: Default::default(),
+            settings: settings::State::new(w),
         })
     }
     pub fn view_id(&self) -> &str {
@@ -178,6 +493,79 @@ impl Panel {
     }
     pub fn target(&self) -> (String, String) {
         (self.record.borrow().clone(), self.thread.borrow().clone())
+    }
+    /// What the placement keeps besides its target: the Record it came from, whether it is the
+    /// compact Sand, and the person's defaults (JSON).
+    pub fn kept(&self, w: &World) -> (String, bool, String) {
+        let defaults = w.peek(self.defaults).unwrap_or(Value::Null);
+        (
+            self.origin.borrow().clone(),
+            self.compact.get(),
+            if defaults.is_null() {
+                String::new()
+            } else {
+                defaults.to_string()
+            },
+        )
+    }
+    /// Sets what the placement kept: the Record it came from (where a new thread goes), whether
+    /// it is the compact Sand of one thread, and the person's defaults.
+    pub fn restore(&self, w: &mut World, origin: &str, compact: bool, defaults: &str) {
+        self.origin.replace(origin.into());
+        self.compact.set(compact);
+        if let Ok(value) = serde_json::from_str::<Value>(defaults) {
+            w.set(self.defaults, value);
+        }
+        self.sync_routing(w);
+    }
+    /// `/connect` at the point of need: Connect a provider, then back to the page it came from.
+    pub fn connect_provider(self: &Rc<Self>, w: &mut World) {
+        settings::connect(self, w);
+    }
+    /// Draws the shown thread's workspace access controls (share the sketch view, stop sharing,
+    /// revoke): the strip asks with them and the mark under the title opens them.
+    pub fn workspace_controls(&self, controls: Rc<dyn Fn(&mut World, NodeIdx)>) {
+        self.access.replace(Some(controls));
+    }
+    /// The names linked with @ in the shown thread's message field: the To line adds them.
+    pub fn mentions(&self, w: &mut World, names: Vec<String>) {
+        w.set(self.mentioned, names);
+    }
+    /// The Castle's entries in a thread's message tools: a voice conversation.
+    pub fn message_tools(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
+        // The microphone is the person's own.
+        self.operator_button(w, parent, "Voice conversation", |p, w| {
+            p.start_conversation(w)
+        });
+    }
+    /// When a message was written (RFC 3339), for its author line: the time today, else the
+    /// day and time.
+    pub fn when(&self, at: &str) -> String {
+        let utc = chrono::DateTime::parse_from_rfc3339(at)
+            .map(|t| t.with_timezone(&chrono::Utc))
+            .or_else(|_| {
+                chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S%.f")
+                    .map(|t| t.and_utc())
+            });
+        let Ok(t) = utc else {
+            return String::new();
+        };
+        let t = t.with_timezone(&chrono::Local);
+        if t.date_naive() == chrono::Local::now().date_naive() {
+            t.format("%H:%M").to_string()
+        } else {
+            t.format("%-d %b %H:%M").to_string()
+        }
+    }
+    /// The Castle opens at New thread for the Record it came from.
+    pub fn open_new(self: &Rc<Self>, w: &mut World) {
+        let origin = self.origin.borrow().clone();
+        self.fresh.borrow_mut().source = (!origin.is_empty()).then_some(origin);
+        self.open_page(w, Page::NewThread);
+    }
+    /// The caret goes to the message field when the conversation is next shown.
+    pub fn focus_composer(&self) {
+        self.focus.set(true);
     }
     fn fields(&self, mut extra: Value) -> Value {
         extra["record"] = self.record.borrow().clone().into();
@@ -207,6 +595,39 @@ impl Panel {
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
         self.request(w, PREFIX, named(name, fields));
     }
+    /// A request whose reply is a part of the status (a mark, a new thread, the accounts): it
+    /// never replaces what the pages show; `done` takes the reply's visible status, or `None`
+    /// when it failed (the status line says why) or stopped.
+    fn quiet(
+        self: &Rc<Self>,
+        w: &mut World,
+        name: &str,
+        fields: Value,
+        done: impl FnOnce(&Rc<Self>, &mut World, Option<&Value>) + 'static,
+    ) {
+        let spec = format!("{PREFIX}{}", named(name, fields));
+        if spec.len() > 524288 {
+            w.set(self.status, "This Fiote request exceeds 512 KiB".into());
+            return;
+        }
+        let id = w.run(Some(self.item), None, &spec);
+        let p = self.clone();
+        w.on_run_end(id, move |w, state| {
+            w.forget_run(id);
+            if !w.rt.signal_alive(p.status.id) {
+                return;
+            }
+            let reply = match state {
+                RunState::Done(Some(reply)) => reply.get::<Arc<Status>>().cloned(),
+                RunState::Failed(e) => {
+                    w.set(p.status, e.clone());
+                    None
+                }
+                _ => None,
+            };
+            done(&p, w, reply.as_ref().map(|s| &s.visible));
+        });
+    }
     fn browser(self: &Rc<Self>, w: &mut World, body: NodeIdx, label: &str, url: &str) {
         let url = url.to_owned();
         if let Some(browser) = w.ext::<Browser>() {
@@ -231,31 +652,6 @@ impl Panel {
         } else {
             self.button(w, row, label, send);
         }
-    }
-    fn confirm(
-        self: &Rc<Self>,
-        w: &mut World,
-        row: NodeIdx,
-        label: &str,
-        name: &'static str,
-        fields: Value,
-    ) {
-        let armed = self.confirmed.borrow().as_deref() == Some(label);
-        let title = if armed {
-            format!("Confirm {label}")
-        } else {
-            label.into()
-        };
-        let label = label.to_owned();
-        self.operator_button(w, row, &title, move |p, w| {
-            if armed {
-                p.confirmed.take();
-                p.call(w, name, fields.clone());
-            } else {
-                p.confirmed.replace(Some(label.clone()));
-                w.notify(p.redraw.id);
-            }
-        });
     }
     fn inspect(self: &Rc<Self>, w: &mut World) {
         if !w.operation_allowed("inspect a Fiote") {
@@ -314,19 +710,20 @@ impl Panel {
         });
     }
     fn accept(self: &Rc<Self>, w: &mut World, snapshot: Arc<Status>) {
-        let visible_change = self.data.borrow().as_ref().is_none_or(|old| {
-            if old == &snapshot {
-                return false;
-            }
-            if w.peek(self.page) == Some(Page::Questions) {
-                return old.visible["questions"] != snapshot.visible["questions"];
-            }
-            true
-        });
+        let visible_change = self
+            .data
+            .borrow()
+            .as_ref()
+            .is_none_or(|old| old != &snapshot);
         let record = text(&snapshot.visible, "record");
         if self.inspecting.get() && !record.is_empty() && record == *self.record.borrow() {
             self.inspecting.set(false);
             w.report_operation(self.item, "inspect a Fiote");
+        }
+        // A thread's status names the Fiote it belongs to: what the thread's controls act for.
+        if !record.is_empty() && !self.thread.borrow().is_empty() && *self.record.borrow() != record
+        {
+            self.record.replace(record.into());
         }
         self.spoken(
             w,
@@ -338,8 +735,110 @@ impl Panel {
             w.notify(self.redraw.id);
         }
     }
-    pub fn open_account(&self, w: &mut World) {
-        w.set(self.page, Page::Connections);
+    /// Settings → Providers: `/connect`, `/login` and a Record's account entry.
+    pub fn open_account(self: &Rc<Self>, w: &mut World) {
+        self.open_page(w, Page::Settings(Section::Providers));
+    }
+    /// Shows `page`; Settings remembers what it replaced, for its "←".
+    fn open_page(self: &Rc<Self>, w: &mut World, page: Page) {
+        let now = w.peek(self.page).unwrap_or(Page::NewThread);
+        if let Page::Settings(section) = page {
+            self.section.set(section);
+            if !matches!(now, Page::Settings(_)) {
+                self.before.set(now);
+            }
+        }
+        w.set(self.drawer, false);
+        w.set(self.page, page);
+    }
+    /// Shows thread `thread` of Record `source` (empty: the Fiote's own) and marks it read.
+    fn open_thread(self: &Rc<Self>, w: &mut World, source: &str, thread: &str) {
+        self.source.replace(source.into());
+        if *self.thread.borrow() != thread {
+            self.thread.replace(thread.into());
+            w.notify(self.target_changed.id);
+        }
+        w.notify(self.conversation.id);
+        self.open_page(w, Page::Conversation);
+        self.mark(w, thread, None);
+    }
+    /// Marks thread `thread` read, and pins or unpins it.
+    fn mark(self: &Rc<Self>, w: &mut World, thread: &str, pinned: Option<bool>) {
+        if thread.is_empty() {
+            return;
+        }
+        if pinned.is_none() {
+            self.marking.replace(thread.into());
+        }
+        self.quiet(
+            w,
+            "ThreadMark",
+            json!({"thread":thread,"pinned":pinned,"read":true}),
+            move |p, w, reply| {
+                if let Some(pinned) = pinned.filter(|_| reply.is_some()) {
+                    w.set(
+                        p.status,
+                        if pinned { "Pinned" } else { "Unpinned" }.into(),
+                    );
+                }
+            },
+        );
+    }
+    /// `/stop-all`: every Fiote reply, waiting run and outside access stops.
+    pub fn stop_all(self: &Rc<Self>, w: &mut World) {
+        self.quiet(w, "StopAll", Value::Null, |p, w, reply| {
+            if reply.is_some() {
+                w.set(
+                    p.status,
+                    "Stopped every Fiote reply and outside access".into(),
+                );
+            }
+        });
+    }
+    /// Asks this computer's accounts for a page that offers their models.
+    fn ask_accounts(self: &Rc<Self>, w: &mut World) {
+        self.quiet(w, "Accounts", Value::Null, |p, w, reply| {
+            if let Some(s) = reply {
+                w.set(p.accounts, Rc::new(s["accounts"].clone()));
+            }
+        });
+    }
+    /// The person writes in the shown thread, or stopped; nothing when their defaults say others
+    /// do not see it.
+    pub fn writing(self: &Rc<Self>, w: &mut World, writing: bool) {
+        let shown = w.peek(self.defaults).unwrap_or(Value::Null)["writing"] != false;
+        let thread = self.thread.borrow().clone();
+        if !shown || thread.is_empty() {
+            return;
+        }
+        self.quiet(
+            w,
+            "Writing",
+            json!({"thread":thread,"writing":writing}),
+            |_, _, _| (),
+        );
+    }
+    /// The To line of the shown thread's composer.
+    pub fn recipients_line(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
+        conversation::to_line(self, w, parent);
+    }
+    /// The strip above the shown thread's composer: what waits for the person, one at a time.
+    /// `access` draws the workspace access the thread asked for, when it asked.
+    pub fn asking(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        access: impl FnOnce(&mut World, NodeIdx),
+    ) {
+        strip::mount(self, w, parent, access);
+    }
+    /// The line under the last message: who is writing or working.
+    pub fn activity_line(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
+        conversation::activity(self, w, parent);
+    }
+    /// A message author's face in the shown thread, `size` px.
+    pub fn author_face(self: &Rc<Self>, w: &mut World, parent: NodeIdx, author: &str, size: f32) {
+        faces::author(self, w, parent, author, size);
     }
 
     /// The chooser reacts to a connected session's advertised commands for this thread only.
@@ -386,6 +885,7 @@ impl Panel {
             })
             .collect()
     }
+    /// The shown thread's outside access and its account-private details (Thread details).
     pub fn thread_controls(self: &Rc<Self>, w: &mut World, body: NodeIdx) {
         let note = self.status;
         look::status(w, body, "Fiote conversation status", move |w| w.get(note));
@@ -395,55 +895,28 @@ impl Panel {
             let data = p.data.borrow().clone();
             let Some(data) = data else { return };
             let thread = p.thread.borrow().clone();
-            usage::details(&p, w, body, &data.visible, &thread);
-            if data.visible["agent"].is_null() {
-                caption(
-                    w,
-                    body,
-                    "Direct-model settings are available in Fiote setup.",
-                );
-            } else {
-                agent::session(&p, w, body, &data.visible);
-            }
-            for (label, cmd) in [
-                ("Open conversation tools", "OpenTools"),
-                ("Close conversation tools", "CloseTools"),
-            ] {
-                p.send_button(w, body, label, cmd, p.fields(json!({"thread":thread})));
-            }
-            if let Some(connection) = array(&data.visible["tool_connections"])
-                .iter()
-                .find(|c| text(c, "thread") == thread)
-            {
-                caption(w, body, text(connection, "url"));
-                if let Some(token) = data.tokens.get(&thread) {
-                    let token = token.clone();
-                    let url=text(connection,"url").to_owned();
-                    let secret=token.clone();
-                    p.operator_button(w,body,"Copy MCP connection",move|_,w|{
-                        let config=json!({"type":"http","name":"lince","url":url,"headers":[{"name":"Authorization","value":format!("Bearer {secret}")}]});
-                        w.copy_text(&config.to_string());
-                    });
-                    p.operator_button(w, body, "Copy private tool token", move |_, w| {
-                        w.copy_text(&token)
-                    });
-                }
-            }
+            w.untrack(|w| details::outside(&p, w, body, &data, &thread));
         });
-        questions::mount(self, w, body);
     }
 
     pub fn watch(self: &Rc<Self>, w: &mut World) {
         directories::listen(self, w);
         let panel = self.clone();
+        let full = w.memo(move |w| {
+            !matches!(
+                w.get(panel.page),
+                Page::Conversation | Page::NewThread
+            )
+        });
+        let panel = self.clone();
         w.effect(move |w| {
-            let page = w.get(panel.page);
+            let full = w.read(full);
             w.get(panel.target_changed);
             let (record, thread) = panel.target();
             let query = Watch {
                 record,
                 thread,
-                full: !matches!(page, Page::Conversations),
+                full,
             };
             let Ok(query) = serde_json::to_string(&query) else {
                 return;
@@ -543,28 +1016,6 @@ impl Panel {
             })
             .unwrap_or_default()
     }
-    fn conversation_button(
-        self: &Rc<Self>,
-        w: &mut World,
-        body: NodeIdx,
-        label: &str,
-        record: &str,
-        thread: &str,
-    ) {
-        if record.is_empty() || thread.is_empty() {
-            return;
-        }
-        let (record, thread) = (record.to_owned(), thread.to_owned());
-        self.button(w, body, label, move |p, w| {
-            if *p.record.borrow() != record {
-                p.choose(w, &record);
-            }
-            p.thread.replace(thread.clone());
-            w.notify(p.conversation.id);
-            w.notify(p.target_changed.id);
-            w.set(p.page, Page::Conversations);
-        });
-    }
     fn choose(self: &Rc<Self>, w: &mut World, record: &str) {
         if self.busy.get() || !w.operation_allowed("inspect a Fiote") {
             return;
@@ -573,95 +1024,111 @@ impl Panel {
         self.drafts.borrow_mut().clear();
         self.directory_pick.take();
         self.directory_grants.borrow_mut().clear();
-        self.connection.take();
         self.thread.borrow_mut().clear();
         self.record.replace(record.into());
         w.notify(self.conversation.id);
-        self.confirmed.take();
         self.data.take();
         w.notify(self.redraw.id);
         w.notify(self.target_changed.id);
     }
+    /// The frame: the sidebar (threads, or Settings' sections) and the page beside it. Below
+    /// 680 px, and in the compact Sand, the sidebar is a drawer over the page.
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
-            let outer = w.node(
+            let frame = w.node(
                 root,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .clip(),
+                look::sand_visual(),
+            );
+            let side_layout = LayoutStyle::column()
+                .w(Sizing::Fixed(SIDEBAR))
+                .h(Sizing::Fill(1.))
+                .pad(8.)
+                .gap(8.)
+                .clip();
+            let main_layout = LayoutStyle::column()
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fill(1.))
+                .gap(4.)
+                .clip();
+            let gone = LayoutStyle::default().fixed(0., 0.).clip();
+            let side = w.node(
+                frame,
+                NodeKind::Box,
+                side_layout,
+                Visual {
+                    fill: SIDE,
+                    ..Visual::NONE
+                },
+            );
+            let main = w.node(frame, NodeKind::Box, main_layout, Visual::NONE);
+            let item = p.item;
+            let compact = p.compact.get();
+            let narrow = w.memo(move |w| compact || w.item_size(item)[0] < NARROW);
+            let in_settings = {
+                let page = p.page;
+                w.memo(move |w| matches!(w.get(page), Page::Settings(_)))
+            };
+            let drawer = p.drawer;
+            w.effect(move |w| {
+                let narrow = w.read(narrow);
+                let open = w.get(drawer);
+                w.untrack(|w| {
+                    let shown = match (narrow, open) {
+                        (true, true) => (side_layout.w(Sizing::Fill(1.)), gone),
+                        (true, false) => (gone, main_layout),
+                        _ => (side_layout, main_layout),
+                    };
+                    w.set_layout(side, shown.0);
+                    w.set_layout(main, shown.1);
+                });
+            });
+            // The drawer covers the page and takes the keyboard; Escape gives it back.
+            w.effect(move |w| {
+                if !(w.read(narrow) && w.get(drawer)) {
+                    return;
+                }
+                w.untrack(|w| {
+                    lince_controls::popup::escape_closes(
+                        w,
+                        side,
+                        Rc::new(move |w: &mut World| w.set(drawer, false)),
+                    );
+                    if let Some(first) = first_focusable(w, side) {
+                        w.set_focus(Some(first));
+                    }
+                });
+            });
+            let panel = p.clone();
+            w.effect(move |w| {
+                let settings = w.read(in_settings);
+                w.untrack(|w| {
+                    if settings {
+                        sidebar::sections(&panel, w, side);
+                    } else if !compact {
+                        sidebar::threads(&panel, w, side);
+                    }
+                });
+            });
+            let body = w.node(
+                main,
                 NodeKind::Box,
                 LayoutStyle::column()
                     .w(Sizing::Fill(1.))
                     .h(Sizing::Fill(1.))
-                    .pad(12.)
-                    .gap(6.)
                     .clip(),
-                look::sand_visual(),
-            );
-            let header = w.node(
-                outer,
-                NodeKind::Box,
-                LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6., 4.).align(
-                    lince_content::style::Align::Start,
-                    lince_content::style::Align::Centre,
-                ),
                 Visual::NONE,
             );
-            look::heading(w, header, "Fiotes");
-            let (page, toggle) = (p.page, p.page);
-            let manage = look::bound_button(
-                w,
-                header,
-                "Manage Fiote",
-                move |w| {
-                    if w.get(page) == Page::Conversations {
-                        "Manage Fiote".into()
-                    } else {
-                        "Back to conversations".into()
-                    }
-                },
-                move |w| {
-                    let now = w.peek(toggle).unwrap_or(Page::Conversations);
-                    w.set(
-                        toggle,
-                        if now == Page::Conversations {
-                            Page::Manage
-                        } else {
-                            Page::Conversations
-                        },
-                    );
-                },
-            );
-            w.effect(move |w| {
-                let current = w.get(page);
-                let open = current != Page::Conversations;
-                w.untrack(|w| {
-                    // Closing the Assistant cancels capture and discards
-                    // wake examples. Ordinary navigation stays available.
-                    if current == Page::Assistant {
-                        w.part_key(manage, "geist-authority");
-                    } else {
-                        w.rows.part_keys.remove(&manage);
-                    }
-                    let name: Arc<str> = if open {
-                        "Back to conversations".into()
-                    } else {
-                        "Manage Fiote".into()
-                    };
-                    w.semantics(
-                        manage,
-                        Semantics {
-                            role: Role::Button,
-                            name: Some(name),
-                            expanded: Some(open),
-                            ..Default::default()
-                        },
-                    );
-                });
-            });
             let status = p.status;
             let line = w.bound_label(
-                outer,
-                LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::BODY, look::INK),
+                main,
+                LayoutStyle::default().w(Sizing::Fill(1.)).pad_xy(16., 4.),
+                look::text(look::SMALL, SECONDARY),
                 move |w| w.get(status),
             );
             w.semantics(
@@ -673,182 +1140,29 @@ impl Panel {
                     ..Default::default()
                 },
             );
-            let split = w.node(
-                outer,
-                NodeKind::Box,
-                LayoutStyle::row()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .gap(12.),
-                Visual::NONE,
-            );
-            let roster = w.node(
-                split,
-                NodeKind::Scroll,
-                LayoutStyle {
-                    padding: [0., 0., 8., 0.],
-                    ..LayoutStyle::column()
-                        .w(Sizing::Fill(27.))
-                        .h(Sizing::Fill(1.))
-                        .max_w(240.)
-                        .gap(5.)
-                        .scroll_y()
-                },
-                Visual::NONE,
-            );
-            let rule = w.node(
-                split,
-                NodeKind::Box,
-                LayoutStyle::default()
-                    .w(Sizing::Fixed(look::LINE))
-                    .h(Sizing::Fill(1.)),
-                Visual {
-                    fill: look::ACCENT,
-                    ..Visual::NONE
-                },
-            );
-            let body = w.node(
-                split,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(73.))
-                    .h(Sizing::Fill(1.))
-                    .gap(6.)
-                    .scroll_y(),
-                Visual::NONE,
-            );
-            let settings = w.node(
-                outer,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fixed(0.))
-                    .gap(6.)
-                    .scroll_y()
-                    .clip(),
-                Visual::NONE,
-            );
-            w.effect(move |w| {
-                let managing = w.get(page) != Page::Conversations;
-                w.untrack(|w| {
-                    let gone = LayoutStyle::default().fixed(0., 0.).clip();
-                    w.set_layout(
-                        split,
-                        if managing {
-                            gone
-                        } else {
-                            LayoutStyle::row()
-                                .w(Sizing::Fill(1.))
-                                .h(Sizing::Fill(1.))
-                                .gap(12.)
-                        },
-                    );
-                    w.set_layout(
-                        settings,
-                        if managing {
-                            LayoutStyle::column()
-                                .w(Sizing::Fill(1.))
-                                .h(Sizing::Fill(1.))
-                                .gap(6.)
-                                .scroll_y()
-                        } else {
-                            LayoutStyle::column()
-                                .w(Sizing::Fill(1.))
-                                .h(Sizing::Fixed(0.))
-                                .clip()
-                        },
-                    );
-                    let _ = rule;
-                });
-            });
-            let top = look::stack(w, settings);
-            let show_credits = w.signal(false);
-            let panel = p.clone();
-            w.effect(move |w| {
-                if w.get(page) == Page::Conversations {
-                    return;
-                }
-                let p = panel.clone();
-                w.untrack(|w| {
-                    let tabs = look::wrap_row(w, top);
-                    if w.peek(page) == Some(Page::Assistant) {
-                        w.part_key(tabs, "geist-authority");
-                    }
-                    for page in [
-                        Page::Manage,
-                        Page::Agent,
-                        Page::Connections,
-                        Page::Questions,
-                        Page::Assistant,
-                    ] {
-                        let signal = p.page;
-                        look::button(w, tabs, page.name(), move |w| w.set(signal, page));
-                    }
-                    let extras = look::wrap_row(w, top);
-                    p.button(w, extras, "Refresh", |p, w| p.inspect(w));
-                    look::button(w, extras, "Fiote licenses and credits", move |w| {
-                        let on = w.peek(show_credits).unwrap_or(false);
-                        w.set(show_credits, !on);
-                    });
-                });
-            });
-            let credits = look::stack(w, settings);
-            w.effect(move |w| {
-                if w.get(show_credits) {
-                    for &(name, author, notice) in crate::credits::ENTRIES {
-                        let open = w.signal(false);
-                        look::button(w, credits, &format!("{name} · {author}"), move |w| {
-                            let on = w.peek(open).unwrap_or(false);
-                            w.set(open, !on);
-                        });
-                        w.effect(move |w| {
-                            if w.get(open) {
-                                caption(w, credits, notice);
-                            }
-                        });
-                    }
-                }
-            });
-            let pages = look::stack(w, settings);
             let panel = p.clone();
             w.effect(move |w| {
                 let page = w.get(panel.page);
-                w.get(panel.redraw);
-                w.untrack(|w| {
-                    let snapshot = panel.data.borrow().clone();
-                    if let Some(s) = snapshot {
-                        match page {
-                            Page::Conversations => panel.dashboard(w, roster, body, &s.visible),
-                            Page::Manage => management::show(&panel, w, pages, &s),
-                            Page::Agent => agent::show(&panel, w, pages, &s.visible),
-                            Page::Connections => connections::show(&panel, w, pages, &s.visible),
-                            Page::Questions | Page::Assistant => (),
-                        }
-                    }
-                });
-            });
-            let panel = p.clone();
-            w.effect(move |w| {
-                if w.get(panel.page) != Page::Agent {
-                    return;
+                if page == Page::Conversation {
+                    w.get(panel.conversation);
                 }
-                let terminal = panel.clone();
-                let login = w.memo(move |w| {
-                    w.get(terminal.redraw);
-                    let status = terminal.data.borrow();
-                    let s = &status.as_ref()?.visible;
-                    let id = s["agent_info"]["terminalLogin"].as_str()?;
-                    Some((text(s, "record").to_owned(), id.to_owned()))
-                });
-                w.effect(move |w| {
-                    if let Some((record, id)) = w.read(login) {
-                        if let Some(terminal) = w.ext::<lince_component_hosts::FioteLoginTerminal>()
-                        {
-                            let login = operator_group(w, pages);
-                            (terminal.0)(w, login, &record, &id);
+                w.untrack(|w| match page {
+                    Page::Conversation => conversation::show(&panel, w, body, narrow),
+                    Page::NewThread => new_thread::show(&panel, w, body, narrow),
+                    Page::Details => details::show(&panel, w, body),
+                    Page::Settings(section) => {
+                        let shown = panel.data.borrow().clone().unwrap_or_else(|| {
+                            Arc::new(Status {
+                                visible: Value::Null,
+                                tokens: BTreeMap::new(),
+                            })
+                        });
+                        let page = if w.read(narrow) {
+                            sidebar::drawer_bar(&panel, w, body, "Sections")
                         } else {
-                            caption(w, pages, "Private agent login terminal unavailable");
-                        }
+                            body
+                        };
+                        settings::show(&panel, w, page, section, &shown);
                     }
                 });
             });
@@ -858,183 +1172,7 @@ impl Panel {
             w.on_cleanup(move |_| {
                 closed.live.set(closed.live.get().wrapping_add(1));
             });
-            let panel = p.clone();
-            w.effect(move |w| {
-                let page = w.get(panel.page);
-                if page == Page::Questions {
-                    questions::mount(&panel, w, pages);
-                }
-                if page == Page::Assistant {
-                    let private = operator_group(w, pages);
-                    assistant::mount(&panel, w, private);
-                    voice::mount(&panel, w, private);
-                }
-            });
-            let panel = p.clone();
-            w.effect(move |w| {
-                let page = w.get(panel.page);
-                w.get(panel.conversation);
-                if page != Page::Conversations {
-                    return;
-                }
-                let Some(view) = w.ext::<Conversations>() else {
-                    return;
-                };
-                let (record, thread) = panel.target();
-                if record.is_empty() {
-                    return;
-                }
-                let p = panel.clone();
-                let changed = Rc::new(move |w: &mut World, thread: String| {
-                    if *p.thread.borrow() != thread {
-                        p.thread.replace(thread);
-                        w.notify(p.target_changed.id);
-                    }
-                });
-                let source = panel.clone();
-                let catalog = Rc::new(move |w: &mut World| {
-                    w.get(source.redraw);
-                    let data = source.data.borrow();
-                    let Some(s) = data.as_ref().map(|s| &s.visible) else {
-                        return Vec::new();
-                    };
-                    let running = array(&s["running"]);
-                    let mut out: Vec<_> = array(&s["tasks"])
-                        .iter()
-                        .map(|t| {
-                            let id = text(t, "thread");
-                            (
-                                id.to_owned(),
-                                text(t, "task").to_owned(),
-                                text(t, "title").to_owned(),
-                                running.iter().any(|r| r.as_str() == Some(id)),
-                            )
-                        })
-                        .collect();
-                    for id in running.iter().filter_map(Value::as_str) {
-                        if !out.iter().any(|(thread, ..)| thread == id) {
-                            out.push((id.into(), String::new(), String::new(), true));
-                        }
-                    }
-                    out.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| b.0.cmp(&a.0)));
-                    out
-                });
-                (view.0)(w, body, panel.item, &record, &thread, changed, catalog);
-            });
             p.watch(w);
         })
-    }
-
-    /// The conversations: each Fiote of the roster a button (its name, and under it how it
-    /// stands and its model; the chosen one in the accent), and beside them the conversation.
-    fn dashboard(self: &Rc<Self>, w: &mut World, list: NodeIdx, body: NodeIdx, s: &Value) {
-        let roster = array(&s["fiotes"]);
-        const SIZE: usize = 20;
-        let page = self
-            .roster_page
-            .get()
-            .min(roster.len().saturating_sub(1) / SIZE);
-        for f in roster.iter().skip(page * SIZE).take(SIZE) {
-            let id = text(f, "record").to_owned();
-            let title = text(f, "title");
-            let state = &f["dashboard"];
-            let selected = *self.record.borrow() == id;
-            let status = if state.is_object() {
-                if state["working"].as_bool() == Some(true) {
-                    "Working"
-                } else if state["ready"].as_bool() == Some(true) {
-                    "Idle"
-                } else {
-                    "Needs setup"
-                }
-            } else if selected {
-                if !array(&s["running"]).is_empty() {
-                    "Working"
-                } else if s["settings"]["enabled"].as_bool() == Some(false)
-                    || s["requires_credential"].as_bool() == Some(true)
-                        && s["has_key"].as_bool() != Some(true)
-                {
-                    "Needs setup"
-                } else {
-                    "Idle"
-                }
-            } else {
-                ""
-            };
-            let model = state["model"]
-                .as_str()
-                .or_else(|| selected.then(|| text(&s["settings"], "model")))
-                .filter(|m| !m.is_empty());
-            let detail = match model {
-                Some(model) if !status.is_empty() => format!("{status} · {model}"),
-                Some(model) => model.to_owned(),
-                None => status.to_owned(),
-            };
-            let panel = self.clone();
-            let visual = Visual {
-                fill: if selected { look::ACCENT } else { 0 },
-                ..look::button_visual()
-            };
-            let node = w.node(
-                list,
-                NodeKind::Box,
-                look::button_layout().w(Sizing::Fill(1.)),
-                visual,
-            );
-            w.label(
-                node,
-                LayoutStyle::default().w(Sizing::Fill(1.)),
-                look::text(look::BODY, look::INK),
-                title,
-            );
-            if !detail.is_empty() {
-                w.label(
-                    node,
-                    LayoutStyle::default().w(Sizing::Fill(1.)),
-                    look::text(DETAIL, look::INK),
-                    &detail,
-                );
-            }
-            look::make_button(w, node, Some(title.into()), move |w| panel.choose(w, &id));
-            w.semantics(
-                node,
-                Semantics {
-                    role: Role::Button,
-                    name: Some(title.into()),
-                    value: (!detail.is_empty()).then(|| detail.into()),
-                    selected: Some(selected),
-                    ..Default::default()
-                },
-            );
-        }
-        let row = look::wrap_row(w, list);
-        for (label, index) in [
-            ("Previous", page.checked_sub(1)),
-            (
-                "Next",
-                ((page + 1) * SIZE < roster.len()).then_some(page + 1),
-            ),
-        ] {
-            if let Some(index) = index {
-                self.button(w, row, label, move |p, w| {
-                    p.roster_page.set(index);
-                    w.notify(p.redraw.id);
-                });
-            }
-        }
-        if !self.record.borrow().is_empty() {
-            character::bubble(w, body, |w, bubble| {
-                caption(w, bubble, text(s, "assistant_reply"));
-                let current = self.record.borrow().clone();
-                look::label(w, bubble, look::SMALL, look::INK, &current);
-            });
-            self.send_button(
-                w,
-                body,
-                "Prepare conversation",
-                "Prepare",
-                self.fields(json!({})),
-            );
-        }
     }
 }

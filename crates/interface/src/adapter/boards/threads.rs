@@ -198,6 +198,7 @@ pub async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, S
             let delivered = delivery.get(uid);
             json!({
                 "uid": uid, "body": body, "author_name": author_name, "message_state": state,
+                "created_at": text(r, "created_at"),
                 "parts": parts.map(J::to_string), "plan": plan,
                 "tool": tool.map(|t| json!({ "status": t["status"], "preview": t["preview"], "has_diff": t["has_diff"] }).to_string()),
                 "transcript": tool.and_then(|t| t["thread"].as_str()).map(|t| json!([t])),

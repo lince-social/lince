@@ -92,6 +92,25 @@ impl Store {
         .map_err(|_| "Credential reader stopped".to_string())?
     }
 
+    /// When the credential in `slot` was last written, or `None` when none is saved. A check of
+    /// an account made before this time was about an earlier credential.
+    pub async fn saved_at(&self, slot: &str) -> Result<Option<std::time::SystemTime>, String> {
+        let store = self.clone();
+        let slot = slot.to_owned();
+        tokio::task::spawn_blocking(move || -> Result<Option<std::time::SystemTime>, String> {
+            match fs::symlink_metadata(store.path(&slot, "json")) {
+                Ok(metadata) => metadata
+                    .modified()
+                    .map(Some)
+                    .map_err(|_| String::from("Cannot inspect the saved provider credential")),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(String::from("Cannot inspect the saved provider credential")),
+            }
+        })
+        .await
+        .map_err(|_| "Credential reader stopped".to_string())?
+    }
+
     pub async fn put(&self, slot: String, secret: Secret) -> Result<(), String> {
         self.write(slot, secret, None, false).await.map(|_| ())
     }

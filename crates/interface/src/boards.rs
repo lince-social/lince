@@ -572,6 +572,35 @@ fn install_hosts(w: &mut World, boards: &Boards) {
         },
     ))));
     let (outbox, drafts) = (boards.outbox(), boards.drafts());
+    w.set_ext(Rc::new(lince_component_hosts::ThreadView(Rc::new(
+        move |w, parent, record, thread, left| {
+            let item = w.rows.item[parent as usize];
+            let threads = w.own_sub();
+            let messages = w.own_sub();
+            let def = lince_boards::threads::ThreadsDef {
+                record,
+                threads,
+                messages,
+            };
+            let handle = lince_boards::threads::thread_view(
+                w,
+                item,
+                parent,
+                def,
+                outbox.clone(),
+                drafts.clone(),
+                thread,
+                left,
+            );
+            w.on_cleanup(move |w| {
+                for sub in [threads, messages] {
+                    w.unsubscribe(sub);
+                }
+            });
+            handle
+        },
+    ))));
+    let (outbox, drafts) = (boards.outbox(), boards.drafts());
     let subs: RefCell<std::collections::HashMap<(ItemId, u64), (SubId, SubId)>> =
         RefCell::default();
     w.set_ext(Rc::new(lince_component_hosts::Threads(Rc::new(

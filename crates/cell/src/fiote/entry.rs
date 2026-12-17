@@ -38,7 +38,7 @@ impl Host {
                     .await
                     .map_err(|error| error.to_string())?;
             let running = match &receipt.thread {
-                Some(thread) => self.running.lock().await.contains_key(thread),
+                Some(thread) => self.running.lock().await.in_thread(thread),
                 None => false,
             };
             receipt.state = match metadata
@@ -225,7 +225,11 @@ impl Host {
             return Err("Eight Fiote conversations are running. Keep this request and retry when one finishes.".into());
         }
         if let Some(conversation) = &conversation
-            && self.running.lock().await.contains_key(&conversation.thread)
+            && self
+                .running
+                .lock()
+                .await
+                .contains_key(&(conversation.thread.clone(), target.clone()))
         {
             return Err(
                 "Fiote is still replying in this conversation. Wait for its reply or Stop the run."

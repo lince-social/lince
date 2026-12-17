@@ -931,3 +931,57 @@ pub struct ItemPlacement {
 /// the toolbar has no floor button.
 #[derive(Clone)]
 pub struct FloorEditor(pub Rc<dyn Fn(&mut World, u8)>);
+
+/// What one thread shown alone gives its host (Boards' single-thread view, which the Fiote Castle
+/// hosts): the thread's Record, its "Delete this thread?" question, its composer and its calls.
+#[derive(Clone)]
+pub struct ThreadHandle {
+    /// The thread's Record: its `head` is the thread's title.
+    pub thread: RecordId,
+    /// Asks "Delete this thread?"; deleting it runs the view's `left`.
+    pub delete: Rc<dyn Fn(&mut World)>,
+    /// Sends `text` as the composer sends what was typed and sent with Enter.
+    pub submit: Rc<dyn Fn(&mut World, &str)>,
+    /// Puts the caret in the message field.
+    pub focus: Rc<dyn Fn(&mut World)>,
+    /// Opens a Record as the thread's own links do.
+    pub open: Rc<dyn Fn(&mut World, RecordId)>,
+    /// The thread's call controls under a node (Boards' call bar).
+    pub call: Rc<ForPage>,
+    /// One line under a node while a call is live in the thread: who is in it and "Join call".
+    pub live_call: Rc<ForPage>,
+    /// Adds `text` to the end of the message field, for review before it is sent.
+    pub draft: Rc<dyn Fn(&mut World, &str)>,
+}
+
+/// `(world, parent, record, thread, left)`: thread `thread` of `record` alone under `parent`, its
+/// messages and composer without the threads' header, tabs or settings; `left` runs when the
+/// thread is deleted from it.
+pub type ForThreadView =
+    dyn Fn(&mut World, NodeIdx, RecordId, RecordId, Rc<dyn Fn(&mut World)>) -> ThreadHandle;
+pub struct ThreadView(pub Rc<ForThreadView>);
+
+/// One workspace grant a Fiote holds now (Fiote Settings → Permissions): who holds it, in which
+/// thread, on what, and what it allows, in words.
+#[derive(Clone, PartialEq)]
+pub struct FioteGrant {
+    pub key: String,
+    pub who: String,
+    pub thread: String,
+    pub target: String,
+    pub allows: String,
+}
+/// The grants a Fiote Castle's Cell holds, as a tracked read.
+pub type ListFioteGrants = dyn Fn(&mut World, lince_content::vocab::ItemId) -> Vec<FioteGrant>;
+/// Revokes grant `key` at once.
+pub type RevokeFioteGrant = dyn Fn(&mut World, &str);
+/// The live workspace grants of Fiotes, and how to revoke one. With none installed, Permissions
+/// lists only outside connections.
+pub struct FioteGrants {
+    pub list: Rc<ListFioteGrants>,
+    pub revoke: Rc<RevokeFioteGrant>,
+}
+
+/// Opens Configuration at its Fiote appearance page. With none installed, Fiote Settings shows
+/// the appearance page itself ([`FioteAppearance`]).
+pub struct OpenFioteAppearance(pub Rc<dyn Fn(&mut World)>);

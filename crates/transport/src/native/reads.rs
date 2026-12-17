@@ -78,17 +78,27 @@ impl State {
         context: &Context,
         pinned: Option<&str>,
     ) -> Result<Value, String> {
-        let mut value = self
+        let session = self
             .extension(&context.thread, "lince.fiote-session")
             .await?;
         let missing = "No instructions are pinned to this Fiote session.";
-        let object = value.as_object_mut().ok_or(missing)?;
-        if object.get("fiote").and_then(Value::as_str) != Some(context.record.as_str()) {
-            return Err(missing.into());
+        // Each Fiote of the thread keeps its own entry; an older session holds one Fiote only.
+        let sources = match session
+            .get("fiotes")
+            .and_then(|fiotes| fiotes.get(context.record.as_str()))
+        {
+            Some(entry) => entry.get("sources"),
+            None if session.get("fiote").and_then(Value::as_str)
+                == Some(context.record.as_str()) =>
+            {
+                session.get("sources")
+            }
+            None => return Err(missing.into()),
         }
-        for source in object
-            .get("sources")
-            .and_then(Value::as_array)
+        .cloned()
+        .ok_or("Missing instruction sources.")?;
+        for source in sources
+            .as_array()
             .ok_or("Missing instruction sources.")?
         {
             self.record(
@@ -100,8 +110,7 @@ impl State {
             .await?;
         }
         let system = pinned.ok_or("Reconnect this session to restore its pinned instructions.")?;
-        object.insert("system".into(), system.into());
-        Ok(value)
+        Ok(json!({"fiote": context.record, "sources": sources, "system": system}))
     }
 
     pub(super) async fn query(&mut self, arguments: Value) -> Result<Value, String> {

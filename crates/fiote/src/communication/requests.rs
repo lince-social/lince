@@ -3,7 +3,7 @@
 //! credential is read while enumerating a service.
 use crate::{
     acp, assistant, connection,
-    config::{Request as Fiote, Secret, Settings},
+    config::{Recipient, Request as Fiote, Secret, Settings, ThreadChoice, ThreadQuery},
     speech::{ListeningMode, Mode, Request as Speech, endpoint, recognition, voice, wake},
 };
 use serde_json::{Value, json};
@@ -77,6 +77,18 @@ pub fn arguments() -> &'static Value {
             "Configure" => Configure {record:String, settings:Settings, api_key:Option<Secret>},
             "Stop" => Stop {thread:String},
             "StopChild" => StopChild {record:String, thread:String},
+            "StopFiote" => StopFiote {thread:String, fiote:String},
+            "AskAgain" => AskAgain {thread:String, fiote:String},
+            "Accounts" => Accounts,
+            "UseAccount" => UseAccount {record:String, account:String, model:String},
+            "AccountModel" => AccountModel {account:String, model:String, favorite:Option<bool>, default:bool},
+            "StopAll" => StopAll,
+            "ThreadList" => ThreadList {query:ThreadQuery},
+            "ThreadMark" => ThreadMark {thread:String, pinned:Option<bool>, read:bool},
+            "NewThread" => NewThread {source:Option<String>, title:String, recipients:Vec<Recipient>, choices:Vec<ThreadChoice>},
+            "Recipients" => Recipients {thread:String, recipients:Vec<Recipient>},
+            "ThreadChoose" => ThreadChoose {thread:String, choice:ThreadChoice},
+            "Writing" => Writing {thread:String, writing:bool},
         });
         let connections = variants!(Connection {
             "inspect" => Inspect,

@@ -260,7 +260,7 @@ async fn working_directory_changes_preserve_running_turns_and_apply_to_future_tu
         .contains("Stop this Fiote")
     );
     set_directory(&host, &parent, &next).await;
-    assert!(host.running.lock().await.contains_key(&thread));
+    assert!(host.running.lock().await.in_thread(&thread));
     assert_directory(&host, &record, &next, &parent).await;
     provider.proceed.notify_one();
     wait(&host).await;

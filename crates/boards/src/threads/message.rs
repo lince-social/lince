@@ -30,6 +30,10 @@ const TEXT_PREVIEW: usize = 16_384;
 const IMAGE_WIDTH: f32 = 480.0;
 /// The key of a body's last block, less its generation (no block id is this large in practice).
 const TAIL: u64 = u64::MAX;
+/// The widest a message runs in a thread shown alone, however wide its view.
+const READABLE: f32 = 720.0;
+/// An author's face in a thread shown alone.
+const FACE: f32 = 28.0;
 
 /// How message bodies look.
 fn look(w: &World) -> MdLook {
@@ -59,10 +63,15 @@ pub(super) fn row(
     rows: Memo<Vec<Row>>,
     st: &Rc<St>,
 ) -> NodeIdx {
+    let layout = LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0);
     let row = w.owner_node(
         list,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+        if st.single {
+            layout.max_w(READABLE)
+        } else {
+            layout
+        },
         Visual::NONE,
     );
     w.semantics(
@@ -148,15 +157,22 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
             },
             Visual::NONE,
         );
-        w.node(
-            who,
-            NodeKind::Box,
-            LayoutStyle::default().fixed(20.0, 20.0),
-            Visual {
-                fill: kit::INK,
-                ..Visual::NONE
-            },
-        );
+        // A thread shown alone has the author's face from its agent, and none for one's own.
+        if st.single {
+            if let Some(agent) = w.peek(st.agent).flatten() {
+                agent.face(w, who, &name, FACE);
+            }
+        } else {
+            w.node(
+                who,
+                NodeKind::Box,
+                LayoutStyle::default().fixed(20.0, 20.0),
+                Visual {
+                    fill: kit::INK,
+                    ..Visual::NONE
+                },
+            );
+        }
         let shown: Arc<str> = if !name.is_empty() {
             name
         } else if private {
@@ -165,6 +181,15 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
             Arc::from("Unknown author")
         };
         kit::label(w, who, 14.0, kit::INK, &shown);
+        if st.single
+            && let Some(agent) = w.peek(st.agent).flatten()
+        {
+            let at = st.text(w, r, f.created);
+            let said = agent.when(&at);
+            if !said.is_empty() {
+                kit::label(w, who, 13.0, kit::MUTED, &said);
+            }
+        }
     }
     let row = w.node(
         row,

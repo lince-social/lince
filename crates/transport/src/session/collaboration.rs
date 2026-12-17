@@ -87,7 +87,7 @@ impl Session {
         focus: String,
     ) -> Vec<ServerMessage> {
         if self.collaboration.records.contains(record_uid)
-            && matches!(property.as_str(), "head" | "body")
+            && engine::presence::valid_property(&property, &anchor, &focus)
             && anchor.len() <= MAX_CURSOR_BYTES
             && focus.len() <= MAX_CURSOR_BYTES
             && self.may_read_document(record_uid).await

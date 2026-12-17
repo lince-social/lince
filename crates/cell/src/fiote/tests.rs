@@ -9,6 +9,8 @@ mod entry;
 mod handoff;
 mod intake;
 mod live_voice;
+mod providers;
+mod threads;
 mod working_directory;
 mod workspace_inference;
 
@@ -484,7 +486,7 @@ async fn agent_settings_save_directory_and_reject_changes_while_running() {
     assert!(status.agent_info.unwrap()["connectionCheck"].is_null());
     let (stop, _) = watch::channel(false);
     host.running.lock().await.insert(
-        thread.clone(),
+        (thread.clone(), record.clone()),
         Running {
             record: record.clone(),
             stop,
@@ -513,7 +515,10 @@ async fn agent_settings_save_directory_and_reject_changes_while_running() {
                 .contains("Stop this Fiote")
         );
     }
-    host.running.lock().await.remove(&thread);
+    host.running
+        .lock()
+        .await
+        .remove(&(thread.clone(), record.clone()));
     let saved = host.load(&record).unwrap().unwrap().agent.unwrap();
     assert_eq!(
         saved.directory,
@@ -787,7 +792,7 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
     );
     let (stop, _) = watch::channel(false);
     host.running.lock().await.insert(
-        thread.clone(),
+        (thread.clone(), record.clone()),
         Running {
             record: record.clone(),
             stop,
@@ -798,7 +803,10 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
         changed,
         "a run leaves the digest"
     );
-    host.running.lock().await.remove(&thread);
+    host.running
+        .lock()
+        .await
+        .remove(&(thread.clone(), record.clone()));
     assert_eq!(host.live_digest(&record).await, changed);
 }
 
@@ -872,7 +880,7 @@ async fn laboratory_hello_is_persisted_without_changing_fiote_settings() {
     assert_eq!(report.reply, "Hello!");
     assert!(report.persisted);
     assert!(!report.tools_enabled);
-    let context = host.inspect_context(thread).await.unwrap().unwrap();
+    let context = host.inspect_context(thread, &record).await.unwrap().unwrap();
     assert_eq!(context["tools"], json!([]));
     let serialized = serde_json::to_string(&report).unwrap();
     assert!(!serialized.contains("secret-test-value"));
@@ -1404,7 +1412,7 @@ async fn missing_credentials_delay_activations_and_context_inspection_links_repo
         .engine
         .act(
             Action::CreateThread {
-                target: record,
+                target: record.clone(),
                 head: "Reported child".into(),
             },
             None,
@@ -1439,7 +1447,7 @@ async fn missing_credentials_delay_activations_and_context_inspection_links_repo
             .await
             .is_err()
     );
-    let context = host.inspect_context(&thread).await.unwrap().unwrap();
+    let context = host.inspect_context(&thread, &record).await.unwrap().unwrap();
     assert!(
         context["messages"]
             .to_string()
@@ -1655,7 +1663,7 @@ async fn mentioned_agents_use_native_tools_and_cannot_be_triggered_remotely() {
 }
 
 #[tokio::test]
-async fn changing_the_mentioned_agent_replaces_its_instructions_and_session() {
+async fn mentioning_another_fiote_keeps_every_participants_instructions_and_session() {
     let (host, script, _root, agent, thread) = fixture(false).await;
     let other = host
         .handle(Request::Create {
@@ -1685,17 +1693,23 @@ async fn changing_the_mentioned_agent_replaces_its_instructions_and_session() {
     save(&host.path(&other).unwrap(), &config).unwrap();
     host.send(&thread, "hello").await.unwrap();
     wait(&host).await;
-    let saved_session = host.directory.join(format!("agent-session-{thread}.json"));
+    let saved_session = host.run_path("agent-session", &thread, &agent);
     save(&saved_session, &json!({"session":"older-agent-session"})).unwrap();
     host.send(&thread, "hello again").await.unwrap();
     wait(&host).await;
     assert!(saved_session.exists());
     host.send(&thread, "@Reviewer hello").await.unwrap();
     wait(&host).await;
-    assert!(!saved_session.exists());
+    // The Reviewer answers with its own instructions and session; the thread's Fiote keeps
+    // its own.
+    assert!(saved_session.exists());
     assert_eq!(
-        host.instruction_snapshot(&thread).unwrap().unwrap()["fiote"],
+        host.instruction_snapshot(&thread, &other).unwrap().unwrap()["fiote"],
         other
+    );
+    assert_eq!(
+        host.instruction_snapshot(&thread, &agent).unwrap().unwrap()["fiote"],
+        agent
     );
     {
         let observed = script.observed.lock().unwrap();
@@ -1703,20 +1717,21 @@ async fn changing_the_mentioned_agent_replaces_its_instructions_and_session() {
         assert!(prompt.contains("Review carefully."));
         assert!(!prompt.contains("Be useful. This is my prompt."));
     }
+    // In a thread without standing recipients too, every Fiote a message mentions answers it.
     let count = rows(&host, &thread).await.len();
-    assert!(
-        host.send(&thread, &format!("@{agent} @Reviewer hello"))
-            .await
-            .unwrap_err()
-            .contains("one Fiote")
-    );
-    assert_eq!(rows(&host, &thread).await.len(), count);
+    host.send(&thread, &format!("@{agent} @Reviewer hello"))
+        .await
+        .unwrap()
+        .unwrap();
+    wait(&host).await;
+    assert_eq!(rows(&host, &thread).await.len(), count + 3);
     host.send(&thread, "hello original Fiote").await.unwrap();
     wait(&host).await;
-    assert_eq!(
-        host.instruction_snapshot(&thread).unwrap().unwrap()["fiote"],
-        agent
-    );
+    {
+        let observed = script.observed.lock().unwrap();
+        let (prompt, _) = observed.last().unwrap();
+        assert!(prompt.contains("Be useful. This is my prompt."));
+    }
 }
 
 struct NativeScript {
@@ -1780,7 +1795,7 @@ impl Provider for FactConversation {
 
 #[tokio::test]
 async fn ordinary_conversation_can_record_a_fact_then_discuss_without_recording() {
-    let (mut host, _, _root, _, thread) = fixture(false).await;
+    let (mut host, _, _root, record, thread) = fixture(false).await;
     let target = host
         .engine
         .act(
@@ -1809,7 +1824,11 @@ async fn ordinary_conversation_can_record_a_fact_then_discuss_without_recording(
         host.record(&target).await.unwrap().quantity.to_string(),
         "42"
     );
-    let supplied = host.inspect_context(&thread).await.unwrap().unwrap();
+    let supplied = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         supplied["scope"]
             .as_str()
@@ -2237,31 +2256,41 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
 }
 
 #[tokio::test]
-async fn stop_marks_reply_interrupted_and_busy_send_keeps_the_draft_unsent() {
+async fn stop_marks_reply_interrupted_and_clears_the_message_that_waited() {
     let (host, _, _root, record, thread) = fixture(true).await;
     let mut session = local(&host);
     session.handle(send(&thread, "hello")).await;
     let response = session.handle(send(&thread, "second message")).await;
+    // A message sent while the Fiote writes is posted at once and waits for it.
     assert!(
-        matches!(&response[0], ServerMessage::Error { message, .. } if message.contains("already working"))
+        matches!(&response[0], ServerMessage::ActionOk { .. }),
+        "the busy send was refused"
     );
-    assert!(
-        host.handle(Request::Configure {
+    assert_eq!(rows(&host, &thread).await.len(), 3);
+    assert_eq!(host.waiting.lock().await.len(), 1);
+    // Saving is never refused because a reply is being written: that reply keeps running.
+    let mut settings = host.load(&record).unwrap().unwrap().settings;
+    settings.model = "saved-during-the-reply".into();
+    let status = host
+        .handle(Request::Configure {
             record,
-            settings: Settings::default(),
+            settings,
             api_key: None,
         })
         .await
-        .is_err()
-    );
+        .unwrap();
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    assert_eq!(status.running, vec![thread.clone()]);
     host.handle(Request::Stop {
         thread: thread.clone(),
     })
     .await
     .unwrap();
     wait(&host).await;
+    // Nothing follows by itself after Stop.
+    assert!(host.waiting.lock().await.is_empty());
     let messages = rows(&host, &thread).await;
-    assert_eq!(messages.len(), 2);
+    assert_eq!(messages.len(), 3);
     let interrupted = messages
         .iter()
         .find(|row| row.body.contains("Stopped by you"))
@@ -2459,8 +2488,8 @@ async fn restart_recovers_pending_messages_and_ignores_already_finished_markers(
 
 #[tokio::test]
 async fn failure_to_save_a_session_keeps_the_sent_message_and_explains_the_failure() {
-    let (host, script, _root, _record, thread) = fixture(false).await;
-    std::fs::create_dir(host.directory.join(format!("turn-{thread}.json"))).unwrap();
+    let (host, script, _root, record, thread) = fixture(false).await;
+    std::fs::create_dir(host.run_path("turn", &thread, &record)).unwrap();
     let response = local(&host).handle(send(&thread, "hello")).await;
     assert!(
         matches!(&response[0], ServerMessage::ActionOk { warnings, .. } if !warnings.is_empty())
@@ -2776,7 +2805,9 @@ async fn inherited_instructions_are_pinned_and_explicitly_refreshed() {
     assert!(saved["sources"][0].get("body").is_none());
     assert!(saved.get("system").is_none());
     assert_eq!(
-        host.instruction_snapshot(&thread).unwrap().unwrap()["sources"][0]["body"],
+        host.instruction_snapshot(&thread, &record)
+            .unwrap()
+            .unwrap()["sources"][0]["body"],
         "New common instructions"
     );
 }
@@ -3062,7 +3093,7 @@ async fn native_and_external_tools_keep_instructions_outside_conversation_histor
     let result = registry.run("lince_instructions", json!({})).await;
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["result"]["system"], system);
-    assert!(host.instruction_snapshot("../../bad").is_err());
+    assert!(host.instruction_snapshot("../../bad", &thread).is_err());
     native.close().await;
 }
 
@@ -3426,7 +3457,7 @@ async fn six_valid_media_files_are_retained_in_ordinary_and_fiote_conversations(
     }
     assert_eq!(rows(&host, &ordinary_thread).await.len(), 6);
     assert_eq!(rows(&host, &fiote_thread).await.len(), 12);
-    assert!(!host.running.lock().await.contains_key(&ordinary_thread));
+    assert!(!host.running.lock().await.in_thread(&ordinary_thread));
 }
 
 #[tokio::test]

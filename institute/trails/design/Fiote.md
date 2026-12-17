@@ -64,6 +64,8 @@ Earlier drafts left these open. Build them this way. Raise a conflict with the o
 | What is a new thread called? | The start of the first message, cut at a word. Renaming is permanent. No model is called to name it. |
 | How do I tell people from Fiotes? | By their [faces](#faces). A face is a picture, else two initials, else two characters of a hash of the id. People are circles and Fiotes rounded squares. |
 | What moves? | Only someone working right now: the arc around a working Fiote and the dots of a person writing. What waits for you is still and filled. Reduced motion stops both, and the words stay. |
+| Can Fiotes talk to each other? | Yes. A Fiote that mentions another in its reply gets an answer in the same thread, at most four such replies per human message, and the sidebar says “Design and Research are talking · 2 of 4”. Delegated work opens a side thread shown under its parent. |
+| What does Automatic do in a thread? | When nobody else answers a message, the Lince hierarchy picks one Fiote, which answers in the same thread. |
 | Can others see what I have read? | No. What you have read is yours alone and only decides New reply and Needs you. Others can see that you are writing, and you can turn that off. |
 | What if I send while a Fiote is writing? | The message is posted at once and says “Waits for Design”. When that reply ends, Design answers everything waiting in one reply. Other Fiotes and people are unaffected. |
 | What does Stop do? | It ends that Fiote's reply and clears what was waiting for it. Messages and completed edits stay. **Ask again** is on the message. |
@@ -515,7 +517,7 @@ Use Design and Research as default Fiotes, Gabriel as an authorized human defaul
 | “@Design @Design ask @Research” | Two runs total. Gabriel is addressed once. |
 | Clear defaults and send plain text | One ordinary message. No Fiote starts. |
 | With defaults empty, mention two Fiotes | Both respond once. A quoted code sample containing a handle triggers nobody. |
-| Design responds mentioning Research | No automatic reply loop. |
+| Design responds mentioning Research | Research answers once in the same thread. At most four Fiote-to-Fiote replies follow one human message, the same pair at most twice in a row. Stop ends the chain. |
 | Retry Research after its provider fails | Only Research retries. The original user message, successful replies and human notifications stay single. |
 | Two more messages while Design writes and Research is done | Both are posted at once. Research answers each turn as it is free. Design answers both in one following reply. |
 | Stop Design with a message waiting | Design's reply ends and nothing follows by itself. Research continues. **Ask again** starts one run. |

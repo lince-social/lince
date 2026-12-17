@@ -186,7 +186,10 @@ async fn include_fiote_sessions(
         "SELECT owner.record_uid, session.record_uid, task.uid, task.head
          FROM record_extension session
          JOIN record_extension owner
-           ON owner.namespace = 'lince.fiote' AND owner.record_uid = json_extract(session.fds, '$.fiote')
+           ON owner.namespace = 'lince.fiote'
+          AND (owner.record_uid = json_extract(session.fds, '$.fiote')
+               OR EXISTS (SELECT 1 FROM json_each(session.fds, '$.fiotes') pinned
+                           WHERE pinned.key = owner.record_uid))
          JOIN json_each(?) requested ON requested.value = owner.record_uid
          LEFT JOIN record task ON task.uid = json_extract(session.fds, '$.task') AND task.deleted_at IS NULL
          WHERE session.namespace IN ('lince.fiote-session', 'lince.fiote-task')",

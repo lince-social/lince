@@ -399,10 +399,11 @@ impl Host {
     pub(super) fn summarized_history(
         &self,
         thread: &str,
+        fiote: &str,
         messages: &[Message],
         provider: Option<&str>,
     ) -> Result<Vec<Message>, String> {
-        let path = self.directory.join(format!("summary-{thread}.json"));
+        let path = self.run_path("summary", thread, fiote);
         match std::fs::read(path) {
             Ok(bytes) if bytes.len() <= 16 * 1024 * 1024 => {
                 let value: serde_json::Value = serde_json::from_slice(&bytes)

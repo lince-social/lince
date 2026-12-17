@@ -79,7 +79,7 @@ impl Host {
                     .await
                     .map_err(|error| error.to_string())?;
             let active = match &receipt.thread {
-                Some(thread) => self.running.lock().await.contains_key(thread),
+                Some(thread) => self.running.lock().await.in_thread(thread),
                 None => false,
             };
             receipt.state = match message.as_ref().and_then(|value| value["state"].as_str()) {
@@ -146,7 +146,10 @@ impl Host {
         {
             return Err("Use a stable request ID of at most 128 letters/digits, a Fiote Record UID, and a request of at most 64 KiB.".into());
         }
-        if self.thread_fiote(&source.thread).await? != source.fiote
+        // Any Fiote answering in the source thread may delegate from it.
+        if !self
+            .thread_participant(&source.thread, &source.fiote)
+            .await?
             || self
                 .load(&source.fiote)?
                 .is_none_or(|config| config.author != source.author)

@@ -1393,10 +1393,10 @@ fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
     by
 }
 
-/// The chords the Stage binds by itself beside the table's defaults (its own
-/// `Bindings::default`; stage DS-84, DS-89): `Ctrl+Y` redoes, and the logo key with `Tab` steps
-/// the switcher, with `Shift` back. (command, physical modifiers, key.)
-const STAGE_EXTRA: [(&str, u8, &str); 3] = [
+/// Additional default chords, including the Stage's own aliases (DS-84, DS-89)
+/// and the unshifted alternative to Mod++.
+const STAGE_EXTRA: [(&str, u8, &str); 4] = [
+    ("view.zoom-in", keys::m::MOD, "Equal"),
     ("edit.redo", keys::m::CTRL, "Y"),
     ("focus.recent", keys::m::SUPER, "Tab"),
     (
@@ -1433,13 +1433,17 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
     }
     let named = out.len();
     for (id, mods, key) in STAGE_EXTRA {
-        let (Some(c), Some(cmd)) = (table.iter().find(|c| &*c.id == id), stage_command(id)) else {
+        let Some((index, c)) = table.iter().enumerate().find(|(_, c)| &*c.id == id) else {
+            continue;
+        };
+        let Some(cmd) = stage_command(id).or_else(|| program_command(index, id, c.scope, session))
+        else {
             continue;
         };
         if c.default.is_none() || b.of(c) != c.default {
             continue;
         }
-        let mods = wire_mods(mods);
+        let mods = wire_mods(Chord::new(mods, key).physical(b.mod_key));
         for &k in of(key) {
             if !out[..named].iter().any(|o| (o.0, o.1) == (mods, k)) {
                 out.push((mods, k, cmd));
@@ -1982,6 +1986,17 @@ mod tests {
                 .position(|c| &*c.id == id)
                 .and_then(|i| program_command(i, id, t[i].scope, session))
         };
+        let zoom = own("view.zoom-in", false).unwrap();
+        assert!(d.contains(&(8, 0x3d, zoom)));
+        assert!(d.contains(&(9, 0x2b, zoom)));
+        let mut custom = Bindings::default();
+        custom.set.insert(
+            Arc::from("view.overview"),
+            Some(Chord::new(keys::m::MOD, "Equal")),
+        );
+        let custom = stage_bindings(&t, &custom, false);
+        assert!(custom.contains(&(8, 0x3d, command::OPEN_OVERVIEW)));
+        assert!(!custom.contains(&(8, 0x3d, zoom)));
         let toggle = own("edit.toggle", false).expect("the Program runs it");
         assert!(
             d.contains(&(8, 0x65, toggle)) && d.contains(&(8, 0x45, toggle)),
@@ -2088,8 +2103,11 @@ mod tests {
             mod_key: ModKey::Alt,
             ..Bindings::default()
         };
+        assert!(stage_bindings(&t, &b, false).contains(&(4, 0x3d, zoom)));
+        b.set.insert(Arc::from("view.zoom-in"), None);
         b.set.insert(Arc::from("selection.delete"), None);
         let a = stage_bindings(&t, &b, false);
+        assert!(!a.iter().any(|x| x.2 == zoom));
         assert!(
             a.contains(&(5, 0x20, command::OPEN_OVERVIEW)),
             "Mod is Alt (4) now"

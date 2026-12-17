@@ -78,12 +78,11 @@ fn screen_pin(p: Pin) -> ScreenPin {
 
 /// Updates the saved geometry of the toolbar and bell where it still matches an old default.
 pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
-    use lince_workspace::toolbar::SIZE;
+    use lince_workspace::toolbar::{CONTROL_H, GAP, PAD, SIZE};
 
     // The default toolbar width and bell x-offset were saved together when a workspace was seeded.
     const OLD_DEFAULTS: [(f32, f32); 3] = [(760.0, 746.0), (505.0, 507.0), (551.0, 553.0)];
     let toolbar_kind = kind_name(Kind::Toolbar);
-    let toolbar_pin = Some(scene_pin(lince_workspace::BOTTOM_LEFT));
     let bell_pin = crate::boards::bell_pin();
     let mut ops = Vec::new();
     for workspace in scene.workspaces_in_order() {
@@ -100,31 +99,50 @@ pub(crate) fn upgrade_corner_controls(scene: &Scene) -> Vec<SceneOp> {
         else {
             continue;
         };
-        if toolbar.pin != toolbar_pin
-            || toolbar.flags != PlacementFlags::default()
+        let Some(pin) = toolbar.pin else { continue };
+        if toolbar.flags != PlacementFlags::default()
             || bell.natural != crate::boards::BELL_SIZE
             || bell.flags != PlacementFlags::default()
         {
             continue;
         }
-        let old_default = OLD_DEFAULTS.iter().any(|&(width, x)| {
-            (toolbar.natural == [width, SIZE[1]] || toolbar.natural == SIZE)
-                && bell.pin
+        // The two elements may have been seeded in different releases.
+        let default_width = toolbar.natural == SIZE
+            || OLD_DEFAULTS
+                .iter()
+                .any(|&(width, _)| toolbar.natural == [width, SIZE[1]]);
+        let default_bell = bell.pin == Some(bell_pin)
+            || OLD_DEFAULTS.iter().any(|&(_, x)| {
+                bell.pin
                     == Some(Pin {
                         offset: [x, bell_pin.offset[1]],
                         ..bell_pin
                     })
-        });
-        if old_default {
-            if toolbar.natural != SIZE {
-                ops.push(SceneOp::SetPlacement {
-                    pid: toolbar.pid,
-                    value: PlacementValue::Natural(SIZE),
-                });
-            }
+            });
+        if !default_width || !default_bell {
+            continue;
+        }
+        if toolbar.natural != SIZE {
+            ops.push(SceneOp::SetPlacement {
+                pid: toolbar.pid,
+                value: PlacementValue::Natural(SIZE),
+            });
+        }
+        // Keep the button on the inside of the screen, accounting for the
+        // badge space to its right. A dragged left pin retains its anchor.
+        let before = pin.anchor[0] > 0.5 || pin.offset[0] >= (CONTROL_H + GAP) * pin.scale;
+        let x = if before {
+            PAD - GAP - CONTROL_H
+        } else {
+            SIZE[0] - PAD + GAP
+        };
+        let mut adjacent = pin;
+        adjacent.offset[0] += (x - pin.anchor[0] * (SIZE[0] - bell.natural[0])) * pin.scale;
+        adjacent.offset[1] -= PAD * pin.scale;
+        if bell.pin != Some(adjacent) {
             ops.push(SceneOp::SetPlacement {
                 pid: bell.pid,
-                value: PlacementValue::Pin(Some(bell_pin)),
+                value: PlacementValue::Pin(Some(adjacent)),
             });
         }
     }
@@ -567,6 +585,7 @@ mod tests {
 
         for (width, x, upgrades) in [
             (760.0, 746.0, true),
+            (505.0, 746.0, true),
             (505.0, 507.0, true),
             (551.0, 553.0, true),
             (SIZE[0], 746.0, true),
@@ -604,6 +623,27 @@ mod tests {
             );
             assert!(upgrade_corner_controls(&saved).is_empty());
         }
+        let right = Pin {
+            anchor: [1.0, 1.0],
+            offset: [-12.0, -8.0],
+            scale: 1.0,
+        };
+        apply(
+            &mut scene,
+            &[SceneOp::SetPlacement {
+                pid: toolbar,
+                value: PlacementValue::Pin(Some(right)),
+            }],
+        );
+        let ops = upgrade_corner_controls(&scene);
+        apply(&mut scene, &ops);
+        let area = [0.0, 0.0, 1280.0, 800.0];
+        let row = screen_pin(right).place(SIZE, area);
+        let button =
+            screen_pin(scene.placements[&bell].pin.unwrap()).place(crate::boards::BELL_SIZE, area);
+        assert_eq!(button[0] + 40.0 + 6.0, row[0] + 4.0);
+        assert_eq!(button[1] + 8.0, row[1] + 4.0);
+        assert!(upgrade_corner_controls(&scene).is_empty());
         apply(&mut scene, &[SceneOp::RemovePlacement(bell)]);
         assert!(upgrade_corner_controls(&scene).is_empty());
     }

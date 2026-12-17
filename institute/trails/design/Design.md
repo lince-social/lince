@@ -2,7 +2,7 @@
 
 A critical glossary and a plan for designing inside Lince · Updated 17 December 2026
 
-[Work order](#plan) · [Next fixes](#small-fixes) · [In Lince](#in-lince) · [Deferred Geist](#deferred-geist) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
+[Work order](#plan) · [Next · Fiote](Fiote.md) · [Stage A record](#small-fixes) · [In Lince](#in-lince) · [Deferred Geist](#deferred-geist) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
 
 Imagine receiving a pairing code. You type **contact** and find Trust and Configuration. Configuration has a Contacts page, which tells you that you have no contacts. The page you needed lives in Organ Castle. You can find it with **pair**. One of the other matches for that search is a tool for repairing a model.
 
@@ -16,15 +16,17 @@ Now imagine that every edge is beautifully drawn and every click responds instan
 
 ## Work order
 
-1. **[Next · Small code fixes](#small-fixes).** Start with Lamp A. Use disposable fixtures and automated tests. No live design session or account is needed.
+1. **[Next · Implement Fiote directly](Fiote.md).** Start with [F1 · Provider setup and saving](Fiote.md#f1), then deliver the thread-first Castle and compact Sand, collaboration and verification through F4. Fiote is the exception to the live sketch workflow. A person must be able to set it up before using it to redesign anything else.
 2. **[Then · Work inside Lince](#in-lince).** Verify a signed-in Fiote conversation, run the Organ pilot and make the remaining design decisions beside the actual components.
-3. **[Last · Geist, deferred](#deferred-geist).** Leave the integration record and physical Park measurements to the separately assigned agent. Neither blocks the first two stages.
+3. **[Last · Geist, deferred](#deferred-geist).** Leave the integration record and physical Park measurements to the separately assigned agent. Neither blocks Fiote or the live design work.
+
+[Stage A](#small-fixes) already has code and regression fixtures. Its open boxes track evidence. Resume implementation at [Fiote](Fiote.md), carrying forward any unverified results without treating them as passes.
 
 <a id="small-fixes"></a>
 
 ## A · Small code fixes and regression tests
 
-Work down this list on the current checkout. Each entry starts as an observation to recheck. Reproduce it with the smallest automated test, change the owning code only where the expected behavior is clear, then rerun the case and its nearest working example. Use scratch HOME and XDG directories for native tests. Keep builds and test output under the repository’s `target/`.
+Use this list to check the existing implementation when collecting regression evidence. Reproduce it with the smallest automated test, change the owning code only where the expected behavior is clear, then rerun the case and its nearest working example. Use scratch HOME and XDG directories for native tests. Keep builds and test output under the repository’s `target/`.
 
 - [ ] **A1 · Prevent false confirmation.** Replay [Lamp A](replays/28-verify-adopt.case). Preview and adopt 750, type 1200 and adopt again without previewing. Read the accepted pair independently. Never confirm 1200 while retaining 750. If the existing contract requires a reviewed revision, reject a stale one and retain the draft. If it accepts current input, validate and adopt that input. Carry any unresolved choice to [B](#in-lince). Check [heat flow](replays/29-temp.case) for the same confusion between edited inputs and older output.
 - [ ] **A2 · Deliver input to the intended object.** Repeat the [Title gestures](#g61) at x 359 and 360, y 17. Both must type “Night” into Title. Verify suggestion selection and Escape separately. For [Width + and −](#g65), trace focus, selection, the resolved item and its pin state before changing routing. Check both pinned and unpinned cases. Exercise [Operation](#g67) with a disposable nonzero quantity and distinguish completing a reference from committing a change.
@@ -46,7 +48,7 @@ Work down this list on the current checkout. Each entry starts as an observation
 
 ## B · Work inside Lince
 
-1. Run the [signed-in acceptance test](#acceptance) with the [Fiote field guide](30-Direction.md#doit). Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.
+1. After [Fiote F1–F4](Fiote.md), run the [signed-in acceptance test](#acceptance) with the [Fiote field guide](30-Direction.md#doit). Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.
 2. Use [Organ Castle](#pilot) for the first design decision. Keep the reference, two editable notes and a grouped candidate together in the [same workspace](#desk). Compare them at the width and camera position where the problem occurred.
 3. Bring forward the unresolved cases from A. Follow the [component order](#sequence), [design rules](#rules) and [handoff to code](#handoff). Verify the accepted change on the built-in component with the sketch removed.
 
@@ -1163,7 +1165,7 @@ A Record's negative quantity can express a Need, a positive quantity a Contribut
 
 [Fiote](frames/fiote-castle.png) begins with names and a conversation. [Manage Fiote](frames/fiote-manage.png) can ask for a selection after the list disappears. [A blank request](frames/fiote-empty.png) gives an opportunity to check whether sending is possible. Choosing a conversation, configuring a provider, inspecting the outgoing request and authorizing changes are different decisions.
 
-**Change and check.** Start ordinary edits [from the current conversation](#fiote). Retain the selected Fiote through management and back. Name the active model, supplied context and permitted actions at the moment they matter. Make Stop and the pending proposal reachable. Show a proposed Record edit, reject it, and check that the Record did not change. Test without sending personal information or credentials.
+**Change and check.** Start ordinary edits [from the current conversation](#fiote). Retain the selected Fiote through management and back. Show model choices in provider setup and new thread creation. Show recipients, supplied context and permitted actions in the conversation. Make Stop and the pending proposal reachable. Show a proposed Record edit, reject it, and check that the Record did not change. Test without sending personal information or credentials.
 
 <a id="g89"></a>
 
@@ -1274,7 +1276,7 @@ Use the [native session](#desk) for open design questions, including cases carri
 - **Record Castle and comparison studies.** Check whether the person can predict the receiving field, the revision being adopted and the result that will survive reopening. Compare alternative arrangements only where that prediction still fails.
 - **Organ and [Electrothermal feedback](#g34).** Try the smallest header, entry method or two-reading comparison that answers the question. Check narrow widths and the route back.
 - **[Sync](frames/sync-castle.png), [Karma](frames/karma-castle.png) and [Transfer](frames/transfer-castle.png).** Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert.
-- **[Fiote](frames/fiote-manage.png), [Edit](#g59) and [simple Sands](31-Index.md).** Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.
+- **[Fiote follow-up](Fiote.md), [Edit](#g59) and [simple Sands](31-Index.md).** Recheck the redesigned Fiote in use. Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.
 
 **Across the catalogue**, the following priorities govern the native implementation. The case work can proceed independently when no shared change is required.
 

@@ -1,6 +1,6 @@
 # One design session with Fiote
 
-[Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
+[Next · Implement Fiote](Fiote.md) · [Work order](Design.md#plan) · [Stage B · Live session](Design.md#in-lince) · [Phase 0 capabilities](Design.md#setup) · [Organ pilot](Design.md#pilot) · [Critique vocabulary](Design.md#alpha) · [Component index](31-Index.md) · [Native evidence](Design.md#proof)
 
 **In the current workspace.** Use **Conversations** in a local Fiote Castle with a tool-capable native connection. The Assistant request in the earlier capture is a separate field. Ask for a custom component or for help with an existing one. Fiote creates and revises real Sands on the same desktop. The [current capture](evidence/workspace/desk.png) and [replay](evidence/workspace/desk.case) show what a person assembled with the native controls. The request stayed unsent. A signed-in conversation completing the work is still an open test.
 
@@ -12,7 +12,7 @@
 2. **Work side by side.** Fiote finds open space, adds editable notes and builds just the part under discussion. The user can type into a note, drag a piece or change a local style. The next turn starts from what is there now.
 3. **Keep a useful version.** Say “Save this group as Contact entry” or select it and choose **Save as Custom Castle**. The same local result should be available through either route. Add a second copy when comparing alternatives. No library needs to be visible.
 
-If a connection is missing, resolve it in Fiote's **AI connections**. For the native ChatGPT connection, use **Continue with ChatGPT** and a model with tools. Once connected, keep the current conversation. Never ask a returning user to repeat provider setup to work on another Sand.
+Before the [Fiote redesign](Fiote.md#f1), open **Manage Fiote → Connections** to resolve a missing connection. After the redesign, use **Settings → Providers**. For the native ChatGPT connection, use **Continue with ChatGPT** and a model with tools. Once connected, keep the current conversation. Never ask a returning user to repeat provider setup to work on another Sand.
 
 [Connection choices](../../../crates/fiote/src/communication/adapters.rs) · [Sign-in controls](../../../crates/fiote-castle/src/session/connections.rs) · [Connection check](../../../crates/fiote/src/communication/check.rs) · [Native tool registration](../../../crates/cell/src/fiote.rs)
 

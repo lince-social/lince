@@ -1,0 +1,151 @@
+Geist (@geist: 0) { r_9ZKK5JHBEKC0BTEPP7QQW05X5N
+A pendulum hangs perfectly still. Someone enters the room. The pendulum gives itself one small push, swings for a while and gradually comes to rest. There is no motor hidden in the hinge, no wire to the door and no need to invent either of them. If you inspect the hinge you can see exactly when the push happened, what the visitor had to do with it and how much energy appeared in the pendulum. If you remove the visitor and run the scene again, it might never move.
+
+Now ask the pendulum to stay steady in a gust of wind. If it can only push its hinge, it has to learn when and how hard. If it can redesign itself, it might move its anchor, change its shape, add a second pendulum or choose a material that makes most corrections unnecessary. The most interesting solution might leave behind a pendulum that no longer needs a mind at all.
+
+At the other end of the scale, give a model a captured hillside as its world. Ask it to make a clearing, a wooden house and a garden using what is there. It should be possible to follow the decision from a view of the entire region down to the cut of a single piece of timber, then back to the standing tree it came from. Every displaced load of soil still has a place in that world.
+
+## The idea
+
+A person gives a part of the Workspace a will by connecting its existing observations and freedoms to a source of decisions. The will can be a deterministic Karma rule, a controller, a learned model, a planner or several of them working together. It can intervene once, continuously, or never. Pass adds no new action. Existing finite effects continue until they expire or are released. Forcing a value to zero is an intervention.
+
+Socket, Gem and possession are useful metaphors for planning. The socket is what can already be sensed or changed in this context. The Gem is the replaceable source of choices. Possession is their relationship over time. None is a required product name, new object type or prerequisite step for using a feature. Start from what someone can already select, inspect and change. Extend those same interfaces when a capability is missing.
+
+The boundary of the ambition is everything Lince can represent and affect. An experiment can offer the entirety of a simulated world, or just one coordinate of a single joint. The owner of each feature defines its operations and validates their effects. A model can be given precise physical controls, the freedom to edit a design or the power to author a deliberate exception to a physical law. Keep those differences visible when interpreting a result.
+
+## Implementation goal · Geist throughout Lince
+
+Give **every existing and future Lince feature** a way to participate in a behavior. A person chooses what a rule or model can observe, decide and change. This includes the interface itself, the things it presents, operations with no interface, services running in a Cell and events that occur while every view is closed. A behavior can read across several owners and act on a different one. A new task, object, model family or combination of features must be usable without adding a named study or teaching Fiote another list of examples.
+
+The unit of coverage is an **operation, observation or event on a particular kind of subject**. Count the selection, its presentation, its underlying data and its independently addressable parts separately. Include lifecycle operations such as create, configure, replace, move, compose, invoke, stop and remove wherever they make sense. Cover every supported client and headless deployment. Keep exact permissions, consent, confirmation, physical constraints and recovery with the owner. The person can delegate everything they are allowed to delegate, or just one reading and one action.
+
+Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
+
+**Current phase · coding and integration only.** Write the implementations, joining code, positive and negative cases, measurement programs and reporting paths. Mark the code status beside each point and keep every point in this plan. Preserve the separate integration branch. Leave builds and tests stopped, including automatic Actions runs on push.
+
+**Later phase · build, test and fix.** Once authorized, build on GitHub Actions on that branch and run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](geist/16-verification.lingua), fix failures and repeat on the corrected revision. Only the observations from that revision can establish correctness or performance.
+
+## Ways in
+
+**Use a behavior.** Select an object, a group, an Area or a world. Choose a rule or model, preview the observations and allowed changes, watch it propose actions and try it in a branch. Keep a useful result or release the controller. Releasing a controller ends its future influence. Restoring the world it changed is a separate choice.
+
+**Find a solution.** Describe the outcome to Fiote or set it directly in Laboratory. Choose what may change, which methods may be tried, what success means and what should remain afterwards. Training is one method among many. A language model can organize experiments whose finished product is an ordinary rule with no inference cost. A neural policy can discover a mechanism that works passively. A search can leave behind both a revised design and a small controller.
+
+**Run without an interface.** In Karma, choose what should wake a Rule, select the information it may use and choose a binding to invoke as its consequence. A model can also supply a Signal to a condition. Inspect and control this work from a client or the authorized headless API. An incoming Fact could prompt a model to propose a change to another Record. A Frequency could start a bounded experiment and offer the best feasible result for review. The Rule, the model, its grants and the result each have their own history.
+
+The central design choice is to separate the goal, the permitted changes, the method of finding a solution and the result that runs or remains in the Workspace. Compare solutions on the same task. Preserve the ordinary world beside the proposed one so a person can understand the difference.
+
+## What must be delivered
+
+These sixteen outcomes are cumulative. Each row includes the owner implementation, a usable authoring or invocation path, persistence where appropriate, cancellation, explanation of the result and positive and negative case code. The stage numbers point to the detailed work.
+
+| Outcome | What a person must be able to do | Stages |
+| --- | --- | --- |
+| Attach rules and models | Discover any authorized subject, bind named inputs and actions across owners, switch policies and retain the same scope. | 01, 03, 06, 09 |
+| Editable rules | Author, inspect, debug, derive and deploy typed equations, conditions and stateful rules, including exact Karma consequences. | 02, 08 |
+| Internal training | Configure and run a neural training job from Laboratory or a headless client, inspect progress and deploy the selected artifact. | 06, 07, 09 |
+| Demonstrations | Teach through ordinary interactions, backend traces, corrections and other policies. Track observed, intended, accepted and measured values separately. | 01, 07, 10 |
+| Reward optimization | Specify success, constraints and cost. Compare search, reinforcement, imitation and feedback on the same task and withheld trials. | 06, 07, 15 |
+| External models and trainers | Bring an independent runtime, teacher, judge or trainer, disclose inputs, use its results through the binding and withdraw it safely. | 07–09 |
+| Existing networks | Import compatible artifacts, adapt units, shapes, memory and timing, or use their own runtime through the model interface. | 09 |
+| Learned simulators | Learn transitions from real authorized measurements or simulations, inspect uncertainty and use the forecast to plan. | 07, 10–12 |
+| Save, reopen and resume | Resume a private job with its data, splits, optimizer, random state, budgets and history. Share inference artifacts independently. | 04, 07–10 |
+| Compare and deploy | Compare ordinary and candidate effects, adopt a result at its owner, replace or release the behavior and recover or undo the change. | 01, 02, 04, 09 |
+| Fiote-directed experiments | Create, revise, run and inspect the same freely composed experiment available by hand, through the same grants and costs. | 06, 09, 11 |
+| Physical control and redesign | Drive individual signals and freedoms, change designs during motion, rebuild affected systems and report the actual physical model used. | 02, 04, 05 |
+| Group behavior and Areas | Bind lists, live queries, nested Areas and fields. Resolve shared and individual control, entry, exit, conflicts and memory. | 02, 03, 11 |
+| Reconstruction | Turn permitted captures of a chosen place into editable, measured objects and environments with traceable uncertainty. | 10–12, 14 |
+| Materials and autonomous construction | Plan, build, revise and keep real editable alternatives with balanced material accounts, terrain, provenance and explicit exceptions. | 04, 05, 13–15 |
+| Universal integration | Reach each outcome from the applicable clients and headless services. Connect a new feature and a compatible new model or rule without changing either to recognize the other. Account for every native operation. | 01–16 |
+
+**Universal integration applies to every row.** The separate coverage obligation in [01](geist/01-controls.lingua) and [16](geist/16-verification.lingua) includes the controls, services and training tools that implement Geist itself. Every feature owner supplies the same information to selection, Laboratory, Fiote, Karma and programmatic clients. A grant to train or operate a feature never includes the power to enlarge that grant, rewrite its evaluator or hide its history.
+
+## Build order
+
+The numbers identify sixteen stages, independent of Workspace verification numbers. Freeze the common contracts and inventory in 01 and 16. Develop the owner adapters, production host, clients, training, models and applications in parallel. Integrate the real paths in A–F. The words “test”, “run” and “measure” in the stage Records describe the required cases and eventual evidence. Their code belongs with each deliverable. The Rust examples have a common test command in [16](geist/16-verification.lingua).
+
+### First agreement
+
+Freeze the identities, operation descriptors, model and owner interfaces, activation lifecycle and versioned request, result, experiment, capture and scenario formats. Supply a small valid and rejected example of each. Preserve readers for existing resources and version incompatible changes. Assign owners for every existing code path before splitting work. Begin with an unfamiliar interface control and a headless Record change alongside the hinge. These exercise the shared design while the specialized solvers and examples develop independently.
+
+| Integration | Bring together | Previous integration needed | Required implementation handoff |
+| --- | --- | --- | --- |
+| A · Shared controls | 01, 02, 03, 06, the activation part of 08 and the binding part of 09 | Shared contracts and inventory | Connect a native control, a backend Rule and a cross-owner behavior to the same host. Direct selection and scripted Fiote produce the same experiment. Run a visit, one push and four flashes, withdraw authority and replay. |
+| B · Redesign | 04, 05, 11 | A | Use scoped queries, change a working assembly in wind, rebuild affected parts, compare all four branches and keep or discard. |
+| C · Learning | 07, 08, 09, 10 | A | Train and import against the same binding. Run an offline rule without its teacher and compare prediction with the simulator. |
+| D · A changing site | 12 and 13, independently | B | Register a grove, promote one tree, reserve it, process it and recover geometry and accounts together. |
+| E · Applications | 14 and 15, independently | 14 needs D. 15 needs B and C for its core comparisons. | Complete two site alternatives where feasible, the room, the bridge and the chair. Use D for the regional variants of 15. |
+| F · One system | 01–16 in the product | A–E and all owner families | Finish every production connection, including headless startup, adoption, reopening, undo and replay across scales. Reconcile the complete inventory. Run the combined journeys, fault cases and performance measurements on the integrated revision. |
+
+B and C can integrate concurrently. For cross-checks between them use the frozen wind trace until both are ready. D can proceed while C develops. The harness in 16 starts with the first agreement. Replace every stand-in on a production path before closing F's implementation. Keep separate results for each stage in isolation, joined to its neighbors and in the complete application. Until executed, mark each result unmeasured.
+
+For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
+
+## Implementation register
+
+**16 stage paths coded, 0 left in this coding pass. All 16 await verification on this revision.** “Coded” identifies the source path for the point in the table. A stage can have that path and still require changes when exercised on the target. Keep the original evidence criteria at the end of every stage. Add observations to the [verification record](../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. Keep failed attempts, unresolved operations and unmeasured cases visible. A passing example closes only that example.
+
+Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
+
+| Stage | Code status | Point and implementation |
+| --- | --- | --- |
+| 01 | Coded | Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
+| 02 | Coded | Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
+| 03 | Coded | Combine named fields, group membership and per-member decisions. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
+| 04 | Coded | Prepare a timed change, transfer state, measure exchange and check the owner again at Keep. See `control/scene/motion/redesign.rs`, `engineering/insertion.rs` and `interface/src/geist/design/`. |
+| 05 | Coded | Drive part and joint coordinates, inspect loaded reach, rebuild a fastener and edit board and die candidates. See `engineering/`, `ecad/src/`, `study.rs` and `interface/src/geist/panel/engineering.rs`. |
+| 06 | Coded | Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
+| 07 | Coded | Prepare recorded and corrected examples, select a local or external trainer, pause, resume, compare and export. See `control/project.rs`, `control/train/`, `control/jobs/` and `cell/src/geist/lab/training.rs`. |
+| 08 | Coded | Invoke a binding from a Rule or Program, read a Signal, start bounded work on Cell startup and retain offline rules. See `engine/src/karma_geist.rs`, `cell/src/geist/activation.rs`, `learning/karma/` and migration `0053_karma_events_and_geist.sql`. |
+| 09 | Coded | Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
+| 10 | Coded | Learn transitions, evaluate forecasts and compare a learned ranking with a simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
+| 11 | Coded | Page through scoped world observations and dependencies, revalidate grants and invalidate changed evidence. See `journal/src/model/query/`, `journal/src/model/context/` and `interface/src/scene_doc/fiote_context.rs`. |
+| 12 | Coded | Register and reconcile captures, partition masks and promote or restore editable proxies. See `site/project/capture.rs`, `site/project/photos.rs`, `site/project/measured.rs` and `world/src/registration.rs`. |
+| 13 | Coded | Survey terrain, reweigh and reserve stock, inspect a lot and reconcile material and geometry on adoption. See `site/project/ground.rs`, `site/project/inventory.rs` and `site/project/publication.rs`. |
+| 14 | Coded | Plan from selected terrain and parts, compare alternatives and retain a replayable branch. See `site/project/planning.rs`, `interface/src/geist/panel/site.rs` and `interface/src/geist/design.rs`. |
+| 15 | Coded | Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
+| 16 | Coded | Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
+
+### Scope of this pass
+
+The six integrations above have source paths. The cross-owner case in `cell/tests/geist/transfer.rs` connects independently supplied features to a structured provider through a headless Rule. The operator and Fiote join is in `cell/tests/geist/room.rs`. The occupied visit in `laboratory/tests/geist/occupied_visit.rs` joins inventory, clock, chair and both visit branches, including a restart at 3.15 s. The complete runner keeps a named case list for all sixteen stages. Its inventory pages, owner routes, private rehearsal, trial matrix and timing reports remain separate evidence.
+
+A declaration can be discovered without its client. Invocation needs a live owner, current subject, matching revision, required authority and any operator review. Identity proof, secret entry and approvals stay with a person. A new model format needs a compatible runtime or an attached provider. A new owner supplies real read and action handlers through the shared contract. Do not infer exhaustive coverage of all clients from a single registry or run.
+
+Timed coupled changes retain joint frames and topology. They admit one prepared change per role and use declared contact boxes. The insertion experiment has its own topology transfer. The occupied room samples an independent clock at shared times. The chair fixture assumes sliding friction at 80% of the static coefficient. These are modeling assumptions. The die solver reports DC extraction against a supplied reference. Keep physical qualification and target hardware budgets unmeasured until independent observations are available.
+
+## Detailed stages
+
+### What a decision can change
+
+- [01 Existing controls and delegated decisions](geist/01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
+- [02 Motion and signal timing](geist/02-time.lingua) works through the pendulum, four flashes, floating circuit board, clock and replay.
+- [03 Group behavior and spatial fields](geist/03-areas.lingua) defines group memory, spatial membership, water, overlapping influences and editable Areas.
+- [04 Design changes during a simulation](geist/04-redesign.lingua) compares torque with changing the design and handles material and topology changes during motion.
+- [05 Detailed control of engineered things](geist/05-engineering.lingua) descends to individual degrees of freedom, CAD features, fasteners, electronics and silicon layout.
+
+### How a solution is found and used
+
+- [06 From a request to an experiment](geist/06-goals.lingua) follows a request through Fiote and the equivalent direct controls.
+- [07 Teaching policies in Laboratory](geist/07-training.lingua) covers demonstrations, neural outputs, reinforcement learning and human or model feedback.
+- [08 Karma and backend activation](geist/08-karma.lingua) connects model Signals and consequences to the Cell and develops formulas and state machines that can run after the teacher is gone.
+- [09 Using existing models and skills](geist/09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
+- [10 Predicting and choosing futures](geist/10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
+
+### A whole place as the subject
+
+- [11 A whole world within reach](geist/11-context.lingua) develops focused access to large scenes through bounded queries, dependencies and local decisions.
+- [12 From captured appearance to an editable world](geist/12-reconstruction.lingua) connects splats, cameras, independent objects, editable geometry and hidden mechanisms.
+- [13 Material accounting and terrain](geist/13-materials.lingua) follows materials through transformations, inventory, earthworks and deliberate exceptions.
+- [14 From a hillside to a house and garden](geist/14-homestead.lingua) brings these capabilities together in a design experiment based on a captured place.
+- [15 Other ways a world can act](geist/15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
+- [16 Integration and evidence](geist/16-verification.lingua) describes how to verify individual capabilities and the complete experience.
+
+## What already exists
+
+Lince already has model documents with guarded edits, delegated operation offers, bounded selection context, private overlays, kernel timing and typed ports, domain solvers, and a small action-conditioned predictive model in crates/geist. Some examples today are limited demonstrations. The stages distinguish these from the proposed general access, training, reconstruction and design workflows. The missing connections matter as much as the individual algorithms.
+
+Reconcile the Geist changes on `codex/geist-integration` with the current Workspace sources before merging. The earlier `codex/geist` work is included in this line of development. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
+
+Keep the technical detail in the stage Records under geist/. Use [16](geist/16-verification.lingua) for test commands, performance budgets and the final acceptance run. Use this Record to navigate the work and preserve the purpose. Success is a person being able to point at anything from a hinge to a hillside, describe what they want to happen, choose how much freedom to give it and inspect exactly how the outcome came about.
+} r_9ZKK5JHBEKC0BTEPP7QQW05X5N

@@ -1,0 +1,561 @@
+# Fiote · From account setup to a working conversation
+
+[Design work order](Design.md#plan) · [What is wrong](#wrong) · [Settled choices](#settled) · [Pages](#pages) · [Parts](#parts) · [Faces and activity](#faces) · [Where everything goes](#ledger) · [F1 Setup](#f1) · [F2 Conversation](#f2) · [F3 Collaboration](#f3) · [F4 Verification](#f4) · [Code map](#code)
+
+**Next implementation task · 17 December 2026 · Open.** Implement F1–F4 directly in the native Lince codebase. Start with the lost model edit. Deliver a usable single-Fiote path first, then finish the Castle, compact Sand and multi-participant behavior. No HTML alternatives or preliminary in-Lince sketch session. Fiote is the tool the owner needs to do those sessions. Stage A already has code. Leave the separate Geist and Park work deferred.
+
+**What success feels like.** I open Fiote beside Organ, choose my existing account once, start a thread in the Design Record with Design as my usual collaborator and type “Where does adding a contact get confusing?” Design can ask for scoped workspace access and start working here. I can add Research as a regular participant, bring in @Fiote-3 for one message, stop a single reply, pin the conversation and return to the same work tomorrow. After setup and thread creation I think about people, tasks and Records. Model names appear in setup and in New thread. In an existing thread they wait in Thread details. A glance down the sidebar tells me who is in each thread, which ones are moving and which wait for me, before I open any.
+
+**The rule for every pixel.** At rest, something earns its place by helping me read this conversation, write the next message or notice that I am needed. Everything else has exactly one home, with a name I would guess, and the [ledger](#ledger) says where.
+
+## First hour
+
+1. Read the repository instructions, the Lince rules and Lingua skills, and the [owner's Records](../Lince.lingua) for `@fiote`, `@learn-fiote`, `@step-fiote-inspect`, `@conversations` and `@protein`. Recheck relevant `|>` rules, including header comments. Keep the prepared learning routes usable without credentials. Record changes to this plan in Markdown.
+2. Use the existing checkout. No worktrees. Use disposable Cells, scratch HOME and XDG folders for tests and captures. Never write to the owner's Lince data, settings or Park state. Keep Cargo outputs under the repository's `target/`, with source changes outside it. Follow the owner's current rule on local builds before compiling. Use fake accounts, providers and peers. Keep credentials out of logs, screenshots and fixtures.
+3. Reproduce the [problems below](#wrong) on the current revision. Capture the visible result, the saved profile and the next request's selected model independently. Start with a failing regression for the first discrepancy. The code map describes `86d697998`. Check what has changed before editing.
+4. Work down the boxes in order. Record the revision, tests, native captures and remaining gaps per delivery. Mark anything that has not run as unrun. A completed F1 is a usable checkpoint. The full assignment includes F2–F4.
+
+**Two boundaries.** This redesign is for Fiote. Other Sands and Castles keep their look and behavior, so leave the shared [look](../../../crates/controls/src/look.rs) and [Boards kit](../../../crates/boards/src/kit.rs) defaults alone and put Fiote's parts in its own crate. The conversation and composer are shared with the Record Castle. Improvements there reach both, and the Record Castle keeps its own thread tabs. The second boundary is authority. Controls marked `geist-authority` can only be pressed by a person, never by an agent driving the interface. Carry that mark to every new control for accounts, keys, settings, recipients, permissions, private answers, tokens and microphones.
+
+<a id="wrong"></a>
+
+## What is wrong today
+
+The owner typed `gpt-6.3-astra` in Manage Fiote, could not find Save, returned to the roster and saw the old model. Treat that string as reported input. Availability depends on the account. Do not hard-code it or assume that a provider rejected it. The exact failure in the owner's binary remains unverified.
+
+| Path in the baseline | What to reproduce |
+|---|---|
+| Manage Fiote → Profile and connection → Provider and model | Type into Model. Provider URL, Authentication method, Account, Reasoning effort and API key separate the edit from **Save provider settings**. Back does not submit. Other Save controls apply to different fields. Provider buttons can submit immediately. |
+| Manage Fiote → Connections → selected native profile → Check | When a catalog is returned, **Use model · …** sends Configure immediately, resets reasoning and fast mode and updates the context budget. Check what survives reopening. **Test response** is a separate inference request. |
+| Change settings during a run or while disabled | A running Fiote can reject configuration. The disabled branch can preserve the old configuration while changing only the enabled flag. Check the actual error or stored value before drawing conclusions from a success indicator. |
+| Return from management | The roster can lose the visible subject. The connected label follows profile selection. The user cannot tell which account was checked, which change was stored or whether inference works. |
+
+**Found by reading `86d697998`.** These have not been run. Reproduce each one, then fix it in the box named on the right.
+
+| Cause | Effect | Box |
+|---|---|---|
+| `configure_inner` in [Cell Fiote](../../../crates/cell/src/fiote.rs) returns success for a disabled Fiote after storing only the off switch. | A new model, account or key is dropped and the interface reports no error. | F1 |
+| `remember_connection_configuration` in [profiles](../../../crates/cell/src/fiote/profiles.rs) clears the selected connection when the Fiote is disabled. | Turning a Fiote off and on forgets its connection. | F1 |
+| Saving the selected connection answers “Disconnect this connection before editing the active profile.” | The connection you use is the one you cannot edit. | F1 |
+| Provider, Enabled and Fast buttons in [the profile editor](../../../crates/fiote-castle/src/session/management.rs) send the stored settings. | A typed model stays in the field, looks applied and was never sent. | F1 |
+| Every new status rebuilds the open settings page, and choosing another Fiote clears all drafts, both in [session](../../../crates/fiote-castle/src/session.rs). | Work elsewhere can take the caret out of a field. Switching discards edits without asking. | F1 |
+| Connections are stored per Fiote while [credentials](../../../crates/fiote/src/credentials.rs) are shared by provider, method, endpoint and account. | A second Fiote has to be connected again to an account that is already signed in. | F1 |
+| The command list offers `/lock`, two error messages recommend it, and only `/login` is handled by the [composer](../../../crates/boards/src/threads/composer.rs). | No handler for `/lock` was found. It appears to be sent to the conversation as an ordinary message. | F2 |
+| Every Record has a Fiote button that opens the Castle on that Record. **Prepare conversation** there runs `prepare_inner` in [behavior](../../../crates/cell/src/fiote/behavior.rs). | A grocery list can become a Fiote that starts assigned work by itself. | F2 |
+| A thread accepts one Fiote, one run and one `@Fiote`. Session, summary, context, instructions and usage files are named after the thread only. | Two Fiotes would overwrite each other. A mention already discards the thread's saved agent session. | F3 |
+
+The Connections page also draws one wide button for each sign-in method of every provider the model library knows. Assistant stacks a request, its attachments, a microphone, wake recordings, a voice and three local models in one column. Compare the earlier [roster](frames/fiote-castle.png), [management](frames/fiote-manage.png) and [empty request](frames/fiote-empty.png) captures with a fresh run. They document prior symptoms. T3 Chat's public [interface feedback](https://feedback.t3.chat/p/uiaccessibility-inconsistent-click-handlers) and [picker request](https://feedback.t3.chat/p/better-model-picker) informed the separation of history, account settings and searchable choices. The desired session discovery is a product goal. Verify actual provider support locally.
+
+<a id="settled"></a>
+
+## Settled choices
+
+Earlier drafts left these open. Build them this way. Raise a conflict with the owner before choosing differently.
+
+| Question | Answer |
+|---|---|
+| Where do recipients live? | On the composer, directly above the text they apply to. The header keeps the title and the source. |
+| What happened to the Assistant request? | It is New thread with **Automatic** in To. Lince picks the Fiote through the existing request route, with its receipts and retry protection. The separate form goes away. |
+| Who owns an account? | This computer. Every local Fiote can use it. A Fiote stores which account and model it prefers, a thread stores what it started with. |
+| When does a saved setting apply? | Model, thinking, speed and instructions: to new threads. An open thread keeps what it started with until someone changes it in Thread details. Account repairs, the folder and On or Off: from the next reply everywhere. A reply being written finishes as it started, and saving is never refused because something is running. The page says which of these applies, beside the field. |
+| Does turning a Fiote off change its settings? | No. Off stops it from answering. Everything else can still be edited and saved. |
+| What saves as I type? | Text that belongs to a Record: the Fiote's name and instructions, a thread's title. It shows the ordinary Record save state. Every other setting waits for **Save changes**. |
+| When is a thread created? | With its first message. Opening New thread and leaving creates nothing and keeps the draft. |
+| What is a new thread called? | The start of the first message, cut at a word. Renaming is permanent. No model is called to name it. |
+| How do I tell people from Fiotes? | By their [faces](#faces). A face is a picture, else two initials, else two characters of a hash of the id. People are circles and Fiotes rounded squares. |
+| What moves? | Only someone working right now: the arc around a working Fiote and the dots of a person writing. What waits for you is still and filled. Reduced motion stops both, and the words stay. |
+| Can others see what I have read? | No. What you have read is yours alone and only decides New reply and Needs you. Others can see that you are writing, and you can turn that off. |
+| What if I send while a Fiote is writing? | The message is posted at once and says “Waits for Design”. When that reply ends, Design answers everything waiting in one reply. Other Fiotes and people are unaffected. |
+| What does Stop do? | It ends that Fiote's reply and clears what was waiting for it. Messages and completed edits stay. **Ask again** is on the message. |
+| How do I change the model of an existing thread? | … → Thread details. It applies from the next reply, in that thread only. |
+| What replaces `/lock`? | **Stop everything**, in Advanced and as `/stop-all`. It stops replies and waiting work, closes agent sessions and outside access. Accounts stay signed in, and the button says so. |
+| What does a Record's Fiote button do? | Open New thread with that Record as the source and your last eligible recipients. The Record stays an ordinary Record. |
+
+<a id="pages"></a>
+
+## Pages
+
+One frame holds every page. A 240 px sidebar on the left, one page on the right, one scroll area in each. Opening Settings changes what is in both columns and never adds a row of tabs. The top of the sidebar then reads **← Redesigning Organ** and returns to the same thread, draft and scroll position. Sketches specify hierarchy, order and wording. They do not specify borders.
+
+| Page | The question it answers | Reached from |
+|---|---|---|
+| [Conversation](#p-chat) | What was said, what is happening, what do I say next? | Opening Fiote, any thread row |
+| [New thread](#p-new) | Where does this belong and who answers? | **+**, a Record, `@` in an empty Fiote |
+| [Thread details](#p-details) | What does this thread know, use and cost? | … in the header |
+| [Providers](#p-providers) | Which accounts work here, with which models? | Settings, any “Connect” or “Sign in again” |
+| [Fiotes](#p-fiotes) | Who is this collaborator and what may it do? | Settings, a Fiote's name in a message |
+| [Threads](#p-defaults) | What is filled in for me, and what do others see of me? | Settings |
+| [Voice](#p-voice) | Which microphone, which voice, when does it listen? | Settings, the microphone |
+| [Permissions](#p-permissions) | What can be touched right now, and how do I take it back? | Settings, the access mark in a thread |
+| [Advanced](#p-advanced) | What do I need once a year? | Settings |
+| [Compact Sand](#p-sand) | The same conversation beside the work | … → Place on canvas, Store |
+
+<a id="p-chat"></a>
+
+### Conversation
+
+```text
+Search                     +  │ Redesigning Organ                              …
+                              │ Design · Organ Castle, can edit
+Needs you                     │
+[Re]?     Transfer review     │ You                                        10:42
+          Research asks you   │ Where does adding a contact get confusing?
+                              │
+Pinned                        │ [De] Design                                10:42
+[De]◌(Ga) Redesigning Organ   │ The first place I had to guess was the page
+          Design is working   │ name. I left two notes beside the Castle.
+(Ga)…     Finance             │ Added 2 notes · 6 steps                     Undo
+          Gabriel is writing… │
+                              │   Edit the group “Organ header”?
+Recent                        │   Only this group, until you revoke it.
+[Fi]      Morning routine     │                          Decline   Allow here
+          Habits              │
+                              │ To  [De] Design, [Re] Research
+                              │ Message…
+Settings                      │ +                                              ↑
+```
+
+`[  ]` is a Fiote and `(  )` a person, overlapping in the build. `◌` turns while a Fiote works, `…` steps while a person writes, `?` waits for you.
+
+**Sidebar.** Search and New thread on one line. **Needs you** appears only when something waits for you: a mention, a question, a permission, a failed reply. Then Pinned, then Recent by last activity. A row starts with the [faces](#faces) of who is in the thread, then the title and time, then one line: what is happening now in words, or the source Record when nothing is. The faces carry the [activity](#activity), so a glance down the list shows what moves, what is still and what waits for you. Hover or focus shows the last message. The row's accessible name says all of it in words. Focusing Search opens the filters: Record, Protein, participant, this workspace, and **Group by Record**. An active filter stays visible as one removable line with its count, “Open work · 4 threads ×”. The list never reorders under the pointer. Settings stays at the bottom.
+
+**Header.** The title, editable in place. Under it the source Record, which opens that Record. If this thread has workspace access, its scope follows and opens a small popover with **Share sketch view**, what is shared and **Revoke**. At the right, **…** holds Rename, Pin, Open task, Call, Place on canvas, Thread details and Delete thread. When a call is live, one line appears here with who is in it and Join.
+
+**Transcript.** Text runs at most 720 px wide, however wide the Castle is. The author's face, name and time appear when the author changes. Your own messages have no face. While a person writes here, their face and moving dots sit below the last message with “Gabriel is writing…”. A reply that is not next to its question quotes the first words of it. Everything a Fiote did becomes one line at the end of its reply, “Added 2 notes · 6 steps”, with Undo where undo is possible. Opening it shows the plan, each step, its output and diff. A proposal reads “Proposed” and has Review. An applied change reads as what happened. Message actions appear on hover and on keyboard focus: Reply, Copy, Edit, Read aloud, Delete. New text keeps the view at the end only if it was there. Otherwise **New reply ↓** waits at the bottom.
+
+**The one place that asks.** Permissions, private questions, sign-in requests, changed instructions and a recovered voice request all use the same strip above the composer. It says who is asking, for what, and what will happen. One at a time, most urgent first, with “1 of 2” when there are more. Nothing else in the conversation interrupts.
+
+**Composer.** To, the text, then **+** and Send. To always states, with faces and names, who the next message will address, including an `@mention` just typed. While a Fiote writes, Stop sits beside Send, because you can keep writing. With several replies, Stop opens the list of names and **Stop all**. **+** holds three groups. Attach files, Paste image, Record or link. Steps, Question. Dictate, Voice conversation, Commands, Send as plain text. Typing `@` or `/` is the fast route to the same lists. The microphone moves next to Send once a speech model or endpoint works.
+
+| Moment | What the page shows |
+|---|---|
+| No account yet | The portrait, “Connect a provider to talk with Fiote” and **Connect a provider**. Below it, “You can write to people without one”. The composer works. |
+| No threads yet | New thread itself, ready to type. |
+| A search or filter finds nothing | “No threads in Open work” and **Clear filter**. Never the first-use message. |
+| A reply fails | In its place: “Research couldn't answer. Its sign-in expired.” with **Sign in again** and **Ask again**. Other replies stay. |
+| The source is gone or access was revoked | The thread stays readable if access allows. One line says what is missing. Sending is unavailable and says why. |
+| Offline | Messages wait with “Sending…”. The draft is never lost. |
+
+<a id="p-new"></a>
+
+### New thread
+
+```text
+                          │ New thread
+                          │ In   Design                                    ▾
+                          │
+                          │ Design       Model A · Automatic               ▾
+                          │ Research     Model B · High                    ▾
+                          │
+                          │ To  Design, Research
+                          │ Message…
+                          │ +                                              ↑
+```
+
+The caret is in the message. Everything above is already filled in, so the whole path is **+ → type → Enter**. **In** is the Record you came from. Without one it is the Fiote's own threads, and a thread with only people asks for a Record. Each Fiote in To gets one line for its model and thinking. People get none. Choosing a different model opens the same [model picker](#parts) used everywhere, affects this thread only and offers “Use for Design from now on”. **Automatic** is the first entry in To and shows “Lince picks who answers” in place of model lines. A Fiote that cannot answer is marked here, before sending, with its repair. If a default recipient lacks access to this Record, leave it out and say so.
+
+<a id="p-details"></a>
+
+### Thread details
+
+A page with five short sections. Each shows its current answer and opens for the rest.
+
+1. **Who answers.** Each Fiote with its model, thinking and speed in this thread. Agent programs list the options they offer. **Use Fiote's settings again** replaces both reset buttons.
+2. **Instructions.** What this thread started with, ancestor first, and the context sent. If they changed since, **Use the new instructions**, available when no reply is running.
+3. **Use.** Context used of its limit, tokens per reply, cost when reported. “Not reported” when it is unknown. Private to this account.
+4. **Folders.** The working folder and any added ones, with Browse and Remove.
+5. **Outside access.** Open a connection for another app, copy it, copy its private token, close it. Closing revokes the token.
+
+<a id="p-providers"></a>
+
+### Providers
+
+```text
+← Redesigning Organ       │ Providers                                    Add
+                          │
+Providers                 │ ChatGPT                      Signed in
+Fiotes                    │ x…@example.org · used by Design, Research      ›
+Threads                   │
+Voice                     │ Service B                    Sign in again
+Permissions               │ used by Fiote-3                                ›
+Advanced                  │
+                          │ Found on this computer
+                          │ Local model service                       Use it
+```
+
+**The list.** One row per account: name, a safe hint, its [state](#states) and who uses it. At most one button, the next useful step. A healthy account has none.
+
+**Add** opens **Connect a provider**. Found on this computer comes first, with **Use it**. Then **Continue with ChatGPT**, which opens the browser. Then one searchable field for every service that takes a key. **More ways** holds a custom endpoint, another agent program and an outside app. Choosing one asks only for what that one needs. While the browser is open: “Finish in your browser”, Open again, Copy link, Cancel. It notices completion by itself. Connecting from an empty Fiote saves the account, picks a usable model for that Fiote, says which, and returns to the waiting message.
+
+**One account** shows, in this order:
+
+1. Its state, when it was last checked, and **Check**. A check never sends a message.
+2. **Models.** A search field, favorites first, then the account's own list by human name, with the identifier in secondary ink. Each says what is known: works with the workspace, thinking levels, speed, context. Star it, or set it as the default for new Fiotes. If the list cannot be read, keep the current choice and offer Try again and **Type an identifier**.
+3. **Send a test message.** States that it uses the account. Shows the answer or the reason.
+4. Sign in again, Log out, Remove. Each names the Fiotes and threads affected before it acts.
+5. **Advanced.** Endpoint, sign-in method, account identifier. For an agent program: executable, arguments, environment, folder, session data.
+
+<a id="p-fiotes"></a>
+
+### Fiotes
+
+The list shows each Fiote's face, name and state, with its children indented under their parent. Add asks for a name. Search appears past ten. Opening one gives a single page:
+
+```text
+                          │ ← Fiotes
+                          │ Design                                      On ◉
+                          │ Ready
+                          │
+                          │ Name            Design
+                          │ Instructions    You look at interfaces with …
+                          │                 Saves as you type
+                          │ Inherits from   Lince Fiote                    ▾
+                          │
+                          │ Model           Model A · ChatGPT              ▾
+                          │ Thinking        Automatic  ▾    Speed  Normal  ▾
+                          │ Used by new threads. Current threads keep theirs.
+                          │
+                          │ Folder          lince · from Lince Fiote  Change
+                          │ Can run commands there as you.
+                          │
+                          │ Assigned work   Starts by itself               ◉
+                          │ 2 in progress, 1 waiting                       ›
+                          │ Advanced                                       ›
+                          │
+                          │ Unsaved: Model           Cancel   Save changes
+```
+
+- **Who it is.** Picture, name, instructions, what it inherits from. The picture is an image, the lynx in its colors, or its initials. **All instructions** shows the full text a new thread will receive, ancestor first, and any error in it.
+- **What it uses.** Account and model in one picker, thinking and speed only if the model offers them. Keep the current thinking level when the new model supports it. Otherwise say “Thinking is now Automatic” before saving.
+- **What it may touch.** The folder and where that setting comes from. State plainly that commands run with your own permissions and the folder is not a fence.
+- **What it is doing.** One list for assigned work, activations and delegated work, newest first. Each row has its state, what started it and Open thread. Stop while it runs, Retry when it failed. **Run now** and **Stop all its work** sit above the list.
+- **Advanced.** Context limit in KiB with its allowed range, technical identifiers, and **Delete**. If it cannot be deleted, the reason is there before you press: it is the last one, it has children, or it is running.
+
+A new Fiote starts assigned work by itself, as today, and this page is where that is visible and can be turned off. Existing ones keep their setting.
+
+<a id="p-defaults"></a>
+
+### Threads
+
+**New threads.** Three choices. **Include:** who I last wrote to here, a fixed list, or nobody. **Model:** each Fiote's own, or the last one I chose. **When I choose Automatic:** let the Lince hierarchy route it, or use a local model to decide. The second reveals that model's [download row](#parts). These fill in New thread. Open threads never change.
+
+**What others see.** **Show others when I'm writing**, on by default. Motion follows Reduce motion in Appearance and in Fiote appearance. There is no separate switch.
+
+<a id="p-voice"></a>
+
+### Voice
+
+1. **Devices.** Microphone, Speaker, and a three-second test that shows the level.
+2. **Dictation.** On this computer or a saved endpoint. The chosen model has one download row. An endpoint shows its address, model, key and **Allow cloud transcription**, because audio leaves the computer.
+3. **Hey Fiote.** Recorded examples, 0 of 3, with Record, Save and Discard. Import, check or clear a reference. Choose how it listens: addressed requests, the phrase, or the local speech check.
+4. **Spoken replies.** Read replies aloud, mute, and the English voice with its download row.
+
+Listening starts from **+ → Voice conversation** and never from this page. Today the mounted Assistant page owns the voice session, so leaving it ends the session. Give it to the Fiote placement and the thread it was started in, so opening Settings does not cut a sentence. While any microphone is open, the conversation shows one line saying what it listens for, with **Stop**. Closing the Castle closes the microphone. A request that was heard and not sent goes to the asking strip with Add to message, Copy and Discard. If delivery is uncertain, say so and link the original before offering to send it again. Leaving with unsaved examples says they will be discarded.
+
+<a id="p-permissions"></a>
+
+### Permissions
+
+Only what is true now. A row per live permission: who, in which thread, on what, what it allows, and **Revoke**. Shared views, folders and open connections for other apps use the same row. Empty reads “No Fiote can touch anything right now.” Granting happens in the conversation, where the reason is. This page is for taking back.
+
+One closed section is the exception. **Allow one voice action** replaces One-time voice permissions. It lets a program that drives the interface do a single named thing once, such as one microphone check. Keep its eleven actions, its expiry and its cancellation when anything relevant changes.
+
+<a id="p-advanced"></a>
+
+### Advanced
+
+**Stop everything**. The list of known agent programs and Update it. Messages from optional provider adapters. A link to Fiote appearance, which stays in Configuration. Licenses and credits, one row each. Nothing here is needed for a normal conversation.
+
+<a id="p-sand"></a>
+
+### Compact Sand
+
+```text
+Redesigning Organ           ⤢  …
+Design                                        10:42
+The first place I had to guess was the page name.
+
+To  Design
+Message…
++                                                 ↑
+```
+
+The same conversation bound to one thread, 420 × 520 at first, usable down to 320 × 280. No sidebar and no second title. **⤢** opens the Castle on this thread with the draft and the caret where they were. The asking strip, Stop, call line and **+** work as in the Castle. Placed from the Store without a thread, it shows New thread. At the smallest size the secondary line and time go first. The last lines of text, the message field, Stop and a pending permission never do.
+
+### Width
+
+| Castle width | What changes |
+|---|---|
+| 1100 px and up | Sidebar 240. Text stops at 720. The rest is margin. |
+| 680–1099, including 880 × 660 | Sidebar 240, resizable from 200 to 320. Width is remembered per placement. |
+| Below 680 | The sidebar becomes a drawer from a button beside the title. It covers, takes focus and closes with Escape. |
+| Below 420 | Caption above its value on settings pages. Buttons keep their words. |
+
+<a id="parts"></a>
+
+## Parts
+
+Build each of these once in the Fiote crate and compose every page from them. If a page needs something that is not here, the page is probably wrong.
+
+| Part | What it guarantees |
+|---|---|
+| **Row** | A face or face stack, title, one secondary line, at most one button. 44 px high with two lines, 32 with one. The whole row is the target. Used for threads, accounts, Fiotes, work, permissions, models. |
+| **Setting line** | Caption, value, then reason or unit under the value. Captions share one 112 px column. One visible caption and one accessible name. [33](Design.md#g33) |
+| **Save bar** | Appears at the bottom of the page when something is unsaved, names what changed, stays in view while the page scrolls. Cancel, then Save changes. Becomes “Saved” only after the stored values were read back. |
+| **Picker** | One popover for models, recipients, Records and Fiotes. Opens at its control, caret in its search, current choice marked, arrows and Enter, Escape returns focus. The model picker shows favorites, then the account's list. |
+| **Asking strip** | Who, what, consequence, two buttons. Used only above the composer. |
+| **Download row** | A local model's name, size, state and one of Download, Import, Cancel or Check. Used for dictation, voice and routing. |
+| **Section** | A 16 px title and space. No box and no line around it. Closed sections show their current answer. |
+| **Empty state** | One sentence and one button. |
+| **Face** | One participant: picture, else initials, else hash characters. Circle for a person, rounded square for a Fiote. Carries at most one activity mark. See [faces](#faces). |
+| **Face stack** | Up to three faces overlapping from the left, then “+N”. Each face keeps a 2 px ring in the surface behind it, so overlaps stay readable. One accessible name for the stack. |
+
+**Look.** One quiet surface. Sizes 20 for the page title, 16 for messages and fields, 14 for actions and rows, 13 for secondary text. Space 4 inside a pair, 8 between peers, 16 between groups, 24 between sections. Pressable things are at least 30 px high. Edges belong to fields, popovers and the single main button. Rows and secondary buttons have none until hover or focus. Accent marks three things: the selected row with a slim bar at its left edge, keyboard focus, and the main button. Never fill a row with accent behind text. The [measured pairs](Design.md#g43) show why. These are starting values. Adjust them once, in the parts.
+
+**Color and type come from the theme.** No literal colors. Today `MUTED` is the same as Ink, so derive Fiote's secondary ink and hairline by mixing Ink into Surface and measure at least 4.5 to 1 for secondary text in all four presets. Keep the `fiote.*` style kind, so per-Sand overrides reach the new Sand too. Respect text size, spacing and roundness settings.
+
+**Icons.** Reuse Plus, Search, Pin, Back, Close, Check, Stop, Copy, Pencil, Delete and Info. Add More, Send, Sidebar, Attach and Microphone to the shared set. Icon-only is allowed for **+**, Send, Stop in the Sand, …, ⤢ and the drawer. Each has a name and a tooltip. Everything else is a word.
+
+**Character.** The lynx keeps its portrait, colors and motion preferences. It appears in the empty state, on a Fiote's page, and as a Fiote's face when chosen. It never fills the space of the conversation.
+
+**Stillness.** At rest nothing moves. Motion means someone is working right now, and only two things move: the [working arc and the writing dots](#activity), within their budget. A status change updates its own row and never rebuilds the page, the field being typed in or the list. Long lists build only visible rows. A closed or hidden Fiote asks for nothing.
+
+**Words.** Verbs on buttons, the same verb for the same act everywhere. No identifiers, revisions, URLs or JSON outside Advanced and copied text. New captions go through the language catalog. Check Portuguese widths.
+
+<a id="states"></a>
+
+### One vocabulary for state
+
+| Subject | Words | Next step shown |
+|---|---|---|
+| Account | Found here | Use it |
+| | Finish in your browser | Cancel |
+| | Signed in, or Key saved, or No key needed | None |
+| | Sign in again | Sign in again |
+| | Signed in, plan not available | Sign in again |
+| | Not reachable | Check |
+| | Answered a test, 10:40 | None. Only a real answer earns these words. |
+| Fiote | Ready · Working · Off · Needs a provider | Turn on, or Connect |
+| Thread | At rest · Working · Writing · Waiting · Needs you · New reply · Stopped, as in [activity](#activity) | Open |
+| Message | Sending… · Not sent, with the reason · Waits for Design | Cancel, or your text back in the field |
+| Setting | Unsaved · Saving… · Saved · Not saved, with the reason | Save changes, or Try again |
+
+Finding a program, listing models, signing in and receiving an answer are four different facts. Show the one that was established. Keep the existing sentences for private message delivery.
+
+<a id="faces"></a>
+
+### Faces
+
+Everyone in a conversation has a face. Nothing in today's threads draws one. Published social profiles already carry an `avatar` picture, and Fiote has its lynx portrait and colors. Build on both.
+
+| Question | Answer |
+|---|---|
+| Which picture? | A person: the avatar of their published profile, where you may see it. A Fiote: the picture chosen on its page, an image or the lynx in its colors. Pictures come from media you already hold, never from an outside address at draw time. One that fails to load falls back without a broken-image mark. |
+| No picture? | Two initials: the first letters of the first two words of the name, or the first two letters of a one-word name. Gabriel Souza is GS, Design is De. Letters of any script count. Punctuation, digits and emoji do not. |
+| No usable name? | The first two characters of the uppercase hexadecimal SHA-256 of the id. The same id gives the same two characters on every device. |
+| Which background? | For initials, one of six tints derived from the theme and chosen by the same hash. Measure each for 4.5 to 1 with its initials in all four presets. A Fiote with its own colors uses them. |
+| Person or Fiote? | Circle for a person, rounded square for a Fiote, so the difference survives without color. |
+| Sizes | 20 px in To and pickers, 24 in sidebar rows, 28 beside a message author, 48 on a Fiote's page. |
+| Who is in a row's stack? | Everyone who wrote in the thread or receives it by default, and anyone writing or working there now. Not you, unless you are alone. Order: whoever needs you, then whoever works or writes, then the latest author. |
+
+<a id="activity"></a>
+
+### Activity at a glance
+
+Each face carries its own state. The row's words name the most urgent: Needs you, then Working or Writing, then New reply.
+
+| State | When | The face | The row says | Ends when |
+|---|---|---|---|---|
+| At rest | Nothing is happening and nothing is new | Plain, with a ring in the surface color | The source Record | Something happens |
+| Working | A Fiote writes a reply or runs a step here | Comes to the front. An accent arc turns around it, one turn every 1.6 s | “Design is working” | The reply ends or stops |
+| Writing | A person types in this thread's message field | Comes to the front. Three dots at its lower right light in turn | “Gabriel is writing…” | 5 s after their last key, on send, or when the field loses focus |
+| Waiting | A message waits for a busy Fiote or for a free run | Accent ring, still | “Waits for Design” | Its run starts |
+| Needs you | You were mentioned, asked a question or for permission, or a reply you started failed | Comes first, with a filled badge: @, ? or ! | “Research asks you”, title in bold | You read the mention, answer, or retry or dismiss the failure |
+| New reply | Something arrived since you last read | Plain | Title in bold | You open the thread |
+| Stopped | Someone pressed Stop or the run was interrupted | Plain | “Stopped · 10:42” | The next activity |
+
+**Motion budget.** Only the working arc and the writing dots move. They draw at most ten times a second and redraw only the face's square. They stop when the row scrolls away, the sidebar closes, or the Castle is hidden or off every screen. At most eight faces move at once. Beyond that the ring stays still. With reduced motion in Appearance or in Fiote appearance nothing moves: the arc becomes a still filled quarter and the dots stand. Words and badges never depend on motion or color alone.
+
+**What it needs underneath.**
+
+- **The thread list query** returns, per row, its participants with names, kinds and picture references, and its activity. It never loads messages. A change updates one keyed row.
+- **What you have read** is kept per thread and per person. It syncs only between your own devices and is shown to nobody. It decides New reply and when a mention stops needing you. Nothing records this today.
+- **Writing** reuses Record presence. Today it carries cursors for the title and body of a Record being edited, only to sessions that may read it, with a 20 s lease and at most 64 documents per session. Add a writing signal for a thread's message field. It carries no text and is sent at most every 3 s, only to sessions that may read the thread. A Fiote's streaming is Working, not Writing. The sidebar asks only for its visible rows, so check that limit. **Show others when I'm writing** in [Threads](#p-defaults) turns it off.
+- **Working, waiting and failed** come from the Cell's runs, keyed by thread and Fiote after F3. Questions and permissions come from the asking strip's sources.
+
+<a id="ledger"></a>
+
+## Where everything goes
+
+Every control in the baseline, so that nothing disappears by accident. Mark each line when the new home works. If you find a control that is missing here, add it before removing it.
+
+| Today | New home |
+|---|---|
+| **Castle header and roster** · Manage Fiote, Back to conversations | Settings, and **←** with the thread's title |
+| Fiote buttons with state and model, Previous, Next | Settings → Fiotes, one scrolling list. State without the model. |
+| Prepare conversation | Happens with the first message to a Fiote. Never turns another Record into one. |
+| Portrait and last reply bubble | Portrait in the empty state and Fiote page. The reply is in its thread. |
+| Fiote colors, published profile avatars | [Faces](#faces) in rows, messages, To and pickers |
+| Refresh, Refresh activations, Check browser login | Gone. The page follows its source. Check stays on an account. |
+| **Profile and connection** · Name, System prompt | Fiote page |
+| Provider buttons, Model, Reasoning effort, Fast mode | Model, Thinking and Speed on the Fiote page, New thread, Thread details |
+| Provider URL, Authentication method, Account | Account → Advanced |
+| API key, Connection credential | Connect a provider, and **Replace key** on the account. Empty keeps the saved key. |
+| Enabled | On switch beside the Fiote's name |
+| Retained context bytes, Save context limit | Fiote → Advanced |
+| Browser login: start, open, copy, cancel | Connect a provider, and Sign in again |
+| Working directory, override, use parent's, clear | Fiote page → Folder |
+| **Runs and assigned work** · delegated, activations, assigned, their threads | Fiote page → one work list |
+| Run now, Stop current and pending runs, Stop child, Stop task, Retry | Same list |
+| Assigned work starts automatically | Fiote page → Assigned work |
+| **Parent and instructions** · parent, effective, pinned | Fiote page, and Thread details → Instructions |
+| Refresh thread instructions, Apply current instructions | Thread details → Use the new instructions. The asking strip when they changed. |
+| Reset session, Reset conversation choices | Thread details → Use Fiote's settings again |
+| **Manage roster** · Ask Fiote, choose, create, delete | Automatic in To. Fiotes list. Fiote → Advanced → Delete. |
+| **Agent** · executable, arguments, environment, folders, metadata, options | Account → Advanced for that agent program |
+| Check, Discover, Load options, Reset choices to defaults | Account → Check. Options load when the page opens. Agent defaults stay a choice in each option. |
+| Sign-in methods, link, private login terminal, cancel, log out | Account, with the terminal shown in place while signing in |
+| Agent permission options, Dismiss | Asking strip |
+| Load conversation choices, pending choices, session options, directories | Thread details |
+| Image, audio and file support | Shown where it matters: the matching item in **+** is unavailable with the reason |
+| **Connections** · saved profiles, Connect, Edit, Remove, Log out, Disconnect | Accounts. Disconnecting one Fiote is choosing another account, or none, on its page. |
+| Check, Test response, models, thinking, fast | Account → Models and Send a test message |
+| Add agent, Add model API, Add external host, Discover, installation steps | Add → Connect a provider → More ways |
+| Refresh registry, provider diagnostics | Advanced |
+| **Questions** · form, requested page, copy link, submit, decline, cancel | Asking strip, and Needs you in the sidebar. One without a thread opens from there. |
+| **Assistant** · request, reference, files, recipient, send | New thread with Automatic, or a named Fiote |
+| Request state, reply, Stop, Open conversation, Inspect last request | The thread itself. Its receipt shows as message state. |
+| Configure recipient | The Fiote's name, then its page |
+| **Audio** · devices, test, wake examples, references, listening modes | Voice. Starting and stopping in the conversation. |
+| End voice conversation, recover or copy an unsent request | The listening line, and the asking strip |
+| Automatic replies, mute, English voice | Voice → Spoken replies |
+| One-time voice permissions | Permissions → Allow one voice action |
+| Read last reply, Stop speaking | Read aloud on any message, Stop in the same place |
+| Destination routing and its three local models | Settings → Threads |
+| **Conversation settings** · state, usage, tools, MCP connection, private token | Thread details |
+| Audio call, Video call, Share screen, Join, Group, members, invitation, call history | … → Call, which opens all of it. A live call has its own line. |
+| Open thread Record, Open task Record | … menu. The source is under the title. |
+| Thread title, create, delete with its question | Title in place, **+**, … → Delete thread |
+| Workspace: Allow here per match, hover to locate, Decline | Asking strip, with the same highlight on the canvas |
+| Workspace: Share sketch view, Stop sharing, Revoke | The access mark under the title, and Permissions |
+| **Message tools** · files, image, reference, steps, question, dictation, commands, literal text | **+**, with attached items above the text, each removable |
+| `/login`, `/lock`, agent commands | `/connect` with `/login` still accepted, `/stop-all`, the agent's own commands |
+| Dictation settings | Voice → Dictation |
+| Edit, delete, plan, steps, tool output and diff, deleting a transcript, private delivery review | The message, as today, closed until asked |
+| Attachments: preview, play, save, convert to text | On the attachment itself, in the message or above the text |
+| Open originating conversation on a custom component | Still opens the thread |
+| Fiote appearance, colors, motion | Configuration, linked from Advanced |
+| Licenses and credits | Advanced |
+
+<a id="f1"></a>
+
+## F1 · Make setup reliable and discoverable
+
+Pages: [Providers](#p-providers), [Fiotes](#p-fiotes). Parts: Row, Setting line, Save bar, Picker. Deliver these in the new frame, with the old conversation still on the right until F2.
+
+- [ ] **One entry point.** Put Providers in Settings. A new user sees **Connect a provider** at the point of need. A returning user with a valid connection lands in the conversation. Keep the same Fiote, thread, draft and return focus through setup, cancellation and reauthentication. Route the saved `fiote.open` setting, `/login` and every sign-in error to this destination. The [lesson](../Lince.lingua) still says “AI connections”. Keep that phrase findable and ask the owner before changing the Record.
+- [ ] **Recognize what is available.** Inventory existing browser sign-in, credential slots, discovery, local services and external agent routes. Offer **Use it** for supported reusable sessions, with a safe account hint and explicit choice. Distinguish detecting a launcher from authenticating an account. No credential scraping, secret copying or automatic account switching. Provide browser sign-in, appropriate API key entry and a custom endpoint path where supported. Explain unsupported reuse and the shortest fallback.
+- [ ] **One list of accounts for this computer.** Build it from the saved connections of every Fiote and the shared credentials, joined by provider, method, endpoint and account. Keep each Fiote's effective choice. The migration can run twice. Credentials stay local and out of every synced Record. Merge nothing whose endpoint or account differs.
+- [ ] **Make the account list truthful.** One aligned row per account with a [state](#states) and one next action. Connect authenticates, Check refreshes availability, the test message explicitly sends a sample, Sign in again repairs, Remove explains affected threads. A catalog result alone proves no entitlement to inference or tools. Keep logout distinct from choosing another account.
+- [ ] **Discover models.** Use the selected account's catalog. Search human names and identifiers, favorite models and choose a default. Indicate workspace capability, availability, reasoning choices and context limits when known. Today's catalog carries no tool capability per model, so say “not known” until a source exists. Handle empty, stale, offline and unsupported catalogs. Offer manual IDs and technical fields under Advanced. Preserve an existing custom choice when discovery fails. Discard late results for a different account.
+- [ ] **One edit, one outcome.** Keep one draft per Fiote or account and the [Save bar](#parts) while it is dirty. Changing a field or provider stages the change. On Back, or when opening another Fiote, offer Save, Discard or Keep editing. Show validation beside the field and retain rejected input. Never echo secrets. An empty key preserves the existing credential for that account. Explain incompatible setting changes before commit. A status update never moves the caret or replaces typed text.
+- [ ] **Save whatever the Fiote is doing.** Store every field of a disabled Fiote and keep its connection. Accept changes during a run and apply them as [settled](#settled). Until F2 stores a thread's own choice, a saved model reaches every thread of that Fiote from its next reply, and the page must say that instead. Allow editing the account in use. Enabling without a working account saves and then shows what is missing.
+- [ ] **Verify persistence.** Reconcile the Fiote configuration and selected account, handling a partial write explicitly. Read the committed values back before showing Saved. Guard against duplicate submissions, stale refreshes and switching Fiotes mid-request. Preserve unrelated configuration and existing sessions. Scope user defaults to future choices and keep existing thread selections stable.
+
+**Exit check.** With a fake ChatGPT account, discover two choices, pick the second without typing an ID, save, leave, reopen, restart and inspect the next new thread's outgoing request. Use the same account from a second Fiote without signing in. Repeat with a refused save, an expired session, disabled Fiote, active run and interrupted profile update. Type in a field while another Fiote finishes a reply. No false confirmation, silent loss or surprise test call. A first-time user can find their way from an empty Fiote to a tool-capable conversation.
+
+<a id="f2"></a>
+
+## F2 · Put threads first in the Castle and Sand
+
+Pages: [Conversation](#p-chat), [New thread](#p-new), [Thread details](#p-details), [Compact Sand](#p-sand), and the rest of Settings.
+
+- [ ] **History.** Build the [sidebar](#p-chat). Pins are personal, durable and distinct from recipient routing. Show the source Record even when pinned, open it directly and return to the same thread. Resolve duplicate titles by identity. Preserve ordering on reopen. Handle empty results, revoked access and a missing source. Use existing thread identities and access boundaries. The list needs its own light query of title, source, last activity and marks. Loading messages to draw it is a failure.
+- [ ] **Faces and activity.** Build [faces](#faces) and the [activity states](#activity) for the sidebar, the author line and To. Store what each person has read. Add the writing signal to Record presence with its access check. Keep the moving marks within their budget.
+- [ ] **New thread.** Build [the page](#p-new). Carry the source when opened from a Record. Otherwise show where the thread will belong. Let the user accept the last eligible defaults and immediately type and send. Create the thread with the first message and name it from that message. Recheck access before sending. Never silently reuse a recipient from an unrelated private context. Store the chosen account, model, thinking and speed with the thread. F2 can begin with one Fiote. Complete the multi-select in F3.
+- [ ] **Conversation.** Build [the page](#p-chat). Retain drafts, attachments, mentions, requests, delivery state, history and scroll position through thread changes. Keep sender, message and reply relationships clear. Keep the composer available. Keep proposed and applied actions distinguishable. No model badge, permanent management tabs or diagnostic strip in chat.
+- [ ] **The asking strip.** Move workspace access, agent permissions, private questions and recovered voice requests into it. Keep their existing scope, expiry and authority checks. Answering one never answers the next. A question that changed while you were reading it is replaced visibly and cannot be answered as the old one.
+- [ ] **Automatic.** Send it through the existing [request entry](../../../crates/cell/src/fiote/entry.rs) with its request identity, receipt, recovery and routing choice. A retry after an uncertain delivery inspects the first request before sending another. Then open the resulting thread like any other.
+- [ ] **Settings.** Build the remaining [pages](#pages). Work through the [ledger](#ledger) before removing an old control. Preserve scoped Record entry points, keyboard commands and direct links.
+- [ ] **Compact Sand.** Use the same conversation and state for a thread-bound placement. Verify how the existing embedded thread surface is placed. Add a thin placement if needed. Expansion, collapse and reopen preserve identity, draft and running turn. Two views of one thread share one draft. They must never cause two sends.
+- [ ] **Keyboard.** Every action works without a pointer. Tab goes sidebar, header, transcript, strip, composer. Arrows move in a list, Enter opens, Escape closes the topmost layer and returns focus to what opened it. A strip that appears is announced and never takes the caret. Enter sends, Shift+Enter breaks the line. Add shortcuts for Search and New thread only while focus is inside Fiote and only on free keys.
+- [ ] **Visual pass.** Compose from the [parts](#parts). Check the [widths](#pages), text baselines, hit targets, long names, large text and the four theme presets. Keep the active subject, typing area, permissions and Stop reachable at narrow widths. No accidental wrapping, clipped menus, competing cards or oversized blank panels.
+
+**Exit check.** Start from a Record, find and pin a thread, filter by Protein, switch views, open the source, return, resize to a compact placement, expand and resume. Reopen Settings and return with unsent text intact. Open New thread and leave: no thread exists. Press Fiote on an ordinary Record: the Record is unchanged. Verify keyboard-only operation, long names, narrow geometry and empty history. With a scripted Fiote working in one thread, a fake peer writing in a second, a mention in a third and a question in a fourth, each row shows its state before it is opened. Reduced motion shows the same with nothing moving. A participant without picture or name keeps the same two characters after a restart. The normal path is New thread → type → Enter.
+
+<a id="f3"></a>
+
+## F3 · Make one conversation work with several participants
+
+```text
+To                                   Search people and Fiotes
+  Design       Always          ▾     ×
+  Research     Always          ▾     ×      Sign in again
+  Fiote-3      When mentioned  ▾     ×
+  Gabriel      Always          ▾     ×
+Only for your messages. Others here choose their own.
+```
+
+- [ ] **Separate identities.** Provider accounts own credentials. A Fiote owns its identity, instructions, capabilities and authority. A Record supplies the source context. A thread owns its history. Persist stable participant IDs and per-thread choices separately from the Fiote's global settings. Keep private account references local. Never replicate credentials in a shared Record. A missing provider is repaired in Providers without silently substituting another model.
+- [ ] **Migrate safely.** Open existing Fiote-owned threads with their previous effective recipient and configuration. Preserve ordinary Record conversations with no implicit new recipients. Preserve IDs, history, replies, drafts, attachments, source links, permissions and saved placements. Use backward-compatible defaults and an idempotent migration. Reopen an old fixture twice. Verify that changing an account default or creating a second thread leaves the first thread's effective model alone.
+- [ ] **Addressing.** The To popover edits the sender's standing recipients for this thread. Support zero, one or several Fiotes and ordinary users. Choose **Always** or **When mentioned**. The line above the message shows who the next message will address without making the sender retag regular participants, “To Design, Research, Fiote-3 this time”. With nobody who answers automatically it says “No Fiote will answer”. Keep other readers and their defaults unchanged. Adding a recipient grants no access. Require a separate explicit sharing decision for someone outside the audience.
+- [ ] **Resolve once per human send.** Combine defaults with explicit mentions, deduplicate by stable identity and snapshot the result for that message. Preserve linked, quoted and code-aware mention behavior. Disambiguate names before sending. Surface unavailable or unauthorized targets. Persist the message once and start one eligible run per addressed Fiote. Use ordinary delivery and notification rules for humans. Check what an ordinary Record message notifies today, and build no second system here. Prevent remote or generated messages, retries and forwarded work from triggering unintended runs. Preserve explicit delegation, task and Laboratory routing.
+- [ ] **Isolate each run.** Audit every thread-only assumption in the Cell, transport and UI. Start with the running map, open tool connections, the native tool lane and the `turn`, `summary`, `context`, `instructions`, `agent-session`, `agent-options` and `usage` files. Key them by thread and Fiote, and read an old file as belonging to the Fiote it names. A mention keeps every participant's saved session. Track the initiating message, participant and run identity through streaming, tools, context, usage, errors, history, cancellation and retries. Keep replies attributed and tied to their parent even when they arrive out of order.
+- [ ] **Stop, wait and ask again.** Stop one reply, stop all for that thread, ask again for just the failed participant. Implement [waiting](#settled) with the coalescing that activations already use. The limit of eight concurrent runs makes a ninth wait with the same words. Reject late updates to cancelled or superseded runs.
+- [ ] **Protect the workspace.** Bind tools to the individual Fiote, thread, workspace and actual access grant. One agent cannot inherit another's approval. Recheck target and revision before writes. On conflict preserve the human edit and let the other participant inspect the current state before retrying. Keep undo selective. A pending approval must identify the actor and consequence. Stop and revocation must remain reachable during streaming.
+
+### Routing examples for a prepared local fixture
+
+Use Design and Research as default Fiotes, Gabriel as an authorized human default and Fiote-3 as mention-only. Each row represents one user message. Keep other authorized readers' normal access intact.
+
+| Send | Expected result |
+|---|---|
+| “Review this” | Design and Research each respond once. Gabriel is addressed once. |
+| “@Fiote-3 check navigation” | The same defaults plus one Fiote-3 reply. The next untagged turn returns to the defaults. |
+| “@Design @Design ask @Research” | Two runs total. Gabriel is addressed once. |
+| Clear defaults and send plain text | One ordinary message. No Fiote starts. |
+| With defaults empty, mention two Fiotes | Both respond once. A quoted code sample containing a handle triggers nobody. |
+| Design responds mentioning Research | No automatic reply loop. |
+| Retry Research after its provider fails | Only Research retries. The original user message, successful replies and human notifications stay single. |
+| Two more messages while Design writes and Research is done | Both are posted at once. Research answers each turn as it is free. Design answers both in one following reply. |
+| Stop Design with a message waiting | Design's reply ends and nothing follows by itself. Research continues. **Ask again** starts one run. |
+
+**Exit check.** Use the same Fiote in two threads with different models. In one thread run two Fiotes concurrently, fail one, cancel and retry independently, switch threads and reopen. Assert the actual model, instructions, context, tools, access and reply identity per request. Exercise a conflicting edit on one Sand and a revoked participant. A human-only thread must still work without an AI account.
+
+<a id="f4"></a>
+
+## F4 · Prove the complete experience
+
+| Evidence to leave | Pass condition |
+|---|---|
+| [ ] Provider and persistence tests | F1 exit check, fresh sign-in, existing account, unsupported discovery, catalog failure, rejected ID, account switching during Check and restart. One regression per row of [what is wrong](#wrong). Read back durable values independently of the widget. |
+| [ ] Native Castle and Sand cases | F2 exit check plus managed selection, back navigation, keyboard focus, pending question, approval, Stop and recovery. Update old navigation selectors while preserving the original assertions. Exercise the prepared learning link without a live call. |
+| [ ] Thread, Cell and migration tests | F3 matrix plus ordinary human delivery, duplicate names, remote trigger refusal, per-recipient cancellation, stale events, retry idempotence and two reopen cycles. |
+| [ ] Nothing left behind | Every line of the [ledger](#ledger) is checked in the running Castle. A test lists every [Fiote request](../../../crates/fiote/src/config.rs), connection request and voice operation with the control that sends it, or the reason none does. Adding one without a home fails. |
+| [ ] Quiet at rest | An idle thread without workspace access, at 880 × 660, exposes only Search, New thread, the visible rows, Settings, title, source, …, To, the message field, **+** and Send. Any other control fails the case. An idle or hidden Fiote requests no frames and no status. |
+| [ ] Activity at a glance | While one Fiote works, only its face's square redraws, at most ten times a second. With nothing working or writing, or with the Castle hidden, no frames. Faces, badges and rings are captured in all four presets, with and without reduced motion. A writing signal never reaches a session that cannot read the thread. |
+| [ ] Few steps | Continue a thread: 0 clicks. New thread: 1. Change a Fiote's model from a conversation: at most 5, ending in Saved. Revoke access from its thread: 2. |
+| [ ] Person-only controls | The [existing authority test](../../../crates/interface/src/geist/coverage_tests/voice_tests.rs) and the inventory check in `.github/scripts` cover the new controls. Update both in the change that moves them. |
+| [ ] Native visual review | Capture the baseline and revised controls at the Castle's initial 880 × 660, a compact placement and a wide layout. Include every [page](#pages), setup, error, new thread, active conversation and open menu. Check actual glyphs, contrast in the supported presets, hit regions, focus order, edge placement and scrolling. Verify the Protein filter opens with legible choices and accepts selection. |
+| [ ] Workspace rehearsal | Use a scripted tool-capable provider in a disposable workspace. Ask from an ordinary thread for two notes and a neighboring editable sketch. Interrupt, move a piece, revise, save and instantiate a copy. Preserve the original, the user's edit and unrelated items. No Laboratory detour or manual ID entry. |
+
+A run reports every failure it finds and does not stop at the first. Run what Linux Actions can cover first and keep the captures that need this machine for one pass at the end.
+
+Record evidence and unrun checks here. Update [the field guide](30-Direction.md) with the actual shipped navigation. Keep the real signed-in trial separate from simulated evidence. The owner can then run [stage B acceptance](Design.md#acceptance) in their chosen workspace, followed by the [Organ pilot](Design.md#pilot). A live account or physical Park session is unnecessary for the automated work. Leave the separately assigned [Geist verification](Design.md#deferred-geist) in its existing place.
+
+<a id="code"></a>
+
+## Code map for the implementing agent
+
+| Start here | Trace |
+|---|---|
+| [Panel and roster](../../../crates/fiote-castle/src/session.rs), [profile editor](../../../crates/fiote-castle/src/session/management.rs), [connections](../../../crates/fiote-castle/src/session/connections.rs) | Page routing, wrapping controls, drafts, Configure, selected profile, model buttons and embedding Conversations. |
+| [Agent](../../../crates/fiote-castle/src/session/agent.rs), [assistant](../../../crates/fiote-castle/src/session/assistant.rs), [questions](../../../crates/fiote-castle/src/session/questions.rs), [voice](../../../crates/fiote-castle/src/session/voice.rs), [usage](../../../crates/fiote-castle/src/session/usage.rs), [directories](../../../crates/fiote-castle/src/session/directories.rs) | Everything the [ledger](#ledger) moves. Keep the operations, receipts and scopes. Replace the layout. |
+| [Provider checks](../../../crates/fiote/src/communication/check.rs), [discovery](../../../crates/fiote/src/communication/discovery.rs), [ChatGPT](../../../crates/fiote/src/communication/chatgpt.rs), [adapters](../../../crates/fiote/src/communication/adapters.rs), [profiles](../../../crates/cell/src/fiote/profiles.rs) | Catalog capabilities, auth reuse, profile selection and reconciliation after Configure. |
+| [Placement and thread entry](../../../crates/interface/src/fiote.rs), [thread adapter](../../../crates/interface/src/adapter/boards/threads.rs), [Boards](../../../crates/boards/src/threads/mod.rs), [composer](../../../crates/boards/src/threads/composer.rs), [message tools](../../../crates/boards/src/threads/tools.rs), [messages](../../../crates/boards/src/threads/message.rs) | Reuse the native conversation path. Preserve Record-scoped opening, drafts, workspace tools and permission controls. |
+| [Workspace access](../../../crates/interface/src/canvas_host/desk/access.rs), [calls](../../../crates/boards/src/communication.rs), [dictation](../../../crates/media-components/src/speech.rs), [appearance](../../../crates/fiote-castle/src/character.rs) | Parts drawn by other owners inside the conversation. Give them a place in the strip, menu or page and keep their checks. |
+| [Look](../../../crates/controls/src/look.rs), [popups](../../../crates/controls/src/popup.rs), [dropdown](../../../crates/controls/src/dropdown.rs), [icons](../../../crates/controls/src/icon.rs), [theme](../../../crates/controls/src/theme.rs) | What the [parts](#parts) are built from. `mixed` derives a color from two theme roles. `keyed` updates rows without rebuilding a page. |
+| [Profile fields](../../../crates/nucleus/src/social.rs), [profile media](../../../crates/engine/src/social/profile_media.rs), [Record presence](../../../crates/engine/src/presence.rs), [presence in a session](../../../crates/transport/src/session/collaboration.rs), [reduced motion](../../../crates/interface/src/appearance.rs) | Pictures for faces, the writing signal and its access check, and the motion setting. |
+| [Protein Record threads](../../../crates/protein/src/record_threads/mod.rs), [engine threads](../../../crates/engine/src/threads.rs), [messaging](../../../crates/engine/src/actions/dispatch/messaging/threads.rs) | Source relationships, queries, audience, message persistence and delivery. The Fiote session selection already joins tasks and sorts by activity, but reads messages per thread. |
+| [Cell Fiote](../../../crates/cell/src/fiote.rs), [mentions](../../../crates/cell/src/fiote/mentions.rs), [history](../../../crates/cell/src/fiote/history.rs), [behavior](../../../crates/cell/src/fiote/behavior.rs), [entry](../../../crates/cell/src/fiote/entry.rs), [intake](../../../crates/cell/src/fiote/intake.rs) | Trace `configure_inner`, `mentioned_fiote`, `thread_fiote`, `prepare_mentioned_session`, `running`, `stop_all` and Stop. The baseline resolves a single Fiote and keys running work by thread. Audit callers before expanding this contract. |
+| [Assistant case](../../../crates/interface/cases/fiote-request.case), [Boards tests](../../../crates/boards/tests/threads.rs), [Protein tests](../../../crates/protein/tests/record_threads.rs), [Cell tests](../../../crates/cell/src/fiote/tests.rs), [workspace trial](../../../crates/cell/tests/geist/fiote_turn.rs) | Extend existing suites. In particular, preserve coverage for remote mention refusal and changing agent instructions. The Assistant case alone cannot prove a normal authenticated conversation. |

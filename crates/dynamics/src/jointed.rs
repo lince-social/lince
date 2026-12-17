@@ -23,6 +23,7 @@
 //!
 //! Lengths are metres, masses kilograms, inertias kg·m², angles radians, impulses N·s.
 
+pub mod assembly;
 pub mod driven;
 pub mod study;
 
@@ -406,6 +407,8 @@ pub struct Rig {
     fixture: Fixture,
     world: PhysicsWorld,
     handles: Vec<RigidBodyHandle>,
+    /// Each body's state before the last step: what [`Rig::constraint_wrench`] balances against.
+    before: Vec<Option<BodyState>>,
     tick: u64,
     paused: bool,
 }
@@ -486,6 +489,7 @@ impl Rig {
             fixture,
             world,
             handles,
+            before: Vec::new(),
             tick: 0,
             paused: true,
         })
@@ -509,6 +513,7 @@ impl Rig {
         let (world, handles) = build(&self.fixture);
         self.world = world;
         self.handles = handles;
+        self.before.clear();
         self.tick = 0;
         self.paused = true;
     }
@@ -523,6 +528,7 @@ impl Rig {
 
     /// One fixed step, paused or not (a single step).
     pub fn step(&mut self) {
+        self.before = (0..self.handles.len()).map(|i| self.state(i)).collect();
         self.world.step();
         self.tick = self.tick.saturating_add(1);
     }
@@ -612,6 +618,97 @@ impl Rig {
             rotation: [f(q.x), f(q.y), f(q.z), f(q.w)],
             velocity: [f(l.x), f(l.y), f(l.z)],
             spin: [f(a.x), f(a.y), f(a.z)],
+        })
+    }
+
+    /// The wrench every joint and contact together applied to body `body` over the last step,
+    /// read in the root frame: `[fx, fy, fz, mx, my, mz]`, newtons and newton-metres, the moment
+    /// taken about the root frame's origin. `None` before the first step and for a body that is
+    /// not dynamic.
+    ///
+    /// It is the body's own Newton–Euler balance over the step, not a re-reading of the
+    /// solver's internal impulses (rapier orthogonalises a joint's rows before it solves them,
+    /// so a row's impulse is not the force along that row's axis): the change of momentum less
+    /// what gravity gave, and the change of angular momentum about the centre of mass, both over
+    /// the step. It is exact for the step's average, whatever the solver did inside it.
+    pub fn constraint_wrench(&self, body: usize) -> Option<[f64; 6]> {
+        let def = self.fixture.bodies.get(body)?;
+        if def.mode != Mode::Dynamic {
+            return None;
+        }
+        let before = (*self.before.get(body)?)?;
+        let after = self.state(body)?;
+        let dt = self.fixture.step;
+        let m = def.mass.kilograms;
+        let force: [f64; 3] = std::array::from_fn(|k| {
+            m * (after.velocity[k] - before.velocity[k]) / dt - m * self.fixture.gravity[k]
+        });
+        let momentum = |s: &BodyState| {
+            let [x, y, z, w] = s.rotation;
+            // The body's principal inertia turned into the root frame: R diag(I) Rᵀ ω.
+            let r = [
+                [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+                [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+                [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+            ];
+            let local: [f64; 3] = std::array::from_fn(|i| {
+                def.mass.inertia[i] * (0..3).map(|k| r[k][i] * s.spin[k]).sum::<f64>()
+            });
+            std::array::from_fn::<f64, 3, _>(|k| (0..3).map(|i| r[k][i] * local[i]).sum())
+        };
+        let (l0, l1) = (momentum(&before), momentum(&after));
+        let about_centre: [f64; 3] = std::array::from_fn(|k| (l1[k] - l0[k]) / dt);
+        // The centre over the step, where the average force acted.
+        let c: [f64; 3] = std::array::from_fn(|k| (before.at[k] + after.at[k]) / 2.0);
+        Some([
+            force[0],
+            force[1],
+            force[2],
+            about_centre[0] + c[1] * force[2] - c[2] * force[1],
+            about_centre[1] + c[2] * force[0] - c[0] * force[2],
+            about_centre[2] + c[0] * force[1] - c[1] * force[0],
+        ])
+    }
+
+    /// The reaction mate `mate` applied over the last step to its one dynamic side, read like
+    /// [`Rig::constraint_wrench`]: the support reaction a static solve reports, from the moving
+    /// world.
+    ///
+    /// `None` when it cannot be told apart from the rest: before the first step, when neither or
+    /// both sides are dynamic, or when the dynamic side is also held by another joint or touches
+    /// another collider. A reaction is then never guessed by splitting a total.
+    pub fn mate_wrench(&self, mate: usize) -> Option<[f64; 6]> {
+        let m = self.fixture.mates.get(mate)?;
+        let dynamic = |i: usize| self.fixture.bodies.get(i).map(|b| b.mode == Mode::Dynamic);
+        let side = match (dynamic(m.bodies[0])?, dynamic(m.bodies[1])?) {
+            (false, true) => m.bodies[1],
+            (true, false) => m.bodies[0],
+            _ => return None,
+        };
+        let joints = self
+            .fixture
+            .hinges
+            .iter()
+            .map(|h| h.bodies)
+            .chain(self.fixture.mates.iter().map(|m| m.bodies))
+            .filter(|pair| pair.contains(&side))
+            .count();
+        if joints != 1 || self.touching(side) {
+            return None;
+        }
+        self.constraint_wrench(side)
+    }
+
+    /// Whether body `body`'s collider touches another one now.
+    fn touching(&self, body: usize) -> bool {
+        let Some(rb) = self.handles.get(body).and_then(|h| self.world.bodies.get(*h)) else {
+            return false;
+        };
+        rb.colliders().iter().any(|c| {
+            self.world
+                .narrow_phase
+                .contact_pairs_with(*c)
+                .any(|pair| pair.has_any_active_contact())
         })
     }
 

@@ -875,4 +875,146 @@ mod tests {
             assert!(evidence.choose_rim().is_err());
         }
     }
+
+    /// The protocol fixture's evidence for one driver, as the comparison reads it back.
+    fn probe_evidence(driver: &'static str) -> Evidence {
+        let step = b"ISO-10303-21;synthetic protocol input";
+        let mut probe = ProtocolProbe {
+            driver,
+            operations: Vec::new(),
+        };
+        let trial = fixed_trial(driver, step);
+        let bytes =
+            adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    /// Ailuros 04: "Expect `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³", the closed form a
+    /// kernel is measured against, and the plate's surface and bore axis beside it.
+    #[test]
+    fn the_analytic_plate_is_the_closed_form_of_the_carrier() {
+        let plate = analytic_plate(80., 40., 8., 10.);
+        assert!((plate.volume_mm3 - 24_971.6815).abs() < 1e-4, "{}", plate.volume_mm3);
+        // Two faces of 3200 − 25π mm², a 240 mm perimeter 8 mm high, and the bore's 10π × 8.
+        let area = 2. * (3200. - 25. * std::f64::consts::PI)
+            + 240. * 8.
+            + 80. * std::f64::consts::PI;
+        assert!((plate.area_mm2 - area).abs() < 1e-9, "{}", plate.area_mm2);
+        assert_eq!(plate.bore_axis, Some([0., 0., 1.]));
+        assert!(plate.axis_matches([0., 0.0005, 1.]));
+        assert!(!plate.axis_matches([0., 0.002, 1.]));
+    }
+
+    /// Ailuros 04: "Qualify topology, precision, STEP readback and redistribution before
+    /// selecting a kernel for release." Each verdict is decided on its own evidence: one can fail
+    /// while the others pass, an untried trial is never a pass, and only all four together make a
+    /// kernel ready.
+    #[test]
+    fn a_kernel_earns_four_separate_verdicts_against_the_closed_form() {
+        let plate = analytic_plate(80., 40., 8., 10.);
+        let mut evidence = probe_evidence("brepkit");
+        // The fixture has no STEP heal and its section trial fails, so the readback verdict
+        // fails and names the first of them, while topology, precision and redistribution pass
+        // on their own evidence.
+        let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
+        assert_eq!(q.topology, Verdict::Passed);
+        assert_eq!(q.precision, Verdict::Passed);
+        assert_eq!(q.redistribution, Verdict::Passed);
+        assert!(
+            matches!(&q.step_readback, Verdict::Failed(why) if why.starts_with("HealStep unavailable")),
+            "{:?}",
+            q.step_readback
+        );
+        assert!(!q.release_ready());
+        assert!(matches!(
+            &evidence.results[&Operation::Section].outcome,
+            ResultKind::Failed(why) if why == "fixture failure"
+        ));
+
+        // The heal alone supported still leaves the failed section in the way.
+        let support = |evidence: &mut Evidence, op: Operation| {
+            evidence.results.get_mut(&op).unwrap().outcome = ResultKind::Supported;
+        };
+        support(&mut evidence, Operation::HealStep);
+        let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
+        assert!(
+            matches!(&q.step_readback, Verdict::Failed(why) if why.starts_with("Section failed")),
+            "{:?}",
+            q.step_readback
+        );
+        // With the heal, the section and the hidden lines supported, all four pass and only then
+        // is the kernel ready.
+        support(&mut evidence, Operation::Section);
+        support(&mut evidence, Operation::HiddenLines);
+        let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
+        assert!(q.release_ready(), "{q:?}");
+        // A bore axis read back crooked fails the readback, and nothing else.
+        let crooked = evidence.qualify(Some(&plate), None, Some([0.01, 0., 1.]));
+        assert!(matches!(crooked.step_readback, Verdict::Failed(_)));
+        assert!(crooked.topology.passed() && crooked.precision.passed());
+        // Without a closed form the precision is untried, which is not a pass.
+        assert_eq!(evidence.qualify(None, None, None).precision, Verdict::Untested);
+
+        // A volume 0.02 mm³ off the closed form is over 04's 0.01 mm³ limit.
+        let exact = evidence.volume_mm3.unwrap();
+        evidence.volume_mm3 = Some(exact + 0.02);
+        evidence.volume_error_mm3 = Some(1.);
+        let off = evidence.qualify(Some(&plate), None, None);
+        assert!(
+            matches!(&off.precision, Verdict::Failed(why) if why.contains("over the 0.01 mm³ limit")),
+            "{:?}",
+            off.precision
+        );
+        // Inside the limit but outside the adapter's own estimate is a failure too.
+        evidence.volume_mm3 = Some(exact + 0.005);
+        evidence.volume_error_mm3 = Some(1e-6);
+        assert!(matches!(
+            evidence.qualify(Some(&plate), None, None).precision,
+            Verdict::Failed(_)
+        ));
+        // The OCCT volume is a cross-check at the same limit, never a replacement for it.
+        evidence.volume_mm3 = Some(exact);
+        evidence.volume_error_mm3 = Some(1e-8);
+        assert!(evidence.qualify(Some(&plate), Some(exact), None).precision.passed());
+        assert!(matches!(
+            evidence.qualify(Some(&plate), Some(exact + 0.05), None).precision,
+            Verdict::Failed(_)
+        ));
+
+        // A resize that loses a face, neither modified nor deleted, fails the redistribution.
+        let resize = evidence
+            .results
+            .get_mut(&Operation::Resize)
+            .unwrap()
+            .history
+            .as_mut()
+            .unwrap();
+        let lost = *resize.modified.keys().next().expect("a modified face");
+        resize.modified.remove(&lost);
+        let q = evidence.qualify(Some(&plate), None, None);
+        assert!(
+            matches!(&q.redistribution, Verdict::Failed(why) if why.contains("neither modified nor deleted")),
+            "{:?}",
+            q.redistribution
+        );
+        assert!(q.precision.passed(), "the other verdicts stand on their own evidence");
+    }
+
+    /// The OCCT reference is recorded under its own slug and is never offered as a candidate.
+    #[test]
+    fn the_reference_driver_is_never_a_candidate() {
+        let mut records = BTreeMap::new();
+        for slug in ["occt", "brepkit", "truck"] {
+            records.insert(slug.to_owned(), probe_evidence("brepkit"));
+        }
+        records.insert("plate/occt".to_owned(), probe_evidence("OCCT"));
+        records.insert("plate/brepkit".to_owned(), probe_evidence("brepkit"));
+        let comparison = Comparison {
+            lines: Vec::new(),
+            records,
+            qualifications: BTreeMap::new(),
+        };
+        let candidates: Vec<&str> = comparison.candidates().into_keys().collect();
+        assert_eq!(candidates, vec!["brepkit", "plate/brepkit", "truck"]);
+    }
 }

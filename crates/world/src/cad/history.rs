@@ -369,6 +369,59 @@ impl History {
     }
 }
 
+/// The package directory a part's feature history is saved in.
+pub const MECHANICAL: &str = "mechanical";
+
+/// Where the history of part `name` lives in the project package at `root`:
+/// `mechanical/<name>.json`. A name is lower-case letters, digits and dashes, so a saved part can
+/// never land outside `mechanical/`.
+pub fn path(root: &std::path::Path, name: &str) -> Result<std::path::PathBuf, Error> {
+    let plain = !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !plain {
+        return Err(Error::File {
+            path: format!("{MECHANICAL}/{name}.json"),
+            reason: "a part's name is lower-case letters, digits and dashes".into(),
+        });
+    }
+    Ok(root.join(MECHANICAL).join(format!("{name}.json")))
+}
+
+impl History {
+    /// Saves this history as `mechanical/<name>.json` under the package at `root`, written beside
+    /// its final name and renamed over it, so a reader never meets half a part. Returns where it
+    /// went.
+    pub fn save(&self, root: &std::path::Path, name: &str) -> Result<std::path::PathBuf, Error> {
+        let target = path(root, name)?;
+        let file = |reason: std::io::Error| Error::File {
+            path: target.display().to_string(),
+            reason: reason.to_string(),
+        };
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir).map_err(file)?;
+        }
+        let partial = target.with_extension("json.partial");
+        std::fs::write(&partial, self.to_json()).map_err(file)?;
+        std::fs::rename(&partial, &target).map_err(file)?;
+        Ok(target)
+    }
+
+    /// The history saved as `mechanical/<name>.json` under the package at `root`, read exactly as
+    /// [`from_json`] reads it.
+    pub fn open(root: &std::path::Path, name: &str) -> Result<History, Error> {
+        let target = path(root, name)?;
+        let bytes = std::fs::read(&target).map_err(|reason| Error::File {
+            path: target.display().to_string(),
+            reason: reason.to_string(),
+        })?;
+        from_json(&bytes)
+    }
+}
+
 /// Reads a `mechanical/` history. An unknown field, schema, role or kind is refused by name.
 pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
     let wire: WireHistory = serde_json::from_slice(bytes).map_err(|e| Error::Decode {
@@ -471,6 +524,11 @@ pub enum Error {
     Unknown {
         what: String,
     },
+    /// A saved history could not be read or written, or its name would leave `mechanical/`.
+    File {
+        path: String,
+        reason: String,
+    },
 }
 
 impl fmt::Display for Error {
@@ -497,6 +555,7 @@ impl fmt::Display for Error {
             } => write!(f, "authored {text} ({parsed}) is not the value {value}"),
             Self::TooManyFeatures { limit } => write!(f, "a history holds at most {limit} features"),
             Self::Unknown { what } => write!(f, "unknown {what}"),
+            Self::File { path, reason } => write!(f, "{path}: {reason}"),
         }
     }
 }

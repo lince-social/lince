@@ -57,9 +57,11 @@ jobs:
           groups = {
               "ecad": ("lince-ecad", "", ""),
               "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
-              "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen", "", ""),
+              "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen lingua", "", ""),
               "motion": ("lince-dynamics lince-world lince-worker lince-hand-input lince-av", "", "ffmpeg"),
-              "laboratory": ("lince-laboratory lingua lince-ide", "", ""),
+              # --lib: every Ailuros change is in src/. The Geist tests in tests/ share one branch
+              # lock and fail at random with "branch busy", which is unrelated to Ailuros.
+              "laboratory": ("lince-laboratory lince-ide", "--lib", ""),
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),

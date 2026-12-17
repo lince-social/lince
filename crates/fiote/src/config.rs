@@ -238,6 +238,12 @@ pub enum Request {
         thread: String,
         fiote: String,
     },
+    /// Choose Fiote `record`'s picture: a PNG, JPEG or WebP file of at most 2 MiB, which this
+    /// Cell copies into its own Fiote folder and never into a synced Record. `None` clears it.
+    Picture {
+        record: String,
+        picture: Option<PathBuf>,
+    },
 }
 
 /// Fiote's settings, connections, and running activity as reported to the host.
@@ -305,6 +311,13 @@ pub struct Status {
     /// What a save changed, read back from storage, in words: "Saved", or the reason it was not.
     #[serde(default)]
     pub saved: Option<String>,
+    /// The picture of the Fiote this status is about, as an absolute path to a local image
+    /// file, when it has one.
+    #[serde(default)]
+    pub picture: Option<String>,
+    /// The local person's participant id: the author of their own messages.
+    #[serde(default)]
+    pub me: Option<String>,
 }
 
 /// The configured and resolved directory, including any resolution error.

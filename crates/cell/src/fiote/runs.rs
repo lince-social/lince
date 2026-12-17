@@ -33,6 +33,15 @@ impl InThread for Runs {
     }
 }
 
+/// The replies Fiote `fiote` writes now, by thread and Fiote.
+pub(super) fn replies_of(running: &Runs, fiote: &str) -> Vec<(String, String)> {
+    running
+        .iter()
+        .filter(|(_, run)| run.record == fiote)
+        .map(|(key, _)| key.clone())
+        .collect()
+}
+
 /// What a run answers.
 pub(super) enum Input {
     /// A new message, saved by the run before its reply.

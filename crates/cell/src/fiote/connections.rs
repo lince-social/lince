@@ -2,8 +2,8 @@
 
 use super::*;
 
+/// A tool connection open for one Fiote in one thread.
 pub(super) struct Opened {
-    pub record: String,
     pub connection: transport::mcp::Connection,
 }
 
@@ -16,8 +16,8 @@ impl Host {
         connections.retain(|_, open| !open.connection.is_closed());
         connections
             .iter()
-            .filter(|(_, open)| open.record == record)
-            .map(|(thread, open)| fiote::config::ToolConnection {
+            .filter(|((_, fiote), _)| fiote == record)
+            .map(|((thread, _), open)| fiote::config::ToolConnection {
                 thread: thread.clone(),
                 url: open.connection.url.clone(),
                 token: open.connection.token.clone(),
@@ -49,10 +49,8 @@ impl Host {
         self.prepare(record).await?;
         let mut connections = self.connections.lock().await;
         connections.retain(|_, open| !open.connection.is_closed());
-        if connections
-            .get(thread)
-            .is_some_and(|open| open.record == record)
-        {
+        // Each Fiote of the thread has its own connection, with its own token and instructions.
+        if connections.contains_key(&(thread.to_string(), record.to_string())) {
             return Ok(());
         }
         if connections.len() >= 8 {
@@ -147,13 +145,7 @@ impl Host {
         .into_native_tools(context)
         .with_instructions(instructions);
         let connection = transport::mcp::Connection::open(native).await?;
-        connections.insert(
-            thread.into(),
-            Opened {
-                record: record.into(),
-                connection,
-            },
-        );
+        connections.insert((thread.into(), record.into()), Opened { connection });
         Ok(())
     }
 }

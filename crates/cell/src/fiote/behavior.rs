@@ -8,6 +8,10 @@ use std::collections::BTreeSet;
 impl Host {
     pub(super) async fn session_owner(&self, record: &str, thread: &str) -> Result<String, String> {
         if let Some(fiote) = self.conversation_fiote(record, thread).await? {
+            // A Fiote asks for its own session, never for another participant's.
+            if fiote != record && self.is_fiote(record).await? {
+                return Ok(record.into());
+            }
             return Ok(fiote);
         }
         if let Some(task) =

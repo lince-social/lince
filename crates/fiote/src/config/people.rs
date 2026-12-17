@@ -130,7 +130,8 @@ pub struct Participant {
     pub id: String,
     pub name: String,
     pub kind: ParticipantKind,
-    /// A media reference for the picture, when there is one the local person may see.
+    /// The picture, as an absolute path to a local image file, when there is one the local
+    /// person may see.
     #[serde(default)]
     pub picture: Option<String>,
     /// Two characters for a face without a picture. See [`face`].
@@ -251,6 +252,9 @@ impl ThreadRow {
 pub struct ThreadList {
     pub rows: Vec<ThreadRow>,
     pub total: usize,
+    /// The local person's participant id: the author of their own messages.
+    #[serde(default)]
+    pub me: Option<String>,
 }
 
 /// The two characters and tint of a face without a picture.

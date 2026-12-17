@@ -65,6 +65,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"Recipients":{"thread":"thread","recipients":[{"id":"agent","mode":"mentioned"}]}}),
         json!({"ThreadChoose":{"thread":"thread","choice":{"fiote":"agent","model":"fixture"}}}),
         json!({"Writing":{"thread":"thread","writing":false}}),
+        json!({"Picture":{"record":"agent","picture":null}}),
     ] {
         all.push(("fiote",value));
     }

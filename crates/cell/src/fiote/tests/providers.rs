@@ -205,7 +205,10 @@ async fn configuring_during_a_reply_is_accepted_and_the_reply_keeps_running() {
     settings.model = "next-reply-model".into();
     settings.enabled = false;
     let status = configure(&host, &record, settings).await;
-    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
+    );
     assert_eq!(status.running, vec![thread.clone()]);
     assert_eq!(
         host.load(&record).unwrap().unwrap().settings.model,

@@ -40,16 +40,17 @@ pub(super) struct Agents {
     /// What each agent is doing, by thread and Fiote: the Fiote and a title.
     activity: Arc<Mutex<HashMap<(String, String), (String, String)>>>,
     options: Mutex<HashMap<String, options::Preview>>,
+    /// Sessions whose Fiote's settings changed while they wrote a reply, by thread and Fiote:
+    /// each closes when its reply ends, and the next reply opens it again with what was saved.
+    restart: Mutex<std::collections::HashSet<(String, String)>>,
 }
 
 impl Agents {
     /// Closes Fiote `fiote`'s agent session in `thread`. Other participants keep theirs.
     pub async fn close_thread(&self, thread: &str, fiote: &str) {
-        let removed = self
-            .sessions
-            .lock()
-            .await
-            .remove(&(thread.to_string(), fiote.to_string()));
+        let key = (thread.to_string(), fiote.to_string());
+        self.restart.lock().await.remove(&key);
+        let removed = self.sessions.lock().await.remove(&key);
         if let Some(runtime) = removed {
             runtime.connection.close();
             runtime._server.close().await;
@@ -147,18 +148,28 @@ impl Agents {
     }
 
     pub async fn close_record(&self, record: &str) {
+        self.close_record_except(record, &[]).await;
+    }
+
+    /// Closes Fiote `record`'s agent sessions, but those writing a reply now (`busy`, by thread
+    /// and Fiote): each of those finishes its reply as it started, with its questions and
+    /// permissions, and closes when it ends.
+    pub async fn close_record_except(&self, record: &str, busy: &[(String, String)]) {
         if let Some((_, terminal)) = self.terminals.lock().await.remove(record) {
             terminal.close();
         }
         self.clear_options(record).await;
         let removed: Vec<_> = {
+            let mut restart = self.restart.lock().await;
             let mut sessions = self.sessions.lock().await;
             let keys: Vec<_> = sessions
                 .iter()
                 .filter(|(_, session)| session.record == record)
                 .map(|(id, _)| id.clone())
                 .collect();
-            keys.into_iter()
+            let (later, now): (Vec<_>, Vec<_>) = keys.into_iter().partition(|id| busy.contains(id));
+            restart.extend(later);
+            now.into_iter()
                 .filter_map(|id| sessions.remove(&id))
                 .collect()
         };
@@ -166,14 +177,30 @@ impl Agents {
             runtime.connection.close();
             runtime._server.close().await;
         }
+        let kept = |thread: &str, owner: &str| {
+            owner != record || busy.iter().any(|(busy, _)| busy == thread)
+        };
         self.permissions
             .lock()
             .await
-            .retain(|_, request| request.record != record);
+            .retain(|_, request| kept(&request.thread, &request.record));
         self.activity
             .lock()
             .await
-            .retain(|_, (owner, _)| owner != record);
+            .retain(|(thread, _), (owner, _)| kept(thread, owner));
+    }
+
+    /// Closes the session of a reply that just ended when its Fiote's settings changed while it
+    /// wrote, unless another reply of the same Fiote in the same thread already started.
+    pub(super) async fn restart_ended(&self, key: &(String, String), running: &Runs) {
+        if running.contains_key(key) || !self.restart.lock().await.remove(key) {
+            return;
+        }
+        let removed = self.sessions.lock().await.remove(key);
+        if let Some(runtime) = removed {
+            runtime.connection.close();
+            runtime._server.close().await;
+        }
     }
 
     pub async fn close_all(&self) {
@@ -205,6 +232,7 @@ impl Agents {
         }
         self.permissions.lock().await.clear();
         self.activity.lock().await.clear();
+        self.restart.lock().await.clear();
     }
 }
 
@@ -333,10 +361,8 @@ impl Host {
         mut config: acp::Config,
     ) -> Result<(), String> {
         config.validate()?;
+        // A reply being written finishes as it started; the change applies from the next one.
         let running = self.running.lock().await;
-        if running.values().any(|run| run.record == record) {
-            return Err("Stop this Fiote before changing its agent.".into());
-        }
         if self
             .agents
             .info
@@ -367,7 +393,9 @@ impl Host {
             }
         }
         let author = record.to_string();
-        self.agents.close_record(record).await;
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
         let mut discovery = self.agents.discovery.lock().await;
         if discovery.get(record).is_some_and(|(previous, _)| {
             previous.command != config.command
@@ -830,6 +858,10 @@ impl Host {
                 .retain(|_, pending| pending.thread != thread || pending.record != record.uid);
             activity.lock().await.remove(&key);
             host.run_ended(&key, &this_run).await;
+            // A session whose settings changed during the reply starts again for the next one.
+            let running = host.running.lock().await;
+            host.agents.restart_ended(&key, &running).await;
+            drop(running);
             // A finished reply that mentions other Fiotes asks them in turn.
             if saved && state == MessageState::Finished {
                 host.talk_after(&thread, &key.1, &last, &body).await;

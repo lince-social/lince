@@ -175,6 +175,8 @@ struct Context {
     standing: Standing,
     live: Live,
     message_in: String,
+    /// Each Fiote's picture, as an absolute path.
+    pictures: BTreeMap<String, String>,
 }
 
 /// Someone in a thread while its row is built.
@@ -277,6 +279,11 @@ impl Host {
         })
     }
 
+    /// The local person's participant id: the author of their own messages.
+    pub(super) async fn local_uid(&self) -> Result<String, String> {
+        Ok(self.local_person().await?.uid)
+    }
+
     async fn live(&self) -> Live {
         let working = self.running.lock().await.keys().cloned().collect();
         let waiting = self
@@ -320,6 +327,7 @@ impl Host {
             standing: load(&self.standing_path())?,
             live: self.live().await,
             message_in,
+            pictures: self.fiote_pictures(),
         };
         let pinned = serde_json::to_string(&context.view.pinned).map_err(|e| e.to_string())?;
         let participant = query.participant.clone().filter(|id| !id.is_empty());
@@ -395,7 +403,11 @@ impl Host {
             total = rows.len();
             rows = rows.into_iter().skip(query.offset).take(limit).collect();
         }
-        Ok(ThreadList { rows, total })
+        Ok(ThreadList {
+            rows,
+            total,
+            me: Some(context.local.uid),
+        })
     }
 
     #[allow(
@@ -857,25 +869,28 @@ impl Host {
                 }
             })
             .unwrap_or_default();
-        let participants = people
-            .into_iter()
-            .map(|someone| {
-                let (initials, tint) = face(&someone.id, &someone.name);
-                Participant {
-                    id: someone.id,
-                    name: someone.name,
-                    kind: if someone.fiote {
-                        ParticipantKind::Fiote
-                    } else {
-                        ParticipantKind::Person
-                    },
-                    picture: None,
-                    initials,
-                    tint,
-                    activity: someone.activity,
-                }
-            })
-            .collect();
+        let mut participants = Vec::with_capacity(people.len());
+        for someone in people {
+            let (initials, tint) = face(&someone.id, &someone.name);
+            let picture = if someone.fiote {
+                context.pictures.get(&someone.id).cloned()
+            } else {
+                self.person_picture(&someone.id).await
+            };
+            participants.push(Participant {
+                id: someone.id,
+                name: someone.name,
+                kind: if someone.fiote {
+                    ParticipantKind::Fiote
+                } else {
+                    ParticipantKind::Person
+                },
+                picture,
+                initials,
+                tint,
+                activity: someone.activity,
+            });
+        }
         // Fiotes answering each other, while one of them works or waits here.
         let talk = if live.threads().contains(thread) {
             self.talk_budget(thread).await

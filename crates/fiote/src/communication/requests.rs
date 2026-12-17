@@ -89,6 +89,7 @@ pub fn arguments() -> &'static Value {
             "Recipients" => Recipients {thread:String, recipients:Vec<Recipient>},
             "ThreadChoose" => ThreadChoose {thread:String, choice:ThreadChoice},
             "Writing" => Writing {thread:String, writing:bool},
+            "Picture" => Picture {record:String, picture:Option<PathBuf>},
         });
         let connections = variants!(Connection {
             "inspect" => Inspect,

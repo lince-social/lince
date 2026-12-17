@@ -6,10 +6,12 @@ use serde_json::json;
 use transport::{ClientMessage, LaneHub, ServerMessage, Session};
 
 mod entry;
+mod faces;
 mod handoff;
 mod intake;
 mod live_voice;
 mod providers;
+mod saving;
 mod threads;
 mod working_directory;
 mod workspace_inference;
@@ -202,6 +204,28 @@ async fn agent_login_check_and_conversation_workflow() {
         .await
         .unwrap();
     assert!(status.agent_info.unwrap()["connectionCheck"].is_null());
+    // During a reply the choice is saved too, and applies from the next reply.
+    let (stop, _) = watch::channel(false);
+    host.running.lock().await.insert(
+        (thread.clone(), record.clone()),
+        Running {
+            record: record.clone(),
+            stop,
+        },
+    );
+    let status = host
+        .handle(Request::AgentSetOption {
+            record: record.clone(),
+            option: "model".into(),
+            value: "small".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
+    );
+    host.running.lock().await.clear();
     let status = host
         .handle(Request::SessionOptions {
             thread: thread.clone(),
@@ -450,7 +474,7 @@ async fn cancelling_agent_login_ignores_stale_results_and_allows_retry() {
 }
 
 #[tokio::test]
-async fn agent_settings_save_directory_and_reject_changes_while_running() {
+async fn agent_settings_save_directory_and_accept_changes_while_running() {
     let (host, _, root, record, thread) = fixture(false).await;
     let mut config: fiote::acp::Config = serde_json::from_value(json!({
         "command":"uninstalled-test-agent", "args":[], "directory":root.path(),
@@ -493,14 +517,23 @@ async fn agent_settings_save_directory_and_reject_changes_while_running() {
         },
     );
     config.directory = root.path().into();
-    for request in [
-        Request::AgentConfigure {
+    // While a reply is written, a change is saved and applies from the next reply. Loading or
+    // setting choices of an agent that is not installed fails for that reason alone.
+    let status = host
+        .handle(Request::AgentConfigure {
             record: record.clone(),
             config: config.clone(),
-        },
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
+    );
+    for request in [
         Request::AgentOptions {
             record: record.clone(),
-            config,
+            config: config.clone(),
         },
         Request::AgentSetOption {
             record: record.clone(),
@@ -508,22 +541,15 @@ async fn agent_settings_save_directory_and_reject_changes_while_running() {
             value: "different".into(),
         },
     ] {
-        assert!(
-            host.handle(request)
-                .await
-                .unwrap_err()
-                .contains("Stop this Fiote")
-        );
+        let error = host.handle(request).await.unwrap_err();
+        assert!(!error.contains("Stop"), "{error}");
     }
     host.running
         .lock()
         .await
         .remove(&(thread.clone(), record.clone()));
     let saved = host.load(&record).unwrap().unwrap().agent.unwrap();
-    assert_eq!(
-        saved.directory,
-        new_directory.path().canonicalize().unwrap()
-    );
+    assert_eq!(saved.directory, root.path().canonicalize().unwrap());
     assert_eq!(saved.options["model"], "chosen-model");
     let mut invalid = saved.clone();
     invalid.directory = "relative".into();
@@ -880,7 +906,11 @@ async fn laboratory_hello_is_persisted_without_changing_fiote_settings() {
     assert_eq!(report.reply, "Hello!");
     assert!(report.persisted);
     assert!(!report.tools_enabled);
-    let context = host.inspect_context(thread, &record).await.unwrap().unwrap();
+    let context = host
+        .inspect_context(thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(context["tools"], json!([]));
     let serialized = serde_json::to_string(&report).unwrap();
     assert!(!serialized.contains("secret-test-value"));
@@ -1447,7 +1477,11 @@ async fn missing_credentials_delay_activations_and_context_inspection_links_repo
             .await
             .is_err()
     );
-    let context = host.inspect_context(&thread, &record).await.unwrap().unwrap();
+    let context = host
+        .inspect_context(&thread, &record)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         context["messages"]
             .to_string()

@@ -250,15 +250,13 @@ async fn working_directory_changes_preserve_running_turns_and_apply_to_future_tu
     .unwrap();
     let next = root.path().join("next");
     std::fs::create_dir(&next).unwrap();
-    assert!(
-        host.handle(Request::WorkingDirectory {
-            record: record.clone(),
-            directory: next.clone()
-        })
-        .await
-        .unwrap_err()
-        .contains("Stop this Fiote")
+    // Saving a folder during the reply is accepted and says when it applies.
+    let status = set_directory(&host, &record, &next).await;
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
     );
+    set_directory(&host, &record, Path::new("")).await;
     set_directory(&host, &parent, &next).await;
     assert!(host.running.lock().await.in_thread(&thread));
     assert_directory(&host, &record, &next, &parent).await;

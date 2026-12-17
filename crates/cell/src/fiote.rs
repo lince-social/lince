@@ -39,6 +39,7 @@ pub mod laboratory;
 mod mentions;
 mod output;
 pub mod physical_workspace;
+mod pictures;
 mod profiles;
 mod accounts;
 mod runs;
@@ -129,7 +130,8 @@ pub struct Host {
     login: Arc<Mutex<Option<Login>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     catalog: Arc<fiote::adapters::Catalog>,
-    connections: Arc<Mutex<HashMap<String, connections::Opened>>>,
+    /// Open tool connections, by thread and Fiote: one Fiote never uses another's.
+    connections: Arc<Mutex<HashMap<(String, String), connections::Opened>>>,
     /// Wakes the assignment and activation worker for work that announces no change in the data
     /// (an assignment retried or stopped, a connection configured).
     assignment_wake: Arc<tokio::sync::Notify>,
@@ -444,6 +446,8 @@ impl Host {
             login_pending,
             settings: config.map(|config| config.settings).unwrap_or_default(),
             running,
+            picture: self.fiote_picture(record),
+            me: Some(self.local_uid().await?),
             ..Default::default()
         })
     }
@@ -505,7 +509,6 @@ impl Host {
             }
         }
         let running = self.running.lock().await;
-        let busy = running.values().any(|run| run.record == record);
         if settings.enabled {
             self.prepare(record).await?;
         }
@@ -535,9 +538,9 @@ impl Host {
             }
         }
         // The agent sessions of a reply being written stay open until it finishes.
-        if !busy {
-            self.agents.close_record(record).await;
-        }
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
         save(
             &self.path(record)?,
             &Configuration {
@@ -558,6 +561,24 @@ impl Host {
             Err(reason) => format!("Not saved: {reason}"),
             Ok(()) if stored.notes.is_empty() => "Saved".into(),
             Ok(()) => format!("Saved. {}", stored.notes.join(" ")),
+        }
+    }
+
+    /// The words of a save of Fiote `record`, saying when it applies while the Fiote writes a
+    /// reply: that reply finishes as it started, and the change applies from the next one.
+    async fn applies(&self, record: &str, words: String) -> String {
+        let busy = self
+            .running
+            .lock()
+            .await
+            .values()
+            .any(|run| run.record == record);
+        if !busy || words.starts_with("Not saved") {
+            words
+        } else if words.ends_with('.') {
+            format!("{words} Applies from the next reply.")
+        } else {
+            format!("{words}. Applies from the next reply.")
         }
     }
 
@@ -834,7 +855,7 @@ impl Service for Host {
                 let saved = self.use_account(&record, &account, &model).await?;
                 let mut status = self.status(&record).await?;
                 status.accounts = self.accounts().await?;
-                status.saved = Some(saved);
+                status.saved = Some(self.applies(&record, saved).await);
                 return Ok(status);
             }
             Request::AccountModel {
@@ -1005,6 +1026,7 @@ impl Host {
             Request::Directory => self.directory().await?,
             Request::WorkingDirectory { record, directory } => {
                 self.set_working_directory(&record, directory).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::Create { head } => {
@@ -1103,6 +1125,7 @@ impl Host {
             Request::AgentConfigure { record, config } => {
                 self.configure_agent(&record, config).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentCheck { record, config } => {
@@ -1116,6 +1139,7 @@ impl Host {
             Request::AgentOptions { record, config } => {
                 self.agent_options(&record, config).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentSetOption {
@@ -1125,10 +1149,12 @@ impl Host {
             } => {
                 self.set_agent_option(&record, &option, &value).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentLogout { record } => {
                 self.logout_agent(&record).await?;
+                saved = Some("Signed out".into());
                 record
             }
             Request::AgentAuthenticate { record, method } => {
@@ -1164,17 +1190,11 @@ impl Host {
             }
             Request::CloseTools { record, thread } => {
                 let record = self.session_owner(&record, &thread).await?;
-                let open = {
-                    let mut connections = self.connections.lock().await;
-                    if connections
-                        .get(&thread)
-                        .is_some_and(|connection| connection.record == record)
-                    {
-                        connections.remove(&thread)
-                    } else {
-                        None
-                    }
-                };
+                let open = self
+                    .connections
+                    .lock()
+                    .await
+                    .remove(&(thread.clone(), record.clone()));
                 if let Some(open) = open {
                     open.connection.close().await;
                 }
@@ -1341,6 +1361,13 @@ impl Host {
                 self.ask_again(&thread, &fiote).await?;
                 fiote
             }
+            Request::Picture { record, picture } => {
+                // A picture shows at once, whatever the Fiote is doing.
+                self.set_picture(&record, picture).await?;
+                let mut status = self.status(&record).await?;
+                status.saved = Some("Saved".into());
+                return Ok(status);
+            }
             Request::StopChild { record, thread } => {
                 if !self
                     .handoff_receipts(None, Some(&record))
@@ -1375,8 +1402,8 @@ impl Host {
         };
         let mut status = self.status(&record).await?;
         status.assistant_directory = assistant_directory;
-        if saved.is_some() {
-            status.saved = saved;
+        if let Some(saved) = saved {
+            status.saved = Some(self.applies(&record, saved).await);
             status.accounts = self.accounts().await?;
         }
         if let Some(thread) = inspected {

@@ -135,10 +135,8 @@ impl Host {
 
     pub(in crate::fiote) async fn logout_agent(&self, record: &str) -> Result<(), String> {
         self.record(record).await?;
+        // A reply being written finishes as it started; its session closes when it ends.
         let running = self.running.lock().await;
-        if running.values().any(|run| run.record == record) {
-            return Err("Stop this Fiote's active turns before signing out.".into());
-        }
         if self
             .agents
             .info
@@ -157,7 +155,9 @@ impl Host {
                 .ok_or("Connect the agent before signing out.")?
         };
         connection.logout().await?;
-        self.agents.close_record(record).await;
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
         let mut discovery = self.agents.discovery.lock().await;
         if let Some((_, connection)) = discovery.remove(record) {
             connection.close();

@@ -148,16 +148,13 @@ impl Host {
                         "External tool connections use their scoped connection credentials.".into(),
                     );
                 }
-                if self
-                    .running
-                    .lock()
-                    .await
-                    .values()
-                    .any(|run| run.record == record)
-                {
-                    return Err("Stop running turns before switching connections.".into());
-                }
-                self.agents.close_record(record).await;
+                // A reply being written finishes as it started; the next one uses no connection
+                // of this Cell.
+                let running = self.running.lock().await;
+                self.agents
+                    .close_record_except(record, &runs::replies_of(&running, record))
+                    .await;
+                drop(running);
                 save(
                     &self.path(record)?,
                     &Configuration {
@@ -210,21 +207,21 @@ impl Host {
                 status.discovery = Some(discovered);
             }
             connection::Request::Deselect => {
+                // A reply being written finishes as it started; the next one has no connection.
                 let running = self.running.lock().await;
-                if running.values().any(|run| run.record == record) {
-                    return Err("Stop running turns before disconnecting this connection.".into());
-                }
-                self.agents.close_record(record).await;
+                self.agents
+                    .close_record_except(record, &runs::replies_of(&running, record))
+                    .await;
+                drop(running);
                 let removed = {
                     let mut connections = self.connections.lock().await;
-                    let threads: Vec<_> = connections
-                        .iter()
-                        .filter(|(_, open)| open.record == record)
-                        .map(|(thread, _)| thread.clone())
+                    let keys: Vec<_> = connections
+                        .keys()
+                        .filter(|(_, fiote)| fiote == record)
+                        .cloned()
                         .collect();
-                    threads
-                        .into_iter()
-                        .filter_map(|thread| connections.remove(&thread))
+                    keys.into_iter()
+                        .filter_map(|key| connections.remove(&key))
                         .collect::<Vec<_>>()
                 };
                 for open in removed {
@@ -240,6 +237,7 @@ impl Host {
                 )?;
                 status.profiles.selected = None;
                 save(&self.profile_path(record)?, &status.profiles)?;
+                saved = Some("Saved".into());
             }
             connection::Request::Save { mut profile } => {
                 profile.validate()?;
@@ -319,18 +317,14 @@ impl Host {
                 }
                 status.profiles.selected = Some(id);
                 save(&self.profile_path(record)?, &status.profiles)?;
-                saved = applied.map(|stored| self.read_back(record, &stored));
+                // An agent program or an outside connection keeps no settings to read back.
+                saved = Some(
+                    applied
+                        .map_or_else(|| "Saved".into(), |stored| self.read_back(record, &stored)),
+                );
             }
             connection::Request::Logout { id } => {
-                if self
-                    .running
-                    .lock()
-                    .await
-                    .values()
-                    .any(|run| run.record == record)
-                {
-                    return Err("Stop active turns before signing out.".into());
-                }
+                // A reply being written finishes as it started; the next one is signed out.
                 let profile = status
                     .profiles
                     .entries
@@ -361,6 +355,7 @@ impl Host {
                 let key = fiote::communication::auth::CredentialStore::read(&credential).await?;
                 let (key, detail) = fiote::communication::native::logout(settings, &key).await?;
                 self.credentials.put(slot, key).await?;
+                saved = Some("Signed out".into());
                 status.check = Some(connection::Check {
                     profile: id,
                     ready: false,
@@ -515,8 +510,8 @@ impl Host {
         }
         let mut response = self.status(record).await?;
         response.connections = status;
-        if saved.is_some() {
-            response.saved = saved;
+        if let Some(saved) = saved {
+            response.saved = Some(self.applies(record, saved).await);
             response.accounts = self.accounts().await?;
         }
         Ok(response)

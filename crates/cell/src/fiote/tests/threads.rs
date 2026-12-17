@@ -5,7 +5,7 @@
 use super::*;
 use fiote::config::{Activity, ParticipantKind, Recipient, ThreadQuery, ThreadRow};
 
-fn always(id: &str) -> Recipient {
+pub(super) fn always(id: &str) -> Recipient {
     Recipient {
         id: id.into(),
         mode: RecipientMode::Always,
@@ -13,7 +13,7 @@ fn always(id: &str) -> Recipient {
 }
 
 /// Another configured Fiote with the same connection as `base`.
-async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
+pub(super) async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
     let record = host
         .handle(Request::Create { head: head.into() })
         .await
@@ -25,7 +25,7 @@ async fn add_fiote(host: &Host, base: &str, head: &str) -> String {
     record
 }
 
-async fn person(host: &Host, head: &str) -> String {
+pub(super) async fn person(host: &Host, head: &str) -> String {
     host.engine
         .act(
             Action::CreateRecord {
@@ -71,7 +71,7 @@ fn count(authors: &[String], who: &str) -> usize {
 
 /// Waits until no reply runs and nothing waits, for long enough that a reply that just ended
 /// would have asked the Fiotes it mentions.
-async fn settle(host: &Host) {
+pub(super) async fn settle(host: &Host) {
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         let mut quiet = 0;
         while quiet < 30 {
@@ -88,7 +88,7 @@ async fn settle(host: &Host) {
     .unwrap();
 }
 
-async fn list(host: &Host, query: ThreadQuery) -> Vec<ThreadRow> {
+pub(super) async fn list(host: &Host, query: ThreadQuery) -> Vec<ThreadRow> {
     host.handle(Request::ThreadList { query })
         .await
         .unwrap()
@@ -97,7 +97,7 @@ async fn list(host: &Host, query: ThreadQuery) -> Vec<ThreadRow> {
         .rows
 }
 
-fn row<'a>(rows: &'a [ThreadRow], thread: &str) -> &'a ThreadRow {
+pub(super) fn row<'a>(rows: &'a [ThreadRow], thread: &str) -> &'a ThreadRow {
     rows.iter().find(|row| row.thread == thread).unwrap()
 }
 
@@ -1128,4 +1128,63 @@ async fn a_side_thread_is_listed_under_the_thread_it_came_from() {
         Some(thread.as_str())
     );
     assert_eq!(row(&rows, &thread).parent_thread, None);
+}
+
+/// Opens Fiote `record`'s tool connections in `thread`, and returns the ones it has.
+async fn open_tools(host: &Host, record: &str, thread: &str) -> Vec<fiote::config::ToolConnection> {
+    host.handle(Request::OpenTools {
+        record: record.into(),
+        thread: thread.into(),
+    })
+    .await
+    .unwrap()
+    .tool_connections
+}
+
+#[tokio::test]
+async fn two_fiotes_in_one_thread_keep_their_own_tool_connections() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    let research = add_fiote(&host, &design, "Research").await;
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: vec![always(&design), always(&research)],
+    })
+    .await
+    .unwrap();
+    local(&host).handle(send(&thread, "Hello both")).await;
+    settle(&host).await;
+    // Each Fiote asks for its own session in the thread, never the other participant's.
+    assert_eq!(host.session_owner(&design, &thread).await.unwrap(), design);
+    assert_eq!(
+        host.session_owner(&research, &thread).await.unwrap(),
+        research
+    );
+    let designs = open_tools(&host, &design, &thread).await;
+    let researchs = open_tools(&host, &research, &thread).await;
+    assert_eq!((designs.len(), researchs.len()), (1, 1));
+    assert_ne!(designs[0].token.0, researchs[0].token.0);
+    assert_ne!(designs[0].url, researchs[0].url);
+    // Opening again keeps each one's own connection.
+    assert_eq!(
+        open_tools(&host, &design, &thread).await[0].url,
+        designs[0].url
+    );
+    // Closing Design's leaves Research's open.
+    let status = host
+        .handle(Request::CloseTools {
+            record: design.clone(),
+            thread: thread.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(status.tool_connections.is_empty());
+    let kept = host
+        .handle(Request::Inspect {
+            record: research.clone(),
+        })
+        .await
+        .unwrap()
+        .tool_connections;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].token.0, researchs[0].token.0);
 }

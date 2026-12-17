@@ -38,17 +38,10 @@ impl Agents {
 }
 
 impl Host {
+    /// Whether `record`'s agent choices can change now. A reply being written does not stop
+    /// them: it finishes as it started, and the change applies from the next one.
     pub(super) async fn options_available(&self, record: &str) -> Result<(), String> {
         self.record(record).await?;
-        if self
-            .running
-            .lock()
-            .await
-            .values()
-            .any(|run| run.record == record)
-        {
-            return Err("Stop this Fiote before changing its settings.".into());
-        }
         if self
             .agents
             .info

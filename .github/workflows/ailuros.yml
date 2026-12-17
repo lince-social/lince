@@ -65,6 +65,8 @@ jobs:
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
+              # The checked-in bench ELF rebuilds byte for byte from its Rust source.
+              "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source firmware_target_runs_the_host_test_and_builds_the_same_source_for_risc_v", ""),
               # The null host: the runners' llvmpipe lacks the Vulkan fences the headless Stage
               # needs, so `painted` checks run only on a machine with a GPU.
               "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
@@ -111,6 +113,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
+          targets: ${{ matrix.group == 'riscv' && 'riscv32i-unknown-none-elf,riscv32imc-unknown-none-elf' || '' }}
       - uses: ./.github/actions/linux-build
       - name: Install the tools these tests run
         if: matrix.apt != ''
@@ -147,6 +150,9 @@ jobs:
           unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
           export RUST_MIN_STACK=33554432
           read -ra args <<< "$ARGS"
+          # Arguments after `--` go to the test binaries; the build alone takes those before it.
+          build_args=()
+          for a in "${args[@]}"; do [[ $a == -- ]] && break; build_args+=("$a"); done
           if [[ -n $DRIVE ]]; then
             read -ra drive <<< "$DRIVE"
             features=()
@@ -163,9 +169,9 @@ jobs:
           fi
           for package in $PACKAGES; do
             echo "::group::$package"
-            cargo test --locked -p "$package" "${args[@]}" --no-fail-fast 2>&1 | tee "$out/$package.log"
+            cargo test --locked --no-fail-fast -p "$package" "${args[@]}" 2>&1 | tee "$out/$package.log"
             echo "$package ${PIPESTATUS[0]}" >> "$out/status.txt"
-            cargo test --locked -p "$package" "${args[@]}" --no-run --message-format=json \
+            cargo test --locked -p "$package" "${build_args[@]}" --no-run --message-format=json \
               > "$out/$package.json" 2>/dev/null || true
             echo "::endgroup::"
           done

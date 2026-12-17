@@ -2,7 +2,7 @@
 
 A critical glossary and a plan for designing inside Lince · Updated 17 December 2026
 
-[Native design plan](#plan) · [Phase 0 development](#setup) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
+[Work order](#plan) · [Next fixes](#small-fixes) · [In Lince](#in-lince) · [Deferred Geist](#deferred-geist) · [Fiote field guide](30-Direction.md) · [Symptoms](#start) · [Priorities](#priorities) · [Measurements](#measure) · [Glossary A–Z](#alpha) · [184 components](31-Index.md) · [Evidence](#evidence)
 
 Imagine receiving a pairing code. You type **contact** and find Trust and Configuration. Configuration has a Contacts page, which tells you that you have no contacts. The page you needed lives in Organ Castle. You can find it with **pair**. One of the other matches for that search is a tool for repairing a model.
 
@@ -14,21 +14,51 @@ Now imagine that every edge is beautifully drawn and every click responds instan
 
 <a id="plan"></a>
 
-## The design plan starts inside Lince
+## Work order
+
+1. **[Next · Small code fixes](#small-fixes).** Start with Lamp A. Use disposable fixtures and automated tests. No live design session or account is needed.
+2. **[Then · Work inside Lince](#in-lince).** Verify a signed-in Fiote conversation, run the Organ pilot and make the remaining design decisions beside the actual components.
+3. **[Last · Geist, deferred](#deferred-geist).** Leave the integration record and physical Park measurements to the separately assigned agent. Neither blocks the first two stages.
+
+<a id="small-fixes"></a>
+
+## A · Small code fixes and regression tests
+
+Work down this list on the current checkout. Each entry starts as an observation to recheck. Reproduce it with the smallest automated test, change the owning code only where the expected behavior is clear, then rerun the case and its nearest working example. Use scratch HOME and XDG directories for native tests. Keep builds and test output under the repository’s `target/`.
+
+- [ ] **A1 · Prevent false confirmation.** Replay [Lamp A](replays/28-verify-adopt.case). Preview and adopt 750, type 1200 and adopt again without previewing. Read the accepted pair independently. Never confirm 1200 while retaining 750. If the existing contract requires a reviewed revision, reject a stale one and retain the draft. If it accepts current input, validate and adopt that input. Carry any unresolved choice to [B](#in-lince). Check [heat flow](replays/29-temp.case) for the same confusion between edited inputs and older output.
+- [ ] **A2 · Deliver input to the intended object.** Repeat the [Title gestures](#g61) at x 359 and 360, y 17. Both must type “Night” into Title. Verify suggestion selection and Escape separately. For [Width + and −](#g65), trace focus, selection, the resolved item and its pin state before changing routing. Check both pinned and unpinned cases. Exercise [Operation](#g67) with a disposable nonzero quantity and distinguish completing a reference from committing a change.
+- [ ] **A3 · Protect drafts and recovery.** Check [refused edits](#g70) against the current inspector. Cancel a [region preview](replays/29-region.case) and inspect the products. Test [Clear → Undo](replays/29-garden.case) separately from Reset. Repeat the [appearance repair](#g80), preview again and reopen. Fix a discarded draft, stale binding or missing checkpoint where the existing action promises recovery. Take ambiguous destructive behavior to B.
+- [ ] **A4 · Repair small discovery and accessibility gaps.** Check that searching for “contact” finds Organ Castle and “pair” still works. Fix missing [label associations](#g33) where captions already exist. Check selected text in the existing theme fixtures. Reserve new layouts, wording, token choices and changes to shared control behavior for B.
+- [ ] **A5 · Check existing safeguards.** Run the [copy and Area](#isolation), [selection and reopen](#save) and [Fiote interruption tests](30-Direction.md#contract). Cover focus changes, retries and targeted undo. Use local fixtures to check prerequisites, authority, duplicate prevention and readback for Sync, Karma and Transfer. Keep real sends and transfers disabled. Record gaps that need live input or broader changes for B.
+
+**Implementation record · 17 December 2026.** Code and fixtures are in place. No build or test was run for this change. Leave the boxes open until verification. The [design suite](../../../crates/interface/src/driver/suite.rs) includes the new cases alongside copy isolation, Area routing and selection capture.
+
+- **A1** · [Lamp adoption](../../../crates/interface/cases/design-lamps.case) validates the current fields. [Reopen](../../../crates/interface/cases/design-lamps-reopen.case) reads the saved pair. [Heat flow](../../../crates/interface/cases/design-heat.case) identifies the inputs behind the last solution.
+- **A2** · Check [359](../../../crates/interface/cases/design-title-359.case) and [360](../../../crates/interface/cases/design-title-360.case), [Matches and Escape](../../../crates/records/tests/create.rs), [toolbar resizing](../../../crates/stage/tests/select_null.rs) and [Operation](../../../crates/interface/cases/design-operation.case). In B, ask whether showing the consequence before Enter gives enough warning.
+- **A3** · Check [inspector refusals](../../../crates/workspace/src/component.rs), [region cancellation](../../../crates/interface/src/region_review.rs), [Clear and Reset](../../../crates/interface/cases/design-garden.case) and the Lamp repair above. Clear now has a checkpoint including the prior seed. Changing the rule, resizing the region and scattering a seed still start new histories.
+- **A4** · Check [contact and pair](../../../crates/interface/cases/design-search.case), [Organ captions](../../../crates/sync/src/organ/pages.rs) and [study labels](../../../crates/interface/cases/design-labels.case). The [theme fixture](../../../crates/interface/src/driver/run.rs) checks for regression against measured contrast. In B, compare a different foreground with a selection marker in [the four presets](#g43). Light, Moss and Comfy Pink still fall below 3 to 1.
+- **A5** · Local fixtures cover [Fiote selection changes and undo retries](../../../crates/interface/src/canvas_host/desk/tests.rs), [Sync conflicts](../../../crates/engine/tests/file_sync_lingua.rs), [Karma retries](../../../crates/engine/tests/karma_actions.rs) and [Transfer authority](../../../crates/engine/tests/karma_transfer_targets.rs). The signed-in conversation remains the first task in B.
+
+**Finish A** when each entry has a test or replay and a recorded result. Mark what passed on the current build, what a small patch fixed and what still needs a decision. For each handoff, link the smallest example and state the unresolved question. Move on to the next item when the fix would require a new workflow, shared architecture or a live comparison.
+
+<a id="in-lince"></a>
+
+## B · Work inside Lince
+
+1. Run the [signed-in acceptance test](#acceptance) with the [Fiote field guide](30-Direction.md#doit). Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.
+2. Use [Organ Castle](#pilot) for the first design decision. Keep the reference, two editable notes and a grouped candidate together in the [same workspace](#desk). Compare them at the width and camera position where the problem occurred.
+3. Bring forward the unresolved cases from A. Follow the [component order](#sequence), [design rules](#rules) and [handoff to code](#handoff). Verify the accepted change on the built-in component with the sketch removed.
 
 **Start with the decision a person cannot make confidently.** Keep the actual Sand or Castle running. Write down the moment of doubt beside it. If two arrangements could plausibly help, change that part in an editable group nearby. You and Fiote can move the pieces, disagree, test and change them back. When the decision is clear, write the permanent component once in its owning crate.
 
-A missing search term needs a search test. A click stolen by an overlay needs a hit test. Neither needs a sketch. Sketch when the problem is *what should be visible together, in what order, in this state*. Ask what evidence would make us throw the sketch away.
-
-[Phase 0 development](#setup) · [Native evidence](#proof) · [How the session runs](#desk) · [First critique](#pilot) · [Design rules](#rules) · [Fiote field guide](30-Direction.md) · [Implementation order](#sequence) · [Final Actions check](#geist-cleanup) · [Park verification](#park)
-
 <a id="setup"></a>
 
-## 0 · Design in the current workspace
+## Phase 0 · Implemented foundations for the live session
 
-**Phase 0 · 17 December 2026.** Start with Organ Castle open in the workspace you actually use. In the Fiote conversation already beside it, say “Find where adding a contact gets confusing. Put your notes here, build a simpler version next to it and save it as Contact entry.” That request should be enough to start. Keep typing, moving things and disagreeing with Fiote while it works.
+**17 December 2026.** The three tasks below describe the behavior to verify in [stage B](#in-lince). Start with Organ Castle open in the workspace you actually use. In the Fiote conversation already beside it, say “Find where adding a contact gets confusing. Put your notes here, build a simpler version next to it and save it as Contact entry.” That request should be enough to start. Keep typing, moving things and disagreeing with Fiote while it works.
 
-| Development task | Steps it removes |
+| Implemented capability | Steps it removes |
 |---|---|
 | [0.1 · Keep interactions local](#isolation) | Inventing unique names, rewiring every copy and guessing what an Area contains |
 | [0.2 · Save the selection](#save) | Placing or pinning a library, naming first and remembering which click clears a selection |
@@ -77,7 +107,7 @@ A missing search term needs a search test. A click stolen by an overlay needs a 
 
 <a id="acceptance"></a>
 
-### Phase 0 acceptance run
+### Phase 0 acceptance run · Start of stage B
 
 Use a normal workspace layout with an unrelated item, one real Organ Castle and an ordinary connected conversation. Begin with no sketch, notes, pinned library or prepared custom rule. Automated runs use disposable data. Keep the human test on the user's chosen desktop.
 
@@ -152,7 +182,7 @@ To let one conversation act, I had to open [Laboratory → Geist → Rules and m
 
 ## 1 · Sit beside the work
 
-After [Phase 0](#setup), start with the task that is already open, in the user's normal workspace, at their camera position and theme. Leave the surrounding work in place. Fiote can create the notes and candidate beside the subject. Use invented values for examples and run destructive or external tests in isolation. No production contact, Record, device, transfer or rule needs to change for this comparison.
+After the [signed-in test](#acceptance), start with the task that is already open, in the user's normal workspace, at their camera position and theme. Leave the surrounding work in place. Fiote can create the notes and candidate beside the subject. Use invented values for examples and run destructive or external tests in isolation. No production contact, Record, device, transfer or rule needs to change for this comparison.
 
 | In the same workspace | What lives there | What Fiote may change during this session |
 |---|---|---|
@@ -242,29 +272,6 @@ Implement the accepted behavior directly in the responsible Sand, Castle or shar
 
 **Continue by consequence** in the [implementation order](#sequence). The [component index](31-Index.md) supplies the next case. Mark each finding observed, inferred or proposed, then reproduced, accepted, rejected or still open as evidence accumulates. One decision is enough for a session.
 
-<a id="geist-cleanup"></a>
-
-## 5 · Verify the Geist cleanup before closing Design
-
-- [ ] **Design owns the final review of Geist integration.** Verify that removing the 17 Geist plan files preserved the executable contracts and their coverage. Both Linux builds and all 27 focused tests passed at handoff. The desktop comparison and final acceptance were still pending. Keep this check open until the integration evidence has been reviewed and the outcome recorded below.
-
-1. Find the [Geist integration run](https://github.com/lince-social/lince/actions/workflows/geist.yml) dispatched on `main` with acceptance enabled for `b401b78b4b9386234283d7464b34b38dccfc0b26`. Check the final job conclusions, including both comparison workers and acceptance. Record the run URL and attempt. A newer run on an unrelated revision cannot settle this check.
-2. **If integration passes**, set `run` to that run’s numeric ID and use the [verified downloader](../../../.github/scripts/geist_download.py) from the repository root. Keep the receipts under `target/geist-audit/`.
-
-   ```sh
-   revision=b401b78b4b9386234283d7464b34b38dccfc0b26
-   for lane in evidence evidence-optimized evidence-desktop acceptance
-   do
-       python3 -IB .github/scripts/geist_download.py "$run" "$lane" "$revision" || exit 1
-   done
-   ```
-
-3. **Check the contents.** Match the run and revision in `acceptance.json` to the download receipts. In the regular `report.json`, confirm `test-laboratory-geist_contracts` passed all 27 tests, with none failed, ignored or filtered out. Check that `stage_cases` has passing evidence for every group from 1 through 16. Require `software_complete` and `native_coverage_complete` to be true, an empty `gaps` list, no outstanding source coverage gaps and empty `comparison.differences` for both `optimized` and `desktop`. Missing, expired or mismatched evidence leaves this check open.
-4. **If a job fails or any check is unresolved**, inspect its logs and available artifacts. Check the migration from `geist_plan` to [`geist_contracts`](../../../crates/laboratory/tests/geist_contracts.rs), stale references to the removed `geist_examples.py` and the updated Lingua verification paths first. Retry infrastructure failures without code changes. For a genuine regression, preserve concurrent Design work, fix the regression, push the correction and repeat the affected Actions workflows, including integration with acceptance enabled. Keep all compilation in Actions. Repeat the evidence checks with the new run ID and its exact revision, retaining the original run link.
-5. **Close this check** once every software criterion passes. Record the result and mark the box above. No further implementation is needed for a clean result. Keep the Geist plan retired. The three [physical Park checks](#park) remain separate Design work for a dedicated session. Do not run them during this verification.
-
-**Verification record** — Pending. Add the run URL, attempt, revision, artifact receipts, contract and coverage counts, software verdict, gaps, both comparison results and any corrective rerun here.
-
 <a id="start"></a>
 
 ## How to use this review
@@ -294,7 +301,7 @@ Start with a feeling in the table. The numbered terms explain the mechanism, the
 
 ## What to fix first
 
-The [initial development tasks](#setup) make collaborative work possible. This table ranks defects across Lince itself. The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.
+Use the [work order](#plan) to choose the next task. This table ranks defects across Lince itself. The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.
 
 | Priority | Failure | Why the plan starts here | What would establish improvement |
 |---|---|---|---|
@@ -1260,18 +1267,14 @@ These are proposed usability sessions. The findings above justify the questions.
 
 <a id="sequence"></a>
 
-## Implementation order after the first session
+## Stage B · Component work after the Organ pilot
 
-Use the [native session](#desk) for each open design question. Keep the consequence order in [24 · Verification](24-Verification.lingua) and the principles in [30 · Direction](30-Direction.lingua). The Organ pilot tests the ability to design in place. It should never delay a reproducible correction to lost work or misleading confirmation.
+Use the [native session](#desk) for open design questions, including cases carried forward from [A](#small-fixes). Keep the consequence order in [24 · Verification](24-Verification.lingua) and the principles in [30 · Direction](30-Direction.lingua).
 
-| Starting case | What earns a sketch | What goes directly to code with a failing test |
-|---|---|---|
-| [Interactions](#isolation) and [saving](#save) after Phase 0 | Check whether someone can predict the destination of a click and the contents of a saved group. | Keep the local copy, Area boundary and unpinned Save tests running as more component types are added. |
-| [Workspace access](#fiote) after Phase 0 | Try the smallest visible indication of the subject, agent activity and Stop. | Repeat the [acceptance run](#acceptance) with a second conversation, an intervening human edit and a changed workspace. |
-| [Record Castle](#g61) and [comparison studies](#g72) | Only if the correct separation of a draft from a result remains unclear. | Exercise the x 359 and 360 gestures and a second adoption after an edit. Assert the exact receiving field and adopted value. |
-| [Organ](#pilot) and [Electrothermal feedback](#g34) | Try the smallest header, entry method or two-reading comparison that answers the question. | Search aliases, missing label associations and checks for readable selected text can proceed independently. |
-| [Sync](frames/sync-castle.png), [Karma](frames/karma-castle.png) and [Transfer](frames/transfer-castle.png) | Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert. | Verify real prerequisites, authority, duplicate prevention and readback using test data. |
-| [Fiote](frames/fiote-manage.png), [Edit](#g59) and [simple Sands](31-Index.md) | Carry the thread into management, leave room for the selected note, and compare the same paragraph idle and editable. | Check target retention, interrupted operations, pointer reach and camera restoration through native input. |
+- **Record Castle and comparison studies.** Check whether the person can predict the receiving field, the revision being adopted and the result that will survive reopening. Compare alternative arrangements only where that prediction still fails.
+- **Organ and [Electrothermal feedback](#g34).** Try the smallest header, entry method or two-reading comparison that answers the question. Check narrow widths and the route back.
+- **[Sync](frames/sync-castle.png), [Karma](frames/karma-castle.png) and [Transfer](frames/transfer-castle.png).** Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert.
+- **[Fiote](frames/fiote-manage.png), [Edit](#g59) and [simple Sands](31-Index.md).** Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.
 
 **Across the catalogue**, the following priorities govern the native implementation. The case work can proceed independently when no shared change is required.
 
@@ -1286,11 +1289,40 @@ Use the [native session](#desk) for each open design question. Keep the conseque
 
 **Avoid a universal restyle.** A useful number field can be shared across a task, a simulation and a technical instrument. A useful arrangement for those three depends on whether the person is completing work, comparing futures or changing a physical parameter. The common part is the legibility and honesty of the decision. The object should determine the rest.
 
+<a id="deferred-geist"></a>
+
+## C · Geist and Park verification · Deferred
+
+Leave both tasks for the separately assigned Geist agent. Keep the software record and the hardware results independent. Completing A or B does not start either task.
+
+<a id="geist-cleanup"></a>
+
+### Integration review and verification record
+
+- [ ] **Deferred to the Geist agent.** Record the evidence that retiring the 17 Geist plan files preserved the executable contracts and their coverage. Leave this box open until the verification record is complete.
+
+1. Use [run 50059476967, attempt 1](https://github.com/lince-social/lince/actions/runs/50059476967/attempts/1) for `b401b78b4b9386234283d7464b34b38dccfc0b26`. The software review found all five jobs successful, 27 passing contracts, all 16 groups covered, no source gaps and no comparison differences. Check the four receipts under `target/geist-audit/50059476967/` against that revision. Hardware remains unmeasured.
+2. **If local receipts are missing**, set `run` to that run’s numeric ID and use the [verified downloader](../../../.github/scripts/geist_download.py) from the repository root. Keep the receipts under `target/geist-audit/`.
+
+   ```sh
+   revision=b401b78b4b9386234283d7464b34b38dccfc0b26
+   for lane in evidence evidence-optimized evidence-desktop acceptance
+   do
+       python3 -IB .github/scripts/geist_download.py "$run" "$lane" "$revision" || exit 1
+   done
+   ```
+
+3. **Check the contents.** Match the run and revision in `acceptance.json` to the download receipts. In the regular `report.json`, confirm `test-laboratory-geist_contracts` passed all 27 tests, with none failed, ignored or filtered out. Check that `stage_cases` has passing evidence for every group from 1 through 16. Require `software_complete` and `native_coverage_complete` to be true, an empty `gaps` list, no outstanding source coverage gaps and empty `comparison.differences` for both `optimized` and `desktop`. Missing, expired or mismatched evidence leaves this check open.
+4. **If a job fails or any check is unresolved**, inspect its logs and available artifacts. Check the migration from `geist_plan` to [`geist_contracts`](../../../crates/laboratory/tests/geist_contracts.rs), stale references to the removed `geist_examples.py` and the updated Lingua verification paths first. Retry infrastructure failures without code changes. For a genuine regression, preserve concurrent Design work, fix the regression, push the correction and repeat the affected Actions workflows, including integration with acceptance enabled. Keep all compilation in Actions. Repeat the evidence checks with the new run ID and its exact revision, retaining the original run link.
+5. **Close this check** once every software criterion passes. Record the result and mark the box above. No further implementation is needed for a clean result. Keep the Geist plan retired. The three [physical Park checks](#park) remain deferred for a dedicated session. Do not run them during this verification.
+
+**Verification record** — Pending. Add the run URL, attempt, revision, artifact receipts, contract and coverage counts, software verdict, gaps, both comparison results and any corrective rerun here.
+
 <a id="park"></a>
 
-## Park verification on the physical display
+### Park verification on the physical display
 
-**Deferred until a dedicated Park session.** These are the three [display checks in chapter 24](24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
+- [ ] **Deferred until a dedicated Park session.** These are the three [display checks in chapter 24](24-Verification.lingua). Use Park’s presentation timestamps for the changed scene. Keep these results separate from the [offscreen Niri rehearsals](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements).
 
 Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for **7–9 uninterrupted hours**. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Verify the revision and SHA-256 of the [Actions display build](../../../.github/workflows/geist-display.yml) before starting. Follow the [full display procedure](../../../.github/park-fixtures/geist/README.md#deferred-park-timing) with `--host park --isolated --suite all`. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.
 

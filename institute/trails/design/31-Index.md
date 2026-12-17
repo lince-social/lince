@@ -1,10 +1,10 @@
 # Lince by component
 
-[Open the critical glossary](Design.md) · [Design in the workspace](Design.md#plan) · [Fiote field guide](30-Direction.md) · [Priorities](Design.md#priorities) · [Measurements](Design.md#measure) · [Recovery tests](Design.md#recovery) · [Evidence](Design.md#evidence)
+[Open the critical glossary](Design.md) · [Work order](Design.md#plan) · [Fiote field guide](30-Direction.md) · [Priorities](Design.md#priorities) · [Measurements](Design.md#measure) · [Recovery tests](Design.md#recovery) · [Evidence](Design.md#evidence)
 
 Use Find with the exact name, or choose a family below. Each row gives one specific problem or design risk, a change to try and the term that explains it. Follow the term for its definition, evidence and a way to test the change.
 
-**Start a session from a row.** The [three development tasks](Design.md#setup) come first. After that, point Fiote at the running object in your workspace. It can create editable notes for the observation and linked rule, build the affected fragment and save a local group beside the original. For a stale write, wrong target or lost value, keep the failing interaction. Use the [Organ example](Design.md#pilot) and [handoff](Design.md#handoff).
+**Use a row in [stage B](Design.md#in-lince).** Start with the [small fixes](Design.md#small-fixes), then run the [signed-in test](Design.md#acceptance). For the live critique, point Fiote at the running object in your workspace. It can create editable notes for the observation and linked rule, build the affected fragment and save a local group beside the original. For a stale write, wrong target or lost value, keep the failing interaction. Use the [Organ example](Design.md#pilot) and [handoff](Design.md#handoff).
 
 **What the numbers mean.** The 19 Sands and 117 Castles use their Store shelves, even when the suffix in the name suggests otherwise. Size is the initial root in logical pixels. The next two counts are field and button rows in the first placed root, including scroll content on the installed build. They exclude separate placements. For example, Kanban’s seven lanes have controls of their own even though its board root reads 0 / 0. Built-ins depend on their host and are listed without size counts.
 

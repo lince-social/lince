@@ -1419,6 +1419,7 @@ impl Content {
         let mut txn = self.txn_pool.pop().unwrap_or_default();
         publish(&mut self.w, &mut txn);
         self.w.flush_previews();
+        self.w.resolve_popup_anchors();
         txn.shell.append(&mut self.w.shell);
         txn.access.append(&mut self.access_clicks);
         txn.ime = self.ime_state();

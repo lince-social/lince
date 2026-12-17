@@ -111,7 +111,11 @@ pub(crate) fn open(
                     match (form.apply)(action, &values) {
                         Ok((next, report)) if next.len() == fields.len() => {
                             for (&field, new_value) in fields.iter().zip(&next) {
-                                w.set_field_text(field, new_value);
+                                // Preview and Cancel can return identical fields.
+                                // Replacing the same text also clears its undo history.
+                                if w.field_text(field) != Some(new_value.as_str()) {
+                                    w.set_field_text(field, new_value);
+                                }
                             }
                             *data.borrow_mut() = (next, report.clone());
                             w.set(status, Arc::from(report));

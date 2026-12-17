@@ -124,6 +124,19 @@ fn pair(f: &str, t: &str) -> (String, String) {
 }
 
 #[test]
+fn initial_matches_are_laid_out_below_the_title_before_the_first_press() {
+    let (d, _r) = matched();
+    let title = d.find(Role::TextInput, "Title").unwrap();
+    let list = d.find(Role::List, "Matches").unwrap();
+    let [_, top, _, height] = d.node_rect(title).unwrap();
+    let [_, menu_top, _, _] = d.node_rect(list).unwrap();
+    assert!(
+        menu_top >= top + height,
+        "Matches at {menu_top} overlaps Title at {top} + {height}"
+    );
+}
+
+#[test]
 fn the_form_opens_on_title_and_every_field_narrows_one_query() {
     let (mut d, _r) = opened();
     assert!(d.find(Role::Label, create::HEADING).is_some());

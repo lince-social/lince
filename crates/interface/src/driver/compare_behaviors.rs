@@ -194,10 +194,11 @@ fn replay(v: &Variant) -> Result<Trace, String> {
 }
 fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     let c = w.get(cfg);
-    let draft = w.signal(c.variants.clone());
     let preview = w.signal(None::<[Trace; 2]>);
     let status = w.signal(Arc::<str>::from("Input capture: trigger at 0 and 100 ms."));
-    for (i, name) in ["Lamp A", "Lamp B"].into_iter().enumerate() {
+    let names = ["Lamp A", "Lamp B"];
+    let fields = [0, 1].map(|i| {
+        let name = names[i];
         look::label(w, p, look::BODY, look::INK, name);
         let ms = look::input(
             w,
@@ -216,33 +217,40 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
             32,
         );
         let row = look::row(w, p, 4.);
+        (ms, bind, row)
+    });
+    // The editors are the draft. Read them at the moment of the action, even
+    // when the last preview predates a change or a repair.
+    for (i, &(ms, bind, row)) in fields.iter().enumerate() {
+        let name = names[i];
         for label in [
             "Preview variant",
             "Repair appearance link",
             "Adopt this variant",
         ] {
             look::button(w, row, label, move |w| {
-                let mut variants = w.get(draft);
+                w.set(preview, None);
+                if label == "Repair appearance link" {
+                    w.set_field_text(bind, "lit");
+                }
+                let read = |ms, bind| Variant {
+                    hold_ms: look::field_text(w, ms).parse().unwrap_or(0),
+                    binding: look::field_text(w, bind),
+                };
                 if label == "Adopt this variant" {
-                    if let Err(e) = replay(&variants[i]) {
+                    let variant = read(ms, bind);
+                    if let Err(e) = replay(&variant) {
                         w.set(status, e.into());
                         return;
                     }
                     let mut c = w.get(cfg);
-                    c.variants[i] = variants[i].clone();
+                    let hold = variant.hold_ms;
+                    c.variants[i] = variant;
                     w.set(cfg, c);
-                    w.set(status, format!("Adopted {name}.").into());
+                    w.set(status, format!("Adopted {name} · {hold} ms.").into());
                     return;
                 }
-                if label == "Repair appearance link" {
-                    variants[i].binding = "lit".into();
-                } else {
-                    variants[i] = Variant {
-                        hold_ms: look::field_text(w, ms).parse().unwrap_or(0),
-                        binding: look::field_text(w, bind),
-                    };
-                }
-                w.set(draft, variants.clone());
+                let variants = fields.map(|(ms, bind, _)| read(ms, bind));
                 let traces = replay(&variants[0]).and_then(|a| Ok([a, replay(&variants[1])?]));
                 match traces {
                     Ok([a, b]) => {
@@ -268,7 +276,6 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
                     }
                     Err(e) => {
                         w.set(status, e.into());
-                        w.set(preview, None);
                     }
                 }
             });
@@ -276,7 +283,10 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>) {
     }
     look::button(w, p, "Discard comparison", move |w| {
         let c = w.get(cfg);
-        w.set(draft, c.variants);
+        for (&(ms, bind, _), variant) in fields.iter().zip(c.variants) {
+            w.set_field_text(ms, &variant.hold_ms.to_string());
+            w.set_field_text(bind, &variant.binding);
+        }
         w.set(preview, None);
         w.set(status, "Accepted variants restored.".into());
     });

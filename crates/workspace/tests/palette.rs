@@ -157,6 +157,29 @@ fn op_arrows_tab_and_clicks_complete_without_running() {
 }
 
 #[test]
+fn completion_names_the_consequence_and_only_enter_changes_quantity() {
+    let (mut rig, ws, items) = start();
+    ws.open_palette(rig.w(), items.palette);
+    catalogue(&mut rig);
+    let quantity = common::field("quantity");
+    rig.set_value(Role::TextInput, FIELD_NAME, "@apri");
+    let field = rig.find(Role::TextInput, FIELD_NAME);
+    rig.focus(field);
+    rig.press(keysym::TAB);
+    assert_eq!(rig.value(Role::TextInput, FIELD_NAME), "@apricot");
+    assert_eq!(status(&rig), "Enter sets the quantity of @apricot to zero.");
+    assert_eq!(rig.d.c.w.store.peek(1, quantity), Value::Int(-2));
+    rig.press(keysym::RETURN);
+    assert_eq!(rig.d.c.w.store.peek(1, quantity), Value::Int(0));
+    assert_eq!(rig.d.c.w.store.peek(2, quantity), Value::Int(-1));
+    let id = common::last_mutation(&rig);
+    receipt(&mut rig.d, 2, id, Some("Refused"));
+    rig.pump();
+    assert_eq!(rig.d.c.w.store.peek(1, quantity), Value::Int(-2));
+    assert_eq!(rig.value(Role::TextInput, FIELD_NAME), "@apricot");
+}
+
+#[test]
 fn op_enter_on_an_exact_slug_sets_its_quantity_to_zero_at_once() {
     let (mut rig, ws, items) = start();
     ws.open_palette(rig.w(), items.palette);

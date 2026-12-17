@@ -18,7 +18,7 @@
 //!   runs, a timer of the Content loop asks for the next generation at the speed set; paused, or
 //!   at rest (the last generation changed nothing), no timer is set and nothing wakes. A cell
 //!   painted at generation 0 changes the seed; painted later, it changes the state only. Picking
-//!   a rule, a region, a scatter or Clear makes a new seed from the cells (and empties Undo).
+//!   a rule, a region or a scatter starts fresh. Clear checkpoints the old seed as well as the generation.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -221,7 +221,7 @@ struct Plot {
     /// What a person asked for while a job ran: done when it ends (the last ask wins).
     queued: RefCell<Option<Ask>>,
     pending: RefCell<Vec<[i64; 3]>>,
-    undo: RefCell<Vec<GardenState>>,
+    undo: RefCell<Vec<Checkpoint>>,
     /// The cell a stroke painted last.
     last: Cell<Option<[i64; 2]>>,
     seed_no: Cell<u64>,
@@ -711,15 +711,25 @@ fn state_now(plot: &Plot) -> Option<GardenState> {
     plot.sim.borrow().as_ref().and_then(|s| s.state())
 }
 
+struct Checkpoint {
+    state: GardenState,
+    // Only Clear can cross a seed boundary at a nonzero generation.
+    seed: Option<Pattern>,
+}
+
 /// Remembers the state now for Undo.
 fn remember(plot: &Plot) {
-    if let Some(s) = state_now(plot) {
-        let mut undo = plot.undo.borrow_mut();
-        if undo.len() >= UNDO {
-            undo.remove(0);
-        }
-        undo.push(s);
+    if let Some(state) = state_now(plot) {
+        checkpoint(plot, state, None);
     }
+}
+
+fn checkpoint(plot: &Plot, state: GardenState, seed: Option<Pattern>) {
+    let mut undo = plot.undo.borrow_mut();
+    if undo.len() >= UNDO {
+        undo.remove(0);
+    }
+    undo.push(Checkpoint { state, seed });
 }
 
 /// Work on the master as a job; asked again when the running job ends if one runs.
@@ -784,17 +794,19 @@ fn reset(w: &mut World, plot: &Rc<Plot>) {
     work(w, plot, Work::Reset, Ask::Reset);
 }
 
-/// Undo: the state before the last paint, step or reset. At generation 0 that is a seed, which
+/// Undo: the state before the last paint, step, reset or clear. At generation 0 that is a seed, which
 /// Reset then goes back to.
 fn undo(w: &mut World, plot: &Rc<Plot>) {
     if plot.inert || plot.busy.get() {
         return;
     }
-    let Some(s) = plot.undo.borrow_mut().pop() else {
+    let Some(Checkpoint { state: s, seed }) = plot.undo.borrow_mut().pop() else {
         w.set(plot.check, Arc::from("Nothing to undo."));
         return;
     };
-    if s.generation == 0 {
+    if let Some(seed) = seed {
+        build(w, plot, seed, Some(s));
+    } else if s.generation == 0 {
         build(w, plot, s.pattern, None);
     } else {
         work(w, plot, Work::Restore(s), Ask::Step);
@@ -1175,7 +1187,20 @@ fn builder(plot: Rc<Plot>) -> Builder {
         let p = plot.clone();
         look::button(w, line, "Clear", move |w| {
             let side = REGIONS[w.peek(p.region).unwrap_or(REGION).min(REGIONS.len() - 1)];
-            reseed(w, &p, Pattern::new(side, side));
+            if p.inert || p.busy.get() {
+                return;
+            }
+            let Some(state) = state_now(&p) else { return };
+            let seed = if state.generation == 0 {
+                None
+            } else {
+                let Some(seed) = Pattern::decode(&p.seed_text.borrow()) else {
+                    return;
+                };
+                Some(seed)
+            };
+            checkpoint(&p, state, seed);
+            build(w, &p, Pattern::new(side, side), None);
         });
         let p = plot.clone();
         look::button(w, line, MISMATCHED, move |w| {

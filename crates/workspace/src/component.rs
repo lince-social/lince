@@ -302,8 +302,9 @@ fn act(w: &mut World, st: &State, command: Command) {
         },
         None => Arc::from(NOT_YET),
     };
+    // Dispatch is not acceptance. Redrawing here would destroy the draft
+    // on either an immediate refusal or an outstanding canvas request.
     w.set(st.status, said);
-    refresh(w, st);
 }
 
 /// The chosen part's name, or the status line says to choose one.
@@ -581,6 +582,32 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_and_pending_edits_leave_the_editor_mounted() {
+        let (mut content, _block) = lince_content::harness::headless_content(Arc::new(
+            lince_content::text::FontDb::default(),
+        ))
+        .unwrap();
+        let w = &mut content.w;
+        let st = state(w);
+        w.set(st.target, Some(1));
+        let apply = Command::Apply {
+            part: "Title".into(),
+            text: "Relief shift".into(),
+        };
+        let rev = w.get(st.rev);
+        act(w, &st, apply.clone());
+        assert_eq!(&*w.get(st.status), NOT_YET);
+        assert_eq!(w.get(st.rev), rev);
+        for result in [Err(Arc::<str>::from("Refused")), Ok(Arc::from("Pending"))] {
+            w.set_ext(Rc::new(Host {
+                run: Rc::new(move |_, _, _| result.clone()),
+            }));
+            act(w, &st, apply.clone());
+            assert_eq!(w.get(st.rev), rev);
+        }
+    }
 
     #[test]
     fn a_part_reads_its_role_name_and_size() {

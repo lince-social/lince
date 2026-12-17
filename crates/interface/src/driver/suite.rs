@@ -204,6 +204,42 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "design-isolation.case",
         include_str!("../../cases/design-isolation.case"),
     ),
+    (
+        "design-title-359.case",
+        include_str!("../../cases/design-title-359.case"),
+    ),
+    (
+        "design-title-360.case",
+        include_str!("../../cases/design-title-360.case"),
+    ),
+    (
+        "design-lamps.case",
+        include_str!("../../cases/design-lamps.case"),
+    ),
+    (
+        "design-lamps-reopen.case",
+        include_str!("../../cases/design-lamps-reopen.case"),
+    ),
+    (
+        "design-garden.case",
+        include_str!("../../cases/design-garden.case"),
+    ),
+    (
+        "design-search.case",
+        include_str!("../../cases/design-search.case"),
+    ),
+    (
+        "design-operation.case",
+        include_str!("../../cases/design-operation.case"),
+    ),
+    (
+        "design-labels.case",
+        include_str!("../../cases/design-labels.case"),
+    ),
+    (
+        "design-heat.case",
+        include_str!("../../cases/design-heat.case"),
+    ),
     ("map.case", include_str!("../../cases/map.case")),
     ("map-idle.case", include_str!("../../cases/map-idle.case")),
     ("health.case", include_str!("../../cases/health.case")),

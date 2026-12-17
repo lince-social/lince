@@ -60,14 +60,18 @@ fn describe(s: &str) -> Result<String, String> {
     if id.trim().is_empty() {
         return Err("source region required".into());
     }
-    let shape: Vec<_> = shape.split_whitespace().collect();
-    let &[l, a, k] = shape.as_slice() else {
+    let dimensions: Vec<_> = shape.split_whitespace().collect();
+    let &[l, a, k] = dimensions.as_slice() else {
         return Err("expected length area conductivity".into());
     };
-    let n: usize = n.parse().map_err(|_| "invalid mesh")?;
+    let n: usize = n
+        .parse()
+        .ok()
+        .filter(|n| (1..=4096).contains(n))
+        .ok_or("Axial cells must be a whole number from 1 to 4096.")?;
     let field = steady_heat::solve(val(l)?, val(a)?, val(k)?, [face(left)?, face(right)?], n)?;
     let mut out = format!(
-        "Source {id} · {n} axial cells\nHeat flux {0:.5} W/m² · integrated power {1:.5} W\nBoundary residual {2:.3e}\nPosition (m)     temperature (K)",
+        "Solved {id} · {n} axial cells · {shape}\nLeft {left} · Right {right}\nHeat flux {0:.5} W/m² · integrated power {1:.5} W\nBoundary residual {2:.3e}\nPosition (m)     temperature (K)",
         field.flux, field.power, field.residual
     );
     for (i, (x, t)) in field.samples.iter().enumerate() {
@@ -98,3 +102,21 @@ const FORM: lab_form::Form = lab_form::Form {
     },
     fields_of: |d| lab_form::joined::<5>(d, '|'),
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_identifies_the_solved_inputs_and_rejects_invalid_counts() {
+        let before = describe(INITIAL).unwrap();
+        let edited = INITIAL.replace("fixed 400", "fixed 600");
+        let after = describe(&edited).unwrap();
+        assert!(before.contains("Left fixed 400") && before.contains("200.00000 W"));
+        assert!(after.contains("Left fixed 600") && after.contains("600.00000 W"));
+        for count in ["oops", "0", "4097"] {
+            let invalid = edited.replace("|8", &format!("|{count}"));
+            assert!(describe(&invalid).unwrap_err().contains("Axial cells"));
+        }
+    }
+}

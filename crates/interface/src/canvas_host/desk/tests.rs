@@ -176,6 +176,8 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
         change(&mut d, &mut s, &library, up).unwrap()["replayed"],
         true
     );
+    // Moving focus to the critique must not redirect a named group save.
+    d.view.selected = BTreeSet::from([note]);
     let save = json!({"op":"save","request_id":"save","group":"entry","name":"Contact entry"});
     assert_eq!(
         change(&mut d, &mut s, &library, save.clone()).unwrap()["count"],
@@ -186,6 +188,8 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
         true
     );
     assert_eq!(library.list().unwrap().len(), 1);
+    assert_eq!(d.view.selected, BTreeSet::from([note]));
+    d.view.selected = selection.clone();
     change(
         &mut d,
         &mut s,
@@ -216,13 +220,17 @@ fn conversation_edits_notes_saves_and_adds_an_independent_castle() {
         links.insert(t);
     }
     assert_eq!(links.len(), 2);
-    change(
-        &mut d,
-        &mut s,
-        &library,
-        json!({"op":"undo","request_id":"revert","receipt":"up"}),
-    )
-    .unwrap();
+    let undo = json!({
+        "op": "undo", "request_id": "revert", "receipt": "up",
+        "revision": s.revision(&d.scene)
+    });
+    change(&mut d, &mut s, &library, undo.clone()).unwrap();
+    let after_undo = d.version;
+    assert_eq!(
+        change(&mut d, &mut s, &library, undo).unwrap()["replayed"],
+        true
+    );
+    assert_eq!(d.version, after_undo);
     assert_eq!(d.scene.placements[&scan].pos, before);
     assert_eq!(d.scene.placements[&title].pos.to_units(), [354., 117., 0.]);
     assert_eq!(

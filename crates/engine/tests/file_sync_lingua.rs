@@ -398,6 +398,16 @@ async fn an_existing_record_without_a_baseline_requires_explicit_import() {
         .unwrap();
     assert!(!report.conflicts.is_empty());
     assert_eq!(hello(&engine).await.quantity.to_string(), "-1");
+    // A second automatic pass cannot turn a conflict into permission to import.
+    let blocked = hello(&engine).await;
+    let retry = engine
+        .file_sync_tick(&directory, &organ, &mut FileSyncState::new())
+        .await
+        .unwrap();
+    assert!(!retry.conflicts.is_empty());
+    let unchanged = hello(&engine).await;
+    assert_eq!(unchanged.uid, blocked.uid);
+    assert_eq!(unchanged.quantity, blocked.quantity);
     let imported = engine.import_lingua_directory(&directory).await.unwrap();
     assert!(imported.conflicts.is_empty(), "{imported:?}");
     assert_eq!(hello(&engine).await.quantity.to_string(), "0");

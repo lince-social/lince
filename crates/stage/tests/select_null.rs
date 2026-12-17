@@ -287,6 +287,57 @@ fn shown(stage: &mut StageHandle) -> Vec<u32> {
 }
 
 #[test]
+fn toolbar_width_steps_resize_the_selected_card_and_refuse_the_toolbar_alone() {
+    let (mut stage, mut content, [a, _, toolbar], batches) = start();
+    stage.send(StageCtl::EditMode { on: true });
+    click(&mut stage, button::LEFT, [250.0, 240.0]);
+    assert_eq!(selection(&mut content), vec![a]);
+    for (turn, cmd, width) in [
+        (2, command::ITEM_WIDTH_GROW, 264.0),
+        (3, command::ITEM_WIDTH_SHRINK, 200.0),
+    ] {
+        click(&mut stage, button::LEFT, [60.0, 25.0]);
+        let events = barrier(&mut stage, &mut content);
+        assert!(events.iter().any(|e| matches!(e, UiEvent::Pointer {
+            item, kind: PointerKind::Press { .. }, ..
+        } if *item == toolbar)));
+        let before = txns(&stage);
+        send(&mut content, turn, |t| {
+            t.shell.push(ShellRequest::Command { command: cmd })
+        });
+        let events = applied(&mut stage, &mut content, before);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, UiEvent::CommandRefused { .. })),
+            "{events:?}"
+        );
+        let batch = batches.recv_timeout(PATIENCE).expect("resize saved");
+        let resized = batch.ops.iter().find_map(|op| match op {
+            SceneOp::SetPlacement { pid: PA, value: PlacementValue::Natural(size) } => Some(*size),
+            _ => None,
+        });
+        assert_eq!(resized, Some([width, 100.0]), "{batch:?}");
+    }
+    click(&mut stage, button::LEFT, [400.0, 400.0]);
+    assert!(selection(&mut content).is_empty());
+    click(&mut stage, button::LEFT, [60.0, 25.0]);
+    let before = txns(&stage);
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Command {
+            command: command::ITEM_WIDTH_GROW,
+        })
+    });
+    let events = applied(&mut stage, &mut content, before);
+    let pinned = events.iter().any(|e| match e {
+        UiEvent::CommandRefused { reason, .. } => reason.contains("pinned"),
+        _ => false,
+    });
+    assert!(pinned, "{events:?}");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
 fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
     let (mut stage, mut content, [a, b, _t], _rx) = start();
     stage.send(StageCtl::EditMode { on: true });

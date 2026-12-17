@@ -79,11 +79,21 @@ async fn typed_program_actions_preserve_replay_actor_and_stale_cas() {
     assert_eq!(first.facts.len(), 1);
     assert_eq!(first.facts[0].actor_uid.as_deref(), Some(PERSON_UID));
 
+    let original = store::karma::programs::get_handle(&engine.store.pool, &program_uid)
+        .await
+        .unwrap()
+        .unwrap();
     let replay = engine
         .act_at(create, Some(PERSON_UID.to_string()), now)
         .await
         .unwrap();
     assert_eq!(replay.created.as_deref(), Some(program_uid.as_str()));
+    let readback = store::karma::programs::get_handle(&engine.store.pool, &program_uid)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(original.handle_revision, 1);
+    assert_eq!(readback.handle_revision, original.handle_revision);
     assert!(
         replay.facts.is_empty(),
         "a replay must not republish its Fact"

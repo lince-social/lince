@@ -366,6 +366,8 @@ pub fn operation(
                 said
             } else if t.starts_with('@') && !loaded(w, sub) {
                 closed.unwrap_or_else(|| Arc::from(LOADING))
+            } else if t.starts_with('@') && v.iter().any(|s| &*s.text == t) {
+                format!("Enter sets the quantity of {t} to zero.").into()
             } else if v.is_empty() && !t.is_empty() {
                 Arc::from(NO_MATCHES)
             } else {

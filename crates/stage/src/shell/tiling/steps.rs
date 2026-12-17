@@ -1,8 +1,8 @@
 //! Size steps and the tile-height cycle (`01` "Layouts": "Decrease / Increase item width",
 //! "Decrease / Increase item or row height", "Cycle row height"; DS-111).
 //!
-//! Each acts on the element or window with the keyboard, else the one selected, and is one saved
-//! action:
+//! In Edit, size buttons address the sole selection even when the panel has the keyboard.
+//! Other commands keep keyboard priority. Each size change is one saved action:
 //!
 //! - **A tiled member in scrolling columns:** a width step sets its column's width, a height
 //!   step its tile's height, in pixels, one step ([`Stage::set_resize_step`], 64 px by default)
@@ -35,6 +35,15 @@ pub(crate) fn next_height(
     step: i32,
 ) -> Option<f32> {
     next_width(presets, now, h, g, step).map(|p| column_width(p, h, g))
+}
+
+// The Edit panel takes focus on press. Its size controls still describe
+// the selected placement, whose own pin and tiling rules must be checked.
+fn command_row(focus: Option<Row>, selected: &[Row], edit_size: bool) -> Option<Row> {
+    match selected {
+        [one] if edit_size || focus.is_none() => Some(*one),
+        _ => focus,
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -84,16 +93,16 @@ impl<H: Host> Stage<H> {
     /// The element or window a per-item command acts on: the one with the keyboard, else the one
     /// selected alone; never a removed one.
     pub(crate) fn acted_row(&self) -> Option<Row> {
-        let row = match self.seat.router.focus() {
+        self.command_target(false)
+    }
+
+    fn command_target(&self, edit_size: bool) -> Option<Row> {
+        let focus = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
             Target::Program(window) => self.window_row(window),
             Target::None => None,
-        }
-        .or_else(|| match self.seat.selection.rows() {
-            [one] => Some(*one),
-            _ => None,
-        });
-        row.filter(|&r| {
+        };
+        command_row(focus, self.seat.selection.rows(), edit_size).filter(|&r| {
             self.shell
                 .placements
                 .flags
@@ -111,7 +120,8 @@ impl<H: Host> Stage<H> {
                 reason: reason.into(),
             })
         };
-        let Some(row) = self.acted_row() else {
+        let edit_size = self.screen.edit && cmd != command::ROW_HEIGHT_NEXT;
+        let Some(row) = self.command_target(edit_size) else {
             return refuse(self, "Focus an item before changing its size.");
         };
         if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED)
@@ -220,6 +230,17 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn size_steps_in_edit_check_the_selection_even_when_the_panel_has_focus() {
+        let panel = 9;
+        let canvas = 3;
+        assert_eq!(command_row(Some(panel), &[canvas], true), Some(canvas));
+        assert_eq!(command_row(Some(canvas), &[panel], true), Some(panel));
+        assert_eq!(command_row(Some(panel), &[canvas], false), Some(panel));
+        assert_eq!(command_row(None, &[canvas], false), Some(canvas));
+        assert_eq!(command_row(None, &[canvas, panel], true), None);
+    }
 
     /// The cycle takes the first preset taller than the tile is, and goes round to the shortest.
     #[test]

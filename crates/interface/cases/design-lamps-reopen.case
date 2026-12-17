@@ -1,0 +1,9 @@
+case design_lamp_readback
+tags design
+output 1024x800
+data "lamp-edits"
+timeout 4
+wait for field "Hold in milliseconds" #1 value "1200"
+expect field "Appearance output" #1 value "lit"
+click button "Preview variant" #2
+expect label "Behavior comparison status" value "*hold A 1200 ms, B 550 ms."

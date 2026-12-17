@@ -1891,6 +1891,41 @@ mod tests {
         assert!(page_settled(d.w(), 2), "another item's page is");
     }
 
+    // Regression floors for the four measured pairs in Design §43. A floor
+    // below 3 documents a deficit for the live review, not a readability pass.
+    #[test]
+    fn selected_option_contrast_does_not_regress_in_the_preset_themes() {
+        use lince_controls::{
+            look,
+            theme::{self, ColorScheme, ThemeSettings},
+        };
+        for (scheme, measured) in [
+            (ColorScheme::Dark, 4.27),
+            (ColorScheme::Light, 1.88),
+            (ColorScheme::ComfyPink, 1.70),
+            (ColorScheme::Moss, 1.55),
+        ] {
+            let table = theme::table(
+                &ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                },
+                None,
+                &Default::default(),
+            );
+            let rgb = |colour| {
+                let [r, g, b, alpha] = table.colour(colour).to_le_bytes();
+                assert_eq!(alpha, 255);
+                [r, g, b]
+            };
+            let ratio = contrast(rgb(look::INK), rgb(look::SELECTED));
+            assert!(
+                ratio >= measured - 0.01,
+                "{scheme:?} selected contrast {ratio}"
+            );
+        }
+    }
+
     #[test]
     fn text_stands_out_from_its_background_and_an_empty_box_does_not() {
         assert!(contrast([255, 255, 255], [0, 0, 0]) > 20.9);

@@ -69,7 +69,7 @@ td:first-child{font-weight:550;min-width:8rem}
 </head>
 <body>
 <a href="#top" class="skip">Skip to the review</a>
-<nav aria-label="Contents"><strong>LINCE · DESIGN</strong><a href="#top">Opening example</a><a href="#plan">Design inside Lince</a><a href="#setup">0   Development tasks</a><a href="#isolation">0.1   Local interactions</a><a href="#save">0.2   Save the selection</a><a href="#fiote">0.3   Edit from Fiote</a><a href="#acceptance">Acceptance run</a><a href="#proof">Native evidence</a><a href="#local">Behavior after copying</a><a href="#authority">Current access problem</a><a href="#desk">1   The shared workspace</a><a href="#pilot">2   Organ Castle</a><a href="#rules">3   Design rules</a><a href="#handoff">4   Handoff to code</a><a href="#fieldguide">Fiote field guide</a><a href="#brief">Conversation brief</a><a href="#access">Conversation access</a><a href="#doit">Conversation test</a><a href="#contract">What the tools can do</a><a href="#practice">Check event reach</a><a href="#replay">Replay the evidence</a><a href="#start">Symptoms</a><a href="#priorities">Priorities</a><a href="#measure">Measurements</a><a href="#minimum">Minimalism</a><a href="#alpha">Glossary A–Z</a><a href="#surfaces">Component index</a><a href="#part01">01  Finding an action</a><a href="#part11">11  Navigation</a><a href="#part21">21  Visual hierarchy</a><a href="#part31">31  Components</a><a href="#part41">41  Design tokens</a><a href="#part51">51  Layout and space</a><a href="#part61">61  Input and focus</a><a href="#part71">71  State and recovery</a><a href="#part81">81  Meaning and agency</a><a href="#builders">Shared code</a><a href="#recovery">Ten recovery cases</a><a href="#language">Lince vocabulary</a><a href="#journeys">Usability sessions</a><a href="#sequence">Implementation order</a><a href="#park">Park verification</a><a href="#evidence">Evidence and limits</a></nav>
+<nav aria-label="Contents"><strong>LINCE · DESIGN</strong><a href="#top">Opening example</a><a href="#plan">Work order</a><a href="#small-fixes">A   Small code fixes</a><a href="#in-lince">B   Work in Lince</a><a href="#setup">Phase 0 capabilities</a><a href="#isolation">0.1   Local interactions</a><a href="#save">0.2   Save the selection</a><a href="#fiote">0.3   Edit from Fiote</a><a href="#acceptance">Acceptance run</a><a href="#proof">Native evidence</a><a href="#local">Behavior after copying</a><a href="#authority">Earlier access problem</a><a href="#desk">1   The shared workspace</a><a href="#pilot">2   Organ Castle</a><a href="#rules">3   Design rules</a><a href="#handoff">4   Handoff to code</a><a href="#fieldguide">Fiote field guide</a><a href="#brief">Conversation brief</a><a href="#access">Conversation access</a><a href="#doit">Conversation test</a><a href="#contract">What the tools can do</a><a href="#practice">Check event reach</a><a href="#replay">Replay the evidence</a><a href="#start">Symptoms</a><a href="#priorities">Priorities</a><a href="#measure">Measurements</a><a href="#minimum">Minimalism</a><a href="#alpha">Glossary A–Z</a><a href="#surfaces">Component index</a><a href="#part01">01  Finding an action</a><a href="#part11">11  Navigation</a><a href="#part21">21  Visual hierarchy</a><a href="#part31">31  Components</a><a href="#part41">41  Design tokens</a><a href="#part51">51  Layout and space</a><a href="#part61">61  Input and focus</a><a href="#part71">71  State and recovery</a><a href="#part81">81  Meaning and agency</a><a href="#builders">Shared code</a><a href="#recovery">Ten recovery cases</a><a href="#language">Lince vocabulary</a><a href="#journeys">Usability sessions</a><a href="#sequence">After the Organ pilot</a><a href="#evidence">Evidence and limits</a><a href="#deferred-geist">C   Geist · Deferred</a><a href="#geist-cleanup">Integration record</a><a href="#park">Park verification</a></nav>
 <div class="smallnav" role="navigation" aria-label="Section links"><a href="#setup">Development</a><a href="#fieldguide">Fiote</a><a href="#alpha">Glossary</a><a href="#surfaces">Index</a></div>
 <main>
 <article>
@@ -77,7 +77,7 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <p class="date">A critical glossary and a plan for designing inside Lince · Updated 17 December 2026</p>
 
-<p class="routes"><a href="#plan">Native design plan</a> · <a href="#setup">Phase 0 development</a> · <a href="#fieldguide">Fiote field guide</a> · <a href="#start">Symptoms</a> · <a href="#priorities">Priorities</a> · <a href="#measure">Measurements</a> · <a href="#alpha">Glossary A–Z</a> · <a href="#surfaces">184 components</a> · <a href="#evidence">Evidence</a></p>
+<p class="routes"><a href="#plan">Work order</a> · <a href="#small-fixes">Next fixes</a> · <a href="#in-lince">In Lince</a> · <a href="#deferred-geist">Deferred Geist</a> · <a href="#fieldguide">Fiote field guide</a> · <a href="#start">Symptoms</a> · <a href="#priorities">Priorities</a> · <a href="#measure">Measurements</a> · <a href="#alpha">Glossary A–Z</a> · <a href="#surfaces">184 components</a> · <a href="#evidence">Evidence</a></p>
 
 <p class="intro">Imagine receiving a pairing code. You type <strong>contact</strong> and find Trust and Configuration. Configuration has a Contacts page, which tells you that you have no contacts. The page you needed lives in Organ Castle. You can find it with <strong>pair</strong>. One of the other matches for that search is a tool for repairing a model.</p>
 
@@ -87,36 +87,70 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <p><a href="frames/finding-route.png">See the search</a> · <a href="frames/contact-settings.png">Follow the plausible wrong turn</a> · <a href="frames/add-contact.png">See the actual destination</a> · <a href="frames/scan-hidden.png">Find the missing action by scrolling</a></p>
 
-<h2 id="plan">The design plan starts inside Lince</h2>
+<h2 id="plan">Work order</h2>
+
+<ol>
+<li><strong><a href="#small-fixes">Next · Small code fixes</a>.</strong> Start with Lamp A. Use disposable fixtures and automated tests. No live design session or account is needed.</li>
+<li><strong><a href="#in-lince">Then · Work inside Lince</a>.</strong> Verify a signed-in Fiote conversation, run the Organ pilot and make the remaining design decisions beside the actual components.</li>
+<li><strong><a href="#deferred-geist">Last · Geist, deferred</a>.</strong> Leave the integration record and physical Park measurements to the separately assigned agent. Neither blocks the first two stages.</li>
+</ol>
+
+<h2 id="small-fixes">A · Small code fixes and regression tests</h2>
+
+<p>Work down this list on the current checkout. Each entry starts as an observation to recheck. Reproduce it with the smallest automated test, change the owning code only where the expected behavior is clear, then rerun the case and its nearest working example. Use scratch HOME and XDG directories for native tests. Keep builds and test output under the repository’s <code>target/</code>.</p>
+
+<ul>
+<li><input type="checkbox" disabled> <strong>A1 · Prevent false confirmation.</strong> Replay <a href="replays/28-verify-adopt.case">Lamp A</a>. Preview and adopt 750, type 1200 and adopt again without previewing. Read the accepted pair independently. Never confirm 1200 while retaining 750. If the existing contract requires a reviewed revision, reject a stale one and retain the draft. If it accepts current input, validate and adopt that input. Carry any unresolved choice to <a href="#in-lince">B</a>. Check <a href="replays/29-temp.case">heat flow</a> for the same confusion between edited inputs and older output.</li>
+<li><input type="checkbox" disabled> <strong>A2 · Deliver input to the intended object.</strong> Repeat the <a href="#g61">Title gestures</a> at x 359 and 360, y 17. Both must type “Night” into Title. Verify suggestion selection and Escape separately. For <a href="#g65">Width + and −</a>, trace focus, selection, the resolved item and its pin state before changing routing. Check both pinned and unpinned cases. Exercise <a href="#g67">Operation</a> with a disposable nonzero quantity and distinguish completing a reference from committing a change.</li>
+<li><input type="checkbox" disabled> <strong>A3 · Protect drafts and recovery.</strong> Check <a href="#g70">refused edits</a> against the current inspector. Cancel a <a href="replays/29-region.case">region preview</a> and inspect the products. Test <a href="replays/29-garden.case">Clear → Undo</a> separately from Reset. Repeat the <a href="#g80">appearance repair</a>, preview again and reopen. Fix a discarded draft, stale binding or missing checkpoint where the existing action promises recovery. Take ambiguous destructive behavior to B.</li>
+<li><input type="checkbox" disabled> <strong>A4 · Repair small discovery and accessibility gaps.</strong> Check that searching for “contact” finds Organ Castle and “pair” still works. Fix missing <a href="#g33">label associations</a> where captions already exist. Check selected text in the existing theme fixtures. Reserve new layouts, wording, token choices and changes to shared control behavior for B.</li>
+<li><input type="checkbox" disabled> <strong>A5 · Check existing safeguards.</strong> Run the <a href="#isolation">copy and Area</a>, <a href="#save">selection and reopen</a> and <a href="#contract">Fiote interruption tests</a>. Cover focus changes, retries and targeted undo. Use local fixtures to check prerequisites, authority, duplicate prevention and readback for Sync, Karma and Transfer. Keep real sends and transfers disabled. Record gaps that need live input or broader changes for B.</li>
+</ul>
+
+<p><strong>Implementation record · 17 December 2026.</strong> Code and fixtures are in place. No build or test was run for this change. Leave the boxes open until verification. The <a href="../../../crates/interface/src/driver/suite.rs">design suite</a> includes the new cases alongside copy isolation, Area routing and selection capture.</p>
+
+<ul>
+<li><strong>A1</strong> · <a href="../../../crates/interface/cases/design-lamps.case">Lamp adoption</a> validates the current fields. <a href="../../../crates/interface/cases/design-lamps-reopen.case">Reopen</a> reads the saved pair. <a href="../../../crates/interface/cases/design-heat.case">Heat flow</a> identifies the inputs behind the last solution.</li>
+<li><strong>A2</strong> · Check <a href="../../../crates/interface/cases/design-title-359.case">359</a> and <a href="../../../crates/interface/cases/design-title-360.case">360</a>, <a href="../../../crates/records/tests/create.rs">Matches and Escape</a>, <a href="../../../crates/stage/tests/select_null.rs">toolbar resizing</a> and <a href="../../../crates/interface/cases/design-operation.case">Operation</a>. In B, ask whether showing the consequence before Enter gives enough warning.</li>
+<li><strong>A3</strong> · Check <a href="../../../crates/workspace/src/component.rs">inspector refusals</a>, <a href="../../../crates/interface/src/region_review.rs">region cancellation</a>, <a href="../../../crates/interface/cases/design-garden.case">Clear and Reset</a> and the Lamp repair above. Clear now has a checkpoint including the prior seed. Changing the rule, resizing the region and scattering a seed still start new histories.</li>
+<li><strong>A4</strong> · Check <a href="../../../crates/interface/cases/design-search.case">contact and pair</a>, <a href="../../../crates/sync/src/organ/pages.rs">Organ captions</a> and <a href="../../../crates/interface/cases/design-labels.case">study labels</a>. The <a href="../../../crates/interface/src/driver/run.rs">theme fixture</a> checks for regression against measured contrast. In B, compare a different foreground with a selection marker in <a href="#g43">the four presets</a>. Light, Moss and Comfy Pink still fall below 3 to 1.</li>
+<li><strong>A5</strong> · Local fixtures cover <a href="../../../crates/interface/src/canvas_host/desk/tests.rs">Fiote selection changes and undo retries</a>, <a href="../../../crates/engine/tests/file_sync_lingua.rs">Sync conflicts</a>, <a href="../../../crates/engine/tests/karma_actions.rs">Karma retries</a> and <a href="../../../crates/engine/tests/karma_transfer_targets.rs">Transfer authority</a>. The signed-in conversation remains the first task in B.</li>
+</ul>
+
+<p><strong>Finish A</strong> when each entry has a test or replay and a recorded result. Mark what passed on the current build, what a small patch fixed and what still needs a decision. For each handoff, link the smallest example and state the unresolved question. Move on to the next item when the fix would require a new workflow, shared architecture or a live comparison.</p>
+
+<h2 id="in-lince">B · Work inside Lince</h2>
+
+<ol>
+<li>Run the <a href="#acceptance">signed-in acceptance test</a> with the <a href="#doit">Fiote field guide</a>. Start in an ordinary conversation. Record any manual repair or missing capability and retest that step before relying on it.</li>
+<li>Use <a href="#pilot">Organ Castle</a> for the first design decision. Keep the reference, two editable notes and a grouped candidate together in the <a href="#desk">same workspace</a>. Compare them at the width and camera position where the problem occurred.</li>
+<li>Bring forward the unresolved cases from A. Follow the <a href="#sequence">component order</a>, <a href="#rules">design rules</a> and <a href="#handoff">handoff to code</a>. Verify the accepted change on the built-in component with the sketch removed.</li>
+</ol>
 
 <p><strong>Start with the decision a person cannot make confidently.</strong> Keep the actual Sand or Castle running. Write down the moment of doubt beside it. If two arrangements could plausibly help, change that part in an editable group nearby. You and Fiote can move the pieces, disagree, test and change them back. When the decision is clear, write the permanent component once in its owning crate.</p>
 
-<p>A missing search term needs a search test. A click stolen by an overlay needs a hit test. Neither needs a sketch. Sketch when the problem is <em>what should be visible together, in what order, in this state</em>. Ask what evidence would make us throw the sketch away.</p>
+<h2 id="setup">Phase 0 · Implemented foundations for the live session</h2>
 
-<p><a href="#setup">Phase 0 development</a> · <a href="#proof">Native evidence</a> · <a href="#desk">How the session runs</a> · <a href="#pilot">First critique</a> · <a href="#rules">Design rules</a> · <a href="#fieldguide">Fiote field guide</a> · <a href="#sequence">Implementation order</a> · <a href="#park">Park verification</a></p>
-
-<h2 id="setup">0 · Design in the current workspace</h2>
-
-<p><strong>Phase 0 · 17 December 2026.</strong> Start with Organ Castle open in the workspace you actually use. In the Fiote conversation already beside it, say “Find where adding a contact gets confusing. Put your notes here, build a simpler version next to it and save it as Contact entry.” That request should be enough to start. Keep typing, moving things and disagreeing with Fiote while it works.</p>
+<p><strong>17 December 2026.</strong> The three tasks below describe the behavior to verify in <a href="#in-lince">stage B</a>. Start with Organ Castle open in the workspace you actually use. In the Fiote conversation already beside it, say “Find where adding a contact gets confusing. Put your notes here, build a simpler version next to it and save it as Contact entry.” That request should be enough to start. Keep typing, moving things and disagreeing with Fiote while it works.</p>
 
 <table>
 <thead>
 <tr>
-<th> Development task </th>
+<th> Implemented capability </th>
 <th> Steps it removes </th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td data-title="Development task"> <a href="#isolation">0.1 · Keep interactions local</a> </td>
+<td data-title="Implemented capability"> <a href="#isolation">0.1 · Keep interactions local</a> </td>
 <td data-title="Steps it removes"> Inventing unique names, rewiring every copy and guessing what an Area contains </td>
 </tr>
 <tr>
-<td data-title="Development task"> <a href="#save">0.2 · Save the selection</a> </td>
+<td data-title="Implemented capability"> <a href="#save">0.2 · Save the selection</a> </td>
 <td data-title="Steps it removes"> Placing or pinning a library, naming first and remembering which click clears a selection </td>
 </tr>
 <tr>
-<td data-title="Development task"> <a href="#fiote">0.3 · Work directly with Fiote</a> </td>
+<td data-title="Implemented capability"> <a href="#fiote">0.3 · Work directly with Fiote</a> </td>
 <td data-title="Steps it removes"> Opening Laboratory, copying IDs, preparing rules, staging the pieces by hand or relaying screenshots for every adjustment </td>
 </tr>
 </tbody>
@@ -167,7 +201,7 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <p><strong>Pass when</strong> a person can ask for the comparison, interrupt it, move one piece and say “keep that there, move Scan up and save it”. Fiote edits that same group, saves a working local Castle and adds a second independent copy. No one opens Laboratory or prepares a library. <a href="#fieldguide">Operator and implementation details</a></p>
 
-<h3 id="acceptance">Phase 0 acceptance run</h3>
+<h3 id="acceptance">Phase 0 acceptance run · Start of stage B</h3>
 
 <p>Use a normal workspace layout with an unrelated item, one real Organ Castle and an ordinary connected conversation. Begin with no sketch, notes, pinned library or prepared custom rule. Automated runs use disposable data. Keep the human test on the user&rsquo;s chosen desktop.</p>
 
@@ -257,7 +291,7 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <h2 id="desk">1 · Sit beside the work</h2>
 
-<p>After <a href="#setup">Phase 0</a>, start with the task that is already open, in the user&rsquo;s normal workspace, at their camera position and theme. Leave the surrounding work in place. Fiote can create the notes and candidate beside the subject. Use invented values for examples and run destructive or external tests in isolation. No production contact, Record, device, transfer or rule needs to change for this comparison.</p>
+<p>After <a href="#acceptance">the signed-in test</a>, start with the task that is already open, in the user&rsquo;s normal workspace, at their camera position and theme. Leave the surrounding work in place. Fiote can create the notes and candidate beside the subject. Use invented values for examples and run destructive or external tests in isolation. No production contact, Record, device, transfer or rule needs to change for this comparison.</p>
 
 <table>
 <thead>
@@ -536,7 +570,7 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <h2 id="priorities">What to fix first</h2>
 
-<p>The <a href="#setup">initial development tasks</a> make collaborative work possible. This table ranks defects across Lince itself. The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.</p>
+<p>Use the <a href="#plan">work order</a> to choose the next task. This table ranks defects across Lince itself. The first three rows can leave the person believing something false about their work. That earns them priority over broad visual polish. This is a judgment about consequence and reach. There is no usage telemetry behind this ranking.</p>
 
 <table>
 <thead>
@@ -1808,52 +1842,16 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <p><strong>Score each decision.</strong> Log the first action, time until the intended object is located, mistaken destinations, backtracks, requests for hints, predicted effect, actual effect and recovery without help. Record a misleading success even when the overall task eventually succeeds. Repeat after a break without the route. A fast, memorized workaround and first-use understanding are different outcomes.</p>
 
-<h2 id="sequence">Implementation order after the first session</h2>
+<h2 id="sequence">Stage B · Component work after the Organ pilot</h2>
 
-<p>Use the <a href="#desk">native session</a> for each open design question. Keep the consequence order in <a href="24-Verification.lingua">24 · Verification</a> and the principles in <a href="30-Direction.lingua">30 · Direction</a>. The Organ pilot tests the ability to design in place. It should never delay a reproducible correction to lost work or misleading confirmation.</p>
+<p>Use the <a href="#desk">native session</a> for open design questions, including cases carried forward from <a href="#small-fixes">A</a>. Keep the consequence order in <a href="24-Verification.lingua">24 · Verification</a> and the principles in <a href="30-Direction.lingua">30 · Direction</a>.</p>
 
-<table>
-<thead>
-<tr>
-<th> Starting case </th>
-<th> What earns a sketch </th>
-<th> What goes directly to code with a failing test </th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td data-title="Starting case"> <a href="#isolation">Interactions</a> and <a href="#save">saving</a> after Phase 0 </td>
-<td data-title="What earns a sketch"> Check whether someone can predict the destination of a click and the contents of a saved group. </td>
-<td data-title="What goes directly to code with a failing test"> Keep the local copy, Area boundary and unpinned Save tests running as more component types are added. </td>
-</tr>
-<tr>
-<td data-title="Starting case"> <a href="#fiote">Workspace access</a> after Phase 0 </td>
-<td data-title="What earns a sketch"> Try the smallest visible indication of the subject, agent activity and Stop. </td>
-<td data-title="What goes directly to code with a failing test"> Repeat the <a href="#acceptance">acceptance run</a> with a second conversation, an intervening human edit and a changed workspace. </td>
-</tr>
-<tr>
-<td data-title="Starting case"> <a href="#g61">Record Castle</a> and <a href="#g72">comparison studies</a> </td>
-<td data-title="What earns a sketch"> Only if the correct separation of a draft from a result remains unclear. </td>
-<td data-title="What goes directly to code with a failing test"> Exercise the x 359 and 360 gestures and a second adoption after an edit. Assert the exact receiving field and adopted value. </td>
-</tr>
-<tr>
-<td data-title="Starting case"> <a href="#pilot">Organ</a> and <a href="#g34">Electrothermal feedback</a> </td>
-<td data-title="What earns a sketch"> Try the smallest header, entry method or two-reading comparison that answers the question. </td>
-<td data-title="What goes directly to code with a failing test"> Search aliases, missing label associations and checks for readable selected text can proceed independently. </td>
-</tr>
-<tr>
-<td data-title="Starting case"> <a href="frames/sync-castle.png">Sync</a>, <a href="frames/karma-castle.png">Karma</a> and <a href="frames/transfer-castle.png">Transfer</a> </td>
-<td data-title="What earns a sketch"> Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert. </td>
-<td data-title="What goes directly to code with a failing test"> Verify real prerequisites, authority, duplicate prevention and readback using test data. </td>
-</tr>
-<tr>
-<td data-title="Starting case"> <a href="frames/fiote-manage.png">Fiote</a>, <a href="#g59">Edit</a> and <a href="#surfaces">simple Sands</a> </td>
-<td data-title="What earns a sketch"> Carry the thread into management, leave room for the selected note, and compare the same paragraph idle and editable. </td>
-<td data-title="What goes directly to code with a failing test"> Check target retention, interrupted operations, pointer reach and camera restoration through native input. </td>
-</tr>
-</tbody>
-</table>
-
+<ul>
+<li><strong>Record Castle and comparison studies.</strong> Check whether the person can predict the receiving field, the revision being adopted and the result that will survive reopening. Compare alternative arrangements only where that prediction still fails.</li>
+<li><strong>Organ and <a href="#g34">Electrothermal feedback</a>.</strong> Try the smallest header, entry method or two-reading comparison that answers the question. Check narrow widths and the route back.</li>
+<li><strong><a href="frames/sync-castle.png">Sync</a>, <a href="frames/karma-castle.png">Karma</a> and <a href="frames/transfer-castle.png">Transfer</a>.</strong> Show current direction and last outcome, one condition and its consequence, or acting Person and missing signer. Keep proposed effects inert.</li>
+<li><strong><a href="frames/fiote-manage.png">Fiote</a>, <a href="#g59">Edit</a> and <a href="#surfaces">simple Sands</a>.</strong> Follow the thread into management, interrupt an operation and check that the subject stays clear. Test pointer reach, camera restoration and the same paragraph idle and editable. Ask which copy will respond and which pieces Save will include.</li>
+</ul>
 
 <p><strong>Across the catalogue</strong>, the following priorities govern the native implementation. The case work can proceed independently when no shared change is required.</p>
 
@@ -1902,9 +1900,40 @@ td:first-child{font-weight:550;min-width:8rem}
 
 <p><strong>Avoid a universal restyle.</strong> A useful number field can be shared across a task, a simulation and a technical instrument. A useful arrangement for those three depends on whether the person is completing work, comparing futures or changing a physical parameter. The common part is the legibility and honesty of the decision. The object should determine the rest.</p>
 
-<h2 id="park">Park verification on the physical display</h2>
+<h2 id="deferred-geist">C · Geist and Park verification · Deferred</h2>
 
-<p><strong>Deferred until a dedicated Park session.</strong> These are the three <a href="24-Verification.lingua">display checks in chapter 24</a>. Use Park’s presentation timestamps for the changed scene. Keep these results separate from the <a href="../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements">offscreen Niri rehearsals</a>.</p>
+<p>Leave both tasks for the separately assigned Geist agent. Keep the software record and the hardware results independent. Completing A or B does not start either task.</p>
+
+<h3 id="geist-cleanup">Integration review and verification record</h3>
+
+<ul>
+<li><input type="checkbox" disabled> <strong>Deferred to the Geist agent.</strong> Record the evidence that retiring the 17 Geist plan files preserved the executable contracts and their coverage. Leave this box open until the verification record is complete.</li>
+</ul>
+
+<ol>
+<li>Use <a href="https://github.com/lince-social/lince/actions/runs/50059476967/attempts/1">run 50059476967, attempt 1</a> for <code>b401b78b4b9386234283d7464b34b38dccfc0b26</code>. The software review found all five jobs successful, 27 passing contracts, all 16 groups covered, no source gaps and no comparison differences. Check the four receipts under <code>target/geist-audit/50059476967/</code> against that revision. Hardware remains unmeasured.</li>
+<li><strong>If local receipts are missing</strong>, set <code>run</code> to that run’s numeric ID and use the <a href="../../../.github/scripts/geist_download.py">verified downloader</a> from the repository root. Keep the receipts under <code>target/geist-audit/</code>.</li>
+</ol>
+
+<pre><code>revision=b401b78b4b9386234283d7464b34b38dccfc0b26
+for lane in evidence evidence-optimized evidence-desktop acceptance
+do
+    python3 -IB .github/scripts/geist_download.py &quot;$run&quot; &quot;$lane&quot; &quot;$revision&quot; || exit 1
+done</code></pre>
+
+<ol start="3">
+<li><strong>Check the contents.</strong> Match the run and revision in <code>acceptance.json</code> to the download receipts. In the regular <code>report.json</code>, confirm <code>test-laboratory-geist_contracts</code> passed all 27 tests, with none failed, ignored or filtered out. Check that <code>stage_cases</code> has passing evidence for every group from 1 through 16. Require <code>software_complete</code> and <code>native_coverage_complete</code> to be true, an empty <code>gaps</code> list, no outstanding source coverage gaps and empty <code>comparison.differences</code> for both <code>optimized</code> and <code>desktop</code>. Missing, expired or mismatched evidence leaves this check open.</li>
+<li><strong>If a job fails or any check is unresolved</strong>, inspect its logs and available artifacts. Check the migration from <code>geist_plan</code> to <a href="../../../crates/laboratory/tests/geist_contracts.rs"><code>geist_contracts</code></a>, stale references to the removed <code>geist_examples.py</code> and the updated Lingua verification paths first. Retry infrastructure failures without code changes. For a genuine regression, preserve concurrent Design work, fix the regression, push the correction and repeat the affected Actions workflows, including integration with acceptance enabled. Keep all compilation in Actions. Repeat the evidence checks with the new run ID and its exact revision, retaining the original run link.</li>
+<li><strong>Close this check</strong> once every software criterion passes. Record the result and mark the box above. No further implementation is needed for a clean result. Keep the Geist plan retired. The three <a href="#park">physical Park checks</a> remain deferred for a dedicated session. Do not run them during this verification.</li>
+</ol>
+
+<p><strong>Verification record</strong> — Pending. Add the run URL, attempt, revision, artifact receipts, contract and coverage counts, software verdict, gaps, both comparison results and any corrective rerun here.</p>
+
+<h3 id="park">Park verification on the physical display</h3>
+
+<ul>
+<li><input type="checkbox" disabled> <strong>Deferred until a dedicated Park session.</strong> These are the three <a href="24-Verification.lingua">display checks in chapter 24</a>. Use Park’s presentation timestamps for the changed scene. Keep these results separate from the <a href="../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements">offscreen Niri rehearsals</a>.</li>
+</ul>
 
 <p>Reserve the plugged-in reference laptop (i7-1165G7, Iris Xe, 16 GiB, SSD) for <strong>7–9 uninterrupted hours</strong>. Select a 1920 × 1080 output at 60 Hz and scale 1. Stop other work and downloads. Verify the revision and SHA-256 of the <a href="../../../.github/workflows/geist-display.yml">Actions display build</a> before starting. Follow the <a href="../../../.github/park-fixtures/geist/README.md#deferred-park-timing">full display procedure</a> with <code>--host park --isolated --suite all</code>. Run one case at a time in private HOME and XDG directories. Start with the Protein filter, keyboard path and edit panel checks. Use scripted input and generated media throughout.</p>
 
@@ -2046,7 +2075,7 @@ td:first-child{font-weight:550;min-width:8rem}
 <article id="session">
 <h1 id="fieldguide">One design session with Fiote</h1>
 
-<p><a href="#setup">Phase 0 tasks</a> · <a href="#pilot">Organ pilot</a> · <a href="#alpha">Critique vocabulary</a> · <a href="#surfaces">Component index</a> · <a href="#proof">Native evidence</a></p>
+<p><a href="#plan">Work order</a> · <a href="#in-lince">Stage B · Live session</a> · <a href="#setup">Phase 0 capabilities</a> · <a href="#pilot">Organ pilot</a> · <a href="#alpha">Critique vocabulary</a> · <a href="#surfaces">Component index</a> · <a href="#proof">Native evidence</a></p>
 
 <p><strong>In the current workspace.</strong> Use <strong>Conversations</strong> in a local Fiote Castle with a tool-capable native connection. The Assistant request in the earlier capture is a separate field. Ask for a custom component or for help with an existing one. Fiote creates and revises real Sands on the same desktop. The <a href="evidence/workspace/desk.png">current capture</a> and <a href="evidence/workspace/desk.case">replay</a> show what a person assembled with the native controls. The request stayed unsent. A signed-in conversation completing the work is still an open test.</p>
 
@@ -2327,11 +2356,11 @@ HOME="$scratch/home" XDG_CONFIG_HOME="$scratch/config" \
 <article id="register">
 <h1 id="surfaces">Lince by component</h1>
 
-<p><a href="#top">Open the critical glossary</a> · <a href="#plan">Design in the workspace</a> · <a href="#fieldguide">Fiote field guide</a> · <a href="#priorities">Priorities</a> · <a href="#measure">Measurements</a> · <a href="#recovery">Recovery tests</a> · <a href="#evidence">Evidence</a></p>
+<p><a href="#top">Open the critical glossary</a> · <a href="#plan">Work order</a> · <a href="#fieldguide">Fiote field guide</a> · <a href="#priorities">Priorities</a> · <a href="#measure">Measurements</a> · <a href="#recovery">Recovery tests</a> · <a href="#evidence">Evidence</a></p>
 
 <p>Use Find with the exact name, or choose a family below. Each row gives one specific problem or design risk, a change to try and the term that explains it. Follow the term for its definition, evidence and a way to test the change.</p>
 
-<p><strong>Start a session from a row.</strong> The <a href="#setup">three development tasks</a> come first. After that, point Fiote at the running object in your workspace. It can create editable notes for the observation and linked rule, build the affected fragment and save a local group beside the original. For a stale write, wrong target or lost value, keep the failing interaction. Use the <a href="#pilot">Organ example</a> and <a href="#handoff">handoff</a>.</p>
+<p><strong>Use a row in <a href="#in-lince">stage B</a>.</strong> Start with the <a href="#small-fixes">small fixes</a>, then run the <a href="#acceptance">signed-in test</a>. For the live critique, point Fiote at the running object in your workspace. It can create editable notes for the observation and linked rule, build the affected fragment and save a local group beside the original. For a stale write, wrong target or lost value, keep the failing interaction. Use the <a href="#pilot">Organ example</a> and <a href="#handoff">handoff</a>.</p>
 
 <p><strong>What the numbers mean.</strong> The 19 Sands and 117 Castles use their Store shelves, even when the suffix in the name suggests otherwise. Size is the initial root in logical pixels. The next two counts are field and button rows in the first placed root, including scroll content on the installed build. They exclude separate placements. For example, Kanban’s seven lanes have controls of their own even though its board root reads 0 / 0. Built-ins depend on their host and are listed without size counts.</p>
 

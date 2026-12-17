@@ -7,8 +7,8 @@
 use lince_content::{
     image::ImageKey,
     reactive::{RtExt, Signal},
-    rows::NodeIdx,
-    style::LayoutStyle,
+    rows::{NodeIdx, NodeKind},
+    style::{LayoutStyle, Sizing, Visual},
     vocab::ItemId,
     world::World,
 };
@@ -211,7 +211,17 @@ pub(super) fn open(
         item,
         title,
         Rc::new(move |w, _, root| {
-            let p = look::castle_frame(w, root, &caption);
+            let frame = look::castle_frame(w, root, &caption);
+            let p = w.node(
+                frame,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .gap(look::CASTLE_GAP)
+                    .scroll_y(),
+                Visual::NONE,
+            );
             panel(w, p, item, s, &state)
         }),
     );
@@ -305,19 +315,12 @@ fn panel(w: &mut World, p: NodeIdx, item: ItemId, s: &'static Setup, state: &Rc<
                     .and_then(|r| r.inputs.get(i))
                     .map(String::as_str)
                     .unwrap_or(default);
-                look::input(w, p, LayoutStyle::default(), label, value, 128)
+                look::field(w, p, label, value, 128)
             })
             .collect::<Vec<_>>();
-        let file = s.file.then(|| {
-            look::input(
-                w,
-                p,
-                LayoutStyle::default(),
-                "Optional SPK kernel path",
-                "",
-                1024,
-            )
-        });
+        let file = s
+            .file
+            .then(|| look::field(w, p, "Optional SPK kernel path", "", 1024));
         let model = state.clone();
         let row = look::row(w, p, 4.);
         let ui = Shown {

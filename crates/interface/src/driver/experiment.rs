@@ -27,13 +27,8 @@ pub mod recipe;
 pub mod reference;
 pub mod view;
 
-pub use authoring::{AuthoringPath, Level, authoring_paths};
-pub use circuit::{
-    Declared, Device, Instrument, Instrumented, Mapping, Measured, Unsupported, Which, compile,
-    declared, device, diagnose, instrument, passive_subcircuit, read, same_circuit,
-};
+pub use circuit::Which;
 pub use editable::Editable;
-pub use recipe::{Generated, Recipe, Study, Trace};
 pub use view::view;
 
 use lince_network_instruments::Probe;
@@ -524,10 +519,13 @@ mod tests {
 
     use lince_ecad::Pin;
 
+    use super::authoring::{Level, authoring_paths};
+    use super::circuit::{Declared, Mapping, compile, declared, passive_subcircuit, same_circuit};
     use super::editable::{
         DECK, METER, REFERENCE_DECK, SHEET, SUBCIRCUIT, SUPPLY as SUPPLY_LABEL, expected_sense,
         expected_supply_amps,
     };
+    use super::recipe::Recipe;
     use super::*;
     use crate::driver::named_nets::fixture;
 
@@ -760,7 +758,7 @@ mod tests {
         );
         // Its model stays what its author declared.
         assert_eq!(
-            declared("transistor BC547"),
+            declared("transistor BC547", None),
             Declared::Other {
                 kind: "transistor BC547".to_string()
             }

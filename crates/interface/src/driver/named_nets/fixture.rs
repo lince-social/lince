@@ -68,6 +68,7 @@ pub const R2_1: Pin = Pin {
     terminal: 1,
 };
 /// R2.2, on `RET`.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub const R2_2: Pin = Pin {
     instance: 3,
     terminal: 2,
@@ -75,6 +76,7 @@ pub const R2_2: Pin = Pin {
 
 /// The three intended groups, by terminal identity and in the order the sheet names them. The
 /// names are here for display only: every comparison keys on the pins.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub const INTENDED: [(&str, &[Pin]); 3] = [
     ("VIN", &[J1_1, R1_1]),
     ("SENSE", &[J1_2, R1_2, R2_1]),
@@ -111,6 +113,7 @@ pub fn divider() -> Result<Document, String> {
 ///
 /// They remain two occurrences of one part: the value lives on the occurrence, which is what lets
 /// one resistor be edited without touching the other.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn sheet(r1: &str, r2: &str) -> Result<Document, String> {
     let mut document = divider()?;
     let revision = document.revision();
@@ -133,6 +136,7 @@ pub fn sheet(r1: &str, r2: &str) -> Result<Document, String> {
 /// `R2` is repointed at a part of its own whose symbol the project's library does not declare, so
 /// it stays `PartModel::Other` with both of its terminals intact. The topology is unchanged, which
 /// is what makes the unsupported model reportable at its own pins rather than as a hole.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn unsupported(symbol: &str) -> Result<Document, String> {
     let mut document = divider()?;
     let revision = document.revision();
@@ -161,11 +165,13 @@ pub fn unsupported(symbol: &str) -> Result<Document, String> {
 }
 
 /// The routed Custom card, with `J1.3` carrying the reference role.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn divider_board() -> Result<Document, String> {
     with_reference(prototype::divider_board()?)
 }
 
 /// The protoboard the bench is wired on: the layout of `bench/contacts.csv`.
+#[allow(dead_code, reason = "no caller yet, not even a test")]
 pub fn layout() -> Layout {
     divider_layout()
 }

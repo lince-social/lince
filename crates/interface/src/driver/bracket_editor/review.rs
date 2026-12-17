@@ -179,6 +179,7 @@ mod tests {
         let comparison = |name: &str| Comparison {
             lines: vec![name.into()],
             records: BTreeMap::new(),
+            qualifications: BTreeMap::new(),
         };
         let study = Study {
             message: w.signal(Arc::<str>::from("reviewed")),

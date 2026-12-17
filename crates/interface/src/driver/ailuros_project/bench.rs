@@ -35,7 +35,7 @@ use std::sync::Arc;
 use lince_ailuros_package::Item;
 use lince_ailuros_project::check::Report;
 use lince_ailuros_project::jobs::{JobSpec, Plan};
-use lince_ailuros_project::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity};
+use lince_ailuros_project::objects::{Link, Quantity};
 use lince_ailuros_project::session::Preview;
 use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, ScopeId, Signal};

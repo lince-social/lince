@@ -188,6 +188,7 @@ fn stated_at(source: &str, id: &str) -> Option<usize> {
 ///
 /// The moment Lingua assigns a UID this is one table edit: put the [`PROPOSED`] rows in
 /// [`MAPPINGS`] with the assigned UID and add each case's `covers` line in the same change.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn activate_proposed() -> Result<(), String> {
     if let Some((id, _, case)) = PROPOSED.iter().find(|(_, uid, _)| uid.is_empty()) {
         return Err(format!(

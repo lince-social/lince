@@ -45,7 +45,7 @@ use lince_life::karma::ailuros as karma;
 use serde_json::json;
 
 use super::bench::{Origin, ReplayConsumer};
-use super::{Castle, caption, describe, group, quantity, row_button};
+use super::{Castle, caption, describe, group, row_button};
 
 /// The freshness one consumer of these observations requires.
 const FRESH_MS: i64 = 100;
@@ -421,12 +421,15 @@ fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         move |w, parent, line| {
             let parts: Vec<&str> = line.split('\u{1f}').collect();
             let shown = parts.last().copied().unwrap_or(line.as_str()).to_owned();
-            let identity = (parts.first().copied(), parts.get(1).copied());
+            let identity = (
+                parts.first().map(|s| (*s).to_owned()),
+                parts.get(1).map(|s| (*s).to_owned()),
+            );
             let v = built.clone();
             let chosen = shown.clone();
             row_button(w, parent, "Select device", &shown, move |w| {
                 let Some(shared) = v.shared() else { return };
-                let (Some(record), Some(revision)) = identity else {
+                let (Some(record), Some(revision)) = &identity else {
                     return v.say(w, &*chosen);
                 };
                 let (Ok(record), Ok(revision)) = (record.parse::<u64>(), revision.parse::<i64>())

@@ -51,6 +51,7 @@ impl Recipe {
     }
 
     /// A reference deck held as a package source of the Experiments discipline.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn against(mut self, project: &ProjectId, path: &str) -> Recipe {
         self.reference = Some(ObjectRef {
             project: project.clone(),
@@ -67,6 +68,7 @@ impl Recipe {
     ///
     /// The reference is written as [`ObjectRef::to_text`], which escapes the separator, so it is
     /// always one field of one line however the path or the pin number is spelled.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn save(&self) -> String {
         let reference = match &self.reference {
             Some(object) => object.to_text(),
@@ -89,6 +91,7 @@ impl Recipe {
     /// builds through `ObjectRef::new`, so a recipe cannot carry an empty identity component or a
     /// nil id that no editor could resolve. A line this reader cannot rebuild names the field
     /// that failed; nothing is guessed at.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn open(text: &str) -> Result<Recipe, String> {
         let mut lines = text.lines();
         if lines.next() != Some(HEADER) {
@@ -145,6 +148,7 @@ impl Generated {
     }
 
     /// Its contents as text, where it is text.
+    #[allow(dead_code, reason = "no caller yet, not even a test")]
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.bytes).into_owned()
     }
@@ -175,6 +179,7 @@ impl Trace {
     }
 
     /// The reference this trace belongs to: a result keyed by its experiment and read set.
+    #[allow(dead_code, reason = "no caller yet, not even a test")]
     pub fn object(&self, project: &ProjectId, id: &str) -> ObjectRef {
         ObjectRef {
             project: project.clone(),
@@ -218,6 +223,7 @@ impl Study {
     }
 
     /// The reference this recipe belongs to.
+    #[allow(dead_code, reason = "no caller yet, not even a test")]
     pub fn object(&self, project: &ProjectId) -> ObjectRef {
         ObjectRef {
             project: project.clone(),
@@ -261,6 +267,7 @@ impl Study {
     }
 
     /// The study with one more recorded trace.
+    #[allow(dead_code, reason = "no caller yet, not even a test")]
     pub fn recording(mut self, trace: Trace) -> Study {
         self.traces.push(trace);
         self

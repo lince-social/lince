@@ -37,14 +37,11 @@ use std::sync::Arc;
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, NoJobs, Running};
 use lince_ailuros_project::session::Capability;
-use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_network_instruments::probe::{Probe, compare_loading, loading_elements};
-use lince_network_solver::{Element, Model, groups};
 // Per-system install guidance for the optional external tools: data only, shown on demand. The
 // Tools view never runs a package manager, and never shows guidance for a capability it can
 // already serve.
@@ -329,7 +326,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                     let tool = kind.tool();
                     let provider = tool.map(|t| providers.get(t)).unwrap_or_default();
                     let state = match tool {
-                        None if native_serves(kind) => {
+                        None if kind.native() => {
                             "bundled with Lince · native · self-test not required".to_owned()
                         }
                         None => format!(

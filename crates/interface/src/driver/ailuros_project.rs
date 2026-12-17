@@ -595,6 +595,7 @@ impl Sessions {
 }
 
 /// The shared state of `project`, for work that lands after the view that started it has gone.
+#[allow(dead_code, reason = "no caller yet, not even a test")]
 pub(crate) fn shared_of(w: &World, project: &ProjectId) -> Option<Rc<Shared>> {
     let sessions = w.ext::<Sessions>()?;
     let found = sessions.shared.borrow().get(project).cloned();

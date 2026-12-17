@@ -84,6 +84,7 @@ impl Mapping {
     /// An element is one part, so any terminal of that part answers. The stored pin is the
     /// element's `a` end; the lookup matches on the occurrence, which is what makes both ends of
     /// a two-lead part resolve to the same element.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn element_of(&self, pin: Pin) -> Option<ElementId> {
         self.elements
             .iter()
@@ -96,6 +97,7 @@ impl Mapping {
     }
 
     /// Every compiled terminal, in identity order.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn terminals(&self) -> impl Iterator<Item = (Pin, Node)> + '_ {
         self.nodes.iter().map(|(&p, &n)| (p, n))
     }
@@ -506,6 +508,7 @@ pub fn compile(
 }
 
 /// Every finding of the selected implementation, in words, each linked to its terminals.
+#[allow(dead_code, reason = "no caller yet, not even a test")]
 pub fn diagnose(
     document: &Document,
     which: Which,
@@ -590,6 +593,7 @@ pub struct Instrumented {
 impl Instrumented {
     /// How many times `element` appears in the circuit. A loaded probe must read 1, however many
     /// displays are open on it.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn occurrences(&self, element: ElementId) -> usize {
         self.circuit
             .elements
@@ -788,6 +792,7 @@ pub fn passive_subcircuit(
 /// Both consumers are fed from one compilation; this is the check that says so. It parses the
 /// text with the reviewed `spice-passive/1` reader, lowers it onto the same external nodes and
 /// compares the resulting elements with the compiled ones by terminals and model.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn same_circuit(
     circuit: &Revision,
     mapping: &Mapping,

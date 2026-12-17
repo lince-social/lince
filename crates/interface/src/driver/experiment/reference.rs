@@ -145,11 +145,13 @@ pub enum Outcome {
 
 impl Outcome {
     /// Whether this outcome is evidence of agreement. `Unverified` and `Refused` are not.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn verified(&self) -> bool {
         matches!(self, Outcome::Agrees { .. })
     }
 
     /// The outcome in one line.
+    #[allow(dead_code, reason = "no caller yet, not even a test")]
     pub fn words(&self) -> String {
         match self {
             Outcome::Unverified { reason } => format!("unverified · {reason}"),
@@ -201,6 +203,7 @@ pub struct Expected {
 /// executed and never patched. `printed` is the captured standard output of a run, which is how
 /// the Record's `print` block reaches this comparison — the launcher discards a foreign tool's
 /// standard output, so a run that produced none is simply unverified.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn compare(
     cards: &str,
     expected: &[Expected],

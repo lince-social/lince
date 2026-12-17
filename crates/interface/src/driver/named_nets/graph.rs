@@ -65,6 +65,7 @@ impl Partition {
     }
 
     /// The display name of the group holding `pin`.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn name_of(&self, pin: Pin) -> Option<&str> {
         self.names.get(&self.group_of(pin)?).map(String::as_str)
     }
@@ -80,6 +81,7 @@ impl Partition {
     }
 
     /// Total grouped terminals.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn terminals(&self) -> usize {
         self.groups.iter().map(BTreeSet::len).sum()
     }
@@ -196,6 +198,7 @@ pub fn sheet_partition(document: &Document) -> Partition {
 /// [`lince_ecad::kicad::sheet::PinId`] — the sheet instance path, the symbol UUID and the pin
 /// number — so a caller that also holds a schema 2 document maps the two identity spaces itself
 /// rather than having one guessed here.
+#[allow(dead_code, reason = "no caller yet, not even a test")]
 pub fn sheet_graph(files: &BTreeMap<String, SheetFile>, root: &str) -> Result<SheetGraph, String> {
     flatten(files, root)
 }
@@ -301,8 +304,8 @@ fn intersection(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
 pub fn wire_crossings(design: &Design) -> Vec<Crossing> {
     let wires: Vec<_> = design.wires.iter().collect();
     let mut out = Vec::new();
-    for (i, (&ia, a)) in wires.iter().enumerate() {
-        for (&ib, b) in &wires[i + 1..] {
+    for (i, &(&ia, a)) in wires.iter().enumerate() {
+        for &(&ib, b) in &wires[i + 1..] {
             for sa in a.path.windows(2) {
                 for sb in b.path.windows(2) {
                     let Some(at) = intersection([sa[0], sa[1]], [sb[0], sb[1]]) else {
@@ -385,6 +388,7 @@ pub fn compare(intended: &Partition, realized: &Partition) -> Vec<Divergence> {
 /// repaired: this returns terminals, not an edit. Where the comparison that produced the finding
 /// is still to hand, prefer [`traced_endpoints`], which resolves each end through
 /// [`wiring::Comparison::trace`] and therefore carries its contact too.
+#[allow(dead_code, reason = "only tests use it; no caller yet")]
 pub fn discrepancy_endpoints(finding: &wiring::Finding) -> Vec<Pin> {
     let mut pins: Vec<Pin> = finding.locations.iter().map(|l| l.pin).collect();
     pins.sort_unstable();
@@ -506,6 +510,7 @@ impl Bound {
     ///
     /// [`lince_ecad::wiring::partitions`] is the single builder; the groups come back keyed by
     /// [`Pin`] with no names at all, and the names below are recovered for display only.
+    #[allow(dead_code, reason = "only tests use it; no caller yet")]
     pub fn partitions(&self) -> Result<wiring::Partitions, String> {
         wiring::partitions(&self.document, &self.prototype)
     }

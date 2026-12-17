@@ -11,7 +11,6 @@
 //! navigates from a finding back to the object and its editable source.
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use lince_ailuros_project::check::Severity;
 use lince_ailuros_project::jobs::{Budget, JobKind, JobSpec};

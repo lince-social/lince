@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [components, engine, store, maps]
+        suite: [components, design, engine, store, maps]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:

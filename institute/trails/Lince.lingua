@@ -23,7 +23,7 @@ Starting from zero knowledge, one needs to play with ideas and the real world le
 - [/] Projector. Calibrated output windows are implemented.
 - [/] Compute. ESP32-S3 firmware runs on the device.
 - [/] Persistence. Device identities and Wi-Fi settings survive restarts.
-- [ ] Geist: [World Model](geist/Geist.lingua). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
+- [ ] Geist: [World Model](../../crates/cell/GEIST.md#read-a-forecast). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
 
 ## Ultimate
 - [ ] Reproduceable: being able to built from scratch, be able to use it to build more of it.
@@ -737,7 +737,7 @@ The authored condition sets this Record's quantity to five or zero. Repeated ans
 Workspace (@workspace: 0) { r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
 Workspace brings native tools and ordinary windows into the same editable space. A person can pin a control to the screen or place it in a room, move from a flat layout to a world at real scale and compare proposed changes with what exists. Keep the same objects, permissions and history across these views.
 
-Native parametric CAD should support reusable, connectable parts with dimensions, tolerances, materials and build instructions linked to Records. The long-term aim is to make physical form as editable as software. [Geist](geist/Geist.lingua) covers how to observe, control and redesign those objects.
+Native parametric CAD should support reusable, connectable parts with dimensions, tolerances, materials and build instructions linked to Records. The long-term aim is to make physical form as editable as software. [Geist](../../crates/cell/GEIST.md#change-a-moving-scene-or-an-entire-site) covers how to observe, control and redesign those objects.
 
 - [ ] The way tiling is made should change, i want every window/castle/sand to have the bounds of it, the space it takes individually if let be in space without other things constraining it be noted. Then when in tiling mode the size of the tile is the maximum space that canvas item is allowed to take, this should be tied to resize. There are three things that set a mode of interaction and camera in canvas, 3d, tiling and focus that need to be thought of well in this refactor:
     - 2d focused tiling

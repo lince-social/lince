@@ -41,10 +41,11 @@ fn workshop_delivery() {
         back.placements,
         vec![
             ("J1".to_string(), [10_000_000, -5_000_000], 0, Side::Top),
-            ("R1".to_string(), [21_000_000, -5_000_000], 90_000, Side::Bottom),
-            ("R2".to_string(), [30_000_000, -7_540_000], 90_000, Side::Bottom),
+            ("R1".to_string(), [21_000_000, -5_000_000], 270_000, Side::Bottom),
+            ("R2".to_string(), [30_000_000, -7_540_000], 270_000, Side::Bottom),
         ],
-        "three placements, with the export's own reversed y"
+        "three placements, with the export's own reversed y and every turn reversed with it: \
+         a mirrored quarter turn is 90 + 180 = 270 under IPC-2581C's rotate-then-mirror-x rule"
     );
     assert_eq!(back.holes.len(), 3, "three plated component holes");
     assert!(
@@ -1357,38 +1358,47 @@ fn the_mask_reader_is_bounded_like_the_copper_reader() {
 
 /// **The orientation an IPC-2581 pad primitive states is the land's orientation on the board**,
 /// never the one the land carries inside its own footprint: the placement's turn with the land's
-/// own, the land's own reversed where the package is mirrored. `sizeX` and `sizeY` stay the
-/// land's own axis-aligned extent, because the stated rotation is what turns them.
+/// own, the land's own reversed where the package is mirrored. The document reverses y for every
+/// position, so it states that orientation reversed too, in the same frame as the pad's centre.
+/// `sizeX` and `sizeY` stay the land's own axis-aligned extent, because the stated rotation is
+/// what turns them.
 #[test]
 fn a_placed_land_states_its_board_orientation() {
-    // A 2 by 1 mm land on an occurrence turned a quarter turn, unmirrored: 0 + 90 = 90.
+    // A 2 by 1 mm land on an occurrence turned a quarter turn, unmirrored: 0 + 90 = 90 on the
+    // board, stated as -90 = 270 in the y-reversed document.
     let doc = oriented_card(0, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
     assert!(
         xml.contains(
-            "<StandardPrimitive sizeX=\"2\" sizeY=\"1\" rotation=\"90\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"
+            "<StandardPrimitive sizeX=\"2\" sizeY=\"1\" rotation=\"270\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"
         ),
-        "the land's own extent, turned by the placement: {xml}"
+        "the land's own extent, turned by the placement, reversed with y: {xml}"
     );
 
-    // The same land turned thirty degrees inside its package, on that same quarter turn: 120.
+    // The same land turned thirty degrees inside its package, on that same quarter turn: 120 on
+    // the board, 240 in the document.
     let doc = oriented_card(30_000, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
     assert!(
-        xml.contains("rotation=\"120\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+        xml.contains("rotation=\"240\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
         "90 and 30 compose on the front: {xml}"
     );
 
-    // Mirrored onto the back, the land's own turn runs the other way: 90 - 30 = 60.
+    // Mirrored onto the back, the land's own turn runs the other way: 90 - 30 = 60 on the
+    // board, 300 in the document.
     let doc = oriented_card(30_000, 90_000, true);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
     assert!(
-        xml.contains("rotation=\"60\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+        xml.contains("rotation=\"300\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
         "a mirrored placement states the mirrored orientation: {xml}"
     );
     assert!(
-        !xml.contains("rotation=\"120\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+        !xml.contains("rotation=\"240\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
         "and never the unmirrored one: {xml}"
+    );
+    assert!(
+        !xml.contains("rotation=\"60\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+        "nor the board angle unreversed, which turns the land the wrong way: {xml}"
     );
 }
 
@@ -1402,14 +1412,14 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     let back = read(&xml);
 
     // R1 and R2 are mirrored quarter turns, so their lands point ninety degrees round on the
-    // board; J1 is neither mirrored nor turned.
+    // board, which the y-reversed document states as 270; J1 is neither mirrored nor turned.
     let stated: BTreeSet<(String, i32)> = back.pad_rotations.iter().cloned().collect();
     for pin in ["J1.1", "J1.2", "J1.3"] {
         assert!(stated.contains(&(pin.to_string(), 0)), "{pin}: {stated:?}");
     }
     for pin in ["R1.1", "R1.2", "R2.1", "R2.2"] {
         assert!(
-            stated.contains(&(pin.to_string(), 90_000)),
+            stated.contains(&(pin.to_string(), 270_000)),
             "{pin}: {stated:?}"
         );
     }
@@ -1421,7 +1431,8 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     );
 
     // The same rule in the Gerber set's IPC-D-356 test records, whose `R` field is the same
-    // quantity: the land's extent is stated unturned and `R` turns it.
+    // quantity: the land's extent is stated unturned and `R` turns it. Those records keep the
+    // board's own y for their positions, so they keep its angles too: 90, unreversed.
     let files = export(&doc, doc.revision()).expect("the two-layer delivery");
     let netlist = &files["netlist.d356"];
     for (reference, pin) in [("R1", "1"), ("R1", "2"), ("R2", "1"), ("R2", "2")] {
@@ -1441,9 +1452,9 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
 
     // The defect, written as a mutation of that correct export: R1 pad 1 restated with the angle
     // the land has inside its own footprint, which is what an exporter that forgets the placement
-    // writes. Our own geometry reconstruction never reads the attribute, so only the comparison
-    // against the document can see it.
-    const CORRECT: &str = "<StandardPrimitive sizeX=\"1.2\" sizeY=\"1.2\" rotation=\"90\"/><PinRef componentRef=\"R1\" pin=\"1\"/>";
+    // writes. R1's land is square, so the copper our reconstruction turns by the attribute is the
+    // same square either way, and only the comparison against the document can see it.
+    const CORRECT: &str = "<StandardPrimitive sizeX=\"1.2\" sizeY=\"1.2\" rotation=\"270\"/><PinRef componentRef=\"R1\" pin=\"1\"/>";
     const WRONG: &str = "<StandardPrimitive sizeX=\"1.2\" sizeY=\"1.2\" rotation=\"0\"/><PinRef componentRef=\"R1\" pin=\"1\"/>";
     let altered = xml.replace(CORRECT, WRONG);
     assert_ne!(altered, xml, "the mutation restated R1 pad 1");
@@ -1456,7 +1467,7 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     assert_eq!(blocked[0].objects, ["R1.1".to_string()], "named by its pad");
     assert!(
         blocked[0].reason.contains("states a 0 mdeg")
-            && blocked[0].reason.contains("90000 mdeg"),
+            && blocked[0].reason.contains("270000 mdeg"),
         "the stated angle and the one the land really has: {}",
         blocked[0].reason
     );

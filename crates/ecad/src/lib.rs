@@ -255,6 +255,7 @@ pub enum Hole {
 }
 impl Hole {
     /// The legacy `drill` mirror: a round hole's diameter, a slot's narrow width, 0 for none.
+    /// It is never a slot's geometry: a slot on the board is [`Design::slot_at`].
     pub fn drill(&self) -> i64 {
         match self {
             Hole::None => 0,
@@ -1004,6 +1005,13 @@ impl Design {
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
         Some(land_outline(inst, t))
     }
+    /// The slotted hole of a terminal's first contact as it stands on the board, or `None` where
+    /// that hole is not a slot or the pin is unknown.
+    pub fn slot_at(&self, pin: Pin) -> Option<PlacedSlot> {
+        let inst = self.instances.get(&pin.instance)?;
+        let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
+        placed_slot(inst, t)
+    }
     /// The board face a terminal's copper reaches, after any mirrored placement.
     pub fn pad_side(&self, pin: Pin) -> Option<Side> {
         let inst = self.instances.get(&pin.instance)?;
@@ -1240,6 +1248,77 @@ pub(crate) fn contact_outline(i: &Instance, c: &ContactRef<'_>, land: &Land) -> 
         out.push([p[0], p[1]]);
     }
     out
+}
+/// A slotted hole as it stands on the board: the centre line a router runs its narrow width
+/// along. Both the drill file and the IPC-2581C document state a slot from this one placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacedSlot {
+    /// The slot's centre on the board: the land's centre with the slot's offset placed.
+    pub centre: Point,
+    /// The centres of its two round ends, which the routing tool runs between. They coincide
+    /// for a slot as long as it is wide.
+    pub ends: [Point; 2],
+    /// The narrow width, which is the routing tool's diameter.
+    pub width: i64,
+    /// The overall length along the long axis, round ends included.
+    pub length: i64,
+    /// The board angle of the long axis, counter-clockwise, in `0..180_000` thousandths of a
+    /// degree: an axis has no direction, so half a turn is the same slot.
+    pub axis_mdeg: i32,
+}
+
+/// Sine and cosine of `mdeg` thousandths of a degree, exact on the quarter turns.
+fn sin_cos(mdeg: i32) -> (f64, f64) {
+    match mdeg.rem_euclid(360_000) {
+        0 => (0., 1.),
+        90_000 => (1., 0.),
+        180_000 => (0., -1.),
+        270_000 => (-1., 0.),
+        other => (f64::from(other) / 1000.).to_radians().sin_cos(),
+    }
+}
+
+/// The slot of a terminal's first contact under `i`'s placement, or `None` where its hole is
+/// not a slot. The slot's `size` and `offset` are in the land's own frame, so they take the
+/// transform every land vertex takes ([`contact_outline`]): the land's own turn, then the
+/// package's reflection across its x axis where it is mirrored, then the placement's turn. That
+/// composes to one reflection and one turn of `rotation_mdeg ± land` (minus on the back).
+pub(crate) fn placed_slot(i: &Instance, t: &Terminal) -> Option<PlacedSlot> {
+    let Hole::Slot { size, offset } = t.hole() else {
+        return None;
+    };
+    let pad = pad_at(i, t)?;
+    let turn = if i.mirrored {
+        i.rotation_mdeg - t.rotation_mdeg
+    } else {
+        i.rotation_mdeg + t.rotation_mdeg
+    };
+    let (s, c) = sin_cos(turn);
+    let place = |[x, y]: [f64; 2]| {
+        let y = if i.mirrored { -y } else { y };
+        [x * c - y * s, x * s + y * c]
+    };
+    let tall = size[1] > size[0];
+    let (width, length) = (size[0].min(size[1]), size[0].max(size[1]));
+    let centre = place([offset[0] as f64, offset[1] as f64]);
+    let axis = place(if tall { [0., 1.] } else { [1., 0.] });
+    let half = (length - width) as f64 / 2.;
+    let at = |k: f64| -> Option<Point> {
+        let p = [0usize, 1].map(|n| {
+            (pad[n] as f64 + centre[n] + k * half * axis[n]).round() as i64
+        });
+        valid_point(p).then_some(p)
+    };
+    // The long axis of a tall slot is the land's y axis, which the reflection reverses: a
+    // quarter turn the other way, the same axis half a turn round.
+    let axis_mdeg = (turn + if tall { 90_000 } else { 0 }).rem_euclid(180_000);
+    Some(PlacedSlot {
+        centre: at(0.)?,
+        ends: [at(-1.)?, at(1.)?],
+        width,
+        length,
+        axis_mdeg,
+    })
 }
 /// The real pad polygon of a terminal's first contact under `i`'s placement transform.
 pub(crate) fn land_outline(i: &Instance, t: &Terminal) -> Vec<Point> {

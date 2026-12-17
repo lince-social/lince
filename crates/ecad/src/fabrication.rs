@@ -17,7 +17,22 @@
 //! own reversed where the package is mirrored. That rule is `land_rotation`, written once and
 //! read by every artwork, by the IPC-D-356 `R` field and by the IPC-2581 pad primitive's
 //! `rotation`. A land's `sizeX`/`sizeY` and its `X`/`Y` extent fields stay the land's own
-//! axis-aligned size, because the stated rotation is what turns them.
+//! axis-aligned size, because the stated rotation is what turns them. The Gerber artworks, the
+//! drill file, `placement.csv` and IPC-D-356 all state positions and angles in the one board
+//! frame. The IPC-2581 document alone reverses y for its positions, so it reverses every angle
+//! with them (`ipc2581_turn`), and a mirrored part takes that standard's own mirror rule
+//! (`ipc2581_placement_turn`).
+//!
+//! A slotted hole is a slot in every format that can state one, placed by
+//! [`crate::placed_slot`]: the slot's offset, length and direction turned with its part and
+//! reflected on the back. The drill file routes it. XNC, the subset of IPC-NC-349 this file
+//! follows (Ucamco, "XNC: The PCB CAD to CAM Exchange NC format", rev. 2019.02.16, sections 2.3,
+//! 2.5, 3.7 and 3.10 to 3.12), makes a slot by stroking the tool of the slot's width along its
+//! centre line: `G00` to one end, `M15` tool down, `G01` to the other end, `M16` tool up. It has
+//! no `G85` drilled slot, so none is written. The IPC-2581 document states the slot as the
+//! schema's `SlotCavity` with an `Oval`. IPC-D-356A cannot state one: its test record has a
+//! single hole field, a diameter at the land's own point, so the record keeps the slot's narrow
+//! width and [`crate::fabrication_review::blocks_release`] refuses the board, naming the pad.
 //!
 //! Every land shape Gerber X2 can state is stated, and a rotation is never dropped: a land
 //! either fits an axis-aligned standard aperture exactly or becomes an aperture macro that
@@ -403,6 +418,8 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         Artwork::new("Soldermask,Bot"),
     ];
     let mut holes: BTreeMap<i64, BTreeSet<Point>> = BTreeMap::new();
+    // Routed slots by width: the two ends of each slot's centre line.
+    let mut slots: BTreeMap<i64, BTreeSet<[Point; 2]>> = BTreeMap::new();
     let mut ipc = "P  CODE 00\nP  UNITS CUST 1\n".to_owned();
     let mut placements = "reference,footprint,x_mm,y_mm,rotation_deg,side\n".to_owned();
     let mut bom = "library,version,symbol,footprint,quantity,references\n".to_owned();
@@ -461,7 +478,13 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
             if !(1..=9999).contains(&diam) || !(0..diam).contains(&drill) {
                 return Err("unsupported IPC pad dimensions".into());
             }
-            if drill > 0 {
+            // A slot is routed along its own centre line, wherever its offset puts it; a round
+            // hole is drilled at the land.
+            if let Hole::Slot { .. } = t.hole() {
+                let slot = crate::placed_slot(i, t)
+                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
+                slots.entry(slot.width).or_default().insert(slot.ends);
+            } else if drill > 0 {
                 holes.entry(t.drill()).or_default().insert(p);
             }
             // An outlined land is written from its real board polygon about the flash point,
@@ -507,6 +530,9 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
                     Side::Both => 0,
                 }
             };
+            // IPC-D-356A has one hole field: a diameter, at the land's own point. It has none for
+            // a slot's length, direction or offset, so a slot keeps its narrow width here and the
+            // release review refuses the board by pad rather than ship it as a round hole.
             let hole = if drill > 0 {
                 format!("D{drill:04}P")
             } else {
@@ -609,14 +635,40 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         outline.point(p, "01");
     }
     let mut drill = "M48\n; #@! TF.FileFunction,Plated,1,2,PTH\nMETRIC\n".to_owned();
-    for (i, (diam, _)) in holes.iter().enumerate() {
-        writeln!(drill, "T{}C{}", i + 1, mm(*diam)).unwrap();
+    // One tool per finished diameter, whether it drills holes, routes slots or both. A board
+    // without a slot keeps its tool table exactly.
+    let tools: BTreeMap<i64, usize> = holes
+        .keys()
+        .chain(slots.keys())
+        .copied()
+        .collect::<BTreeSet<i64>>()
+        .into_iter()
+        .zip(1..)
+        .collect();
+    for (diam, tool) in &tools {
+        writeln!(drill, "T{tool}C{}", mm(*diam)).unwrap();
     }
     drill.push_str("%\nG90\n");
-    for (i, (_, pts)) in holes.iter().enumerate() {
-        writeln!(drill, "T{}", i + 1).unwrap();
+    for (diam, pts) in &holes {
+        writeln!(drill, "T{}", tools[diam]).unwrap();
         for p in pts {
             writeln!(drill, "X{}Y{}", mm(p[0]), mm(p[1])).unwrap();
+        }
+    }
+    // The slots come last: `G00` puts the file in rout mode until a `G05`, and no drill hit
+    // follows them. Each is one stroke of the slot's width from one end to the other.
+    for (width, paths) in &slots {
+        writeln!(drill, "T{}", tools[width]).unwrap();
+        for [a, b] in paths {
+            writeln!(
+                drill,
+                "G00X{}Y{}\nM15\nG01X{}Y{}\nM16",
+                mm(a[0]),
+                mm(a[1]),
+                mm(b[0]),
+                mm(b[1])
+            )
+            .unwrap();
         }
     }
     drill.push_str("M30\n");
@@ -668,9 +720,35 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     Ok(files)
 }
 
+/// A board angle as the IPC-2581 document states it. That document reverses y, and reversing an
+/// axis reverses every turn, so an angle is written negated: a land at 90 degrees on the board is
+/// a land at 270 degrees in the document, as its position at (x, −y) requires.
+fn ipc2581_turn(board_mdeg: i32) -> i32 {
+    board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
+}
+
+/// A placement's `rotation` as the IPC-2581 document states it, beside its `mirror`.
+///
+/// IPC-2581C section 3.3 (draft of June 2020) turns a placed shape counter-clockwise as seen
+/// from the top and then mirrors it by setting x to −x: "1) modify the origin; 2) apply rotation;
+/// 3) mirror image; and 4) scale" (sections 3.3.2 and 3.3.3, and Figure 3). The crate places a
+/// mirrored package the other way round: it reflects y, then turns by θ. In this document, whose
+/// positions and package frames are all y-reversed, an unmirrored part is a turn of −θ, and a
+/// mirrored one is a turn of θ + 180° followed by the x mirror, because Mx·R(θ + 180°) =
+/// R(−θ)·My. So a mirrored part at 30 degrees states 210, neither 30 nor −30. KiCad's IPC-2581
+/// writer states the same rule for a flipped footprint, −θ − 180° in its own y-down frame.
+fn ipc2581_placement_turn(i: &Instance) -> i32 {
+    if i.mirrored {
+        (i.rotation_mdeg + 180_000).rem_euclid(360_000)
+    } else {
+        ipc2581_turn(i.rotation_mdeg)
+    }
+}
+
 /// The same parts, holes and stack as one IPC-2581 revision C document. The export reverses y
-/// relative to the board frame: a top view at (x, y) mm is written at (x, −y) mm, so a reader
-/// compares transformed positions in one frame instead of equating raw angles across formats.
+/// relative to the board frame: a top view at (x, y) mm is written at (x, −y) mm, and every angle
+/// is reversed with it (`ipc2581_turn`, `ipc2581_placement_turn`), so the document is one frame
+/// throughout and a reader rebuilds the board from it alone.
 pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<String> {
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
@@ -735,7 +813,7 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
             xml(&layers.names[face]),
             xml(&d.parts[&i.part].footprint),
             i.mirrored,
-            deg_trim(i.rotation_mdeg),
+            deg_trim(ipc2581_placement_turn(i)),
             at(i.board_at, if i.mirrored { Side::Bottom } else { Side::Top })
         )
         .unwrap();
@@ -751,6 +829,29 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                 .ok_or("invalid terminal")?
                 .board_at;
             let span = pad_span(layers, i, t);
+            if let Hole::Slot { .. } = t.hole() {
+                let slot = crate::placed_slot(i, t)
+                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
+                // The schema's SlotCavityType: a Location, an Xform and one feature. The Oval is
+                // as wide as the slot is long, so its long axis is the slot's, at the slot's
+                // board angle reversed with the document's y.
+                writeln!(
+                    text,
+                    "        <SlotCavity name=\"{}.{}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\" refDes=\"{}\" pin=\"{}\" spanFrom=\"{}\" spanTo=\"{}\"><Location {}/><Xform rotation=\"{}\"/><Oval width=\"{}\" height=\"{}\"/></SlotCavity>",
+                    xml(&i.label),
+                    xml(&t.pin),
+                    xml(&i.label),
+                    xml(&t.pin),
+                    span.0 + 1,
+                    span.1 + 1,
+                    at(slot.centre, Side::Both),
+                    deg_trim(ipc2581_turn(slot.axis_mdeg)),
+                    mm_trim(slot.length),
+                    mm_trim(slot.width)
+                )
+                .unwrap();
+                continue;
+            }
             writeln!(
                 text,
                 "        <Hole platingStatus=\"PLATED\" diameter=\"{}\" refDes=\"{}\" pin=\"{}\" spanFrom=\"{}\" spanTo=\"{}\" {}/>",
@@ -798,6 +899,8 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                 // the board — the placement's turn with the land's own, the land's own
                 // reversed where the package is mirrored — and never the land's angle inside
                 // its footprint, which says nothing about where the copper actually points.
+                // It is reversed with the document's y, as the pad's position is. The land's
+                // shape is symmetric about its own axes, so no mirror is stated for it.
                 let [w, h] = land.extent();
                 let body = sets.entry(net).or_default();
                 writeln!(
@@ -806,7 +909,7 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                     at(s.board_at, Side::Both),
                     mm_trim(w),
                     mm_trim(h),
-                    deg_trim(land_rotation(i, t.rotation_mdeg)),
+                    deg_trim(ipc2581_turn(land_rotation(i, t.rotation_mdeg))),
                     xml(&i.label),
                     xml(&t.pin)
                 )

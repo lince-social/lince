@@ -35,6 +35,17 @@
 //! board passes every internal check and still ships wrong data to the shop, so the independent
 //! reader is the thing that has to catch it.
 //!
+//! The IPC-2581 delivery reverses y for its positions, so it reverses every angle with them: a
+//! land's board orientation is stated negated, an unmirrored placement's turn too, and a mirrored
+//! placement's turn plus half a turn, because IPC-2581C turns a shape and then mirrors its x
+//! (section 3.3 and Figure 3) where the crate reflects y and then turns. This reader re-derives
+//! each of those with its own `ipc2581_turn` and `ipc2581_placement`, and it turns every pad
+//! primitive by the angle it states, since position and angle now share the document's frame.
+//!
+//! A slot is read as one: a routed stroke in the drill file and a `SlotCavity` in the IPC-2581
+//! delivery, each compared against the slot the document places. IPC-D-356A has no way to state
+//! one, so [`blocks_release`] refuses a board with a slot and names the pad.
+//!
 //! Both solder mask artworks are read by the same reader, into the same polygon terms. Every
 //! land a shop has to reach needs an opening on its own face, every opening has to sit over a
 //! land, and an opening has to **cover** the land it exposes rather than merely equal it, since
@@ -174,12 +185,16 @@ fn point([x, y]: Point) -> Result<Point> {
 fn integer(s: &str) -> Result<i64> {
     s.parse().map_err(|_| format!("invalid integer {s:?}"))
 }
-fn mm(s: &str) -> Result<i64> {
+/// Exactly six decimals of millimetres, as nanometres.
+fn mm_nm(s: &str) -> Result<i64> {
     let (a, b) = s.split_once('.').ok_or("expected decimal mm")?;
     if b.len() != 6 || !b.bytes().all(|c| c.is_ascii_digit()) {
         return Err(format!("invalid mm value {s:?}"));
     }
-    um(integer(&format!("{a}{b}"))?)
+    integer(&format!("{a}{b}"))
+}
+fn mm(s: &str) -> Result<i64> {
+    um(mm_nm(s)?)
 }
 /// Degrees from the placement list, in thousandths, exactly.
 fn mdeg(s: &str) -> Result<i32> {
@@ -206,7 +221,26 @@ fn body<'a>(s: &'a str, start: &str, end: &str) -> Result<&'a str> {
         .ok_or_else(|| format!("unsupported record, expected {start:?} … {end:?}"))
 }
 
-fn plated(s: &str) -> Result<Holes> {
+/// One routed slot of the drill file: the two ends of its centre line in nanometres, least
+/// first, and the diameter of the tool that routes it, in micrometres.
+type Slot = ([Point; 2], i64);
+
+/// A rout coordinate, `X…Y…`, in exact nanometres: a slot's ends are wherever its offset and
+/// its turn put them, not on the micrometre grid a drilled land keeps to.
+fn rout_point(s: &str) -> Result<Point> {
+    let (x, y) = s
+        .strip_prefix('X')
+        .and_then(|s| s.split_once('Y'))
+        .ok_or_else(|| format!("invalid rout point {s:?}"))?;
+    Ok([mm_nm(x)?, mm_nm(y)?])
+}
+
+/// The plated drill file: every drilled hole, and every slot routed as XNC states one (Ucamco,
+/// "XNC", rev. 2019.02.16, sections 3.7 and 3.10 to 3.12): `G00` moves to one end in rout mode,
+/// `M15` sets the tool down, one `G01` routes to the other end and `M16` lifts the tool. A slot is
+/// one straight stroke, so a path of any other shape is refused rather than read as a slot, and
+/// so is a drill hit while rout mode lasts.
+fn plated(s: &str) -> Result<(Holes, BTreeSet<Slot>)> {
     let data = body(
         s,
         "M48\n; #@! TF.FileFunction,Plated,1,2,PTH\nMETRIC\n",
@@ -224,11 +258,57 @@ fn plated(s: &str) -> Result<Holes> {
         }
     }
     let mut holes = Holes::new();
+    let mut slots = BTreeSet::new();
     let mut selected = None;
+    // The current point while rout mode lasts, and while the tool is down the stroke's end.
+    let mut rout: Option<Point> = None;
+    let mut down: Option<Option<Point>> = None;
     for line in records.lines() {
         if line.starts_with('T') {
+            if down.is_some() {
+                return Err("a tool change with the routing tool down".into());
+            }
             selected = Some(*sizes.get(line).ok_or("unknown drill tool")?);
+        } else if let Some(at) = line.strip_prefix("G00") {
+            if down.is_some() {
+                return Err("a rout move with the tool down".into());
+            }
+            rout = Some(rout_point(at)?);
+        } else if line == "M15" {
+            if rout.is_none() || down.is_some() {
+                return Err("a tool down outside a rout".into());
+            }
+            down = Some(None);
+        } else if let Some(at) = line.strip_prefix("G01") {
+            match down {
+                Some(None) => down = Some(Some(rout_point(at)?)),
+                Some(Some(_)) => return Err("a rout of more than one stroke is not a slot".into()),
+                None => return Err("a linear rout with the tool up".into()),
+            }
+        } else if line == "M16" {
+            let start = rout.ok_or("a tool up outside a rout")?;
+            let end = down.take().flatten().ok_or("a tool up without a stroke")?;
+            let ends = if start <= end {
+                [start, end]
+            } else {
+                [end, start]
+            };
+            if !slots.insert((ends, selected.ok_or("a rout without a tool")?)) {
+                return Err(format!(
+                    "duplicate slot from {:?} to {:?} nm",
+                    ends[0], ends[1]
+                ));
+            }
+            rout = Some(end);
+        } else if line == "G05" {
+            if down.is_some() {
+                return Err("drill mode with the routing tool down".into());
+            }
+            rout = None;
         } else {
+            if rout.is_some() {
+                return Err(format!("a drill hit {line} in rout mode"));
+            }
             let (x, y) = line
                 .strip_prefix('X')
                 .and_then(|s| s.split_once('Y'))
@@ -242,7 +322,10 @@ fn plated(s: &str) -> Result<Holes> {
             }
         }
     }
-    Ok(holes)
+    if down.is_some() {
+        return Err("the routing tool is left down".into());
+    }
+    Ok((holes, slots))
 }
 
 struct Stroke {
@@ -528,6 +611,31 @@ fn covers(a: &[Point], b: &[Point]) -> bool {
         Some(ccw) => b.iter().all(|p| holds(&ccw, *p)),
         None => false,
     }
+}
+
+/// Whether the land `ring`, in absolute micrometres, holds a slot whole: both of its round ends,
+/// of diameter `width_nm` about `ends` in nanometres. A convex ring holds the hull of the discs it
+/// holds, and that hull is the slot; a disc is held where its centre lies inside every edge by at
+/// least its radius, decided exactly in integers. A ring that is not convex is not trusted to
+/// hold anything, which is the direction that never passes a slot breaking out of its land.
+fn surrounds(ring: &[Point], ends: &[Point; 2], width_nm: i64) -> bool {
+    let Some(ccw) = convex_ccw(ring) else {
+        return false;
+    };
+    let ccw: Vec<Point> = ccw.iter().map(|p| p.map(|v| v * 1000)).collect();
+    let r = i128::from(width_nm / 2);
+    ends.iter().all(|&e| {
+        (0..ccw.len()).all(|i| {
+            let (a, b) = (ccw[i], ccw[(i + 1) % ccw.len()]);
+            let inside = cross(a, b, e);
+            let (dx, dy) = (i128::from(b[0] - a[0]), i128::from(b[1] - a[1]));
+            inside >= 0
+                && inside
+                    .checked_mul(inside)
+                    .zip((dx * dx + dy * dy).checked_mul(r * r))
+                    .is_some_and(|(held, needed)| held >= needed)
+        })
+    })
 }
 
 /// One primitive of an aperture macro: the polygon it covers, in micrometres about the macro
@@ -1459,13 +1567,14 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
     };
     let d = doc.design();
     assembly(d, get("bom.csv")?, get("placement.csv")?)?;
-    let holes = plated(get("plated.xnc")?)?;
+    let (holes, slots) = plated(get("plated.xnc")?)?;
     let mut strokes = vec![];
     copper(get("top.gbr")?, true, &mut strokes)?;
     copper(get("bottom.gbr")?, false, &mut strokes)?;
     let mask_top = mask(get("mask-top.gbr")?, true)?;
     let mask_bottom = mask(get("mask-bottom.gbr")?, false)?;
     let mut expected = Holes::new();
+    let mut expected_slots: BTreeMap<Slot, Terminal> = BTreeMap::new();
     let mut exposed: BTreeMap<Terminal, bool> = BTreeMap::new();
     let mut pads = BTreeMap::new();
     let mut terminals = BTreeMap::new();
@@ -1476,7 +1585,16 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 .select(Pin { instance, terminal })
                 .ok_or("missing terminal")?;
             let at = point(selection.board_at)?;
-            if t.drill() > 0 {
+            // A slot is routed along the centre line the document places it on; only a round
+            // hole is drilled at the land.
+            if let Hole::Slot { .. } = t.hole() {
+                let slot = d
+                    .slot_at(Pin { instance, terminal })
+                    .ok_or("a slot outside the board frame")?;
+                let [a, b] = slot.ends;
+                let ends = if a <= b { [a, b] } else { [b, a] };
+                expected_slots.insert((ends, um(slot.width)?), pin.clone());
+            } else if t.drill() > 0 {
                 expected.insert(at, um(t.drill())?);
             }
             let land = t.land();
@@ -1519,6 +1637,16 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             .find(|p| holes.get(*p) != expected.get(*p));
         return Err(format!("plated hole or diameter mismatch at {at:?} µm"));
     }
+    if let Some((ends, width)) = slots
+        .iter()
+        .chain(expected_slots.keys())
+        .find(|s| slots.contains(*s) != expected_slots.contains_key(*s))
+    {
+        return Err(format!(
+            "routed slot mismatch: {width} µm from {:?} to {:?} nm",
+            ends[0], ends[1]
+        ));
+    }
     let mut sets = Sets::new(strokes.len());
     let mut annuli = BTreeMap::new();
     for (idx, s) in strokes.iter().enumerate() {
@@ -1555,6 +1683,25 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 .ok_or_else(|| format!("missing annulus at {at:?} µm"))
         };
         sets.join(layer(true)?, layer(false)?);
+    }
+    // A slot conducts through the board where its land surrounds it on both faces: the pin's
+    // flash on each face has to hold both round ends of the slot whole.
+    for ((ends, width), pin) in &expected_slots {
+        let face = |top: bool| -> Result<usize> {
+            strokes
+                .iter()
+                .enumerate()
+                .find_map(|(idx, s)| {
+                    let shape = s.shape.as_ref()?;
+                    let ring = placed(shape, s.land.start).ok()?;
+                    (s.pin.as_ref() == Some(pin)
+                        && (s.land.side == Side::Top) == top
+                        && surrounds(&ring, ends, *width * 1000))
+                    .then_some(idx)
+                })
+                .ok_or_else(|| format!("missing annulus around the slot of {pin:?}"))
+        };
+        sets.join(face(true)?, face(false)?);
     }
     let mut groups = BTreeMap::new();
     let mut connected = BTreeMap::new();
@@ -1894,6 +2041,9 @@ pub struct Readback {
     /// shown wrong. A pad that states no `rotation` reads back as zero, which is what a reader
     /// that cannot find one has to assume.
     pub pad_rotations: Vec<(String, i32)>,
+    /// Every delivered `SlotCavity`: the pin it names, its centre, its oval's width and height
+    /// and the rotation it states, in thousandths of a degree. Its hole is in `holes` as well.
+    pub slots: Vec<(String, Point, Point, i32)>,
 }
 
 /// An exact decimal in millimetres from the delivery, in nanometres.
@@ -1969,22 +2119,25 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
         };
         out.placements.push((reference.to_owned(), at, mdeg, side));
     }
-    let mut spans: Vec<(Point, (usize, usize))> = Vec::new();
+    // Every hole's centre line, and the copper layers it passes through.
+    let mut spans: Vec<([Point; 2], (usize, usize))> = Vec::new();
+    let span_of = |item: &Node| {
+        (
+            item.attr("spanFrom")
+                .and_then(|s| s.parse::<usize>().ok())
+                .map_or(0, |s| s.saturating_sub(1)),
+            item.attr("spanTo")
+                .and_then(|s| s.parse::<usize>().ok())
+                .map_or(bottom, |s| s.saturating_sub(1).min(bottom)),
+        )
+    };
     for hole in named(&nodes, "Hole") {
         let diameter = xml_nm(hole.attr("diameter").ok_or("a hole without a diameter")?)?;
         let at = [
             xml_nm(hole.attr("x").ok_or("a hole without x")?)?,
             xml_nm(hole.attr("y").ok_or("a hole without y")?)?,
         ];
-        let span = (
-            hole.attr("spanFrom")
-                .and_then(|s| s.parse::<usize>().ok())
-                .map_or(0, |s| s.saturating_sub(1)),
-            hole.attr("spanTo")
-                .and_then(|s| s.parse::<usize>().ok())
-                .map_or(bottom, |s| s.saturating_sub(1).min(bottom)),
-        );
-        spans.push((at, span));
+        spans.push(([at, at], span_of(hole)));
         match hole.attr("platingStatus") {
             Some("VIA") => out.vias.push((at, Hole::Round { diameter })),
             Some("PLATED") => out.holes.push((at, Hole::Round { diameter }, true)),
@@ -1998,6 +2151,62 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                 ));
             }
         }
+    }
+    // Slots: the schema's SlotCavity, a Location, an optional Xform and one feature, which this
+    // reader takes as an Oval. Its long axis, turned by the stated rotation in the document's own
+    // frame, is the centre line the plated barrel runs along.
+    for slot in named(&nodes, "SlotCavity") {
+        let kids: Vec<&Node> = slot.children.iter().map(|c| &nodes[*c]).collect();
+        let child = |name: &str| kids.iter().find(|c| c.name == name).copied();
+        let place = child("Location").ok_or("a slot without a location")?;
+        let at = [
+            xml_nm(place.attr("x").ok_or("a location without x")?)?,
+            xml_nm(place.attr("y").ok_or("a location without y")?)?,
+        ];
+        let oval = child("Oval").ok_or("a slot whose feature is not an Oval is not read")?;
+        let size = [
+            xml_nm(oval.attr("width").ok_or("an oval without a width")?)?,
+            xml_nm(oval.attr("height").ok_or("an oval without a height")?)?,
+        ];
+        let turn = child("Xform")
+            .and_then(|x| x.attr("rotation"))
+            .map(mdeg)
+            .transpose()?
+            .unwrap_or(0);
+        let plated = match slot.attr("platingStatus") {
+            Some("PLATED") | Some("VIA") => true,
+            Some("NON_PLATED") | Some("NONPLATED") => false,
+            other => {
+                return Err(format!(
+                    "slot plating status {:?} is not read",
+                    other.unwrap_or("absent")
+                ));
+            }
+        };
+        let name = match (slot.attr("refDes"), slot.attr("pin")) {
+            (Some(part), Some(pin)) => format!("{part}.{pin}"),
+            _ => slot.attr("name").ok_or("a slot without a name")?.to_owned(),
+        };
+        let (long, short) = (size[0].max(size[1]), size[0].min(size[1]));
+        let axis = f64::from(turn) / 1000. + if size[1] > size[0] { 90. } else { 0. };
+        let (sin, cos) = axis.to_radians().sin_cos();
+        let half = (long - short) as f64 / 2.;
+        let end = |k: f64| {
+            [
+                at[0] + (k * half * cos).round() as i64,
+                at[1] + (k * half * sin).round() as i64,
+            ]
+        };
+        spans.push(([end(-1.), end(1.)], span_of(slot)));
+        out.holes.push((
+            at,
+            Hole::Slot {
+                size,
+                offset: [0, 0],
+            },
+            plated,
+        ));
+        out.slots.push((name, at, size, turn));
     }
     // Copper, layer by layer, as geometry. The net attribute is recorded beside it, never used
     // to join two pieces.
@@ -2047,10 +2256,10 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                             .map(xml_nm)
                             .transpose()?
                             .unwrap_or(width);
-                        // The orientation the primitive states. It is recorded, never folded
-                        // into the geometry below: this profile reverses y for positions while
-                        // stating angles in the board frame, so mixing the two would reconstruct
-                        // copper in neither frame. It is compared against the document instead.
+                        // The orientation the primitive states, in the document's own frame,
+                        // where it and the position are both reversed. It turns the primitive's
+                        // own extent below, and it is kept beside the pad so that
+                        // [`blocks_release`] can compare it against the document.
                         let stated_turn = size
                             .and_then(|s| s.attr("rotation"))
                             .map(mdeg)
@@ -2074,6 +2283,21 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                 a: at,
                                 b: at,
                                 width,
+                            }
+                        } else if stated_turn.rem_euclid(360_000) != 0 {
+                            let (w, h) = (width as f64 / 2., height as f64 / 2.);
+                            let (sin, cos) =
+                                (f64::from(stated_turn) / 1000.).to_radians().sin_cos();
+                            Form::Polygon {
+                                points: [[-w, -h], [w, -h], [w, h], [-w, h]]
+                                    .into_iter()
+                                    .map(|[x, y]| {
+                                        [
+                                            at[0] + (x * cos - y * sin).round() as i64,
+                                            at[1] + (x * sin + y * cos).round() as i64,
+                                        ]
+                                    })
+                                    .collect(),
                             }
                         } else {
                             let (w, h) = (width / 2, height / 2);
@@ -2131,17 +2355,14 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
             }
         }
     }
-    // A hole joins the copper it passes through, on every layer of its span.
-    for (at, span) in spans {
+    // A hole joins the copper it passes through, on every layer of its span: a round one at its
+    // centre, a slot along its centre line.
+    for ([a, b], span) in spans {
         pieces.push(Piece {
             object: Object::Copper(pieces.len() as u64),
             net: None,
             span,
-            form: Form::Capsule {
-                a: at,
-                b: at,
-                width: 1,
-            },
+            form: Form::Capsule { a, b, width: 1 },
         });
         owners.push(None);
     }
@@ -2167,7 +2388,27 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     out.vias.sort();
     out.pads.sort();
     out.pad_rotations.sort();
+    out.slots.sort();
     Ok(out)
+}
+
+/// A board angle in the IPC-2581 delivery's own frame. That frame reverses y, and reversing an
+/// axis reverses every turn. Re-derived here; this reader never calls the writer's own code.
+fn ipc2581_turn(board_mdeg: i32) -> i32 {
+    board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
+}
+
+/// The `rotation` a placement takes in that frame beside its `mirror`. IPC-2581C turns a shape
+/// counter-clockwise and then mirrors it by setting x to −x (section 3.3, "2) apply rotation;
+/// 3) mirror image", and Figure 3); the crate reflects y and then turns by θ. In the reversed
+/// frame an unmirrored part is a turn of −θ, and a mirrored one is a turn of θ + 180° then the x
+/// mirror, since Mx·R(θ + 180°) = R(−θ)·My.
+fn ipc2581_placement(i: &crate::Instance) -> i32 {
+    if i.mirrored {
+        (i.rotation_mdeg + 180_000).rem_euclid(360_000)
+    } else {
+        ipc2581_turn(i.rotation_mdeg)
+    }
 }
 
 /// One reason a delivery may not be published. Editing the document stays available: a blocked
@@ -2208,7 +2449,9 @@ pub fn blocks_release(
         origin_nm: [0, 0],
     };
     let mut expected_face = BTreeMap::new();
+    let mut expected_rotation = BTreeMap::new();
     for i in d.instances.values() {
+        expected_rotation.insert(i.label.as_str(), ipc2581_placement(i));
         expected_face.insert(
             i.label.as_str(),
             if i.mirrored {
@@ -2231,6 +2474,22 @@ pub fn blocks_release(
             Some(_) => (),
         }
     }
+    // The turn each placement states, against the one its board pose takes in the delivery's
+    // reversed frame. A wrong turn keeps every pad centre the file states and still tells an
+    // assembler to put the package down the wrong way round.
+    for (reference, _, stated, _) in &readback.placements {
+        if let Some(expected) = expected_rotation.get(reference.as_str())
+            && stated.rem_euclid(360_000) != *expected
+        {
+            block(
+                format!(
+                    "{reference} states a {} mdeg rotation, not the {expected} mdeg its placement takes in the delivery's y-reversed frame",
+                    stated.rem_euclid(360_000)
+                ),
+                vec![reference.clone()],
+            );
+        }
+    }
     // Transformed pad centres, in one frame. A reflection about an unchanged origin keeps every
     // summary and still moves the copper.
     let mut expected_pads = BTreeMap::new();
@@ -2249,7 +2508,10 @@ pub fn blocks_release(
                 };
                 let [x, y, _] = to_assembly(&frame, s.board_at, face);
                 let name = format!("{}.{}", i.label, t.pin);
-                expected_turn.insert(name.clone(), land_rotation(i, t.rotation_mdeg));
+                expected_turn.insert(
+                    name.clone(),
+                    ipc2581_turn(land_rotation(i, t.rotation_mdeg)),
+                );
                 expected_pads.insert(name, [x, y]);
             }
         }
@@ -2260,7 +2522,7 @@ pub fn blocks_release(
         {
             block(
                 format!(
-                    "pad {name} states a {} mdeg orientation, not the {expected} mdeg the land has on the board",
+                    "pad {name} states a {} mdeg orientation, not the {expected} mdeg the land has on the board, reversed with the delivery's y",
                     stated.rem_euclid(360_000)
                 ),
                 vec![name.clone()],
@@ -2289,6 +2551,72 @@ pub fn blocks_release(
                 vec![name.clone()],
             );
         }
+    }
+    // Slots. IPC-D-356A cannot state one, so a board with a slot is not released, by pad; and the
+    // slot the IPC-2581 delivery states has to be the slot the document places.
+    let mut expected_slots = BTreeMap::new();
+    for (&instance, i) in &d.instances {
+        for (&terminal, t) in &d.parts[&i.part].terminals {
+            if !matches!(t.hole(), Hole::Slot { .. }) {
+                continue;
+            }
+            let name = format!("{}.{}", i.label, t.pin);
+            block(
+                format!(
+                    "pad {name} (footprint pad {}) is a slot, which an IPC-D-356A test record can state only as a round hole at its land",
+                    t.pad
+                ),
+                vec![name.clone()],
+            );
+            if let Some(slot) = d.slot_at(Pin { instance, terminal }) {
+                let [x, y, _] = to_assembly(&frame, slot.centre, Side::Both);
+                expected_slots.insert(
+                    name,
+                    (
+                        [x, y],
+                        [slot.length, slot.width],
+                        ipc2581_turn(slot.axis_mdeg) % 180_000,
+                    ),
+                );
+            }
+        }
+    }
+    for (name, at, size, turn) in &readback.slots {
+        // An oval taller than it is wide is the same slot a quarter turn round, and an axis
+        // half a turn round is the same axis.
+        let (size, turn) = if size[1] > size[0] {
+            ([size[1], size[0]], turn + 90_000)
+        } else {
+            (*size, *turn)
+        };
+        let stated = (*at, size, turn.rem_euclid(180_000));
+        match expected_slots.remove(name) {
+            None => block(
+                format!("the delivery carries a slot at pad {name}, which the revision does not"),
+                vec![name.clone()],
+            ),
+            Some(expected) if expected != stated => block(
+                format!(
+                    "the slot of pad {name} is delivered {} by {} nm at {:?} nm turned {} mdeg, not {} by {} nm at {:?} nm turned {} mdeg",
+                    stated.1[0],
+                    stated.1[1],
+                    stated.0,
+                    stated.2,
+                    expected.1[0],
+                    expected.1[1],
+                    expected.0,
+                    expected.2
+                ),
+                vec![name.clone()],
+            ),
+            Some(_) => (),
+        }
+    }
+    for name in expected_slots.into_keys() {
+        block(
+            format!("the delivery omits the slot of pad {name}"),
+            vec![name],
+        );
     }
     // Declared nets against the accepted revision.
     let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

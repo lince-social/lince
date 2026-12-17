@@ -5,6 +5,9 @@ name: Ailuros tests
 #
 #   gh workflow run ailuros.yml --ref main -f groups=ecad,project
 #
+# The `cases` and `scale` groups build the application and run its Ailuros `.case` files through
+# `lince-interface drive` instead of `cargo test`.
+#
 # `build_root` builds at that absolute path instead of the runner's workspace, so paths the
 # binaries were compiled with (`env!("CARGO_MANIFEST_DIR")`) also hold in a checkout there.
 
@@ -50,6 +53,7 @@ jobs:
         run: |
           import json, os
           # name: (packages, cargo test arguments after the package list, extra Ubuntu packages)
+          # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features)
           groups = {
               "ecad": ("lince-ecad", "", ""),
               "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
@@ -59,12 +63,18 @@ jobs:
               "engine": ("engine", "--lib ailuros", ""),
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
+              "cases": ("lince-interface", "", "mesa-vulkan-drivers ffmpeg", "--suite ailuros --host headless", ""),
+              "scale": ("lince-interface", "", "mesa-vulkan-drivers ffmpeg", "--suite ailuros-scale --limit 900", "test-clock"),
           }
           wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
           unknown = sorted(set(wanted) - set(groups))
           if unknown:
               raise SystemExit(f"Unknown groups: {unknown}; known: {sorted(groups)}")
-          include = [{"group": g, "packages": groups[g][0], "args": groups[g][1], "apt": groups[g][2]} for g in wanted]
+          include = []
+          for g in wanted:
+              packages, args, apt, *drive = groups[g]
+              drive, features = drive or ("", "")
+              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
 
@@ -115,6 +125,10 @@ jobs:
         env:
           PACKAGES: ${{ matrix.packages }}
           ARGS: ${{ matrix.args }}
+          DRIVE: ${{ matrix.drive }}
+          GROUP: ${{ matrix.group }}
+          FEATURES: ${{ matrix.features }}
+          WGPU_BACKEND: vulkan
         run: |
           # Keep going after a failing package: every package gets its log and status line.
           set +e -uo pipefail
@@ -129,6 +143,20 @@ jobs:
           unset LINCE_DATA_DIR LINCE_INTERFACE_DATA
           export RUST_MIN_STACK=33554432
           read -ra args <<< "$ARGS"
+          if [[ -n $DRIVE ]]; then
+            read -ra drive <<< "$DRIVE"
+            features=()
+            [[ -n $FEATURES ]] && features=(--features "$FEATURES")
+            name=drive-$GROUP
+            cargo build --locked -p "$PACKAGES" "${features[@]}" 2>&1 | tee "$out/$name.log"
+            build=${PIPESTATUS[0]}
+            if (( build == 0 )); then
+              "target/debug/$PACKAGES" drive "${drive[@]}" 2>&1 | tee -a "$out/$name.log"
+              build=${PIPESTATUS[0]}
+            fi
+            echo "$name $build" >> "$out/status.txt"
+            exit 0
+          fi
           for package in $PACKAGES; do
             echo "::group::$package"
             cargo test --locked -p "$package" "${args[@]}" --no-fail-fast 2>&1 | tee "$out/$package.log"
@@ -157,10 +185,15 @@ jobs:
               ignored = sum(int(n) for n in re.findall(r"; (\d+) ignored", log))
               compile_errors = re.findall(r"^error(?:\[E\d+\])?: (?!could not compile|test failed|\d+ target)(.*)$", log, re.M)
               failing = sorted(set(re.findall(r"^---- (\S+) stdout ----$", log, re.M)))
-              state = "ok" if code == "0" else ("does not compile" if compile_errors and not passed else "fails")
-              lines.append(f"## {package}: {state} (exit {code}) — {passed} passed, {failed} failed, {ignored} ignored")
+              cases = re.findall(r"^lince-interface: case \d+ of \d+: (.*)$", log, re.M)
+              failing += re.findall(r"^lince-interface: (\S+ (?:failed|also at): .*)$", log, re.M)
+              state = "ok" if code == "0" else ("does not compile" if compile_errors and not passed and not cases else "fails")
+              counts = f"{len(cases)} cases run" if package.startswith("drive") else f"{passed} passed, {failed} failed, {ignored} ignored"
+              lines.append(f"## {package}: {state} (exit {code}) — {counts}")
               lines += [f"- compile: {e}" for e in compile_errors[:40]]
               lines += [f"- FAILED {t}" for t in failing]
+              if code != "0" and not failing and not compile_errors:
+                  lines += ["```", *log.splitlines()[-30:], "```"]
               lines.append("")
           text = "\n".join(lines)
           (out / "summary.md").write_text(text)

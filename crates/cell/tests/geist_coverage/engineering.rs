@@ -43,6 +43,26 @@ async fn pair(engine: &Engine, input: &Value, invalid: &Value, reason: &str) -> 
     valid
 }
 
+/// An edit's value as the stored document writes it: read and written in the current ecad
+/// schema, which spells out fields an older input leaves implicit.
+fn current(op: &str, value: &Value) -> Value {
+    fn through<T: serde::de::DeserializeOwned + serde::Serialize>(value: &Value) -> Value {
+        serde_json::to_value(
+            serde_json::from_value::<T>(value.clone()).expect("a valid edit value"),
+        )
+        .unwrap()
+    }
+    match (op, value) {
+        (_, Value::Null) => Value::Null,
+        ("part", v) => through::<lince_ecad::Part>(v),
+        ("instance", v) => through::<lince_ecad::Instance>(v),
+        ("module", v) => through::<lince_ecad::Module>(v),
+        ("net", v) => through::<lince_ecad::Net>(v),
+        ("wire", v) => through::<lince_ecad::Wire>(v),
+        (_, v) => v.clone(),
+    }
+}
+
 async fn panel_board(engine: &Engine) -> Value {
     let input = examples::board();
     let mut broken = input.clone();
@@ -270,7 +290,7 @@ async fn board(engine: &Engine, out: &mut Receipts) {
                 let id = edit["id"].to_string();
                 assert_eq!(
                     candidate[table.as_str()][id.as_str()],
-                    edit["value"],
+                    current(op, &edit["value"]),
                     "{op}"
                 );
             }

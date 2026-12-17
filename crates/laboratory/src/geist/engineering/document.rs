@@ -53,11 +53,14 @@ pub fn describe() -> Value {
     let prototype_commands = crate::geist_owner_arguments!(Command {
         "Seat" => Seat {instance:Id,pose:Seat},
         "Unseat" => Unseat {instance:Id},
+        "Provisional" => Provisional {instance:Id,pose:Seat},
+        "Cancel" => Cancel {instance:Id},
         "Attach" => Attach {id:Id,wire:Jumper},
         "Detach" => Detach {id:Id},
         "Reconnect" => Reconnect {id:Id,tip:Tip,hole:String},
         "Reshape" => Reshape {id:Id,bends:Vec<Point>,rgb:[u8;3]},
         "Solder" => Solder {ends:[String;2],connected:bool},
+        "Rail" => Rail {group:String,split_at:Option<String>},
     });
     let fork_edits = crate::geist_owner_arguments!(LocalEdit {
         "ModelPin" => ModelPin {pin:String,model_pin:Option<String>},
@@ -68,7 +71,7 @@ pub fn describe() -> Value {
     json!({"method":METHOD.name, "operations":["board","prototype","catalogue-fork","die","bolt","replace-body","beam","reach","experiment"],
         "arguments":{"operations":operations,"edits":edits,"prototype_commands":prototype_commands,
             "fork_edits":fork_edits,"experiments":crate::geist::scenarios::study::arguments()},
-        "prototype_commands":["Seat","Unseat","Attach","Detach","Reconnect","Reshape","Solder"],
+        "prototype_commands":["Seat","Unseat","Provisional","Cancel","Attach","Detach","Reconnect","Reshape","Solder","Rail"],
         "fork_edits":["ModelPin","Pad","Role","Field"],
         "prototype":{"start":"Supply a saved source, its revision, a prototype_id, prototype_revision 1 and a command. To continue, include the returned prototype, prototype_revision and prototype_digest.",
             "command":{"Seat":{"instance":1,"pose":{"anchor_terminal":11,"anchor_hole":"bb.E1","quarter_turns":0}}},

@@ -1488,7 +1488,7 @@
             packages = with pkgs; [
               kicad # kicad-cli: sch erc, sch export netlist, pcb drc, pcb export ipc2581
               ngspice # the reference operating point and transient
-              verilog # iverilog and vvp, the logic comparison of stage 22
+              iverilog # iverilog and vvp, the logic comparison of stage 22
               esptool # elf2image: the ELF a stage 14 build leaves becomes a flashable image
               espflash # save-image --merge: the same ELF plus the bundled boot loader and partition table, as one image
             ];

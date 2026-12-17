@@ -49,22 +49,22 @@ jobs:
         shell: python3 {0}
         run: |
           import json, os
-          # name: (packages, cargo test arguments after the package list)
+          # name: (packages, cargo test arguments after the package list, extra Ubuntu packages)
           groups = {
-              "ecad": ("lince-ecad", ""),
-              "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", ""),
-              "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen", ""),
-              "motion": ("lince-dynamics lince-world lince-worker lince-hand-input lince-av", ""),
-              "laboratory": ("lince-laboratory lingua lince-ide", ""),
-              "engine": ("engine", "--lib ailuros"),
-              "cell": ("lince-cell", "--test geist_coverage"),
-              "interface": ("lince-interface", "--lib"),
+              "ecad": ("lince-ecad", "", ""),
+              "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
+              "circuits": ("lince-network-solver lince-network-instruments lince-mixed-signal lince-kernel lince-journal lince-scene lince-specimen", "", ""),
+              "motion": ("lince-dynamics lince-world lince-worker lince-hand-input lince-av", "", "ffmpeg"),
+              "laboratory": ("lince-laboratory lingua lince-ide", "", ""),
+              "engine": ("engine", "--lib ailuros", ""),
+              "cell": ("lince-cell", "--test geist_coverage", ""),
+              "interface": ("lince-interface", "--lib", "ffmpeg"),
           }
           wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
           unknown = sorted(set(wanted) - set(groups))
           if unknown:
               raise SystemExit(f"Unknown groups: {unknown}; known: {sorted(groups)}")
-          include = [{"group": g, "packages": groups[g][0], "args": groups[g][1]} for g in wanted]
+          include = [{"group": g, "packages": groups[g][0], "args": groups[g][1], "apt": groups[g][2]} for g in wanted]
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
 
@@ -98,6 +98,13 @@ jobs:
         with:
           toolchain: ${{ steps.toolchain.outputs.version }}
       - uses: ./.github/actions/linux-build
+      - name: Install the tools these tests run
+        if: matrix.apt != ''
+        env:
+          PACKAGES: ${{ matrix.apt }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          bash .github/actions/linux-build/ubuntu.sh "${packages[@]}"
       - uses: ./.github/actions/rust-artifacts
         id: cache
         with:
@@ -109,7 +116,8 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
           ARGS: ${{ matrix.args }}
         run: |
-          set -uo pipefail
+          # Keep going after a failing package: every package gets its log and status line.
+          set +e -uo pipefail
           out=$RUNNER_TEMP/out
           mkdir -p "$out"
           # Tests run against empty application data, as in .github/test-linux.sh.

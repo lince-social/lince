@@ -196,7 +196,7 @@ impl<H: Host> Stage<H> {
 
     /// Whether `row` may be a body for a drawn Area (the module's "Who", but for the reach).
     /// `enrolled`: it is one already, so its authority and the Area's scale on it are its body's.
-    fn area_body_eligible(&self, row: Row, enrolled: bool) -> bool {
+    pub(crate) fn area_body_eligible(&self, row: Row, enrolled: bool) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
         if i >= pl.flags.len()

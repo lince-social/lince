@@ -440,6 +440,11 @@ pub fn from_saved(
     {
         spec.target = Some([x, y]);
     }
+    for (key, field) in ui::navigation::FIELDS {
+        if let Some(value) = text(settings, key) {
+            field.write(&mut spec.navigation, value);
+        }
+    }
     if let Some(words) = text(settings, SORT) {
         let mut w = words.split_whitespace();
         let (axis, way, strength) = (
@@ -539,6 +544,12 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
                 Value::Float(f64::from(target[1])),
             ])),
         ));
+    }
+    for (key, field) in ui::navigation::FIELDS {
+        let value = field.read(&spec.navigation);
+        if !value.is_empty() {
+            out.push((Text::from(key), t(&value)));
+        }
     }
     if let Some(s) = spec.sort {
         out.push((
@@ -718,6 +729,7 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
         attract: false,
         immunity: spec.immunity,
         drawn: Some(Box::new(DrawnArea {
+            navigation: Some((spec.name.clone(), spec.navigation.clone())),
             shape,
             reach,
             forces,

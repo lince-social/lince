@@ -826,10 +826,17 @@ fn move_ops(m: &lince_stage::shell::moves::WorkspaceMove, to: Pid) -> Vec<SceneO
     m.placements
         .iter()
         .filter_map(|p| p.pid)
-        .map(|pid| SceneOp::Stack {
-            pid,
-            workspace: to,
-            at: ZAt::Top,
+        .flat_map(|pid| {
+            let stack = SceneOp::Stack {
+                pid,
+                workspace: to,
+                at: ZAt::Top,
+            };
+            let land = m.landing.map(|landing| SceneOp::SetPlacement {
+                pid,
+                value: lince_scene::PlacementValue::Pos(landing.position),
+            });
+            std::iter::once(stack).chain(land)
         })
         .collect()
 }
@@ -1619,7 +1626,7 @@ impl Ext {
                     self.moves_checking = self.moves_checking.saturating_sub(1);
                     match verdict {
                         Err(reason) => stage.refuse_command(m.command, &reason),
-                        Ok(()) => {
+                        Ok(()) if stage.portal_move_current(&m) => {
                             if let (Some(sink), Some(to)) = (self.sink.as_mut(), m.to_pid) {
                                 let group = self.next_group;
                                 self.next_group += 1;
@@ -1631,6 +1638,7 @@ impl Ext {
                             stage.carry_out_workspace_move(&m);
                             self.moved(stage);
                         }
+                        Ok(()) => {}
                     }
                     if self.moves_checking == 0 {
                         for redo in std::mem::take(&mut self.undos_held) {
@@ -2518,6 +2526,7 @@ mod tests {
             command: lince_wire::screen::command::move_to_workspace(1),
             to: 1,
             to_pid: Some(to),
+            landing: None,
             placements: vec![
                 MovedPlacement {
                     what: Moved::Item(5),

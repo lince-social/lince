@@ -76,6 +76,21 @@ pub(crate) const TURN_LEFT: u16 = bit(command::CAMERA_TURN_LEFT);
 pub(crate) const TURN_RIGHT: u16 = bit(command::CAMERA_TURN_RIGHT);
 pub(crate) const TURN_UP: u16 = bit(command::CAMERA_TURN_UP);
 pub(crate) const TURN_DOWN: u16 = bit(command::CAMERA_TURN_DOWN);
+const ROLL_LEFT: u16 = bit(command::CAMERA_ROLL_LEFT);
+const ROLL_RIGHT: u16 = bit(command::CAMERA_ROLL_RIGHT);
+const ROLL_INPUT: u16 = ROLL_LEFT | ROLL_RIGHT;
+const LINEAR_LIMIT: f64 = 4_000.0;
+const ANGULAR_LIMIT: f64 = 720.0;
+
+pub(super) struct AreaJump {
+    view: u32,
+    from: u8,
+    to: u8,
+    camera: Camera,
+    linear: DVec3,
+    angular: DVec3,
+    level_roll: bool,
+}
 const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 
 /// A spatial view's camera controller.
@@ -89,6 +104,13 @@ pub(crate) struct Controller {
     /// A blocked start opened edit mode; not again until the camera moves once more.
     blocked: bool,
     follow: Option<Follow>,
+    /// Velocity added to the regular movement keys by the last Area crossing.
+    linear: DVec3,
+    /// World axes, degrees per second.
+    angular: DVec3,
+    flight_since: Ns,
+    /// Rolls introduced by manual flight or an Area ease back toward the horizon.
+    level_roll: bool,
     /// Measurements: the controller's time in each frame that had input or a follow (ns, the
     /// last [`SAMPLES`]), the frames that moved the camera, those whose motion collision changed,
     /// the blocked starts.
@@ -213,11 +235,52 @@ fn nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     .normalize()
 }
 
-/// A camera's heading and elevation as `Camera::from_yaw_pitch` counts them; its roll, if any,
-/// is dropped when it turns.
+/// Heading and elevation from the look direction, independent of the roll.
 pub(crate) fn yaw_pitch(cam: &Camera) -> (f32, f32) {
-    let (r, f) = (cam.right(), cam.forward());
-    (r.y.atan2(r.x), f.z.clamp(-1.0, 1.0).asin())
+    let f = cam.forward();
+    let yaw = if f.x.hypot(f.y) > 1e-5 {
+        f.x.atan2(-f.y)
+    } else {
+        let r = cam.right();
+        r.y.atan2(r.x)
+    };
+    (yaw, f.z.clamp(-1.0, 1.0).asin())
+}
+
+fn roll(cam: &Camera, yaw: f32, pitch: f32) -> f32 {
+    let right = yaw_pitch_orient(yaw, pitch).conjugate().rotate(cam.right());
+    right.y.atan2(right.x)
+}
+
+fn orientation(yaw: f32, pitch: f32, roll: f32) -> Quat {
+    (yaw_pitch_orient(yaw, pitch) * Quat::from_axis_angle(Vec3::Z, roll)).normalize()
+}
+
+fn angular_velocity(from: Quat, to: Quat, dt: f32) -> DVec3 {
+    if dt <= 0.0 {
+        return DVec3::ZERO;
+    }
+    let rotation = (to * from.conjugate()).normalize();
+    let direction = DVec3::new(
+        f64::from(rotation.x),
+        f64::from(rotation.y),
+        f64::from(rotation.z),
+    );
+    let length = direction.length();
+    let degrees = (2.0 * length.atan2(f64::from(rotation.w.abs()))).to_degrees();
+    let sign = if rotation.w < 0.0 { -1.0 } else { 1.0 };
+    direction.normalize_or_zero() * (sign * degrees / f64::from(dt))
+}
+
+fn bounded_velocity(v: DVec3, max: f64) -> DVec3 {
+    let speed = v.length();
+    if !speed.is_finite() || speed < 0.01 {
+        DVec3::ZERO
+    } else if speed > max {
+        v * (max / speed)
+    } else {
+        v
+    }
 }
 
 /// What one frame of input asks of a camera, before collision.
@@ -244,8 +307,9 @@ pub(crate) fn step(cam: &Camera, input: &CameraInput, dt_s: f32, px_per_logical:
     let pitch = pitch0 - input.look[1] / ppl * LOOK_RAD_PER_PX
         + (on(TURN_UP) - on(TURN_DOWN)) * TURN_RAD_PER_S * dt_s;
     let pitch = pitch.clamp((-PITCH_LIMIT).min(pitch0), PITCH_LIMIT.max(pitch0));
-    let orient = if yaw != yaw0 || pitch != pitch0 {
-        yaw_pitch_orient(yaw, pitch)
+    let turn_roll = (on(ROLL_RIGHT) - on(ROLL_LEFT)) * TURN_RAD_PER_S * dt_s;
+    let orient = if yaw != yaw0 || pitch != pitch0 || turn_roll != 0.0 {
+        orientation(yaw, pitch, roll(cam, yaw0, pitch0) + turn_roll)
     } else {
         cam.orient
     };
@@ -339,7 +403,14 @@ impl<H: Host> Stage<H> {
             sv.last_move = now;
         }
         let any = input.held != 0 || input.look != [0.0; 2] || input.wheel != 0.0;
-        if !any {
+        let since = if sv.ctl.flight_since == 0 || any {
+            input.since.max(sv.ctl.flight_since)
+        } else {
+            sv.ctl.flight_since
+        };
+        sv.ctl.flight_since = t_present;
+        let coasting = sv.ctl.linear != DVec3::ZERO || sv.ctl.angular != DVec3::ZERO;
+        if !any && !coasting && !sv.ctl.level_roll {
             if sv.ctl.follow.is_some() {
                 self.follow_frame(k, t_present, now, size[1]);
                 #[cfg(feature = "measure")]
@@ -352,8 +423,10 @@ impl<H: Host> Stage<H> {
         }
         sv.ctl.follow = None;
         sv.path = None;
-        let dt = (t_present.saturating_sub(input.since).min(MAX_STEP_NS) as f64 * 1e-9) as f32;
+        let dt = (t_present.saturating_sub(since).min(MAX_STEP_NS) as f64 * 1e-9) as f32;
         let s = step(&sv.camera, &input, dt, px_per_logical);
+        let previous = sv.camera;
+        let workspace = self.shell.views[vi as usize].workspace;
         let scene = worlds.get(sv.world);
         let colliders = scene.and_then(|w| w.colliders.as_deref());
         let loading = scene
@@ -361,7 +434,29 @@ impl<H: Host> Stage<H> {
             .is_some_and(|r| r.sync.models_pending());
         let mut cam = sv.camera;
         cam.orient = s.orient;
-        let mut motion = s.fly;
+        let spin = sv.ctl.angular;
+        if spin != DVec3::ZERO {
+            let axis = spin.normalize_or_zero().to_array().map(|v| v as f32);
+            let angle = (spin.length().to_radians() * f64::from(dt)) as f32;
+            cam.orient =
+                (Quat::from_axis_angle(Vec3::from_array(axis), angle) * cam.orient).normalize();
+        }
+        let rolling = input.held & ROLL_INPUT != 0;
+        if rolling || spin != DVec3::ZERO {
+            sv.ctl.level_roll = true;
+        }
+        if !rolling && sv.ctl.level_roll {
+            let (yaw, pitch) = yaw_pitch(&cam);
+            let next = roll(&cam, yaw, pitch) * (-1.25 * dt).exp();
+            let tilted = next.abs() > 0.002;
+            sv.ctl.level_roll = tilted || spin != DVec3::ZERO;
+            cam.orient = orientation(yaw, pitch, if tilted { next } else { 0.0 });
+        }
+        let decay = (-1.2 * f64::from(dt)).exp();
+        let linear = sv.ctl.linear;
+        sv.ctl.linear = bounded_velocity(linear * decay, LINEAR_LIMIT);
+        sv.ctl.angular = bounded_velocity(spin * decay, ANGULAR_LIMIT);
+        let mut motion = s.fly + linear * f64::from(dt);
         if s.dolly != 0.0 {
             let fwd = cam.forward();
             let ahead = colliders
@@ -391,6 +486,13 @@ impl<H: Host> Stage<H> {
                             cam.pos = to;
                             sv.ctl.last_clear = Some(to);
                             sv.ctl.clear_at = clear.then_some((to, c.version));
+                            if linear != DVec3::ZERO
+                                && (to - start - motion).length_squared() > 1e-12
+                            {
+                                let direction = (to - start).normalize_or_zero();
+                                sv.ctl.linear =
+                                    direction * (linear.dot(direction).max(0.0) * decay);
+                            }
                             sv.ctl.blocked = false;
                         }
                         None => blocked = true,
@@ -425,11 +527,106 @@ impl<H: Host> Stage<H> {
                 reason: NO_CLEAR_POSITION.into(),
             });
         }
+        if !edit
+            && let Some((effect, destination)) =
+                self.player_area_entry(workspace, previous.pos, cam.pos)
+        {
+            let sv = &mut self.spatial.views[k];
+            if let Some(change) = effect.linear {
+                let by_key = if dt > 0.0 {
+                    s.fly * (1.0 / f64::from(dt))
+                } else {
+                    DVec3::ZERO
+                };
+                let incoming = by_key + linear;
+                let outgoing = DVec3::from_array(change.apply(incoming.to_array()));
+                sv.ctl.linear = bounded_velocity(outgoing - by_key, LINEAR_LIMIT);
+            }
+            if let Some(change) = effect.angular {
+                let by_input = angular_velocity(previous.orient, s.orient, dt);
+                let incoming = spin + by_input;
+                let outgoing = DVec3::from_array(change.apply(incoming.to_array()));
+                sv.ctl.angular = bounded_velocity(outgoing - by_input, ANGULAR_LIMIT);
+                sv.ctl.level_roll = true;
+            }
+            if let Some([yaw, pitch, roll]) = effect.rotation {
+                cam.orient = orientation(
+                    yaw.to_radians() as f32,
+                    pitch.to_radians() as f32,
+                    roll.to_radians() as f32,
+                );
+                sv.camera = cam;
+                sv.ctl.level_roll = true;
+            }
+            if let Some((to, landing)) = destination {
+                self.spatial.area_jumps.push(AreaJump {
+                    view: vi,
+                    from: workspace,
+                    to,
+                    camera: Camera {
+                        pos: landing,
+                        ..cam
+                    },
+                    linear: sv.ctl.linear,
+                    angular: sv.ctl.angular,
+                    level_roll: sv.ctl.level_roll,
+                });
+            }
+        }
         #[cfg(feature = "measure")]
         let ns = now_ns().saturating_sub(t0);
         #[cfg(not(feature = "measure"))]
         let ns = 0;
         self.spatial.views[k].ctl.note(ns);
+    }
+
+    /// Switch after the frame that found the crossing, when no render pass holds the old view.
+    pub(crate) fn player_area_jumps_due(&mut self) -> bool {
+        let jumps = std::mem::take(&mut self.spatial.area_jumps);
+        let mut changed = false;
+        for jump in jumps {
+            let Some(view) = self.shell.views.get(jump.view as usize) else {
+                continue;
+            };
+            if view.workspace != jump.from || !self.is_spatial(jump.view) {
+                continue;
+            }
+            let mut camera = jump.camera;
+            let target_world = if jump.from == jump.to {
+                self.spatial.view(jump.view).map(|view| view.world)
+            } else {
+                self.shell
+                    .workspaces
+                    .get(jump.to as usize)
+                    .and_then(|ws| ws.spatial.map(|entry| entry.world))
+            };
+            if let Some(colliders) = target_world
+                .and_then(|world| self.spatial.worlds.get(world))
+                .and_then(|world| world.colliders.as_deref())
+            {
+                let Some(centre) = clear_start(colliders, camera.pos, camera.forward(), None)
+                else {
+                    continue;
+                };
+                camera.pos = centre;
+            }
+            if jump.to != jump.from && !self.set_view_workspace(jump.view, jump.to) {
+                continue;
+            }
+            if let Some(sv) = self.spatial.view_mut(jump.view) {
+                camera.aspect = sv.camera.aspect;
+                sv.ctl.linear = jump.linear;
+                sv.ctl.angular = jump.angular;
+                sv.ctl.level_roll = jump.level_roll;
+                sv.ctl.last_clear = None;
+                sv.ctl.clear_at = None;
+                self.set_spatial_camera(jump.view, camera);
+            } else if let Some((_, zoom)) = self.view_camera(jump.view) {
+                self.set_camera(jump.view, [camera.pos.x, camera.pos.y], zoom);
+            }
+            changed = true;
+        }
+        changed
     }
 
     /// C9.6 before edit mode ends (shell's `set_edit_mode(false)` asks first): each spatial view's

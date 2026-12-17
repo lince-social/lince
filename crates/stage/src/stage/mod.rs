@@ -2730,6 +2730,7 @@ impl<H: Host> Stage<H> {
         any |= self.eases_due();
         any |= self.area_bodies_due();
         any |= self.area_targets_due();
+        any |= self.player_area_jumps_due();
         self.subject_due();
         if any {
             self.status

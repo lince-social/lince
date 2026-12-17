@@ -96,6 +96,7 @@ fn last_area_centre(dynamics: &mut DynamicsEnds) -> Option<[f64; 2]> {
 fn a_bound_area_keeps_its_place_in_the_view_and_its_forces_follow_until_detached() {
     let (mut stage, mut content, mut dynamics, area, plain) = start();
     let drawn = DrawnArea {
+        navigation: None,
         shape: Shape::Rect {
             half: [100.0, 100.0],
         },

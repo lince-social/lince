@@ -34,6 +34,7 @@
 //! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
 //!   proxy's colour).
 
+mod area_navigation;
 mod area_targets;
 pub mod kanban;
 mod plane;

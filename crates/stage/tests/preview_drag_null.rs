@@ -500,6 +500,7 @@ fn a_release_over_another_workspaces_preview_asks_the_program_and_elsewhere_move
             command: command::PREVIEW_MOVE,
             to: c,
             to_pid: Some(c_pid),
+            landing: None,
             placements: vec![MovedPlacement {
                 what: Moved::Item(x),
                 pid: Some(x_pid)

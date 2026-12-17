@@ -3918,6 +3918,9 @@ impl<H: Host> Stage<H> {
                     return;
                 }
                 self.release_body(row);
+                if btn != 0 && self.seat.moving.is_empty() && !self.is_spatial(view) {
+                    self.portal_sand_drop(row, [start[0], start[1]]);
+                }
                 for k in 0..self.seat.moving.len() {
                     let r = self.seat.moving[k].0;
                     self.release_body(r);

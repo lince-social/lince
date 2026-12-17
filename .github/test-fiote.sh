@@ -43,7 +43,7 @@ case "${1:-}" in
         ;;
     interface)
         run cargo test --locked -p lince-interface --lib -- \
-            geist::coverage_tests:: canvas_host::desk::tests:: fiote
+            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote
         ;;
     cases)
         cargo build --locked -p lince-interface --bin lince-interface

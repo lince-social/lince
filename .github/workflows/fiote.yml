@@ -1,0 +1,81 @@
+name: Fiote
+# The Fiote redesign's checks, split so each part reports on its own machine. Runs on every
+# push to a fiote-* branch; the full Linux build and release stay in build.yml.
+on:
+  push:
+    branches:
+      - 'fiote-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push supersedes the checks of an older one on the same branch.
+concurrency:
+  group: fiote-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUSTFLAGS: "-D warnings"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+
+jobs:
+  fiote:
+    name: Fiote (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: check
+            fallback: linux-checks-desktop
+          - part: cell
+            fallback: linux-regressions-engine
+          - part: coverage
+            fallback: linux-regressions-engine
+          - part: castle
+            fallback: linux-regressions-design
+          - part: interface
+            fallback: linux-regressions-design
+          - part: cases
+            fallback: linux-checks-desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      LINCE_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: fiote-${{ matrix.part }}
+          fallback-scope: ${{ matrix.fallback }}
+      - name: Run the part
+        run: bash .github/test-fiote.sh ${{ matrix.part }}
+      - name: Keep the interface and the case report for local testing
+        if: matrix.part == 'cases' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiote-interface-${{ github.sha }}
+          path: fiote-out/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 1
+      - name: Save compiled inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}

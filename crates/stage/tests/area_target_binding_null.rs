@@ -60,6 +60,7 @@ fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
 /// The drawn Area: a square filling its box that attracts its members toward its target.
 fn drawn(binding: TargetBinding, members: &[ItemId], immune: &[ItemId]) -> DrawnArea {
     DrawnArea {
+        navigation: None,
         shape: Shape::Rect {
             half: [100.0, 100.0],
         },

@@ -83,6 +83,7 @@ impl Rig {
             key: 0,
             rect: [0.0, 0.0, 500.0, 500.0],
             drawn: Some(Box::new(DrawnArea {
+                navigation: None,
                 shape: Shape::Ellipse {
                     half: [250.0, 250.0],
                 },

@@ -15,7 +15,7 @@ use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row, pl_flags};
 use crate::stage::Stage;
-use lince_scene::Pid;
+use lince_scene::{Pid, WorldPos};
 use lince_wire::screen::command;
 use lince_wire::{ItemId, UiEvent, WindowId};
 
@@ -36,7 +36,7 @@ pub struct MovedPlacement {
 
 /// A move the user asked for (`command::move_to_workspace`), waiting for the Program's check and
 /// op.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceMove {
     /// The command that asked, for a refusal ([`Stage::refuse_command`]).
     pub command: u32,
@@ -47,6 +47,14 @@ pub struct WorkspaceMove {
     /// What moves, bottom to top in its stacking order: applied in this order at the top of the
     /// destination, the placements keep their order there.
     pub placements: Vec<MovedPlacement>,
+    /// A portal can also supply the position at the destination.
+    pub landing: Option<PortalLanding>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PortalLanding {
+    pub from: u8,
+    pub position: WorldPos,
 }
 
 impl<H: Host> Stage<H> {
@@ -158,8 +166,37 @@ impl<H: Host> Stage<H> {
             to,
             to_pid,
             placements,
+            landing: None,
         });
         true
+    }
+
+    pub(crate) fn ask_portal_move(&mut self, row: Row, to: u8, position: WorldPos) {
+        let from = self.shell.placements.workspace[row as usize];
+        if self.ask_workspace_move(0, to, vec![row], "Already in that workspace.")
+            && let Some(workspace_move) = self.shell.moves.last_mut()
+        {
+            workspace_move.landing = Some(PortalLanding { from, position });
+        }
+    }
+
+    /// The workspace check runs off-thread. Ignore a portal move whose item or destination
+    /// changed identity while it was waiting.
+    pub fn portal_move_current(&self, m: &WorkspaceMove) -> bool {
+        let Some(landing) = m.landing else {
+            return true;
+        };
+        self.saved.ws_pid(m.to) == m.to_pid
+            && m.placements.iter().all(|p| {
+                let Moved::Item(item) = p.what else {
+                    return false;
+                };
+                self.item_row(item).is_some_and(|row| {
+                    self.saved.pid(row) == p.pid
+                        && self.shell.placements.workspace[row as usize] == landing.from
+                        && self.shell.placements.flags[row as usize] & pl_flags::REMOVED == 0
+                })
+            })
     }
 
     /// The moves the user asked for since the last call, for the Program to check
@@ -215,6 +252,9 @@ impl<H: Host> Stage<H> {
             self.move_row_to_workspace(row, dest);
             if pinned {
                 self.place_pinned(row);
+            } else if let Some(landing) = m.landing {
+                let [x, y, _] = landing.position.units_from([0; 3]);
+                self.move_row(row, x, y);
             }
             self.restack(row);
         }

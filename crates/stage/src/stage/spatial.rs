@@ -1060,6 +1060,7 @@ pub(crate) struct Spatial {
     pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
+    area_jumps: Vec<camera::AreaJump>,
     /// Per row, the scale its face's demand last carried, in eighth octaves (round(8·log2), 1/8 to
     /// 8): the device px per logical px it is shown at, sent at the camera's rest when it changes
     /// (render's round 12, main's one-off: Content decodes pictures and measures drags with it).

@@ -219,11 +219,62 @@ impl Default for AreaDef {
     }
 }
 
+/// A destination in workspace coordinates, or a named drawn Area.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AreaDestination {
+    Position([f64; 3]),
+    Offset([f64; 3]),
+    Area(Arc<str>),
+}
+
+/// A change to a velocity along the three world axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AreaVelocity {
+    Add([f64; 3]),
+    Subtract([f64; 3]),
+    Multiply([f64; 3]),
+    Divide([f64; 3]),
+}
+
+impl AreaVelocity {
+    pub fn apply(self, velocity: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|axis| match self {
+            Self::Add(v) => velocity[axis] + v[axis],
+            Self::Subtract(v) => velocity[axis] - v[axis],
+            Self::Multiply(v) => velocity[axis] * v[axis],
+            Self::Divide(v) if v[axis] != 0.0 => velocity[axis] / v[axis],
+            Self::Divide(_) => velocity[axis],
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AreaNavigation {
+    pub destination: Option<AreaDestination>,
+    /// Units per second along world X, Y and Z.
+    pub linear: Option<AreaVelocity>,
+    /// Degrees per second around world X, Y and Z.
+    pub angular: Option<AreaVelocity>,
+    /// Absolute yaw, pitch and roll in degrees.
+    pub rotation: Option<[f64; 3]>,
+}
+
+impl AreaNavigation {
+    pub fn is_empty(&self) -> bool {
+        self.destination.is_none()
+            && self.linear.is_none()
+            && self.angular.is_none()
+            && self.rotation.is_none()
+    }
+}
+
 /// What an Area the user drew adds to its [`AreaDef`] (`05z` §1–§2, R44–R47): the drawn shape
 /// and the reach, its forces, its size multiplier, its depth, and the Records its forces move.
 /// Lengths are in the owner's units; points are offsets from the centre of [`AreaDef::rect`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawnArea {
+    /// The Area's name and effects on a released Sand or a navigating camera.
+    pub navigation: Option<(Arc<str>, AreaNavigation)>,
     /// The drawn shape, inside the rectangle.
     pub shape: Shape,
     pub reach: Reach,

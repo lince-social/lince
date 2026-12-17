@@ -364,6 +364,7 @@ impl<H: Host> Stage<H> {
             to: p.workspace,
             to_pid: self.saved.ws_pid(p.workspace),
             placements,
+            landing: None,
         });
         true
     }

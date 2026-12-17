@@ -219,6 +219,20 @@ const TABLE: [(&str, &str, Scope, &str, bool); 155] = [
         false,
     ),
     (
+        "camera.roll-left",
+        "Roll left in 3D",
+        Scope::Canvas3d,
+        "Z",
+        false,
+    ),
+    (
+        "camera.roll-right",
+        "Roll right in 3D",
+        Scope::Canvas3d,
+        "C",
+        false,
+    ),
+    (
         "focus.left",
         "Focus the item on the left",
         Scope::Desktop,
@@ -1141,6 +1155,8 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
         "camera.look-up" => Some(command::CAMERA_TURN_UP),
         "camera.look-down" => Some(command::CAMERA_TURN_DOWN),
+        "camera.roll-left" => Some(command::CAMERA_ROLL_LEFT),
+        "camera.roll-right" => Some(command::CAMERA_ROLL_RIGHT),
         _ if id.contains(".monitor-") => {
             let (what, side) = id.split_once(".monitor-")?;
             let block = match what {

@@ -20,6 +20,7 @@
 pub mod changes;
 pub mod creation;
 mod game;
+pub mod navigation;
 pub mod page;
 pub mod view;
 
@@ -231,6 +232,7 @@ pub struct Spec {
     /// The force's target as an offset from the Area's centre, in workspace units. `None`: the
     /// centre.
     pub target: Option<[f32; 2]>,
+    pub navigation: lince_wire::cards::AreaNavigation,
     pub sort: Option<Sorting>,
     pub scale: f32,
     pub immunity: Immunity,
@@ -291,6 +293,7 @@ impl Spec {
             enabled: true,
             pull: None,
             target: None,
+            navigation: Default::default(),
             sort: None,
             scale: 1.0,
             immunity: Immunity::None,
@@ -351,6 +354,15 @@ impl Spec {
                 if p.newtonian { " · Newtonian" } else { "" }
             ),
         });
+        if self.navigation.destination.is_some() {
+            parts.push("Portal".to_string());
+        }
+        if self.navigation.linear.is_some()
+            || self.navigation.angular.is_some()
+            || self.navigation.rotation.is_some()
+        {
+            parts.push("Player motion".to_string());
+        }
         if let Some(s) = self.sort {
             parts.push(format!("Sorting {}", sort_arrow(s)));
         }

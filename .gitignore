@@ -1,5 +1,5 @@
 target/
-AGENTS.md
+# AGENTS.md
 /.cache-lince-*/
 /.cache*/
 /logs

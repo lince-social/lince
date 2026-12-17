@@ -1,0 +1,34 @@
+case design-fiote-access
+output 1420x1020
+timeout 2
+place "Laboratory"
+settle 0.7
+tree
+snapshot "lab"
+click button "Geist" in "Laboratory"
+settle 0.7
+tree
+snapshot "options"
+click button "Rules and models" in "Laboratory"
+settle 0.7
+tree
+snapshot "rules"
+wheel button "Rules and models" in "Laboratory" 24
+settle 0.5
+tree
+snapshot "access"
+expect button "Fiote access" in "Laboratory" inside
+click button "Fiote access" in "Laboratory"
+settle 0.6
+tree
+snapshot "grant"
+expect field "Fiote or conversation UID" in "Laboratory" showing 0
+expect button "Allow in draft" in "Laboratory" showing 0
+wheel button "Fiote access" in "Laboratory" 8
+settle 0.6
+expect field "Fiote or conversation UID" in "Laboratory" inside
+expect button "Allow in draft" in "Laboratory" inside
+snapshot "visible"
+click field "Fiote or conversation UID" in "Laboratory"
+expect field "Fiote or conversation UID" in "Laboratory" focused
+expect field "Fiote or conversation UID" in "Laboratory" value ""

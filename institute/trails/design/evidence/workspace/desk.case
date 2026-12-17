@@ -1,0 +1,110 @@
+case design-one-workspace
+output 1960x1480
+timeout 3
+camera -555 -285
+settle 0.4
+place "Organ Castle"
+settle 0.7
+click button "Add contact"
+click field "Local contact name"
+key Ctrl+A
+type "Luna"
+camera -138 -432
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand" #1
+key Ctrl+A
+type "11  Reconnect looks like another page."
+camera -138 -183
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "12  Keep the current destination in view."
+camera 220 -432
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand" #3
+key Ctrl+A
+type "Current page"
+camera 480 -432
+settle 0.4
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand" #4
+key Ctrl+A
+type "Other pages"
+camera 0 0
+settle 0.6
+edit on
+wait for group "Edit panel"
+settle 0.6
+drag group "Editable text" #3 from 120 181 to 120 81 over 0.4
+settle 0.4
+drag group "Editable text" #4 from 120 181 to 120 81 over 0.4
+settle 0.4
+edit off
+wait gone group "Edit panel"
+settle 0.4
+click field "Local contact name"
+edit on
+wait for group "Edit panel"
+settle 0.5
+press Ctrl+F11
+settle 0.15
+right-drag group "Editable text" #3 from -18 -18 to 532 143 over 0.5
+release F11
+settle 0.6
+expect label "Selection count" value "2 selected"
+click button "Group"
+settle 0.6
+tree
+expect group "Editable text" #3 top 216 within 2
+expect group "Editable text" #4 top 216 within 2
+drag group "Editable text" #3 from 60 47 to 60 155 over 0.5
+settle 0.6
+edit off
+wait gone group "Edit panel"
+settle 0.5
+settle 0.4
+tree
+snapshot "moved"
+camera 0 351
+settle 0.5
+place "Fiote Castle"
+settle 0.6
+wait for button "Manage Fiote" in "Fiote Castle"
+click button "Manage Fiote" in "Fiote Castle"
+wait for button "Assistant" in "Fiote Castle"
+click button "Assistant" in "Fiote Castle"
+wait for field "Assistant request" in "Fiote Castle"
+click field "Assistant request" in "Fiote Castle"
+key Ctrl+A
+type "Name the current page. Keep my draft. Do not submit."
+camera 0 0
+settle 0.7
+click button "Nearby" in "Organ Castle"
+settle 0.5
+expect field "Local contact name" absent
+click button "Add contact" in "Organ Castle"
+settle 0.5
+click field "Editable text in Sand" #3
+key Ctrl+A
+type "Add contact"
+settle 0.7
+expect field "Editable text in Sand" count 4
+expect field "Editable text in Sand" #1 value "11  Reconnect looks like another page."
+expect field "Editable text in Sand" #2 value "12  Keep the current destination in view."
+expect field "Editable text in Sand" #3 value "Add contact"
+expect field "Editable text in Sand" #4 value "Other pages"
+expect field "Local contact name" value "Luna"
+expect field "Assistant request" in "Fiote Castle" value "Name the current page. Keep my draft. Do not submit."
+tree
+snapshot "together"
+expect group "Editable text" #3 height 84 within 1
+expect group "Editable text" #4 height 84 within 1
+expect group "Editable text" #3 top 324 within 2
+expect group "Editable text" #4 top 324 within 2

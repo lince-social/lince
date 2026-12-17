@@ -1,0 +1,43 @@
+case design-notes-overlap
+output 1640x958
+timeout 4
+camera -400 0
+settle 0.35
+place "Organ Castle"
+settle 0.6
+click button "Add contact"
+click field "Local contact name"
+key Ctrl+A
+type "Luna"
+expect field "Local contact name" value "Luna"
+camera 60 -160
+settle 0.35
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand" #1
+key Ctrl+A
+type "11 Pages look like commands"
+expect field "Editable text in Sand" value "11 Pages look like commands"
+camera 60 -160
+settle 0.35
+place "Editable text"
+settle 0.6
+tree
+click field "Editable text in Sand" #2
+key Ctrl+A
+type "12 Mark the current page"
+camera 0 0
+settle 0.35
+settle 0.5
+tree
+click button "Nearby"
+settle 0.5
+expect field "Local contact name" absent
+click button "Add contact"
+settle 0.5
+tree
+expect field "Local contact name" value "Luna"
+expect field "Editable text in Sand" count 2
+expect field "Editable text in Sand" #1 value "11 Pages look like commands"
+expect field "Editable text in Sand" #2 value "12 Mark the current page"
+snapshot "desk"

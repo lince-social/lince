@@ -293,6 +293,44 @@ pub(in crate::session) fn status(
     look::status(w, parent, name, move |w| w.get(note))
 }
 
+/// What the last save said about these fields, beside them: when it applies ("Saved. Applies
+/// from the next reply."). Empty until a save says so.
+pub(in crate::session) fn beside(
+    p: &Panel,
+    w: &mut World,
+    parent: NodeIdx,
+    names: &'static [&'static str],
+) {
+    let said = p.settings.beside;
+    let n = w.bound_label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::text(look::SMALL, SECONDARY),
+        move |w| {
+            let all = w.get(said);
+            names
+                .iter()
+                .find_map(|name| all.get(name).cloned())
+                .unwrap_or_else(|| "".into())
+        },
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
+}
+
+/// Keeps what a save said about `field`, for [`beside`].
+pub(in crate::session) fn tell(p: &Panel, w: &mut World, field: &'static str, said: &str) {
+    let mut all = (*w.peek(p.settings.beside).unwrap_or_default()).clone();
+    all.insert(field, said.into());
+    w.set(p.settings.beside, Arc::new(all));
+}
+
 /// A row of buttons.
 pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(

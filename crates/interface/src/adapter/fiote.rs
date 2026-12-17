@@ -29,6 +29,38 @@ fn snapshot(mut status: cell::FioteStatus) -> Result<Arc<Status>, Arc<str>> {
     Ok(Arc::new(Status { visible, tokens }))
 }
 
+/// A path sent as "name [file:TOKEN]" becomes the path the person granted, when the grant is
+/// still valid and of `scope`; any other path stays as sent.
+fn granted(
+    cell: &cell::CellRuntime,
+    path: &mut std::path::PathBuf,
+    scope: engine::file_grants::Scope,
+) -> Result<(), String> {
+    let Some(line) = path.to_str() else {
+        return Ok(());
+    };
+    let Some((_, grant)) = line.rsplit_once(" [file:") else {
+        return Ok(());
+    };
+    let Some(grant) = grant.strip_suffix(']') else {
+        return Ok(());
+    };
+    let token = engine::file_grants::GrantToken::parse(grant).ok_or("Invalid file grant")?;
+    let again = if scope == engine::file_grants::Scope::Folder {
+        "Choose the folder again. Its grant has expired."
+    } else {
+        "Choose the file again. Its grant has expired."
+    };
+    *path = cell
+        .engine
+        .file_grants
+        .grant(token)
+        .filter(|g| g.scope == scope)
+        .ok_or(again)?
+        .path;
+    Ok(())
+}
+
 async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     if body.len() > 524288 {
         return Err("Fiote request exceeds 512 KiB".into());
@@ -37,7 +69,17 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         .fiote
         .as_ref()
         .ok_or("Fiote is unavailable in this Cell")?;
-    let mut request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let mut request: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    // A Fiote's picture comes as the picker's grant of one file.
+    if let Some(picture) = request.pointer_mut("/Picture/picture")
+        && let Some(line) = picture.as_str()
+    {
+        let mut path = std::path::PathBuf::from(line);
+        granted(&cell, &mut path, engine::file_grants::Scope::File)?;
+        *picture = serde_json::to_value(path).map_err(|e| e.to_string())?;
+    }
+    let mut request: cell::FioteRequest =
+        serde_json::from_value(request).map_err(|e| e.to_string())?;
     use cell::FioteRequest::*;
     let directories = match &mut request {
         AgentConfigure { config, .. }
@@ -50,24 +92,13 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     if let Some(dirs) = directories {
         let mut unique = std::collections::HashSet::new();
         for path in dirs.iter_mut() {
-            let Some(line) = path.to_str() else { continue };
-            let Some((_, grant)) = line.rsplit_once(" [file:") else {
-                continue;
-            };
-            let Some(grant) = grant.strip_suffix(']') else {
-                continue;
-            };
-            let token =
-                engine::file_grants::GrantToken::parse(grant).ok_or("Invalid directory grant")?;
-            *path = cell
-                .engine
-                .file_grants
-                .grant(token)
-                .filter(|g| g.scope == engine::file_grants::Scope::Folder)
-                .ok_or("Choose the directory again. Its folder grant has expired.")?
-                .path;
+            granted(&cell, path, engine::file_grants::Scope::Folder)?;
         }
         dirs.retain(|path| unique.insert(path.clone()));
+    }
+    // A Fiote's folder chosen in Settings comes as the picker's grant too.
+    if let WorkingDirectory { directory, .. } = &mut request {
+        granted(&cell, directory, engine::file_grants::Scope::Folder)?;
     }
     if let cell::FioteRequest::Activate { request_id, .. } = &mut request
         && request_id.is_empty()

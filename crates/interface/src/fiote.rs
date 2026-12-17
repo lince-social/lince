@@ -340,6 +340,37 @@ fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
     );
     store::add_grouped(w, items, vec![group], None);
 }
+/// The largest picture file a face reads.
+const FACE_BYTES: u64 = 1 << 20;
+
+/// A participant's picture at an absolute path on this computer: a regular file of at most 1 MiB,
+/// read once; a face shows its initials where it cannot be read or decoded.
+fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageKey> {
+    use std::io::Read;
+    let read: RefCell<HashMap<String, lince_content::image::ImageKey>> = RefCell::default();
+    move |w: &mut World, path: &str| {
+        if let Some(key) = read.borrow().get(path) {
+            return Some(*key);
+        }
+        let file = Path::new(path);
+        if !file.is_absolute() || !std::fs::metadata(file).is_ok_and(|m| m.is_file()) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(file)
+            .ok()?
+            .take(FACE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() as u64 > FACE_BYTES {
+            return None;
+        }
+        let key = w.image_from_bytes(Arc::from(bytes));
+        read.borrow_mut().insert(path.to_owned(), key);
+        Some(key)
+    }
+}
+
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);
     w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
@@ -416,6 +447,9 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         |w: &mut World| {
             crate::store::add_item(w, crate::spaces::components::CONFIGURATION);
         },
+    ))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Pictures(Rc::new(
+        picture(),
     ))));
     w.set_ext(Rc::new(lince_fiote_castle::session::ReducedMotion(Rc::new(
         |w: &mut World| {

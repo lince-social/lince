@@ -77,6 +77,8 @@ pub(super) struct State {
     back: Cell<Option<Page>>,
     /// The agent programs found on this computer.
     programs: Signal<Arc<Value>>,
+    /// What the last save of the open Fiote said about when each field applies, by field.
+    beside: Signal<Arc<BTreeMap<&'static str, Arc<str>>>>,
     saving: Cell<bool>,
 }
 
@@ -97,6 +99,7 @@ impl State {
             polls: w.signal(0),
             back: Cell::new(None),
             programs: w.signal(Arc::new(Value::Null)),
+            beside: w.signal(Arc::new(BTreeMap::new())),
             saving: Cell::new(false),
         }
     }

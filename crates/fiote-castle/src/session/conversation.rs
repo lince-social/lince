@@ -3,13 +3,7 @@
 //! To line above its message field, the strip that asks above its composer and who is writing
 //! under its last message.
 use super::*;
-use lince_content::{
-    reactive::Memo,
-    style::Align,
-    vocab::{PopupSide, layer},
-    world::FieldBinding,
-};
-use lince_controls::popup::{self, PopupDef};
+use lince_content::{reactive::Memo, style::Align, world::FieldBinding};
 
 /// The shown thread's row in the sidebar's list, when it is there.
 fn row(p: &Panel, w: &World) -> Option<Row> {
@@ -19,6 +13,11 @@ fn row(p: &Panel, w: &World) -> Option<Row> {
 
 /// The conversation of the shown thread under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
+    // Back from Thread details: the "…" that opened it takes the keyboard.
+    let back_to_menu = p.refocus.get() == Refocus::Menu;
+    if back_to_menu {
+        p.refocus.set(Refocus::Nothing);
+    }
     let col = w.node(
         body,
         NodeKind::Box,
@@ -179,6 +178,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             ..Default::default()
         },
     );
+    if back_to_menu {
+        w.set_focus(Some(more));
+    }
     // A new thread's first message goes once its thread is shown, by the ordinary send.
     let first = p.first.borrow().clone();
     if let Some((_, text)) = first.filter(|(id, _)| *id == thread) {
@@ -212,11 +214,9 @@ fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
 
 /// The "…" menu: Rename, Pin, Open task, Call, Place on canvas, Thread details, Delete thread.
 fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
-    let open: Rc<Cell<Option<ItemId>>> = Rc::default();
     let shown = row(p, w);
     let panel = p.clone();
-    let id = open.clone();
-    let build: Builder = Rc::new(move |w: &mut World, _, root| {
+    let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
             NodeKind::Box,
@@ -227,14 +227,6 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
                 .clip(),
             look::floating_visual(),
         );
-        let close = {
-            let id = id.clone();
-            move |w: &mut World| {
-                if let Some(popup) = id.get() {
-                    popup::close(w, popup);
-                }
-            }
-        };
         let p = panel.clone();
         let (c, field) = (close.clone(), title);
         plain(w, col, "Rename", move |w| {
@@ -287,8 +279,8 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
                 (handle.delete)(w);
             }
         });
-        popup::escape_closes(w, col, Rc::new(close));
-    });
+        col
+    };
     let set = move |w: &mut World, open: bool| {
         if w.rows.is_live(anchor) {
             w.semantics(
@@ -302,25 +294,14 @@ fn menu(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, title: Option<NodeIdx>) {
             );
         }
     };
-    let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-        set(w, false);
-        if w.rows.is_live(anchor) {
-            w.set_focus(Some(anchor));
-        }
-    });
-    let popup = popup::open(
+    let popup = popover(
         w,
         anchor,
-        PopupDef {
-            title: "Thread menu".into(),
-            size: [220., 290.],
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
+        "Thread menu",
+        [220., 290.],
         build,
-        Some(on_close),
+        Some(Rc::new(move |w: &mut World| set(w, false))),
     );
-    open.set(popup);
     set(w, popup.is_some());
 }
 
@@ -329,7 +310,7 @@ fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
     let Some(handle) = p.handle.borrow().clone() else {
         return;
     };
-    let build: Builder = Rc::new(move |w: &mut World, _, root| {
+    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
             NodeKind::Box,
@@ -342,19 +323,9 @@ fn call(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
             look::floating_visual(),
         );
         (handle.call)(w, col);
-    });
-    popup::open(
-        w,
-        anchor,
-        PopupDef {
-            title: "Call".into(),
-            size: [320., 220.],
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
-        build,
-        None,
-    );
+        col
+    };
+    popover(w, anchor, "Call", [320., 220.], build, None);
 }
 
 /// The recipient that lets the hierarchy choose who answers.
@@ -496,7 +467,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
         return;
     }
     let panel = p.clone();
-    let build: Builder = Rc::new(move |w: &mut World, _, root| {
+    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
             NodeKind::Scroll,
@@ -519,12 +490,26 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
         );
         let p = panel.clone();
         let thread = thread.clone();
+        // The choice that had the keyboard keeps it when the choices are drawn again.
+        let again: Rc<RefCell<Option<String>>> = Rc::default();
+        let drawn: Rc<RefCell<Vec<(NodeIdx, String)>>> = Rc::default();
         w.effect(move |w| {
             w.get(p.redraw);
             let data = p.data.borrow().clone();
             let Some(s) = data else { return };
             let (people, chosen) = addressable(&s.visible);
+            let (again, drawn) = (again.clone(), drawn.clone());
             w.untrack(|w| {
+                let wanted = again.borrow_mut().take();
+                let (keep, list) = (again.clone(), drawn.clone());
+                w.on_cleanup(move |w| {
+                    let focus = w.focus.map(|f| f.1);
+                    let mut list = list.borrow_mut();
+                    if let Some((_, key)) = list.iter().find(|(n, _)| Some(*n) == focus) {
+                        keep.replace(Some(key.clone()));
+                    }
+                    list.clear();
+                });
                 for person in people {
                     let mode = chosen
                         .iter()
@@ -539,16 +524,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
                             .align(Align::Start, Align::Centre),
                         Visual::NONE,
                     );
-                    faces::face(
-                        w,
-                        line,
-                        &person.id,
-                        &person.name,
-                        &person.initials,
-                        person.tint,
-                        person.fiote(),
-                        20.,
-                    );
+                    faces::of(w, line, &person, 20.);
                     w.label(
                         line,
                         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
@@ -588,23 +564,18 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx) {
                                 ..Default::default()
                             },
                         );
+                        let key = format!("{}\u{1f}{label}", person.id);
+                        if wanted.as_deref() == Some(key.as_str()) {
+                            w.set_focus(Some(n));
+                        }
+                        drawn.borrow_mut().push((n, key));
                     }
                 }
             });
         });
-    });
-    popup::open(
-        w,
-        anchor,
-        PopupDef {
-            title: "To".into(),
-            size: [360., 320.],
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
-        build,
-        None,
-    );
+        col
+    };
+    popover(w, anchor, "To", [360., 320.], build, None);
 }
 
 /// What moves in the shown thread now: who works, writes or waits; Fiotes answering each other;
@@ -795,7 +766,7 @@ fn stop_fiote(p: &Rc<Panel>, w: &mut World, fiote: &str) {
 fn stop_list(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, replying: Vec<(String, String)>) {
     let height = 16. + 34. * (replying.len() + 1) as f32;
     let panel = p.clone();
-    let build: Builder = Rc::new(move |w: &mut World, _, root| {
+    let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
             NodeKind::Box,
@@ -807,33 +778,22 @@ fn stop_list(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, replying: Vec<(Strin
             look::floating_visual(),
         );
         for (id, name) in &replying {
-            let (p, id) = (panel.clone(), id.clone());
+            let (p, id, c) = (panel.clone(), id.clone(), close.clone());
             plain(w, col, &format!("Stop {name}"), move |w| {
+                c(w);
                 stop_fiote(&p, w, &id)
             });
         }
-        let (p, all) = (panel.clone(), replying.clone());
+        let (p, all, c) = (panel.clone(), replying.clone(), close.clone());
         plain(w, col, "Stop all", move |w| {
+            c(w);
             for (id, _) in &all {
                 stop_fiote(&p, w, id);
             }
         });
-        if let Some(first) = first_focusable(w, col) {
-            w.set_focus(Some(first));
-        }
-    });
-    popup::open(
-        w,
-        anchor,
-        PopupDef {
-            title: "Stop".into(),
-            size: [240., height.min(320.)],
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
-        build,
-        None,
-    );
+        col
+    };
+    popover(w, anchor, "Stop", [240., height.min(320.)], build, None);
 }
 
 /// The workspace access the shown thread holds, under its title: a mark that opens its controls
@@ -882,7 +842,7 @@ fn access_mark(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, thread: &str) {
 /// The workspace access controls in a popover: what the strip shows, or each grant to revoke.
 fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
     let (panel, thread) = (p.clone(), thread.to_owned());
-    let build: Builder = Rc::new(move |w: &mut World, _, root| {
+    let build = move |w: &mut World, root: NodeIdx, _: &Rc<dyn Fn(&mut World)>| {
         let col = w.node(
             root,
             NodeKind::Box,
@@ -898,10 +858,10 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
         let controls = panel.access.borrow().clone();
         if let Some(controls) = controls {
             controls(w, body);
-            return;
+            return col;
         }
         let Some(grants) = w.ext::<lince_component_hosts::FioteGrants>() else {
-            return;
+            return col;
         };
         let item = panel.item;
         for g in (grants.list)(w, item)
@@ -919,17 +879,7 @@ fn access_popover(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, thread: &str) {
             let (grants, key) = (grants.clone(), g.key.clone());
             plain(w, line, "Revoke", move |w| (grants.revoke)(w, &key));
         }
-    });
-    popup::open(
-        w,
-        anchor,
-        PopupDef {
-            title: "Workspace access".into(),
-            size: [420., 180.],
-            side: PopupSide::Below,
-            layer: layer::MENU,
-        },
-        build,
-        None,
-    );
+        col
+    };
+    popover(w, anchor, "Workspace access", [420., 180.], build, None);
 }

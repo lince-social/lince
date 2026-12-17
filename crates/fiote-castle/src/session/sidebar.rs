@@ -5,7 +5,10 @@
 use super::*;
 use lince_content::{
     list::{ListDef, RowBuilder},
+    reactive::Memo,
     style::Align,
+    text::{face_bits, keys::keysym},
+    vocab::Mods,
 };
 use lince_controls::icon::{self, Icon};
 
@@ -38,6 +41,7 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
     if list.is_null() {
         return;
     }
+    p.know_me(w, list);
     let rows: Vec<Row> = serde_json::from_value(list["rows"].clone()).unwrap_or_default();
     let total = list["total"].as_u64().unwrap_or(rows.len() as u64) as usize;
     w.set(p.total, total);
@@ -173,9 +177,15 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         &initial,
         256,
     );
-    w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads".into());
+    w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
+    p.search.set(search);
+    if p.refocus.get() == Refocus::Search {
+        p.refocus.set(Refocus::Nothing);
+        w.set_focus(Some(search));
+    }
     let panel = p.clone();
-    icon::icon_button(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
+    let new = icon::icon_button(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
+    w.rows.handlers.entry(new).or_default().tooltip = Some("New thread · Ctrl+N".into());
     w.effect(move |w| {
         let typed = w
             .field_value(search)
@@ -239,6 +249,48 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     });
 }
 
+/// How the keyboard moves in the list: its lines, the list, and the thread whose row is the
+/// list's one place in the Tab order (the cursor while it is listed, else the first).
+struct Nav {
+    lines: Memo<Vec<Entry>>,
+    list: Cell<NodeIdx>,
+    stop: Memo<String>,
+}
+
+/// The threads of `lines`, with their lines' indices.
+fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Entry::Thread(r) => Some((i, r.thread.as_str())),
+            Entry::Heading(_) => None,
+        })
+        .collect()
+}
+
+/// Moves the keyboard `by` threads from thread `from` (Up, Down, Home, End): to its row when
+/// it is built, else once it is, the list scrolled to it.
+fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool {
+    let lines = w.untrack(|w| w.read(nav.lines));
+    let threads = listed(&lines);
+    let Some(at) = threads.iter().position(|(_, t)| *t == from) else {
+        return false;
+    };
+    let to = (at as isize + by).clamp(0, threads.len() as isize - 1) as usize;
+    let (index, id) = threads[to];
+    w.set(p.cursor, id.to_owned());
+    w.list_scroll_to(nav.list.get(), index as u32);
+    let built = p.built.borrow().get(id).copied();
+    match built.filter(|n| w.rows.is_live(*n)) {
+        Some(n) => w.set_focus(Some(n)),
+        None => {
+            p.want_row.replace(Some(id.to_owned()));
+        }
+    }
+    true
+}
+
 /// The list of threads: headings and rows, only the visible ones built.
 fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     let (rows, query) = (p.rows, p.query);
@@ -246,7 +298,26 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
         let group = w.get(query).group;
         entries(&w.get(rows), group)
     });
-    let panel = p.clone();
+    let cursor = p.cursor;
+    let stop = w.memo(move |w| {
+        let cursor = w.get(cursor);
+        let lines = w.read(lines);
+        let threads = listed(&lines);
+        if threads.iter().any(|(_, t)| *t == cursor) {
+            cursor
+        } else {
+            threads
+                .first()
+                .map(|(_, t)| (*t).to_owned())
+                .unwrap_or_default()
+        }
+    });
+    let nav = Rc::new(Nav {
+        lines,
+        list: Cell::new(lince_content::rows::NIL),
+        stop,
+    });
+    let (panel, keys) = (p.clone(), nav.clone());
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
         let entry = w.memo(move |w| {
             let i = w.get(index) as usize;
@@ -258,12 +329,12 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
             LayoutStyle::column().w(Sizing::Fill(1.)),
             Visual::NONE,
         );
-        let p = panel.clone();
+        let (p, nav) = (panel.clone(), keys.clone());
         w.effect(move |w| {
             let Some(entry) = w.read(entry) else { return };
             w.untrack(|w| match entry {
                 Entry::Heading(name) => heading(w, row, &name),
-                Entry::Thread(r) => thread(&p, w, row, &r),
+                Entry::Thread(r) => thread(&p, w, row, &r, &nav),
             });
         });
         row
@@ -281,17 +352,25 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
         },
         build,
     );
-    w.semantics(
-        list,
-        Semantics {
-            role: Role::List,
-            name: Some("Threads".into()),
-            ..Default::default()
-        },
-    );
+    nav.list.set(list);
     w.effect(move |w| {
-        let n = w.read(lines).len() as u32;
-        w.untrack(|w| w.set_list_count(list, n));
+        let lines = w.read(lines);
+        let n = lines.len() as u32;
+        let threads = listed(&lines).len();
+        w.untrack(|w| {
+            w.set_list_count(list, n);
+            w.semantics(
+                list,
+                Semantics {
+                    role: Role::List,
+                    name: Some("Threads".into()),
+                    value: Some(
+                        format!("{threads} thread{}", if threads == 1 { "" } else { "s" }).into(),
+                    ),
+                    ..Default::default()
+                },
+            );
+        });
     });
     let (p, arrival) = (p.clone(), arrival.clone());
     w.on_hover(list, move |w, _, over| {
@@ -315,8 +394,9 @@ fn heading(w: &mut World, row: NodeIdx, name: &str) {
 }
 
 /// One thread: its faces, title and time, and one line of words or its Record's title; the
-/// shown one has a slim accent bar at its left edge.
-fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row) {
+/// shown one has a slim accent bar at its left edge. A thread that needs the person or has a new
+/// reply has its title in bold.
+fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     // A side thread sits indented under the thread it was delegated from.
     let indent = if r.parent_thread.is_some() { 16. } else { 0. };
     let line = w.node(
@@ -340,7 +420,20 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row) {
             .h(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    faces::stack(p, w, line, &r.participants, 24., 14., SIDE);
+    // Not the person themself, unless they are alone here.
+    let me = w.peek(p.me).unwrap_or_default();
+    let others: Vec<Person> = r
+        .participants
+        .iter()
+        .filter(|x| me.is_empty() || x.id != me)
+        .cloned()
+        .collect();
+    let shown = if others.is_empty() {
+        &r.participants
+    } else {
+        &others
+    };
+    faces::stack(p, w, line, shown, 24., 14., SIDE);
     let words = w.node(
         line,
         NodeKind::Box,
@@ -374,12 +467,15 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row) {
     } else {
         r.title.as_str()
     };
-    w.label(
+    let name = w.label(
         first,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
         look::text(look::BODY, if attention { look::INK } else { SECONDARY }),
         title,
     );
+    if attention {
+        w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
+    }
     w.label(
         first,
         LayoutStyle::default(),
@@ -419,12 +515,56 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row) {
         format!("{title} · {}", r.preview).into()
     };
     w.rows.handlers.entry(line).or_default().tooltip = Some(said.clone());
-    let (panel, id) = (p.clone(), r.thread.clone());
+    // Up and Down move between threads, Home and End to the first and last; Enter opens.
+    let (panel, keys, id) = (p.clone(), nav.clone(), r.thread.clone());
+    w.rows.handlers.entry(line).or_default().key_mods = Some(Rc::new(
+        move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
+            if !bare(mods) {
+                return false;
+            }
+            let by = match ks {
+                keysym::DOWN => 1,
+                keysym::UP => -1,
+                keysym::HOME => isize::MIN / 2,
+                keysym::END => isize::MAX / 2,
+                _ => return false,
+            };
+            step(&panel, w, &keys, &id, by)
+        },
+    ));
+    let id = r.thread.clone();
+    p.built.borrow_mut().insert(id.clone(), line);
+    if p.want_row.borrow().as_deref() == Some(id.as_str()) {
+        p.want_row.take();
+        w.set_focus(Some(line));
+    }
+    // A row built again (its thread changed or moved) keeps the keyboard it had.
+    let panel = p.clone();
+    w.on_cleanup(move |w| {
+        let mut built = panel.built.borrow_mut();
+        if built.get(&id) == Some(&line) {
+            built.remove(&id);
+        }
+        if w.focus.map(|f| f.1) == Some(line) {
+            match built.get(&id).copied() {
+                Some(other) => {
+                    drop(built);
+                    w.set_focus(Some(other));
+                }
+                None => {
+                    panel.want_row.replace(Some(id.clone()));
+                }
+            }
+        }
+    });
+    let (panel, id, stop) = (p.clone(), r.thread.clone(), nav.stop);
     let unread = attention.then(|| Arc::<str>::from("Unread"));
     w.effect(move |w| {
         w.get(panel.conversation);
         let shown = w.get(panel.page) == Page::Conversation && *panel.thread.borrow() == id;
+        let tab = w.read(stop) == id;
         w.untrack(|w| {
+            w.rows.handlers.entry(line).or_default().focusable = tab;
             w.set_visual(
                 bar,
                 Visual {
@@ -593,6 +733,47 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
         if active.is_empty() && q.search.is_empty() {
             return;
         }
+        // Nothing found: says where, with the way out; never the first-use page.
+        if total == 0 {
+            let said = if active.is_empty() {
+                format!("No threads match “{}”", q.search)
+            } else {
+                format!("No threads in {}", active.join(" · "))
+            };
+            w.untrack(|w| {
+                let line = look::stack(w, slot);
+                let n = w.label(
+                    line,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(look::SMALL, SECONDARY),
+                    &said,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Threads found".into()),
+                        value: Some(said.into()),
+                        live: Some(lince_content::rows::Live::Polite),
+                        ..Default::default()
+                    },
+                );
+                look::text_button(w, line, "Clear filter", move |w| {
+                    let group = w.peek(query).unwrap_or_default().group;
+                    w.set(
+                        query,
+                        Query {
+                            group,
+                            ..Query::default()
+                        },
+                    );
+                    if w.rows.is_live(search) {
+                        w.set_field_text(search, "");
+                    }
+                });
+            });
+            return;
+        }
         let said = format!(
             "{} · {total} thread{}",
             if active.is_empty() {
@@ -713,6 +894,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         });
         buttons.push(n);
     }
+    arrows(w, &buttons);
     let page = p.page;
     w.effect(move |w| {
         let voice = w.get(page) == Page::Settings(Section::Voice);
@@ -734,6 +916,7 @@ pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name:
     let n = icon::icon_button(w, parent, Icon::Previous, name, move |w| {
         w.set(drawer, true)
     });
+    p.drawer_button.set(n);
     w.semantics(
         n,
         Semantics {

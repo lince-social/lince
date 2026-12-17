@@ -3,6 +3,7 @@
 //! what each one is doing as a mark on its face. Motion is one face's square at a time, at most
 //! ten writes a second and eight moving faces, and none with reduced motion.
 use super::*;
+use lince_content::image::ImageFit;
 use lince_content::style::{Align, Dir};
 use lince_content::world::{Spin, Stroke};
 use lince_controls::theme::Token;
@@ -77,29 +78,113 @@ pub(super) fn face(
     fiote: bool,
     size: f32,
 ) -> NodeIdx {
+    draw(w, parent, id, name, initials, tint, fiote, size, None)
+}
+
+/// A participant's face, `size` px: their picture when they have one, over their initials.
+pub(super) fn of(w: &mut World, parent: NodeIdx, person: &Person, size: f32) -> NodeIdx {
+    draw(
+        w,
+        parent,
+        &person.id,
+        &person.name,
+        &person.initials,
+        person.tint,
+        person.fiote(),
+        size,
+        person.picture.as_deref(),
+    )
+}
+
+/// Pictures read whole at most this large.
+const PICTURE_BYTES: u64 = 1 << 20;
+
+/// [`face`], with the picture at `picture` over the initials: clipped to the face's shape, and
+/// the initials show where it is still on its way or failed to load.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a face's parts as the Cell reports them"
+)]
+fn draw(
+    w: &mut World,
+    parent: NodeIdx,
+    id: &str,
+    name: &str,
+    initials: &str,
+    tint: u8,
+    fiote: bool,
+    size: f32,
+    picture: Option<&str>,
+) -> NodeIdx {
     let (shown, tint) = if initials.is_empty() {
         local(id, name)
     } else {
         (initials.to_owned(), tint)
     };
+    let picture = picture.map(str::trim).filter(|s| !s.is_empty());
+    let centred = LayoutStyle::row()
+        .fixed(size, size)
+        .align(Align::Centre, Align::Centre);
     let n = w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::row()
+        if picture.is_some() {
+            LayoutStyle {
+                dir: Dir::Free,
+                ..LayoutStyle::default()
+            }
             .fixed(size, size)
-            .align(Align::Centre, Align::Centre),
+        } else {
+            centred
+        },
         Visual {
             fill: TINTS[usize::from(tint) % TINTS.len()],
             radius: corner(fiote, size),
             ..Visual::NONE
         },
     );
+    let letters = if picture.is_some() {
+        w.node(n, NodeKind::Box, centred, Visual::NONE)
+    } else {
+        n
+    };
     w.label(
-        n,
+        letters,
         LayoutStyle::default(),
         look::text((size * 0.42).round().max(8.), look::INK),
         &shown,
     );
+    if let Some(source) = picture {
+        let frame = w.node(
+            n,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(size, size).clip(),
+            Visual {
+                radius: corner(fiote, size),
+                ..Visual::NONE
+            },
+        );
+        let fill = LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.));
+        let image = if source.starts_with('/') {
+            let key = w.ext::<Pictures>().and_then(|p| (p.0)(w, source));
+            key.map(|key| w.image(frame, fill, Visual::NONE, key, ImageFit::Fill))
+        } else {
+            Some(w.image_source(
+                frame,
+                fill,
+                Visual::NONE,
+                source,
+                PICTURE_BYTES,
+                ImageFit::Fill,
+            ))
+        };
+        // The face is the image others hear of; the picture inside it is not another.
+        if let Some(image) = image {
+            w.rows.semantics.remove(&image);
+        }
+    }
     let name: Arc<str> = if name.is_empty() {
         shown.into()
     } else {
@@ -169,16 +254,7 @@ pub(super) fn stack(
             .fixed(size, size),
             Visual::NONE,
         );
-        face(
-            w,
-            square,
-            &person.id,
-            &person.name,
-            &person.initials,
-            person.tint,
-            person.fiote(),
-            size,
-        );
+        of(w, square, person, size);
         mark(p, w, square, &person.activity, person.fiote(), size);
     }
     if more > 0 {
@@ -401,10 +477,12 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
     );
     let panel = p.clone();
     let name = name.to_owned();
-    // One's own messages have no face: in a thread where the only person is the local one, a
-    // message that no Fiote wrote is theirs.
+    // One's own messages have no face, in shared threads too: the participant the Cell names as
+    // the local person (`me`) wrote them. Before it names one, a thread whose only person is the
+    // local one has their messages as those no Fiote wrote.
     let person = w.memo(move |w| {
         w.get(panel.redraw);
+        let me = w.get(panel.me);
         let data = panel.data.borrow();
         let s = data.as_ref().map(|s| &s.visible);
         let people: Vec<Person> = s
@@ -418,9 +496,15 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
         let found = people.iter().find(|p| p.name == name).cloned();
         let fiote = found.as_ref().is_some_and(Person::fiote)
             || s.is_some_and(|s| array(&s["fiotes"]).iter().any(|f| text(f, "title") == name));
-        let persons = people.iter().filter(|p| !p.fiote()).count();
-        if !fiote && !people.is_empty() && persons <= 1 {
-            return None;
+        match people.iter().find(|p| !me.is_empty() && p.id == me) {
+            Some(mine) if mine.name == name => return None,
+            Some(_) => (),
+            None => {
+                let persons = people.iter().filter(|p| !p.fiote()).count();
+                if !fiote && !people.is_empty() && persons <= 1 {
+                    return None;
+                }
+            }
         }
         Some(found.unwrap_or_else(|| Person {
             id: name.clone(),
@@ -431,16 +515,7 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
     w.effect(move |w| {
         let Some(person) = w.read(person) else { return };
         w.untrack(|w| {
-            face(
-                w,
-                slot,
-                &person.id,
-                &person.name,
-                &person.initials,
-                person.tint,
-                person.fiote(),
-                size,
-            );
+            of(w, slot, &person, size);
         });
     });
 }

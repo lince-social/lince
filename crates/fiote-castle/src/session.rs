@@ -58,6 +58,9 @@ pub struct Place {
 pub struct Placing(pub Rc<dyn Fn(&mut World, ItemId, Place)>);
 /// Whether the person asked for reduced motion: Appearance's setting, read tracked.
 pub struct ReducedMotion(pub Rc<dyn Fn(&mut World) -> bool>);
+/// The picture at an absolute path on this computer (a participant's face), read once by the
+/// Program; `None` when it cannot be read. Other sources are fetched as any picture.
+pub struct Pictures(pub Rc<dyn Fn(&mut World, &str) -> Option<lince_content::image::ImageKey>>);
 
 pub const PREFIX: &str = "fiote.session ";
 pub const WATCH: &str = "fiote.watch ";
@@ -122,6 +125,8 @@ struct Person {
     initials: String,
     tint: u8,
     activity: String,
+    /// Where the picture is: an absolute path on this computer, or a source the Program fetches.
+    picture: Option<String>,
 }
 
 impl Person {
@@ -280,9 +285,33 @@ pub struct Panel {
     mentioned: Signal<Vec<String>>,
     /// The workspace access controls of the shown thread, from the Program.
     access: RefCell<Option<Rc<dyn Fn(&mut World, NodeIdx)>>>,
+    /// The local person's id, as the Cell reports it: their own messages have no face.
+    me: Signal<String>,
+    /// The thread whose row holds the list's place in the Tab order; arrows move it.
+    cursor: Signal<String>,
+    /// The threads' rows built now, and the row to take the keyboard once it is built.
+    built: RefCell<BTreeMap<String, NodeIdx>>,
+    want_row: RefCell<Option<String>>,
+    /// The sidebar's Search and New thread's message field while they are built.
+    search: Cell<NodeIdx>,
+    message: Cell<NodeIdx>,
+    /// The button that opened the drawer: it takes the keyboard back when the drawer closes.
+    drawer_button: Cell<NodeIdx>,
+    /// What takes the keyboard once its page is built again.
+    refocus: Cell<Refocus>,
     /// What the Settings pages keep while the Castle is open (drafts, the accounts, the open
     /// Fiote).
     settings: settings::State,
+}
+
+/// What takes the keyboard once its page is built again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Refocus {
+    Nothing,
+    /// The sidebar's Search (Ctrl+F from Settings).
+    Search,
+    /// The conversation's "…" (Escape from Thread details, which it opened).
+    Menu,
 }
 
 /// The sidebar's width.
@@ -418,6 +447,156 @@ fn first_focusable(w: &World, root: NodeIdx) -> Option<NodeIdx> {
     }
     None
 }
+/// The Castle's own keys ([`Panel::shortcut`]) wherever the keyboard is inside it: on its root,
+/// for what a focused control leaves, and on each of its text fields once it takes the keyboard,
+/// after the field's own keys (a text field never leaves a key to the root).
+fn keys(p: &Rc<Panel>, w: &mut World, root: NodeIdx) {
+    use lince_content::vocab::Mods;
+    let panel = p.clone();
+    let h = w.rows.handlers.entry(root).or_default();
+    let old = h.key_mods.take();
+    h.key_mods = Some(Rc::new(
+        move |w: &mut World, n: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
+            old.as_ref().is_some_and(|o| o(w, n, ks, mods, repeat)) || panel.shortcut(w, ks, mods)
+        },
+    ));
+    // The handler each field carries now, by address: a field is given the keys once.
+    let given: Rc<RefCell<BTreeMap<NodeIdx, usize>>> = Rc::default();
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some(n) = w.focus_tracked() else { return };
+        w.untrack(|w| {
+            if w.rows.item.get(n as usize) != Some(&panel.item) || !w.fields.contains_key(&n) {
+                return;
+            }
+            let h = w.rows.handlers.entry(n).or_default();
+            let now = h
+                .key_mods
+                .as_ref()
+                .map(|f| Rc::as_ptr(f) as *const () as usize);
+            if now.is_some() && given.borrow().get(&n).copied() == now {
+                return;
+            }
+            let old = h.key_mods.take();
+            let p = panel.clone();
+            let f: lince_content::rows::KeyModsHandler = Rc::new(
+                move |w: &mut World, node: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
+                    old.as_ref().is_some_and(|o| o(w, node, ks, mods, repeat))
+                        || p.shortcut(w, ks, mods)
+                },
+            );
+            given
+                .borrow_mut()
+                .insert(n, Rc::as_ptr(&f) as *const () as usize);
+            h.key_mods = Some(f);
+        });
+    });
+}
+/// No Shift, Ctrl, Alt or logo key held (the lock keys may be on).
+fn bare(mods: lince_content::vocab::Mods) -> bool {
+    use lince_content::vocab::Mods;
+    mods.0 & (Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER) == 0
+}
+/// A popover for control `anchor`, built by `build` under its root (given the way to close it;
+/// it returns what it built). Its first control takes the keyboard, Up and Down move between its
+/// controls, and Escape closes it; closing gives the keyboard back to `anchor` unless the person
+/// went elsewhere. `closed` runs when it closes, whatever closed it.
+fn popover(
+    w: &mut World,
+    anchor: NodeIdx,
+    title: &str,
+    size: [f32; 2],
+    build: impl Fn(&mut World, NodeIdx, &Rc<dyn Fn(&mut World)>) -> NodeIdx + 'static,
+    closed: Option<Rc<dyn Fn(&mut World)>>,
+) -> Option<ItemId> {
+    use lince_content::{
+        text::keys::keysym,
+        vocab::{Mods, PopupSide, layer},
+    };
+    use lince_controls::popup::{self, PopupDef};
+    let open: Rc<Cell<Option<ItemId>>> = Rc::default();
+    let id = open.clone();
+    let close: Rc<dyn Fn(&mut World)> = Rc::new(move |w: &mut World| {
+        if let Some(popup) = id.get() {
+            popup::close(w, popup);
+        }
+    });
+    let builder: Builder = Rc::new(move |w: &mut World, item, root| {
+        let col = build(w, root, &close);
+        popup::escape_closes(w, col, close.clone());
+        w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(
+            move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
+                let by: isize = match ks {
+                    keysym::DOWN if bare(mods) => 1,
+                    keysym::UP if bare(mods) => -1,
+                    _ => return false,
+                };
+                let order = w.focus_order(item);
+                if order.is_empty() {
+                    return true;
+                }
+                let at = w
+                    .focus
+                    .filter(|(i, _)| *i == item)
+                    .and_then(|(_, n)| order.iter().position(|x| *x == n));
+                let next = at.map_or(0, |i| {
+                    (i as isize + by).rem_euclid(order.len() as isize) as usize
+                });
+                w.set_focus(Some(order[next]));
+                true
+            },
+        ));
+        if let Some(first) = first_focusable(w, col) {
+            w.set_focus(Some(first));
+        }
+    });
+    let shown = open.clone();
+    let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
+        if let Some(f) = &closed {
+            f(w);
+        }
+        let inside = match w.focus {
+            Some((i, n)) => Some(i) == shown.get() || !w.rows.is_live(n),
+            None => true,
+        };
+        if inside && w.rows.is_live(anchor) {
+            w.set_focus(Some(anchor));
+        }
+    });
+    let popup = popup::open(
+        w,
+        anchor,
+        PopupDef {
+            title: title.into(),
+            size,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        builder,
+        Some(on_close),
+    );
+    open.set(popup);
+    popup
+}
+/// Up and Down move between `controls`, in their order.
+fn arrows(w: &mut World, controls: &[NodeIdx]) {
+    use lince_content::{text::keys::keysym, vocab::Mods};
+    let all: Rc<[NodeIdx]> = Rc::from(controls);
+    for (i, n) in controls.iter().enumerate() {
+        let all = all.clone();
+        w.rows.handlers.entry(*n).or_default().key_mods = Some(Rc::new(
+            move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
+                let to = match ks {
+                    keysym::DOWN if bare(mods) => (i + 1) % all.len(),
+                    keysym::UP if bare(mods) => (i + all.len() - 1) % all.len(),
+                    _ => return false,
+                };
+                w.set_focus(Some(all[to]));
+                true
+            },
+        ));
+    }
+}
 /// Whether node `n` is `root` or lies under it.
 fn under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
     loop {
@@ -485,6 +664,14 @@ impl Panel {
             marking: Default::default(),
             mentioned: w.signal(Vec::new()),
             access: Default::default(),
+            me: w.signal(String::new()),
+            cursor: w.signal(String::new()),
+            built: Default::default(),
+            want_row: Default::default(),
+            search: Cell::new(lince_content::rows::NIL),
+            message: Cell::new(lince_content::rows::NIL),
+            drawer_button: Cell::new(lince_content::rows::NIL),
+            refocus: Cell::new(Refocus::Nothing),
             settings: settings::State::new(w),
         })
     }
@@ -566,6 +753,70 @@ impl Panel {
     /// The caret goes to the message field when the conversation is next shown.
     pub fn focus_composer(&self) {
         self.focus.set(true);
+    }
+    /// The Castle's own keys while the keyboard is inside it, after the focused control's own:
+    /// Ctrl+F goes to Search and Ctrl+N to New thread (no command of the Program uses either),
+    /// and Escape closes Thread details, giving the keyboard back to the "…" that opened it.
+    fn shortcut(self: &Rc<Self>, w: &mut World, ks: u32, mods: lince_content::vocab::Mods) -> bool {
+        use lince_content::{text::keys::keysym, vocab::Mods};
+        let ctrl = mods.has(Mods::CTRL)
+            && !mods.has(Mods::SHIFT)
+            && !mods.has(Mods::ALT)
+            && !mods.has(Mods::SUPER);
+        let page = w.peek(self.page).unwrap_or(Page::NewThread);
+        match ks {
+            0x66 | 0x46 if ctrl => self.find(w, page),
+            0x6e | 0x4e if ctrl => {
+                let field = self.message.get();
+                if page != Page::NewThread {
+                    // Its message field takes the keyboard when it is built.
+                    self.open_new(w);
+                } else if w.rows.is_live(field) {
+                    w.set(self.drawer, false);
+                    w.set_focus(Some(field));
+                }
+                true
+            }
+            keysym::ESCAPE if bare(mods) => {
+                if page != Page::Details || w.peek(self.drawer).unwrap_or(false) {
+                    return false;
+                }
+                self.refocus.set(Refocus::Menu);
+                self.open_page(w, Page::Conversation);
+                true
+            }
+            _ => false,
+        }
+    }
+    /// The keyboard to Search: back from Settings first, or out of the drawer.
+    fn find(self: &Rc<Self>, w: &mut World, page: Page) -> bool {
+        if self.compact.get() {
+            return false;
+        }
+        let narrow = w.item_size(self.item)[0] < NARROW;
+        if let Page::Settings(_) = page {
+            let before = match self.before.get() {
+                Page::Settings(_) => Page::NewThread,
+                page => page,
+            };
+            self.refocus.set(Refocus::Search);
+            self.open_page(w, before);
+            if narrow {
+                w.set(self.drawer, true);
+            }
+            return true;
+        }
+        let search = self.search.get();
+        if !w.rows.is_live(search) {
+            return false;
+        }
+        if narrow && !w.peek(self.drawer).unwrap_or(false) {
+            // The drawer gives its first control, Search, the keyboard.
+            w.set(self.drawer, true);
+            return true;
+        }
+        w.set_focus(Some(search));
+        true
     }
     fn fields(&self, mut extra: Value) -> Value {
         extra["record"] = self.record.borrow().clone().into();
@@ -725,6 +976,7 @@ impl Panel {
         {
             self.record.replace(record.into());
         }
+        self.know_me(w, &snapshot.visible);
         self.spoken(
             w,
             &snapshot.visible["assistant_request"],
@@ -733,6 +985,13 @@ impl Panel {
         self.data.replace(Some(snapshot));
         if visible_change {
             w.notify(self.redraw.id);
+        }
+    }
+    /// The local person's id from a status (`me`), when it names one.
+    fn know_me(&self, w: &mut World, s: &Value) {
+        let me = text(s, "me");
+        if !me.is_empty() && w.peek(self.me).as_deref() != Some(me) {
+            w.set(self.me, me.to_owned());
         }
     }
     /// Settings → Providers: `/connect`, `/login` and a Record's account entry.
@@ -759,6 +1018,11 @@ impl Panel {
             w.notify(self.target_changed.id);
         }
         w.notify(self.conversation.id);
+        w.set(self.cursor, thread.to_owned());
+        // Chosen in the drawer, which closes: the caret goes to the message field.
+        if w.peek(self.drawer).unwrap_or(false) {
+            self.focus.set(true);
+        }
         self.open_page(w, Page::Conversation);
         self.mark(w, thread, None);
     }
@@ -1067,6 +1331,7 @@ impl Panel {
                 },
             );
             let main = w.node(frame, NodeKind::Box, main_layout, Visual::NONE);
+            keys(&p, w, root);
             let item = p.item;
             let compact = p.compact.get();
             let narrow = w.memo(move |w| compact || w.item_size(item)[0] < NARROW);
@@ -1089,15 +1354,22 @@ impl Panel {
                 });
             });
             // The drawer covers the page and takes the keyboard; Escape gives it back.
+            let panel = p.clone();
             w.effect(move |w| {
                 if !(w.read(narrow) && w.get(drawer)) {
                     return;
                 }
                 w.untrack(|w| {
+                    let opener = panel.drawer_button.get();
                     lince_controls::popup::escape_closes(
                         w,
                         side,
-                        Rc::new(move |w: &mut World| w.set(drawer, false)),
+                        Rc::new(move |w: &mut World| {
+                            w.set(drawer, false);
+                            if w.rows.is_live(opener) {
+                                w.set_focus(Some(opener));
+                            }
+                        }),
                     );
                     if let Some(first) = first_focusable(w, side) {
                         w.set_focus(Some(first));

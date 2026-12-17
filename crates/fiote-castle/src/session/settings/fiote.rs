@@ -6,19 +6,27 @@
 //! the typed values stay.
 use super::fiotes::state;
 use super::parts::{
-    Choice, Choices, Chosen, Row, SECONDARY, action, array, ask, back, buttons, closed, confirm,
-    field, line, note, picker, primary, row, scroll, section, switch, text, watch, words,
+    Choice, Choices, Chosen, Row, SECONDARY, action, array, ask, back, beside, buttons, closed,
+    confirm, field, guard, line, note, picker, primary, row, scroll, section, switch, text, watch,
+    words,
 };
 use super::{Leave, Panel, account_label, connect, open_thread, refresh};
 use lince_content::{
+    image::ImageFit,
     reactive::{Memo, RtExt, Signal},
     rows::{NodeIdx, NodeKind, Role, Semantics},
     style::{Align, LayoutStyle, Sizing, Visual},
-    world::World,
+    vocab::{FileMode, FileScope},
+    world::{ShellEvent, World},
 };
 use lince_controls::{dropdown, look};
 use serde_json::{Value, json};
-use std::{rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+    sync::Arc,
+};
 
 /// The staged settings of one Fiote.
 #[derive(Clone, Default)]
@@ -36,6 +44,9 @@ pub(super) struct Draft {
     budget: String,
     /// What changed by itself when a model was chosen.
     notes: Vec<String>,
+    /// A folder chosen here and not saved: "name [file:…]" as granted by the picker (the adapter
+    /// resolves it), or empty for the parent's.
+    folder: Option<String>,
 }
 
 fn kib(settings: &Value) -> String {
@@ -56,6 +67,7 @@ impl Draft {
             account: None,
             budget: kib(settings),
             notes: Vec::new(),
+            folder: None,
         }
     }
 
@@ -78,7 +90,7 @@ impl Draft {
         if differs("fast") {
             out.push("Speed");
         }
-        if differs("directory") {
+        if self.folder.is_some() {
             out.push("Folder");
         }
         if self.budget.trim() != self.base_budget {
@@ -142,6 +154,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let st = &p.settings;
     w.set(st.saved, "".into());
     w.set(st.leave, None);
+    w.set(st.beside, Arc::new(BTreeMap::new()));
     refresh(p, w);
     let (fiote, note) = (st.fiote, st.note);
     watch(p, w, record, true, move |w, reply| match reply {
@@ -184,6 +197,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
         });
     });
     let reset = w.signal(0u64);
+    let picking = Rc::new(Cell::new(None));
+    granted(p, w, record, picking.clone());
     let page = w.node(
         host,
         NodeKind::Box,
@@ -196,11 +211,11 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let body = scroll(w, page);
     let panel = p.clone();
     back(w, body, "Fiotes", move |w| leave(&panel, w, Leave::Back));
-    header(p, w, body, record);
+    header(p, w, body, record, status, &picking);
     status_line(p, w, body, record, status);
     who(p, w, body, record, status);
     uses(p, w, body, record);
-    touches(p, w, body, record, status, reset);
+    touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);
     let (panel, rec) = (p.clone(), record.to_owned());
     closed(w, body, "Advanced", move |w, body| {
@@ -238,7 +253,17 @@ fn entry(p: &Panel, w: &mut World, record: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn header(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+/// A picture larger than this is not shown.
+const PICTURE_BYTES: u64 = 4 << 20;
+
+fn header(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    picking: &Rc<Cell<Option<Picking>>>,
+) {
     let head = w.node(
         body,
         NodeKind::Box,
@@ -256,12 +281,45 @@ fn header(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
             t => t.to_owned(),
         }
     });
+    // Its picture when it has one (a media reference the Cell gives), else its initials.
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let pictured = w.memo(move |w| {
+        let s = w.read(status);
+        let f = entry(&panel, w, &rec);
+        [&s["picture"], &s["face"]["picture"], &f["picture"]]
+            .into_iter()
+            .find_map(|v| v.as_str().filter(|v| !v.is_empty()).map(str::to_owned))
+    });
     let face = w.node(head, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
     let rec = record.to_owned();
     w.effect(move |w| {
         let shown = w.read(name);
-        w.untrack(|w| {
-            crate::session::faces::face(w, face, &rec, &shown, "", 0, true, 40.);
+        let source = w.read(pictured);
+        w.untrack(|w| match source {
+            Some(source) => {
+                let n = w.image_source(
+                    face,
+                    LayoutStyle::default().fixed(40., 40.),
+                    Visual {
+                        radius: 10.,
+                        ..Visual::NONE
+                    },
+                    &source,
+                    PICTURE_BYTES,
+                    ImageFit::Contain,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some(format!("{shown}'s picture").into()),
+                        ..Default::default()
+                    },
+                );
+            }
+            None => {
+                crate::session::faces::face(w, face, &rec, &shown, "", 0, true, 40.);
+            }
         });
     });
     let title = w.bound_label(
@@ -292,6 +350,32 @@ fn header(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
             })
         },
     );
+    let row = buttons(w, body);
+    let (panel, pick) = (p.clone(), picking.clone());
+    let b = action(w, row, "Change picture", move |w| {
+        choose(&panel, w, &pick, Picking::Picture)
+    });
+    guard(w, b);
+    let removing = look::row(w, row, 0.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        if w.read(pictured).is_none() {
+            return;
+        }
+        w.untrack(|w| {
+            let (p, r) = (panel.clone(), rec.clone());
+            let b = action(w, removing, "Remove picture", move |w| {
+                picture(&p, w, &r, None)
+            });
+            guard(w, b);
+        });
+    });
+    note(
+        w,
+        body,
+        "On and Off apply from the next reply. Off only stops it answering: everything here stays editable.",
+    );
+    beside(p, w, body, &["On"]);
 }
 
 /// Ready · Working · Off · Needs a provider, and the step that makes it ready.
@@ -706,6 +790,7 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
         });
     });
     note(w, s, "Used by new threads. Current threads keep theirs.");
+    beside(p, w, s, &["Model", "Thinking", "Speed"]);
     let notes = look::column(w, s, 4.);
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
@@ -732,73 +817,150 @@ fn touches(
     body: NodeIdx,
     record: &str,
     status: Memo<Value>,
-    reset: Signal<u64>,
+    picking: &Rc<Cell<Option<Picking>>>,
 ) {
     let s = section(w, body, "What it may touch");
     let value = line(w, s, "Folder");
     let shown = look::column(w, value, 4.);
     let (panel, rec) = (p.clone(), record.to_owned());
     let folder = w.memo(move |w| w.read(status)["working_directory"].clone());
-    let changing = w.signal(false);
+    let pick = picking.clone();
     w.effect(move |w| {
         let wd = w.read(folder);
-        let staged = read(&panel, w, &rec, |d| {
-            (d.settings["directory"] != d.base["directory"])
-                .then(|| text(&d.settings, "directory").to_owned())
-        })
-        .flatten();
+        let staged = read(&panel, w, &rec, |d| d.folder.clone()).flatten();
         w.untrack(|w| {
             let row = buttons(w, shown);
             let effective = text(&wd, "effective");
             let source = text(&wd, "source");
             let said = match (&staged, effective.is_empty()) {
-                (Some(path), _) if path.is_empty() => "The parent's folder, once saved".to_owned(),
-                (Some(path), _) => format!("{path}, once saved"),
+                (Some(chosen), _) if chosen.is_empty() => {
+                    "The parent's folder, once saved".to_owned()
+                }
+                (Some(chosen), _) => format!("{}, once saved", chosen_name(chosen)),
                 (None, true) => "No folder".to_owned(),
                 (None, false) if source.is_empty() => effective.to_owned(),
                 (None, false) => format!("{effective} · from {source}"),
             };
             words(w, row, &said);
-            action(w, row, "Change", move |w| w.set(changing, true));
-            if !text(&wd, "configured").is_empty()
-                || staged.as_deref().is_some_and(|s| !s.is_empty())
-            {
+            let (p, k) = (panel.clone(), pick.clone());
+            let b = action(w, row, "Change", move |w| {
+                choose(&p, w, &k, Picking::Folder)
+            });
+            guard(w, b);
+            // Its own folder is stored: the parent's is a change; none stored: nothing to save.
+            let own = !text(&wd, "configured").is_empty();
+            if own || staged.as_deref().is_some_and(|s| !s.is_empty()) {
                 let (p, r) = (panel.clone(), rec.clone());
-                action(w, row, "Use parent's", move |w| {
-                    stage(&p, w, &r, |d| d.settings["directory"] = "".into())
+                let b = action(w, row, "Use parent's", move |w| {
+                    stage(&p, w, &r, |d| d.folder = own.then(String::new))
                 });
+                guard(w, b);
             }
             note(w, shown, text(&wd, "error"));
         });
     });
-    let form = look::column(w, value, 4.);
+    note(
+        w,
+        value,
+        "From the next reply, in every thread. It can run commands there as you.",
+    );
+    beside(p, w, value, &["Folder"]);
+}
+
+/// The name a granted file or folder was chosen by, without its grant.
+fn chosen_name(chosen: &str) -> &str {
+    chosen
+        .rsplit_once(" [file:")
+        .map_or(chosen, |(name, _)| name)
+}
+
+/// What this page asked the file picker for.
+#[derive(Clone, Copy)]
+enum Picking {
+    Folder,
+    Picture,
+}
+
+/// Opens the file picker for a folder or for one picture.
+fn choose(p: &Rc<Panel>, w: &mut World, picking: &Cell<Option<Picking>>, what: Picking) {
+    if p.directory_pick.borrow().is_some() || p.entry.pick.get().is_some() {
+        w.set(
+            p.settings.note,
+            "Finish choosing the other file first.".into(),
+        );
+        return;
+    }
+    picking.set(Some(what));
+    let scope = match what {
+        Picking::Folder => FileScope::Folder,
+        Picking::Picture => FileScope::File,
+    };
+    w.pick_file(p.item, FileMode::Read, scope, false);
+}
+
+/// What the picker granted this page: a folder is staged; a picture is saved at once. Both go
+/// to the Cell as "name [file:…]", which the adapter resolves to the granted path.
+fn granted(p: &Rc<Panel>, w: &mut World, record: &str, picking: Rc<Cell<Option<Picking>>>) {
     let (panel, rec) = (p.clone(), record.to_owned());
-    w.effect(move |w| {
-        if !w.get(changing) {
-            return;
+    w.on_shell(Rc::new(move |w, event| match event {
+        ShellEvent::FileGranted { item, grants } if *item == panel.item => {
+            let Some(what) = picking.take() else {
+                return;
+            };
+            let Some(g) = grants.first() else {
+                return;
+            };
+            let name = g.name.replace(['\r', '\n', '[', ']'], " ");
+            let chosen = format!("{name} [{}]", g.source);
+            match what {
+                Picking::Folder => stage(&panel, w, &rec, |d| d.folder = Some(chosen)),
+                Picking::Picture if !image(&name) => w.set(
+                    panel.settings.note,
+                    "Choose a picture: a PNG, JPEG, WebP or GIF file.".into(),
+                ),
+                Picking::Picture => picture(&panel, w, &rec, Some(chosen)),
+            }
         }
-        w.get(reset);
-        w.untrack(|w| {
-            let current = read(&panel, w, &rec, |d| {
-                text(&d.settings, "directory").to_owned()
-            })
-            .unwrap_or_default();
-            let path = field(w, form, "Folder path", &current, 4096);
-            w.set_focus(Some(path));
-            let row = buttons(w, form);
-            let (p, r) = (panel.clone(), rec.clone());
-            let choose = Rc::new(move |w: &mut World| {
-                let typed = look::field_text(w, path);
-                stage(&p, w, &r, |d| d.settings["directory"] = typed.into());
-                w.set(changing, false);
-            });
-            let submit = choose.clone();
-            look::on_submit(w, path, move |w| submit(w));
-            primary(w, row, "Use this folder", move |w| choose(w));
-            action(w, row, "Cancel", move |w| w.set(changing, false));
-        });
-    });
-    note(w, s, "Can run commands there as you.");
+        ShellEvent::FileRefused { item, reason }
+            if *item == panel.item && picking.take().is_some() =>
+        {
+            w.set(panel.settings.note, reason.to_string().into());
+        }
+        _ => (),
+    }));
+}
+
+/// Whether a file by this name is a picture a face can show.
+fn image(name: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    matches!(
+        extension.as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "gif")
+    )
+}
+
+/// Gives the Fiote picture `chosen`, or takes its picture away.
+fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
+    let note = p.settings.note;
+    let removed = chosen.is_none();
+    w.set(note, "Saving the picture…".into());
+    ask(
+        p,
+        w,
+        "Picture",
+        json!({"record":record,"picture":chosen}),
+        move |w, reply| match reply {
+            Ok(s) => {
+                let said: Arc<str> = match text(&s.visible, "saved") {
+                    "" if removed => "Picture removed.".into(),
+                    "" => "Picture saved.".into(),
+                    saved => saved.into(),
+                };
+                w.set(note, said);
+            }
+            Err(e) => w.set(note, e),
+        },
+    );
 }
 
 /// What it is doing: one list, newest first, of its runs, its assigned work and what it asked
@@ -1026,6 +1188,7 @@ fn advanced(
         .unwrap_or_default();
     let limit = field(w, value, "Context limit", &initial, 3);
     note(w, value, "KiB, between 8 and 512. Empty: the model's own.");
+    beside(p, w, value, &["Context limit"]);
     let (panel, rec) = (p.clone(), record.to_owned());
     w.effect(move |w| {
         w.get(reset);
@@ -1212,6 +1375,9 @@ struct Job {
     budget: Option<u64>,
     then: Option<Leave>,
     reset: Signal<u64>,
+    /// What the Cell said when it stored the settings, and the folder.
+    configured: RefCell<String>,
+    moved: RefCell<String>,
 }
 
 fn save(p: &Rc<Panel>, w: &mut World, record: &str, then: Option<Leave>, reset: Signal<u64>) {
@@ -1242,6 +1408,8 @@ fn save(p: &Rc<Panel>, w: &mut World, record: &str, then: Option<Leave>, reset: 
         budget,
         then,
         reset,
+        configured: RefCell::default(),
+        moved: RefCell::default(),
     });
     account_step(job, w);
 }
@@ -1271,16 +1439,9 @@ fn account_step(job: Rc<Job>, w: &mut World) {
 
 fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
     let changes = job.draft.changes();
-    let wanted = [
-        "On",
-        "Model",
-        "Thinking",
-        "Speed",
-        "Folder",
-        "Context limit",
-    ];
+    let wanted = ["On", "Model", "Thinking", "Speed", "Context limit"];
     if !changes.iter().any(|c| wanted.contains(c)) {
-        return behavior_step(job, w);
+        return folder_step(job, w);
     }
     let mut settings = job.draft.settings.clone();
     if let Some(stored) = after.filter(Value::is_object) {
@@ -1305,6 +1466,37 @@ fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
                 if !same(&s.visible["settings"], &settings) {
                     return fail(&job, w, "The Fiote kept other settings than the ones sent.");
                 }
+                job.configured.replace(saved.to_owned());
+                folder_step(job, w);
+            }
+            Err(e) => fail(&job, w, &e),
+        },
+    );
+}
+
+/// The folder goes on its own: the adapter resolves the picker's grant to its path.
+fn folder_step(job: Rc<Job>, w: &mut World) {
+    let Some(folder) = job.draft.folder.clone() else {
+        return behavior_step(job, w);
+    };
+    let fields = json!({"record":job.record,"directory":folder});
+    let panel = job.panel.clone();
+    ask(
+        &panel,
+        w,
+        "WorkingDirectory",
+        fields,
+        move |w, reply| match reply {
+            Ok(s) => {
+                let saved = text(&s.visible, "saved");
+                if !saved.is_empty() && !saved.starts_with("Saved") {
+                    return fail(&job, w, saved);
+                }
+                let own = text(&s.visible["working_directory"], "configured");
+                if folder.is_empty() != own.is_empty() {
+                    return fail(&job, w, "The Fiote kept the folder it had.");
+                }
+                job.moved.replace(saved.to_owned());
                 behavior_step(job, w);
             }
             Err(e) => fail(&job, w, &e),
@@ -1348,6 +1540,19 @@ fn done(job: &Job, w: &mut World) {
             *d = Draft::new(&settings, &d.behavior.clone());
         }
     }
+    // Beside each field saved: when it applies, when the Cell said more than "Saved".
+    let mut said = BTreeMap::new();
+    for change in job.draft.changes() {
+        let words = if change == "Folder" {
+            job.moved.borrow().clone()
+        } else {
+            job.configured.borrow().clone()
+        };
+        if words.starts_with("Saved") && words.len() > "Saved".len() {
+            said.insert(change, Arc::<str>::from(words.as_str()));
+        }
+    }
+    w.set(st.beside, Arc::new(said));
     w.set(st.saved, "Saved".into());
     let n = w.peek(job.reset).unwrap_or_default();
     w.set(job.reset, n.wrapping_add(1));

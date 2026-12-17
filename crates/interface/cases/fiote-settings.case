@@ -32,6 +32,12 @@ click button "Create" in "Fiote Castle"
 wait for button "Back to fiotes" in "Fiote Castle"
 wait rest
 settle 0.5
+# Its face can take a picture; with none there is nothing to remove. Its folder is chosen in
+# the file picker, never typed.
+expect button "Change picture" in "Fiote Castle"
+expect button "Remove picture" in "Fiote Castle" absent
+expect button "Change" in "Fiote Castle"
+expect field "Folder path" in "Fiote Castle" absent
 
 # 3. One edit, one outcome: a context limit stages a draft and the save bar; Cancel puts the
 #    stored value back and the bar goes.

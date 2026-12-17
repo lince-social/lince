@@ -1,12 +1,16 @@
 # The Fiote Castle's frame (Fiote.md, The frame): a sidebar beside one page. A Castle with no
-# thread opens at New thread; Settings replaces both columns with its sections and "←" goes back
-# to the threads. The case runs in a Cell of its own, with no Fiote and no thread.
+# thread opens at New thread with the caret in its message; Settings replaces both columns with its
+# sections and "←" goes back to the threads. The keyboard does everything (Fiote.md F2, Keyboard):
+# Ctrl+F goes to Search and Ctrl+N to New thread while the keyboard is in the Castle, arrows move
+# in a list, Escape closes the topmost layer and gives the keyboard back to what opened it.
+# The case runs in a Cell of its own, with no Fiote and no thread: empty history.
 case fiote_frame
 tags fiote design
 output 1600x900
 timeout 30
 
-# 1. The sidebar: Search, New thread and Settings; the page is New thread.
+# 1. The sidebar: Search, New thread and Settings; the page is New thread, ready to type, and the
+# list holds no thread.
 place "Fiote Castle"
 wait for group "Fiote Castle"
 wait for field "Search" in "Fiote Castle"
@@ -14,21 +18,68 @@ wait for button "New thread" in "Fiote Castle"
 wait for button "Settings" in "Fiote Castle"
 wait for button "Automatic" in "Fiote Castle"
 wait for combo "In" in "Fiote Castle"
+wait for field "Message" in "Fiote Castle" focused
+expect list "Threads" in "Fiote Castle" value "0 threads"
 
-# 2. Search takes the keyboard as any field.
-click field "Search" in "Fiote Castle"
+# 2. Enter sends, Shift+Enter breaks the line. With no Fiote and no Record nothing can start a
+# thread: the status says why and the text stays.
+type "First line"
+key Shift+Enter
+type "second line"
+expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+key Enter
+wait for label "Fiote status" in "Fiote Castle" other ""
+expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+expect list "Threads" in "Fiote Castle" value "0 threads"
+
+# 3. Ctrl+F: Search takes the keyboard. A search that finds nothing says so, with the way out.
+key Ctrl+F
 expect field "Search" in "Fiote Castle" focused
 type "plan"
 expect field "Search" in "Fiote Castle" value "plan"
+wait for label "Threads found" in "Fiote Castle" value "No threads match “plan”"
+click button "Clear filter" in "Fiote Castle"
+expect field "Search" in "Fiote Castle" value ""
 
-# 3. Settings: its sections instead of the threads.
+# 4. Tab goes on from Search to New thread.
+click field "Search" in "Fiote Castle"
+key Tab
+expect button "New thread" in "Fiote Castle" focused
+
+# 5. Ctrl+N: the message of New thread, its text kept.
+key Ctrl+N
+expect field "Message" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+
+# 6. A picker opened by the keyboard closes with Escape and gives it back to its control.
+click combo "In" in "Fiote Castle"
+key Escape
+expect combo "In" in "Fiote Castle" focused
+
+# 7. Settings: its sections instead of the threads; Up and Down move between them.
 click button "Settings" in "Fiote Castle"
 wait for button "Providers" in "Fiote Castle"
 wait for button "Voice" in "Fiote Castle"
 expect field "Search" in "Fiote Castle" absent
+click button "Providers" in "Fiote Castle"
+key Down
+expect button "Fiotes" in "Fiote Castle" focused
+key Up
+expect button "Providers" in "Fiote Castle" focused
 
-# 4. "←" goes back: the threads again.
+# 8. Ctrl+F from Settings: back to the threads, in Search. Leaving New thread created nothing and
+# its unsent text is still there.
+key Ctrl+F
+wait for field "Search" in "Fiote Castle" focused
+expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+expect list "Threads" in "Fiote Castle" value "0 threads"
+
+# 9. "←" goes back too, with the text kept.
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
 click button "←*" in "Fiote Castle"
 wait for field "Search" in "Fiote Castle"
 wait for button "New thread" in "Fiote Castle"
+expect field "Message" in "Fiote Castle" value "First line\nsecond line"
+expect list "Threads" in "Fiote Castle" value "0 threads"
 tree

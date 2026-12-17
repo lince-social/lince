@@ -114,11 +114,21 @@ pub(super) fn mount(
                 Ask::Instructions => "The instructions changed",
                 Ask::Recovery(_) => "A spoken request was not sent",
             };
-            w.label(
+            // Announced as it appears; it never takes the keyboard from the message field.
+            let said = w.label(
                 top,
                 LayoutStyle::default().w(Sizing::Fill(1.)),
                 look::text(look::SMALL, SECONDARY),
                 who,
+            );
+            w.semantics(
+                said,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(who.into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
             );
             let count_line = w.node(
                 top,

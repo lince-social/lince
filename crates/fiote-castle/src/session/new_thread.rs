@@ -470,6 +470,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             ..Default::default()
         },
     );
+    p.message.set(field);
     let draft = p.fresh.borrow().text.clone();
     if !draft.is_empty() {
         w.set_field_text(field, &draft);
@@ -505,7 +506,11 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             panel.fresh.borrow_mut().text = text.to_owned();
         }
     });
-    w.set_focus(Some(field));
+    // The caret is in the message, unless the person is in Search or going there (Ctrl+F).
+    let search = p.search.get();
+    if p.refocus.get() != Refocus::Search && w.focus.map(|f| f.1) != Some(search) {
+        w.set_focus(Some(field));
+    }
 }
 
 /// Creates the thread with its recipients and choices, then shows it; its first message goes

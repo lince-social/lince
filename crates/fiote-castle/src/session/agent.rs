@@ -26,15 +26,27 @@ fn config(p: &Panel, w: &World, existing: &Value) -> Result<Value, String> {
     Ok(c)
 }
 
-/// Sends an agent request for Fiote `record`; the settings line says what it answered.
+/// Sends an agent request for Fiote `record`; the settings line says what it answered. What a
+/// save of the program said (when it applies) also shows beside its fields.
 fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     let note = p.settings.note();
+    let saving = name == "AgentConfigure";
+    let panel = p.clone();
     w.set(note, "Waiting for the agent program…".into());
     settings::parts::ask(p, w, name, fields, move |w, reply| {
         let line: Arc<str> = match &reply {
-            Ok(s) => match text(&s.visible["agent_info"], "setupError") {
-                "" => "Done.".into(),
-                error => error.into(),
+            Ok(s) => match (
+                text(&s.visible["agent_info"], "setupError"),
+                text(&s.visible, "saved"),
+            ) {
+                ("", "") => "Done.".into(),
+                ("", saved) => {
+                    if saving && saved.starts_with("Saved") {
+                        settings::parts::tell(&panel, w, "Agent program", saved);
+                    }
+                    saved.into()
+                }
+                (error, _) => error.into(),
             },
             Err(e) => e.clone(),
         };
@@ -42,9 +54,47 @@ fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
     });
 }
 
+/// Asks the agent program of Fiote `record` for its choices, with no message sent.
+pub(super) fn load(p: &Rc<Panel>, w: &mut World, record: &str, current: &Value) {
+    let note = p.settings.note();
+    let fields = json!({"record":record,"config":current});
+    settings::parts::ask(p, w, "AgentOptions", fields, move |w, reply| {
+        let error: Arc<str> = match &reply {
+            Ok(s) => text(&s.visible["agent_info"], "setupError").into(),
+            Err(e) => e.clone(),
+        };
+        if !error.is_empty() {
+            w.set(note, error);
+        }
+    });
+}
+
+/// The private login terminal, in place while the agent program signs in through one: its keys
+/// go straight to the Cell that opened it, never into a thread.
+pub(super) fn terminal(w: &mut World, parent: NodeIdx, program: Signal<Arc<Value>>) {
+    let login = w.memo(move |w| {
+        let s = w.get(program);
+        let id = s["agent_info"]["terminalLogin"].as_str()?;
+        Some((text(&s, "record").to_owned(), id.to_owned()))
+    });
+    w.effect(move |w| {
+        let Some((record, id)) = w.read(login) else {
+            return;
+        };
+        w.untrack(|w| {
+            let group = operator_group(w, parent);
+            match w.ext::<lince_component_hosts::FioteLoginTerminal>() {
+                Some(terminal) => (terminal.0)(w, group, &record, &id),
+                None => caption(w, group, "Private agent login terminal unavailable"),
+            }
+        });
+    });
+}
+
 /// An agent program's own fields: what runs, with what, where. With no `current`
 /// configuration it is a new program, saved as the connection of Fiote `record`.
 pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, current: &Value) {
+    let body = operator_group(w, body);
     for (key, label) in [("command", "Agent executable"), ("directory", "Folder")] {
         p.input(
             w,
@@ -117,7 +167,6 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str,
     for (label, cmd) in [
         ("Check agent", "AgentCheck"),
         ("Save agent", "AgentConfigure"),
-        ("Load agent options", "AgentOptions"),
     ] {
         let (prior, record) = (current.clone(), record.to_owned());
         p.button(w, row, label, move |p, w| match config(p, w, &prior) {
@@ -138,10 +187,13 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str,
             Err(e) => w.set(note, e.into()),
         },
     );
+    caption(w, body, "A saved program is used from the next reply.");
+    settings::parts::beside(p, w, body, &["Agent program"]);
 }
 
 /// What an agent program says about itself: its sign-in, its check, its choices.
 pub(super) fn info(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, s: &Value) {
+    let body = operator_group(w, body);
     let agent = &s["agent_info"];
     for key in ["name", "setupError", "loginResult"] {
         caption(w, body, text(agent, key));
@@ -273,7 +325,14 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             return;
         }
         let record = p.record.borrow().clone();
-        options(p, w, body, &session["state"]["options"], Some(thread), &record);
+        options(
+            p,
+            w,
+            body,
+            &session["state"]["options"],
+            Some(thread),
+            &record,
+        );
         if session["supports_directories"].as_bool() == Some(true) {
             directories::show(p, w, body, "session.directories", &session["directories"]);
             let thread = thread.to_owned();

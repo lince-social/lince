@@ -9,13 +9,13 @@ use super::{
 };
 use crate::session::{Browser, Panel, agent};
 use lince_content::{
-    reactive::{Memo, RtExt},
+    reactive::{Memo, RtExt, Signal},
     rows::NodeIdx,
     world::World,
 };
 use lince_controls::look;
 use serde_json::{Value, json};
-use std::{rc::Rc, sync::Arc};
+use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
@@ -159,12 +159,7 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
             state: state(a),
             ..Default::default()
         };
-        let r = row(
-            w,
-            list,
-            &shown,
-            Some(opener(text(a, "id").into())),
-        );
+        let r = row(w, list, &shown, Some(opener(text(a, "id").into())));
         step(p, w, r, a);
     }
     if !found.is_empty() {
@@ -436,6 +431,7 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
 }
 
 fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
+    w.set(p.settings.beside, Arc::new(BTreeMap::new()));
     let panel = p.clone();
     back(w, body, "Providers", move |w| {
         w.set(panel.settings.providers, Providers::List)
@@ -465,9 +461,55 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         w.untrack(|w| manage(&panel, w, actions, &a));
     });
     replace_key(p, w, body, acct);
+    // An agent program: its sign-in, check and choices, with its private terminal in place.
+    let program = w.signal(Arc::new(Value::Null));
+    let panel = p.clone();
+    let harness = w.memo(move |w| {
+        let a = w.read(acct);
+        (text(&a, "route") == "harness").then(|| owner(&panel, w, &a))
+    });
+    let signing = look::column(w, body, 8.);
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some(record) = w.read(harness) else {
+            return;
+        };
+        w.untrack(|w| agent_program(&panel, w, signing, &record, program));
+    });
     let panel = p.clone();
     closed(w, body, "Advanced", move |w, body| {
-        advanced(&panel, w, body, acct)
+        advanced(&panel, w, body, acct, harness, program)
+    });
+}
+
+/// An agent program's sign-in, check and choices; its choices load as the page opens.
+fn agent_program(
+    p: &Rc<Panel>,
+    w: &mut World,
+    parent: NodeIdx,
+    record: &str,
+    program: Signal<Arc<Value>>,
+) {
+    w.set(program, Arc::new(Value::Null));
+    let note = p.settings.note;
+    watch(p, w, record, true, move |w, reply| match reply {
+        Ok(s) => w.set(program, Arc::new(s.visible.clone())),
+        Err(e) => w.set(note, e),
+    });
+    let info = look::column(w, parent, 8.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let s = w.get(program);
+        w.untrack(|w| agent::info(&panel, w, info, &rec, &s));
+    });
+    agent::terminal(w, parent, program);
+    let stored = w.memo(move |w| w.get(program)["agent"].clone());
+    let (panel, rec, loaded) = (p.clone(), record.to_owned(), Cell::new(false));
+    w.effect(move |w| {
+        let current = w.read(stored);
+        if current.is_object() && !loaded.replace(true) {
+            w.untrack(|w| agent::load(&panel, w, &rec, &current));
+        }
     });
 }
 
@@ -707,7 +749,14 @@ fn manage(p: &Rc<Panel>, w: &mut World, body: NodeIdx, a: &Value) {
     });
 }
 
-fn advanced(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
+fn advanced(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    acct: Memo<Value>,
+    harness: Memo<Option<String>>,
+    program: Signal<Arc<Value>>,
+) {
     let known = look::column(w, body, 4.);
     w.effect(move |w| {
         let a = w.read(acct);
@@ -722,34 +771,20 @@ fn advanced(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
             }
         });
     });
-    let harness = w.untrack(|w| {
-        let a = w.read(acct);
-        (text(&a, "route") == "harness").then(|| owner(p, w, &a))
-    });
-    let Some(record) = harness else { return };
-    let program = w.signal(Arc::new(Value::Null));
-    let note = p.settings.note;
-    watch(p, w, &record, true, move |w, reply| match reply {
-        Ok(s) => w.set(program, Arc::new(s.visible.clone())),
-        Err(e) => w.set(note, e),
-    });
+    // An agent program's own fields, once its stored program is known.
     let form = look::column(w, body, 8.);
     let config = w.memo(move |w| w.get(program)["agent"].clone());
     let started = w.memo(move |w| !w.get(program).is_null());
     let panel = p.clone();
-    let owner = record.clone();
     w.effect(move |w| {
+        let Some(owner) = w.read(harness) else {
+            return;
+        };
         if !w.read(started) {
             return;
         }
         let current = w.read(config);
         w.untrack(|w| agent::program(&panel, w, form, &owner, &current));
-    });
-    let info = look::column(w, body, 8.);
-    let panel = p.clone();
-    w.effect(move |w| {
-        let s = w.get(program);
-        w.untrack(|w| agent::info(&panel, w, info, &record, &s));
     });
 }
 

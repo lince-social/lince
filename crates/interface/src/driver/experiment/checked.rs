@@ -36,7 +36,9 @@ use lince_network_solver::devices::{Conditions, Placement, regulator, zener};
 use lince_network_solver::{Element, ElementId, Model, Node};
 
 use super::circuit::{BLOCKED, Declared, declared};
-use super::model::{Characterized, Modelled, modelled};
+use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
+
+use super::model::{Characterized, Modelled, linked, modelled};
 use super::selected::{AUTHORITY, Sheet, Terminal};
 
 /// The passive dialect's own limits, checked before writing so that a circuit it cannot carry is
@@ -344,8 +346,75 @@ impl Checked {
             fields.insert("Value".to_owned(), instance.value.clone());
             let resolve = |text: &str| sheet.hierarchy.substitute(path, text);
             let stated = tolerance(&fields);
-            match modelled(&instance.lib_id, &fields, &occurrence.pins, &resolve) {
+            let found = linked(&instance.lib_id, &fields, &occurrence.pins, &sheet.models)
+                .unwrap_or_else(|| {
+                    modelled(&instance.lib_id, &fields, &occurrence.pins, &resolve)
+                });
+            match found {
                 Modelled::Terminals => (),
+                Modelled::Behavior {
+                    definition,
+                    ends,
+                    supplied,
+                } => {
+                    checked.tolerances.push((part.clone(), stated));
+                    let mut ports = Vec::with_capacity(ends.len());
+                    for pin in &ends {
+                        let node = terminals
+                            .iter()
+                            .find(|t| &t.pin == pin)
+                            .and_then(|t| checked.map.node_of(t))
+                            .ok_or_else(|| format!("{part} has a pin on no node"))?;
+                        ports.push(node);
+                    }
+                    // Its own private nodes and element ids, after everything placed so far, so
+                    // two occurrences of one model never share a node named alike.
+                    let key = OccurrenceKey {
+                        occurrence: part.clone(),
+                        ports,
+                        first_private_node: checked.next_node,
+                        first_element: checked.next_element,
+                    };
+                    let analysis = if definition.analyses.contains(&Analysis::Dc) {
+                        Analysis::Dc
+                    } else {
+                        Analysis::Transient
+                    };
+                    let expansion =
+                        match definition.expand(&key, &Inputs::new(&definition, 1, analysis)) {
+                            Ok(expansion) => expansion,
+                            Err(e) => {
+                                checked.unsupported.push(Unsupported {
+                                    part,
+                                    kind: format!("{supplied}: {e}"),
+                                    at: terminals,
+                                    analyses: BLOCKED.to_vec(),
+                                });
+                                continue;
+                            }
+                        };
+                    checked.next_node += definition.private().len() as Node;
+                    // The model's ports first, in its order, any other pin after them.
+                    let mut ordered = terminals;
+                    ordered.sort_by_key(|t| {
+                        (
+                            ends.iter().position(|pin| *pin == t.pin).unwrap_or(ends.len()),
+                            t.pin.clone(),
+                        )
+                    });
+                    for element in expansion.elements {
+                        checked.next_element = checked.next_element.max(element.id + 1);
+                        checked.map.parts.insert(
+                            element.id,
+                            Part {
+                                reference: part.clone(),
+                                terminals: ordered.clone(),
+                                rated_watts: None,
+                            },
+                        );
+                        checked.elements.push(element);
+                    }
+                }
                 Modelled::Excluded => checked.excluded.push(part),
                 Modelled::Missing { kind } => checked.unsupported.push(Unsupported {
                     part,

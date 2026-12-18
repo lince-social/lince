@@ -21,6 +21,13 @@
 //!   model files. Its state, threshold order, drive and supply behavior are shown in words before
 //!   anything is kept, and its light is the synthetic LED read as a current indicator.
 //!
+//! - **Capacitor**, **Inductor**: ports `A`, `B`, one element of the typed value starting at rest.
+//! - **Switch**: ports `A`, `B`, the typed on resistance and 10¹² Ω off, by its `closed` control.
+//! - **LED**: ports `A`, `K`, the synthetic LED carrying the typed current at 2 V, its light a
+//!   current indicator only.
+//!
+//! The offline starting library of every family is [`starting`].
+//!
 //! **A two-port model shows its response before it is kept.** [`describe`] holds −0.10, 0 and
 //! +0.10 V across the two ports and states the current the native solver finds entering the
 //! first ([`lince_mixed_signal::behavior::curve`]).
@@ -30,6 +37,10 @@
 //! pin-number order, and compared with the model's declared ports by
 //! [`Definition::check_terminals`]. A swapped wiper is refused by name before the component
 //! links the model.
+
+mod starting;
+
+pub(crate) use starting::controls as starting_controls;
 
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
 use lince_mixed_signal::behavior::{self, Definition, Limits};
@@ -49,6 +60,16 @@ pub(crate) enum Family {
     /// The blinking lamp's inverting Schmitt trigger: a stateful mixed-signal capability, not a
     /// primitive, its input read as a continuous crossing or sampled at a typed period.
     Trigger,
+    /// A capacitor of one value, starting discharged.
+    Capacitor,
+    /// An inductor of one value, starting with no current.
+    Inductor,
+    /// A switch of a typed on resistance and 10¹² Ω off, opened and closed by its `closed`
+    /// control, which starts open.
+    Switch,
+    /// The synthetic LED: the exponential diode of thermal voltage 0.10 V carrying the typed
+    /// current at 2 V forward, its light a current indicator lit above 5 mA.
+    Led,
 }
 
 impl Family {
@@ -61,9 +82,13 @@ impl Family {
             }
             "diode" => Ok(Family::Diode),
             "schmitt trigger" | "inverting schmitt trigger" | "trigger" => Ok(Family::Trigger),
+            "capacitor" => Ok(Family::Capacitor),
+            "inductor" => Ok(Family::Inductor),
+            "switch" => Ok(Family::Switch),
+            "led" | "light-emitting diode" | "light emitting diode" => Ok(Family::Led),
             other => Err(format!(
-                "Component family {other:?} has no behavior here; use Resistor, Linear \
-                 potentiometer, Diode or Schmitt trigger"
+                "Component family {other:?} has no behavior here; use Resistor, Capacitor, \
+                 Inductor, Switch, Linear potentiometer, Diode, LED or Schmitt trigger"
             )),
         }
     }
@@ -75,6 +100,8 @@ impl Family {
             Family::Potentiometer => &["VIN", "SENSE", "RET"],
             Family::Diode => &["A", "K"],
             Family::Trigger => &trigger::BLINK_PORTS,
+            Family::Capacitor | Family::Inductor | Family::Switch => &["A", "B"],
+            Family::Led => &["A", "K"],
         }
     }
 
@@ -85,9 +112,31 @@ impl Family {
             Family::Potentiometer => ("Ω", "track resistance"),
             Family::Diode => ("A", "saturation current"),
             Family::Trigger => ("s", "sampling period"),
+            Family::Capacitor => ("F", "capacitance"),
+            Family::Inductor => ("H", "inductance"),
+            Family::Switch => ("Ω", "on resistance"),
+            Family::Led => ("A", "forward current at 2 V"),
         }
     }
 }
+
+/// A unit symbol as a word, for a refusal.
+fn unit_word(unit: &str) -> &'static str {
+    match unit {
+        "Ω" => "ohms",
+        "A" => "amperes",
+        "F" => "farads",
+        "H" => "henries",
+        "s" => "seconds",
+        _ => "its own unit",
+    }
+}
+
+/// A switch's off resistance: 10¹² Ω, the open switch of 13's sampled receiver.
+const OFF_OHMS: f64 = 1e12;
+
+/// The forward voltage the LED family's typed current is stated at.
+const LED_VOLTS: f64 = 2.;
 
 /// How a trigger's input is read, from the typed `Model value`: `continuous` for a crossing the
 /// solver locates, or a sampling period in seconds such as `1 ms`.
@@ -156,7 +205,7 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 return Err(format!(
                     "{}: a {what} is given in {}, not {}",
                     quantity.text,
-                    if unit == "Ω" { "ohms" } else { "amperes" },
+                    unit_word(unit),
                     quantity.unit
                 ));
             }
@@ -243,6 +292,101 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "limits": {"thermal_volts": format!("{THERMAL_VOLTS} V, not a temperature"),
                            "optical": "unmodeled", "breakdown": "unmodeled",
                            "self_heating": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Capacitor => {
+            let farads = ohms;
+            let id = format!("capacitor-{}-farad", slug(farads));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "capacitor/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Capacitor.ports(),
+                "elements": [
+                    {"id": "body", "kind": "capacitor", "pins": ["A", "B"],
+                     "farads": {"value": farads, "unit": "farad"},
+                     "initial_volts": {"value": 0, "unit": "volt"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"value": format!("{farads} F"), "initial": "discharged, 0 V",
+                           "leakage": "unmodeled", "series_resistance": "unmodeled",
+                           "rated_voltage": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Inductor => {
+            let henries = ohms;
+            let id = format!("inductor-{}-henry", slug(henries));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "inductor/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Inductor.ports(),
+                "elements": [
+                    {"id": "winding", "kind": "inductor", "pins": ["A", "B"],
+                     "henries": {"value": henries, "unit": "henry"},
+                     "initial_amps": {"value": 0, "unit": "ampere"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"value": format!("{henries} H"), "initial": "no current, 0 A",
+                           "winding_resistance": "unmodeled", "saturation": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Switch => {
+            let id = format!("switch-{}-ohm", slug(ohms));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "switch/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Switch.ports(),
+                "controls": {"closed": {"initial": false}},
+                "elements": [
+                    {"id": "contact", "kind": "switch", "pins": ["A", "B"],
+                     "closed": "closed",
+                     "on_ohms": {"value": ohms, "unit": "ohm"},
+                     "off_ohms": {"value": OFF_OHMS, "unit": "ohm"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"on": format!("{ohms} ohm"), "off": format!("{OFF_OHMS} ohm"),
+                           "bounce": "unmodeled", "rating": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Led => {
+            let amps = ohms;
+            let thermal = trigger::LED_THERMAL_VOLTS;
+            let saturation = amps / (LED_VOLTS / thermal).exp_m1();
+            let lit_ma = (trigger::LIT_AMPS * 1e6).round() / 1e3;
+            let id = format!("led-{}-ampere", slug(amps));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "led/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Led.ports(),
+                "elements": [
+                    {"id": "junction", "kind": "diode", "pins": ["A", "K"],
+                     "saturation_amps": {"value": saturation, "unit": "ampere"},
+                     "thermal_volts": {"value": thermal, "unit": "volt"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"forward": format!("{amps} A at {LED_VOLTS} V"),
+                           "light": format!("current indicator only: lit above {lit_ma} mA, no \
+                                             luminous flux"),
+                           "breakdown": "unmodeled", "self_heating": "unmodeled"},
                 "provenance": provenance,
             });
             (id, document)

@@ -1421,6 +1421,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             (None, _) => "no draft · press New component to start one".to_owned(),
         })
     });
+    behavior::starting_controls(w, section, view);
 }
 
 #[cfg(test)]

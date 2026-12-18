@@ -145,6 +145,11 @@ pub struct Sheet {
     /// variable the design is read from ([`Hierarchy::digest`]).
     pub digest: String,
     pub(super) hierarchy: Hierarchy,
+    /// The behavior models a placed part may link (`Ailuros Model` = `<file>#<revision>`): every
+    /// `experiments/*.json` member of the project, by path. A published revision is never
+    /// rewritten in place, so the link the sheet states pins these bytes and the design digest
+    /// need not carry them.
+    pub(super) models: BTreeMap<String, Vec<u8>>,
 }
 
 impl Sheet {
@@ -184,7 +189,16 @@ impl Sheet {
             .filter(|_| entry.ends_with(".kicad_pro"))
             .map(|bytes| (entry, bytes));
         let hierarchy = Hierarchy::read(&path, |member| session.bytes_of(member), project)?;
-        Ok(Sheet::whole(hierarchy))
+        let models = session
+            .sources()
+            .iter()
+            .filter(|(path, _)| path.starts_with("experiments/") && path.ends_with(".json"))
+            .map(|(path, staged)| (path.clone(), staged.bytes.clone()))
+            .collect();
+        Ok(Sheet {
+            models,
+            ..Sheet::whole(hierarchy)
+        })
     }
 
     /// One sheet from its bytes, with no sub-sheet and no project variables.
@@ -198,7 +212,15 @@ impl Sheet {
             path: hierarchy.root_path(),
             digest: hierarchy.digest().to_owned(),
             hierarchy,
+            models: BTreeMap::new(),
         }
+    }
+
+    /// This design with `models` as the project's behavior model files, for a sheet read from
+    /// its bytes alone.
+    #[cfg(test)]
+    pub fn with_models(self, models: BTreeMap<String, Vec<u8>>) -> Sheet {
+        Sheet { models, ..self }
     }
 
     /// Every member the design is read from, the root sheet first.

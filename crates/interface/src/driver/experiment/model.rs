@@ -2,11 +2,12 @@
 //! (Ailuros 13, "Compile the chosen hierarchy, parameters and pin mappings into solve groups for
 //! `lince-network-solver`.").
 //!
-//! Three sources, read in this order, and nothing else:
+//! Four sources, read in this order, and nothing else:
 //!
 //! | Field | Meaning |
 //! | --- | --- |
 //! | `Sim.Enable` `0` | The builder left the part out of simulation: its pins stay terminals, it is solved as absent |
+//! | `Ailuros Model`, `Ailuros Model Pins` | The `ailuros.behavior/1` model the part links through the public authoring path (New component → Behavior → Publish revision), read from the project, checked, and its declared ports matched against the variant's own terminal map ([`linked`]); expanded per occurrence by [`super::checked::Checked::at`] |
 //! | `Sim.Device`, `Sim.Type`, `Sim.Params`, `Sim.Pins` | KiCad's simulation model: `R`, `C`, `L`, DC `V` and `I` and `SW`, its quantity from `Sim.Params` (`r=`, `c=`, `l=`, `dc=`, `ic=`; `state=`, `ron=`, `roff=`) or else the `Value`, its `+` and `-` ends from `Sim.Pins` (`1=- 2=+` turns a source round); and the characterized devices of [`characterized`] — diode and zener regulator, bipolar transistor, NTC sensor, brushed motor, current-controlled source — each on the terminals its `Sim.Pins` names |
 //! | The symbol and its `Value` | [`declared`]: the project's device table, a lamp at its rating, a connector as terminals alone |
 //!
@@ -24,6 +25,9 @@ use std::collections::BTreeMap;
 use lince_network_solver::Model;
 use lince_network_solver::RegulatorLaw;
 use lince_network_solver::devices::{Bipolar, Polarity, Thermistor};
+
+use lince_ecad::kicad::component::{MODEL_PINS_PROPERTY, MODEL_PROPERTY};
+use lince_mixed_signal::behavior::{self, Definition};
 
 use super::circuit::{Declared, declared, value};
 
@@ -60,11 +64,108 @@ pub enum Modelled {
         /// that solves it.
         supplied: String,
     },
+    /// A linked `ailuros.behavior/1` model, checked and its ports matched to the symbol's pins:
+    /// `ends` are the symbol pins of its declared ports, in the model's order.
+    Behavior {
+        definition: Box<Definition>,
+        ends: Vec<String>,
+        /// The model as the part links it.
+        supplied: String,
+    },
     /// Nothing the native solver can solve, in the part's own words and why.
     Missing {
         /// What the part declares and what is missing.
         kind: String,
     },
+}
+
+/// The behavior model a placed part links (`Ailuros Model` = `<file>#<revision>`, with
+/// `Ailuros Model Pins` = `1=A,2=K`), read from `models` (the project's model files by path), or
+/// `None` when the part links none or is left out of simulation ([`modelled`] then decides).
+///
+/// A link that names no revision or another revision, a file the project does not hold, a model
+/// the reader or its checks refuse, a map naming a pin the part does not have, or ports in another
+/// order than the model declares, is [`Modelled::Missing`] with the reason: nothing else stands in
+/// for the model the part chose. A model with a trigger is said too: its drive changes at each
+/// crossing, which a compiled circuit has no run loop for.
+pub fn linked(
+    lib_id: &str,
+    fields: &BTreeMap<String, String>,
+    pins: &[String],
+    models: &BTreeMap<String, Vec<u8>>,
+) -> Option<Modelled> {
+    let field = |key: &str| {
+        fields
+            .get(key)
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty())
+    };
+    let link = field(MODEL_PROPERTY)?;
+    if field("Sim.Enable")
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "n"))
+    {
+        return None;
+    }
+    let missing = |why: String| {
+        Some(Modelled::Missing {
+            kind: format!("{lib_id} {MODEL_PROPERTY} {link}: {why}"),
+        })
+    };
+    let Some((file, revision)) = link.rsplit_once('#') else {
+        return missing("the link names no revision".to_owned());
+    };
+    let Some(bytes) = models.get(file) else {
+        return missing(format!("{file} is not in this project"));
+    };
+    let definition = match behavior::parse(bytes) {
+        Ok(definition) => definition,
+        Err(e) => return missing(format!("{file} does not read: {e}")),
+    };
+    if definition.revision != revision {
+        return missing(format!(
+            "the link selects revision {revision}, and {file} holds revision {}",
+            definition.revision
+        ));
+    }
+    if let Err(e) = definition.check(&behavior::Limits::default()) {
+        return missing(format!("{file} is refused: {e}"));
+    }
+    let Some(map) = field(MODEL_PINS_PROPERTY) else {
+        return missing(format!("the part states no {MODEL_PINS_PROPERTY}"));
+    };
+    let mut ends = Vec::new();
+    let mut ports = Vec::new();
+    for pair in map.split(',') {
+        let Some((pin, port)) = pair.split_once('=') else {
+            return missing(format!("{MODEL_PINS_PROPERTY} {map:?}: {pair:?} is not pin=port"));
+        };
+        let (pin, port) = (pin.trim(), port.trim());
+        if !pins.iter().any(|p| p == pin) {
+            return missing(format!(
+                "{MODEL_PINS_PROPERTY} {map:?} names pin {pin}, which the part does not have"
+            ));
+        }
+        ends.push(pin.to_owned());
+        ports.push(port);
+    }
+    if let Err(e) = definition.check_terminals(&ports) {
+        return missing(format!("{file} against {MODEL_PINS_PROPERTY} {map}: {e}"));
+    }
+    if definition.trigger.is_some() {
+        return missing(format!(
+            "{file} carries a trigger, whose drive changes at each crossing; a compiled circuit \
+             has no run loop to change it"
+        ));
+    }
+    let supplied = format!(
+        "{lib_id} behavior model {} revision {} ({file}, {MODEL_PINS_PROPERTY} {map})",
+        definition.id, definition.revision
+    );
+    Some(Modelled::Behavior {
+        definition: Box::new(definition),
+        ends,
+        supplied,
+    })
 }
 
 /// What a placed part declares. `fields` holds its properties (the library's beneath the

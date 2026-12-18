@@ -166,6 +166,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "kept-part"
         | "kept-part-file"
         | "bench-devices"
+        | "bench-power"
         | "firmware-installation"
         | "firmware-enrollment" => Some(FamilyWriter::Native("source")),
         "requirement-set" => Some(FamilyWriter::Native("requirement")),
@@ -177,7 +178,12 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "experiment-recipe" => Some(FamilyWriter::Installed(Discipline::Experiments)),
         "material-set" => Some(FamilyWriter::Installed(Discipline::Materials)),
         "mechanical-features" => Some(FamilyWriter::Installed(Discipline::Mechanical)),
-        "mechanical-opening" | "ecad-schema1" => Some(FamilyWriter::Native("source")),
+        "mechanical-opening" | "ecad-schema1" | "mechanical-step-import" => {
+            Some(FamilyWriter::Native("source"))
+        }
+        // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
+        // an edit ([`crate::exchange`]).
+        "mechanical-step-export" | "mechanical-3mf-build" => None,
         _ => None,
     }
 }
@@ -210,6 +216,7 @@ impl Registry {
         )));
         registry.register(Box::new(Contacts));
         registry.register(Box::new(BenchDevices));
+        registry.register(Box::new(crate::power::record::BenchPower));
         registry.register(Box::new(FirmwareInstallation));
         registry.register(Box::new(FirmwareEnrollment));
         registry.register(Box::new(Json(
@@ -221,6 +228,9 @@ impl Registry {
         registry.register(Box::new(crate::removals::RemovalsSource));
         registry.register(Box::new(crate::opening::OpeningSource));
         registry.register(Box::new(crate::schema1::OriginalSource));
+        registry.register(Box::new(crate::exchange::ImportSource));
+        registry.register(Box::new(crate::exchange::ExportSource));
+        registry.register(Box::new(crate::exchange::BuildSource));
         registry.register(Box::new(ConnectorSource));
         registry.register(Box::new(KeptPart));
         registry.register(Box::new(KeptPartFile));

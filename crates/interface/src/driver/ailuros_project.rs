@@ -86,6 +86,7 @@ mod openness;
 pub(crate) mod opening;
 mod part;
 mod placements;
+mod power;
 mod project;
 mod requirements;
 mod sheet;

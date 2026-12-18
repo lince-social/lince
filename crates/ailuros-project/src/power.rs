@@ -24,6 +24,17 @@
 //! question about startup, an interrupted cycle, peak demand or a shared rail needs a model that
 //! can answer it and gets [`crate::Error::Unavailable`] instead. **Zero consumption is never
 //! implied by a missing power output.**
+//!
+//! **A bench is traced from its own record** ([`route`]). `bench/power.json` ([`record`]) states
+//! the supply, each contact's resistance and each load's demand; the layout and the contact table
+//! decide the path. Each traced path is kept as a derived member ([`saved`]) that 13 can select
+//! as an experiment's parasitics. An experiment keeps its timing limits and source schedule
+//! beside its recipe ([`schedule`]).
+
+pub mod record;
+pub mod route;
+pub mod saved;
+pub mod schedule;
 
 use std::collections::{BTreeMap, BTreeSet};
 

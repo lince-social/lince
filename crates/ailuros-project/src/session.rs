@@ -851,6 +851,12 @@ impl Session {
         self.views.load(Ordering::SeqCst)
     }
 
+    /// Every traced supply/return path kept as a staged source, by package path; each segment
+    /// keeps its own revision.
+    pub fn traced_paths(&self) -> Vec<(String, crate::power::PathGraph)> {
+        crate::power::saved::traced(self)
+    }
+
     /// The staged sources, by package-relative path.
     pub fn sources(&self) -> &BTreeMap<String, Staged> {
         &self.staged
@@ -1600,6 +1606,23 @@ impl Session {
                 )));
             }
         }
+        // A family that is itself derived reads its bytes and its inputs before they are staged:
+        // a STEP export or a 3MF build must read, and must name the mechanical source it was
+        // made from ([`crate::exchange::check_inputs`]).
+        if let Some(handler) = self.registry.handler(&path)
+            && handler.family().role == Role::Derived
+        {
+            handler.validate(&path, &bytes)?;
+            let roles: Vec<(&str, Role)> = inputs
+                .iter()
+                .filter_map(|input| {
+                    self.staged
+                        .get(input)
+                        .map(|staged| (input.as_str(), staged.role))
+                })
+                .collect();
+            crate::exchange::check_inputs(&path, &roles)?;
+        }
         let read: BTreeMap<String, String> = inputs
             .iter()
             .filter_map(|input| {
@@ -2036,6 +2059,9 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-removals" => "editor.assembly-removals",
         "mechanical-opening" => "editor.mechanical-opening",
         "ecad-schema1" => "editor.ecad-schema1",
+        "mechanical-step-import" => "editor.mechanical-step-import",
+        "mechanical-step-export" => "editor.mechanical-step-export",
+        "mechanical-3mf-build" => "editor.mechanical-3mf-build",
         "kept-part" => "editor.kept-part",
         "requirement-set" => "editor.requirement-set",
         "kept-part-file" => "editor.kept-part-file",

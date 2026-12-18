@@ -38,6 +38,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     pins(w, section, view);
     trust(w, section, view);
     super::devices::controls(w, section, view);
+    super::power::controls(w, section, view);
 }
 
 /// `Pin view` and `Unpin view`: two views compared without either losing the other.

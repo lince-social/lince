@@ -1858,40 +1858,74 @@
    "record": "r_4M6AMDHHXCP5G3M4H4V8TECQ72",
    "action": "independent_handoff",
    "module": "crates/interface/src/driver/ailuros_project/openness.rs",
-   "ui": "Workspace → Ailuros Project Castle → Dependencies, Prepare handoff",
+   "ui": "Workspace → Ailuros Project Castle → Dependencies → Withhold dependency; Project → Fork, Prepare handoff, Save revision",
    "capability": "dependency review and handoff",
    "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
-     "claim": "A withheld dependency blocks adoption and names the operation",
+     "claim": "A recipient with no optional service, no local library and no token checks every required operation and acquires no live authority",
      "kind": "process",
      "test": {
       "rust": {
-       "file": "crates/interface/src/driver/ailuros_project/openness.rs",
-       "name": "a_subscription_blocks_until_the_current_native_check_is_cited"
+       "file": "crates/ailuros-project/tests/session.rs",
+       "name": "independent_handoff"
       }
      },
-     "positive": "cited evidence unblocks",
-     "failure": "a subscription blocks",
-     "expected": "Blocked names the operation",
-     "independent": "the review",
-     "units": "none",
+     "positive": "every required operation checked, nothing blocked, notices travel",
+     "failure": "a recipient carrying a token is refused",
+     "expected": "live_authority false, 0 blocked",
+     "independent": "the inventory and decision written in the test",
+     "units": "operations",
      "tolerance": "exact",
      "evidence": "the test output"
     },
     {
-     "claim": "The recipient verifies every operation and acquires no live authority",
+     "claim": "A second copy that withholds the required dependency names the operation, blocks adoption, keeps editing and saving, and the previous release still opens",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/session.rs",
+       "name": "independent_handoff"
+      }
+     },
+     "positive": "edits stage and the save writes its receipt",
+     "failure": "the withheld operation is Blocked with a reason",
+     "expected": "repeat the divider comparison blocked",
+     "independent": "the first release read back from its archive",
+     "units": "operations",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The Castle helpers carry the same handoff: dependency operations are required, a withheld decision is named by its operation",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/openness.rs",
+       "name": "a_withheld_dependency_names_its_operation_blocks_adoption_and_keeps_editing"
+      }
+     },
+     "positive": "the first release prepares with nothing blocked",
+     "failure": "the withheld copy blocks the operation and saves Blocked with a receipt",
+     "expected": "repeat the divider comparison blocked",
+     "independent": "the release reopened from its bytes",
+     "units": "operations",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Through Dependencies, Fork, Withhold dependency and Prepare handoff, then a clean reopen of the previous release",
      "kind": "authoring",
      "test": {
-      "planned": "independent_handoff"
+      "case": "ailuros_independent_handoff"
      },
-     "positive": "every operation passes on the recipient",
-     "failure": "a withheld dependency is named",
-     "expected": "no live authority",
-     "independent": "the recipient installation",
+     "positive": "0 blocked operations, then the release reopens with its decision",
+     "failure": "the withheld copy names the operation and saves with adoption blocked",
+     "expected": "Saved with adoption blocked · … repeat the divider comparison",
+     "independent": "the archives the case saved",
      "units": "none",
      "tolerance": "exact",
-     "evidence": "the drive report"
+     "evidence": "the drive report and the case journal"
     }
    ]
   }

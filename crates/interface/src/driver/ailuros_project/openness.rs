@@ -17,6 +17,11 @@
 //!   current result, another project's, superseded or read from files that moved) is refused by
 //!   name before anything is recorded.
 //!
+//! `Withhold dependency` drops the recorded decision on the typed (or selected) item as one guarded
+//! edit (`Change::Invalidate`), and says which operations that takes away from adoption. Editing and
+//! saving stay available; `Prepare handoff` then names the affected operation as blocked
+//! (Verification `independent_handoff`).
+//!
 //! `Dependency review` reads the verified review: one line per item with its terms, the
 //! operations it affects, its three separate answers, its decision and what blocks adoption.
 
@@ -113,6 +118,47 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 "Accept dependency",
                 decision.map(|d| DependencyChange::Record(Box::new(d))),
             );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Withhold dependency", move |w| {
+            let typed = look::field_text(w, id);
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let item = match named(&shared, &typed) {
+                Ok(item) => item,
+                Err(why) => return v.say(w, format!("Withhold dependency was refused: {why}")),
+            };
+            if shared.session.borrow().review().decision(&item).is_none() {
+                return v.say(
+                    w,
+                    format!(
+                        "Withhold dependency was refused: {item} has no recorded decision to \
+                         withhold"
+                    ),
+                );
+            }
+            apply_edit(
+                w,
+                &v,
+                &shared,
+                "Withhold dependency",
+                Edit::Dependency(DependencyChange::Invalidate { item: item.clone() }),
+            );
+            // Withheld only when the edit applied; otherwise its refusal stands as said.
+            let said = {
+                let session = shared.session.borrow();
+                session
+                    .review()
+                    .decision(&item)
+                    .is_none()
+                    .then(|| withheld(&session, &item))
+            };
+            if let Some(said) = said {
+                v.say(w, said);
+            }
         });
     }
     let row = look::wrap_row(w, section);
@@ -397,6 +443,28 @@ pub(crate) fn holding(session: &Session, target: &ObjectRef) -> Result<ObjectRef
         return Err(format!("{result} is not current · {}", why.join(" · ")));
     }
     Ok(result)
+}
+
+/// What withholding `item` took away: each operation it affects, blocked with its reason, while
+/// editing and saving stay available.
+fn withheld(session: &Session, item: &str) -> String {
+    let blocked: BTreeSet<String> = match session.verified_review().adoptable(Phase::Custom) {
+        Ok(()) => BTreeSet::new(),
+        Err(all) => all
+            .iter()
+            .filter(|one| one.item == item)
+            .map(|one| one.to_string())
+            .collect(),
+    };
+    if blocked.is_empty() {
+        return format!("Withheld {item}: its decision is dropped, and no operation depends on it");
+    }
+    format!(
+        "Withheld {item}: its decision is dropped · {} operation(s) blocked: {} · editing and \
+         saving stay available; Prepare handoff names what a recipient cannot adopt",
+        blocked.len(),
+        blocked.into_iter().collect::<Vec<_>>().join("; ")
+    )
 }
 
 /// What the verified review says after `result` was cited for `item`: whether the citation holds,
@@ -732,5 +800,155 @@ mod tests {
         assert!(why.contains("is not current"), "{why}");
         assert!(session.verified_review().adoptable(Phase::Custom).is_err());
         assert!(review_text(&session).contains("evidence 0 of 1 holding"));
+    }
+
+    /// Verification `independent_handoff`, through the Castle's own helpers: one release is
+    /// reviewed in Dependencies and prepared for a recipient with no optional service, no local
+    /// library and no token, and every required operation is checked. A second copy withholds the
+    /// required dependency: the affected operation is named, adoption is blocked, editing and
+    /// saving go on, and the previous release still opens with its decision.
+    #[test]
+    fn a_withheld_dependency_names_its_operation_blocks_adoption_and_keeps_editing() {
+        use lince_ailuros_package::write::Expectation;
+        use lince_ailuros_project::check::Status;
+        use lince_ailuros_project::session::{Recipient, SaveOutcome};
+
+        const OPERATION: &str = "repeat the divider comparison";
+        let recipient = |session: &Session| Recipient {
+            id: "second builder".to_owned(),
+            operations: super::super::project::required_operations(None, session.review()),
+            services: false,
+            local_libraries: false,
+            tokens: false,
+        };
+        let mut session = super::super::validated(
+            super::super::EXAMPLE.to_vec(),
+            super::super::EXAMPLE_NAME,
+        )
+        .expect("the embedded example opens")
+        .session;
+        let item = declared(
+            "ngspice",
+            "BSD-3-Clause",
+            "permitted",
+            "44",
+            OPERATION,
+            "the bundled native probe",
+            "https://example.invalid/ngspice",
+        )
+        .expect("typed");
+        apply(&mut session, DependencyChange::Add(Box::new(item)));
+        let decision = accepting(
+            "ngspice",
+            "attribution",
+            "evidence/divider-comparison.csv",
+            "credit the upstream simulator in the comparison record",
+            "builder",
+        )
+        .expect("typed");
+        apply(&mut session, DependencyChange::Record(Box::new(decision)));
+        let first = recipient(&session);
+        assert!(
+            first.operations.iter().any(|one| one == OPERATION),
+            "the operation a dependency affects is required: {:?}",
+            first.operations
+        );
+
+        let folder = tempfile::tempdir().expect("a folder");
+        let release = folder.path().join("release.ailuros");
+        let saved = session
+            .save_revision(&release, Expectation::absent())
+            .expect("the release saves");
+        assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+        let handoff = session.prepare_handoff(&first).expect("the handoff is prepared");
+        assert!(!handoff.live_authority, "the recipient gets no live authority");
+        assert!(handoff.blocked.is_empty(), "{:?}", handoff.blocked);
+        assert_eq!(
+            handoff.operations.len(),
+            first.operations.len(),
+            "every required operation is checked"
+        );
+        let check = handoff
+            .operations
+            .iter()
+            .find(|one| one.operation == OPERATION)
+            .expect("the affected operation is checked");
+        assert_ne!(check.status, Status::Blocked, "{check:?}");
+        let with_token = Recipient {
+            tokens: true,
+            ..first.clone()
+        };
+        assert!(session.prepare_handoff(&with_token).is_err(), "a token never travels");
+
+        // A second copy withholds the required dependency.
+        let mut copy = session.fork("Handoff copy").expect("the copy is forked");
+        assert!(copy.origin().is_some());
+        assert!(
+            copy.review().decision("ngspice").is_some(),
+            "the copy carries the recorded decision"
+        );
+        apply(
+            &mut copy,
+            DependencyChange::Invalidate {
+                item: "ngspice".to_owned(),
+            },
+        );
+        assert!(copy.review().decision("ngspice").is_none());
+        let said = withheld(&copy, "ngspice");
+        assert!(said.starts_with("Withheld ngspice: "), "{said}");
+        assert!(said.contains(&format!("{OPERATION}: ")), "{said}");
+        let handoff = copy
+            .prepare_handoff(&recipient(&copy))
+            .expect("the handoff is still prepared");
+        assert!(
+            handoff.blocked.iter().any(|one| one.operation == OPERATION),
+            "the affected operation is named: {:?}",
+            handoff.blocked
+        );
+        let check = handoff
+            .operations
+            .iter()
+            .find(|one| one.operation == OPERATION)
+            .expect("checked");
+        assert_eq!(check.status, Status::Blocked);
+        assert!(check.reason.is_some());
+
+        // Editing stays available, and saving reports the block apart from the bytes it wrote.
+        let other = declared(
+            "probe-lib",
+            "MIT",
+            "permitted",
+            "1",
+            "probe the divider",
+            "",
+            "https://example.invalid/probe",
+        )
+        .expect("typed");
+        apply(&mut copy, DependencyChange::Add(Box::new(other)));
+        assert!(copy.review().items().contains(&"probe-lib"));
+        let saved = copy
+            .save_revision(&folder.path().join("copy.ailuros"), Expectation::absent())
+            .expect("the save runs");
+        match &saved {
+            SaveOutcome::Blocked { receipt, blocked } => {
+                assert!(receipt.is_some(), "the bytes are durable");
+                assert!(
+                    blocked.iter().any(|one| one.operation == OPERATION),
+                    "{blocked:?}"
+                );
+            }
+            other => panic!("expected a blocked adoption, got {other:?}"),
+        }
+
+        // The previous release stays usable, with its decision.
+        let bytes = std::fs::read(&release).expect("the release is read back");
+        let previous = super::super::validated(bytes, "release.ailuros")
+            .expect("the previous release opens")
+            .session;
+        assert!(previous.review().decision("ngspice").is_some());
+        let handoff = previous
+            .prepare_handoff(&recipient(&previous))
+            .expect("prepared");
+        assert!(handoff.blocked.is_empty(), "{:?}", handoff.blocked);
     }
 }

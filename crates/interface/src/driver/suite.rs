@@ -661,6 +661,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-kept-result.case"),
     ),
     (
+        "ailuros-independent-handoff.case",
+        include_str!("../../cases/ailuros-independent-handoff.case"),
+    ),
+    (
         "ailuros-unpack.case",
         include_str!("../../cases/ailuros-unpack.case"),
     ),
@@ -2203,6 +2207,7 @@ mod tests {
             "ailuros_kicad_capture",
             "ailuros_dependencies",
             "ailuros_kept_result",
+            "ailuros_independent_handoff",
             "ailuros_unpack",
             "ailuros_unpack_reopen",
             "ailuros_draft_crash",

@@ -542,25 +542,34 @@ fn travelling(shared: &Rc<Shared>) -> String {
 /// The recipient the handoff is prepared for: the operations a second builder must be able to
 /// perform, with no vendor service, no local library of this machine and no access token.
 fn recipient(shared: &Rc<Shared>) -> Recipient {
+    let operations = {
+        let report = shared.work.report.borrow();
+        let session = shared.session.borrow();
+        required_operations(report.as_ref(), session.review())
+    };
     Recipient {
         id: format!("{} recipient", shared.project),
-        operations: shared
-            .work
-            .report
-            .borrow()
-            .as_ref()
-            .map(|report| {
-                report
-                    .operations()
-                    .iter()
-                    .map(|o| (*o).to_owned())
-                    .collect()
-            })
-            .unwrap_or_default(),
+        operations,
         services: false,
         local_libraries: false,
         tokens: false,
     }
+}
+
+/// Every operation a recipient must be able to perform: each one the last check reported, and each
+/// one a declared dependency affects, so a withheld dependency is named by the operation it takes
+/// away even before anything was checked.
+pub(super) fn required_operations(
+    report: Option<&lince_ailuros_project::check::Report>,
+    review: &lince_ailuros_project::dependencies::Review,
+) -> Vec<String> {
+    let mut operations: std::collections::BTreeSet<String> = report
+        .map(|report| report.operations().into_iter().map(str::to_owned).collect())
+        .unwrap_or_default();
+    for item in review.items() {
+        operations.extend(review.operations(item).into_iter().map(str::to_owned));
+    }
+    operations.into_iter().collect()
 }
 
 /// The recipient review: which capabilities the recipient needs, which dependencies may not be

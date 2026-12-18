@@ -70,6 +70,10 @@ wait for label "Experiment notice" in "Ailuros Project" value "equivalent compar
 expect label "Equivalent comparison" in "Ailuros Project" number 2.5 within 0.001
 expect label "Equivalent comparison" in "Ailuros Project" value "*held-out 2000 Ω load 2.000000 / 2.000000 V, 1.000000 / 1.000000 mA through it · 3 internal elements unloaded, 2 solved in their place · at open circuit the original's battery delivers 2.500000 mA and the substitute's own source * mA · the substitute agrees with the original within 1 mV and 1 µA and reacts to connecting and removing the meter"
 
+# The battery's current at open circuit: only the original holds it, so the request selects it.
+click button "Request battery current" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "battery current 2.500000 mA at open circuit, from the original circuit · the output-only equivalent supplies only the terminal voltage and current*"
+
 # R2 to 2 kΩ: one guarded edit of the sheet. Every earlier trace stays, stale for the new input.
 click field "Part value" in "Ailuros Project"
 type "2k"
@@ -78,6 +82,9 @@ wait for label "Experiment notice" in "Ailuros Project" value "R2 is now 2k on t
 wait for label "Trace" #3 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
 expect label "Trace" #1 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
 expect label "Equivalent comparison" in "Ailuros Project" value "*· stale: the sheet changed since it was taken"
+# The equivalent is evidence about the old R2: a request through it is refused as stale.
+click button "Request battery current" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "refused · stale evidence · *"
 
 # A new run, held at its start and cancelled: its reply is dropped and nothing is kept from it.
 emit "ailuros-hold-run"

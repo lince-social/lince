@@ -1530,9 +1530,9 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 ///
 /// Accessible names: the buttons `New experiment`, `Choose reference`, `Add virtual source`, `Add
 /// meter`, `Remove meter`, `Change part value`, `Run native solver`, `Cancel run`, `Run
-/// reference` and `Compare equivalent`; the inputs `Experiment terminal`, `Reference terminal`,
-/// `Source terminal`, `Source volts`, `Meter input resistance`, `Part`, `Part value`, `Equivalent
-/// meter` and `Held-out load`; the labels `Experiment setup`, `Checked circuit`, `Physical
+/// reference`, `Compare equivalent` and `Request battery current`; the inputs `Experiment
+/// terminal`, `Reference terminal`, `Source terminal`, `Source volts`, `Meter input resistance`,
+/// `Part`, `Part value`, `Equivalent meter`, `Held-out load` and `Lamp copy`; the labels `Experiment setup`, `Checked circuit`, `Physical
 /// parasitics`, `Reference availability`, `Reference result` and `Experiment notice`; and the
 /// values `Experiment reading`, `Equivalent comparison` and one `Trace` per signal of each kept
 /// trace ([`signals`]).
@@ -1863,6 +1863,45 @@ pub(crate) fn view(
                     *compared.borrow_mut() = Some(c);
                     Ok(said)
                 })();
+                finish(w, &shared, notice, said);
+            });
+        }
+
+        // A request for the battery's current: from a lamp copy when one is typed, else from the
+        // divider and its equivalent. Each model answers only what it holds.
+        let row = look::wrap_row(w, body);
+        let copy_field = field(w, row, "Lamp copy", "", 70.);
+        {
+            let (shared, current, compared) = (shared.clone(), current.clone(), compared.clone());
+            look::button(w, row, "Request battery current", move |w| {
+                let copy = look::field_text(w, copy_field);
+                let said = if copy.trim().is_empty() {
+                    match (current.borrow().clone(), &*compared.borrow()) {
+                        (None, _) => Err("press New experiment on a terminal first".to_owned()),
+                        (_, None) => Err("press Compare equivalent first".to_owned()),
+                        (Some(id), Some(c)) => super::equivalent::battery_current(
+                            &shared.session.borrow(),
+                            &id,
+                            c,
+                        )
+                        .map(|(_, _, line)| line),
+                    }
+                } else {
+                    copy.trim()
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|n| *n >= 1)
+                        .ok_or_else(|| format!("{copy} is not a lamp copy number"))
+                        .and_then(|n| {
+                            shared.work.lamps.borrow().internal_current(n - 1).map(|amps| {
+                                format!(
+                                    "lamp copy {n} battery current {:.6} mA, from its active \
+                                     circuit",
+                                    amps * 1e3
+                                )
+                            })
+                        })
+                };
                 finish(w, &shared, notice, said);
             });
         }

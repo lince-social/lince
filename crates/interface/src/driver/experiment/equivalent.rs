@@ -10,12 +10,19 @@
 //! with. They must agree within 1 mV and 1 µA, and the substitute must react to the meter as the
 //! original does.
 //!
-//! Nothing here is saved: the comparison is evidence about the sheet revision it was taken from,
-//! and the view marks it stale once the sheet changes.
+//! At open circuit the terminal carries nothing, yet the original's battery still delivers its
+//! current through the divider; the substitute's own source delivers none. A request for the
+//! battery current ([`battery_current`]) therefore selects the original, the one model that
+//! holds it.
+//!
+//! Nothing here is saved: the comparison is evidence about the circuit revision it was taken
+//! from. The view marks it stale once the sheet changes, and the solver refuses to substitute it
+//! into the edited circuit ([`still_current`]).
 
 use lince_ailuros_project::session::Session;
-use lince_network_solver::equivalent::{self, Thevenin};
-use lince_network_solver::{Element, Error, Group, Model, Node, groups};
+use lince_network_solver::equivalent::{self, Output, Thevenin};
+use lince_network_solver::transition::Fidelity;
+use lince_network_solver::{Element, ElementId, Error, Group, Model, Node, groups};
 use std::collections::BTreeSet;
 
 use super::selected::{self, AMP_TOLERANCE, AUTHORITY, MeterSpec, Sheet, VOLT_TOLERANCE};
@@ -58,6 +65,10 @@ pub struct Comparison {
     pub internal: usize,
     /// How many elements the substitute solves: its ideal source and series resistor.
     pub kept: usize,
+    /// What the original's battery delivers at open circuit, A.
+    pub open_source_amps: f64,
+    /// What the substitute's own source delivers at open circuit, A: nothing.
+    pub substitute_source_amps: f64,
     /// The sheet the comparison was taken from.
     pub sheet_digest: String,
 }
@@ -129,7 +140,8 @@ impl Comparison {
             "{:.6} V behind {:.6} Ω at {} against {} · original / substitute: ideal probe \
              {:.6} / {:.6} V · {} Ω meter {:.6} / {:.6} V, removed {:.6} / {:.6} V · held-out {} Ω \
              load {:.6} / {:.6} V, {:.6} / {:.6} mA through it · {} internal elements unloaded, \
-             {} solved in their place · {verdict}",
+             {} solved in their place · at open circuit the original's battery delivers {:.6} mA \
+             and the substitute's own source {:.6} mA · {verdict}
             self.thevenin.open_volts,
             self.thevenin.ohms,
             self.observed,
@@ -148,12 +160,83 @@ impl Comparison {
             s.through * 1e3,
             self.internal,
             self.kept,
+            self.open_source_amps * 1e3,
+            self.substitute_source_amps * 1e3,
         )
     }
 }
 
 fn solver(e: Error) -> String {
     format!("the solver refused the equivalent: {e:?}")
+}
+
+/// The circuit an experiment selects, as the present sheet compiles it: the sheet's parts with the
+/// experiment's source and any selected path, its own meter left out.
+struct Selected {
+    elements: Vec<Element>,
+    observed: Node,
+    /// The virtual source: the battery whose current the original keeps.
+    source: ElementId,
+    /// Derived from the sheet's digest, so an edited sheet is another revision.
+    revision: u64,
+    observed_name: String,
+    reference_name: String,
+    sheet_digest: String,
+}
+
+impl Selected {
+    fn of(session: &Session, id: &str) -> Result<Selected, String> {
+        let mut setup = selected::open(session, id)?;
+        let sheet = Sheet::of(session)?;
+        setup.meter = Some(MeterSpec { load_ohms: None });
+        let circuit = setup.instrumented(&sheet)?;
+        Ok(Selected {
+            observed: circuit.observed,
+            source: circuit.source,
+            revision: circuit.circuit.revision,
+            elements: circuit.circuit.elements,
+            observed_name: sheet.display(&setup.observed),
+            reference_name: setup
+                .reference
+                .as_ref()
+                .map(|t| sheet.display(t))
+                .unwrap_or_default(),
+            sheet_digest: sheet.digest,
+        })
+    }
+
+    /// The circuit as one group, reference node 0.
+    fn group(&self) -> Result<Group, String> {
+        groups(AUTHORITY, self.revision, &self.elements, &[0])
+            .map_err(solver)?
+            .into_iter()
+            .find(|g| g.has_node(self.observed) && g.has_node(0))
+            .ok_or_else(|| "the terminal and the reference are not in one circuit".to_owned())
+    }
+
+    /// The group with every element replaced by `thevenin`, unloaded in the same step. Evidence
+    /// taken from another revision of the circuit — a resistor edited since — is refused by the
+    /// solver and named here.
+    fn substituted(&self, thevenin: &Thevenin) -> Result<(Group, BTreeSet<ElementId>), String> {
+        let mut g = self.group()?;
+        let inner: BTreeSet<ElementId> = g.elements().iter().map(|e| e.id).collect();
+        let at = g.revision();
+        match equivalent::substitute(&mut g, at, &inner, thevenin) {
+            Ok(()) => {}
+            Err(Error::StaleRevision { expected, found }) => {
+                return Err(format!(
+                    "stale evidence · the equivalent was taken from circuit revision {found:x}, \
+                     and the sheet now compiles to revision {expected:x}: a part changed since. \
+                     Press Compare equivalent again"
+                ));
+            }
+            Err(e) => return Err(solver(e)),
+        }
+        if g.elements().iter().any(|e| inner.contains(&e.id)) {
+            return Err("the substitution left an internal element loaded".to_owned());
+        }
+        Ok((g, inner))
+    }
 }
 
 /// Take the equivalent of experiment `id` at its terminal and reference, substitute it, and ask
@@ -172,48 +255,74 @@ pub fn compare(
             return Err(format!("{ohms} Ω is not a {what} resistance"));
         }
     }
-    let mut setup = selected::open(session, id)?;
-    let sheet = Sheet::of(session)?;
-    setup.meter = Some(MeterSpec { load_ohms: None });
-    let circuit = setup.instrumented(&sheet)?;
-    let observed = circuit.observed;
-    let elements = circuit.circuit.elements;
-    let revision = circuit.circuit.revision;
-    let build = || -> Result<Group, String> {
-        groups(AUTHORITY, revision, &elements, &[0])
-            .map_err(solver)?
-            .into_iter()
-            .find(|g| g.has_node(observed) && g.has_node(0))
-            .ok_or_else(|| "the terminal and the reference are not in one circuit".to_owned())
-    };
+    let circuit = Selected::of(session, id)?;
+    let mut original = circuit.group()?;
+    let thevenin = equivalent::extract(&original, [circuit.observed, 0]).map_err(solver)?;
+    let (mut substitute, inner) = circuit.substituted(&thevenin)?;
 
-    let mut original = build()?;
-    let thevenin = equivalent::extract(&original, [observed, 0]).map_err(solver)?;
-    let mut substitute = build()?;
-    let inner: BTreeSet<_> = substitute.elements().iter().map(|e| e.id).collect();
-    let at = substitute.revision();
-    equivalent::substitute(&mut substitute, at, &inner, &thevenin).map_err(solver)?;
-    let kept = substitute.elements();
-    if kept.iter().any(|e| inner.contains(&e.id)) {
-        return Err("the substitution left an internal element loaded".to_owned());
-    }
+    // At open circuit, before anything is attached: the original's battery still delivers its
+    // current through the divider, while the substitute's own source delivers none, and the
+    // terminal carries nothing in either.
+    let open_source_amps = -original.amps(circuit.source).map_err(solver)?;
+    let own_source = substitute
+        .elements()
+        .into_iter()
+        .find(|e| matches!(e.model, Model::Voltage { .. }))
+        .ok_or("the substitute holds no source of its own")?;
+    let substitute_source_amps = -substitute.amps(own_source.id).map_err(solver)?;
 
     Ok(Comparison {
-        observed: sheet.display(&setup.observed),
-        reference: setup
-            .reference
-            .as_ref()
-            .map(|t| sheet.display(t))
-            .unwrap_or_default(),
+        observed: circuit.observed_name.clone(),
+        reference: circuit.reference_name.clone(),
         meter_ohms,
         load_ohms,
-        original: readings(&mut original, observed, meter_ohms, load_ohms)?,
-        substitute: readings(&mut substitute, observed, meter_ohms, load_ohms)?,
+        original: readings(&mut original, circuit.observed, meter_ohms, load_ohms)?,
+        substitute: readings(&mut substitute, circuit.observed, meter_ohms, load_ohms)?,
         thevenin,
         internal: inner.len(),
-        kept: kept.len(),
-        sheet_digest: sheet.digest,
+        kept: substitute.elements().len(),
+        open_source_amps,
+        substitute_source_amps,
+        sheet_digest: circuit.sheet_digest,
     })
+}
+
+/// Whether `comparison` is still evidence about experiment `id` on the present sheet: its
+/// equivalent substituted into the circuit the sheet compiles to now. Refused, naming both
+/// revisions, once a part has changed.
+pub fn still_current(session: &Session, id: &str, comparison: &Comparison) -> Result<(), String> {
+    Selected::of(session, id)?
+        .substituted(&comparison.thevenin)
+        .map(|_| ())
+}
+
+/// A request for the battery's current, answered by the model that preserves it. The
+/// output-only equivalent cannot ([`Thevenin::missing`]), so the request selects the original
+/// ([`Fidelity::Detailed`]) and reads the source there; the evidence must still be current.
+pub fn battery_current(
+    session: &Session,
+    id: &str,
+    comparison: &Comparison,
+) -> Result<(Fidelity, f64, String), String> {
+    still_current(session, id, comparison)?;
+    let required = [Output::SourceCurrent];
+    let model = comparison.thevenin.select(&required);
+    let missing = comparison.thevenin.missing(&required);
+    if model != Fidelity::Detailed || missing != required {
+        return Err("the equivalent claims a battery current it does not hold".to_owned());
+    }
+    let amps = comparison.open_source_amps;
+    Ok((
+        model,
+        amps,
+        format!(
+            "battery current {:.6} mA at open circuit, from the original circuit · the output-only \
+             equivalent supplies only the terminal voltage and current, and its own source \
+             delivers {:.6} mA",
+            amps * 1e3,
+            comparison.substitute_source_amps * 1e3
+        ),
+    ))
 }
 
 /// The ideal probe, the meter connected and removed, then the held-out load connected and
@@ -255,7 +364,7 @@ fn readings(g: &mut Group, observed: Node, meter: f64, load: f64) -> Result<Read
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::driver::experiment::selected::{SourceSpec, new_experiment, save};
+    use crate::driver::experiment::selected::{SourceSpec, new_experiment, part_value_edit, save};
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
 
@@ -334,5 +443,61 @@ mod tests {
         let mut stuck = c.clone();
         stuck.substitute.recovered = stuck.substitute.metered;
         assert!(stuck.departures().iter().any(|d| d.contains("removing the meter")));
+    }
+
+    /// 13, "At open circuit the load draws zero but the original source still delivers 2.5 mA…":
+    /// on the published divider, by hand 5 V over 2 kΩ is 2.5 mA through the battery while
+    /// nothing is attached; the substitute's own source delivers none of it. A request for the
+    /// battery current selects the original; after R2 changes to 2 kΩ the old equivalent is
+    /// refused as stale evidence, and a new comparison takes 10/3 V behind 2000/3 Ω.
+    #[test]
+    fn divider_equivalent_keeps_the_battery_and_refuses_stale_evidence() {
+        let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("the archive");
+        let mut session = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0;
+        let (id, _) = new_experiment(&mut session, "J1.2", None).expect("typed J1.2");
+        let sheet = Sheet::of(&session).expect("the root sheet");
+        let mut setup = selected::open(&session, &id).expect("the recipe");
+        setup.reference = Some(sheet.resolve("RET").expect("RET"));
+        setup.source = Some(SourceSpec {
+            plus: sheet.resolve("VIN").expect("VIN"),
+            volts: 5.,
+        });
+        save(&mut session, &setup).expect("the recipe stages");
+
+        let c = compare(&session, &id, 1000., 2000.).expect("the comparison");
+        close(c.open_source_amps, 2.5e-3, AMP_TOLERANCE, "the battery at open circuit");
+        close(c.substitute_source_amps, 0., AMP_TOLERANCE, "the substitute's own source");
+
+        // Battery current: only the original holds it.
+        assert_eq!(
+            c.thevenin.missing(&[Output::TerminalVoltage, Output::SourceCurrent]),
+            [Output::SourceCurrent],
+            "an output-only equivalent cannot satisfy the request"
+        );
+        assert_eq!(
+            c.thevenin.select(&[Output::TerminalVoltage, Output::TerminalCurrent]),
+            Fidelity::Reduced
+        );
+        let (model, amps, line) = battery_current(&session, &id, &c).expect("answered");
+        assert_eq!(model, Fidelity::Detailed);
+        close(amps, 2.5e-3, AMP_TOLERANCE, "the battery current answered");
+        assert!(line.starts_with("battery current 2.500000 mA"), "{line}");
+        assert!(still_current(&session, &id, &c).is_ok());
+
+        // R2 to 2 kΩ: the old evidence is about a circuit that no longer exists.
+        let edit = part_value_edit(&session, "R2", "2k").expect("R2 is on the sheet");
+        let preview = session.preview(&edit).expect("the edit previews");
+        session.apply(preview).expect("the edit applies");
+        let stale = still_current(&session, &id, &c).expect_err("stale evidence is refused");
+        assert!(stale.starts_with("stale evidence"), "{stale}");
+        assert!(battery_current(&session, &id, &c).is_err(), "and so is the request");
+
+        let again = compare(&session, &id, 1000., 2000.).expect("a new comparison");
+        close(again.thevenin.open_volts, 10. / 3., VOLT_TOLERANCE, "new open voltage");
+        close(again.thevenin.ohms, 2000. / 3., 1e-6, "new Thévenin resistance");
+        close(again.open_source_amps, 5. / 3000., AMP_TOLERANCE, "new battery current");
+        assert!(still_current(&session, &id, &again).is_ok());
     }
 }

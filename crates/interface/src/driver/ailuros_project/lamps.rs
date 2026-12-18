@@ -331,6 +331,30 @@ impl Lamps {
         }
     }
 
+    /// A request for the internal current of lamp `index`: the battery's demand, which only the
+    /// circuit holds. A timed lamp keeps its light, its phase and its next edge and nothing
+    /// electrical, so the request is refused — never answered with a guess — until the circuit
+    /// is active for that copy (13, `divider_equivalent`: "a closed timed lamp also refuses a
+    /// request for internal current until the circuit is active").
+    pub(crate) fn internal_current(&self, index: usize) -> Result<f64, String> {
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp copy {}", index + 1))?;
+        match &lamp.behavior {
+            Behavior::Detailed { group, .. } => group
+                .amps(DRIVER)
+                .map(f64::abs)
+                .map_err(|e| format!("the lamp circuit cannot be read: {e:?}")),
+            Behavior::Timed { .. } => Err(format!(
+                "copy {} runs as a timed light, which holds its light, phase and next edge but no \
+                 current: the internal current is refused until its circuit is active (Run in \
+                 detail)",
+                index + 1
+            )),
+        }
+    }
+
     /// When the next light change of lamp `index` is due, for a timed lamp.
     pub(crate) fn due(&self, index: usize) -> Option<u64> {
         match self.lamps.get(index)?.behavior {
@@ -787,6 +811,28 @@ mod tests {
         // While on, the battery delivers about 10 mA to the LED plus R1's current.
         let amps = lamps.supply_amps(lamp).unwrap();
         assert!((0.0095..0.0115).contains(&amps), "{amps} A");
+    }
+
+    /// A timed lamp refuses a request for its internal current until its circuit is active, then
+    /// answers it from the circuit: entered at the start of an on half-cycle the capacitor is at
+    /// 5/3 V, so by hand the battery delivers the LED's 10 mA (2.000 V across it, 3 V over 300 Ω)
+    /// plus R1's (5 − 5/3) V / 72,134.752 Ω. Timed again, it refuses again.
+    #[test]
+    fn a_timed_lamp_refuses_internal_current_until_its_circuit_is_active() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let lamp = lamps.add_timed(0);
+        let refused = lamps.internal_current(lamp).unwrap_err();
+        assert!(refused.contains("refused until its circuit is active"), "{refused}");
+        assert!(lamps.internal_current(lamp + 1).is_err(), "no such copy");
+
+        let sense = lamps.detail(lamp, 0).unwrap();
+        close(sense, 5. / 3., 1e-3);
+        let by_hand = 0.010 + (5. - 5. / 3.) / 72_134.752;
+        let amps = lamps.internal_current(lamp).unwrap();
+        assert!((amps - by_hand).abs() <= 1e-6, "{amps} A against {by_hand} A");
+
+        lamps.time(lamp, 0).unwrap();
+        assert!(lamps.internal_current(lamp).is_err(), "timed again, refused again");
     }
 
     /// The room: 256 copies, all on at time zero, each changes 120 times in `0 < t ≤ 60 s` and

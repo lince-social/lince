@@ -30,12 +30,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     );
     // No gap of its own: the title starts at the content's left edge while the drawer's
     // button is not there (an empty child would add one).
+    // Its buttons on the title's line, not centred on the title and the source together.
     let header = w.node(
         col,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .align(Align::Start, Align::Centre),
+            .align(Align::Start, Align::Start),
         Visual::NONE,
     );
     let compact = p.compact.get();
@@ -195,13 +196,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     access_mark(p, w, marks, &thread);
     if compact {
         let panel = p.clone();
-        icon_plain(
-            w,
-            header,
-            lince_controls::icon::Icon::Detach,
-            "Open in the Fiote Castle",
-            move |w| place(&panel, w, false),
-        );
+        open_full(w, header, "Open in the Fiote Castle", move |w| {
+            place(&panel, w, false)
+        });
     }
     let panel = p.clone();
     let anchor = Rc::new(Cell::new((
@@ -538,16 +535,8 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             .collect();
         (to, extra)
     });
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(6.)
-            .min_h(30.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
+    // As New thread's To: one composer everywhere.
+    let line = picker_line(w, parent);
     let panel = p.clone();
     look::make_button(w, line, Some("To".into()), move |w| picker(&panel, w, line));
     w.rows.handlers.entry(line).or_default().tooltip =
@@ -585,6 +574,7 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 look::text(look::SMALL, look::INK),
                 &said,
             );
+            picker_marker(w, line);
             w.semantics(
                 line,
                 Semantics {
@@ -747,13 +737,34 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
         [a, b] => Some(format!("{a} and {b} {many}")),
         [a, rest @ ..] => Some(format!("{a} and {} others {many}", rest.len())),
     };
+    // Who messages wait for (Fiote.md: "Waits for Design"): the participants the Cell marks,
+    // and the thread's waiting entries by name.
+    let mut waited: Vec<String> = people
+        .iter()
+        .filter(|p| p.fiote() && p.waited_for())
+        .map(|p| p.name.clone())
+        .collect();
+    for entry in array(&s["waiting"]) {
+        let id = text(entry, "fiote");
+        let name = match text(entry, "name") {
+            "" => people
+                .iter()
+                .find(|p| p.id == id)
+                .map_or(id, |p| p.name.as_str()),
+            name => name,
+        };
+        if !name.is_empty() && !waited.iter().any(|n| n == name) {
+            waited.push(name.to_owned());
+        }
+    }
+    let waits = (!waited.is_empty()).then(|| format!("Waits for {}", waited.join(", ")));
     let said = talk
         .into_iter()
         .chain(
             [
                 line(names("writing"), "is writing…", "are writing…"),
                 line(names("working"), "is working…", "are working…"),
-                line(names("waiting"), "is waiting…", "are waiting…"),
+                waits,
             ]
             .into_iter()
             .flatten(),

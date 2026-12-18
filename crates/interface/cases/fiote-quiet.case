@@ -38,11 +38,11 @@ expect field "Message" in "Fiote Castle" focused
 expect button "Send" in "Fiote Castle" shown
 
 # 3. Nothing else. Buttons: New thread, Thread 1, Settings, To, + (Add to message) and Send, and
-#    Connect a provider: no Fiote can answer while the case's Cell has no account, which New
-#    thread says before sending. Fields: Search and the message. Combos: In. Automatic shows no
-#    model line.
-wait for label "No Fiote can answer" in "Fiote Castle"
-expect button "Connect a provider" in "Fiote Castle" shown
+#    Connect a provider: Lince Fiote, the one Automatic picks, cannot answer while the case's
+#    Cell has no account, which New thread says before sending. Fields: Search and the message.
+#    Combos: In. Automatic shows no model line.
+wait for label "Lince Fiote can't answer" in "Fiote Castle"
+expect button "Connect a provider for Lince Fiote" in "Fiote Castle" shown
 expect button "Add to message" in "Fiote Castle" collapsed
 expect button "*" in "Fiote Castle" showing 7
 expect field "*" in "Fiote Castle" showing 2

@@ -144,6 +144,18 @@ pub struct Participant {
     /// [`Activity::Failed`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<Failure>,
+    /// Whether messages wait for this Fiote in the thread, even while it works on a reply:
+    /// "Waits for Design". [`WaitingMessage`] names them.
+    #[serde(default)]
+    pub waiting: bool,
+}
+
+/// A message that waits for a Fiote busy in its thread; that Fiote answers it, with the others
+/// waiting, when its reply ends.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingMessage {
+    pub message: String,
+    pub fiote: String,
 }
 
 /// Why a Fiote's reply failed, in plain words, and what mends it.

@@ -154,6 +154,22 @@ fn castle(w: &World, item: ItemId) -> Option<Rc<Panel>> {
 struct CastleAgent {
     panel: Rc<Panel>,
     source: Option<Text>,
+    /// The adapter's uid ↔ id map: a message's uid for what waits on it.
+    uids: Arc<Mutex<Interner>>,
+}
+/// What message `message` waits for, as `panel`'s thread says ([`Panel::waits`]).
+fn waits(
+    panel: &Panel,
+    uids: &Mutex<Interner>,
+    w: &mut World,
+    message: lince_content::bus::RecordId,
+) -> String {
+    let uid = uids
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .uid(message)
+        .cloned();
+    uid.map_or_else(String::new, |uid| panel.waits(w, &uid))
 }
 impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn workspace_turn(&self, w: &mut World, stop: bool) {
@@ -209,6 +225,9 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
     fn when(&self, at: &str) -> String {
         self.panel.when(at)
     }
+    fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
+        waits(&self.panel, &self.uids, w, message)
+    }
     fn activity(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
         self.panel.activity_line(w, parent);
     }
@@ -219,6 +238,7 @@ impl lince_boards::threads::ThreadAgent for CastleAgent {
 struct ThreadAgent {
     panel: Rc<Panel>,
     source: Option<Text>,
+    uids: Arc<Mutex<Interner>>,
 }
 impl lince_boards::threads::ThreadAgent for ThreadAgent {
     fn workspace_turn(&self, w: &mut World, stop: bool) {
@@ -249,6 +269,9 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
     }
     fn writing(&self, w: &mut World, writing: bool) {
         self.panel.writing(w, writing);
+    }
+    fn waits(&self, w: &mut World, message: lince_content::bus::RecordId) -> String {
+        waits(&self.panel, &self.uids, w, message)
     }
 }
 /// What placing a Fiote Castle adds (the old `AddFiote` and `open_fiote`): its Area of influence,
@@ -407,6 +430,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 return Some(Rc::new(CastleAgent {
                     panel,
                     source: w.cell_source(item).cloned(),
+                    uids: records.clone(),
                 }));
             }
             let ids = records.lock().unwrap_or_else(PoisonError::into_inner);
@@ -416,6 +440,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             Some(Rc::new(ThreadAgent {
                 panel,
                 source: ids.source(record).cloned(),
+                uids: records.clone(),
             }))
         },
     ))));

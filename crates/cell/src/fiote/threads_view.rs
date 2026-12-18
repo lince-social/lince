@@ -8,7 +8,7 @@
 use super::*;
 use fiote::config::{
     Activity, Failure, Participant, ParticipantKind, ProteinChoice, Recipient, ThreadChoice,
-    ThreadList, ThreadQuery, ThreadRow, face,
+    ThreadList, ThreadQuery, ThreadRow, WaitingMessage, face,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -667,10 +667,19 @@ impl Host {
         let pool = &self.engine.store.pool;
         let thread = raw.thread.as_str();
         let local = &context.local;
-        type Author = (String, String, String, Option<String>, i64, String, i64);
+        type Author = (
+            String,
+            String,
+            String,
+            Option<String>,
+            i64,
+            String,
+            i64,
+            String,
+        );
         // The latest message of each author among the thread's last 200, newest first.
         let authors: Vec<Author> = store::sqlx::query_as(
-            "SELECT author, MAX(last_at), uid, state, stopped, name, fiote FROM (
+            "SELECT author, MAX(last_at), uid, state, stopped, name, fiote, ended_at FROM (
                SELECT json_extract(e.fds, '$.author') AS author, m.created_at AS last_at,
                       m.uid AS uid, json_extract(e.fds, '$.state') AS state,
                       (instr(m.body, 'Stopped by you') > 0
@@ -678,7 +687,8 @@ impl Host {
                       COALESCE(p.head, '') AS name,
                       EXISTS (SELECT 1 FROM record_extension f
                                WHERE f.record_uid = json_extract(e.fds, '$.author')
-                                 AND f.namespace = 'lince.fiote') AS fiote
+                                 AND f.namespace = 'lince.fiote') AS fiote,
+                      m.updated_at AS ended_at
                  FROM record_assertion a
                  JOIN record m ON m.uid = a.subject_uid AND m.kind = 'message' AND m.deleted_at IS NULL
                  JOIN record_extension e ON e.record_uid = m.uid AND e.namespace = 'lince.message'
@@ -841,7 +851,9 @@ impl Host {
             }
         }
         // Names and kinds: the authors' come with their messages, the others' in one query.
-        for (id, _, uid, state, stopped, name, fiote) in &authors {
+        // The thread's newest message, when a message was created after a stopped reply ended.
+        let newest = last.as_ref().map(|(_, _, at)| at.as_str());
+        for (id, _, uid, state, stopped, name, fiote, ended) in &authors {
             let Some(someone) = people.iter_mut().find(|someone| &someone.id == id) else {
                 continue;
             };
@@ -854,9 +866,13 @@ impl Host {
                 if *stopped == 0 {
                     someone.activity = someone.activity.min(Activity::Failed);
                     someone.failed = Some(uid.clone());
-                } else if raw.last.as_ref() == Some(uid) {
+                } else if raw.last.as_ref() == Some(uid)
+                    || newest.is_none_or(|newest| newest <= ended.as_str())
+                {
+                    // Stopped lasts until the next message: one posted while the reply ran,
+                    // before it was stopped, leaves it stopped.
                     someone.activity = someone.activity.min(Activity::Stopped);
-                    someone.stopped_at = someone.at.clone();
+                    someone.stopped_at = Some(ended.clone());
                 }
             }
         }
@@ -957,6 +973,10 @@ impl Host {
             } else {
                 self.person_picture(&someone.id).await
             };
+            let waiting = live
+                .waiting
+                .iter()
+                .any(|(waiting, fiote)| waiting == thread && fiote == &someone.id);
             participants.push(Participant {
                 id: someone.id,
                 name: someone.name,
@@ -970,6 +990,7 @@ impl Host {
                 tint,
                 activity: someone.activity,
                 failure,
+                waiting,
             });
         }
         // Fiotes answering each other, while one of them works or waits here.
@@ -1264,6 +1285,22 @@ impl Host {
         Ok((recipients, choices, participants))
     }
 
+    /// The messages that wait in `thread` for a busy Fiote, each with that Fiote.
+    pub(super) async fn thread_waiting(&self, thread: &str) -> Vec<WaitingMessage> {
+        self.waiting
+            .lock()
+            .await
+            .iter()
+            .filter(|entry| entry.thread == thread)
+            .flat_map(|entry| {
+                entry.messages.iter().map(|message| WaitingMessage {
+                    message: message.clone(),
+                    fiote: entry.fiote.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// The status of a thread no Fiote answers: who is in it, whom the next message addresses
     /// and the Fiotes that could be added. It names no Fiote: `record` is empty.
     pub(super) async fn people_status(&self, thread: &str) -> Result<Status, String> {
@@ -1273,6 +1310,7 @@ impl Host {
             recipients,
             thread_choices,
             participants,
+            waiting: self.thread_waiting(thread).await,
             fiotes: self.fiote_choices().await?,
             providers: self.catalog.descriptors.clone(),
             me: Some(self.local_uid().await?),

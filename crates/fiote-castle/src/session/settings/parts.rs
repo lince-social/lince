@@ -48,9 +48,14 @@ const CAPTION: f32 = 112.;
 const CAPTION_GAP: f32 = 8.;
 /// A field's text from its left and right edges, as the composer's message.
 const FIELD_PAD: f32 = 10.;
-/// A value's control height (a picker's, a short list's): a caption and words beside one sit
-/// on its middle, so their text shares the control's line.
-const VALUE_H: f32 = 34.;
+/// A field's text from its top and bottom edges: with 20 px of text and its edges, 34.
+const FIELD_PAD_Y: f32 = 6.;
+/// A value's control height: every field, picker and short list of Settings is this high at
+/// the default text size, and a line of words beside buttons too, so their text shares the
+/// caption's line.
+pub(in crate::session) const VALUE_H: f32 = 34.;
+/// Where a value control's text starts below its top: 7 of padding and a 1 px edge.
+const TEXT_TOP: f32 = 8.;
 /// Below this width a page puts each value under its caption (Fiote.md, Width).
 const NARROW: f32 = 420.;
 /// A section title.
@@ -362,7 +367,19 @@ fn closed_as(
     mut answer: impl FnMut(&mut World) -> Arc<str> + 'static,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    let outer = look::column(w, parent, 0.);
+    // Its target reaches 4 above and below its title, drawn back so the title keeps a section
+    // title's place: 24 after what comes before, like any section.
+    let outer = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [0., -4., 0., -4.],
+            ..LayoutStyle::column()
+                .w(Sizing::Fill(1.))
+                .align(Align::Stretch, Align::Start)
+        },
+        Visual::NONE,
+    );
     let open = w.signal(false);
     let flush = inset(w, outer);
     let head = w.node(
@@ -370,7 +387,6 @@ fn closed_as(
         NodeKind::Box,
         LayoutStyle::row()
             .pad_xy(INSET, 4.)
-            .min_h(look::BUTTON_MIN_H)
             .gap(8.)
             .align(Align::Start, Align::Centre),
         REST,
@@ -444,17 +460,19 @@ pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) ->
         },
         Visual::NONE,
     );
+    // The caption's text starts where a value control's does (its padding and edge), at any
+    // text size, so the two share a line.
     let cap = w.node(
         row,
         NodeKind::Box,
-        LayoutStyle::default()
-            .w(if narrow {
+        LayoutStyle {
+            padding: [0., if narrow { 0. } else { TEXT_TOP }, 0., 0.],
+            ..LayoutStyle::default().w(if narrow {
                 Sizing::Fill(1.)
             } else {
                 Sizing::Fixed(CAPTION - CAPTION_GAP)
             })
-            .min_h(if narrow { 0. } else { VALUE_H })
-            .align(Align::Start, Align::Centre),
+        },
         Visual::NONE,
     );
     look::paragraph(w, cap, look::BODY, SECONDARY, caption);
@@ -483,7 +501,7 @@ pub(in crate::session) fn readable(w: &mut World, n: NodeIdx, s: &str) -> NodeId
     n
 }
 
-/// Words kept current, named by what they say now ("Recorded examples · 1 of 3").
+/// Words kept current, named by what they say now ("1 of 3 recorded").
 pub(in crate::session) fn live_words(
     w: &mut World,
     parent: NodeIdx,
@@ -654,18 +672,56 @@ pub(in crate::session) fn main_buttons(w: &mut World, parent: NodeIdx) -> NodeId
 }
 
 /// The words and the buttons are two groups, 16 apart; the line is as high as a value's
-/// control, so its words sit on the caption's line.
+/// control, so its words sit on the caption's line. Put its buttons in [`trailing`]: words that
+/// fill the line push them to its end.
 pub(in crate::session) fn words_and_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
         NodeKind::Box,
-        LayoutStyle::wrap()
+        LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .gaps(16., 4.)
+            .gap(16.)
             .min_h(VALUE_H)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     )
+}
+
+/// Where a value's own words go when buttons follow under them: the words start on the
+/// caption's line, and the buttons belong to them, 4 below.
+pub(in crate::session) fn on_caption_line(w: &mut World, value: NodeIdx) -> NodeIdx {
+    w.node(
+        value,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [0., TEXT_TOP, 0., 0.],
+            ..LayoutStyle::default().w(Sizing::Fill(1.))
+        },
+        Visual::NONE,
+    )
+}
+
+/// The buttons at the end of [`words_and_buttons`]: as wide as their words, drawn back so the
+/// first one's words keep the 16 after the words before it.
+pub(in crate::session) fn trailing(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [-INSET, 0., 0., 0.],
+            ..LayoutStyle::row().gap(4.).align(Align::Start, Align::Centre)
+        },
+        Visual::NONE,
+    )
+}
+
+/// A Settings field's box: the width of its parent, its text 10 from the sides, [`VALUE_H`]
+/// high with one line.
+pub(in crate::session) fn field_layout() -> LayoutStyle {
+    LayoutStyle {
+        padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
+        ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(VALUE_H)
+    }
 }
 
 /// A secondary button: no edge, a neutral fill under the pointer, the accent ring only on
@@ -815,18 +871,6 @@ pub(in crate::session) fn switch(
     switch_as(w, parent, name, None, on, flip)
 }
 
-/// A switch that shows its name, not "On" or "Off": the line beside it says the state (a
-/// Fiote's "On ◉", its state under its name).
-pub(in crate::session) fn switch_named(
-    w: &mut World,
-    parent: NodeIdx,
-    name: &str,
-    on: impl FnMut(&mut World) -> bool + 'static,
-    flip: impl Fn(&mut World) + 'static,
-) -> NodeIdx {
-    switch_as(w, parent, name, Some(name), on, flip)
-}
-
 /// A switch whose words are its name ("Read replies aloud"), for a switch with no caption.
 pub(in crate::session) fn toggle(
     w: &mut World,
@@ -939,10 +983,7 @@ pub(in crate::session) fn field(
     let f = look::input(
         w,
         parent,
-        LayoutStyle {
-            padding: [FIELD_PAD, look::INPUT_PAD, FIELD_PAD, look::INPUT_PAD],
-            ..LayoutStyle::default().w(Sizing::Fill(1.))
-        },
+        field_layout(),
         name,
         initial,
         max,
@@ -982,7 +1023,7 @@ pub(in crate::session) fn hinted_with(
     );
     let f = field(w, over, name, "", max);
     // Where the field's own text starts: its padding and a one-pixel edge.
-    let edge = [FIELD_PAD + 1., look::INPUT_PAD + 1.];
+    let edge = [FIELD_PAD + 1., FIELD_PAD_Y + 1.];
     w.bound_label(
         over,
         LayoutStyle {
@@ -1107,15 +1148,20 @@ pub(in crate::session) fn row(
             ..Visual::NONE
         },
     );
+    // With two lines, the state and the button sit on the title's line, not between the two.
     let slot = w.node(
         n,
         NodeKind::Box,
         LayoutStyle {
             padding: [INSET - 3. + r.indent, 0., 0., 0.],
-            ..LayoutStyle::row()
-                .w(Sizing::Fill(1.))
-                .gap(8.)
-                .align(Align::Start, Align::Centre)
+            ..LayoutStyle::row().w(Sizing::Fill(1.)).gap(8.).align(
+                Align::Start,
+                if r.detail.is_empty() {
+                    Align::Centre
+                } else {
+                    Align::Start
+                },
+            )
         },
         Visual::NONE,
     );
@@ -1123,10 +1169,15 @@ pub(in crate::session) fn row(
         let size = if r.detail.is_empty() { 24. } else { 32. };
         crate::session::faces::face(w, slot, id, &r.title, "", 0, *fiote, size);
     }
+    // With two lines, the title's text starts where a button's does (its 5 of padding).
+    let top = if r.detail.is_empty() { 0. } else { 5. };
     let texts = w.node(
         slot,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.),
+        LayoutStyle {
+            padding: [0., top, 0., 0.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.)
+        },
         Visual::NONE,
     );
     w.label(
@@ -1148,7 +1199,7 @@ pub(in crate::session) fn row(
         let n = w.label(
             slot,
             LayoutStyle {
-                padding: [STATE_GAP - 8., 0., 0., 0.],
+                padding: [STATE_GAP - 8., if top > 0. { top + 1. } else { 0. }, 0., 0.],
                 ..LayoutStyle::default()
             },
             look::text(look::SMALL, SECONDARY),
@@ -1295,7 +1346,7 @@ fn picker_as(
             padding: [10., 7., 10., 7.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
-                .min_h(look::BUTTON_MIN_H)
+                .min_h(VALUE_H)
                 .gap(8.)
                 .align(Align::Start, Align::Centre)
         },
@@ -1631,6 +1682,18 @@ pub(in crate::session) fn combo(
         w.untrack(|w| showing(w, toggle, now));
     });
     w.set_visual(toggle, FIELD);
+    // The shared dropdown's own box, as high as every other value.
+    w.set_layout(
+        toggle,
+        LayoutStyle {
+            padding: [10., 7., 10., 7.],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .min_h(VALUE_H)
+                .gap(8.)
+                .align(Align::Start, Align::Centre)
+        },
+    );
     // The ▾ is the toggle's last label.
     let marker = w.rows.children(toggle).last();
     if let Some(marker) = marker {
@@ -1755,14 +1818,25 @@ pub(in crate::session) fn download_titled(
         });
     });
     guard(w, b);
-    let other = buttons(w, whole);
-    let i = action_named(
+    // The row's one step is Download, Cancel or Check; importing a folder is the other way,
+    // closed under it.
+    let import = Rc::new(import);
+    let model = name.to_owned();
+    closed_as(
         w,
-        other,
+        whole,
         "Import a folder instead",
-        &format!("Import {name}"),
-        move |w| import(w),
+        &format!("Import {name} from a folder"),
+        look::SMALL,
+        |_| "".into(),
+        move |w, body| {
+            let row = buttons(w, body);
+            let import = import.clone();
+            let i = action_named(w, row, "Choose folder", &format!("Import {model}"), move |w| {
+                import(w)
+            });
+            guard(w, i);
+        },
     );
-    guard(w, i);
     whole
 }

@@ -208,13 +208,13 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let query = p.query;
     let initial = w.peek(query).unwrap_or_default().search;
     let holder = holder(w, top);
-    let pad = [look::INPUT_PAD; 4];
+    let pad = FIELD_PAD;
     let search = look::input(
         w,
         holder,
         LayoutStyle {
             padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(30.)
+            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(FIELD_H)
         },
         "Search",
         &initial,
@@ -571,11 +571,11 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     });
     // Under the pointer the row takes a neutral tint, and the faces' ring takes it too.
     w.on_hover(line, move |w, n, over| {
-        let ground = if over { HOVER } else { SIDE };
+        let ground = if over { ROW_HOVER } else { SIDE };
         w.set_visual(
             n,
             Visual {
-                fill: if over { HOVER } else { 0 },
+                fill: if over { ROW_HOVER } else { 0 },
                 ..Visual::NONE
             },
         );

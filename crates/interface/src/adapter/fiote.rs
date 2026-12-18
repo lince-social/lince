@@ -126,11 +126,31 @@ async fn settle(
     changes.borrow_and_update();
 }
 
-/// Whether Fiote `record`'s live state is still `seen` (`Host::live_digest`, from memory); with
-/// no Fiote to compare, it never is.
-async fn same(host: &cell::fiote::Host, record: &str, seen: Option<u64>) -> bool {
+/// Fiote `record`'s live state with that of every Fiote in `thread` (`Host::live_digest` and
+/// `Host::thread_digest`, from memory); `None` with no Fiote to compare.
+async fn digest(host: &cell::fiote::Host, record: &str, thread: &[String]) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    if record.is_empty() {
+        return None;
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    host.live_digest(record).await.hash(&mut hasher);
+    for thread in thread {
+        host.thread_digest(thread).await.hash(&mut hasher);
+    }
+    Some(hasher.finish())
+}
+
+/// Whether the live state [`digest`] reads is still `seen`; with no Fiote to compare, it never
+/// is. In a thread, any of its Fiotes' replies starting or ending changes it.
+async fn same(
+    host: &cell::fiote::Host,
+    record: &str,
+    thread: &[String],
+    seen: Option<u64>,
+) -> bool {
     match seen {
-        Some(seen) => host.live_digest(record).await == seen,
+        Some(seen) => digest(host, record, thread).await == Some(seen),
         None => false,
     }
 }
@@ -183,7 +203,7 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         if ctx.stopped() {
             return Ok(None);
         }
-        let seen = (!record.is_empty()).then_some(host.live_digest(&record).await);
+        let seen = digest(host, &record, &thread).await;
         let writing = writers(&cell.engine, &thread);
         ctx.asked();
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
@@ -218,8 +238,9 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
                         live = false;
                         continue;
                     }
-                    // Another Fiote's change leaves this one's status as it was.
-                    if !same(host, &record, seen).await {
+                    // A change elsewhere leaves this status as it was: another Fiote's, outside
+                    // this thread.
+                    if !same(host, &record, &thread, seen).await {
                         break;
                     }
                 }
@@ -233,7 +254,7 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
                     }
                 }
                 () = &mut tick, if moving || !writing.is_empty() => {
-                    let kept = !moving || same(host, &record, seen).await;
+                    let kept = !moving || same(host, &record, &thread, seen).await;
                     if !kept || writers(&cell.engine, &thread) != writing {
                         break;
                     }

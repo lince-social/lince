@@ -6,7 +6,7 @@ use super::settings::parts::{
     Choice, Choices, Chosen, Step, action, action_named, buttons, combo, download,
     download_titled, field, guard,
     line, live_words, note, only_when, picker_following, secret, section, status as status_line,
-    toggle, words_and_buttons,
+    on_caption_line, toggle,
 };
 use super::*;
 use lince_content::{bus::MutationId, reactive::Memo, world::ShellEvent};
@@ -778,12 +778,12 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     // Each value: its words on the caption's line, its buttons under them, so the buttons of
     // both lines start at one edge.
     let value = line(w, s, "Examples");
-    let row = words_and_buttons(w, value);
+    let row = on_caption_line(w, value);
     let panel = p.clone();
     live_words(w, row, look::BODY, look::INK, move |w| {
         w.get(panel.voice_changed);
         let n = panel.voice.borrow().examples;
-        format!("Recorded examples · {n} of 3").into()
+        format!("{n} of 3 recorded").into()
     });
     let acts = buttons(w, value);
     let panel = p.clone();
@@ -807,7 +807,7 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         }
     }
     let value = line(w, s, "Reference");
-    let row = words_and_buttons(w, value);
+    let row = on_caption_line(w, value);
     let panel = p.clone();
     live_words(w, row, look::BODY, look::INK, move |w| {
         w.get(panel.voice_changed);

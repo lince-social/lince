@@ -243,9 +243,15 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let field = w.field(
         row,
         LayoutStyle {
-            min: [0.0, 32.0],
+            // Fiote's field in a thread shown alone: its height and padding, as its Settings'.
+            min: [0.0, if st.single { 34.0 } else { 32.0 }],
             max: [f32::INFINITY, 160.0],
-            ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip()
+            padding: if st.single {
+                single::FIELD_PAD
+            } else {
+                [6.0; 4]
+            },
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
         },
         if st.single {
             single::field_visual()
@@ -257,7 +263,14 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         true,
     );
     if st.single {
-        single::placeholder(w, row, field, "Message…", kit::text(16.0, kit::INK), 6.0);
+        single::placeholder(
+            w,
+            row,
+            field,
+            "Message…",
+            kit::text(16.0, kit::INK),
+            single::FIELD_PAD,
+        );
     }
     w.semantics(
         field,
@@ -1046,6 +1059,8 @@ pub(super) mod single {
 
     /// The name of **+**.
     pub const ADD: &str = "Add to message";
+    /// The message field's padding (Fiote's fields): 10 at the sides, 6 above and below.
+    pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
     /// Secondary ink: the Sand background thirteen fifteenths of the way to Ink (Fiote's).
     const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
     /// A field's edge at rest (Fiote's, 3:1 on the page): the keyboard's focus ring is the accent.
@@ -1073,12 +1088,15 @@ pub(super) mod single {
         field: NodeIdx,
         said: &str,
         style: TextStyle,
-        pad: f32,
+        pad: [f32; 4],
     ) {
         let said: Arc<str> = said.into();
         let hint = w.bound_label(
             holder,
-            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(pad).clip(),
+            LayoutStyle {
+                padding: pad,
+                ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
+            },
             TextStyle {
                 colour: SECONDARY,
                 ..style

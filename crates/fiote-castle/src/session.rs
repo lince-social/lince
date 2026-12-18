@@ -138,6 +138,17 @@ struct Person {
     picture: Option<String>,
     /// Why their latest reply failed and what mends it, while their activity is failed.
     failure: Option<Failure>,
+    /// Messages wait for this Fiote, whatever it does now (true, or the waiting messages' ids).
+    waiting: Value,
+}
+
+impl Person {
+    /// Messages wait for them: their activity says so, or the Cell marks them waiting.
+    fn waited_for(&self) -> bool {
+        self.activity == "waiting"
+            || self.waiting == true
+            || self.waiting.as_array().is_some_and(|m| !m.is_empty())
+    }
 }
 
 /// Why a Fiote's reply failed and what mends it (`fiote::config::Failure`).
@@ -387,6 +398,10 @@ const HOVER: u32 = look::mixed(
     lince_controls::theme::Token::Ink,
     2,
 );
+/// A thread row under the pointer: the page's own ground, one step from the sidebar's, so the
+/// row's secondary words keep their page contrast (Comfy Pink's would fall under 4.5:1 on a
+/// darker fill). Never the accent.
+const ROW_HOVER: u32 = look::SAND_FILL;
 /// A field's edge at rest, one strength everywhere: Settings' (the ground nine fifteenths of the
 /// way to Ink, 3:1 on the page in every preset). The accent marks only the selected row's bar,
 /// the keyboard's focus ring and the page's main button.
@@ -398,8 +413,15 @@ const POPOVER_EDGE: u32 = look::mixed(
     3,
 );
 
-/// A picker's ▾, in px.
-const MARKER: f32 = 18.;
+/// A picker's marker and its size in px: the font's full triangle (its ▾ is a few px across at
+/// any size), 8–9 px wide.
+const MARKER: f32 = 12.;
+const MARKER_GLYPH: &str = "▼";
+/// Every one-line field's and picker's height: Search, In, To and the message, as Settings'.
+const FIELD_H: f32 = settings::parts::VALUE_H;
+/// A field's padding, as Settings' ([`settings::parts::field_layout`]): 10 at the sides, 6 above
+/// and below.
+const FIELD_PAD: [f32; 4] = [10., 6., 10., 6.];
 /// A field in Fiote: the quiet hairline and the controls' roundness, as Settings' fields.
 fn field_look() -> Visual {
     Visual {
@@ -424,12 +446,17 @@ fn popover_look() -> Visual {
 /// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
+    let mut layout = w.layout_of(toggle);
+    layout.min[1] = layout.min[1].max(FIELD_H);
+    layout.padding = FIELD_PAD;
+    w.set_layout(toggle, layout);
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
         let style = w
             .styles
             .intern_text_in(scope, look::text(MARKER, SECONDARY));
         w.set_text_style(marker, style);
+        w.set_text(marker, Arc::from(MARKER_GLYPH));
     }
 }
 /// A box that holds a field and its placeholder: the field first, the words over it.
@@ -500,6 +527,82 @@ fn icon_plain(
         Visual::NONE,
     );
     lince_controls::icon::glyph(w, b, icon, 18., look::INK);
+    pressable(w, b, name, f);
+    b
+}
+/// The **To** line in New thread and in a conversation alike: a picker's look, the field's
+/// quiet edge, a tint under the pointer, its ▾ at the end ([`picker_marker`]).
+fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let line = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(6.)
+            .min_h(FIELD_H)
+            .pad_xy(FIELD_PAD[0], FIELD_PAD[1])
+            .align(Align::Start, Align::Centre),
+        field_look(),
+    );
+    look::hover_visual(
+        w,
+        line,
+        field_look(),
+        Visual {
+            fill: HOVER,
+            ..field_look()
+        },
+    );
+    line
+}
+/// A picker's ▾, last in `line`.
+fn picker_marker(w: &mut World, line: NodeIdx) {
+    w.label(
+        line,
+        LayoutStyle::default(),
+        look::text(MARKER, SECONDARY),
+        MARKER_GLYPH,
+    );
+}
+/// ⤢, open in full: a window's outline with its title bar, 16 px in a 30 px square with no edge
+/// (the icon set's arrows out of a box read as leaving).
+fn open_full(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(30., 30.)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
+    let window = w.node(
+        b,
+        NodeKind::Box,
+        LayoutStyle::column().fixed(16., 14.),
+        Visual {
+            fill: 0,
+            border: 1.5,
+            border_colour: look::INK,
+            radius: 2.,
+            shadow: None,
+        },
+    );
+    w.node(
+        window,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fixed(4.)),
+        Visual {
+            fill: look::INK,
+            ..Visual::NONE
+        },
+    );
     pressable(w, b, name, f);
     b
 }
@@ -1057,6 +1160,37 @@ impl Panel {
         self.operator_button(w, parent, "Voice conversation", |p, w| {
             p.start_conversation(w)
         });
+    }
+    /// "Waits for Design" under message `message` (its uid) while it waits for Fiotes
+    /// (`status.waiting`: one entry per message and Fiote); empty when it does not. Tracked.
+    pub fn waits(&self, w: &mut World, message: &str) -> String {
+        w.get(self.redraw);
+        let data = self.data.borrow().clone();
+        let Some(s) = data else {
+            return String::new();
+        };
+        let people = array(&s.visible["participants"]);
+        let mut names: Vec<&str> = Vec::new();
+        for entry in array(&s.visible["waiting"]) {
+            if message.is_empty() || text(entry, "message") != message {
+                continue;
+            }
+            let id = text(entry, "fiote");
+            let name = people
+                .iter()
+                .find(|p| text(p, "id") == id)
+                .map(|p| text(p, "name"))
+                .filter(|n| !n.is_empty())
+                .unwrap_or(id);
+            if !name.is_empty() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!("Waits for {}", names.join(", "))
+        }
     }
     /// When a message was written (RFC 3339), for its author line: the time today, else the
     /// day and time.

@@ -14,7 +14,7 @@ use crate::{acp, adapters, assistant, connection};
 pub use people::{
     Account, AccountState, Activity, Failure, ModelChoice, Participant, ParticipantKind,
     ProteinChoice, Recipient, RecipientMode, Repair, ThreadChoice, ThreadList, ThreadQuery,
-    ThreadRow, face,
+    ThreadRow, WaitingMessage, face,
 };
 pub use settings::{ProviderKind, Secret, Settings};
 
@@ -321,6 +321,9 @@ pub struct Status {
     /// The inspected thread's participants and what they are doing.
     #[serde(default)]
     pub participants: Vec<Participant>,
+    /// The inspected thread's messages that wait for a busy Fiote, oldest first.
+    #[serde(default)]
+    pub waiting: Vec<WaitingMessage>,
     /// What a save changed, read back from storage, in words: "Saved", or the reason it was not.
     #[serde(default)]
     pub saved: Option<String>,

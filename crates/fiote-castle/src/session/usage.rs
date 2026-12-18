@@ -125,7 +125,7 @@ pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
             r[key]
                 .as_u64()
                 .map(|n| n.to_string())
-                .unwrap_or_else(|| "not reported".into())
+                .unwrap_or_else(|| "Not reported".into())
         };
         let time = r["updated_ms"]
             .as_i64()
@@ -165,7 +165,7 @@ pub(super) fn report(w: &mut World, body: NodeIdx, s: &Value) {
                 text(cost, "currency")
             )
         } else {
-            "Cost not reported".into()
+            "Cost · Not reported".into()
         });
         caption(w, body, &lines.join("\n"));
     }

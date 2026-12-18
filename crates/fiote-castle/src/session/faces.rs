@@ -669,7 +669,7 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
 #[cfg(test)]
 mod tests {
     use super::TINTS;
-    use crate::session::{HOVER, QUIET_EDGE, SECONDARY, SIDE};
+    use crate::session::{HOVER, QUIET_EDGE, ROW_HOVER, SECONDARY, SIDE};
     use lince_controls::look;
     use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
 
@@ -700,7 +700,7 @@ mod tests {
     /// named at once, with its measure; `--nocapture` prints them all.
     #[test]
     fn faces_and_thread_rows_keep_their_contrast_in_every_preset() {
-        let fixed: [(&str, u32, u32, f64); 13] = [
+        let fixed: [(&str, u32, u32, f64); 14] = [
             (
                 "a field's edge on the page",
                 QUIET_EDGE,
@@ -709,8 +709,19 @@ mod tests {
             ),
             ("bold title on the sidebar", look::INK, SIDE, 4.5),
             ("words on the sidebar", SECONDARY, SIDE, 4.5),
-            ("title on a row under the pointer", look::INK, HOVER, 4.5),
-            ("words on a row under the pointer", SECONDARY, HOVER, 4.5),
+            (
+                "title on a row under the pointer",
+                look::INK,
+                ROW_HOVER,
+                4.5,
+            ),
+            (
+                "words on a row under the pointer",
+                SECONDARY,
+                ROW_HOVER,
+                4.5,
+            ),
+            ("words on a button under the pointer", SECONDARY, HOVER, 4.5),
             ("words on the page", SECONDARY, look::SAND_FILL, 4.5),
             (
                 "accent badge and ring on the sidebar",

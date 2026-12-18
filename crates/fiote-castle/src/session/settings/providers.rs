@@ -111,16 +111,10 @@ fn step(p: &Rc<Panel>, w: &mut World, slot: NodeIdx, a: &Value) {
     }
 }
 
+/// The page's head is built once: Add stays the same button while the accounts arrive, so a
+/// press on it is never lost to a rebuild. Only the rows follow the answer, and only when it
+/// changes.
 fn list(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
-    let panel = p.clone();
-    let accounts = p.settings.accounts;
-    w.effect(move |w| {
-        let all = w.get(accounts);
-        w.untrack(|w| rows(&panel, w, body, &all));
-    });
-}
-
-fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     // Add is the page's main button, on the title's line whether or not the list is empty.
     let top = head(w, body);
     let line = title_line(w, top, "Providers");
@@ -130,8 +124,19 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     });
     wanted(p, w, ADD, add);
     status(w, top, "Providers status", p.settings.note);
+    let rest = look::column(w, body, 24.);
+    let accounts = p.settings.accounts;
+    let all = w.memo(move |w| (*w.get(accounts)).clone());
+    let panel = p.clone();
+    w.effect(move |w| {
+        let all = w.read(all);
+        w.untrack(|w| rows(&panel, w, rest, &all));
+    });
+}
+
+fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     if all.is_null() {
-        note(w, top, "Looking for providers…");
+        note(w, body, "Looking for providers…");
         return;
     }
     let (found, mine): (Vec<&Value>, Vec<&Value>) = array(&all["accounts"])
@@ -546,7 +551,7 @@ fn header(p: &Rc<Panel>, w: &mut World, head: NodeIdx, a: &Value) {
     super::parts::readable(w, n, &shown);
     let panel = p.clone();
     let account = a.clone();
-    let steps = buttons(w, state_row);
+    let steps = super::parts::trailing(w, state_row);
     action(w, steps, "Check", move |w| {
         operation(&panel, w, &account, "check")
     });
@@ -936,8 +941,11 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let query = typed(w, search);
     // Nothing typed, nothing listed: the list takes no room.
     only_when(w, list, move |w| !w.read(query).is_empty());
+    // The services, kept while the answer stays the same: a new Accounts reply does not
+    // rebuild the rows under a press.
+    let services = w.memo(move |w| json!({"providers": w.get(accounts)["providers"].clone()}));
     w.effect(move |w| {
-        let all = w.get(accounts);
+        let all = w.read(services);
         let query = w.read(query);
         let picked = w.get(chosen);
         w.untrack(|w| {

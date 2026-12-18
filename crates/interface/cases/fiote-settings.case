@@ -107,7 +107,7 @@ wait for button "Check microphone (3 seconds)" in "Fiote Castle"
 wait for combo "Microphone" in "Fiote Castle"
 wait for combo "Dictation runs" in "Fiote Castle"
 wait for button "Record wake example" in "Fiote Castle"
-wait for any "Recorded examples · 0 of 3" in "Fiote Castle"
+wait for any "0 of 3 recorded" in "Fiote Castle"
 wait for button "Import wake reference" in "Fiote Castle"
 expect button "Choose audio devices" in "Fiote Castle" absent
 expect button "Listen for Hey Fiote" in "Fiote Castle" absent

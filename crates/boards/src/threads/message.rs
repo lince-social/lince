@@ -212,6 +212,18 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
     plan(w, row, r, st);
     content(w, row, r, st, note);
     tool(w, row, r, st);
+    // A message posted while a Fiote replies says who it waits for (Fiote.md: "Waits for Design").
+    if st.single
+        && let Some(agent) = w.peek(st.agent).flatten()
+    {
+        let slot = w.node(row, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        w.effect(move |w| {
+            let said = agent.waits(w, r);
+            if !said.is_empty() {
+                w.untrack(|w| kit::label(w, slot, 12.0, kit::MUTED, &said));
+            }
+        });
+    }
     let bar = w.node(
         row,
         NodeKind::Box,

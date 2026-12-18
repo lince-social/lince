@@ -24,6 +24,13 @@ pub(super) struct Talk {
 }
 
 impl Talk {
+    /// Everything it holds, for a thread's digest.
+    pub(super) fn digest(&self) -> (u8, Option<(String, String)>, u8, bool) {
+        (self.used, self.pair.clone(), self.streak, self.ended)
+    }
+}
+
+impl Talk {
     /// Whether `to` may answer the mention of `from`, counting the reply if it may.
     fn admit(&mut self, from: &str, to: &str) -> bool {
         if self.ended || from == to || self.used >= TALK_LIMIT {

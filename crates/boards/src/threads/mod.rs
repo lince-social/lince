@@ -85,6 +85,11 @@ pub trait ThreadAgent {
     fn when(&self, _at: &str) -> String {
         String::new()
     }
+    /// "Waits for Design" under message `message` while it waits for Fiotes to answer; empty when
+    /// it does not. Tracked: the line follows the agent's state.
+    fn waits(&self, _w: &mut World, _message: RecordId) -> String {
+        String::new()
+    }
     /// The names linked with @ in the message field now: they hear this message too.
     fn mentions(&self, _w: &mut World, _names: Vec<String>) {}
     /// The agent's own entries in the message tools (a voice conversation, for one).
@@ -1250,12 +1255,21 @@ fn receipts(w: &mut World, st: &Rc<St>) {
         let sending = w.get(s.sending);
         let mut keep = Vec::new();
         for x in sending.iter() {
-            let text = x.draft.text.trim();
-            let arrived = s.messages(w).iter().any(|&(_, r)| {
-                s.text(w, r, s.f.body).trim() == text
-                    || (!text.is_empty() && s.text(w, r, s.f.body).contains(text))
-            });
-            match s.outbox.outcome(w, x.id) {
+            let outcome = s.outbox.outcome(w, x.id);
+            let listed = s.messages(w);
+            // The Record it made, once listed; by its words only when the answer named none (a
+            // picked @-mention is stored as a link, so the words differ).
+            let arrived = match &outcome {
+                Some(Outcome::Accepted(Some(id))) => listed.iter().any(|&(_, r)| r == *id),
+                _ => {
+                    let text = x.draft.text.trim();
+                    listed.iter().any(|&(_, r)| {
+                        s.text(w, r, s.f.body).trim() == text
+                            || (!text.is_empty() && s.text(w, r, s.f.body).contains(text))
+                    })
+                }
+            };
+            match outcome {
                 Some(Outcome::Refused(m)) => w.untrack(|w| composer::returned(w, &s, x, &m)),
                 Some(Outcome::Accepted(_)) if arrived => {}
                 None if arrived => {}

@@ -2,7 +2,11 @@
 //! instructions, what the thread used, its folders and its outside access. It changes this thread
 //! only; Settings holds what every thread starts from.
 use super::*;
-use lince_content::style::Align;
+use lince_content::{
+    style::Align,
+    vocab::{FileMode, FileScope},
+    world::ShellEvent,
+};
 
 /// The parts of a thread's status this page shows: it draws again only when one changes.
 const SHOWN: [&str; 15] = [
@@ -75,6 +79,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     // Under the sections: an empty status line keeps no room between the title and them.
     let note = p.status;
     look::status(w, page, "Fiote conversation status", move |w| w.get(note));
+    let pick: FolderPick = Rc::default();
+    folder_granted(p, w, &pick);
     let panel = p.clone();
     w.effect(move |w| {
         let Some(s) = w.read(shown) else {
@@ -106,7 +112,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 return;
             }
             let part = section(w, content, "Folders");
-            folders(&panel, w, part, v);
+            folders(&panel, w, part, v, &pick);
             let part = section(w, content, "Outside access");
             outside(&panel, w, part, &s, &thread);
         });
@@ -182,9 +188,46 @@ fn answering(s: &Value) -> Vec<(String, String)> {
     out
 }
 
-/// **Folders**: the working folder of the Fiote this thread belongs to, which its page changes,
-/// and the folders an agent program's session may read beside it.
-fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value) {
+/// The folder the Folders section is choosing for, while the file picker is open.
+type FolderPick = Rc<RefCell<Option<String>>>;
+
+/// What the picker grants while Thread details is open: the chosen folder becomes the Fiote's
+/// working folder, sent as "name [file:…]", which the adapter resolves to the granted path.
+fn folder_granted(p: &Rc<Panel>, w: &mut World, pick: &FolderPick) {
+    let (panel, pick) = (p.clone(), pick.clone());
+    w.on_shell(Rc::new(move |w, event| match event {
+        ShellEvent::FileGranted { item, grants } if *item == panel.item => {
+            let Some(record) = pick.borrow_mut().take() else {
+                return;
+            };
+            let Some(g) = grants.first() else {
+                return;
+            };
+            let name = g.name.replace(['\r', '\n', '[', ']'], " ");
+            let chosen = format!("{name} [{}]", g.source);
+            panel.quiet(
+                w,
+                "WorkingDirectory",
+                json!({"record":record,"directory":chosen}),
+                |p, w, reply| {
+                    if reply.is_some() {
+                        w.notify(p.redraw.id);
+                    }
+                },
+            );
+        }
+        ShellEvent::FileRefused { item, reason }
+            if *item == panel.item && pick.borrow_mut().take().is_some() =>
+        {
+            w.set(panel.status, reason.to_string().into());
+        }
+        _ => (),
+    }));
+}
+
+/// **Folders**: the working folder and where it comes from, then **Browse** (the file picker;
+/// from the next reply, in every thread of the Fiote) and **Remove** for the Fiote's own folder.
+fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &FolderPick) {
     let wd = &s["working_directory"];
     let effective = text(wd, "effective");
     let source = text(wd, "source");
@@ -193,52 +236,44 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value) {
         (false, true) => format!("Working folder · {effective}"),
         (false, false) => format!("Working folder · {effective} · from {source}"),
     };
-    let line = w.node(
-        part,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    // An answer that is missing reads as the others' secondary words.
-    let ink = if effective.is_empty() {
-        SECONDARY
-    } else {
-        look::INK
-    };
     words(
         w,
-        line,
+        part,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::BODY, ink),
+        look::text(look::BODY, look::INK),
         &said,
     );
     let record = text(s, "record").to_owned();
     if !record.is_empty() {
-        let q = p.clone();
-        let fiote = record.clone();
-        let n = plain(w, line, "Change folder", move |w| {
-            settings::open_fiote(&q, w, &fiote)
+        // Its own line under the answer, so the answer sits where the other sections' do.
+        let row = settings::parts::buttons(w, part);
+        let (fiote, pick) = (record.clone(), pick.clone());
+        p.operator_button(w, row, "Browse", move |p, w| {
+            if pick.borrow().is_some()
+                || p.directory_pick.borrow().is_some()
+                || p.entry.pick.get().is_some()
+            {
+                w.set(p.status, "Finish choosing the other file first.".into());
+                return;
+            }
+            pick.replace(Some(fiote.clone()));
+            w.pick_file(p.item, FileMode::Read, FileScope::Folder, false);
         });
-        w.rows.handlers.entry(n).or_default().tooltip =
-            Some("On the Fiote's page: from its next reply, in every thread".into());
-    }
-    // The Fiote's own folder (not one it takes from an ancestor) can go from here.
-    if !record.is_empty() && !text(wd, "configured").is_empty() {
-        p.operator_button(w, line, "Remove folder", move |p, w| {
-            p.quiet(
-                w,
-                "WorkingDirectory",
-                json!({"record":record,"directory":""}),
-                |p, w, reply| {
-                    if reply.is_some() {
-                        w.notify(p.redraw.id);
-                    }
-                },
-            );
-        });
+        // The Fiote's own folder (not one it takes from an ancestor) can go from here.
+        if !text(wd, "configured").is_empty() {
+            p.operator_button(w, row, "Remove", move |p, w| {
+                p.quiet(
+                    w,
+                    "WorkingDirectory",
+                    json!({"record":record,"directory":""}),
+                    |p, w, reply| {
+                        if reply.is_some() {
+                            w.notify(p.redraw.id);
+                        }
+                    },
+                );
+            });
+        }
     }
     caption(w, part, text(wd, "error"));
     agent::folders(p, w, part, s);
@@ -295,13 +330,15 @@ fn choices(
     let body = operator_group(w, part);
     for (fiote, name) in fiotes {
         let (fiote, name) = (fiote.as_str(), name.as_str());
-        let choice = array(&s["thread_choices"])
+        let stored = array(&s["thread_choices"])
             .iter()
             .find(|c| text(c, "fiote") == fiote)
-            .cloned()
-            .unwrap_or_else(
-                || json!({"fiote":fiote,"account":"","model":"","reasoning":null,"fast":false}),
-            );
+            .cloned();
+        // The thread keeps a choice of its own for this Fiote (stored when it began).
+        let own_choice = stored.is_some();
+        let choice = stored.unwrap_or_else(
+            || json!({"fiote":fiote,"account":"","model":"","reasoning":null,"fast":false}),
+        );
         let choice = &choice;
         let model = text(choice, "model");
         // Without a choice here, the model its own settings name, when the status says.
@@ -365,7 +402,7 @@ fn choices(
             Visual::NONE,
         );
         // Back to what the Fiote's own settings say: an empty choice.
-        if !model.is_empty() || !text(choice, "account").is_empty() {
+        if own_choice {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());
             plain(w, line, "Use Fiote's settings again", move |w| {
                 q.call(

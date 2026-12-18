@@ -248,6 +248,42 @@ impl Host {
         hasher.finish()
     }
 
+    /// What changes when anything in `thread` moves: the revision, every Fiote's reply there,
+    /// the messages that wait there and its Fiotes' talk. A thread's watch compares it, so one
+    /// Fiote's reply ending wakes it even when the status names another Fiote.
+    pub async fn thread_digest(&self, thread: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.revision.load(Ordering::Acquire).hash(&mut hasher);
+        let mut running: Vec<String> = self
+            .running
+            .lock()
+            .await
+            .keys()
+            .filter(|(replying, _)| replying == thread)
+            .map(|(_, fiote)| fiote.clone())
+            .collect();
+        running.sort();
+        running.hash(&mut hasher);
+        let mut waiting: Vec<(String, Vec<String>)> = self
+            .waiting
+            .lock()
+            .await
+            .iter()
+            .filter(|entry| entry.thread == thread)
+            .map(|entry| (entry.fiote.clone(), entry.messages.clone()))
+            .collect();
+        waiting.sort();
+        waiting.hash(&mut hasher);
+        self.talks
+            .lock()
+            .await
+            .get(thread)
+            .map(talk::Talk::digest)
+            .hash(&mut hasher);
+        hasher.finish()
+    }
+
     async fn cancel_login(&self) {
         if let Some(login) = self.login.lock().await.take() {
             login.task.abort();
@@ -1498,6 +1534,7 @@ impl Host {
             status.recipients = recipients;
             status.thread_choices = choices;
             status.participants = participants;
+            status.waiting = self.thread_waiting(&thread).await;
         }
         Ok(status)
     }

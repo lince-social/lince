@@ -19,7 +19,8 @@
 //!   Stop and the faces can be watched);
 //! - otherwise: "MODEL answers “FIRST WORDS”." in a few chunks, MODEL the human name of the model
 //!   the request asked for (so a case sees which model a request used) and FIRST WORDS the
-//!   message's first five words without "@" (so the reply mentions nobody).
+//!   message's first five words without "@" (so the reply mentions nobody). Another Fiote's
+//!   message arrives as "NAME wrote:\n…", so its first words start with "NAME wrote:".
 //!
 //! Each reply reports its token use. Nothing is read from or written to disk, and no credential is
 //! asked for: an `Authorization` header is accepted and ignored.

@@ -7,8 +7,8 @@
 use super::fiotes::state;
 use super::parts::{
     Choice, Choices, Chosen, EDGE, Row, SECONDARY, action, array, ask, back, beside, buttons,
-    closed, closed_named, combo, confirm, field, guard, head, line, list, note, only_when,
-    open_picker, picker, primary, readable, row, scroll, section, switch, switch_named, text, watch,
+    closed, closed_named, combo, confirm, field, field_layout, guard, head, line, list, note, only_when,
+    open_picker, picker, primary, readable, row, scroll, section, switch, text, trailing, watch,
     words, words_and_buttons,
 };
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
@@ -393,7 +393,7 @@ fn header(
     );
     let (panel, rec) = (p.clone(), record.to_owned());
     let (flip, flipped) = (p.clone(), record.to_owned());
-    let b = switch_named(
+    let b = switch(
         w,
         on,
         "On",
@@ -492,19 +492,19 @@ fn status_line(
             match state {
                 "Off" => {
                     let (p, r) = (panel.clone(), rec.clone());
-                    let steps = buttons(w, line);
+                    let steps = trailing(w, line);
                     action(w, steps, "Turn on", move |w| {
                         stage(&p, w, &r, |d| d.settings["enabled"] = true.into())
                     });
                 }
                 "Needs a provider" => {
                     let (p, r) = (panel.clone(), rec.clone());
-                    let steps = buttons(w, line);
+                    let steps = trailing(w, line);
                     action(w, steps, "Connect", move |w| connect_for(&p, w, &r));
                 }
                 "Choose a model" => {
                     let at = model_at.clone();
-                    let steps = buttons(w, line);
+                    let steps = trailing(w, line);
                     action(w, steps, "Choose", move |w| open_picker(w, at.get()));
                 }
                 _ => (),
@@ -627,11 +627,6 @@ fn who(
 }
 
 /// Name and Instructions edit the Fiote's Record itself.
-/// The height of `n` lines of a field's text, with its padding.
-fn lines(n: f32) -> f32 {
-    n * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD
-}
-
 fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
     let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
         return;
@@ -664,44 +659,26 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 [(head, "Name", false), (text_field, "Instructions", true)]
             {
                 let value = line(w, host, label);
-                let (parent, visual) = if multiline {
-                    let frame = w.node(
-                        value,
-                        NodeKind::Scroll,
-                        // As tall as its text, from three lines up to ten, then it scrolls:
-                        // a larger text size never cuts its last line.
-                        LayoutStyle {
-                            max: [f32::INFINITY, lines(10.)],
-                            ..LayoutStyle::column()
-                                .w(Sizing::Fill(1.))
-                                .min_h(lines(3.))
-                                .scroll_y()
-                        },
-                        Visual {
-                            border: look::EDGE,
-                            border_colour: EDGE,
-                            radius: look::RADIUS,
-                            ..Visual::NONE
-                        },
-                    );
-                    (frame, Visual::NONE)
+                // Instructions grow with their text (from three lines; the page scrolls), so
+                // no text size ever cuts their last line and the bottom padding stays.
+                let layout = if multiline {
+                    let three = 3. * look::INPUT * look::INPUT_LINE_HEIGHT;
+                    LayoutStyle {
+                        min: [0., three],
+                        ..field_layout()
+                    }
                 } else {
-                    (
-                        value,
-                        Visual {
-                            border: look::EDGE,
-                            border_colour: EDGE,
-                            radius: look::RADIUS,
-                            ..Visual::NONE
-                        },
-                    )
+                    field_layout()
                 };
                 let f = w.field(
-                    parent,
-                    LayoutStyle::default()
-                        .w(Sizing::Fill(1.))
-                        .pad(look::INPUT_PAD),
-                    visual,
+                    value,
+                    layout,
+                    Visual {
+                        border: look::EDGE,
+                        border_colour: EDGE,
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    },
                     look::input_text(),
                     lince_content::world::FieldBinding::Cell { record: row, field },
                     multiline,
@@ -831,7 +808,12 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Ce
             let typed = read(&panel, w, &rec, |d| text(&d.settings, "model").to_owned())
                 .unwrap_or_default();
             if typed.is_empty() {
-                return "Choose a model".into();
+                // Without an account there is nothing to choose yet: say what comes first.
+                return if super::fiotes::connected_any(&panel, w) {
+                    "Choose a model".into()
+                } else {
+                    "Connect a provider first".into()
+                };
             }
             let name = match text(&model, "name") {
                 "" => typed,
@@ -974,7 +956,7 @@ fn touches(
                 (None, false) => format!("{effective} · from {source}"),
             };
             words(w, row, &said);
-            let row = buttons(w, row);
+            let row = trailing(w, row);
             let (p, k) = (panel.clone(), pick.clone());
             let b = action(w, row, "Change", move |w| {
                 choose(&p, w, &k, Picking::Folder)

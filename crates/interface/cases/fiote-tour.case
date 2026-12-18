@@ -8,7 +8,8 @@
 # Careful" (careful-2). A reply says which model answered and quotes the message's first words,
 # "Scripted Careful answers “Where does adding a contact”."; a message with "slow" streams for
 # about 8 s, one with "fail once" fails the first time, and one with "bring in NAME" answers
-# "@NAME, over to you.". No network and no credentials.
+# "@NAME, over to you.". Another Fiote's message reaches the provider as "NAME wrote:\n…", so a
+# reply to it quotes "NAME wrote: …". No network and no credentials.
 #
 # What one process cannot show is left to other cases or to this machine: a restart (the F1 exit
 # check's "restart"; fiote-steps-reopen.case reopens a saved Cell), faces' arcs and dots moving
@@ -184,7 +185,7 @@ expect any "Ready" in "Fiote" shown
 expect check "On" in "Fiote" checked
 
 # 7. A second Fiote, Research, uses the same account without signing in: the first model, found
-#    by its search.
+#    by its search; and Lince Fiote, the one Automatic picks, the same model.
 click button "Back to fiotes" in "Fiote"
 wait for button "Lince Fiote" in "Fiote"
 click button "Add" in "Fiote"
@@ -202,6 +203,21 @@ wait for combo "Model" in "Fiote" value "Scripted Brisk*"
 click button "Turn on" in "Fiote"
 wait for button "Save changes" in "Fiote"
 expect any "Unsaved: On, Model" in "Fiote" shown
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+wait for any "Ready" in "Fiote"
+click button "Back to fiotes" in "Fiote"
+wait for button "Lince Fiote" in "Fiote"
+click button "Lince Fiote" in "Fiote"
+wait for combo "Model" in "Fiote"
+click combo "Model" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+type "brisk"
+wait gone row "*areful*" in "Model choices"
+click row "*risk*" in "Model choices"
+wait for combo "Model" in "Fiote" value "Scripted Brisk*"
+click button "Turn on" in "Fiote"
+wait for button "Save changes" in "Fiote"
 click button "Save changes" in "Fiote"
 wait for label "Save state" in "Fiote" value "Saved*"
 wait for any "Ready" in "Fiote"
@@ -337,10 +353,10 @@ type "Bring in Research on this, slowly."
 key Enter
 wait for any "*over to you. Take it slow*" in "Fiote"
 wait for button "Where does adding a contact* · *are talking · * of 4*" in "Fiote"
-wait for label "Scripted Brisk answers*over to you*" in "Fiote"
+wait for label "Scripted Brisk answers*Design wrote: Research, over to*" in "Fiote"
 wait gone button "* · *are talking · *" in "Fiote"
 sleep 3
-expect label "Scripted Brisk answers*over to you*" in "Fiote" count 1
+expect label "Scripted Brisk answers*Design wrote: Research, over to*" in "Fiote" count 1
 
 # 14. Working, Waiting and Stop (Settled choices): while Design writes, "Design is working" in
 #     the row and the conversation, and Stop; a message sent meanwhile is posted at once and says

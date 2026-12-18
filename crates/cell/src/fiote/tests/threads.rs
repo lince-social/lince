@@ -447,6 +447,40 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
         assert_eq!(waiting.len(), 2);
         assert!(waiting.iter().all(|entry| entry.messages.len() == 2));
     }
+    // Both work and both have messages waiting: the thread says so, and names the messages.
+    let status = host
+        .handle(Request::InspectThread {
+            thread: thread.clone(),
+        })
+        .await
+        .unwrap();
+    for fiote in [&design, &research] {
+        let participant = status
+            .participants
+            .iter()
+            .find(|participant| &participant.id == fiote)
+            .unwrap();
+        assert_eq!(participant.activity, Activity::Working);
+        assert!(participant.waiting);
+        assert_eq!(
+            status
+                .waiting
+                .iter()
+                .filter(|waiting| &waiting.fiote == fiote)
+                .count(),
+            2
+        );
+    }
+    let listed = list(&host, ThreadQuery::default()).await;
+    assert!(
+        row(&listed, &thread)
+            .participants
+            .iter()
+            .filter(|participant| participant.kind == ParticipantKind::Fiote)
+            .all(|participant| participant.waiting)
+    );
+    let wire = serde_json::to_value(&status).unwrap();
+    assert!(wire["waiting"][0]["message"].is_string() && wire["waiting"][0]["fiote"].is_string());
     // Stopping Design ends its reply and what waited for it; Research goes on.
     host.handle(Request::StopFiote {
         thread: thread.clone(),
@@ -479,9 +513,25 @@ async fn messages_wait_for_a_busy_fiote_and_stop_clears_only_its_own() {
             .iter()
             .all(|entry| entry.fiote == research)
     );
+    // Design's row says Stopped, though "second" and "third" came after its reply began; nothing
+    // waits for it any more.
+    let listed = list(&host, ThreadQuery::default()).await;
+    let stopped = row(&listed, &thread)
+        .participants
+        .iter()
+        .find(|participant| participant.id == design)
+        .unwrap();
+    assert_eq!(stopped.activity, Activity::Stopped);
+    assert!(!stopped.waiting);
+    // Research's reply ending changes its thread's digest, not Design's own: a watch of the
+    // thread compares both.
+    let design_digest = host.live_digest(&design).await;
+    let thread_digest = host.thread_digest(&thread).await;
     // When Research's reply ends, it answers both waiting messages in one reply.
     gate.open(&research);
     gate.calls(&research, 2).await;
+    assert_eq!(host.live_digest(&design).await, design_digest);
+    assert_ne!(host.thread_digest(&thread).await, thread_digest);
     let answered = gate.sent(&research);
     assert!(matches!(
         answered[1].last(),

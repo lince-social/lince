@@ -212,15 +212,20 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         });
     });
     let rows = list(w, body);
+    // The rows are rebuilt only when what they show changes, not on every answer: a press on
+    // a row is never lost to a rebuild of the same rows.
+    let all = w.memo(move |w| w.get(shown).map(|s| s.visible["fiotes"].clone()));
+    let panel = p.clone();
+    let accounts = w.memo(move |w| connected_any(&panel, w));
     let panel = p.clone();
     w.effect(move |w| {
-        let all = w.get(shown);
+        let all = w.read(all);
         let query = w.get(typed);
-        let accounts = connected_any(&panel, w);
+        let accounts = w.read(accounts);
         w.untrack(|w| {
             let fiotes = all
                 .as_ref()
-                .map(|s| array(&s.visible["fiotes"]).to_vec())
+                .map(|f| array(f).to_vec())
                 .unwrap_or_default();
             if all.is_none() {
                 let words = in_list(w, rows);

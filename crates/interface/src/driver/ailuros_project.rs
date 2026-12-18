@@ -1070,6 +1070,17 @@ pub(crate) fn shared_of(w: &World, project: &ProjectId) -> Option<Rc<Shared>> {
     found
 }
 
+/// Every project open in this World, by project id, for a reader outside the Castle (the
+/// Laboratory's Typed ports page reads each one's occurrences). Read only: it hands out the
+/// shared state every view holds, and opens nothing.
+pub(crate) fn open_projects(w: &World) -> Vec<Rc<Shared>> {
+    let Some(sessions) = w.ext::<Sessions>() else {
+        return Vec::new();
+    };
+    let open: Vec<Rc<Shared>> = sessions.shared.borrow().values().cloned().collect();
+    open
+}
+
 /// The placed view of `item`.
 pub(crate) fn view_of(w: &World, item: ItemId) -> Option<Rc<Castle>> {
     let sessions = w.ext::<Sessions>()?;

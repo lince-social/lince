@@ -4,6 +4,13 @@
 //! shows what it joins and its sign convention, with "Accept connection"; a refused one names its
 //! offending endpoints and offers nothing to accept. Every port line comes from the shared query
 //! path (`Bench::query`), as any other client reads it.
+//!
+//! **Fixture B42 or a project's occurrences (02).** The page starts on fixture B42. "Project
+//! occurrences" puts an open Ailuros project's keyed device placements on the bench instead
+//! (`Session::port_bench`): one device per placement key, its typed ports as the kernel reads
+//! them, and each mated connector already joined contact by contact where the kernel allows it.
+//! The page names each device placement left off for want of a key, and each contact that does
+//! not join, with the kernel's reason.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -13,6 +20,7 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
+use lince_ailuros_project::port_bench::{Check, ProjectBench};
 use lince_kernel::ports::{self, Bench, ConnectionId, DeviceId, End, Proposal, Select};
 
 /// The page's button and title.
@@ -34,22 +42,69 @@ pub(super) struct Editor {
     selected: Option<String>,
     offending: Vec<String>,
     convention: Option<String>,
+    /// What the source left off or refused: unkeyed devices and contacts that do not join.
+    notes: Vec<String>,
 }
 
 impl Editor {
     pub(super) fn new() -> Result<Self, String> {
         let bench = ports::b42().map_err(|e| e.to_string())?;
-        Ok(Self {
+        Ok(Self::over(bench, FIRST.into(), Vec::new()))
+    }
+
+    /// The editor over `bench`, saying `status`, with `notes` shown under it.
+    pub(crate) fn over(bench: Bench, status: String, notes: Vec<String>) -> Self {
+        Self {
             bench,
             device: None,
             from: None,
             pending: None,
             delay: 0,
-            status: FIRST.into(),
+            status,
             selected: None,
             offending: Vec::new(),
             convention: None,
-        })
+            notes,
+        }
+    }
+
+    /// The editor over the keyed occurrences of `project` and their mated contacts.
+    pub(crate) fn of_project(project: &str, built: ProjectBench) -> Self {
+        let keys: Vec<&str> = built.devices.keys().map(String::as_str).collect();
+        let status = if keys.is_empty() {
+            format!("Project {project} has no keyed device placement to put on the bench.")
+        } else {
+            format!("Project {project}: {} · {FIRST}", keys.join(", "))
+        };
+        let mut notes: Vec<String> = built
+            .unkeyed
+            .iter()
+            .map(|u| {
+                format!(
+                    "{} has no placement key, so it is not on the bench; name it.",
+                    u.definition
+                )
+            })
+            .collect();
+        for mated in &built.matings {
+            for pair in &mated.contacts {
+                let ends = format!(
+                    "{} — {}",
+                    pair.occurrence.as_deref().unwrap_or("no contact"),
+                    pair.host.as_deref().unwrap_or("no contact")
+                );
+                let why = match &pair.check {
+                    Check::Joins { .. } => continue,
+                    Check::Refused { why, .. } => format!("refused: {why}"),
+                    Check::Unchecked(why) => format!("not checked: {why}"),
+                };
+                notes.push(format!(
+                    "Contact {} of {} in {} ({ends}) {why}",
+                    pair.number, mated.mating.connector, mated.mating.host_connector
+                ));
+            }
+        }
+        Self::over(built.bench, status, notes)
     }
 
     fn clear(&mut self) {
@@ -137,10 +192,49 @@ fn action(
     });
 }
 
+/// Put `next` in place of the page's editor and redraw.
+fn replace(w: &mut World, state: &State, tick: Signal<u64>, next: Editor) {
+    *state.borrow_mut() = next;
+    let after = w.peek(tick).unwrap_or_default().wrapping_add(1);
+    w.set(tick, after);
+}
+
+/// The bench's source: fixture B42, or the occurrences of each open Ailuros project.
+fn sources(w: &mut World, body: NodeIdx, state: &State, tick: Signal<u64>) {
+    let row = look::wrap_row(w, body);
+    let fixture = state.clone();
+    look::button(w, row, "Fixture B42", move |w| match Editor::new() {
+        Ok(next) => replace(w, &fixture, tick, next),
+        Err(why) => fixture.borrow_mut().status = why,
+    });
+    for shared in crate::driver::ailuros_project::open_projects(w) {
+        let state = state.clone();
+        let label = format!("Project occurrences · {}", shared.project.0);
+        look::button(w, row, &label, move |w| {
+            let built = shared.session.borrow().port_bench();
+            match built {
+                Ok(built) => {
+                    let next = Editor::of_project(&shared.project.0, built);
+                    replace(w, &state, tick, next);
+                }
+                Err(why) => {
+                    state.borrow_mut().status = format!("Project occurrences: {why}");
+                    let after = w.peek(tick).unwrap_or_default().wrapping_add(1);
+                    w.set(tick, after);
+                }
+            }
+        });
+    }
+}
+
 pub(super) fn show(w: &mut World, body: NodeIdx, state: &State, tick: Signal<u64>) {
-    let editor = state.borrow();
     look::label(w, body, look::TITLE, look::INK, TITLE);
+    sources(w, body, state, tick);
+    let editor = state.borrow();
     look::paragraph(w, body, look::BODY, look::INK, &editor.status);
+    for note in &editor.notes {
+        look::paragraph(w, body, look::SMALL, look::INK, note);
+    }
     if !editor.offending.is_empty() {
         let line = format!("Offending endpoints: {}", editor.offending.join(", "));
         look::paragraph(w, body, look::BODY, look::INK, &line);
@@ -271,5 +365,166 @@ mod tests {
         let first = ConnectionId(1);
         editor.disconnect(first).expect("removed");
         assert_eq!(editor.bench.connections().count(), 1);
+    }
+
+    /// 02: "Project occurrences" puts a project's keyed device placements on the bench in place
+    /// of B42, with the head's plug mated into the host's socket contact by contact. Contact 4
+    /// joins two inputs, which the kernel refuses by name; contact 5 has no partner.
+    #[test]
+    fn project_occurrences_replace_b42_and_name_the_contact_that_does_not_join() {
+        use lince_ailuros_project::connectors::{
+            self, Change, Connector, Evidence, Exact, Frame, Gender, Mating,
+        };
+        use lince_ailuros_project::session::{Edit, Seed, Session};
+        use lince_scene::doc::{
+            Decimal, Definition, DefinitionKind, Direction, DocOp, Interface, Placement, Port,
+            Pose, TerminalKind,
+        };
+        use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
+        use lince_scene::model::Text;
+
+        fn device(key: RevisionId, name: &str, ports: &[(&str, Option<Direction>)]) -> DocOp {
+            let mut ids: Vec<PortId> = ports.iter().map(|_| PortId::generate()).collect();
+            ids.sort();
+            let ports = ports
+                .iter()
+                .zip(ids)
+                .map(|((port, way), id)| match way {
+                    Some(way) => Port::directed(id, Text::from(*port), *way, Text::from("V")),
+                    None => Port::terminal(
+                        id,
+                        Text::from(*port),
+                        TerminalKind::Electrical,
+                        Text::from(*port),
+                    ),
+                })
+                .collect();
+            DocOp::Define {
+                key,
+                definition: Definition {
+                    part: ObjectId::generate(),
+                    name: Text::from(name),
+                    kind: DefinitionKind::Device {
+                        interface: Interface { revision: 1, ports },
+                    },
+                    source: None,
+                    requires: Vec::new(),
+                    local_only: false,
+                    slots: Default::default(),
+                },
+            }
+        }
+        fn place(slot: SlotId, design: RevisionId, key: &str) -> DocOp {
+            DocOp::Place {
+                slot,
+                placement: Placement {
+                    key: Some(Text::from(key)),
+                    ..Placement::new(design, Pose::IDENTITY)
+                },
+            }
+        }
+        fn connector(design: RevisionId, name: &str, gender: Gender, text: &str) -> Connector {
+            let zero = Exact(Decimal {
+                mantissa: 0,
+                scale: 0,
+            });
+            let evidence = Evidence {
+                source: "drawing 4".to_owned(),
+                revision: 1,
+            };
+            Connector {
+                design,
+                name: name.to_owned(),
+                gender,
+                keyed: true,
+                frame: Frame {
+                    origin: [zero; 3],
+                    turn: [zero; 3],
+                },
+                contacts: connectors::parse_contacts(text, &evidence).expect("contacts"),
+            }
+        }
+        fn apply(session: &mut Session, edit: Edit) {
+            let preview = session.preview(&edit).expect("the edit previews");
+            session.apply(preview).expect("the edit applies");
+        }
+
+        let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
+        let (host_design, head_design) = (RevisionId::generate(), RevisionId::generate());
+        let (host, head) = (SlotId::generate(), SlotId::generate());
+        let input = Some(Direction::Input);
+        apply(
+            &mut session,
+            Edit::Scene(vec![
+                device(
+                    host_design,
+                    "Bench host",
+                    &[("V5", None), ("GND", None), ("SENSE", input), ("FAULT", input)],
+                ),
+                device(
+                    head_design,
+                    "Sense head",
+                    &[
+                        ("V5", None),
+                        ("GND", None),
+                        ("SENSE", Some(Direction::Output)),
+                        ("FAULT", input),
+                        ("TEMP", None),
+                    ],
+                ),
+                place(host, host_design, "host"),
+                place(head, head_design, "head-test"),
+            ]),
+        );
+        apply(
+            &mut session,
+            Edit::Batch(vec![
+                Edit::Connector(Change::Define(connector(
+                    host_design,
+                    "J1",
+                    Gender::Socket,
+                    "1 V5 supply; 2 GND return; 3 SENSE signal-in; 4 FAULT signal-in",
+                ))),
+                Edit::Connector(Change::Define(connector(
+                    head_design,
+                    "P1",
+                    Gender::Plug,
+                    "1 V5 supply; 2 GND return; 3 SENSE signal-out; 4 FAULT signal-in; \
+                     5 TEMP terminal",
+                ))),
+                Edit::Connector(Change::Mate(Mating {
+                    occurrence: head,
+                    connector: "P1".to_owned(),
+                    host,
+                    host_connector: "J1".to_owned(),
+                })),
+            ]),
+        );
+
+        let built = session.port_bench().expect("the project's bench builds");
+        let editor = Editor::of_project("Rig", built);
+        let names: Vec<&str> = editor.bench.devices().map(|(_, d)| d.name.as_str()).collect();
+        assert_eq!(names, ["head-test", "host"], "the project's keys, not B42's devices");
+        assert!(
+            editor.status.starts_with("Project Rig: head-test, host"),
+            "{}",
+            editor.status
+        );
+        assert_eq!(editor.bench.connections().count(), 3, "contacts 1 to 3 are joined");
+        let four = editor
+            .notes
+            .iter()
+            .find(|note| note.starts_with("Contact 4 of P1 in J1"))
+            .unwrap_or_else(|| panic!("contact 4 is named: {:?}", editor.notes));
+        assert!(
+            four.contains("head-test.FAULT — host.FAULT") && four.contains("refused"),
+            "{four}"
+        );
+        let five = "Contact 5 of P1 in J1 (head-test.TEMP — no contact) not checked";
+        assert!(
+            editor.notes.iter().any(|note| note.starts_with(five)),
+            "{:?}",
+            editor.notes
+        );
     }
 }

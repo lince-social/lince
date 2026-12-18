@@ -4,8 +4,9 @@
 # needs the case after it.
 #
 # The reopened project still holds the inserted parts, the accepted sheet and the undone jumper:
-# J1 at A1–A3, R1 at B1/B6, R2 at D2/D7, W1 C2–C6 and W2 C3–C7. J1.2 against RET reads 2.500 V
-# ideal and 1.667 V under a 1 kΩ meter, within 1 mV.
+# J1 at A1–A3, R1 at B1/B6, R2 at D2/D7, W1 C2–C6 and W2 C3–C7, both jumpers. J1.2 against RET
+# reads 2.500 V ideal and 1.667 V under a 1 kΩ meter, within 1 mV; detached it reads nothing, and
+# an ideal meter attached again reads 2.500 V.
 case ailuros_native_bench_reopen
 after "ailuros_native_bench"
 tags interface ailuros
@@ -39,18 +40,29 @@ wait for label "Placement preview" in "Ailuros Project" value "*blocked by J1.1*
 key Escape
 wait for label "Placement status" in "Ailuros Project" value "placement cancelled: nothing was written"
 
-# Repeat: the same contacts resolve to the same three groups and the same readings.
+# The two jumpers came back as jumpers, each end in its hole.
+click button "Hole C2" in "Ailuros Project"
+wait for label "Wire ends" in "Ailuros Project" value "W1 · end 1 at C2* · end 2 at C6*"
+click button "Hole C7" in "Ailuros Project"
+wait for label "Wire ends" in "Ailuros Project" value "W2 · end 1 at C3* · end 2 at C7*"
+
+# Repeat: the same contacts resolve to the same three groups, so the protoboard agrees with the
+# sheet, and the same readings. The Probe load field starts at 1 kΩ: emptied, the meter is ideal.
 click field "Contact" in "Ailuros Project"
 key Ctrl+A
 type "A2"
 click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*A2*"
-wait for label "Terminal groups" in "Ailuros Project" number 3
+wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed*"
 click button "As wired" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
 click button "Attach meter" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 click field "Probe load" in "Ailuros Project"
+key Ctrl+A
 type "1 kΩ"
 key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
@@ -58,5 +70,10 @@ key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 tree

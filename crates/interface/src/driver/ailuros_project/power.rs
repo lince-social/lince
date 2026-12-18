@@ -85,9 +85,14 @@ pub(crate) enum Side {
 pub(crate) fn overlay(w: &mut World, project: &ProjectId) -> BTreeMap<String, (Side, String)> {
     let traces = traces(w);
     let all = traces.0.borrow();
-    let Some(t) = all.iter().find(|t| &t.project == project) else {
-        return BTreeMap::new();
-    };
+    all.iter()
+        .find(|t| &t.project == project)
+        .map_or_else(BTreeMap::new, |t| overlay_of(project, t))
+}
+
+/// The overlay of the traced round trip `t` of `project`: each hole of its route, with its side
+/// and the contact's loss when the prediction states one.
+pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (Side, String)> {
     let losses: BTreeMap<ObjectRef, f64> = t
         .path
         .prior()

@@ -55,8 +55,12 @@ wait for label "Wire preview" in "Ailuros Project" value "would write · W2: C3 
 click button "Place wire" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
 
-# The bench as wired, an ideal meter on J1.2 against RET: 2.500 V, and the supply gives 2.5 mA.
+# The bench as wired, an ideal meter (an empty Probe load) on J1.2 against RET: 2.500 V, and the
+# supply gives 2.5 mA.
 click button "As wired" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
 click button "Attach meter" in "Ailuros Project"
 click button "Hole A2" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001

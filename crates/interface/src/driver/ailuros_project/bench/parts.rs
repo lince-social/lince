@@ -1026,16 +1026,8 @@ mod tests {
             .expect("load");
         let traced = power::trace_in(&mut session, "U1").expect("traced");
 
-        // What `power::overlay` answers for this trace: each hole with its side.
-        let overlay: BTreeMap<String, (Side, String)> = traced
-            .route
-            .holes()
-            .into_iter()
-            .map(|(hole, supply, what)| {
-                let side = if supply { Side::Supply } else { Side::Return };
-                (hole, (side, what))
-            })
-            .collect();
+        // What `power::overlay` answers for this trace, through Devices' own mapping.
+        let overlay = power::overlay_of(session.project(), &traced);
         let marks: BTreeMap<String, Mark> = power_marks(overlay).collect();
         let supply: Vec<&str> = marks
             .iter()
@@ -1054,6 +1046,15 @@ mod tests {
             8,
             "every hole of the round trip is marked once"
         );
-        assert!(marks.values().all(|m| !m.text().is_empty()));
+        assert!(
+            marks["A1"].text().starts_with("supply of U1 · "),
+            "{}",
+            marks["A1"].text()
+        );
+        assert!(
+            marks["A6"].text().starts_with("return of U1 · "),
+            "{}",
+            marks["A6"].text()
+        );
     }
 }

@@ -494,7 +494,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     &v,
                     &shared,
                     &format!("Route {} from {} to {}", t[0].trim(), t[1].trim(), t[2].trim()),
-                    Edit::Sheet(edits),
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
                 ),
             }
         });
@@ -596,7 +596,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     &v,
                     &shared,
                     &format!("Flip {reference} onto the {}", face(onto)),
-                    Edit::Sheet(vec![edit]),
+                    Edit::Sheet(edit),
                 ),
             }
         });
@@ -627,7 +627,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                         nm_to_mm(to[0]),
                         nm_to_mm(to[1])
                     ),
-                    Edit::Sheet(vec![edit]),
+                    Edit::Sheet(edit),
                 ),
             }
         });

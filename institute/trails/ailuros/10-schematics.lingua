@@ -11,7 +11,7 @@ Use the parts from 09 and module interfaces from 02. Choose KiCad 10.0 project s
 
 Implement [the native bench](Workbench.lingua) on this contact graph. Create the same seven terminals twice in independent blank projects. In the first, draw the sheet before placing the parts. In the second, place the parts and wires first, then review and accept a proposed sheet. Ask for intended names and roles where the physical layout cannot supply them. Compare the three sets below by their corresponding component pins, allowing independent UUIDs.
 
-- [ ] Propose a sheet from a partly wired board with one isolated pin. Show the open connection, leave it unresolved and allow saving. Undo acceptance as one edit. Confirm that all placements, jumper endpoints and the physical discrepancy survive.
+- [/] Propose a sheet from a partly wired board with one isolated pin. Show the open connection, leave it unresolved and allow saving. Undo acceptance as one edit. Confirm that all placements, jumper endpoints and the physical discrepancy survive.
 - [ ] After acceptance, move W1 only on the bench. Compare the resulting [two simulation inputs](13-circuits.lingua) and trace a selected discrepancy to both sockets. In Custom compare a third independent graph extracted from copper.
 
 ## The first three nets

@@ -21,12 +21,21 @@
 //! **An observation is not an edit.** `Check continuity` compares the two graphs by terminal
 //! identity ([`super::circuit::Circuit::comparison_text`]) and records what it saw in `Sheet
 //! observation`. It writes nothing: a lead on the wrong strip stays where the builder put it.
+//!
+//! **A sheet proposed from the bench** (10, "Propose a sheet from a partly wired board with one
+//! isolated pin"). `Proposed sheet` previews, as the session moves, the wires that would join on
+//! the sheet every group the board joins, and names each terminal the board leaves alone as the
+//! open connection. `Accept proposed sheet` writes those wires as one edit ([`accept`]); the open
+//! terminal is never wired or marked, so it stays unresolved and the project still saves. Undo
+//! takes the acceptance back whole; the placements, the jumpers and the isolated lead live in the
+//! sheet's symbols and in `bench/`, which the acceptance never touches.
 
 use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::bench::{Command, JumperDoc};
+use lince_ailuros_project::bench::{Command, JumperDoc, propose_sheet};
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use lince_ailuros_project::session::{Edit, Session};
 use lince_content::reactive::RtExt;
@@ -34,8 +43,10 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
+use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::edit::{self as kicad_edit, Change, Target};
 use lince_ecad::kicad::sheet::{LabelKind, PinId, SheetFile};
+use lince_ecad::kicad::sexpr::Source;
 use lince_ecad::kicad::{Identities, mm_to_nm};
 
 use super::circuit::{self, Circuit};
@@ -248,6 +259,177 @@ pub(crate) fn reading(circuit: &Circuit, pin: &PinId) -> (String, String) {
     (intended, actual)
 }
 
+/// What accepting the bench's proposed sheet writes, and what it leaves open (10, "Propose a
+/// sheet from a partly wired board with one isolated pin").
+pub(crate) struct Acceptance {
+    /// Every wire the acceptance draws, as one batch: applied, and undone, as one edit.
+    pub(crate) edit: Edit,
+    /// How many wires the batch draws; none when the sheet already joins every group.
+    pub(crate) wires: usize,
+    /// The terminals the board leaves alone on a strip or seats in no hole, `REF.PIN`: shown,
+    /// never wired and never marked unconnected, so they stay unresolved and the project stays
+    /// savable.
+    pub(crate) open: Vec<String>,
+}
+
+impl Acceptance {
+    /// How a builder reads the proposal before accepting it.
+    pub(crate) fn text(&self) -> String {
+        let open = if self.open.is_empty() {
+            "no terminal left open".to_owned()
+        } else {
+            format!("open connection, left unresolved: {}", self.open.join(", "))
+        };
+        if self.wires == 0 {
+            format!("the sheet already joins every group the board joins · {open}")
+        } else {
+            format!(
+                "{} wire(s) join the board's groups on the sheet · {open}",
+                self.wires
+            )
+        }
+    }
+}
+
+/// The first two terminals of different `parts` that one group of `sheet` joins: a connection
+/// the sheet draws and the board does not make.
+fn merged(sheet: &ProjectSheet, parts: &[BTreeSet<String>]) -> Option<(String, String)> {
+    for group in sheet.intended() {
+        let mut first: Option<(usize, String)> = None;
+        for terminal in group.iter().filter_map(|pin| sheet.label(pin)) {
+            let Some(index) = parts.iter().position(|p| p.contains(&terminal)) else {
+                continue;
+            };
+            match &first {
+                None => first = Some((index, terminal)),
+                Some((at, seen)) if *at != index => return Some((seen.clone(), terminal)),
+                Some(_) => {}
+            }
+        }
+    }
+    None
+}
+
+/// Accept the sheet the bench proposes: on the root sheet, wire every group of terminals the
+/// board joins and the sheet does not join yet, and leave every isolated terminal open.
+///
+/// Read from the session alone: the board and the contact table through
+/// [`propose_sheet`], the sheet through [`circuit::sheet`]. Only wires are added, one run per
+/// group between pin anchors, so the builder's symbol layout and labels stay as they are. Every
+/// part must already be on the sheet (Parts places a symbol with its leads, Place symbol draws
+/// one): a part the sheet does not carry is refused by name, never placed from a guessed library
+/// symbol. The wires are staged on a scratch copy and the sheet read back before anything is
+/// answered: the acceptance is refused when the sheet would join what the board keeps apart, or
+/// would leave apart what the board joins.
+pub(crate) fn accept(session: &Session, ids: &mut Identities) -> Result<Acceptance, String> {
+    let (layout, contacts) = circuit::bench(session)?
+        .ok_or("the project has no bench yet, so there is no board to propose a sheet from")?;
+    let proposal = propose_sheet(&layout, &contacts);
+    if proposal.symbols.is_empty() {
+        return Err(
+            "no part is seated on the board yet, so there is no terminal group to propose"
+                .to_owned(),
+        );
+    }
+    let (name, file) = root(session)?;
+    let missing: Vec<&str> = proposal
+        .symbols
+        .keys()
+        .map(String::as_str)
+        .filter(|part| !file.symbols().iter().any(|s| s.reference == *part))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} {} on the board and not on {name}: seat a part through Parts, which places its \
+             symbol with its leads, or draw it with Place symbol; no library symbol is guessed",
+            missing.join(", "),
+            if missing.len() == 1 { "is" } else { "are" }
+        ));
+    }
+    // The board's partition: a lead seated in no hole is a group of its own.
+    let mut parts = proposal.groups.clone();
+    parts.extend(proposal.open.iter().map(|t| BTreeSet::from([t.clone()])));
+    let mut open: Vec<String> = parts
+        .iter()
+        .filter(|p| p.len() == 1)
+        .flatten()
+        .cloned()
+        .collect();
+    open.sort();
+    let sheet = circuit::sheet(session)?;
+    if let Some((a, b)) = merged(&sheet, &parts) {
+        return Err(format!(
+            "{name} already joins {a} and {b}, which the board keeps apart; acceptance only adds \
+             wires, so remove that connection or rewire the board first"
+        ));
+    }
+    let graph = sheet.graph();
+    let mut edits = Vec::new();
+    for group in &parts {
+        // One run: each terminal the sheet does not already join to an earlier one is wired to
+        // the last terminal drawn.
+        let mut joined: BTreeSet<String> = BTreeSet::new();
+        let mut previous: Option<lince_ecad::Point> = None;
+        for terminal in group {
+            let pin = sheet.terminal(terminal)?;
+            let key = graph
+                .group_of(pin)
+                .map_or_else(|| terminal.clone(), |i| format!("sheet group {i}"));
+            if !joined.insert(key) {
+                continue;
+            }
+            let (reference, number) = terminal_name(terminal)?;
+            let at = file.terminal_at(reference, number)?;
+            if let Some(from) = previous {
+                edits.push(kicad_edit::Edit {
+                    file: name.clone(),
+                    target: Target::Root,
+                    change: Change::AddWire {
+                        from,
+                        to: at,
+                        uuid: ids.next(),
+                    },
+                });
+            }
+            previous = Some(at);
+        }
+    }
+    // Stage on a scratch copy and read the sheet back.
+    let mut files = circuit::kicad_files(session);
+    let bytes = files
+        .get(&name)
+        .ok_or_else(|| format!("the root sheet {name} is not in the project"))?;
+    let mut sources = BTreeMap::from([(name.clone(), Source::parse(&name, bytes)?)]);
+    let staged = kicad_edit::apply(&mut sources, &edits)?;
+    files.extend(staged.bytes);
+    let after = ProjectSheet::read(&files)?;
+    if let Some((a, b)) = merged(&after, &parts) {
+        return Err(format!(
+            "a proposed wire would join {a} and {b}, which the board keeps apart (it crosses \
+             another pin); draw that net with Connect instead"
+        ));
+    }
+    let drawn = after.graph();
+    for group in parts.iter().filter(|p| p.len() > 1) {
+        let mut held = group
+            .iter()
+            .map(|t| after.terminal(t).ok().and_then(|pin| drawn.group_of(pin)));
+        let first = held.next().flatten();
+        if first.is_none() || held.any(|g| g != first) {
+            let each: Vec<&str> = group.iter().map(String::as_str).collect();
+            return Err(format!(
+                "the proposed wires do not join {} on {name}; nothing is accepted",
+                each.join(", ")
+            ));
+        }
+    }
+    Ok(Acceptance {
+        wires: edits.len(),
+        edit: Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+        open,
+    })
+}
+
 /// The Sheet tools group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Sheet tools");
@@ -454,6 +636,47 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    // The sheet the bench proposes: previewed here as the session moves, written only by Accept
+    // proposed sheet, as one edit that Undo takes back whole.
+    let row = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        look::button(w, row, "Accept proposed sheet", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let mut ids = super::identities(&shared);
+            let accepted = accept(&shared.session.borrow(), &mut ids);
+            match accepted {
+                Ok(acceptance) if acceptance.wires == 0 => {
+                    v.say(w, format!("Nothing to accept: {}.", acceptance.text()));
+                }
+                // The open connection is named in the edit's own summary, so it is shown whether
+                // the session writes the wires or refuses them.
+                Ok(acceptance) => {
+                    let what = format!("Accept proposed sheet · {}", acceptance.text());
+                    super::apply_edit(w, &v, &shared, &what, acceptance.edit);
+                }
+                Err(why) => v.say(w, format!("Nothing accepted: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, row, "Proposed sheet", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            // A preview mints nothing the project keeps: its identities are thrown away.
+            let mut scratch = Identities::seeded("proposed sheet preview");
+            Arc::from(match accept(&shared.session.borrow(), &mut scratch) {
+                Ok(acceptance) => acceptance.text(),
+                Err(why) => format!("no proposal: {why}"),
+            })
+        });
+    }
+
     // The selected terminal's two answers, never merged.
     for (name, intended) in [("Intended net", true), ("Actual strip", false)] {
         let v = view.clone();
@@ -527,6 +750,81 @@ mod tests {
         session.apply(preview).unwrap();
     }
 
+    /// A three-pin header of the project's own library.
+    const HEADER: &str = r#"(symbol "Conn_3" (property "Reference" "J" (at 0 0 0)) (property "Value" "Conn_3" (at 0 0 0))
+  (symbol "Conn_3_1_1"
+    (pin passive line (at -5.08 2.54 0) (length 2.54) (name "1") (number "1"))
+    (pin passive line (at -5.08 0 0) (length 2.54) (name "2") (number "2"))
+    (pin passive line (at -5.08 -2.54 0) (length 2.54) (name "3") (number "3"))))"#;
+
+    /// Copy the header and the resistor into the project's library, then draw J1, R1 and R2 on
+    /// the root sheet with Place symbol, unwired and unlabelled.
+    fn draw_divider_parts(session: &mut Session, ids: &mut Identities) {
+        let library = lince_ecad::kicad::component::LibraryFiles::resolve(
+            session.bytes_of("electronics/sym-lib-table"),
+            session.bytes_of("electronics/fp-lib-table"),
+        )
+        .unwrap();
+        for (definition, name) in [(HEADER, "Conn_3"), (R, "R_Tool")] {
+            run(
+                session,
+                kicad_edit::Edit {
+                    file: library.symbols.clone(),
+                    target: Target::Root,
+                    change: Change::CopyLibrarySymbol {
+                        definition: definition.to_owned(),
+                        name: name.to_owned(),
+                        footprint: format!("Ailuros:{name}"),
+                    },
+                },
+            );
+        }
+        for (lib_id, reference, value, x) in [
+            ("Ailuros:Conn_3", "J1", "Conn_3", 25_400_000),
+            ("Ailuros:R_Tool", "R1", "10k", 50_800_000),
+            ("Ailuros:R_Tool", "R2", "10k", 76_200_000),
+        ] {
+            let at = [x, 50_800_000];
+            let edit = place(session, lib_id, reference, value, at, ids).unwrap();
+            run(session, edit);
+        }
+    }
+
+    /// One edit that lays a seven-row strip board (A through E of a row are one strip, rows are
+    /// isolated), defines `jumpers` and seats every `(part, pin, hole)` of `table`.
+    fn strip_board(jumpers: &[(u64, &str)], table: &[(&str, &str, &str)]) -> Edit {
+        use lince_ailuros_project::bench::Surface;
+        let mut board = Vec::new();
+        for row in 1..=7_i64 {
+            for (column, letter) in "ABCDE".chars().enumerate() {
+                board.push(Edit::Bench(Command::DefineHole {
+                    name: format!("{letter}{row}"),
+                    group: format!("row{row}"),
+                    at: [column as i64 * 2_540_000, (row - 1) * 2_540_000],
+                    surface: Surface::Breadboard,
+                }));
+            }
+        }
+        for (id, part) in jumpers {
+            board.push(Edit::Bench(Command::DefineJumper {
+                id: *id,
+                jumper: JumperDoc {
+                    part: (*part).to_owned(),
+                    bends: Vec::new(),
+                    rgb: [200, 60, 60],
+                },
+            }));
+        }
+        for (part, pin, socket) in table {
+            board.push(Edit::Bench(Command::Occupy {
+                part: (*part).to_owned(),
+                pin: (*pin).to_owned(),
+                socket: (*socket).to_owned(),
+            }));
+        }
+        Edit::Batch(board)
+    }
+
     /// A blank project draws two resistors from its own library, wires R1.2 to R2.1, labels
     /// R1.1 VIN, and reads each terminal's intended net while no bench exists; every tool is one
     /// guarded edit, and Undo takes the last one back.
@@ -596,9 +894,7 @@ mod tests {
         use lince_ailuros_package::Limits;
         use lince_ailuros_package::read::Archive;
         use lince_ailuros_package::write::Expectation;
-        use lince_ailuros_project::bench::Surface;
         use lince_ailuros_project::objects::Discipline;
-        use std::collections::BTreeSet;
 
         /// The independent netlist of 10's "The first three nets".
         const NETS: [(&str, &[&str]); 3] = [
@@ -620,45 +916,13 @@ mod tests {
             ("W2", "1", "C3"),
             ("W2", "2", "C7"),
         ];
-        const HEADER: &str = r#"(symbol "Conn_3" (property "Reference" "J" (at 0 0 0)) (property "Value" "Conn_3" (at 0 0 0))
-  (symbol "Conn_3_1_1"
-    (pin passive line (at -5.08 2.54 0) (length 2.54) (name "1") (number "1"))
-    (pin passive line (at -5.08 0 0) (length 2.54) (name "2") (number "2"))
-    (pin passive line (at -5.08 -2.54 0) (length 2.54) (name "3") (number "3"))))"#;
 
         let (mut session, _) = Session::new_project("Divider", Seed::Sheet).unwrap();
         session.install_writer(Discipline::Bench, super::super::bench::writer);
         let mut ids = Identities::seeded("wire_from_blank");
-        let library = lince_ecad::kicad::component::LibraryFiles::resolve(
-            session.bytes_of("electronics/sym-lib-table"),
-            session.bytes_of("electronics/fp-lib-table"),
-        )
-        .unwrap();
-        for (definition, name) in [(HEADER, "Conn_3"), (R, "R_Tool")] {
-            run(
-                &mut session,
-                kicad_edit::Edit {
-                    file: library.symbols.clone(),
-                    target: Target::Root,
-                    change: Change::CopyLibrarySymbol {
-                        definition: definition.to_owned(),
-                        name: name.to_owned(),
-                        footprint: format!("Ailuros:{name}"),
-                    },
-                },
-            );
-        }
+        draw_divider_parts(&mut session, &mut ids);
 
-        // Draw the seven terminals and name the three nets on the sheet.
-        for (lib_id, reference, value, x) in [
-            ("Ailuros:Conn_3", "J1", "Conn_3", 25_400_000),
-            ("Ailuros:R_Tool", "R1", "10k", 50_800_000),
-            ("Ailuros:R_Tool", "R2", "10k", 76_200_000),
-        ] {
-            let at = [x, 50_800_000];
-            let edit = place(&session, lib_id, reference, value, at, &mut ids).unwrap();
-            run(&mut session, edit);
-        }
+        // Name the three nets on the sheet.
         for (net, terminals) in NETS {
             for terminal in terminals {
                 let edit = label(&session, terminal, net, &mut ids).unwrap();
@@ -671,35 +935,7 @@ mod tests {
             let preview = session.preview(&edit).unwrap();
             session.apply(preview).unwrap();
         };
-        let mut board = Vec::new();
-        for row in 1..=7_i64 {
-            for (column, letter) in "ABCDE".chars().enumerate() {
-                board.push(Edit::Bench(Command::DefineHole {
-                    name: format!("{letter}{row}"),
-                    group: format!("row{row}"),
-                    at: [column as i64 * 2_540_000, (row - 1) * 2_540_000],
-                    surface: Surface::Breadboard,
-                }));
-            }
-        }
-        for (id, part) in [(1, "W1"), (2, "W2")] {
-            board.push(Edit::Bench(Command::DefineJumper {
-                id,
-                jumper: JumperDoc {
-                    part: part.to_owned(),
-                    bends: Vec::new(),
-                    rgb: [200, 60, 60],
-                },
-            }));
-        }
-        for (part, pin, socket) in TABLE {
-            board.push(Edit::Bench(Command::Occupy {
-                part: part.to_owned(),
-                pin: pin.to_owned(),
-                socket: socket.to_owned(),
-            }));
-        }
-        apply(&mut session, Edit::Batch(board));
+        apply(&mut session, strip_board(&[(1, "W1"), (2, "W2")], &TABLE));
 
         let netlist: Vec<BTreeSet<String>> = NETS
             .iter()
@@ -783,5 +1019,128 @@ mod tests {
         assert_eq!(bench, expected, "the reopened bench");
         assert_eq!(differ, 0);
         assert_eq!(names, BTreeSet::from(["RET", "SENSE", "VIN"].map(str::to_owned)));
+    }
+
+    /// 10, "Propose a sheet from a partly wired board with one isolated pin": J1, R1 and R2 are
+    /// drawn on a blank sheet with no wire, and the board is wired except W1, so R1.2 sits alone
+    /// on row 6. The proposal shows R1.2 as the open connection and leaves it unresolved; the
+    /// acceptance writes one wire per group as one edit, and the project saves with R1.2 still
+    /// open. One Undo takes the whole acceptance back, and the placements, W2's two endpoints and
+    /// the isolated R1.2 are all still there; the saved revision reopens as accepted.
+    #[test]
+    fn a_partly_wired_board_proposes_a_sheet_and_leaves_its_open_pin() {
+        use lince_ailuros_package::Limits;
+        use lince_ailuros_package::read::Archive;
+        use lince_ailuros_package::write::Expectation;
+        use lince_ailuros_project::bench::{Contacts, groups};
+        use lince_ailuros_project::objects::Discipline;
+
+        /// 10's contact table without W1: the board is wired but for one jumper.
+        const PARTLY: [(&str, &str, &str); 9] = [
+            ("J1", "1", "A1"),
+            ("J1", "2", "A2"),
+            ("J1", "3", "A3"),
+            ("R1", "1", "B1"),
+            ("R1", "2", "B6"),
+            ("R2", "1", "D2"),
+            ("R2", "2", "D7"),
+            ("W2", "1", "C3"),
+            ("W2", "2", "C7"),
+        ];
+        let set = |t: &[&str]| -> BTreeSet<String> { t.iter().map(|s| (*s).to_owned()).collect() };
+
+        let (mut session, _) = Session::new_project("Partly", Seed::Sheet).unwrap();
+        session.install_writer(Discipline::Bench, super::super::bench::writer);
+        let mut ids = Identities::seeded("partly-wired");
+        draw_divider_parts(&mut session, &mut ids);
+        let edit = strip_board(&[(2, "W2")], &PARTLY);
+        let preview = session.preview(&edit).unwrap();
+        session.apply(preview).unwrap();
+
+        let sheet = format!("{ELECTRONICS}{}", root(&session).unwrap().0);
+        let sheet_before = session.bytes_of(&sheet).unwrap().to_vec();
+        let layout_before = session.bytes_of("bench/layout.json").unwrap().to_vec();
+        let contacts_before = session.bytes_of("bench/contacts.csv").unwrap().to_vec();
+        let placements = |session: &Session| -> Vec<(String, [i64; 2])> {
+            let (_, file) = root(session).unwrap();
+            file.symbols()
+                .iter()
+                .map(|s| (s.reference.clone(), s.at))
+                .collect()
+        };
+        let placed = placements(&session);
+        assert_eq!(placed.len(), 3, "J1, R1 and R2 are drawn");
+
+        // The proposal: three groups to wire and R1.2 shown open.
+        let acceptance = accept(&session, &mut ids).unwrap();
+        assert_eq!(acceptance.wires, 3, "one wire for each group of two terminals");
+        assert_eq!(acceptance.open, vec!["R1.2".to_owned()]);
+        assert!(
+            acceptance.text().contains("open connection, left unresolved: R1.2"),
+            "{}",
+            acceptance.text()
+        );
+
+        // Accepted as one edit: the sheet now draws the board's groups and leaves R1.2 alone.
+        let preview = session.preview(&acceptance.edit).unwrap();
+        session.apply(preview).unwrap();
+        let read = |session: &Session| {
+            let circuit = circuit::bind(session).unwrap();
+            let mut drawn: Vec<BTreeSet<String>> = circuit
+                .sheet
+                .intended()
+                .iter()
+                .map(|g| circuit.names(g).into_iter().collect())
+                .collect();
+            drawn.sort();
+            let r1_2 = circuit.sheet.terminal("R1.2").unwrap().clone();
+            (drawn, circuit.sheet.graph().group_of(&r1_2).is_none())
+        };
+        let accepted = vec![
+            set(&["J1.1", "R1.1"]),
+            set(&["J1.2", "R2.1"]),
+            set(&["J1.3", "R2.2"]),
+        ];
+        assert_eq!(read(&session), (accepted.clone(), true), "R1.2 is left open");
+        let again = accept(&session, &mut ids).unwrap();
+        assert_eq!(again.wires, 0, "an accepted sheet has nothing left to propose");
+        assert_eq!(again.open, vec!["R1.2".to_owned()], "and still shows R1.2 open");
+
+        // Savable while R1.2 stays unresolved.
+        let dir = tempfile::tempdir().unwrap();
+        let saved = dir.path().join("Partly.ailuros");
+        let _ = session
+            .save_revision(&saved, Expectation::absent())
+            .expect("a partly wired prototype saves");
+
+        // One Undo takes the whole acceptance back, and nothing physical moves with it.
+        session.undo().unwrap();
+        assert_eq!(session.bytes_of(&sheet).unwrap(), sheet_before.as_slice());
+        assert_eq!(read(&session), (Vec::new(), true), "no wire is left on the sheet");
+        assert_eq!(placements(&session), placed, "every placement survives");
+        assert_eq!(session.bytes_of("bench/layout.json").unwrap(), layout_before.as_slice());
+        assert_eq!(
+            session.bytes_of("bench/contacts.csv").unwrap(),
+            contacts_before.as_slice()
+        );
+        let contacts = Contacts::read(&contacts_before).unwrap();
+        assert_eq!(
+            contacts.ends_of("W2").unwrap(),
+            ["C3".to_owned(), "C7".to_owned()],
+            "the jumper's endpoints survive"
+        );
+        let (layout, contacts) = circuit::bench(&session).unwrap().unwrap();
+        assert!(
+            groups(&layout, &contacts).contains(&set(&["R1.2"])),
+            "the physical discrepancy survives: R1.2 is still alone on its strip"
+        );
+        let redo = accept(&session, &mut ids).unwrap();
+        assert_eq!((redo.wires, redo.open), (3, vec!["R1.2".to_owned()]));
+
+        // The saved revision reopens as accepted, R1.2 still open.
+        drop(session);
+        let mut archive = Archive::open_path(&saved).unwrap();
+        let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+        assert_eq!(read(&reopened), (accepted, true));
     }
 }

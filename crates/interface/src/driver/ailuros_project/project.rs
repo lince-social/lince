@@ -210,6 +210,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     saves(w, section, view);
     // An existing KiCad project, captured whole into electronics/.
     super::kicad::controls(w, section, view);
+    // An old schema 1 design, previewed as a KiCad project, answered, then accepted.
+    super::convert::controls(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));

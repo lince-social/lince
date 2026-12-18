@@ -31,6 +31,7 @@
 //! | [`release`] | One manufacturing handoff and its independent readback (19) |
 //! | [`removals`] | `assembly/removals.json`: removal steps (05) |
 //! | [`scene`] | `assembly/scene.json`: definitions, placements and installed units as `ailuros.scene/1` (01) |
+//! | [`schema1`] | A schema 1 design converted into a KiCad project, read back and verified (01) |
 //! | [`session`] | [`session::Session`]: open, new project, preview, apply, check, run, save |
 //! | [`sources`] | The per-source-family reader, writer, validator and selection resolver |
 //! | [`structure`] | Root sheets, sub-sheets and boards of one revision, read from its sources (01) |
@@ -70,6 +71,7 @@ pub mod release;
 pub mod removals;
 pub mod requirements;
 pub mod scene;
+pub mod schema1;
 pub mod session;
 pub mod sources;
 pub mod structure;

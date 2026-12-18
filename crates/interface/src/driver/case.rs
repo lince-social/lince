@@ -446,6 +446,9 @@ pub struct Case {
     /// `kicad "<folder>"`: a KiCad project placed in that folder of the run's scratch HOME before
     /// the program starts (the example divider's, with a `.kicad_prl` and an autosave beside it).
     pub kicad: Option<String>,
+    /// `schema1 "<file>"`: the B43 schema 1 design placed at that path of the run's scratch HOME
+    /// before the program starts.
+    pub schema1: Option<String>,
     /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
     /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
     pub after: Vec<String>,
@@ -731,6 +734,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         grants: Vec::new(),
         library: None,
         kicad: None,
+        schema1: None,
         after: Vec::new(),
         recipient: false,
         providers: Vec::new(),
@@ -889,6 +893,19 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "recipient" => {
                 head(&case).map_err(at)?;
                 case.recipient = true;
+                None
+            }
+            "schema1" => {
+                head(&case).map_err(at)?;
+                let file = r.text("the design's file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "a schema 1 file is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.schema1.replace(file).is_some() {
+                    return Err(at("a case places one schema 1 design".into()));
+                }
                 None
             }
             "kicad" => {

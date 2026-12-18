@@ -116,6 +116,12 @@ pub struct Options {
     pub instrumented: bool,
 }
 
+/// The schema 1 design `schema1 "<file>"` places: B43, the fixture the retained reader is tested on.
+const B43: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ecad/tests/fixtures/b43.json"
+));
+
 /// The prefix of every directory the command makes.
 const PREFIX: &str = "lince-drive-";
 
@@ -603,6 +609,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-unpack-conflict.case"),
     ),
     (
+        "ailuros-schema1-conversion.case",
+        include_str!("../../cases/ailuros-schema1-conversion.case"),
+    ),
+    (
         "ailuros-kicad-capture.case",
         include_str!("../../cases/ailuros-kicad-capture.case"),
     ),
@@ -843,6 +853,18 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             .filter(|h| made_here(&h.join("x")))
             .ok_or("a case's library is placed only in the driver's scratch HOME")?;
         super::parts::samples::place(&home.join(folder), *upstream)?;
+    }
+    if let Some(file) = &case.schema1 {
+        // Only in the run's scratch HOME (set by `spawn`), never the user's.
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("a case's schema 1 design is placed only in the driver's scratch HOME")?;
+        let path = home.join(file);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&path, B43).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     if let Some(folder) = &case.kicad {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -2046,6 +2068,7 @@ mod tests {
             "ailuros_parts_library",
             "ailuros_parts_library_reopen",
             "ailuros_unpack_conflict",
+            "ailuros_schema1_conversion",
             "ailuros_kicad_capture",
             "ailuros_dependencies",
             "ailuros_unpack",

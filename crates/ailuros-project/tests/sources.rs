@@ -181,6 +181,12 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n".to_vec(),
     );
 
+    // A schema 1 original as a conversion keeps it: B43, byte for byte.
+    valid.insert(
+        "electronics/schema1/b43.json".to_owned(),
+        include_bytes!("../../ecad/tests/fixtures/b43.json").to_vec(),
+    );
+
     // The housing opening, exactly as the card publishes it.
     valid.insert(
         lince_ailuros_project::opening::PATH.to_owned(),
@@ -313,7 +319,8 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 25] = [
+    let broken: [(&str, &[u8]); 26] = [
+        ("electronics/schema1/b43.json", b"{\"schema\": 1}"),
         (
             "mechanical/opening.json",
             b"{\"occurrence\": \"head-test\", \"frame\": \"board-top\", \"port\": \"sense\", \

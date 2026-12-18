@@ -1,0 +1,58 @@
+# Ailuros 01 · a schema 1 design converted into a KiCad project (`01-project.lingua` line 45). The
+# case's HOME holds B43 (`crates/ecad/tests/fixtures/b43.json`) at `ailuros-schema1/b43.json`. A
+# project with a bench and no KiCad project picks it through a read grant: the preview reads back
+# six placements, twelve terminals and five nets and lists every pin-to-pad mapping; the six
+# missing part values are asked, one field each; acceptance is refused until all are answered, then
+# applied as one edit that keeps the original.
+case ailuros_schema1_conversion
+tags interface ailuros
+timeout 90
+data "ailuros-schema1-conversion"
+schema1 "ailuros-schema1/b43.json"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+wait for label "Schema 1 conversion" in "Ailuros Project" value "no schema 1 design chosen"
+
+click button "Convert schema 1 design…" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-schema1/b43.json"
+key Enter
+wait for label "Chosen" in "File picker" value "b43.json"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Previewed b43: 6 question(s) to answer before it can be accepted."
+wait for label "Schema 1 conversion" in "Ailuros Project" value "b43: 6 placement(s), 12 terminal(s), 5 net(s)\nmappings: * → pad *\nquestions: *\ndrawn: *\nnot converted: *"
+
+# Refused while any value is unanswered, in the session's words.
+click button "Accept conversion" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not accepted: *still asks*"
+
+# One field per question; previewed again with the answers.
+click field "Schema 1 value J1" in "Ailuros Project"
+type "2-pin header"
+click field "Schema 1 value S1" in "Ailuros Project"
+type "push button"
+click field "Schema 1 value U1" in "Ailuros Project"
+type "NE555"
+click field "Schema 1 value Q1" in "Ailuros Project"
+type "2N7000"
+click field "Schema 1 value D1" in "Ailuros Project"
+type "red LED"
+click field "Schema 1 value J2" in "Ailuros Project"
+type "1-pin header"
+click button "Preview conversion" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Previewed b43: every question answered; press Accept conversion."
+wait for label "Schema 1 conversion" in "Ailuros Project" value "*\nquestions: none\n*"
+
+click button "Accept conversion" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Converted b43 into electronics/b43.kicad_pro · applied as one edit at generation * · the original kept as electronics/schema1/b43.json"
+wait for label "Schema 1 conversion" in "Ailuros Project" value "no schema 1 design chosen"

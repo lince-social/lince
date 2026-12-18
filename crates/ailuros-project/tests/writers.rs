@@ -505,6 +505,11 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     \"opening_width_mm\": 6,\n  \"plug_width_mm\": 5\n}\n"
                     .to_vec(),
             },
+            // A schema 1 original, kept whole as a conversion keeps it.
+            ("ecad-schema1", FamilyWriter::Native("source")) => Edit::Source {
+                path: "electronics/schema1/b43.json".to_owned(),
+                bytes: include_bytes!("../../ecad/tests/fixtures/b43.json").to_vec(),
+            },
             ("firmware-installation", FamilyWriter::Native("source")) => Edit::Source {
                 path: "firmware/head/installation.json".to_owned(),
                 bytes: FIRMWARE_INSTALLATION.as_bytes().to_vec(),
@@ -542,8 +547,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        24,
-        "twenty-four families have a writer: {written:?}"
+        25,
+        "twenty-five families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

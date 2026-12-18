@@ -2035,6 +2035,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-connectors" => "editor.assembly-connectors",
         "assembly-removals" => "editor.assembly-removals",
         "mechanical-opening" => "editor.mechanical-opening",
+        "ecad-schema1" => "editor.ecad-schema1",
         "kept-part" => "editor.kept-part",
         "requirement-set" => "editor.requirement-set",
         "kept-part-file" => "editor.kept-part-file",

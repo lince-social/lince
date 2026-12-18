@@ -42,7 +42,7 @@ For the first increment of `blank_project` create and reopen the empty sheet usi
 
 - [/] Keep the [KiCad project files](https://docs.kicad.org/10.0/en/kicad/kicad.html) together. Capture the project, every referenced sheet, any boards, custom rules, library tables, symbols, footprints and authorized model dependencies by relative path and content digest. Exclude `.kicad_prl`, recovery files, caches and local secrets. Preserve original files for unsupported versions and open them read-only with a precise reason.
 - [/] Parse the accepted sources into an editable graph. On save, apply changes to a candidate set, reopen it, compare identities, intended nets, geometry and constraints, then publish the complete revision through `crates/journal/src/model`. Detect changes on disk against the opened base before export. If an external edit conflicts, show both alternatives. Prevent a partial write from becoming the next accepted set.
-- [ ] Retain the schema 1 JSON reader in `crates/ecad/src/lib.rs`. For B43, preview a conversion and verify six placements, twelve terminals and five nets. Preserve each pin-to-pad mapping. Ask for review wherever the old source lacks information, including real part values. Keep the original available. Reject a conversion that silently fills gaps.
+- [/] Retain the schema 1 JSON reader in `crates/ecad/src/lib.rs`. For B43, preview a conversion and verify six placements, twelve terminals and five nets. Preserve each pin-to-pad mapping. Ask for review wherever the old source lacks information, including real part values. Keep the original available. Reject a conversion that silently fills gaps.
 
 ## First two tests
 

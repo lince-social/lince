@@ -2,15 +2,15 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 158. Open `[ ]`: 207. Validated `[x]`: 0.
+- Boxes: 365. Coded `[/]`: 172. Open `[ ]`: 193. Validated `[x]`: 0.
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- Package.lingua: 15 — lines 113,114,115,143,144,145,146,152,153,154,155,171,172,173,174
+- Package.lingua: 9 — lines 143,144,145,146,152,153,154,155,174
 - 17-simulation.lingua: 17 — lines 6,7,8,12,13,14,15,16,51,52,53,59,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
-- Behavior.lingua: 12 — lines 18,21,39,40,42,64,65,66,93,94,95,96
+- Behavior.lingua: 8 — lines 18,21,39,64,65,66,93,96
 - 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
 - Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
@@ -20,14 +20,14 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
 - 07-structures.lingua: 8 — lines 6,7,8,12,13,14,15,16
 - 06-materials.lingua: 8 — lines 13,14,15,19,20,26,27,28
-- Potentiometer.lingua: 7 — lines 59,60,61,69,70,71,72
+- Potentiometer.lingua: 5 — lines 59,61,70,71,72
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
-- 12-power.lingua: 6 — lines 15,21,22,23,27,28
+- 12-power.lingua: 5 — lines 15,22,23,27,28
 - 10-schematics.lingua: 6 — lines 40,41,42,43,47,48
 - Blink.lingua: 5 — lines 77,78,79,80,81
-- 09-components.lingua: 5 — lines 44,45,52,56,57
+- 09-components.lingua: 4 — lines 44,45,52,56
 - Commodity.lingua: 4 — lines 39,43,44,45
 - Ailuros.lingua: 4 — lines 94,95,96,97
 - 16-sensing.lingua: 4 — lines 15,21,22,23
@@ -58,8 +58,8 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - **22 line 7**: vcd timescale, scopes, unknown widths, `logic`/`integer` kinds; hdl trace-vs-reference, larger limits, a programming claim; worker `tool/yosys.rs` plus registration and install; `icarus` `exit_code_violations`; interface `experiment/logic.rs`; `jobs.rs` Synthesize tool; `yosys` in `flake.nix`; a `logic-reference` CI job. `tests/ailuros_tools.rs` already lacks `cargo.test`.
 - **12 line 15**, then the rest of 12 and 15.
 - **16 line 15**, then 21–23 (`InputGate::focus_lost` is unwired), then 18 and 23.
-- **Behavior 39** onwards, then Potentiometer, Fidelity and Blink.
-- **Package** (next box after line 87) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
+- **Behavior 39** (needs the typed control fix below), 64–66, 93, 96, then Potentiometer, Fidelity and Blink.
+- **Package** (next box: line 143) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
 
 ## Known defects in coded boxes
 
@@ -78,3 +78,15 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Unverified syntax spots: let-chains in `tests/release.rs`, the `[char; 2]` pattern in `escape`, `super::super::super::shop_drawing` paths.
 - `Definition`, `Inputs`, `OccurrenceKey` must be `Send + Sync` for the knob's expansion closure.
 - Case coordinates guessed: the slider drag in `ailuros-bench-clock`, holes A10/A11 in `ailuros-bench-timing`.
+
+## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
+
+- 12 lines 22–23: `power::Accounting` and the expiring lamp estimate are tested but no app path uses them.
+- 06 line 26: the electrical property types in `pack.rs` exist; only tests use them until 06 line 27.
+- 06 line 28: `material_to_light` computes the period by formula, not through the blinking lamp.
+- Potentiometer 71: `shaft_binding` maps angle to fraction inside the test; no shaft binding exists in the app.
+- Fidelity 46: `detail_scope` tests `fidelity::Placement`, not the scene codec's `DocOp::Select`.
+- 19 line 21: the delivery has no paste or silkscreen layers.
+- 10 line 40: the sheet editor has no rotate, delete or copy.
+- Verification 6: `crates/interface/verification/ailuros.json` maps 46 of 365 items.
+- Openness 78: unclear what "preserve the two example entries as incomplete inventories" requires.

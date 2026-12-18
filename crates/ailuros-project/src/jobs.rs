@@ -190,7 +190,8 @@ impl JobKind {
             JobKind::NativeBench => &["as-wired.json", "as-drawn.json"],
             JobKind::KicadErc => &["erc.json"],
             JobKind::KicadNetlist => &["netlist.net"],
-            JobKind::Ngspice => &["raw.csv", "log.txt"],
+            // `ngspice.batch` declares one output: its `print` block, captured from standard output.
+            JobKind::Ngspice => &["print.txt"],
             JobKind::CargoBuild => &["image.bin", "build.json"],
             JobKind::IcarusSimulate => &["trace.vcd", "log.txt"],
             JobKind::Synthesize => &["netlist.json", "timing.json"],

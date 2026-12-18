@@ -31,12 +31,14 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, NoJobs, Running};
 use lince_ailuros_project::session::Capability;
+use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -46,8 +48,10 @@ use lince_controls::look;
 // Tools view never runs a package manager, and never shows guidance for a capability it can
 // already serve.
 use lince_worker::tool::install::{self, Install, System};
+use lince_worker::tool::profile::Profile;
 
 use super::{Castle, caption, group, row_button};
+use crate::driver::experiment::worker as experiment_worker;
 
 /// One external tool as this installation knows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,6 +68,9 @@ pub(crate) struct Provider {
     pub(crate) self_tested: bool,
     /// What the rights review decided, as a builder recorded it.
     pub(crate) rights: Option<String>,
+    /// The version the builder stated with the selection. A reviewed adapter runs only a version
+    /// it was reviewed against; a changed selection takes the version stated with it.
+    pub(crate) version: Option<String>,
 }
 
 /// The local tool registry, a World extension. Local only: never saved, never shared.
@@ -182,13 +189,42 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
         // `check` still reports its checks unrun rather than claiming a verdict.
         return Box::new(NoJobs);
     }
-    Box::new(Composed { providers })
+    // The reference ngspice run (Ailuros 13): the selection resolved to its program through the
+    // builder's grant, with the version they stated, or why it cannot run.
+    let spice = providers.get("ngspice");
+    let ngspice = experiment_worker::installation(
+        w,
+        spice.source.as_deref(),
+        spice.version.as_deref(),
+    );
+    Box::new(Composed {
+        providers,
+        poster: Some(w.poster()),
+        ngspice,
+    })
 }
 
 /// The composed runner: the bundled native evaluators, and each reviewed external adapter once its
 /// provider has been selected, verified and self-tested here.
 struct Composed {
     providers: Rc<Providers>,
+    /// Where a run's reply is posted: the Content thread.
+    poster: Option<Poster>,
+    /// The ngspice installation the reference run uses, or why there is none.
+    ngspice: Result<experiment_worker::Installation, String>,
+}
+
+impl Composed {
+    /// Whether `kind`'s reviewed adapter can run here, beyond the provider's own trust: today the
+    /// reference ngspice run, which also needs its program and a reviewed version.
+    fn ready(&self, kind: JobKind) -> Result<(), String> {
+        let tool = kind.tool().ok_or("no reviewed adapter is registered for this job")?;
+        self.providers.admits(tool)?;
+        match kind {
+            JobKind::Ngspice => self.ngspice.as_ref().map(|_| ()).map_err(Clone::clone),
+            _ => Err(format!("no reviewed {tool} adapter is registered in this build")),
+        }
+    }
 }
 
 impl Jobs for Composed {
@@ -208,7 +244,7 @@ impl Jobs for Composed {
                     available: false,
                     reason: Some(unanswered(kind)),
                 },
-                (false, Some(tool)) => match self.providers.admits(tool) {
+                (false, Some(_)) => match self.ready(kind) {
                     Ok(()) => Capability {
                         id: kind.id(),
                         available: true,
@@ -233,9 +269,15 @@ impl Jobs for Composed {
         // The input set is bounded before anything is dispatched, never after.
         lince_ailuros_project::jobs::check_inputs(spec)?;
         let reason = match spec.kind.tool() {
-            Some(tool) => self.providers.admits(tool).err().unwrap_or_else(|| {
-                format!("no reviewed {tool} adapter is registered in this build")
-            }),
+            Some(_) => match (self.ready(spec.kind), &self.ngspice, &self.poster) {
+                // The reference ngspice run, through lince-worker's confined adapter.
+                (Ok(()), Ok(installation), Some(poster)) if spec.kind == JobKind::Ngspice => {
+                    return experiment_worker::dispatch(poster, installation, spec);
+                }
+                (Ok(()), _, None) => "this runner has no Content thread to answer to".to_owned(),
+                (Ok(()), _, _) => format!("{} has no dispatch in this build", spec.kind.id()),
+                (Err(reason), _, _) => reason,
+            },
             // The bundled native evaluators are the mounted experiment view's: it holds the
             // document they compile and solves one connected group through
             // `experiment::circuit::compile`. This runner does not keep a second one, so a native
@@ -252,9 +294,13 @@ impl Jobs for Composed {
         })
     }
 
-    fn cancel(&self, _running: &Running) -> Result<(), Error> {
-        // Nothing is dispatched here, so there is no lease of this runner's to return. A run the
-        // mounted experiment view started is stopped by that view, which owns it.
+    fn cancel(&self, running: &Running) -> Result<(), Error> {
+        // A reference ngspice run is the one external job dispatched here: its worker is asked to
+        // stop and returns its lease on every path. A run the mounted experiment view started is
+        // stopped by that view, which owns it.
+        if running.kind == JobKind::Ngspice {
+            experiment_worker::cancel(running.id);
+        }
         Ok(())
     }
 }
@@ -281,6 +327,15 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         "",
         64,
     );
+    caption(w, row, "Installation version");
+    let version = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(80.)),
+        "Installation version",
+        "",
+        32,
+    );
     let chosen = w.signal(Arc::<str>::from("kicad-cli"));
     let row = look::wrap_row(w, section);
     {
@@ -293,19 +348,23 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             if selected.is_empty() {
                 provider = Provider::default();
                 providers.set(tool, provider);
+                crate::firmware_tools::withdraw(tool);
                 return v.say(
                     w,
                     format!("Cleared the local {tool} selection. Its jobs are unavailable again."),
                 );
             }
             // A changed selection drops the earlier verification and self-test: trust is not
-            // inherited by a different installation.
+            // inherited by a different installation. The version is the one stated with it.
+            let stated = look::field_text(w, version);
+            provider.version = Some(stated.trim().to_owned()).filter(|v| !v.is_empty());
             provider.source = Some(selected);
             provider.digest = None;
             provider.verified = false;
             provider.self_tested = false;
             provider.rights = Some("recorded here, local to this installation".to_owned());
             providers.set(tool, provider);
+            crate::firmware_tools::withdraw(tool);
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
@@ -359,17 +418,33 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                     ),
                 );
             }
-            provider.self_tested = true;
+            let tested = match &provider.source {
+                Some(source) => experiment_worker::program_of(w, source)
+                    .and_then(|program| self_test(tool, &program, provider.version.as_deref())),
+                None => Err(format!("Select a local {tool} installation first.")),
+            };
+            provider.self_tested = tested.is_ok();
+            let source = provider.source.clone();
+            let version = provider.version.clone();
             providers.set(tool, provider);
+            match (&tested, source) {
+                (Ok(_), Some(source)) => {
+                    crate::firmware_tools::admit(tool, &source, version.as_deref());
+                }
+                _ => crate::firmware_tools::withdraw(tool),
+            }
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
                 w,
-                format!(
-                    "Recorded a passing self-test for {tool}. Its jobs may be dispatched against \
-                     immutable staged inputs now; upgrading the installation clears this."
-                ),
+                match tested {
+                    Ok(passed) => format!(
+                        "{passed}. Its jobs may be dispatched against immutable staged inputs \
+                         now; upgrading the installation clears this."
+                    ),
+                    Err(why) => format!("The {tool} self-test failed: {why}"),
+                },
             );
         });
     }
@@ -382,7 +457,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         move |w| {
             let _ = w.get(keys.tab);
             let providers = Providers::of(w);
-            KINDS
+            let mut rows: Vec<String> = KINDS
                 .into_iter()
                 .map(|kind| {
                     let tool = kind.tool();
@@ -395,7 +470,20 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                         kind.outputs().join(", ")
                     )
                 })
-                .collect()
+                .collect();
+            // The firmware chain's tools (Ailuros 14): selected, verified and self-tested here,
+            // run by the Program.
+            rows.extend(crate::firmware_tools::TOOLS.iter().map(|(tool, caps)| {
+                format!(
+                    "{tool}\u{1f}{} · firmware chain · {}",
+                    caps.join(", "),
+                    providers
+                        .admits(*tool)
+                        .err()
+                        .unwrap_or_else(|| "available".into())
+                )
+            }));
+            rows
         },
         move |w, parent, line| {
             let (tool, shown) = match line.split_once('\u{1f}') {
@@ -572,11 +660,57 @@ fn guidance(tool: &str) -> Option<&'static Install> {
     install::install(capability)
 }
 
+/// The self-test of the selected `tool`: the granted `program`, selected for every reviewed
+/// adapter that runs a program of that name and retested at the `version` the builder stated.
+/// It passes only when the program is there and every such adapter was reviewed against that
+/// version. Nothing is executed: running the tool is the confined worker's, never this view's.
+fn self_test(tool: &str, program: &Path, version: Option<&str>) -> Result<String, String> {
+    let version = version
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or("state the installation's version; an unstated version is never reviewed")?;
+    if !program.is_file() {
+        return Err(format!("{} is not a file here", program.display()));
+    }
+    let adapters: Vec<&'static lince_worker::Adapter> = lince_worker::tool::adapters()
+        .iter()
+        .filter(|adapter| adapter.program == tool)
+        .collect();
+    if adapters.is_empty() {
+        return Err(format!("no reviewed adapter runs a program named {tool}"));
+    }
+    let mut profile = Profile::empty();
+    for adapter in &adapters {
+        profile
+            .select(adapter.id, program.to_path_buf())
+            .map_err(|refused| refused.words())?;
+        let reviewed = profile
+            .retest(adapter.id, Some(version.to_owned()))
+            .is_some_and(|provider| provider.reviewed);
+        if !reviewed {
+            return Err(format!(
+                "{tool} {version} is not a version {} was reviewed against (reviewed: {})",
+                adapter.id,
+                adapter.reviewed.join(", ")
+            ));
+        }
+    }
+    Ok(format!(
+        "{tool} {version} passed its self-test for {}",
+        adapters
+            .iter()
+            .map(|adapter| adapter.id)
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
 /// The tool a capability row named, as a static name the registry is keyed by.
 fn tool_named(text: &str) -> &'static str {
     KINDS
         .into_iter()
         .filter_map(JobKind::tool)
+        .chain(crate::firmware_tools::TOOLS.iter().map(|(t, _)| *t))
         .find(|t| *t == text)
         .unwrap_or("native")
 }
@@ -609,6 +743,7 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
                         provider.verified = agreed;
                         provider.self_tested = false;
                         providers.set(tool, provider);
+                        crate::firmware_tools::withdraw(tool);
                         if let Some(shared) = view.shared(w) {
                             shared.changed(w);
                         }
@@ -630,6 +765,7 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
                     Err(why) => {
                         provider.verified = false;
                         providers.set(tool, provider);
+                        crate::firmware_tools::withdraw(tool);
                         view.say(
                             w,
                             format!("The {tool} installation could not be read: {why}"),
@@ -692,6 +828,8 @@ mod tests {
         // unavailable with the reason the row shows, never available because it needs no tool.
         let composed = Composed {
             providers: Rc::new(Providers::default()),
+            poster: None,
+            ngspice: Err("no local ngspice installation has been selected here".to_owned()),
         };
         for capability in composed.capabilities() {
             let kind = KINDS
@@ -703,5 +841,27 @@ mod tests {
                 assert_eq!(capability.reason, Some(unanswered(kind)));
             }
         }
+    }
+
+    /// The self-test passes only for a program that is there, at a version every adapter running
+    /// it was reviewed against; each other case fails with its reason.
+    #[test]
+    fn the_self_test_retests_the_granted_program_at_its_stated_version() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let ngspice = dir.path().join("ngspice");
+        std::fs::write(&ngspice, b"stand-in bytes; never executed").expect("written");
+        let passed = self_test("ngspice", &ngspice, Some("44.2")).expect("44.2 is reviewed");
+        assert!(passed.contains("ngspice.batch"), "{passed}");
+        let unreviewed = self_test("ngspice", &ngspice, Some("43")).expect_err("43 is not");
+        assert!(unreviewed.contains("not a version"), "{unreviewed}");
+        assert!(self_test("ngspice", &ngspice, None).is_err(), "an unstated version");
+        assert!(
+            self_test("ngspice", &dir.path().join("absent/ngspice"), Some("44.2")).is_err(),
+            "a program that is not there"
+        );
+        let wrong = dir.path().join("sh");
+        std::fs::write(&wrong, b"x").expect("written");
+        assert!(self_test("ngspice", &wrong, Some("44.2")).is_err(), "another program's name");
+        assert!(self_test("native", &ngspice, Some("44.2")).is_err(), "no adapter runs it");
     }
 }

@@ -251,6 +251,11 @@ pub fn refuses_imported_control(deck: &str) -> Option<String> {
 /// Reads an ngspice `print` block: one `name = value` per line, in whatever order the tool wrote
 /// them. A line whose value is not one number is skipped, which is how the banner, the
 /// temperature line and the rule lines fall away.
+///
+/// **Names are case-insensitive, as they are to ngspice.** ngspice prints every vector in lower
+/// case whatever case the deck wrote, so each name is kept in lower case: look a vector up with
+/// [`printed`], or lower-case it first. Two lines naming one vector in different cases are one
+/// vector, and the later line wins, as a later `print` would.
 pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
     if stdout.len() > 1 << 20 {
         return Err(format!("the output is {} bytes, past 1 MiB", stdout.len()));
@@ -271,12 +276,18 @@ pub fn read_print(stdout: &str) -> Result<BTreeMap<String, f64>, String> {
         if !number.is_finite() {
             return Err(format!("{name} is {value:?}, which is not a finite number"));
         }
-        values.insert(name.to_string(), number);
+        values.insert(name.to_ascii_lowercase(), number);
     }
     if values.is_empty() {
         return Err("the output holds no printed value".into());
     }
     Ok(values)
+}
+
+/// One vector of a block [`read_print`] read, by its name in any case: `v(N2_J1_2)` and
+/// `v(n2_j1_2)` are the same vector.
+pub fn printed(values: &BTreeMap<String, f64>, vector: &str) -> Option<f64> {
+    values.get(&vector.to_ascii_lowercase()).copied()
 }
 
 #[cfg(test)]
@@ -303,6 +314,16 @@ mod tests {
                 .any(|path| path.contains("ngspice")),
             "granting its share tree would hand it an initialisation file"
         );
+    }
+
+    /// ngspice prints `v(n2_j1_2)` for a deck that wrote `v(N2_J1_2)`: either spelling finds it.
+    #[test]
+    fn printed_names_are_case_insensitive() {
+        let values = read_print("V(N2_J1_2) = 2.5\ni(v4) = -2.5e-3\n").expect("two values");
+        assert_eq!(values.keys().collect::<Vec<_>>(), ["i(v4)", "v(n2_j1_2)"]);
+        assert_eq!(printed(&values, "v(n2_J1_2)"), Some(2.5));
+        assert_eq!(printed(&values, "I(V4)"), Some(-2.5e-3));
+        assert_eq!(printed(&values, "v(n3_j1_1)"), None);
     }
 
     #[test]

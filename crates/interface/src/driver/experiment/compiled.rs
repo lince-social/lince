@@ -58,10 +58,11 @@ pub const RATING_CAVEAT: &str = "a rating check alone cannot predict the tempera
                                  of a real LED";
 
 /// The schema of the rating checks kept with the project.
-pub const LIMITS_SCHEMA: &str = "ailuros.rating-checks/1";
+pub const LIMITS_SCHEMA: &str = lince_ailuros_project::sources::RATING_CHECKS_SCHEMA;
 
 /// The package path of the rating checks kept with the project: derived from the sheets the
-/// design was read from.
+/// design was read from, a member of the derived family
+/// [`lince_ailuros_project::sources::RATING_CHECKS`] (its `.rating-checks.json` suffix).
 pub const LIMITS_PATH: &str = "experiments/compiled.rating-checks.json";
 
 /// The most rating checks the project keeps; the oldest goes first.

@@ -327,6 +327,25 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         "release/delivery.json".to_owned(),
         b"{\"schema\": \"ailuros.delivery/1\", \"history\": []}\n".to_vec(),
     );
+    // The rating checks a run of the compiled circuit keeps (Blink): derived, though it ends in
+    // `.json` under the recipes' folder.
+    valid.insert(
+        "experiments/compiled.rating-checks.json".to_owned(),
+        b"{\"schema\": \"ailuros.rating-checks/1\", \"checks\": []}\n".to_vec(),
+    );
+    assert_eq!(
+        registry.family_of("experiments/compiled.rating-checks.json"),
+        Some("experiment-rating-checks"),
+        "the longer .rating-checks.json wins over the recipe's .json"
+    );
+    assert_eq!(
+        registry.role_of("experiments/compiled.rating-checks.json"),
+        lince_ailuros_package::manifest::Role::Derived
+    );
+    assert_eq!(
+        registry.role_of("experiments/Head.json"),
+        lince_ailuros_package::manifest::Role::Source
+    );
 
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
@@ -445,7 +464,12 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 36] = [
+    let broken: [(&str, &[u8]); 37] = [
+        // A rating-check record of another schema.
+        (
+            "experiments/compiled.rating-checks.json",
+            b"{\"schema\": \"ailuros.recipe/1\", \"checks\": []}",
+        ),
         ("bench/power.json", b"{\"schema\": \"lince.bench-power/9\"}"),
         ("system/system.json", b"{\"schema\": \"lince.system/9\"}"),
         // A solid record of another schema, and one whose part is not the part its path names.

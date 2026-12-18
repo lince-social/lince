@@ -24,9 +24,9 @@ use super::starting::{Started, start};
 use super::{Authored, Family, author};
 use crate::driver::experiment::checked::Checked;
 use crate::driver::experiment::compiled::{
-    Compiled, Limit, RATING_CAVEAT, Ran, Reading, compile, keep_limits, kept_limits,
+    Compiled, LIMITS_PATH, Limit, RATING_CAVEAT, Ran, Reading, compile, keep_limits, kept_limits,
 };
-use crate::driver::experiment::selected::Sheet;
+use crate::driver::experiment::selected::{Sheet, part_value_edit, typed_part_value};
 use crate::driver::experiment::study::{operating_point, temperature};
 
 const R1_OHMS: f64 = 72_134.752;
@@ -271,7 +271,12 @@ fn supply(ran: &Ran) -> (f64, f64) {
 /// it discharges towards 0 V, `v = v0 e^(−t/τ)`, and reaches 5/3 V after `τ ln(v0 / (5/3))`. Each
 /// edge instant in seconds and Q after it, for `count` edges from 5/3 V with Q high.
 fn analytic(count: usize) -> Vec<(f64, Level)> {
-    let tau = R1_OHMS * C1_FARADS;
+    analytic_with(R1_OHMS, count)
+}
+
+/// [`analytic`] with R1 of `r1_ohms`.
+fn analytic_with(r1_ohms: f64, count: usize) -> Vec<(f64, Level)> {
+    let tau = r1_ohms * C1_FARADS;
     let (mut t, mut v, mut high) = (0., LOWER, true);
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
@@ -558,6 +563,14 @@ fn blink_power_limit() {
         .expect("the saved lamp opens");
     let kept = kept_limits(&reopened).expect("the kept checks read");
     assert_eq!(kept.len(), 2, "{kept:?}");
+    // Still derived from the sheets after the reopen, never taken for a source.
+    let staged = &reopened.sources()[LIMITS_PATH];
+    assert_eq!(staged.role, lince_ailuros_package::Role::Derived);
+    assert!(staged.inputs.contains(&sheet.path), "{:?}", staged.inputs);
+    assert_eq!(
+        reopened.registry().role_of(LIMITS_PATH),
+        lince_ailuros_package::Role::Derived
+    );
     let digest = Sheet::of(&reopened).expect("the reopened lamp reads").digest;
     for (k, ran) in kept.iter().zip([&first, &second]) {
         assert_eq!((k.digest.as_str(), k.span_ns), (digest.as_str(), SPAN_NS));
@@ -574,4 +587,79 @@ fn blink_power_limit() {
     assert_eq!((a.part.as_str(), a.for_ns), (b.part.as_str(), b.for_ns), "only the rating");
     close(a.watts, 0.025, 1e-12, "the first rating");
     close(b.watts, 0.050, 1e-12, "the second rating");
+}
+
+/// R1's value as the builder changes it: `Part` R1, `Part value` typed with its unit, `Change
+/// part value` (shown, then committed), the written `Value` read back as the typed quantity.
+fn set_r1(session: &mut Session, typed: &str, ohms: f64) {
+    let (quantity, unit, written) =
+        typed_part_value(session, "R1", typed).unwrap_or_else(|e| panic!("{typed}: {e}"));
+    assert_eq!(unit, "Ω");
+    close(quantity, ohms, 1e-6, "the typed R1");
+    let edit = part_value_edit(session, "R1", &written).expect("R1's value edit");
+    let preview = session.preview(&edit).expect("the value previews");
+    session.apply(preview).expect("the value is written");
+    let root = Sheet::of(session).expect("the changed lamp reads").path;
+    let drawn = SheetFile::parse(&root, session.bytes_of(&root).expect("the root"))
+        .expect("the root reads");
+    let value = &drawn.symbol_by_reference("R1").expect("R1 is drawn").value;
+    assert_eq!(value, &written, "the sheet states what was shown");
+    let read = crate::driver::experiment::circuit::value(value).expect("the experiment reads it");
+    close(read, ohms, 1e-6, "R1 as the sheet states it");
+}
+
+/// Blink, "Double R1. Recompute the expected period of 2 s and repeat the edge checks. A
+/// hard-coded animation would still blink at the old rate. Restore R1 before the remaining
+/// tests."
+///
+/// The builder changes R1 on the sheet (`Part` R1, `Part value` 144269.504 Ω, `Change part
+/// value` twice), presses `Compile circuit` and `Run compiled circuit` again. By hand: τ doubles
+/// to 2 × 72,134.752 Ω × 10 µF ≈ 1.442695 s, so each half-cycle is τ ln 2 ≈ 1 s and the period 2
+/// s; twenty edges take about 20 s. The design compiled before the change refuses to run, so no
+/// earlier compilation (or anything else fixed in advance) can keep blinking at 500 ms. R1 is
+/// then restored and the original twenty edges come back.
+#[test]
+fn blink_doubled_r1() {
+    const DOUBLED_SPAN_NS: u64 = 20_500_000_000;
+    let doubled = 2. * R1_OHMS;
+    let mut session = lamp();
+    let (sheet, mut compiled) = compiled_of(&session);
+    let before = compiled.run(&sheet, SPAN_NS, None).expect("the run at R1");
+    check_edges(&before.edges, &analytic(20), "R1 as drawn");
+
+    // Double R1 through the sheet.
+    set_r1(&mut session, "144269.504 Ω", doubled);
+    let changed = Sheet::of(&session).expect("the changed lamp reads");
+    assert_ne!(changed.digest, sheet.digest, "the design changed");
+    match compiled.run(&changed, SPAN_NS, None) {
+        Err(why) => assert!(why.contains("Compile circuit again"), "{why}"),
+        Ok(_) => panic!("the design compiled at the old R1 does not run the changed one"),
+    }
+
+    // The expected period recomputed from the doubled τ: 2 s, every half-cycle 1 s.
+    let expected = analytic_with(doubled, 20);
+    let half = doubled * C1_FARADS * std::f64::consts::LN_2;
+    close(2. * half, 2., 2e-3, "the period at 2 × R1");
+    close(expected[19].0, 20. * half, 1e-9, "twenty analytic half-cycles at 2 × R1");
+    let (changed, mut recompiled) = compiled_of(&session);
+    let slower = recompiled
+        .run(&changed, DOUBLED_SPAN_NS, None)
+        .expect("the run at 2 × R1");
+    check_edges(&slower.edges, &expected, "2 × R1");
+    // Not the old rate: the first edge is a whole second in, where the old one was at 500 ms.
+    let first = slower.edges[0].1.at_ns as f64 * 1e-9;
+    let old = before.edges[0].1.at_ns as f64 * 1e-9;
+    assert!(first - old > 0.4, "first edge at {first} s, at the old R1 {old} s");
+    for frame_ns in [16_666_667_u64, 1_000_000] {
+        let framed = recompiled
+            .run_framed(&changed, DOUBLED_SPAN_NS, None, Some(frame_ns))
+            .expect("the framed run at 2 × R1");
+        check_edges(&framed.edges, &expected, &format!("2 × R1, {frame_ns} ns frames"));
+    }
+
+    // Restore R1 before the remaining tests: the drawn rate again.
+    set_r1(&mut session, "72134.752 Ω", R1_OHMS);
+    let (restored, mut again) = compiled_of(&session);
+    let back = again.run(&restored, SPAN_NS, None).expect("the run at R1 again");
+    check_edges(&back.edges, &analytic(20), "R1 restored");
 }

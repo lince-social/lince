@@ -188,6 +188,9 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         // Derived: the accepted manufacturing delivery and its record, staged together by the
         // delivery's publication (19), never written by an edit.
         "release-ipc2581" | "release-record" => None,
+        // Derived: kept by a run of the compiled circuit with its limits, never written by an
+        // edit.
+        "experiment-rating-checks" => None,
         _ => None,
     }
 }
@@ -241,6 +244,7 @@ impl Registry {
         registry.register(Box::new(KeptPart));
         registry.register(Box::new(KeptPartFile));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
+        registry.register(Box::new(RatingChecks));
         registry.register(Box::new(Json(
             &DEPENDENCY_INVENTORY,
             &["ailuros.dependencies/1"],
@@ -545,6 +549,74 @@ pub static EXPERIMENT_RECIPE: Family = Family {
         "set-tolerance",
     ],
 };
+
+/// The rating checks kept with a project (`Blink.lingua`): each synthetic power limit a run of
+/// the compiled circuit watched and what it found, derived from the sheets the design was read
+/// from. Its longer `.rating-checks.json` wins over the recipe's `.json`, so it stays derived
+/// after a reopen or a draft recovery.
+pub static RATING_CHECKS: Family = Family {
+    id: "experiment-rating-checks",
+    directory: "experiments/",
+    extensions: &[RATING_CHECKS_SUFFIX],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// What every rating-check record's path ends with.
+pub const RATING_CHECKS_SUFFIX: &str = ".rating-checks.json";
+/// The schema a rating-check record declares.
+pub const RATING_CHECKS_SCHEMA: &str = "ailuros.rating-checks/1";
+
+/// `experiments/<name>.rating-checks.json`: a JSON object of [`RATING_CHECKS_SCHEMA`] carrying a
+/// list of checks.
+struct RatingChecks;
+
+impl RatingChecks {
+    /// The JSON family reader under this family's own schema.
+    fn json() -> Json {
+        Json(&RATING_CHECKS, &[RATING_CHECKS_SCHEMA])
+    }
+}
+
+impl SourceHandler for RatingChecks {
+    fn family(&self) -> &'static Family {
+        &RATING_CHECKS
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        Self::json().validate(path, bytes)?;
+        let refused = |reason: String| Error::Unsupported {
+            what: path.to_owned(),
+            reason,
+        };
+        let value: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|error| refused(error.to_string()))?;
+        let schema = value.get("schema").and_then(serde_json::Value::as_str);
+        if schema != Some(RATING_CHECKS_SCHEMA) {
+            return Err(refused(format!(
+                "the document declares {}, not {RATING_CHECKS_SCHEMA}",
+                schema.unwrap_or("a schema that is not text")
+            )));
+        }
+        if !value.get("checks").is_some_and(serde_json::Value::is_array) {
+            return Err(refused("the document carries no list of checks".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        Self::json().resolve(project, bytes, key)
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        Self::json().support(bytes)
+    }
+}
 
 /// The dependency inventory and the decisions recorded against it.
 pub static DEPENDENCY_INVENTORY: Family = Family {

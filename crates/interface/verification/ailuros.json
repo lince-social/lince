@@ -756,12 +756,43 @@
      "evidence": "the saved archive and the drive report"
     },
     {
+     "claim": "Reopened in a new process, the board added, J1 moved into the opening and the opening repaired on the installed controls",
+     "kind": "calculation",
+     "test": {
+      "case": "ailuros_project_reopen"
+     },
+     "positive": "+0.500 mm, then −0.500 mm after the move, then +0.500 mm after the repair",
+     "failure": "a move past the wall reads as an interference",
+     "expected": "walls at 7 and 13 mm, then 8 and 14 mm; plug 5 mm on J1 x",
+     "independent": "worked by hand from the typed opening and J1's typed position",
+     "units": "mm",
+     "tolerance": "0.001 mm",
+     "evidence": "the drive report and the case journal"
+    },
+    {
+     "claim": "The opening names J1 by the occurrence key its reference resolves to, never the label",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/assembly/clearance/tests.rs",
+       "name": "the_opening_occurrence_is_resolved_once_from_a_reference_or_the_selection_to_its_key"
+      }
+     },
+     "positive": "J1 and a selected J1 pad store head-test",
+     "failure": "an unbound reference and a non-part selection are refused",
+     "expected": "occurrence head-test",
+     "independent": "the example's bindings file",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
      "claim": "The archive and bench map are read by a reader the app does not use",
      "kind": "process",
      "test": {
       "case": "ailuros_project_reopen"
      },
-     "positive": "the archive reads with the driver's own reader",
+     "positive": "the archive, its opening and bench map read with the driver's own reader",
      "failure": "a changed member fails the archive step",
      "expected": "the bench map members match",
      "independent": "driver/archive.rs, not the package crate",

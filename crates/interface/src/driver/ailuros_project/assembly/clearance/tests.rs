@@ -283,3 +283,61 @@ fn a_gap_is_signed_to_a_thousandth() {
     assert_eq!(signed(-0.0004), "0.000 mm");
     assert_eq!(signed(12.3456), "+12.346 mm");
 }
+
+/// `Opening occurrence` takes J1's reference or the selected J1 and stores the bindings key it
+/// resolves to, `head-test`, never the label; a reference nothing binds and a selection that names
+/// no part are refused by name, and nothing typed or selected resolves nothing.
+#[test]
+fn the_opening_occurrence_is_resolved_once_from_a_reference_or_the_selection_to_its_key() {
+    let session = open(EXAMPLE.to_vec());
+    assert_eq!(
+        occurrence_key(&session, "head-test", None),
+        Ok(Some("head-test".to_owned())),
+        "a key a binding holds is that key"
+    );
+    assert_eq!(
+        occurrence_key(&session, " J1 ", None),
+        Ok(Some("head-test".to_owned())),
+        "J1's footprint is bound to head-test"
+    );
+    let pad = ObjectKey::BoardPad {
+        board: PCB.to_owned(),
+        footprint: J1.to_owned(),
+        pad: "2".to_owned(),
+    };
+    assert_eq!(
+        occurrence_key(&session, "", Some(&pad)),
+        Ok(Some("head-test".to_owned())),
+        "a selected pad of J1 answers for J1"
+    );
+    assert_eq!(occurrence_key(&session, "", None), Ok(None));
+
+    let why = occurrence_key(&session, "R9", None).expect_err("no part is R9");
+    assert!(why.contains("reference R9 answers to no occurrence"), "{why}");
+    let contact = ObjectKey::Contact {
+        hole: "A1".to_owned(),
+    };
+    let why = occurrence_key(&session, "", Some(&contact)).expect_err("a contact is no part");
+    assert!(why.contains("the selection is no placement"), "{why}");
+
+    // A new opening made from the reference stores the key.
+    let key = occurrence_key(&session, "J1", None)
+        .expect("resolved")
+        .expect("an occurrence");
+    let bytes = edited(
+        None,
+        &Typed {
+            centre: "10".to_owned(),
+            width: "6".to_owned(),
+            plug: "5".to_owned(),
+            occurrence: key,
+            frame: "board-top".to_owned(),
+            port: "sense".to_owned(),
+        },
+    )
+    .expect("a whole new opening");
+    let made = opening::read(&bytes).expect("it reads");
+    assert_eq!(made.occurrence, "head-test");
+    let plug = plug_of(&session, &made).expect("the plug resolves through the stored key");
+    assert_eq!((plug.reference.as_str(), plug.uuid.as_str()), ("J1", J1));
+}

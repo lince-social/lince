@@ -23,18 +23,27 @@
 //! centre x`, `Opening width`, `Plug width` (millimetres), `Opening occurrence`, `Opening frame` and
 //! `Opening port` that is typed replaces that field, and an empty one keeps the file's. With no file
 //! yet, all six are needed. Moving the footprint is the Board editor's `Move part`.
+//!
+//! `Opening occurrence` stores the bindings occurrence key, which a part placed from the bench
+//! mints and nobody types. So the field also takes a reference designator (`J1`), and with nothing
+//! typed and no opening yet the selected placement, port, sheet pin or pad answers. Either is
+//! resolved once, when Save opening is pressed, to the one occurrence whose binding names that
+//! symbol or footprint ([`occurrence_key`]); the file stores the key, never the label, and a label
+//! that answers to no occurrence or to several is refused by name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros_project::bindings::{self, Bindings};
+use lince_ailuros_project::objects::ObjectKey;
 use lince_ailuros_project::opening::{self, Opening};
 use lince_ailuros_project::session::{Edit, Session};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 use lince_ecad::kicad::board::{BoardFile, PadRef};
+use lince_ecad::kicad::circuit::{ProjectSheet, SheetPart};
 use lince_scene::doc::Document;
 use lince_world::interference::Clearance;
 
@@ -98,6 +107,154 @@ fn bindings_of(session: &Session) -> Result<(Bindings, String), String> {
     Bindings::read_dir(&files)
         .map(|set| (set, bindings::DIR_PATH.to_owned()))
         .map_err(|e| format!("{} does not read: {e}", bindings::DIR_PATH))
+}
+
+/// The project's electronics files, by their name inside `electronics/`.
+fn electronics(session: &Session) -> BTreeMap<String, Vec<u8>> {
+    session
+        .sources()
+        .iter()
+        .filter_map(|(path, staged)| {
+            path.strip_prefix(ELECTRONICS)
+                .map(|name| (name.to_owned(), staged.bytes.clone()))
+        })
+        .collect()
+}
+
+/// The parts the sheet places now, or none when the project has no sheet.
+fn sheet_parts(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<SheetPart>, String> {
+    if !files.keys().any(|name| name.ends_with(".kicad_sch")) {
+        return Ok(Vec::new());
+    }
+    ProjectSheet::read(files)
+        .and_then(|sheet| sheet.parts())
+        .map_err(|e| format!("the KiCad sheet does not read: {e}"))
+}
+
+/// Every board the project holds now.
+fn boards(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<BoardFile>, String> {
+    files
+        .iter()
+        .filter(|(name, _)| name.ends_with(".kicad_pcb"))
+        .map(|(name, bytes)| {
+            BoardFile::parse(name, bytes).map_err(|e| format!("{ELECTRONICS}{name} does not read: {e}"))
+        })
+        .collect()
+}
+
+/// The occurrence key `key` when a binding holds it, else why not.
+fn bound(set: &Bindings, from: &str, key: &str, asked: &str) -> Result<Option<String>, String> {
+    if set.records().any(|b| b.occurrence == key) {
+        Ok(Some(key.to_owned()))
+    } else {
+        Err(format!("{asked} is occurrence {key}, which {from} binds no port of"))
+    }
+}
+
+/// What `Opening occurrence` stores, resolved once from what the builder typed or selected.
+///
+/// Typed text that a binding holds as an occurrence key is that key. Any other typed text is a
+/// reference designator: the symbols the sheet gives that reference and the footprints the boards
+/// give it. With nothing typed, `selected` answers: a port or a keyed placement by its key, a
+/// sheet pin by its symbol, a pad by its footprint. A footprint answers for its symbol and a
+/// symbol for its footprint, so a binding made before the board was bound still answers. The one
+/// occurrence whose binding names one of them is the answer; none or several is refused, naming
+/// what was asked. `Ok(None)` when nothing was typed or selected.
+pub(crate) fn occurrence_key(
+    session: &Session,
+    typed: &str,
+    selected: Option<&ObjectKey>,
+) -> Result<Option<String>, String> {
+    let typed = typed.trim();
+    if typed.is_empty() && selected.is_none() {
+        return Ok(None);
+    }
+    let (set, from) = bindings_of(session)?;
+    let files = electronics(session);
+    let mut symbols: BTreeSet<String> = BTreeSet::new();
+    let mut footprints: BTreeSet<String> = BTreeSet::new();
+    let asked = if !typed.is_empty() {
+        if set.records().any(|b| b.occurrence == typed) {
+            return Ok(Some(typed.to_owned()));
+        }
+        for part in sheet_parts(&files)? {
+            if part.reference == typed {
+                symbols.extend(part.pins.values().map(|id| id.symbol.clone()));
+            }
+        }
+        for board in boards(&files)? {
+            for placement in board.placements() {
+                if placement.reference() == Some(typed) {
+                    footprints.insert(placement.uuid.clone());
+                }
+            }
+        }
+        format!("reference {typed}")
+    } else {
+        match selected {
+            Some(ObjectKey::Port { occurrence, .. }) => {
+                return bound(&set, &from, occurrence, "the selected port");
+            }
+            Some(ObjectKey::Placement(slot)) => {
+                let key = session
+                    .scene()
+                    .placements
+                    .get(slot)
+                    .and_then(|placement| placement.key.as_deref())
+                    .ok_or_else(|| {
+                        format!("the selected placement {slot} has no key: name it first")
+                    })?;
+                return bound(&set, &from, key, "the selected placement");
+            }
+            Some(ObjectKey::SheetPin { symbol, .. }) => {
+                symbols.insert(symbol.clone());
+                format!("the selected sheet pin's symbol {symbol}")
+            }
+            Some(ObjectKey::BoardPad { footprint, .. }) => {
+                footprints.insert(footprint.clone());
+                format!("the selected pad's footprint {footprint}")
+            }
+            _ => {
+                return Err(
+                    "the selection is no placement, port, sheet pin or pad: select the plug's \
+                     part or type its reference"
+                        .to_owned(),
+                );
+            }
+        }
+    };
+    for board in boards(&files)? {
+        for placement in board.placements() {
+            let symbol = placement.symbol_uuid();
+            if footprints.contains(&placement.uuid) {
+                if let Some(symbol) = symbol {
+                    symbols.insert(symbol.to_owned());
+                }
+            } else if symbol.is_some_and(|s| symbols.contains(s)) {
+                footprints.insert(placement.uuid.clone());
+            }
+        }
+    }
+    let found: BTreeSet<&str> = set
+        .records()
+        .filter(|b| {
+            b.symbol_uuid.as_ref().is_some_and(|s| symbols.contains(s))
+                || b.footprint_uuid.as_ref().is_some_and(|f| footprints.contains(f))
+        })
+        .map(|b| b.occurrence.as_str())
+        .collect();
+    let mut found = found.into_iter();
+    match (found.next(), found.next()) {
+        (Some(one), None) => Ok(Some(one.to_owned())),
+        (None, _) => Err(format!(
+            "{asked} answers to no occurrence {from} binds: bind its ports first, or type the \
+             occurrence key"
+        )),
+        (Some(one), Some(two)) => Err(format!(
+            "{asked} answers to several occurrences {from} binds ({one}, {two}, …): type the \
+             occurrence key"
+        )),
+    }
 }
 
 /// The footprint that carries the opening's plug, read from the board now: the opening's
@@ -492,7 +649,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open a project first.");
             };
-            let typed = Typed {
+            let mut typed = Typed {
                 centre: look::field_text(w, centre),
                 width: look::field_text(w, width),
                 plug: look::field_text(w, plug),
@@ -500,6 +657,22 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 frame: look::field_text(w, frame),
                 port: look::field_text(w, port),
             };
+            // The occurrence is stored by its key: a reference or, for a new opening, the
+            // selection is resolved to it once, here.
+            let resolved = {
+                let session = shared.session.borrow();
+                let selected = shared.selected().map(|object| object.key);
+                let selected = match session.bytes_of(opening::PATH) {
+                    Some(_) => None,
+                    None => selected.as_ref(),
+                };
+                occurrence_key(&session, &typed.occurrence, selected)
+            };
+            match resolved {
+                Err(why) => return v.say(w, format!("Save opening: {why}")),
+                Ok(Some(key)) => typed.occurrence = key,
+                Ok(None) => {}
+            }
             let made = edited(shared.session.borrow().bytes_of(opening::PATH), &typed);
             match made {
                 Err(why) => v.say(w, format!("Save opening: {why}")),

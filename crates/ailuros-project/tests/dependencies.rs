@@ -754,3 +754,75 @@ fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
         "the permitted symbol blocks nothing"
     );
 }
+
+/// Openness line 78: the published study's two external tool entries stay incomplete
+/// inventories. Opening it reads both under `requirements/`, leaves each undecided rather than
+/// accepted from its licence label, blocks adoption from Custom naming each tool's operation,
+/// withholds neither less nor more than the review says, keeps the inventory's bytes as they
+/// arrived, and refuses a decision nobody signed.
+#[test]
+fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_project::dependencies::Change;
+    use lince_ailuros_project::session::{Edit, Session};
+
+    const STUDY: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/trails/ailuros/examples/Divider-study.ailuros"
+    );
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY)).expect("the study opens");
+    let (session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let inventory = session
+        .bytes_of("requirements/dependencies.json")
+        .expect("the inventory travelled")
+        .to_vec();
+
+    let review = session.review();
+    assert_eq!(review.items(), ["kicad-cli", "ngspice"]);
+    for tool in ["kicad-cli", "ngspice"] {
+        assert!(review.decision(tool).is_none(), "{tool} carries no decision");
+        let status = review.status(tool);
+        assert_eq!(status.included, Tri::Unknown, "{tool}: a label is not an acceptance");
+        assert_eq!(status.available, Tri::Unknown, "{tool}");
+        assert_eq!(status.independent, Tri::No, "{tool}: no replacement has passed");
+    }
+    let blocked = review
+        .adoptable(Phase::Custom)
+        .expect_err("undecided tools block adoption from Custom");
+    for (tool, operation) in [
+        ("ngspice", "repeat operating point"),
+        ("kicad-cli", "repeat board checks"),
+    ] {
+        assert!(
+            blocked
+                .iter()
+                .any(|one| one.item == tool && one.operation == operation),
+            "{tool} blocks {operation}: {blocked:?}"
+        );
+    }
+    review
+        .adoptable(Phase::Commodity)
+        .expect("Commodity blocks nothing");
+    let shared = review.shareable();
+    assert_eq!(shared.excluded, ["kicad-cli", "ngspice"]);
+    assert!(session.bytes_of("requirements/decisions.json").is_none());
+
+    // A decision with no builder is no decision.
+    let unsigned = session.preview(&Edit::Dependency(Change::Record(Box::new(Decision {
+        item: "ngspice".to_owned(),
+        obligations: Vec::new(),
+        accepted: true,
+        recorded_by: " ".to_owned(),
+        evidence: Vec::new(),
+    }))));
+    assert!(
+        matches!(unsigned, Err(Error::Refused(_))),
+        "an unsigned decision is refused: {unsigned:?}"
+    );
+    assert_eq!(
+        session.bytes_of("requirements/dependencies.json"),
+        Some(inventory.as_slice()),
+        "the example entries are kept as they arrived"
+    );
+}

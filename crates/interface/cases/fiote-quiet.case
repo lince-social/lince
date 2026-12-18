@@ -19,13 +19,13 @@ expect group "Fiote Castle" width 880 within 1
 expect group "Fiote Castle" height 660 within 1
 wait for button "Lince Fiote" in "Fiote Castle"
 wait for button "Development Fiote" in "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "1 thread"
 settle 2
 tree
 
 # 2. The sidebar: Search, New thread, the visible row and Settings. The page: its title, In, To
-#    with Automatic first and each Fiote, the message with the caret, and Send.
+#    with Automatic first and each Fiote, the message with the caret, + and Send.
 expect field "Search" in "Fiote Castle" shown
 expect button "New thread" in "Fiote Castle" shown
 expect button "Settings" in "Fiote Castle" shown
@@ -38,9 +38,10 @@ expect button "Development Fiote" in "Fiote Castle" unchecked
 expect field "Message" in "Fiote Castle" focused
 expect button "Send" in "Fiote Castle" shown
 
-# 3. Nothing else. Buttons: New thread, Thread 1, Settings, Automatic, the two Fiotes and Send.
-#    Fields: Search and the message. Combos: In. Automatic shows no model line.
-expect button "*" in "Fiote Castle" showing 7
+# 3. Nothing else. Buttons: New thread, Thread 1, Settings, Automatic, the two Fiotes, + (Message
+#    tools) and Send. Fields: Search and the message. Combos: In. Automatic shows no model line.
+expect button "Message tools" in "Fiote Castle" collapsed
+expect button "*" in "Fiote Castle" showing 8
 expect field "*" in "Fiote Castle" showing 2
 expect combo "*" in "Fiote Castle" showing 1
 expect check "*" in "Fiote Castle" absent
@@ -69,14 +70,14 @@ wait rest
 sample 2
 
 # 5. The idle thread, opened from its row.
-click button "Thread 1" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
 wait for button "Thread menu" in "Fiote Castle"
 wait for field "Thread title" in "Fiote Castle" value "Thread 1"
 settle 2
 tree
 expect field "Search" in "Fiote Castle" shown
 expect button "New thread" in "Fiote Castle" shown
-expect button "Thread 1" in "Fiote Castle" selected
+expect button "Thread 1*" in "Fiote Castle" selected
 expect button "Settings" in "Fiote Castle" shown
 expect button "Development Fiote" in "Fiote Castle" shown
 expect button "Thread menu" in "Fiote Castle" collapsed

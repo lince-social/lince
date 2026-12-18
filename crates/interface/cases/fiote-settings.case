@@ -6,17 +6,25 @@ tags fiote design
 output 1600x900
 timeout 60
 
-# 1. Providers: Add opens Connect a provider; its way back returns to the list.
+# 1. Providers: Add opens Connect a provider; its way back returns to the list. Opening
+#    Settings gives the keyboard to the open section; a page opened from a button that went
+#    away gives it to its way back, and Escape goes back to the Add that opened it.
 place "Fiote Castle"
 wait for group "Fiote Castle"
 wait for button "Settings" in "Fiote Castle"
 click button "Settings" in "Fiote Castle"
 wait for button "Providers" in "Fiote Castle"
+expect button "Providers" in "Fiote Castle" focused
 click button "Providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 click button "Add" in "Fiote Castle"
 wait for field "Search providers" in "Fiote Castle"
 wait for button "More ways" in "Fiote Castle"
+expect button "Back to providers" in "Fiote Castle" focused
+key Escape
+wait for button "Add" in "Fiote Castle" focused
+click button "Add" in "Fiote Castle"
+wait for button "Back to providers" in "Fiote Castle"
 click button "Back to providers" in "Fiote Castle"
 wait for button "Add" in "Fiote Castle"
 
@@ -24,6 +32,22 @@ wait for button "Add" in "Fiote Castle"
 #    Fiote's page.
 click button "Fiotes" in "Fiote Castle"
 wait for button "Lince Fiote" in "Fiote Castle"
+# The list is one keyboard stop and nothing hidden takes one. Escape on a Fiote's page goes
+# back with the keyboard on its row; Up and Down move between the rows; Escape again goes to
+# the section, then to "←".
+expect field "Search Fiotes" in "Fiote Castle" absent
+click button "Lince Fiote" in "Fiote Castle"
+wait for button "Back to fiotes" in "Fiote Castle"
+key Escape
+wait for button "Lince Fiote" in "Fiote Castle" focused
+key Up
+expect button "Development Fiote" in "Fiote Castle" focused
+key Down
+expect button "Lince Fiote" in "Fiote Castle" focused
+key Escape
+expect button "Fiotes" in "Fiote Castle" focused
+key Escape
+expect button "← New thread" in "Fiote Castle" focused
 click button "Add" in "Fiote Castle"
 wait for field "Name" in "Fiote Castle"
 click field "Name" in "Fiote Castle"

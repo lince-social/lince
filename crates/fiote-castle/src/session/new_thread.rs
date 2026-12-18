@@ -5,7 +5,12 @@
 //! Leaving creates nothing and keeps the draft.
 use super::*;
 use lince_content::{
-    reactive::Memo, style::Align, text::keys::keysym, vocab::Mods, world::FieldBinding,
+    bus::{FieldId, SubDemand, SubId},
+    reactive::Memo,
+    style::Align,
+    text::keys::keysym,
+    vocab::Mods,
+    world::FieldBinding,
 };
 
 /// Keypad Enter.
@@ -180,13 +185,19 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     let mut places: Vec<(Option<String>, String)> = vec![(None, "The Fiote's own threads".into())];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
+    // The Record the Castle came from, by its title: from its threads' rows, else (a Record with
+    // no thread yet) from the Record itself.
+    let mut asked = None;
     if !origin.is_empty() {
-        let name = rows
+        let known = rows
             .iter()
             .find(|r| r.source.as_deref() == Some(origin.as_str()))
             .map(|r| r.source_title.clone())
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| "The Record you came from".into());
+            .filter(|t| !t.is_empty());
+        if known.is_none() {
+            asked = head_of(p, w, &origin);
+        }
+        let name = known.unwrap_or_else(|| "The Record you came from".into());
         places.push((Some(origin), name));
     }
     for r in rows.iter() {
@@ -215,7 +226,16 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             name: "In",
             placeholder: "The Fiote's own threads",
         },
-        move |_| names.clone(),
+        move |w| {
+            let mut names = names.clone();
+            if let Some((sub, head)) = asked
+                && let Some(title) = head_text(w, sub, head)
+                && let Some(at) = names.get_mut(1)
+            {
+                *at = title;
+            }
+            names
+        },
         move |w| Some(w.get(picked)),
         move |w, i| {
             if let Some((id, _)) = chosen.get(i) {
@@ -224,6 +244,35 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             }
         },
     );
+}
+
+/// Asks for Record `uid`'s title (its head) while the page lives: the subscription and the field.
+fn head_of(p: &Panel, w: &mut World, uid: &str) -> Option<(SubId, FieldId)> {
+    let head = w.schema.id("head")?;
+    let sub = w.own_sub();
+    let query = json!({"source":"record","where":[{"all":[{"uid_eq":uid}]}],"order":[],"limit":1})
+        .to_string();
+    w.open_query(
+        p.item,
+        sub,
+        Arc::from(query),
+        SubDemand {
+            live: true,
+            window: 0..1,
+            fields: Arc::from([head]),
+            keys_only: false,
+        },
+    );
+    w.on_cleanup(move |w| w.unsubscribe(sub));
+    Some((sub, head))
+}
+
+/// The title [`head_of`] asked for, once it arrived and is not blank; tracked.
+fn head_text(w: &mut World, sub: SubId, head: FieldId) -> Option<Arc<str>> {
+    let keys = w.sub_keys(sub);
+    let record = w.sub_record(sub, *keys.first()?)?;
+    let title = w.cell(record, head).display();
+    (!title.trim().is_empty()).then_some(title)
 }
 
 /// **To**: Automatic first, then each Fiote; Automatic alone, or any Fiotes.
@@ -489,13 +538,21 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             true
         },
     ));
+    // Under the message: + at the left, Send at the right.
     let row = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .gap(8.)
-            .align(Align::End, Align::Centre),
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    tools(p, w, row);
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
     let (panel, busy) = (p.clone(), sending);
@@ -511,6 +568,69 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     if p.refocus.get() != Refocus::Search && w.focus.map(|f| f.1) != Some(search) {
         w.set_focus(Some(field));
     }
+}
+
+/// **+** under the message, as in a thread's composer: what can go with a message before its
+/// thread exists. Files, steps and questions join the thread's own composer once it starts.
+fn tools(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
+    let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
+    let expanded = move |w: &mut World, n: NodeIdx, open: bool| {
+        if w.rows.is_live(n) {
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Message tools".into()),
+                    expanded: Some(open),
+                    ..Default::default()
+                },
+            );
+        }
+    };
+    let (panel, at) = (p.clone(), anchor.clone());
+    let plus = plain(w, row, "+", move |w| {
+        let n = at.get();
+        let p = panel.clone();
+        let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
+            let col = w.node(
+                root,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .pad(8.)
+                    .gap(8.)
+                    .clip(),
+                look::floating_visual(),
+            );
+            // The microphone is the person's own.
+            let c = close.clone();
+            p.operator_button(w, col, "Voice conversation", move |p, w| {
+                c(w);
+                p.start_conversation(w);
+            });
+            look::paragraph(
+                w,
+                col,
+                look::SMALL,
+                SECONDARY,
+                "Files, steps and questions go in once the thread starts.",
+            );
+            col
+        };
+        let popup = popover(
+            w,
+            n,
+            "Message tools",
+            [280., 120.],
+            build,
+            Some(Rc::new(move |w: &mut World| expanded(w, n, false))),
+        );
+        expanded(w, n, popup.is_some());
+    });
+    anchor.set(plus);
+    expanded(w, plus, false);
+    w.rows.handlers.entry(plus).or_default().tooltip = Some("Message tools".into());
 }
 
 /// Creates the thread with its recipients and choices, then shows it; its first message goes

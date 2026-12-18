@@ -233,10 +233,20 @@ fn leave(p: &Rc<Panel>, w: &mut World, to: Leave) {
     go(p, w, to);
 }
 
+/// Back to the list of Fiotes (Escape), asking first when something is unsaved.
+pub(super) fn back(p: &Rc<Panel>, w: &mut World) {
+    leave(p, w, Leave::Back);
+}
+
 fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
     w.set(p.settings.leave, None);
     match to {
-        Leave::Back => w.set(p.settings.open, None),
+        Leave::Back => {
+            // The list gives the keyboard back to this Fiote's row.
+            let open = w.peek(p.settings.open).flatten();
+            p.settings.want.replace(open);
+            w.set(p.settings.open, None);
+        }
         Leave::Open(record) => w.set(p.settings.open, Some(record)),
     }
 }

@@ -12,7 +12,7 @@ patience 15
 # 1. The Castle at New thread, with the new Cell's thread in the sidebar.
 place "Fiote Castle"
 wait for group "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
 settle 1
 
@@ -31,15 +31,18 @@ expect combo "Record" in "Fiote Castle" focused
 key Tab
 expect combo "Participant" in "Fiote Castle" focused
 key Tab
-expect button "Thread 1" in "Fiote Castle" focused
+expect button "Thread 1*" in "Fiote Castle" focused
 key Tab
 expect button "Settings" in "Fiote Castle" focused
 
-# 3. Enter opens Settings; Tab reaches its "←", Down walks the sections, Enter opens one.
+# 3. Enter opens Settings with the keyboard on its open section; Up reaches "←", Down walks the
+#    sections, Enter opens one.
 key Enter
 wait for button "Providers" in "Fiote Castle" selected
 expect field "Search" in "Fiote Castle" absent
-key Tab
+# Opening Settings gives the keyboard to its open section.
+expect button "Providers" in "Fiote Castle" focused
+key Up
 expect button "← New thread" in "Fiote Castle" focused
 key Down
 expect button "Providers" in "Fiote Castle" focused
@@ -83,7 +86,7 @@ wait for label "New thread" in "Fiote Castle"
 expect field "Message" in "Fiote Castle" focused
 
 # 5. The "…" menu: Escape closes it and gives the keyboard back to the "…".
-click button "Thread 1" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
 wait for button "Thread menu" in "Fiote Castle"
 click button "Thread menu" in "Fiote Castle"
 wait for button "Thread details" in "Thread menu"

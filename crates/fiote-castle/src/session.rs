@@ -258,6 +258,10 @@ pub struct Panel {
     /// The sidebar's threads and how many match its query.
     rows: Signal<Rc<Vec<Row>>>,
     total: Signal<usize>,
+    /// The sidebar's list has had its first answer: until then it says it is loading.
+    listed: Signal<bool>,
+    /// Pin or Unpin sent and not yet in the list: the rows show it already.
+    pins: RefCell<BTreeMap<String, bool>>,
     query: Signal<Query>,
     /// The person's Fiote defaults (Settings → Threads), saved with the placement.
     defaults: Signal<Value>,
@@ -649,6 +653,8 @@ impl Panel {
             origin: Default::default(),
             rows: w.signal(Rc::new(Vec::new())),
             total: w.signal(0),
+            listed: w.signal(false),
+            pins: Default::default(),
             query: w.signal(Query::default()),
             defaults: w.signal(Value::Null),
             accounts: w.signal(Rc::new(Value::Null)),
@@ -756,7 +762,8 @@ impl Panel {
     }
     /// The Castle's own keys while the keyboard is inside it, after the focused control's own:
     /// Ctrl+F goes to Search and Ctrl+N to New thread (no command of the Program uses either),
-    /// and Escape closes Thread details, giving the keyboard back to the "…" that opened it.
+    /// and Escape closes Thread details, giving the keyboard back to the "…" that opened it, and
+    /// goes back on a Settings page ([`settings::escape`]).
     fn shortcut(self: &Rc<Self>, w: &mut World, ks: u32, mods: lince_content::vocab::Mods) -> bool {
         use lince_content::{text::keys::keysym, vocab::Mods};
         let ctrl = mods.has(Mods::CTRL)
@@ -778,6 +785,11 @@ impl Panel {
                 true
             }
             keysym::ESCAPE if bare(mods) => {
+                if let Page::Settings(section) = page
+                    && !w.peek(self.drawer).unwrap_or(false)
+                {
+                    return settings::escape(self, w, section);
+                }
                 if page != Page::Details || w.peek(self.drawer).unwrap_or(false) {
                     return false;
                 }
@@ -1034,19 +1046,58 @@ impl Panel {
         if pinned.is_none() {
             self.marking.replace(thread.into());
         }
+        // Pin and Unpin show at once: the row moves, and the menu reads it, before the list's
+        // next answer.
+        let was = w
+            .peek(self.rows)
+            .unwrap_or_default()
+            .iter()
+            .find(|r| r.thread == thread)
+            .map(|r| r.pinned);
+        if let Some(pinned) = pinned {
+            self.pins.borrow_mut().insert(thread.to_owned(), pinned);
+            self.pin_rows(w, thread, pinned);
+        }
+        let id = thread.to_owned();
         self.quiet(
             w,
             "ThreadMark",
             json!({"thread":thread,"pinned":pinned,"read":true}),
             move |p, w, reply| {
-                if let Some(pinned) = pinned.filter(|_| reply.is_some()) {
-                    w.set(
-                        p.status,
-                        if pinned { "Pinned" } else { "Unpinned" }.into(),
-                    );
+                let Some(pinned) = pinned else { return };
+                if reply.is_some() {
+                    w.set(p.status, if pinned { "Pinned" } else { "Unpinned" }.into());
+                    return;
+                }
+                // Not saved: the row says what it was.
+                if p.pins.borrow_mut().remove(&id).is_some()
+                    && let Some(was) = was
+                {
+                    p.pin_rows(w, &id, was);
                 }
             },
         );
+    }
+    /// Shows thread `thread` pinned or not in the sidebar's rows.
+    fn pin_rows(&self, w: &mut World, thread: &str, pinned: bool) {
+        let rows = w.peek(self.rows).unwrap_or_default();
+        if !rows
+            .iter()
+            .any(|r| r.thread == thread && r.pinned != pinned)
+        {
+            return;
+        }
+        let rows: Vec<Row> = rows
+            .iter()
+            .map(|r| {
+                let mut r = r.clone();
+                if r.thread == thread {
+                    r.pinned = pinned;
+                }
+                r
+            })
+            .collect();
+        w.set(self.rows, Rc::new(rows));
     }
     /// `/stop-all`: every Fiote reply, waiting run and outside access stops.
     pub fn stop_all(self: &Rc<Self>, w: &mut World) {

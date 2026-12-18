@@ -68,8 +68,8 @@ wait for button "Pin" in "Thread menu"
 click button "Pin" in "Thread menu"
 wait gone button "Pin" in "Thread menu"
 wait for label "Fiote status" in "Fiote" value "Pinned"
-# The sidebar's list, which the menu reads, asks again every few seconds.
-sleep 4
+# The menu reads the row, which shows the pin at once (the list asks again only every few
+# seconds).
 click button "Thread menu" in "Fiote"
 wait for button "Unpin" in "Thread menu"
 key Escape

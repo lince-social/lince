@@ -11,7 +11,7 @@ use lince_content::{
     runs::RunState,
     style::{Align, LayoutStyle, Sizing, Visual},
     text::keys::keysym,
-    vocab::{ItemId, PopupSide, layer},
+    vocab::{ItemId, Mods, PopupSide, layer},
     world::{Builder, World},
 };
 use lince_controls::{
@@ -391,6 +391,12 @@ pub(in crate::session) fn back(
             ..Default::default()
         },
     );
+    // A page opened from a row or a button that went with its list: the keyboard goes to the
+    // way back.
+    let item = w.rows.item[n as usize];
+    if w.focus.is_none() && w.stage_focus == Some(item) {
+        w.set_focus(Some(n));
+    }
     n
 }
 
@@ -690,6 +696,71 @@ pub(in crate::session) fn row(
         }
     }
     n
+}
+
+/// The rows of one list as one keyboard stop, like the sidebar's threads: Tab reaches the row
+/// that last had the keyboard, else the first; Up and Down move between the rows, Home and End
+/// to the first and the last. A row built again (its list changed) keeps the keyboard it had,
+/// and the row a page was opened from takes it back when the list is shown again.
+pub(in crate::session) fn list_keys(p: &Rc<Panel>, w: &mut World, rows: Vec<(String, NodeIdx)>) {
+    if rows.is_empty() {
+        return;
+    }
+    let rows: Rc<[(String, NodeIdx)]> = Rc::from(rows);
+    let stop = {
+        let last = p.settings.stop.borrow();
+        rows.iter().position(|(key, _)| *key == *last).unwrap_or(0)
+    };
+    for (i, (key, n)) in rows.iter().enumerate() {
+        let (panel, all) = (p.clone(), rows.clone());
+        let handlers = w.rows.handlers.entry(*n).or_default();
+        handlers.focusable = i == stop;
+        handlers.key_mods = Some(Rc::new(
+            move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
+                if !crate::session::bare(mods) {
+                    return false;
+                }
+                let last = all.len() - 1;
+                let to = match ks {
+                    keysym::DOWN => (i + 1).min(last),
+                    keysym::UP => i.saturating_sub(1),
+                    keysym::HOME => 0,
+                    keysym::END => last,
+                    _ => return false,
+                };
+                take(&panel, w, &all, to);
+                true
+            },
+        ));
+        let (panel, key, n) = (p.clone(), key.clone(), *n);
+        w.on_cleanup(move |w| {
+            if w.focus.map(|f| f.1) == Some(n) {
+                panel.settings.want.replace(Some(key.clone()));
+            }
+        });
+    }
+    let want = p.settings.want.borrow().clone();
+    if let Some(to) = want.and_then(|key| rows.iter().position(|(k, _)| *k == key)) {
+        p.settings.want.take();
+        take(p, w, &rows, to);
+    }
+}
+
+/// Row `to` of a list becomes its keyboard stop and takes the keyboard.
+fn take(p: &Panel, w: &mut World, rows: &[(String, NodeIdx)], to: usize) {
+    for (i, (_, n)) in rows.iter().enumerate() {
+        w.rows.handlers.entry(*n).or_default().focusable = i == to;
+    }
+    p.settings.stop.replace(rows[to].0.clone());
+    w.set_focus(Some(rows[to].1));
+}
+
+/// Control `n` takes the keyboard when it is the one a page going back wants (`key`).
+pub(in crate::session) fn wanted(p: &Panel, w: &mut World, key: &str, n: NodeIdx) {
+    if p.settings.want.borrow().as_deref() == Some(key) {
+        p.settings.want.take();
+        w.set_focus(Some(n));
+    }
 }
 
 /// One choice of a picker.

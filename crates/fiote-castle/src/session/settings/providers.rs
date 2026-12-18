@@ -1,11 +1,11 @@
 //! Providers (Fiote.md "Providers"): every account in one list, each with its state in the
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
-    Row, action, array, ask, back, buttons, clock, closed, confirm, empty, field, line, note,
-    primary, row, scroll, secret, section, status, text, title, watch, words,
+    Row, action, array, ask, back, buttons, clock, closed, confirm, empty, field, line, list_keys,
+    note, primary, row, scroll, secret, section, status, text, title, wanted, watch, words,
 };
 use super::{
-    Providers, account_label, connected, names, profile, refresh, said, settings_of, target,
+    ADD, Providers, account_label, connected, names, profile, refresh, said, settings_of, target,
 };
 use crate::session::{Browser, Panel, agent};
 use lince_content::{
@@ -141,17 +141,20 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
     if mine.is_empty() && found.is_empty() {
         let slot = empty(w, body, "No provider is connected yet.");
         let panel = p.clone();
-        primary(w, slot, "Add", move |w| {
+        let add = primary(w, slot, "Add", move |w| {
             w.set(panel.settings.providers, Providers::Connect)
         });
+        wanted(p, w, ADD, add);
         return;
     }
     let panel = p.clone();
-    action(w, head, "Add", move |w| {
+    let add = action(w, head, "Add", move |w| {
         w.set(panel.settings.providers, Providers::Connect)
     });
+    wanted(p, w, ADD, add);
     let list = look::column(w, body, 2.);
     let opener = open(p);
+    let mut keys = Vec::new();
     for a in &mine {
         let shown = Row {
             title: account_label(a).into(),
@@ -159,9 +162,12 @@ fn rows(p: &Rc<Panel>, w: &mut World, body: NodeIdx, all: &Value) {
             state: state(a),
             ..Default::default()
         };
-        let r = row(w, list, &shown, Some(opener(text(a, "id").into())));
+        let id = text(a, "id").to_owned();
+        let r = row(w, list, &shown, Some(opener(id.clone())));
         step(p, w, r, a);
+        keys.push((id, r));
     }
+    list_keys(p, w, keys);
     if !found.is_empty() {
         let s = section(w, body, "Found on this computer");
         for a in &found {
@@ -432,8 +438,10 @@ fn replace_key(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
 
 fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
     w.set(p.settings.beside, Arc::new(BTreeMap::new()));
-    let panel = p.clone();
+    let (panel, opener) = (p.clone(), id.to_owned());
     back(w, body, "Providers", move |w| {
+        // The list gives the keyboard back to this account's row.
+        panel.settings.want.replace(Some(opener.clone()));
         w.set(panel.settings.providers, Providers::List)
     });
     let accounts = p.settings.accounts;
@@ -792,6 +800,8 @@ fn advanced(
 fn connect(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let panel = p.clone();
     back(w, body, "Providers", move |w| {
+        // The list gives the keyboard back to its Add.
+        panel.settings.want.replace(Some(ADD.to_owned()));
         w.set(panel.settings.providers, Providers::List)
     });
     title(w, body, "Connect a provider");

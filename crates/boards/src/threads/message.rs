@@ -81,6 +81,10 @@ pub(super) fn row(
             ..Default::default()
         },
     );
+    // In a thread shown alone the keyboard can rest on a message, which shows its actions.
+    if st.single {
+        w.rows.handlers.entry(row).or_default().focusable = true;
+    }
     let s = st.clone();
     w.effect(move |w| {
         let all = w.read(rows);
@@ -137,6 +141,8 @@ fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
 
 /// A confirmed message.
 fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc<St>) {
+    // The list's row: what the pointer and the keyboard are over for the message's actions.
+    let item = row;
     let f = st.f;
     let private = w.read(st.private);
     let name = st.text(w, r, f.author);
@@ -212,37 +218,52 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
         LayoutStyle::row().gap(8.0),
         Visual::NONE,
     );
-    let action = || LayoutStyle {
-        padding: [0.0, 2.0, 0.0, 2.0],
-        ..LayoutStyle::row()
-    };
-    if !private {
-        let s = st.clone();
-        let e = super::bare_control(w, bar, action(), 14.0, kit::tr(kit::Tr::Edit), move |w| {
-            let cur = w.peek(s.editing).flatten();
-            w.set(s.editing, if cur == Some(r) { None } else { Some(r) });
+    let s = st.clone();
+    let actions = move |w: &mut World| -> Vec<NodeIdx> {
+        let action = || LayoutStyle {
+            padding: [0.0, 2.0, 0.0, 2.0],
+            ..LayoutStyle::row()
+        };
+        let mut made = Vec::new();
+        if !private {
+            let s = s.clone();
+            let edit = kit::tr(kit::Tr::Edit);
+            let e = super::bare_control(w, bar, action(), 14.0, edit, move |w| {
+                let cur = w.peek(s.editing).flatten();
+                w.set(s.editing, if cur == Some(r) { None } else { Some(r) });
+            });
+            w.semantics(
+                e,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Edit message".into()),
+                    ..Default::default()
+                },
+            );
+            made.push(e);
+        }
+        let s = s.clone();
+        let delete = kit::tr(kit::Tr::Delete);
+        let d = super::bare_control(w, bar, action(), 14.0, delete, move |w| {
+            w.set(s.confirm_message, Some(r))
         });
         w.semantics(
-            e,
+            d,
             Semantics {
                 role: Role::Button,
-                name: Some("Edit message".into()),
+                name: Some("Delete message".into()),
                 ..Default::default()
             },
         );
+        made.push(d);
+        made
+    };
+    // A thread shown alone (Fiote) shows them on hover and keyboard focus; elsewhere they stay.
+    if st.single {
+        reveal(w, item, actions);
+    } else {
+        actions(w);
     }
-    let s = st.clone();
-    let d = super::bare_control(w, bar, action(), 14.0, kit::tr(kit::Tr::Delete), move |w| {
-        w.set(s.confirm_message, Some(r))
-    });
-    w.semantics(
-        d,
-        Semantics {
-            role: Role::Button,
-            name: Some("Delete message".into()),
-            ..Default::default()
-        },
-    );
     let ask = w.node(
         row,
         NodeKind::Box,
@@ -327,6 +348,60 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
             );
         }
     });
+}
+
+/// Builds a message's actions (`build`, which returns them) only while the pointer is over its
+/// row `item` or one of them, or the keyboard is in the row (Fiote.md, Transcript: message actions
+/// appear on hover and on keyboard focus). The pointer is over one hover region at a time, so
+/// moving from the row onto an action leaves one and enters the other in the same turn.
+fn reveal(w: &mut World, item: NodeIdx, build: impl Fn(&mut World) -> Vec<NodeIdx> + 'static) {
+    let over = w.signal(0i32);
+    let hover = move |w: &mut World, on: bool| {
+        let n = w.peek(over).unwrap_or(0) + if on { 1 } else { -1 };
+        w.set(over, n.max(0));
+    };
+    w.on_hover(item, move |w, _, on| hover(w, on));
+    w.on_cleanup(move |w| {
+        if let Some(h) = w.rows.handlers.get_mut(&item) {
+            h.hover = None;
+        }
+    });
+    let shown = w.memo(move |w| {
+        let focus = w.focus_tracked();
+        w.get(over) > 0 || focus.is_some_and(|n| inside(w, n, item))
+    });
+    w.effect(move |w| {
+        if !w.read(shown) {
+            return;
+        }
+        w.untrack(|w| {
+            for n in build(w) {
+                let old = w.rows.handlers.get_mut(&n).and_then(|h| h.hover.take());
+                w.on_hover(n, move |w, node, on| {
+                    if let Some(old) = &old {
+                        old(w, node, on);
+                    }
+                    hover(w, on);
+                });
+            }
+        });
+    });
+}
+
+/// Whether node `n` is `root` or lies under it.
+fn inside(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
+    loop {
+        if n == root {
+            return true;
+        }
+        let Some(&parent) = w.rows.parent.get(n as usize) else {
+            return false;
+        };
+        if parent == n || parent == lince_content::rows::NIL || !w.rows.is_live(parent) {
+            return false;
+        }
+        n = parent;
+    }
 }
 
 /// The body (T13, T18–T20): Markdown, its blocks keyed by id; an editor holding the keyboard

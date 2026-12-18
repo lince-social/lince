@@ -1052,6 +1052,9 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
     d.pump();
     d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
         .unwrap();
+    // A message's actions wait for the pointer or the keyboard on it.
+    assert!(d.find(Role::Button, "Edit message").is_none());
+    assert!(d.find(Role::Button, "Delete message").is_none());
     // The author line says when, as the agent words it.
     d.wait(
         Wait::Visible(Role::Label, "at 2026-12-17T14:05:00Z".into()),

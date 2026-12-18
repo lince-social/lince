@@ -125,22 +125,36 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             None
         }
     };
-    let shown = row(p, w);
-    if let Some(r) = shown.as_ref().filter(|r| r.source.is_some()) {
-        let source = r.source.clone().unwrap_or_default();
-        let name = if r.source_title.is_empty() {
-            "Open its Record"
-        } else {
-            r.source_title.as_str()
+    // The source Record under the title, once the list has the thread's row: after sending, on
+    // reopening and after ⤢ the page is built before it does.
+    let slot = w.node(heading, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let (rows, id) = (p.rows, thread.clone());
+    let from = w.memo(move |w| {
+        w.get(rows)
+            .iter()
+            .find(|r| r.thread == id)
+            .and_then(|r| r.source.clone().map(|s| (s, r.source_title.clone())))
+    });
+    let (page, open, item) = (page.clone(), handle.open.clone(), p.item);
+    w.effect(move |w| {
+        let Some((record, name)) = w.read(from) else {
+            return;
         };
-        let (page, open, item) = (page.clone(), handle.open.clone(), p.item);
-        let n = look::text_button(w, heading, name, move |w| {
-            if let Some(id) = (page.record)(w, item, &source) {
-                open(w, id);
-            }
+        let (page, open) = (page.clone(), open.clone());
+        w.untrack(|w| {
+            let name = if name.is_empty() {
+                "Open its Record"
+            } else {
+                name.as_str()
+            };
+            let n = look::text_button(w, slot, name, move |w| {
+                if let Some(id) = (page.record)(w, item, &record) {
+                    open(w, id);
+                }
+            });
+            w.rows.handlers.entry(n).or_default().tooltip = Some("Open the thread's Record".into());
         });
-        w.rows.handlers.entry(n).or_default().tooltip = Some("Open the thread's Record".into());
-    }
+    });
     // A live call and the workspace access the thread holds, under the title.
     let marks = w.node(
         heading,

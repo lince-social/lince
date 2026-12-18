@@ -3,14 +3,16 @@
 # sections and "←" goes back to the threads. The keyboard does everything (Fiote.md F2, Keyboard):
 # Ctrl+F goes to Search and Ctrl+N to New thread while the keyboard is in the Castle, arrows move
 # in a list, Escape closes the topmost layer and gives the keyboard back to what opened it.
-# The case runs in a Cell of its own, with no Fiote and no thread: empty history.
+# The case runs in a new Cell of its own. The Castle's first look seeds its Fiotes (Lince Fiote,
+# Development Fiote) and the Development Fiote's one thread, "Thread 1" (fiote behavior.rs,
+# seed_hierarchy → seed_development): the list holds that one thread, and nothing here adds one.
 case fiote_frame
 tags fiote design
 output 1600x900
 timeout 30
 
-# 1. The sidebar: Search, New thread and Settings; the page is New thread, ready to type, and the
-# list holds no thread.
+# 1. The sidebar: Search, New thread and Settings; the page is New thread, ready to type. Until its
+# first answer the list says it is loading, never "0 threads"; then it holds the seeded thread.
 place "Fiote Castle"
 wait for group "Fiote Castle"
 wait for field "Search" in "Fiote Castle"
@@ -19,18 +21,20 @@ wait for button "Settings" in "Fiote Castle"
 wait for button "Automatic" in "Fiote Castle"
 wait for combo "In" in "Fiote Castle"
 wait for field "Message" in "Fiote Castle" focused
-expect list "Threads" in "Fiote Castle" value "0 threads"
+wait for list "Threads" in "Fiote Castle" value "1 thread"
+expect button "Thread 1*" in "Fiote Castle" shown
 
-# 2. Enter sends, Shift+Enter breaks the line. With no Fiote and no Record nothing can start a
-# thread: the status says why and the text stays.
+# 2. Enter sends, Shift+Enter breaks the line. To Automatic with no Record cannot start a thread:
+# the status says why, the text stays and no thread is made.
 type "First line"
 key Shift+Enter
 type "second line"
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
 key Enter
 wait for label "Fiote status" in "Fiote Castle" other ""
+expect label "Fiote status" in "Fiote Castle" value "Choose the Record this thread belongs to, or a Fiote to talk to."
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "0 threads"
+expect list "Threads" in "Fiote Castle" value "1 thread"
 
 # 3. Ctrl+F: Search takes the keyboard. A search that finds nothing says so, with the way out.
 key Ctrl+F
@@ -72,7 +76,7 @@ expect button "Providers" in "Fiote Castle" focused
 key Ctrl+F
 wait for field "Search" in "Fiote Castle" focused
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "0 threads"
+expect list "Threads" in "Fiote Castle" value "1 thread"
 
 # 9. "←" goes back too, with the text kept.
 click button "Settings" in "Fiote Castle"
@@ -81,5 +85,5 @@ click button "←*" in "Fiote Castle"
 wait for field "Search" in "Fiote Castle"
 wait for button "New thread" in "Fiote Castle"
 expect field "Message" in "Fiote Castle" value "First line\nsecond line"
-expect list "Threads" in "Fiote Castle" value "0 threads"
+expect list "Threads" in "Fiote Castle" value "1 thread"
 tree

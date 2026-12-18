@@ -35,6 +35,9 @@ pub(super) const SECTIONS: [(Section, &str); 6] = [
     (Section::Advanced, "Advanced"),
 ];
 
+/// What a list's Add is called where a page going back gives it the keyboard (no row's key).
+const ADD: &str = "\u{0}Add";
+
 /// Which Providers page is open.
 #[derive(Clone, PartialEq)]
 enum Providers {
@@ -80,6 +83,15 @@ pub(super) struct State {
     /// What the last save of the open Fiote said about when each field applies, by field.
     beside: Signal<Arc<BTreeMap<&'static str, Arc<str>>>>,
     saving: Cell<bool>,
+    /// The frame's navigation while it is built: "←", then one button per section.
+    nav: RefCell<Vec<NodeIdx>>,
+    /// The open section's button takes the keyboard once the navigation is built.
+    pending: Cell<bool>,
+    /// The row (or Add) that takes the keyboard when its list is shown again: the one a page
+    /// going back was opened from.
+    want: RefCell<Option<String>>,
+    /// The row of a list that Tab reaches: the one that last had the keyboard.
+    stop: RefCell<String>,
 }
 
 impl State {
@@ -101,6 +113,10 @@ impl State {
             programs: w.signal(Arc::new(Value::Null)),
             beside: w.signal(Arc::new(BTreeMap::new())),
             saving: Cell::new(false),
+            nav: RefCell::default(),
+            pending: Cell::new(false),
+            want: RefCell::default(),
+            stop: RefCell::default(),
         }
     }
     /// The line that says what the last settings action did.
@@ -126,6 +142,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         // microphones: the whole page is the operator's.
         guard(w, page);
         poll(p, w);
+        // A section's page starts with no row waiting for the keyboard.
+        p.settings.want.take();
         match section {
             Section::Providers => providers::show(p, w, page),
             Section::Fiotes => fiotes::show(p, w, page),
@@ -138,7 +156,87 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
             Section::Permissions => permissions::show(p, w, page),
             Section::Advanced => advanced::show(p, w, page),
         }
+        // The keyboard was in the Castle and went with what had it (Settings was opened from
+        // the sidebar or a page that is gone): it goes to the open section.
+        if w.focus.is_none() && w.stage_focus == Some(p.item) {
+            to_nav(p, w, section);
+        }
     });
+}
+
+/// The frame's navigation was built: "←", then the sections' buttons in [`SECTIONS`] order.
+/// The open section's takes the keyboard when the page asked for it first, or when the
+/// keyboard was in the Castle and went with the sidebar (Settings was opened from it).
+pub(super) fn keep_nav(p: &Rc<Panel>, w: &mut World, buttons: &[NodeIdx]) {
+    p.settings.nav.replace(buttons.to_vec());
+    let panel = p.clone();
+    w.on_cleanup(move |_| {
+        panel.settings.nav.borrow_mut().clear();
+    });
+    let lost = w.focus.is_none() && w.stage_focus == Some(p.item);
+    if p.settings.pending.take() || lost {
+        to_nav(p, w, p.section.get());
+    }
+}
+
+/// Gives the keyboard to `section`'s button in the navigation, and from there to "←". In a
+/// narrow Castle the navigation is a drawer: to the button that opens it.
+fn to_nav(p: &Panel, w: &mut World, section: Section) -> bool {
+    if p.compact.get() || w.item_size(p.item)[0] < super::NARROW {
+        let opener = p.drawer_button.get();
+        if !w.rows.is_live(opener) {
+            return false;
+        }
+        w.set_focus(Some(opener));
+        return true;
+    }
+    let nav = p.settings.nav.borrow().clone();
+    let Some(&back) = nav.first() else {
+        p.settings.pending.set(true);
+        return true;
+    };
+    let own = SECTIONS
+        .iter()
+        .position(|(s, _)| *s == section)
+        .and_then(|i| nav.get(i + 1))
+        .copied();
+    let focus = w.focus.map(|f| f.1);
+    let to = match own {
+        Some(n) if focus != Some(n) && focus != Some(back) => n,
+        _ => back,
+    };
+    if !w.rows.is_live(to) {
+        return false;
+    }
+    w.set_focus(Some(to));
+    true
+}
+
+/// Escape on a Settings page (the Castle's own keys): a sub-page goes back, the keyboard on the
+/// row or Add that opened it; a section's page gives the keyboard to its section in the
+/// navigation, and from there to "←".
+pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
+    let st = &p.settings;
+    match section {
+        Section::Providers => {
+            let opener = match w.peek(st.providers) {
+                Some(Providers::Account(id)) => Some(id),
+                Some(Providers::Connect) => Some(ADD.to_owned()),
+                _ => None,
+            };
+            if let Some(key) = opener {
+                st.want.replace(Some(key));
+                w.set(st.providers, Providers::List);
+                return true;
+            }
+        }
+        Section::Fiotes if w.peek(st.open).flatten().is_some() => {
+            fiote::back(p, w);
+            return true;
+        }
+        _ => (),
+    }
+    to_nav(p, w, section)
 }
 
 /// Whether the open Fiote has changes that are not saved.

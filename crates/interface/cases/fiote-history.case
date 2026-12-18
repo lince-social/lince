@@ -12,9 +12,13 @@ patience 15
 # 1. The new Cell's one thread, at rest.
 place "Fiote Castle"
 wait for group "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "1 thread"
 expect button "Open work" in "Fiote Castle" absent
+# Its section's heading is read, and its row says in words what its look shows: the title, its
+# Record (nothing happens there) and when.
+expect label "Recent" in "Fiote Castle" shown
+expect button "Thread 1 · Development Fiote*" in "Fiote Castle" shown
 
 # 2. Focusing Search opens the filters: Open work, Group by Record, Record and participant.
 click field "Search" in "Fiote Castle"
@@ -23,17 +27,17 @@ expect button "Group by Record" in "Fiote Castle" unchecked
 expect combo "Record" in "Fiote Castle" value "Any Record"
 expect combo "Participant" in "Fiote Castle" value "Anyone"
 
-# 3. A search that finds: one line with its count, removable (its words are drawn text; the list
-#    says the count).
+# 3. A search that finds: one line with its count, removable.
 type "Thread"
 wait for button "Clear filters" in "Fiote Castle"
-expect button "Thread 1" in "Fiote Castle" shown
+wait for label "Threads found" in "Fiote Castle" value "“Thread” · 1 thread"
+expect button "Thread 1*" in "Fiote Castle" shown
 expect list "Threads" in "Fiote Castle" value "1 thread"
 
 # 4. Grouped by Record, the thread is still there.
 click button "Group by Record" in "Fiote Castle"
 wait for button "Group by Record" in "Fiote Castle" checked
-expect button "Thread 1" in "Fiote Castle" shown
+expect button "Thread 1*" in "Fiote Castle" shown
 click button "Group by Record" in "Fiote Castle"
 wait for button "Group by Record" in "Fiote Castle" unchecked
 
@@ -42,10 +46,10 @@ wait for button "Group by Record" in "Fiote Castle" unchecked
 click button "Open work" in "Fiote Castle"
 wait for button "Open work" in "Fiote Castle" checked
 wait for label "Threads found" in "Fiote Castle" value "No threads in Open work"
-expect button "Thread 1" in "Fiote Castle" absent
+expect button "Thread 1*" in "Fiote Castle" absent
 expect any "Connect a provider to talk with Fiote" in "Fiote Castle" absent
 click button "Clear filter" in "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
 expect field "Search" in "Fiote Castle" value ""
 expect button "Open work" in "Fiote Castle" unchecked
 expect label "Threads found" in "Fiote Castle" absent
@@ -54,14 +58,14 @@ expect label "Threads found" in "Fiote Castle" absent
 click field "Search" in "Fiote Castle"
 type "plan"
 wait for label "Threads found" in "Fiote Castle" value "No threads match “plan”"
-expect button "Thread 1" in "Fiote Castle" absent
+expect button "Thread 1*" in "Fiote Castle" absent
 click button "Clear filter" in "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
 expect field "Search" in "Fiote Castle" value ""
 
 # 7. Empty history: the thread deleted (… → Delete thread, then the question), the Castle is
 #    New thread, ready to type, with no row.
-click button "Thread 1" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
 wait for button "Thread menu" in "Fiote Castle"
 click button "Thread menu" in "Fiote Castle"
 wait for button "Delete thread" in "Thread menu"
@@ -72,7 +76,7 @@ click button "Delete thread" in "Delete this thread?"
 wait gone dialog "Delete this thread?"
 wait for label "New thread" in "Fiote Castle"
 wait for list "Threads" in "Fiote Castle" value "0 threads"
-expect button "Thread 1" in "Fiote Castle" absent
+expect button "Thread 1*" in "Fiote Castle" absent
 expect field "Message" in "Fiote Castle" focused
 expect button "Thread menu" in "Fiote Castle" absent
 

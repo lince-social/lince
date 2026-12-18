@@ -42,9 +42,20 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
         return;
     }
     p.know_me(w, list);
-    let rows: Vec<Row> = serde_json::from_value(list["rows"].clone()).unwrap_or_default();
+    let mut rows: Vec<Row> = serde_json::from_value(list["rows"].clone()).unwrap_or_default();
+    // A pin sent and not yet in this answer still shows; one the answer has is done.
+    p.pins.borrow_mut().retain(|thread, pinned| {
+        match rows.iter_mut().find(|r| r.thread == *thread) {
+            Some(r) if r.pinned != *pinned => {
+                r.pinned = *pinned;
+                true
+            }
+            _ => false,
+        }
+    });
     let total = list["total"].as_u64().unwrap_or(rows.len() as u64) as usize;
     w.set(p.total, total);
+    w.set(p.listed, true);
     let rows = Rc::new(rows);
     let now = w.peek(p.rows).unwrap_or_default();
     if arrival.hovered.get() && order(&now) != order(&rows) {
@@ -79,6 +90,27 @@ fn when(at: &str) -> String {
     } else {
         t.format("%-d %b").to_string()
     }
+}
+
+/// A row's accessible name (Fiote.md, Activity at a glance): its title, what happens now in words
+/// (or its Record when nothing does), a new reply, and when: "Plan · Research asks you · 10:42".
+/// Words, not only bold and the faces' marks.
+fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
+    let needs = needs_you(r.activity());
+    let mut parts: Vec<&str> = vec![title];
+    if needs && r.words.is_empty() {
+        parts.push("Needs you");
+    }
+    if !second.is_empty() {
+        parts.push(second);
+    }
+    if r.unread && !needs {
+        parts.push("New reply");
+    }
+    if !at.is_empty() {
+        parts.push(at);
+    }
+    parts.join(" · ")
 }
 
 /// The lines of the list: the threads that need the person (only when some do), the pinned
@@ -353,10 +385,17 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
         build,
     );
     nav.list.set(list);
+    let loaded = p.listed;
     w.effect(move |w| {
         let lines = w.read(lines);
         let n = lines.len() as u32;
         let threads = listed(&lines).len();
+        // Until the list's first answer it does not claim to be empty.
+        let said = if w.get(loaded) {
+            format!("{threads} thread{}", if threads == 1 { "" } else { "s" })
+        } else {
+            "Loading threads".to_owned()
+        };
         w.untrack(|w| {
             w.set_list_count(list, n);
             w.semantics(
@@ -364,9 +403,7 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
                 Semantics {
                     role: Role::List,
                     name: Some("Threads".into()),
-                    value: Some(
-                        format!("{threads} thread{}", if threads == 1 { "" } else { "s" }).into(),
-                    ),
+                    value: Some(said.into()),
                     ..Default::default()
                 },
             );
@@ -381,8 +418,9 @@ fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
     });
 }
 
+/// A section's name over its rows (Needs you, Pinned, Recent, a Record's title).
 fn heading(w: &mut World, row: NodeIdx, name: &str) {
-    w.label(
+    let n = w.label(
         row,
         LayoutStyle::default()
             .w(Sizing::Fill(1.))
@@ -390,6 +428,14 @@ fn heading(w: &mut World, row: NodeIdx, name: &str) {
             .min_h(28.),
         look::text(look::SMALL, SECONDARY),
         name,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(name.into()),
+            ..Default::default()
+        },
     );
 }
 
@@ -476,11 +522,12 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     if attention {
         w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
     }
+    let at = when(&r.last_activity);
     w.label(
         first,
         LayoutStyle::default(),
         look::text(look::SMALL, SECONDARY),
-        &when(&r.last_activity),
+        &at,
     );
     let second = if let Some(talk) = r.talking() {
         talk
@@ -509,12 +556,15 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
             ..Visual::NONE
         },
     );
-    let said: Arc<str> = if r.preview.is_empty() {
+    // Hover or focus shows the last message.
+    let tip: Arc<str> = if r.preview.is_empty() {
         title.into()
     } else {
         format!("{title} · {}", r.preview).into()
     };
-    w.rows.handlers.entry(line).or_default().tooltip = Some(said.clone());
+    w.rows.handlers.entry(line).or_default().tooltip = Some(tip);
+    let said: Arc<str> = spoken(r, title, &second, &at).into();
+    let preview: Option<Arc<str>> = (!r.preview.is_empty()).then(|| r.preview.as_str().into());
     // Up and Down move between threads, Home and End to the first and last; Enter opens.
     let (panel, keys, id) = (p.clone(), nav.clone(), r.thread.clone());
     w.rows.handlers.entry(line).or_default().key_mods = Some(Rc::new(
@@ -558,7 +608,6 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
         }
     });
     let (panel, id, stop) = (p.clone(), r.thread.clone(), nav.stop);
-    let unread = attention.then(|| Arc::<str>::from("Unread"));
     w.effect(move |w| {
         w.get(panel.conversation);
         let shown = w.get(panel.page) == Page::Conversation && *panel.thread.borrow() == id;
@@ -577,7 +626,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
                 Semantics {
                     role: Role::Button,
                     name: Some(said.clone()),
-                    value: unread.clone(),
+                    value: preview.clone(),
                     selected: Some(shown),
                     ..Default::default()
                 },
@@ -714,10 +763,14 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
             }
         });
     });
-    let (total, names) = (p.total, known);
+    let (total, names, loaded) = (p.total, known, p.listed);
     w.effect(move |w| {
         let q = w.get(query);
         let total = w.get(total);
+        // Before the list's first answer nothing is found or missing yet.
+        if !w.get(loaded) {
+            return;
+        }
         let mut active: Vec<String> = Vec::new();
         if q.open_work {
             active.push("Open work".into());
@@ -793,11 +846,21 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                     .align(Align::Start, Align::Centre),
                 Visual::NONE,
             );
-            w.label(
+            let n = w.label(
                 line,
                 LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                 look::text(look::SMALL, SECONDARY),
                 &said,
+            );
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Threads found".into()),
+                    value: Some(said.into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
             );
             let clear = plain(w, line, "×", move |w| {
                 let search = w.peek(query).unwrap_or_default().search;
@@ -895,6 +958,7 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         buttons.push(n);
     }
     arrows(w, &buttons);
+    settings::keep_nav(p, w, &buttons);
     let page = p.page;
     w.effect(move |w| {
         let voice = w.get(page) == Page::Settings(Section::Voice);

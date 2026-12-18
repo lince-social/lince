@@ -1,7 +1,8 @@
 //! Fiotes (Fiote.md "Fiotes"): every Fiote with its face, its name and its state, children under
 //! their parent; Add asks only for a name. Opening one shows its page ([`super::fiote`]).
 use super::parts::{
-    Row, array, ask, empty, field, note, primary, row, scroll, status, text, title, watch,
+    Row, array, ask, empty, field, list_keys, note, primary, row, scroll, status, text, title,
+    watch,
 };
 use super::{Panel, fiote, open_fiote};
 use lince_content::{
@@ -159,36 +160,46 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
             look::text_button(w, row, "Cancel", move |w| w.set(adding, false));
         });
     });
-    // The search field stays while the list changes; it shows past ten Fiotes.
+    // Past ten Fiotes, a search field, which stays while the list changes. With fewer there is
+    // no field at all, so nothing hidden takes the keyboard.
+    let shown = p.settings.list;
+    let many = w.memo(move |w| {
+        w.get(shown)
+            .is_some_and(|s| array(&s.visible["fiotes"]).len() > SEARCH_FROM)
+    });
     let searching = w.node(
         body,
         NodeKind::Box,
         LayoutStyle::column().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    let search = field(w, searching, "Search Fiotes", "", 256);
+    let typed = w.signal(String::new());
+    w.effect(move |w| {
+        if !w.read(many) {
+            w.untrack(|w| w.set(typed, String::new()));
+            return;
+        }
+        w.untrack(|w| {
+            let search = field(w, searching, "Search Fiotes", "", 256);
+            w.effect(move |w| {
+                let query = w
+                    .field_value(search)
+                    .map(|(t, _)| t.trim().to_lowercase())
+                    .unwrap_or_default();
+                w.untrack(|w| w.set(typed, query));
+            });
+        });
+    });
     let list = look::column(w, body, 2.);
     let panel = p.clone();
-    let shown = p.settings.list;
     w.effect(move |w| {
         let all = w.get(shown);
-        let query = w
-            .field_value(search)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+        let query = w.get(typed);
         w.untrack(|w| {
             let fiotes = all
                 .as_ref()
                 .map(|s| array(&s.visible["fiotes"]).to_vec())
                 .unwrap_or_default();
-            w.set_layout(
-                searching,
-                if fiotes.len() > SEARCH_FROM {
-                    LayoutStyle::column().w(Sizing::Fill(1.))
-                } else {
-                    LayoutStyle::default().fixed(0., 0.).clip()
-                },
-            );
             if all.is_none() {
                 note(w, list, "Looking for Fiotes…");
                 return;
@@ -199,6 +210,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 return;
             }
             let current = panel.record.borrow().clone();
+            let mut rows = Vec::new();
             for (f, depth) in tree(&fiotes) {
                 let name = text(&f, "title").to_owned();
                 if !query.is_empty() && !name.to_lowercase().contains(&query) {
@@ -207,7 +219,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 let record = text(&f, "record").to_owned();
                 let p = panel.clone();
                 let open = record.clone();
-                row(
+                let n = row(
                     w,
                     list,
                     &Row {
@@ -224,7 +236,9 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                     },
                     Some(Rc::new(move |w: &mut World| open_fiote(&p, w, &open))),
                 );
+                rows.push((record, n));
             }
+            list_keys(&panel, w, rows);
         });
     });
 }

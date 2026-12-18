@@ -11,8 +11,8 @@ patience 15
 # 1. The new Cell's thread, in the Castle.
 place "Fiote Castle"
 wait for group "Fiote Castle"
-wait for button "Thread 1" in "Fiote Castle"
-click button "Thread 1" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
 wait for button "Thread menu" in "Fiote Castle"
 
 # 2. Place on canvas: the compact Sand, the newest item titled Fiote.

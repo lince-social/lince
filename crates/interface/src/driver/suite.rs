@@ -100,6 +100,10 @@ pub struct Options {
     pub pictures: Option<PathBuf>,
     /// `--patient`: every wait of every case polls its whole timeout (as `patience 0`).
     pub patient: bool,
+    /// `--reference FILE`: the recorded reference installation (an `installation` object of an
+    /// earlier report, kept as a file) the cases' `cost` marks are credited against
+    /// (`super::cost::verdict`). Without it every cost figure is reported open.
+    pub reference: Option<PathBuf>,
 }
 
 /// The prefix of every directory the command makes.
@@ -155,6 +159,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         stop: None,
         pictures: None,
         patient: false,
+        reference: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -175,6 +180,10 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             "--keep" => o.keep = true,
             "--list" => o.list = true,
             "--patient" => o.patient = true,
+            "--reference" => {
+                let file = PathBuf::from(args.next().ok_or("--reference needs the recorded installation's file")?);
+                o.reference = Some(std::path::absolute(&file).map_err(|e| format!("--reference {}: {e}", file.display()))?);
+            }
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
                 let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
@@ -571,11 +580,15 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
     }
     if any(&|c| c.tags.iter().any(|t| t == "ailuros-scale")) {
         notes.push(
-            "Open: the cost half of the room of lamps. CPU time, memory at rest and the transition \
-             peak on a recorded reference installation (Blink.lingua's Cost bullet, \
-             Performance.lingua) need `--features measure`, and the `resources` step says so in \
-             its own record when the build lacks it. A passing `blink_room` establishes the \
-             deterministic change and solver counts only; its cost is not verified here.",
+            "Cost: the room of lamps takes `cost` marks around the transition, the timed minute \
+             and the idle interval, reading CPU time, memory and each phase's own peak. The \
+             report's `cost` is `measured` only when `drive --reference FILE` names the recorded \
+             reference installation, a release build matches it field by field and every peak was \
+             isolated; otherwise it is `open` and lists each reason. A passing `blink_room` \
+             establishes the deterministic change and solver counts; its cost is credited only by \
+             `cost.state`. The heap audit of the `resources` step needs `--features measure`, and \
+             the comparison of repeated detailed and timed runs (Blink.lingua's Cost bullet, \
+             Performance.lingua) is not made here.",
         );
     }
     notes
@@ -1288,6 +1301,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let keep = o.keep || failed > 0;
     // Credited only where a tie's whole journey ran, in order, and passed.
     let tied = requirements::report(&rules, &results);
+    // The cost marks the cases took, credited only on the recorded reference installation.
+    let phases = super::cost::phases(&results);
+    let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
+        super::cost::verdict(&super::cost::installation(), o.reference.as_deref(), &phases)
+    });
     let report = json!({
         "suite": o.suite,
         "patient": o.patient,
@@ -1301,6 +1319,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         // case or only proposed, and whether this run credits it: a journey that passes credits no
         // proposed requirement, and half a journey credits nothing.
         "requirements": tied,
+        // CPU time, memory and transition peaks, `measured` or `open` with every reason.
+        "cost": cost,
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
@@ -1374,6 +1394,11 @@ mod tests {
         );
         let o = args(&["--suite", "showoff", "--patient"]).expect("patient");
         assert!(o.patient);
+        assert_eq!(o.reference, None);
+        let o = args(&["--suite", "ailuros-scale", "--reference", "/r/reference.json"])
+            .expect("a reference");
+        assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));
+        assert!(args(&["--suite", "ailuros-scale", "--reference"]).is_err());
     }
 
     #[test]
@@ -1611,7 +1636,7 @@ mod tests {
             scale[0]
         );
         assert!(
-            scale[1].starts_with("Open:") && scale[1].contains("--features measure"),
+            scale[1].starts_with("Cost:") && scale[1].contains("drive --reference FILE"),
             "{:?}",
             scale[1]
         );

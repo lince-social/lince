@@ -255,6 +255,10 @@ pub enum Step {
     Tree,
     /// `resources`: the memory audit, into the record (skipped without `--features measure`).
     Resources,
+    /// `cost "phase"`: the process's CPU time, resident memory and resident peak since the mark
+    /// before, into the record, the peak then reset (`super::cost`). Any build takes it; the run
+    /// credits the figures only on the recorded reference installation.
+    Cost(String),
     /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
     /// longer than the budget or the limit is reached.
     Stress(String, f64, usize),
@@ -1160,6 +1164,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "tree" => Some(Step::Tree),
             "resources" => Some(Step::Resources),
+            "cost" => Some(Step::Cost(r.text("the phase's name").map_err(at)?)),
             "stress" => {
                 let name = r.text("the store's name of a kind").map_err(at)?;
                 let (mut budget, mut limit) = (20.0, 8_192);
@@ -1242,6 +1247,9 @@ mod tests {
         );
         assert_eq!(case.covers, ["one", "two"]);
         assert!(case.open.is_empty());
+        let marked = parse("c.case", "cost \"timed minute\"\n").expect("a cost mark");
+        assert_eq!(marked.steps[0].step, Step::Cost("timed minute".into()));
+        assert!(parse("c.case", "cost\n").is_err());
         let partial = parse(
             "p.case",
             "covers one\nopen \"the reopen\"\nopen \"the bench\"\nkey Tab\n",

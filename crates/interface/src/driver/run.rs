@@ -2099,6 +2099,7 @@ impl Run<'_> {
             Step::Resources => Ok(Some(
                 json!({ "skipped": "the memory audit is in a build with --features measure" }),
             )),
+            Step::Cost(phase) => Ok(Some(super::cost::mark(phase))),
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
@@ -2116,7 +2117,7 @@ impl Run<'_> {
 
 /// The process's CPU time so far, every thread, ended ones too (user and system), ms: from
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
-fn cpu_ms() -> f64 {
+pub(super) fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields: Vec<&str> = stat
         .rsplit_once(')')

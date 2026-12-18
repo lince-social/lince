@@ -19,12 +19,16 @@
 # Without that feature every `advance` step refuses by name rather than reporting edges that never
 # happened, and the case fails instead of passing on nothing.
 #
-# OPEN · what this case does not establish. `Blink.lingua`'s Cost bullet and `Performance.lingua`
-# want CPU time, memory at rest and the transition peak compared between the detailed and the timed
-# run on a recorded reference installation. That needs `--features measure`; the `resources` step
-# below says so in its own record when the build lacks it, and the run's report carries the same as
-# an open note. What passing here establishes is the deterministic change and solver counts, and
-# nothing about the cost of producing them.
+# The cost. Each `cost "phase"` mark reads the process's CPU time, its resident memory and its
+# resident peak since the mark before, then resets the peak, so the transition's peak is its own
+# and not the process's lifetime high-water mark (`driver/cost.rs`). The run's report credits the
+# figures (`cost.state` = `measured`) only when `drive --reference FILE` names the recorded
+# reference installation and this release build matches it; otherwise each figure is still
+# reported and `cost.open` lists why it is not the reference's. Passing establishes the
+# deterministic change and solver counts; it credits no cost.
+#
+# OPEN · what this case does not establish: the comparison of repeated detailed and timed runs over
+# the same simulated duration (`Blink.lingua`'s Cost bullet, `Performance.lingua`).
 case blink_room
 tags ailuros-scale
 clock virtual
@@ -44,12 +48,14 @@ wait for label "Project revision" in "Ailuros Project" value "Room · unsaved dr
 emit "ailuros-room" number 256
 wait for label "Room placements" in "Ailuros Project" value "256 copy(ies) of *"
 wait for label "Active solvers" in "Ailuros Project" number 256
+cost "detailed room"
 
 # The timed behaviour: no circuit is solved for these lamps from here on.
 click button "Use simpler behavior" in "Ailuros Project"
 wait for label "Simulation detail" in "Ailuros Project" value "all 256 copy(ies) run the timed light *"
 wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 wait for label "Edge count" in "Ailuros Project" value "0 light change(s) emitted across 256 copy(ies)* 0 agenda event(s) processed *"
+cost "transition to timed"
 
 # Between deadlines, with the inputs unchanged, nothing is processed: a quarter second passes and
 # the count has not moved.
@@ -61,6 +67,7 @@ expect label "Active solvers" in "Ailuros Project" number 0
 advance 60
 wait for label "Edge count" in "Ailuros Project" value "30720 light change(s) emitted across 256 copy(ies)* 30720 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
+cost "timed minute"
 
 # One copy on its own: 120 changes, the same 120 every copy made.
 click field "Copy number" in "Ailuros Project"
@@ -69,14 +76,13 @@ click button "Select copy" in "Ailuros Project"
 wait for label "Edge count" in "Ailuros Project" value "120 light change(s) emitted by copy 17 * 30720 across 256 copy(ies)*"
 
 # Past the last deadline but before the next, with the inputs unchanged: still zero events, and no
-# solver has woken to find out.
+# solver has woken to find out. The mark before it starts the idle phase.
+cost "copy selected"
 advance 0.2
 expect label "Edge count" in "Ailuros Project" value "120 light change(s) emitted by copy 17 * 30720 across 256 copy(ies)* 30720 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
+cost "idle at rest"
 
-# The cost half, as far as this build can state it: the audit's own record names `--features
-# measure` when it is absent, so the step's result in the report reads as open rather than as
-# silence. Solver steps, CPU time, memory at rest and the transition peak against a recorded
-# reference installation stay a separate, open measurement.
+# The heap audit: its own record names `--features measure` when the build lacks it.
 resources
 tree

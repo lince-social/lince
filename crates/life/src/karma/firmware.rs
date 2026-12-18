@@ -30,19 +30,22 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// One step of the firmware setup. The form is `{"op", "port", "project", "values": {the form's
-/// texts by [`KEYS`]}, "probe", "identity", "artifact" (what earlier steps answered, as given),
-/// "device": {"revision", "data"} (the selected device's row), "confirmed_pins": bool}`, and for
-/// "export" its `"board"`; `"password"` only for "provision".
+/// texts by [`KEYS`]}, "probe", "identity", "artifact", "port" (what earlier steps answered, as
+/// given), "device": {"revision", "data"} (the selected device's row), "confirmed_pins": bool}`,
+/// and for "export" its `"board"`; `"password"` only for "provision".
 ///
 /// `op` is one of "boards", "ports", "probe", "profile", "binding" (the verified board revision
 /// of a C3 Rust project and its conflicts, explained before compiling), "inspect", "usb-setup",
 /// "export", "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision"
 /// (the unit's configuration only), "enable" (the device's access, its own action), "status",
-/// "confirm-pins".
+/// "confirm-pins", "port-review" (an old ESP-IDF project's reviewed Rust port: drivers, logic and
+/// tests it leaves as gaps, and what stays with the device; the folder is only read) and "port"
+/// (that port written into the project field's empty folder, after the old one is read again).
 ///
 /// The answer is an object of what the form learns, each key optional: `"status"` (the status
 /// line), `"boards": [{"id", "label"}]`, `"ports": [path]`, `"probe"`, `"identity"` (null: forget
-/// it), `"artifact"`, `"pins"` (the profile's pin map, as JSON text), `"workflow"`,
+/// it), `"artifact"`, `"port"` (the review "port-review" answers; null: forget it), `"pins"` (the
+/// profile's pin map, as JSON text), `"workflow"`,
 /// `"confirmed_pins"`, `"password_written"` (the password a confirmed write used), `"selected":
 /// {"id" (Content's Record id, text), "revision", "data"}` and, for "flash", "enroll" and
 /// "enable", `"action": {"action" ("install", "enroll" or "enable"), "authorized", "evidence",
@@ -261,6 +264,9 @@ struct Learnt {
     probe: J,
     identity: J,
     artifact: J,
+    /// The reviewed Rust port of an old project and the folder it was reviewed from (Ailuros 14):
+    /// kept when the project field moves on to the port's empty folder.
+    port: J,
     /// The selected device: its Record, revision and row data.
     device: Option<(u64, i64, Rc<J>)>,
     confirmed_pins: bool,
@@ -372,6 +378,7 @@ fn request(w: &mut World, cx: &Panels, op: &str, board: Option<&str>) -> J {
         "probe": l.probe,
         "identity": l.identity,
         "artifact": l.artifact,
+        "port": l.port,
         "device": device,
         "confirmed_pins": l.confirmed_pins,
     });
@@ -478,6 +485,9 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
         }
         if let Some(on) = a.get("confirmed_pins").and_then(J::as_bool) {
             l.confirmed_pins = on;
+        }
+        if let Some(port) = a.get("port") {
+            l.port = port.clone();
         }
         l.actions.take(a);
         if let Some(sel) = a.get("selected")
@@ -681,6 +691,10 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             }
         });
     }
+    // Ailuros 14, existing projects: an old ESP-IDF project's folder is reviewed for a Rust port
+    // and never rewritten; the port is written into the empty folder chosen after the review.
+    step(w, row, "Review Rust port", "port-review");
+    step(w, row, "Write reviewed Rust port", "port");
     step(w, row, "Check board binding", "binding");
     step(w, row, "Compile firmware", "compile");
     step(w, row, "Install compiled firmware", "flash");

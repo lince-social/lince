@@ -2112,6 +2112,13 @@ pub fn starter(board_id: &str) -> Result<(BoardProfile, Vec<(String, Vec<u8>)>)>
 /// work and contains no credentials, keys or enrollment state.
 pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
     let (profile, files) = starter(board_id)?;
+    write_new(destination, files)?;
+    Ok(profile)
+}
+
+/// Writes `files`, each by its path inside the project, into `destination`, which must be empty
+/// or absent and not a link. No file is replaced: each is created new.
+pub fn write_new(destination: &Path, files: Vec<(String, Vec<u8>)>) -> Result<()> {
     if destination.exists()
         && fs::read_dir(destination)
             .map_err(|e| e.to_string())?
@@ -2140,7 +2147,7 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
             .and_then(|mut file| file.write_all(&bytes))
             .map_err(|e| e.to_string())?;
     }
-    Ok(profile)
+    Ok(())
 }
 
 #[cfg(test)]

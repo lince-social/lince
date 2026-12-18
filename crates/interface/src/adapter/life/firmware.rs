@@ -740,8 +740,60 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 json!({ "confirmed_pins": true, "status": "Camera pin mapping confirmed for this setup. Changing it requires confirmation again." }),
             )
         }
+        // Ailuros 14, existing projects: the old project is read and reviewed, never written;
+        // the reviewed port goes into the empty folder chosen after.
+        "port-review" => local(move |_| port_review(project)).await,
+        "port" => {
+            let form = form.clone();
+            local(move |_| port_write(&form, project)).await
+        }
         _ => Err("This firmware step is not one the Program knows".into()),
     }
+}
+
+/// `Review Rust port`: the reviewed Rust port of the old project at `root`, which is read and
+/// never written. The answer gives the form the review and the old folder it was taken from.
+fn port_review(root: PathBuf) -> Result<J, String> {
+    if root.as_os_str().is_empty() {
+        return Err("Choose the old firmware project's folder first".into());
+    }
+    let reviewed = project::port::review(&project::port::open(&root)?);
+    let status = format!(
+        "{}\nChoose an empty folder outside the old project, then press Write reviewed Rust port.",
+        reviewed.lines().join("\n")
+    );
+    Ok(json!({
+        "status": status,
+        "port": { "old": root.to_string_lossy(), "review": reviewed },
+    }))
+}
+
+/// `Write reviewed Rust port`: the port the form's review describes, into `destination`. The old
+/// project is read again, and nothing is written when its review changed.
+fn port_write(form: &J, destination: PathBuf) -> Result<J, String> {
+    let port = kept(form, "port").ok_or("Review the Rust port of an old project first")?;
+    let reviewed: project::port::Review = port
+        .get("review")
+        .cloned()
+        .ok_or("The review of the port is missing; review it again")
+        .and_then(|v| {
+            serde_json::from_value(v).map_err(|_| "The review of the port does not read")
+        })?;
+    let old = PathBuf::from(text(&port, "old"));
+    if destination.as_os_str().is_empty() {
+        return Err("Choose an empty folder for the Rust port".into());
+    }
+    let written = project::port::write(&old, &reviewed, &destination)?;
+    Ok(json!({
+        "status": format!(
+            "Wrote the reviewed Rust port: {} files, with {} naming every gap. The old project \
+             is unchanged, and its board, boot and calibration data stay with its device. Check \
+             board binding, then compile.",
+            written.len(),
+            project::port::FILE
+        ),
+        "port": J::Null,
+    }))
 }
 
 /// The answer to the firmware question; `None`: another question.
@@ -794,6 +846,53 @@ mod tests {
                 .unwrap_err()
                 .contains("opened on its own")
         );
+    }
+
+    /// Ailuros 14, existing projects, on Karma's route: `Review Rust port` on the old project's
+    /// folder, then `Write reviewed Rust port` with the project field on an empty folder and the
+    /// review the form kept. The old project's sources never move.
+    #[test]
+    fn an_old_project_is_reviewed_and_its_port_written_from_the_review_the_form_kept() {
+        let scratch = tempfile::tempdir().unwrap();
+        let old = scratch.path().join("old");
+        project::export_for_board(&old, "goouuu-esp32s3-cam-v1.5").unwrap();
+        let before = project::source_sha384(&old).unwrap();
+        assert!(port_review(PathBuf::new()).is_err());
+
+        let answer = port_review(old.clone()).unwrap();
+        let status = answer["status"].as_str().unwrap();
+        for part in [
+            "Ported to src/signing.rs",
+            "Driver gaps",
+            "components/lince_camera/camera.c",
+            "Test gaps",
+            "components/lince_core/test/outbox_test.c",
+            "Kept with the original device",
+            "NVS at 0x9000",
+            "Write reviewed Rust port",
+        ] {
+            assert!(status.contains(part), "{part}: {status}");
+        }
+        assert_eq!(project::source_sha384(&old).unwrap(), before);
+
+        let other = scratch.path().join("other");
+        let unreviewed = port_write(&json!({ "op": "port" }), other.clone()).unwrap_err();
+        assert!(unreviewed.contains("Review the Rust port"), "{unreviewed}");
+        assert!(!other.exists());
+
+        let rust = scratch.path().join("rust");
+        let form = json!({ "op": "port", "project": rust, "port": answer["port"].clone() });
+        let written = port_write(&form, rust.clone()).unwrap();
+        assert!(written["port"].is_null(), "the form forgets the review once it is written");
+        let kept = project::port::Review::read(
+            &std::fs::read(rust.join(project::port::FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&kept).unwrap(), answer["port"]["review"]);
+        assert_eq!(project::board(&rust).unwrap().chip, "esp32c3");
+        assert_eq!(project::source_sha384(&old).unwrap(), before);
+        // The same review cannot write over the port it already wrote.
+        assert!(port_write(&form, rust.clone()).is_err());
     }
 
     #[test]

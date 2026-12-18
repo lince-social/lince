@@ -23,11 +23,16 @@ pub mod c3;
 pub mod counter;
 pub mod coupled;
 pub mod iroh;
+pub mod port;
 pub mod revision;
 /// The portable sample encoding of Ailuros 14, compiled here from the same file the C3 project
 /// and the `bench_firmware` program compile, so its `sample_boundaries` test runs on the host.
 #[path = "../firmware/c3/src/sample.rs"]
 pub mod sample;
+/// The signing payloads of the ESP-IDF project ported to Rust ([`port`]), compiled here from the
+/// same file a port carries, so its tests, the C project's own cases, run on the host.
+#[path = "../firmware/c3/src/signing.rs"]
+pub mod signing;
 
 pub use c3::{
     BuildRequest, Locked, Pin, PinBindings, PinRole, TargetDescriptor, adopt_build, bindings,
@@ -301,7 +306,65 @@ pub fn source_sha384(root: &Path) -> Result<String> {
     source_digest(root)
 }
 
+/// Every source file of `root` as [`source_sha384`] digests it, read once, by its path inside
+/// the project, with that digest. Nothing is written. A link, a non-file entry and the budgets
+/// [`source_sha384`] keeps refuse the folder the same way.
+pub fn read_sources(root: &Path) -> Result<(Vec<(String, Vec<u8>)>, String)> {
+    let mut hash = Sha384::new();
+    let mut total = 0_usize;
+    let mut files = Vec::new();
+    for path in source_paths(root)? {
+        let bytes = regular_bytes(&root.join(&path), 8 * 1024 * 1024)?;
+        total = total.saturating_add(bytes.len());
+        if total > 32 * 1024 * 1024 {
+            return Err("Firmware sources exceed 32 MiB".into());
+        }
+        let name = path.to_str().ok_or("Firmware source path must be UTF-8")?;
+        hash_source(&mut hash, name, &bytes);
+        files.push((name.to_owned(), bytes));
+    }
+    Ok((
+        files,
+        hash.finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    ))
+}
+
+/// One file's part of a source digest: its path and its bytes, each after its length.
+fn hash_source(hash: &mut Sha384, name: &str, bytes: &[u8]) {
+    hash.update((name.len() as u64).to_le_bytes());
+    hash.update(name.as_bytes());
+    hash.update((bytes.len() as u64).to_le_bytes());
+    hash.update(bytes);
+}
+
 fn source_digest_matching(root: &Path, include: impl Fn(&Path) -> bool) -> Result<String> {
+    let mut hash = Sha384::new();
+    let mut total = 0_usize;
+    for path in source_paths(root)? {
+        if !include(&path) {
+            continue;
+        }
+        let bytes = regular_bytes(&root.join(&path), 8 * 1024 * 1024)?;
+        total = total.saturating_add(bytes.len());
+        if total > 32 * 1024 * 1024 {
+            return Err("Firmware sources exceed 32 MiB".into());
+        }
+        let name = path.to_str().ok_or("Firmware source path must be UTF-8")?;
+        hash_source(&mut hash, name, &bytes);
+    }
+    Ok(hash
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+/// The source files of `root`, sorted, by their paths inside it: everything outside the build
+/// outputs, the vendored registry and `.git`.
+fn source_paths(root: &Path) -> Result<Vec<PathBuf>> {
     fn visit(
         root: &Path,
         directory: &Path,
@@ -355,28 +418,7 @@ fn source_digest_matching(root: &Path, include: impl Fn(&Path) -> bool) -> Resul
     let mut files = Vec::new();
     visit(root, root, &mut files, 0, &mut 0)?;
     files.sort();
-    let mut hash = Sha384::new();
-    let mut total = 0_usize;
-    for path in files {
-        if !include(&path) {
-            continue;
-        }
-        let bytes = regular_bytes(&root.join(&path), 8 * 1024 * 1024)?;
-        total = total.saturating_add(bytes.len());
-        if total > 32 * 1024 * 1024 {
-            return Err("Firmware sources exceed 32 MiB".into());
-        }
-        let name = path.to_str().ok_or("Firmware source path must be UTF-8")?;
-        hash.update((name.len() as u64).to_le_bytes());
-        hash.update(name.as_bytes());
-        hash.update((bytes.len() as u64).to_le_bytes());
-        hash.update(bytes);
-    }
-    Ok(hash
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(files)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

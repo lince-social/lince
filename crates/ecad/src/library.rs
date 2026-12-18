@@ -158,64 +158,38 @@ impl S {
         self.list().iter().find(|i| i.get(0).ok() == Some(key))
     }
 }
+/// The bounded view of one KiCad source the importer and the catalogue read. The text is read
+/// once by the shared lossless reader, [`crate::kicad::sexpr::Source`], the same one the KiCad
+/// codec edits with, and only then narrowed to this tree of decoded atoms: there is one KiCad
+/// reader in `lince-ecad`, and one answer to what a quoted string, an escape or a number is.
+/// This view keeps its own tighter bounds (1 MiB, 65,536 nodes, 32 levels), so a catalogue row
+/// can never ask more of it than the importer was sized for.
 pub(crate) fn parse(input: &str) -> Result<S> {
     if input.len() > BYTE_LIMIT {
         return Err("KiCad byte limit".into());
     }
-    let mut chars = input.chars().peekable();
-    let mut stack = vec![Vec::new()];
-    let mut nodes = 0;
-    while let Some(c) = chars.next() {
-        if c.is_whitespace() {
-            continue;
-        }
-        nodes += 1;
-        if nodes > 65536 {
-            return Err("KiCad token limit".into());
-        }
-        let item = match c {
-            '(' => {
-                if stack.len() >= 32 {
-                    return Err("KiCad depth limit".into());
-                }
-                stack.push(Vec::new());
-                continue;
-            }
-            ')' => {
-                if stack.len() == 1 {
-                    return Err("unexpected ')'".into());
-                }
-                S::List(stack.pop().unwrap())
-            }
-            '"' => {
-                let mut s = String::new();
-                loop {
-                    match chars.next() {
-                        Some('"') => break,
-                        Some('\\') => s.push(chars.next().ok_or("unfinished escape")?),
-                        Some(v) => s.push(v),
-                        None => return Err("unfinished string".into()),
-                    }
-                }
-                S::Atom(s)
-            }
-            _ => {
-                let mut s = String::from(c);
-                while chars
-                    .peek()
-                    .is_some_and(|v| !v.is_whitespace() && !matches!(v, '(' | ')' | '"'))
-                {
-                    s.push(chars.next().unwrap());
-                }
-                S::Atom(s)
-            }
-        };
-        stack.last_mut().unwrap().push(item);
+    let source = crate::kicad::sexpr::Source::parse("KiCad source", input.as_bytes())?;
+    if source.root().size() > 65_536 {
+        return Err("KiCad token limit".into());
     }
-    if stack.len() != 1 || stack[0].len() != 1 {
-        return Err("expected one complete expression".into());
+    view(source.root(), 1)
+}
+/// One node of the shared reader's tree as the importer's view, refusing past 32 levels.
+fn view(node: &crate::kicad::sexpr::Node, depth: usize) -> Result<S> {
+    use crate::kicad::sexpr::Node;
+    match node {
+        Node::Atom(atom) => Ok(S::Atom(atom.text().to_owned())),
+        Node::List(items) => {
+            if depth > 32 {
+                return Err("KiCad depth limit".into());
+            }
+            items
+                .iter()
+                .map(|item| view(item, depth + 1))
+                .collect::<Result<Vec<_>>>()
+                .map(S::List)
+        }
     }
-    Ok(stack.pop().unwrap().pop().unwrap())
 }
 /// Millimetres to nanometres, exactly: see [`crate::exact_nm`], which refuses a value that
 /// would need rounding or would overflow before any lossy edit is proposed.
@@ -321,6 +295,32 @@ fn surfaces<'a>(
         }
     }
     Ok((pins, pads))
+}
+
+/// The unit each symbol pin of this revision is drawn in, read from the name of the unit symbol
+/// that holds it (`U_Test_2_1` is unit 2, body style 1). Unit 0 is drawn in every unit.
+fn pin_units<'a>(manifest: &Manifest, symbol: &'a S) -> BTreeMap<&'a str, u8> {
+    let mut units = BTreeMap::new();
+    for top in symbol
+        .children("symbol")
+        .filter(|s| s.get(1).ok() == Some(manifest.symbol.as_str()))
+    {
+        for part in top.children("symbol") {
+            let unit = part
+                .get(1)
+                .ok()
+                .and_then(|name| name.strip_prefix(manifest.symbol.as_str()))
+                .and_then(|rest| rest.strip_prefix('_'))
+                .and_then(|rest| rest.split_once('_'))
+                .and_then(|(unit, _style)| unit.parse::<u8>().ok());
+            for pin in part.children("pin") {
+                if let (Some(unit), Ok(number)) = (unit, pin.child("number").and_then(|n| n.get(1))) {
+                    units.insert(number, unit);
+                }
+            }
+        }
+    }
+    units
 }
 
 /// Every symbol pin and package contact this manifest leaves unmapped, each with its source
@@ -573,6 +573,7 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
         return Err("wrong KiCad library or footprint".into());
     }
     let (mut pins, mut pads) = surfaces(manifest, &root, &footprint)?;
+    let units = pin_units(manifest, &root);
     // Reject footprint primitives which could change electrical interpretation.
     for item in footprint.list().iter().skip(2) {
         if !matches!(
@@ -627,7 +628,8 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
                 m.pad()
             ));
         }
-        // Every symbol pin of a split function is checked against the declared role.
+        // Every symbol pin of a split function is checked against the declared role, and
+        // against the unit the manifest says it is drawn in.
         let mut label = None;
         let mut symbol_at = [0, 0];
         for name in &m.pins {
@@ -641,6 +643,17 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
                 return Err(format!(
                     "symbol pin {name} at {} has an incompatible pin role",
                     pin_site(symbol_file, name)
+                ));
+            }
+            if let Some(stated) = m.unit
+                && let Some(&drawn) = units.get(name.as_str())
+                && drawn != 0
+                && drawn != stated
+            {
+                return Err(format!(
+                    "symbol pin {name} at {} is drawn in unit {drawn}, not in unit {stated} as terminal {} states",
+                    pin_site(symbol_file, name),
+                    m.terminal
                 ));
             }
             if label.is_none() {

@@ -981,6 +981,15 @@ fn split_units_repeated_grounds_an_exposed_pad_and_an_unused_contact() {
         err.contains("symbol pin 3") && err.contains("incompatible pin role"),
         "{err}"
     );
+    // A stated unit is checked against the unit the symbol draws the pin in: GND is drawn in
+    // unit 2 (`U_Test_2_1`), so a manifest placing it in unit 1 is refused at the pin.
+    let mut misplaced = full.clone();
+    misplaced.mappings[2].unit = Some(1);
+    let err = import(&misplaced, U_SYMBOL, U_FOOTPRINT).expect_err("a pin in another unit");
+    assert!(
+        err.contains("symbol pin 3") && err.contains("drawn in unit 2, not in unit 1"),
+        "{err}"
+    );
     // And a contact that is neither mapped nor marked unused keeps the part off the board.
     let mut silent = full.clone();
     silent.mappings[3].unused = false;
@@ -1046,5 +1055,128 @@ fn a_rounded_rectangle_keeps_its_size_and_corner_radius() {
     assert!(
         err.contains("pad 1 at line ") && err.contains("corner ratio"),
         "{err}"
+    );
+}
+
+/// `U_Test` with its four functions, as the split-unit test above states them.
+fn u_manifest() -> Manifest {
+    Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: "U_Test".into(),
+        footprint: "U_Test".into(),
+        license: "CC-BY-4.0".into(),
+        mappings: vec![
+            association(1, &["1"], &["1"], Role::Input, 1),
+            association(2, &["2"], &["2"], Role::Output, 1),
+            association(3, &["3", "5"], &["3", "5", "EP"], Role::Supply, 2),
+            Mapping {
+                terminal: 4,
+                pins: Vec::new(),
+                pads: vec!["4".into()],
+                role: Role::Passive,
+                required: true,
+                model_pin: None,
+                unused: true,
+                unit: None,
+            },
+        ],
+    }
+}
+
+/// Every package contact of a terminal is copper to the checks and to picking, not only its
+/// first pad. U1 stands unturned at (20, 18) mm, so each land's board centre is its footprint
+/// offset added to that: EP at (20, 18), pad 5 at (21.5, 17), pad 4 at (21.5, 18).
+#[test]
+fn every_contact_of_a_terminal_is_checked_and_picked() {
+    use lince_ecad::rules::{Limits, Object, Rule, check};
+    let part = import(&u_manifest(), U_SYMBOL, U_FOOTPRINT).expect("U_Test imports");
+    let mut design = divider_board().unwrap().design().clone();
+    design.parts.insert(9, part);
+    let first = design.instances[&1].clone();
+    let mut u1 = Instance::placed(
+        9,
+        first.module,
+        "U1".into(),
+        [first.schematic_at[0], first.schematic_at[1] + 20_000_000],
+        [20_000_000, 18_000_000],
+    );
+    u1.migrate();
+    design.instances.insert(9, u1);
+    let ground = Pin {
+        instance: 9,
+        terminal: 3,
+    };
+    let top = |at: Point| View::Board { at, side: Side::Top };
+
+    // The exposed pad and the repeated ground both pick the ground terminal; the unused contact
+    // picks its own; the back face has none of these surface lands.
+    assert_eq!(pick(&design, &top([20_000_000, 18_000_000]), 0), Some(ground));
+    assert_eq!(pick(&design, &top([21_500_000, 17_000_000]), 0), Some(ground));
+    assert_eq!(
+        pick(&design, &top([21_500_000, 18_000_000]), 0),
+        Some(Pin {
+            instance: 9,
+            terminal: 4
+        })
+    );
+    assert_eq!(
+        pick(
+            &design,
+            &View::Board {
+                at: [20_000_000, 18_000_000],
+                side: Side::Bottom
+            },
+            0
+        ),
+        None
+    );
+
+    let limits = Limits {
+        clearance: 200_000,
+        min_width: 200_000,
+        min_drill: 250_000,
+        min_ring: 100_000,
+        edge: 300_000,
+    };
+    let mut doc = Document::new(78, design).expect("the card with U1 validates");
+    // The contacts of one terminal are never a short or a clearance against each other, and the
+    // nearest foreign lands stand 0.4 mm off the exposed pad, outside the 0.2 mm clearance.
+    let quiet = check(&doc, limits, &[]).expect("checked");
+    assert!(
+        !quiet.findings.iter().any(|f| {
+            matches!(f.rule, Rule::Short | Rule::Clearance)
+                && f.objects.iter().any(|o| matches!(o, Object::Pin(p) if p.instance == 9))
+        }),
+        "{:?}",
+        quiet.findings
+    );
+
+    // A track of another net across the exposed pad alone is a short on the ground terminal:
+    // the first pad is 1.5 mm away, so only the exposed pad's own copper can find it.
+    let revision = doc.revision();
+    doc.edit(revision, |d| {
+        d.board.copper.insert(
+            50,
+            Copper::new(
+                1,
+                [19_600_000, 18_000_000],
+                Shape::Track {
+                    end: [20_400_000, 18_000_000],
+                    width: 250_000,
+                    side: Side::Top,
+                },
+            ),
+        );
+        Ok(())
+    })
+    .expect("a track across the exposed pad");
+    let report = check(&doc, limits, &[]).expect("checked");
+    assert!(
+        report.findings.iter().any(|f| f.rule == Rule::Short
+            && f.objects.contains(&Object::Pin(ground))
+            && f.objects.contains(&Object::Copper(50))),
+        "{:?}",
+        report.findings
     );
 }

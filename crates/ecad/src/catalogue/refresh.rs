@@ -4,9 +4,11 @@
 //! A [`Fork`] holds the pinned imported revision (the part's locally permitted closure, every file
 //! with its hash) and a local layer over it: the same comparable fields, which local edits change.
 //! The fields are the symbol and footprint (names and file hashes), the license, every catalogue
-//! field, and per symbol pin its pad, role, requirement and model pin. A terminal is identified by
-//! its symbol pin number, the source's stable id; its name is shown, never matched, so a renamed
-//! pin keeps its terminal and a renumbered one is reported, not remapped by name.
+//! field, and per terminal its pads, further symbol pins, unit, role, requirement, model pin and
+//! whether it is unused. A terminal is identified by its first symbol pin number, the source's
+//! stable id (`=` and its first pad for a contact with no symbol pin); its name is shown, never
+//! matched, so a renamed pin keeps its terminal and a renumbered one is reported, not remapped by
+//! name.
 //!
 //! A refresh compares three revisions as an overlay over the held document revision: the pinned
 //! source, the upstream update and the local layer. Only fields that differ are listed, each with
@@ -14,7 +16,7 @@
 //! Nothing is applied until [`Fork::accept`] writes the merged part as one document revision; the
 //! fork is then pinned to the upstream revision with the merged fields as its local layer.
 //! [`Fork::undo`] applies the guarded inverse as a new revision and restores the fork.
-use super::{ArtifactKind, Field, Package};
+use super::{ArtifactKind, Field, Package, PinRow};
 use crate::library::{self, Manifest, Mapping};
 use crate::{Document, Id, Part, Pin, Result, Role};
 use serde::{Deserialize, Serialize};
@@ -24,13 +26,20 @@ const SCHEMA: u16 = 1;
 /// A saved fork's size limit: its pinned closure and its local layer.
 const FORK_LIMIT: usize = 34 << 20;
 
-/// A symbol pin's mapped attribute.
+/// A terminal's mapped attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PinField {
+    /// Its package contacts, joined by `,`: one pad reads as before.
     Pad,
     Role,
     Required,
     ModelPin,
+    /// Every symbol pin, joined by `+`; stated only for a terminal on more than one.
+    Pins,
+    /// The symbol unit it is drawn in; stated only for a split symbol.
+    Unit,
+    /// `yes` for a package contact left unused by design; stated only then.
+    Unused,
 }
 
 impl PinField {
@@ -40,6 +49,9 @@ impl PinField {
             Self::Role => "role",
             Self::Required => "required",
             Self::ModelPin => "model pin",
+            Self::Pins => "pins",
+            Self::Unit => "unit",
+            Self::Unused => "unused",
         }
     }
 }
@@ -58,7 +70,8 @@ pub enum Key {
     License,
     /// A catalogue field, by its configured name.
     Field(String),
-    /// An attribute of the terminal whose symbol pin has this number.
+    /// An attribute of the terminal whose first symbol pin has this number; for a contact left
+    /// unused, `=` and its first pad (`=4`), which no pin number collides with.
     Pin(String, PinField),
 }
 
@@ -71,7 +84,10 @@ impl Key {
             Self::FootprintFile => "footprint file".into(),
             Self::License => "license".into(),
             Self::Field(name) => format!("field {name}"),
-            Self::Pin(pin, field) => format!("pin {pin} {}", field.name()),
+            Self::Pin(pin, field) => match pin.strip_prefix('=') {
+                Some(pad) => format!("unused contact {pad} {}", field.name()),
+                None => format!("pin {pin} {}", field.name()),
+            },
         }
     }
     /// Fields that follow the source revision's files; they are not forked locally.
@@ -156,7 +172,64 @@ fn manifest_of(p: &Package) -> Result<&Manifest> {
         })
 }
 
-/// A package's definition, and its symbol pins with their terminal ids in the importer's order.
+/// The key of a terminal: its first symbol pin, or `=` and its first pad for a contact with no
+/// symbol pin.
+fn terminal_key(map: &Mapping) -> String {
+    if map.pins.is_empty() {
+        format!("={}", map.pad())
+    } else {
+        map.pin().to_owned()
+    }
+}
+
+/// The key of an inspected terminal, as [`terminal_key`] names its mapping.
+fn row_key(row: &PinRow) -> String {
+    if row.unused {
+        let pad = row.pads.first().or(row.pad.as_ref());
+        format!("={}", pad.map_or("", String::as_str))
+    } else {
+        row.symbol_pin.clone()
+    }
+}
+
+/// Every association of `mappings` as fields, losslessly; returns each terminal's key with its
+/// id, in the importer's order.
+fn terminal_fields(
+    mappings: &[Mapping],
+    fields: &mut BTreeMap<Key, String>,
+) -> Result<Vec<(String, Id)>> {
+    let mut seen = BTreeSet::new();
+    let mut order = Vec::with_capacity(mappings.len());
+    for map in mappings {
+        let key = terminal_key(map);
+        if !seen.insert(key.clone()) {
+            return Err(format!("terminal {key} is mapped twice"));
+        }
+        order.push((key.clone(), map.terminal));
+        let at = |field| Key::Pin(key.clone(), field);
+        fields.insert(at(PinField::Pad), map.pads.join(","));
+        fields.insert(at(PinField::Role), role_name(&map.role).to_string());
+        fields.insert(
+            at(PinField::Required),
+            String::from(if map.required { "yes" } else { "no" }),
+        );
+        if let Some(model) = &map.model_pin {
+            fields.insert(at(PinField::ModelPin), model.clone());
+        }
+        if map.pins.len() > 1 {
+            fields.insert(at(PinField::Pins), map.pins.join("+"));
+        }
+        if let Some(unit) = map.unit {
+            fields.insert(at(PinField::Unit), unit.to_string());
+        }
+        if map.unused {
+            fields.insert(at(PinField::Unused), "yes".to_string());
+        }
+    }
+    Ok(order)
+}
+
+/// A package's definition, and its terminals' keys with their ids in the importer's order.
 fn definition(p: &Package) -> Result<(Definition, Vec<(String, Id)>)> {
     let m = manifest_of(p)?;
     let mut fields = BTreeMap::new();
@@ -181,29 +254,12 @@ fn definition(p: &Package) -> Result<(Definition, Vec<(String, Id)>)> {
         };
         fields.insert(Key::Field(name.clone()), text);
     }
-    let mut seen = BTreeSet::new();
-    let mut order = Vec::with_capacity(m.mappings.len());
-    for map in &m.mappings {
-        if !seen.insert(map.pin()) {
-            return Err(format!("symbol pin {} is mapped twice", map.pin()));
-        }
-        order.push((map.pin().to_owned(), map.terminal));
-        let at = |field| Key::Pin(map.pin().to_owned(), field);
-        fields.insert(at(PinField::Pad), map.pad().to_owned());
-        fields.insert(at(PinField::Role), role_name(&map.role).to_string());
-        fields.insert(
-            at(PinField::Required),
-            String::from(if map.required { "yes" } else { "no" }),
-        );
-        if let Some(model) = &map.model_pin {
-            fields.insert(at(PinField::ModelPin), model.clone());
-        }
-    }
+    let order = terminal_fields(&m.mappings, &mut fields)?;
     let names = p
         .inspection
         .pins
         .iter()
-        .map(|r| (r.symbol_pin.clone(), r.name.clone()))
+        .map(|r| (row_key(r), r.name.clone()))
         .collect();
     Ok((Definition { fields, names }, order))
 }
@@ -225,15 +281,39 @@ fn manifest(
     for (pin, id) in ids {
         let at = |field| Key::Pin(pin.clone(), field);
         let role = get(at(PinField::Role))?;
+        let unused_key = pin.starts_with('=');
+        let pins: Vec<String> = match fields.get(&at(PinField::Pins)) {
+            Some(all) => all.split('+').map(String::from).collect(),
+            None if unused_key => Vec::new(),
+            None => vec![pin.clone()],
+        };
+        if !unused_key && pins.first() != Some(pin) {
+            return Err(format!(
+                "pin {pin}: its pins {} do not start with it",
+                pins.join("+")
+            ));
+        }
+        let unit = match fields.get(&at(PinField::Unit)) {
+            Some(unit) => Some(
+                unit.parse::<u8>()
+                    .map_err(|_| format!("pin {pin}: {unit} is not a symbol unit"))?,
+            ),
+            None => None,
+        };
         mappings.push(Mapping {
             terminal: *id,
-            pins: vec![pin.clone()],
-            pads: vec![get(at(PinField::Pad))?],
+            pins,
+            pads: get(at(PinField::Pad))?
+                .split(',')
+                .map(String::from)
+                .collect(),
             role: parse_role(&role).ok_or_else(|| format!("pin {pin}: unknown role {role}"))?,
             required: get(at(PinField::Required))? == "yes",
             model_pin: fields.get(&at(PinField::ModelPin)).cloned(),
-            unused: false,
-            unit: None,
+            unused: fields
+                .get(&at(PinField::Unused))
+                .is_some_and(|v| v == "yes"),
+            unit,
         });
     }
     Ok(Manifest {
@@ -498,7 +578,8 @@ pub struct Fork {
     pinned: Package,
     base: Definition,
     local: Definition,
-    /// Symbol pin number → terminal id; stable across refreshes.
+    /// Terminal key (its first symbol pin number, `=` and its first pad for an unused contact)
+    /// → terminal id; stable across refreshes.
     ids: BTreeMap<String, Id>,
     /// Bumped by every local edit, accept and undo; a review of another version is stale.
     version: u64,
@@ -1041,8 +1122,15 @@ impl Review {
                 Key::Pin(_, PinField::ModelPin) => {
                     results.insert("simulation".to_string());
                 }
-                Key::Pin(_, PinField::Role | PinField::Required) => {
+                Key::Pin(_, PinField::Role | PinField::Required | PinField::Unused) => {
                     results.insert("electrical rules".to_string());
+                }
+                Key::Pin(_, PinField::Pins) => {
+                    results.insert("schematic".to_string());
+                    results.insert("electrical rules".to_string());
+                }
+                Key::Pin(_, PinField::Unit) => {
+                    results.insert("schematic".to_string());
                 }
                 Key::Field(name) => {
                     results.insert(format!("field {name}"));
@@ -1255,6 +1343,73 @@ mod tests {
             assert_eq!(parse_role(role_name(&role)), Some(role));
         }
         assert_eq!(parse_role("Ground"), None);
+    }
+
+    fn mapping(terminal: Id, pins: &[&str], pads: &[&str], unit: Option<u8>) -> Mapping {
+        Mapping {
+            terminal,
+            pins: pins.iter().map(|p| s(p)).collect(),
+            pads: pads.iter().map(|p| s(p)).collect(),
+            role: if pins.is_empty() {
+                Role::Passive
+            } else {
+                Role::Reference
+            },
+            required: true,
+            model_pin: None,
+            unused: pins.is_empty(),
+            unit,
+        }
+    }
+
+    #[test]
+    fn associations_survive_the_definition_fields() {
+        let mappings = vec![
+            mapping(1, &["1"], &["1"], Some(1)),
+            mapping(3, &["3", "5"], &["3", "5", "EP"], Some(2)),
+            mapping(4, &[], &["4"], None),
+        ];
+        let mut fields = BTreeMap::new();
+        let order = terminal_fields(&mappings, &mut fields).unwrap();
+        assert_eq!(order, [(s("1"), 1), (s("3"), 3), (s("=4"), 4)]);
+        let field = |pin: &str, f: PinField| fields.get(&Key::Pin(s(pin), f)).cloned();
+        assert_eq!(field("1", PinField::Pad), Some(s("1")), "one pad reads as before");
+        assert_eq!(field("1", PinField::Pins), None, "one pin needs no list");
+        assert_eq!(field("3", PinField::Pad), Some(s("3,5,EP")));
+        assert_eq!(field("3", PinField::Pins), Some(s("3+5")));
+        assert_eq!(field("3", PinField::Unit), Some(s("2")));
+        assert_eq!(field("3", PinField::Unused), None);
+        assert_eq!(field("=4", PinField::Unused), Some(s("yes")));
+        assert_eq!(field("=4", PinField::Pad), Some(s("4")));
+        assert_eq!(
+            Key::Pin(s("=4"), PinField::Unused).describe(),
+            "unused contact 4 unused"
+        );
+        assert_eq!(Key::Pin(s("3"), PinField::Pins).describe(), "pin 3 pins");
+
+        for (key, value) in [
+            (Key::Symbol, "U_Test"),
+            (Key::Footprint, "U_Test"),
+            (Key::License, "CC-BY-4.0"),
+        ] {
+            fields.insert(key, s(value));
+        }
+        let ids: BTreeMap<String, Id> = order.into_iter().collect();
+        let back = manifest("Ailuros", s("1"), &fields, &ids).unwrap();
+        assert_eq!(
+            serde_json::to_value(&back.mappings).unwrap(),
+            serde_json::to_value(&mappings).unwrap(),
+            "pins, pads, unit and unused all come back"
+        );
+
+        // Two unused contacts never collide; one symbol pin on two terminals does.
+        let open = [mapping(4, &[], &["4"], None), mapping(6, &[], &["6"], None)];
+        assert!(terminal_fields(&open, &mut BTreeMap::new()).is_ok());
+        let twice = [
+            mapping(1, &["1"], &["1"], None),
+            mapping(2, &["1", "2"], &["2"], None),
+        ];
+        assert!(terminal_fields(&twice, &mut BTreeMap::new()).is_err());
     }
 
     #[test]

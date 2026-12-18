@@ -118,22 +118,40 @@ pub enum ModelPin {
     Mapped(String),
     /// The part declares a model but not this pin's terminal in it.
     Missing,
-    /// The part declares no model.
+    /// The part declares no model, or the terminal is a contact left unused by design.
     NoModel,
 }
 
-/// One logical terminal: symbol pin, pad, role and model pin, each from its own source.
+/// One logical terminal: its symbol pins, pads, role and model pin, each from its own source.
+/// `symbol_pin` and `pad` are the first of `pins` and `pads`, kept for one-to-one readers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PinRow {
     pub terminal: Id,
+    /// The first symbol pin; empty for an unused contact.
     pub symbol_pin: String,
     pub name: String,
-    /// KiCad's electrical type.
+    /// KiCad's electrical type; `unused` for a contact with no symbol pin.
     pub kind: String,
+    /// The first of `pads` the footprint has.
     pub pad: Option<String>,
     /// `None` for an electrical type the importer does not take.
     pub role: Option<Role>,
     pub model_pin: ModelPin,
+    /// Every symbol pin of the terminal: several for one function drawn on repeated pins (a
+    /// split symbol's grounds), none for an unused contact.
+    #[serde(default)]
+    pub pins: Vec<String>,
+    /// Every package contact the terminal takes, as the pin map states them (or the
+    /// same-numbered pad): several for a ground on pins and an exposed pad.
+    #[serde(default)]
+    pub pads: Vec<String>,
+    /// The symbol unit the terminal is drawn in (its first pin not common to every unit), when
+    /// the symbol has more than one unit.
+    #[serde(default)]
+    pub unit: Option<u8>,
+    /// A package contact left open by design: no symbol pin, no model pin, nothing asks for it.
+    #[serde(default)]
+    pub unused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +206,7 @@ impl Inspection {
                     && self
                         .pins
                         .iter()
+                        .filter(|p| !p.unused)
                         .all(|p| matches!(p.model_pin, ModelPin::Mapped(_)))
             }
             Capability::Importable => self.import.is_ok(),
@@ -261,6 +280,8 @@ struct SymbolPin {
     number: String,
     name: String,
     kind: String,
+    /// The unit the pin is drawn in; 0 for a pin common to every unit.
+    unit: u8,
 }
 struct SymbolInfo {
     pins: Vec<SymbolPin>,
@@ -297,6 +318,7 @@ fn read_symbol(text: &str, wanted: &str) -> Result<SymbolInfo> {
     let mut seen = BTreeSet::new();
     let mut duplicate = None;
     for unit in std::iter::once(symbol).chain(symbol.children("symbol")) {
+        let drawn = unit_of(unit, wanted);
         for pin in unit.children("pin") {
             let number = pin.child("number")?.get(1)?.to_string();
             let name = pin
@@ -311,7 +333,12 @@ fn read_symbol(text: &str, wanted: &str) -> Result<SymbolInfo> {
                 }
                 continue;
             }
-            pins.push(SymbolPin { number, name, kind });
+            pins.push(SymbolPin {
+                number,
+                name,
+                kind,
+                unit: drawn,
+            });
             if pins.len() > PINS {
                 return Err("too many symbol pins".into());
             }
@@ -322,6 +349,21 @@ fn read_symbol(text: &str, wanted: &str) -> Result<SymbolInfo> {
         properties,
         duplicate,
     })
+}
+
+/// The unit a sub-symbol `<Name>_<unit>_<style>` draws; 0 (common to every unit) for the symbol
+/// itself or a name not in that form.
+fn unit_of(node: &library::S, symbol: &str) -> u8 {
+    node.get(1)
+        .ok()
+        .and_then(|name| {
+            let (unit, _style) = name
+                .strip_prefix(symbol)?
+                .strip_prefix('_')?
+                .split_once('_')?;
+            unit.parse().ok()
+        })
+        .unwrap_or(0)
 }
 
 struct FootprintInfo {
@@ -366,7 +408,7 @@ fn model_path(path: &str) -> Option<String> {
     plain_relative(rest).then(|| rest.to_string())
 }
 
-/// `a=b c=d` pairs (KiCad's `Sim.Pins`, the catalogue's pin map).
+/// `a=b c=d` pairs (KiCad's `Sim.Pins`).
 fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>> {
     let mut map = BTreeMap::new();
     for pair in text.split_whitespace() {
@@ -382,6 +424,63 @@ fn pairs(text: &str, what: &str) -> Result<BTreeMap<String, String>> {
         }
     }
     Ok(map)
+}
+
+/// One terminal the pin map states: the symbol pins it joins (none for a package contact left
+/// unused by design) and the package contacts it takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Association {
+    pins: Vec<String>,
+    pads: Vec<String>,
+}
+
+/// The catalogue's pin map: whitespace-separated `PINS=PADS` terminals. PINS is one or more
+/// symbol pin numbers joined by `+` (one function on repeated pins), or empty for a contact left
+/// unused by design (`=4`); PADS is one or more package contacts joined by `,`. `1=1 2=2` is the
+/// one-to-one map; `3+5=3,5,EP` is a ground on two pins, two pads and an exposed pad. A pin or a
+/// pad named twice anywhere, an empty name, an empty pad list or a token with no `=` is refused.
+fn associations(text: &str) -> Result<Vec<Association>> {
+    let mut out = Vec::new();
+    let mut pins = BTreeSet::new();
+    let mut pads = BTreeSet::new();
+    for token in text.split_whitespace() {
+        let (left, right) = token
+            .split_once('=')
+            .ok_or_else(|| format!("pin map entry {token:?} is not pins=pads"))?;
+        if right.is_empty() {
+            return Err(format!("pin map entry {token:?} names no pad"));
+        }
+        if right.contains('=') {
+            return Err(format!("pin map entry {token:?} has more than one ="));
+        }
+        let from: Vec<&str> = if left.is_empty() {
+            Vec::new()
+        } else {
+            left.split('+').collect()
+        };
+        let to: Vec<&str> = right.split(',').collect();
+        if from.iter().chain(&to).any(|name| name.is_empty()) {
+            return Err(format!("pin map entry {token:?} has an empty pin or pad name"));
+        }
+        for pin in &from {
+            if !pins.insert(*pin) {
+                return Err(format!("pin map names symbol pin {pin} twice"));
+            }
+        }
+        for pad in &to {
+            if !pads.insert(*pad) {
+                return Err(format!("pin map names pad {pad} twice"));
+            }
+        }
+        if pins.len() > PINS || pads.len() > PINS {
+            return Err("pin map is too long".into());
+        }
+        out.push(Association {
+            pins: from.into_iter().map(String::from).collect(),
+            pads: to.into_iter().map(String::from).collect(),
+        });
+    }
+    Ok(out)
 }
 
 /// The terminals of `.subckt name ...` in a SPICE library, continuation lines joined.
@@ -532,16 +631,16 @@ fn import_part(
             .iter()
             .map(|p| Mapping {
                 terminal: p.terminal,
-                pins: vec![p.symbol_pin.clone()],
-                pads: vec![p.pad.clone().unwrap_or_default()],
+                pins: p.pins.clone(),
+                pads: p.pads.clone(),
                 role: p.role.clone().unwrap_or(Role::Passive),
                 required: true,
                 model_pin: match &p.model_pin {
                     ModelPin::Mapped(m) => Some(m.clone()),
                     _ => None,
                 },
-                unused: false,
-                unit: None,
+                unused: p.unused,
+                unit: p.unit,
             })
             .collect(),
     };
@@ -703,12 +802,12 @@ pub(crate) fn inspect(
         notices.push("no simulation model declared".into());
     }
 
-    // Pins, pads and model pins.
-    let explicit = match entry.pin_map.as_deref().map(|t| pairs(t, "pin map")) {
-        Some(Ok(map)) => Some(map),
+    // Terminals: their symbol pins, pads and model pins.
+    let explicit = match entry.pin_map.as_deref().map(associations) {
+        Some(Ok(list)) => Some(list),
         Some(Err(e)) => {
             found.problems.push(e);
-            Some(BTreeMap::new())
+            Some(Vec::new())
         }
         None => None,
     };
@@ -723,42 +822,144 @@ pub(crate) fn inspect(
         .unwrap_or_default();
     let mut pins = Vec::new();
     if let Some(info) = &symbol_info {
-        let mut order: Vec<&SymbolPin> = info.pins.iter().collect();
-        order.sort_by_key(|p| natural(&p.number));
-        for (i, p) in order.into_iter().enumerate() {
-            let candidate = match &explicit {
-                Some(map) => map.get(&p.number).cloned(),
-                None => Some(p.number.clone()),
-            };
-            let pad = candidate.filter(|pad| pads.contains(pad));
-            let model_pin = match &model_map {
-                None => ModelPin::NoModel,
-                Some(map) => map
-                    .get(&p.number)
-                    .map_or(ModelPin::Missing, |m| ModelPin::Mapped(m.clone())),
-            };
-            pins.push(PinRow {
-                terminal: i as Id + 1,
-                symbol_pin: p.number.clone(),
-                name: p.name.clone(),
-                kind: p.kind.clone(),
-                pad,
-                role: role(&p.kind, &p.name, &cx.profile.reference_pins),
-                model_pin,
-            });
+        let by_number: BTreeMap<&str, &SymbolPin> =
+            info.pins.iter().map(|p| (p.number.as_str(), p)).collect();
+        let units: BTreeSet<u8> = info
+            .pins
+            .iter()
+            .map(|p| p.unit)
+            .filter(|u| *u != 0)
+            .collect();
+        // Each terminal's symbol pins and the pads it is stated to take. With a pin map the
+        // terminals are its entries, and a symbol pin it leaves out is a terminal with no pad;
+        // without one, each symbol pin takes the pad with its number.
+        let mut terminals: Vec<(Vec<String>, Vec<String>)> = Vec::new();
+        match &explicit {
+            Some(list) => {
+                for a in list {
+                    let mut kept = Vec::new();
+                    for p in &a.pins {
+                        if by_number.contains_key(p.as_str()) {
+                            kept.push(p.clone());
+                        } else {
+                            notices.push(format!(
+                                "pin map names symbol pin {p}, which the symbol lacks"
+                            ));
+                        }
+                    }
+                    // An entry whose every symbol pin is absent states no terminal.
+                    if kept.is_empty() && !a.pins.is_empty() {
+                        continue;
+                    }
+                    terminals.push((kept, a.pads.clone()));
+                }
+                for p in &info.pins {
+                    if !list.iter().any(|a| a.pins.contains(&p.number)) {
+                        terminals.push((vec![p.number.clone()], Vec::new()));
+                    }
+                }
+            }
+            None => {
+                for p in &info.pins {
+                    terminals.push((vec![p.number.clone()], vec![p.number.clone()]));
+                }
+            }
         }
+        // Natural order of the first symbol pin; unused contacts last, by their first pad.
+        terminals.sort_by_key(|(numbers, stated)| match numbers.first() {
+            Some(first) => (false, natural(first)),
+            None => (true, natural(stated.first().map_or("", String::as_str))),
+        });
         if let Some(d) = &info.duplicate {
             found.problems.push(format!(
                 "symbol pin {d} appears more than once (alternate body styles are not supported)"
             ));
         }
-        for (map, what) in [(&explicit, "pin map"), (&model_map, "Sim.Pins")] {
-            for from in map.iter().flat_map(|m| m.keys()) {
-                if !info.pins.iter().any(|p| p.number == *from) {
-                    notices.push(format!(
-                        "{what} names symbol pin {from}, which the symbol lacks"
-                    ));
+        for (i, (numbers, stated)) in terminals.into_iter().enumerate() {
+            let unused = numbers.is_empty();
+            let label = if unused {
+                format!("={}", stated.join(","))
+            } else {
+                numbers.join("+")
+            };
+            let drawn: Vec<&SymbolPin> = numbers
+                .iter()
+                .filter_map(|n| by_number.get(n.as_str()).copied())
+                .collect();
+            let role_of = |p: &SymbolPin| role(&p.kind, &p.name, &cx.profile.reference_pins);
+            let row_role = match drawn.first() {
+                Some(first) => role_of(*first),
+                None => Some(Role::Passive),
+            };
+            if drawn.iter().skip(1).any(|p| role_of(*p) != row_role) {
+                found.problems.push(format!(
+                    "terminal {label}: its symbol pins have different roles"
+                ));
+            }
+            let model_pin = match &model_map {
+                None => ModelPin::NoModel,
+                Some(_) if unused => ModelPin::NoModel,
+                Some(map) => {
+                    let mut mapped = numbers.iter().filter_map(|n| map.get(n));
+                    match mapped.next() {
+                        None => ModelPin::Missing,
+                        Some(m) => {
+                            if mapped.any(|other| other != m) {
+                                found.problems.push(format!(
+                                    "terminal {label}: its symbol pins map to different model \
+                                     pins"
+                                ));
+                            }
+                            ModelPin::Mapped(m.clone())
+                        }
+                    }
                 }
+            };
+            if explicit.is_some() && footprint_info.is_some() {
+                for d in stated.iter().filter(|d| !pads.contains(*d)) {
+                    found
+                        .problems
+                        .push(format!("pin map names pad {d}, which the footprint lacks"));
+                }
+            }
+            let (name, kind) = match drawn.first() {
+                Some(first) => (first.name.clone(), first.kind.clone()),
+                None => (
+                    format!("unused {}", stated.first().map_or("", String::as_str)),
+                    "unused".to_string(),
+                ),
+            };
+            // A split symbol's terminal is drawn in the unit of its first pin that is not common
+            // to every unit; a pin of the same terminal in another unit cannot be imported.
+            let unit = drawn
+                .iter()
+                .map(|p| p.unit)
+                .find(|u| *u != 0)
+                .filter(|_| units.len() > 1);
+            if unit.is_some() && drawn.iter().any(|p| p.unit != 0 && Some(p.unit) != unit) {
+                found.problems.push(format!(
+                    "terminal {label}: its symbol pins are drawn in different units"
+                ));
+            }
+            pins.push(PinRow {
+                terminal: i as Id + 1,
+                symbol_pin: numbers.first().cloned().unwrap_or_default(),
+                name,
+                kind,
+                pad: stated.iter().find(|d| pads.contains(*d)).cloned(),
+                role: row_role,
+                model_pin,
+                pins: numbers,
+                pads: stated,
+                unit,
+                unused,
+            });
+        }
+        for from in model_map.iter().flat_map(|m| m.keys()) {
+            if !by_number.contains_key(from.as_str()) {
+                notices.push(format!(
+                    "Sim.Pins names symbol pin {from}, which the symbol lacks"
+                ));
             }
         }
     }
@@ -787,10 +988,16 @@ pub(crate) fn inspect(
                 p.symbol_pin, p.name, p.kind
             ));
         }
-        if p.pad.is_none() {
+        if explicit.is_some() && !p.unused && p.pads.is_empty() {
             found
                 .problems
-                .push(format!("symbol pin {} has no pad", p.symbol_pin));
+                .push(format!("symbol pin {} is not in the pin map", p.symbol_pin));
+        } else if p.pad.is_none() {
+            found.problems.push(if p.unused {
+                format!("unused contact ={} has no pad", p.pads.join(","))
+            } else {
+                format!("symbol pin {} has no pad", p.symbol_pin)
+            });
         }
     }
     for d in declared.into_iter().flatten() {
@@ -803,7 +1010,7 @@ pub(crate) fn inspect(
     }
     let unmapped_pads: Vec<String> = pads
         .iter()
-        .filter(|pad| !pins.iter().any(|p| p.pad.as_ref() == Some(*pad)))
+        .filter(|pad| !pins.iter().any(|p| p.pads.contains(*pad)))
         .cloned()
         .collect();
     for pad in &unmapped_pads {
@@ -901,5 +1108,71 @@ mod tests {
         assert_eq!(role("power_in", "gnd", &refs), Some(Role::Reference));
         assert_eq!(role("power_in", "VCC", &refs), Some(Role::Supply));
         assert_eq!(role("open_collector", "DIS", &refs), None);
+    }
+
+    fn strings(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn the_pin_map_states_explicit_associations() {
+        // Today's one-to-one map still reads, one terminal per entry.
+        assert_eq!(
+            associations("1=1 2=2").unwrap(),
+            [
+                Association {
+                    pins: strings(&["1"]),
+                    pads: strings(&["1"]),
+                },
+                Association {
+                    pins: strings(&["2"]),
+                    pads: strings(&["2"]),
+                },
+            ]
+        );
+        // Repeated grounds on three contacts, and a contact left unused.
+        let split = associations(" 1=1\t3+5=3,5,EP  =4 ").unwrap();
+        assert_eq!(split.len(), 3);
+        assert_eq!(
+            split[1],
+            Association {
+                pins: strings(&["3", "5"]),
+                pads: strings(&["3", "5", "EP"]),
+            }
+        );
+        assert_eq!(
+            split[2],
+            Association {
+                pins: Vec::new(),
+                pads: strings(&["4"]),
+            }
+        );
+        assert!(associations("").unwrap().is_empty());
+
+        for (map, refusal) in [
+            ("3=3 3=5", "symbol pin 3 twice"),
+            ("3+3=3", "symbol pin 3 twice"),
+            ("1=1 2=1", "pad 1 twice"),
+            ("3+5=3,EP =EP", "pad EP twice"),
+            ("1=", "names no pad"),
+            ("=", "names no pad"),
+            ("1=1,", "empty pin or pad name"),
+            ("+5=5", "empty pin or pad name"),
+            ("1+=1", "empty pin or pad name"),
+            ("12", "is not pins=pads"),
+            ("1=2=3", "more than one ="),
+        ] {
+            let why = associations(map).unwrap_err();
+            assert!(why.contains(refusal), "{map}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_sub_symbol_names_its_unit() {
+        let unit = |text: &str| unit_of(&library::parse(text).unwrap(), "U_Test");
+        assert_eq!(unit("(symbol \"U_Test_2_1\")"), 2);
+        assert_eq!(unit("(symbol \"U_Test_0_1\")"), 0);
+        assert_eq!(unit("(symbol \"U_Test\")"), 0);
+        assert_eq!(unit("(symbol \"Other_1_1\")"), 0);
     }
 }

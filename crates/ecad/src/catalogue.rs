@@ -97,7 +97,9 @@ pub struct Profile {
     pub parameters: Vec<ParameterField>,
     pub revision: String,
     pub datasheet: String,
-    /// Explicit symbol-pin to pad pairs ("1=1 2=3"); KiCad's same-number convention otherwise.
+    /// The field holding explicit terminal associations, `PINS=PADS` each: `1=1 2=3`, symbol
+    /// pins joined by `+` and pads by `,` (`3+5=3,5,EP`), no pin for an unused contact (`=4`);
+    /// KiCad's same-number convention otherwise.
     pub pin_map: String,
     /// Power pins with these names are references (ground), the others supplies.
     pub reference_pins: Vec<String>,

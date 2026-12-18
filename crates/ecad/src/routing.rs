@@ -29,8 +29,9 @@ pub(crate) mod physical;
 use crate::geometry::Sets;
 use crate::rules::Object;
 use crate::{
-    Copper, Design, Document, Id, Land, LayerSet, Pin, Point, Result, Shape, Side, Terminal,
-    contact_at, contact_outline, pad_at, pad_side, symbol_at, valid_point,
+    Contact, Copper, Design, Document, Id, Land, LayerSet, Pin, Point, Result, Shape, Side,
+    contact_at, contact_land_outline, contact_outline, contact_side, pad_at, pad_side, symbol_at,
+    valid_point,
 };
 use lince_network_solver::{Element, Model};
 use physical::{Form, Piece};
@@ -158,12 +159,15 @@ fn start_faces(design: &Design, net: Id, at: Point) -> Option<Side> {
     for pin in &n.pins {
         let inst = design.instances.get(&pin.instance)?;
         let t = design.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
-        if pad_at(inst, t) == Some(at) {
-            return Some(if t.hole().through() {
-                Side::Both
-            } else {
-                pad_side(inst, t)
-            });
+        // Any contact of the terminal starts a route: a repeated ground or an exposed pad too.
+        for c in t.resolved_contacts() {
+            if contact_at(inst, c.offset) == Some(at) {
+                return Some(if c.hole.through() {
+                    Side::Both
+                } else {
+                    contact_side(inst, &c)
+                });
+            }
         }
     }
     let mut found = None;
@@ -517,20 +521,23 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<crate::geometry::Land>> {
             .get(&inst.part)
             .and_then(|p| p.terminals.get(&pin.terminal))
             .ok_or("unknown terminal")?;
-        let at = pad_at(inst, t).ok_or("invalid pad position")?;
-        lands.push(crate::geometry::Land {
-            id: Object::Pin(*pin),
-            net: Some(net),
-            side: if t.hole().through() {
-                Side::Both
-            } else {
-                pad_side(inst, t)
-            },
-            start: at,
-            end: at,
-            diameter: t.diameter(),
-            drill: t.drill(),
-        });
+        // One land per package contact: the series path may run through any of them.
+        for c in t.resolved_contacts() {
+            let at = contact_at(inst, c.offset).ok_or("invalid pad position")?;
+            lands.push(crate::geometry::Land {
+                id: Object::Pin(*pin),
+                net: Some(net),
+                side: if c.hole.through() {
+                    Side::Both
+                } else {
+                    contact_side(inst, &c)
+                },
+                start: at,
+                end: at,
+                diameter: c.land.min_extent(),
+                drill: c.hole.drill(),
+            });
+        }
     }
     for (id, c) in design.board.copper.iter().filter(|(_, c)| c.net == net) {
         let (side, end, diameter, drill) = match &c.shape {
@@ -693,16 +700,14 @@ pub enum View {
     Package { instance: Id, pad: String },
 }
 
-/// The distance from `at` to the copper of a terminal's first pad, negative inside it. The real
-/// land is used, so a rectangular pad is picked by its corner as well as its centre.
-fn land_gap(inst: &crate::Instance, t: &Terminal, at: Point) -> Option<f64> {
-    let centre = pad_at(inst, t)?;
-    let land = t.land();
-    if let Land::Circle { diameter } = land {
+/// The distance from `at` to the copper of one contact, negative inside it. The real land is
+/// used, so a rectangular pad is picked by its corner as well as its centre.
+fn land_gap(inst: &crate::Instance, c: &Contact, at: Point) -> Option<f64> {
+    let centre = contact_at(inst, c.offset)?;
+    if let Land::Circle { diameter } = c.land {
         return Some(gap(centre, at) - diameter as f64 / 2.);
     }
-    let contacts = t.contacts();
-    let outline = contact_outline(inst, &contacts[0], &land);
+    let outline = contact_land_outline(inst, c);
     if outline.len() < 3 {
         return Some(gap(centre, at));
     }
@@ -729,16 +734,26 @@ pub fn pick(design: &Design, view: &View, tolerance: i64) -> Option<Pin> {
                 // occurrence's own `symbol_rotation_mdeg`, so a turned symbol is picked where
                 // the sheet draws it and a turned package does not move it.
                 View::Schematic(at) => gap(symbol_at(inst, t)?, *at),
+                // Every contact on the face is a place to pick the terminal: an exposed pad
+                // or a repeated ground picks the same terminal as its first pad.
                 View::Board { at, side } => {
-                    let face = if t.hole().through() {
-                        Side::Both
-                    } else {
-                        pad_side(inst, t)
-                    };
-                    if face != Side::Both && face != *side {
-                        continue;
+                    let mut nearest: Option<f64> = None;
+                    for c in t.resolved_contacts() {
+                        let face = if c.hole.through() {
+                            Side::Both
+                        } else {
+                            contact_side(inst, &c)
+                        };
+                        if face != Side::Both && face != *side {
+                            continue;
+                        }
+                        let d = land_gap(inst, &c, *at)?;
+                        nearest = Some(nearest.map_or(d, |n| n.min(d)));
                     }
-                    land_gap(inst, t, *at)?
+                    let Some(d) = nearest else {
+                        continue;
+                    };
+                    d
                 }
                 View::Package {
                     instance: wanted,

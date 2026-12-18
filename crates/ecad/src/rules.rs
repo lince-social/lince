@@ -8,7 +8,7 @@ use crate::routing::{Island, Layers, try_islands};
 use crate::{
     Design, Document, Id, MAX_COORD, Pin, Point, Result, Role, Shape, Side,
     geometry::{Indexed, Land, Sets, bounds_of, spacing_with},
-    land_outline, pad_at, pad_side,
+    contact_at, contact_land_outline, contact_side,
 };
 use rstar::RTree;
 use serde::{Deserialize, Serialize};
@@ -263,29 +263,33 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
                     None,
                 )?;
             }
-            let at = pad_at(inst, t).ok_or("invalid pad position")?;
-            // A round land is exactly its own capsule; anything else is measured by the real
-            // polygon the island reconstruction already uses.
-            let outline = match t.land() {
-                crate::Land::Circle { .. } => Vec::new(),
-                _ => land_outline(inst, t),
-            };
-            lands.push(Shaped {
-                land: Land {
-                    id: object,
-                    net,
-                    side: if t.hole().through() {
-                        Side::Both
-                    } else {
-                        pad_side(inst, t)
+            // Every package contact of the terminal is copper of its own: a repeated ground or
+            // an exposed pad is checked for edge, drill, ring, short and clearance like the first.
+            for c in t.resolved_contacts() {
+                let at = contact_at(inst, c.offset).ok_or("invalid pad position")?;
+                // A round land is exactly its own capsule; anything else is measured by the
+                // real polygon the island reconstruction already uses.
+                let outline = match c.land {
+                    crate::Land::Circle { .. } => Vec::new(),
+                    _ => contact_land_outline(inst, &c),
+                };
+                lands.push(Shaped {
+                    land: Land {
+                        id: object,
+                        net,
+                        side: if c.hole.through() {
+                            Side::Both
+                        } else {
+                            contact_side(inst, &c)
+                        },
+                        start: at,
+                        end: at,
+                        diameter: c.land.min_extent(),
+                        drill: c.hole.drill(),
                     },
-                    start: at,
-                    end: at,
-                    diameter: t.diameter(),
-                    drill: t.drill(),
-                },
-                outline,
-            });
+                    outline,
+                });
+            }
         }
     }
     for (&id, c) in &design.board.copper {
@@ -399,7 +403,10 @@ fn physical(design: &Design, lands: &[Shaped], report: &mut Report) -> Result<()
                 continue;
             }
             let (distance, location) = spacing_with(l, &shaped.outline, r, &other.outline);
-            if l.net.is_some() && l.net == r.net {
+            // Two contacts of one terminal are one function, joined inside the package: never a
+            // short or a clearance against each other, whether or not a net is attached yet.
+            if (l.net.is_some() && l.net == r.net) || (l.id == r.id && matches!(l.id, Object::Pin(_)))
+            {
                 if distance <= 0. {
                     sets.join(i, p.0);
                 }

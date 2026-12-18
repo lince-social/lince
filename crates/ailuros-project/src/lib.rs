@@ -20,6 +20,7 @@
 //! | [`dependencies`] | The Openness review: keyed by item, adoption and release gating |
 //! | [`endpoints`] | Bound occurrence ports as `lince_kernel::ports` endpoints, with their sheet pin, socket and pads (02) |
 //! | [`exchange`] | `mechanical/imports/*.step`, and the derived STEP AP242 and 3MF exports (04) |
+//! | [`material_evidence`] | `evidence/materials/`: coupon tables, their metadata and supplier packs (06) |
 //! | [`fidelity`] | `ailuros.fidelity/1` policy resolution |
 //! | [`firmware_records`] | `firmware/<folder>/installation.json` and `enrollment.json`: records that never enable anything (14) |
 //! | [`fmi`] | The optional FMI 3 provider: a second opinion, never a requirement |
@@ -63,6 +64,7 @@ pub mod dependencies;
 pub mod endpoints;
 pub mod error;
 pub mod exchange;
+pub mod material_evidence;
 pub mod fidelity;
 pub mod firmware_records;
 pub mod fmi;

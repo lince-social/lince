@@ -186,6 +186,7 @@ fn a_value_needs_its_unit_range_and_uncertainty_before_it_is_accepted() {
         value: 2500.,
         uncertainty: None,
         valid_k: (273.15, 373.15),
+        valid_pa: None,
         source: measured("C1"),
         revision: "1".into(),
     };

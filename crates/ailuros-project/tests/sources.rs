@@ -327,6 +327,22 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         "release/delivery.json".to_owned(),
         b"{\"schema\": \"ailuros.delivery/1\", \"history\": []}\n".to_vec(),
     );
+    // A material's evidence (06): a coupon table, its metadata and an offline supplier pack.
+    valid.insert(
+        "evidence/materials/coupon-c1.csv".to_owned(),
+        b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n".to_vec(),
+    );
+    valid.insert(
+        "evidence/materials/coupon-c1.json".to_owned(),
+        b"{\"source\": \"synthetic\", \"revision\": 1, \"temperature_C\": 20, \
+          \"absolute_bounds\": {\"length_mm\": 0.01, \"width_mm\": 0.01, \
+          \"thickness_mm\": 0.01, \"mass_g\": 0.02}}"
+            .to_vec(),
+    );
+    valid.insert(
+        "evidence/materials/sheet-7.json".to_owned(),
+        b"{\"schema\": 1, \"revision\": \"sheet-7\", \"entries\": []}".to_vec(),
+    );
     // The rating checks a run of the compiled circuit keeps (Blink): derived, though it ends in
     // `.json` under the recipes' folder.
     valid.insert(
@@ -464,7 +480,21 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 37] = [
+    let broken: [(&str, &[u8]); 42] = [
+        // Material evidence: a table without its units, metadata with no bounds, and a file of
+        // another kind under the evidence folder.
+        (
+            "evidence/materials/coupon-c1.csv",
+            b"sample_id,length,width,thickness,mass\nC1,100,20,2,10\n",
+        ),
+        ("evidence/materials/coupon-c1.json", b"{\"source\": \"synthetic\"}"),
+        ("evidence/materials/coupon-c1.xlsx", b"PK"),
+        // A delivery that is not IPC-2581 XML, and a delivery record that is no JSON object.
+        (
+            "release/divider.xml",
+            b"<?xml version=\"1.0\"?><Gerber/>",
+        ),
+        ("release/delivery.json", b"[]"),
         // A rating-check record of another schema.
         (
             "experiments/compiled.rating-checks.json",

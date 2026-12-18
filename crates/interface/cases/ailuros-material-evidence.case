@@ -1,0 +1,161 @@
+# Ailuros 06 · evidence imported into a material revision and queried (`06-materials.lingua`:
+# "Extend `lince_specimen::properties` and the evidence import behind
+# `crates/laboratory/src/material_import.rs`. Convert inputs to consistent units while retaining the
+# originals, source, preparation, orientation and limits. Store material revisions in `materials/`
+# and raw observations in `evidence/`. Give 07, 08 and 12 a query by property, direction and
+# operating point with an explicit unavailable result."), through the controls alone.
+# `crates/laboratory/src/material_import.rs` checks the same numbers, and a supplier pack, in code.
+#
+# The coupon of 06: 10.00 g over 100.00 × 20.00 × 2.00 mm is 2,500 kg/m³; with ±0.01 mm and ±0.02 g
+# the band, rounded outwards, is 2,481–2,520 kg/m³, so the accepted density is 2,500 ± 20 kg/m³.
+# The example's plate (80 × 40 × 8 mm, Ø10 bore) is (3200 − 25π) × 8 = 24,971.6815 mm³, so
+# 2,500 kg/m³ gives 62.4292 g.
+case ailuros_material_evidence
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Evidence"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Evidence*"
+
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "coupon-alloy"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "10 °C"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "30 °C"
+
+# The table is entered row by row, in the units of its header.
+click field "Evidence name" in "Ailuros Project"
+key Ctrl+A
+type "coupon-c1"
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C1,100.00,20.00"
+click button "Add sample" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: row C1,100.00,20.00 does not have the five columns. The sample is not entered."
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C1,100.00,20.00,2.00,10.00"
+click button "Add sample" in "Ailuros Project"
+wait for label "Observations" in "Ailuros Project" value "1 sample(s) · sample_id,length_mm,width_mm,thickness_mm,mass_g · C1,100.00,20.00,2.00,10.00"
+
+# Metadata without its bounds is refused; nothing is entered.
+click field "Observation metadata" in "Ailuros Project"
+key Ctrl+A
+type "{\"source\": \"synthetic\", \"revision\": 1, \"temperature_C\": 20}"
+click button "Import observations" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: *absolute_bounds*. Nothing is entered."
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# The whole metadata: a measured density in kg/m³ that keeps the rows as entered.
+click field "Observation metadata" in "Ailuros Project"
+key Ctrl+A
+type "{\"source\": \"synthetic\", \"revision\": 1, \"temperature_C\": 20, \"absolute_bounds\": {\"length_mm\": 0.01, \"width_mm\": 0.01, \"thickness_mm\": 0.01, \"mass_g\": 0.02}}"
+click button "Import observations" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Entered, not accepted: density 2* ± * kg/m3 measured on 1 coupon(s), band 2481–2520 kg/m³, kept as evidence/materials/coupon-c1.csv and evidence/materials/coupon-c1.json."
+wait for label "Material draft" in "Ailuros Project" value "coupon-alloy@1 · density 2* ± * kg/m3 valid 283.15–303.15 K from measured evidence/materials/coupon-c1.csv (supplied as C1,100.00,20.00,2.00,10.00 sample_id,length_mm,width_mm,thickness_mm,mass_g; 1 coupon(s) from synthetic, observations revision 1 (evidence/materials/coupon-c1.csv); measured at 20 °C; absolute bounds 0.01 mm length, 0.01 mm width, 0.01 mm thickness, 0.02 g mass; density 2481–2520 kg/m³)"
+wait for label "Observations" in "Ailuros Project" value "no sample entered"
+
+# The revision goes to materials/ and the table and metadata to evidence/, in one edit.
+click button "Start material" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Start material coupon-alloy@1 · * source(s) restaged: *evidence/materials/coupon-c1.csv, evidence/materials/coupon-c1.json*materials/library.json*applied as one guarded edit*"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# Other observations under the same name would rewrite the evidence a revision cites: refused.
+click field "Sample row" in "Ailuros Project"
+key Ctrl+A
+type "C2,100.00,20.00,2.00,10.10"
+click button "Add sample" in "Ailuros Project"
+click button "Import observations" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: evidence/materials/coupon-c1.csv already keeps other evidence*"
+click button "Clear samples" in "Ailuros Project"
+
+# The kept table read back as a file, for a second revision that cites the same evidence.
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Evidence file" in "Ailuros Project"
+key Ctrl+A
+type "evidence/materials/coupon-c1.csv"
+click button "Import evidence file" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "coupon-alloy@2 · density 2* ± * kg/m3 valid 283.15–303.15 K from measured evidence/materials/coupon-c1.csv (supplied as C1,100.00,20.00,2.00,10.00*"
+click button "Start material" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: the project already has a material coupon-alloy. Nothing changed."
+click button "Add revision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Add revision coupon-alloy@2 · * source(s) restaged: *materials/library.json*applied as one guarded edit*"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# The example's plate takes revision 2.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "coupon-alloy@2"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@2 · 62.429* g at 293.15 K"
+
+# The query 07, 08 and 12 ask: a value inside its limits, and an explicit unavailable result.
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Query direction" in "Ailuros Project"
+key Ctrl+A
+type "1,0,0"
+click field "Operating pressure" in "Ailuros Project"
+key Ctrl+A
+type "101.325 kPa"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@2 · 2500 ± 20 kg/m3"
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "thermal_conductivity"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@2 · thermal_conductivity unavailable: coupon-alloy@2 holds no value, relation or measurement for thermal_conductivity"
+click field "Queried property" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "400 K"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · coupon-alloy@2 · density unavailable: 400 K is outside the valid 283.15–303.15 K and is never extrapolated"
+click field "Query direction" in "Ailuros Project"
+key Ctrl+A
+type "0,0,0"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "Refused: \"0,0,0\" is no direction: it needs a nonzero axis."
+click field "Query direction" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "opening"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/opening.json · no material · density unavailable: mechanical/opening.json has no material assigned"
+
+# Undo takes the assignment back: the plate's question is unavailable again, never zero.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "Undo" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json has no material assigned"
+click button "Query property" in "Ailuros Project"
+wait for label "Property answer" in "Ailuros Project" value "mechanical/plate.json · no material · density unavailable: mechanical/plate.json has no material assigned"

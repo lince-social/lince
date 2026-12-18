@@ -9,13 +9,18 @@
 //! - **The original is never discarded.** [`Imported`] keeps the SI property *and* the
 //!   [`OriginalValue`]: the text as supplied, its unit, the preparation, the orientation and the
 //!   stated limits.
+//! - **An operating point.** [`query_at`] answers at an [`OperatingPoint`]: a temperature and a
+//!   pressure. A property imported with stated pressure limits ([`Property::valid_pa`]) is
+//!   unavailable outside them, exactly as outside its temperature range; one stated without them
+//!   holds at any pressure. [`query`] is the same question at the standard atmosphere.
 //! - **Direction.** A property with no declared axis is isotropic and a direction is ignored. A
 //!   property with a declared axis answers along that axis; a perpendicular query is answered by
 //!   the companion property `<name>.transverse` when one was measured, and otherwise is
 //!   unavailable. Rotating a ply therefore changes the directional response while mass does not
 //!   move.
 //! - **On disk** ([`MaterialRevision::to_json`], [`from_json`]): schema `lince.material/1`,
-//!   unknown fields refused, units explicit, and a no-op round trip byte-identical. The raw
+//!   unknown fields refused, units explicit, and a no-op round trip byte-identical. An imported
+//!   value keeps its [`OriginalValue`] in the revision ([`MaterialRevision::originals`]). The raw
 //!   coupon observations stay apart, for `evidence/` ([`Coupon`], [`read_csv`],
 //!   [`read_metadata`]).
 //!
@@ -67,6 +72,9 @@ pub struct Property {
     pub value: f64,
     pub uncertainty: Option<f64>,
     pub valid_k: (f64, f64),
+    /// The pressures the value was stated for, Pa, when its source states them; `None` holds at
+    /// any pressure.
+    pub valid_pa: Option<(f64, f64)>,
     pub source: Source,
     pub revision: String,
 }
@@ -88,6 +96,7 @@ impl Property {
             value,
             uncertainty: Some(uncertainty),
             valid_k,
+            valid_pa: None,
             source,
             revision: revision.to_owned(),
         };
@@ -113,6 +122,14 @@ impl Property {
                 self.name
             ));
         }
+        if let Some((lo, hi)) = self.valid_pa
+            && (!lo.is_finite() || !hi.is_finite() || lo < 0. || hi < lo)
+        {
+            return Err(format!(
+                "{}: the valid pressure range {lo}–{hi} Pa is not an interval from 0 Pa",
+                self.name
+            ));
+        }
         match self.uncertainty {
             None => Err(format!(
                 "{}: enter the uncertainty before accepting the value",
@@ -128,6 +145,33 @@ impl Property {
     /// Whether `at_k` is inside this property's validity interval.
     pub fn holds_at(&self, at_k: f64) -> bool {
         (self.valid_k.0..=self.valid_k.1).contains(&at_k)
+    }
+
+    /// Whether `pa` is inside this property's stated pressures; a property stated without them
+    /// holds at any pressure.
+    pub fn holds_at_pa(&self, pa: f64) -> bool {
+        self.valid_pa
+            .is_none_or(|(lo, hi)| (lo..=hi).contains(&pa))
+    }
+}
+
+/// Where a property is asked for: a temperature, K, and a pressure, Pa.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OperatingPoint {
+    pub kelvin: f64,
+    pub pascal: f64,
+}
+
+impl OperatingPoint {
+    /// The standard atmosphere, Pa.
+    pub const STANDARD_PA: f64 = 101_325.;
+
+    /// `kelvin` at the standard atmosphere.
+    pub fn at(kelvin: f64) -> OperatingPoint {
+        OperatingPoint {
+            kelvin,
+            pascal: Self::STANDARD_PA,
+        }
     }
 }
 
@@ -216,6 +260,9 @@ pub struct MaterialRevision {
     pub properties: BTreeMap<String, Property>,
     pub relations: BTreeMap<String, Relation>,
     pub directions: BTreeMap<String, [f64; 3]>,
+    /// The value each imported property was converted from, exactly as it was supplied, with its
+    /// preparation, orientation and limits. A property entered in SI has none.
+    pub originals: BTreeMap<String, OriginalValue>,
 }
 
 impl MaterialRevision {
@@ -229,19 +276,26 @@ impl MaterialRevision {
             properties: BTreeMap::new(),
             relations: BTreeMap::new(),
             directions: BTreeMap::new(),
+            originals: BTreeMap::new(),
         })
     }
 
-    /// Accepts a value: its unit, valid range and uncertainty are all checked first.
+    /// Accepts a value: its unit, valid range and uncertainty are all checked first. A value
+    /// entered this way replaces any imported one of the same name, and that one's original.
     pub fn accept(&mut self, property: Property) -> Result<()> {
         property.validate()?;
+        self.originals.remove(&property.name);
         self.properties.insert(property.name.clone(), property);
         Ok(())
     }
 
     /// Accepts an imported value, keeping its original alongside the SI one.
     pub fn accept_imported(&mut self, imported: &Imported) -> Result<()> {
-        self.accept(imported.si.clone())
+        imported.original.validate(&imported.si.name)?;
+        self.accept(imported.si.clone())?;
+        self.originals
+            .insert(imported.si.name.clone(), imported.original.clone());
+        Ok(())
     }
 
     pub fn relate(&mut self, name: &str, relation: Relation) -> Result<()> {
@@ -270,6 +324,7 @@ impl MaterialRevision {
     /// Removes a property. The value is gone, not zero: a later query says it is unavailable.
     pub fn remove(&mut self, name: &str) -> Option<Property> {
         self.relations.remove(name);
+        self.originals.remove(name);
         self.properties.remove(name)
     }
 
@@ -295,6 +350,7 @@ impl MaterialRevision {
                 .map(|(k, v)| (k.clone(), WireRelation::of(v)))
                 .collect(),
             directions: self.directions.clone(),
+            originals: self.originals.clone(),
         };
         serde_json::to_vec(&wire).unwrap_or_default()
     }
@@ -323,6 +379,15 @@ pub fn from_json(bytes: &[u8]) -> Result<MaterialRevision> {
     }
     for (name, axis) in &wire.directions {
         material.direct_exactly(name, *axis)?;
+    }
+    for (name, original) in wire.originals {
+        if !material.properties.contains_key(&name) {
+            return Err(format!(
+                "{name}: an original is kept for a property the revision does not hold"
+            ));
+        }
+        original.validate(&name)?;
+        material.originals.insert(name, original);
     }
     Ok(material)
 }
@@ -367,17 +432,37 @@ impl Answer {
     }
 }
 
-/// The value of `property` for `direction` at `at_k`, or exactly why there is none.
-///
-/// A relation of the same name refines the property it belongs to and answers in that property's
-/// unit; a relation with no such property cannot answer, because a number with no unit is not a
-/// property. The property's validity interval gates both.
+/// The value of `property` for `direction` at `at_k` and the standard atmosphere, or exactly why
+/// there is none ([`query_at`]).
 pub fn query(
     m: &MaterialRevision,
     property: &str,
     direction: Option<[f64; 3]>,
     at_k: f64,
 ) -> Answer {
+    query_at(m, property, direction, OperatingPoint::at(at_k))
+}
+
+/// The value of `property` for `direction` at the operating point `at`, or exactly why there is
+/// none: the query 07, 08 and 12 ask of a material revision.
+///
+/// A relation of the same name refines the property it belongs to and answers in that property's
+/// unit; a relation with no such property cannot answer, because a number with no unit is not a
+/// property. The property's validity interval gates both, and its stated pressures, when it has
+/// them, gate it the same way.
+pub fn query_at(
+    m: &MaterialRevision,
+    property: &str,
+    direction: Option<[f64; 3]>,
+    at: OperatingPoint,
+) -> Answer {
+    let at_k = at.kelvin;
+    if !at.pascal.is_finite() || at.pascal < 0. {
+        return Answer::Unavailable {
+            property: property.to_owned(),
+            reason: format!("{} Pa is not an operating pressure", at.pascal),
+        };
+    }
     if !at_k.is_finite() || at_k <= 0. {
         return Answer::Unavailable {
             property: property.to_owned(),
@@ -420,6 +505,18 @@ pub fn query(
             reason: format!(
                 "{at_k} K is outside the valid {}–{} K and is never extrapolated",
                 p.valid_k.0, p.valid_k.1
+            ),
+        };
+    }
+    if let Some(p) = stored
+        && !p.holds_at_pa(at.pascal)
+    {
+        let (lo, hi) = p.valid_pa.unwrap_or_default();
+        return Answer::Unavailable {
+            property: name,
+            reason: format!(
+                "{} Pa is outside the stated {lo}–{hi} Pa and is never extrapolated",
+                at.pascal
             ),
         };
     }
@@ -485,13 +582,33 @@ pub fn missing(m: &MaterialRevision, required: &[&str], at_k: f64) -> Vec<String
 }
 
 /// A value exactly as it was supplied, kept beside the converted one for ever.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OriginalValue {
     pub text: String,
     pub unit: String,
     pub preparation: String,
     pub orientation: Option<[f64; 3]>,
     pub limits: String,
+}
+
+impl OriginalValue {
+    /// Refuses an original that does not say what was supplied, how it was prepared and within
+    /// which limits.
+    pub fn validate(&self, name: &str) -> Result<()> {
+        if [&self.text, &self.unit, &self.preparation, &self.limits]
+            .iter()
+            .any(|s| s.trim().is_empty())
+        {
+            return Err(format!(
+                "{name}: an original keeps its text, unit, preparation and limits"
+            ));
+        }
+        if let Some(axis) = self.orientation {
+            checked_axis(name, axis)?;
+        }
+        Ok(())
+    }
 }
 
 /// An imported value: converted to SI, with its original retained.
@@ -794,6 +911,8 @@ struct WireMaterial {
     properties: BTreeMap<String, WireProperty>,
     relations: BTreeMap<String, WireRelation>,
     directions: BTreeMap<String, [f64; 3]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    originals: BTreeMap<String, OriginalValue>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -803,6 +922,8 @@ struct WireProperty {
     value: f64,
     uncertainty: Option<f64>,
     valid_k: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    valid_pa: Option<[f64; 2]>,
     source_kind: String,
     source_reference: String,
     revision: String,
@@ -815,6 +936,7 @@ impl WireProperty {
             value: p.value,
             uncertainty: p.uncertainty,
             valid_k: [p.valid_k.0, p.valid_k.1],
+            valid_pa: p.valid_pa.map(|(lo, hi)| [lo, hi]),
             source_kind: p.source.word().to_owned(),
             source_reference: p.source.evidence().to_owned(),
             revision: p.revision.clone(),
@@ -835,6 +957,7 @@ impl WireProperty {
             value: self.value,
             uncertainty: self.uncertainty,
             valid_k: (self.valid_k[0], self.valid_k[1]),
+            valid_pa: self.valid_pa.map(|[lo, hi]| (lo, hi)),
             source,
             revision: self.revision.clone(),
         })
@@ -948,6 +1071,7 @@ mod tests {
             value: 2500.,
             uncertainty: Some(1.),
             valid_k: (273., 373.),
+            valid_pa: None,
             source: Source::Supplier {
                 reference: "sheet".into(),
             },
@@ -994,5 +1118,58 @@ mod tests {
         let again = from_json(&bytes).expect("a readable material");
         assert_eq!(again, m);
         assert_eq!(again.to_json(), bytes);
+        // A revision with nothing imported writes no `originals` and no `valid_pa`, so documents
+        // saved before either existed read back byte for byte.
+        let text = String::from_utf8(bytes).expect("text");
+        assert!(!text.contains("originals") && !text.contains("valid_pa"), "{text}");
+    }
+
+    #[test]
+    fn an_imported_original_travels_with_its_property_and_only_with_it() {
+        let mut m = MaterialRevision::new("fixture-alloy", "1").expect("a material");
+        let mut imported = import(
+            "density",
+            OriginalValue {
+                text: "2.5".into(),
+                unit: "g/cm3".into(),
+                preparation: "as rolled".into(),
+                orientation: Some([0., 0., 1.]),
+                limits: "273.15–373.15 K, 90000–110000 Pa".into(),
+            },
+            Some(0.02),
+            (273.15, 373.15),
+            Source::Supplier {
+                reference: "sheet 7".into(),
+            },
+            "1",
+        )
+        .expect("imported");
+        imported.si.valid_pa = Some((90_000., 110_000.));
+        m.accept_imported(&imported).expect("accepted");
+        let bytes = m.to_json();
+        let again = from_json(&bytes).expect("reads");
+        assert_eq!(again.originals["density"], imported.original);
+        assert_eq!(again.properties["density"].valid_pa, Some((90_000., 110_000.)));
+        assert_eq!(query_at(&again, "density", None, OperatingPoint::at(293.15)).value(), Some(2500.));
+        assert!(
+            query_at(
+                &again,
+                "density",
+                None,
+                OperatingPoint {
+                    kelvin: 293.15,
+                    pascal: 200_000.
+                }
+            )
+            .reason()
+            .is_some_and(|r| r.contains("never extrapolated"))
+        );
+        // Removing the property removes its original; an original with no property is refused.
+        let mut removed = again.clone();
+        removed.remove("density");
+        assert!(removed.originals.is_empty());
+        let mut orphan: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
+        orphan["properties"] = serde_json::json!({});
+        assert!(from_json(&serde_json::to_vec(&orphan).expect("JSON")).is_err());
     }
 }

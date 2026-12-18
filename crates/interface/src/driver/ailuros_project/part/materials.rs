@@ -17,12 +17,40 @@
 //! and nothing changes. `Accept material` publishes the assignment; `Keep old material` keeps the
 //! assignment the part has. `Part material` shows the open part's revision and mass.
 //!
+//! **Any part of the project.** `Material part` (`plate`, or `mechanical/plate.json`) names the
+//! part these controls act on instead of the open one. A material belongs to the part's source,
+//! whatever records its geometry, so a part the feature editor does not open — the published
+//! example's parametric plate record — is assigned the same way, its volume from the record's
+//! closed form ([`volume_m3`]).
+//!
+//! **Import evidence.** `Evidence name` names the files the evidence is kept as, under
+//! `evidence/materials/` ([`lince_ailuros_project::material_evidence`]). A coupon table is entered
+//! one `Sample row` at a time (`C1,100.00,20.00,2.00,10.00`, in the units of the header
+//! `sample_id,length_mm,width_mm,thickness_mm,mass_g`; `Add sample`, `Clear samples`) with its
+//! `Observation metadata` (the JSON of its source, revision, `temperature_C` and
+//! `absolute_bounds`); `Import observations` turns it into a measured density for the draft
+//! ([`material_import::import_coupons`]), valid over `Valid from`–`Valid to`. `Import evidence
+//! file` reads an `Evidence file` — a file on this computer or a project member — that is an
+//! offline supplier pack (`.json`; the rows of `Pack material`,
+//! [`material_import::import_material`]) or a coupon table (`.csv`, with its metadata beside it as
+//! `.json`). Every value is converted to SI and keeps its original, source, preparation,
+//! orientation and limits (`Material draft` shows each original). `Start material` (a new
+//! material) or `Add revision` (a further revision of one the project holds) publishes the
+//! revision under `materials/` and the evidence exactly as it arrived under `evidence/` in one
+//! guarded edit, which Undo takes back whole.
+//!
+//! **Ask a property.** `Queried property`, `Query direction` (`x,y,z` in the material's axes, or
+//! empty), `Operating temperature` and `Operating pressure`, then `Query property`: `Property
+//! answer` gives the value the open part's material holds there, or exactly why it holds none.
+//! [`property_of`] is that same query for 07, 08 and 12.
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::material_evidence::FOLDER as EVIDENCE;
 use lince_ailuros_project::objects::ObjectRef;
 use lince_ailuros_project::release::MaterialUse;
 use lince_ailuros_project::session::{Edit, Session};
@@ -31,9 +59,11 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_specimen::properties::library::{self, Assigned, Change, Library};
-use lince_specimen::properties::material::{MaterialRevision, Source};
-use lince_world::cad::history::{self as cad, History};
+use lince_laboratory::material_import;
+use lince_specimen::properties::library::{self, Assigned, Change, Library, PropertyOf};
+use lince_specimen::properties::material::{Imported, MaterialRevision, OperatingPoint, Source};
+use lince_specimen::properties::pack::Pack;
+use lince_world::cad::history as cad;
 
 use super::super::{Castle, Shared, caption};
 use super::{Editor, current, field, status};
@@ -42,6 +72,13 @@ use super::{Editor, current, field, status};
 struct Materials {
     /// The material being entered, before `Start material`.
     draft: RefCell<Option<MaterialRevision>>,
+    /// The evidence the draft's imported values came from, by the member it is kept as, with its
+    /// bytes exactly as they arrived: published with the draft.
+    evidence: RefCell<Vec<(String, Vec<u8>)>>,
+    /// The coupon table's rows entered so far, as typed.
+    samples: RefCell<Vec<String>>,
+    samples_text: Signal<Arc<str>>,
+    answer: Signal<Arc<str>>,
     /// The previewed assignment: the part, the revision and the document it was previewed on.
     pending: RefCell<Option<(String, Assigned, Option<Vec<u8>>)>>,
     effect: Signal<Arc<str>>,
@@ -58,6 +95,70 @@ pub(crate) fn material_of(session: &Session, region: &str) -> Option<MaterialUse
         material: assigned.material.clone(),
         revision: assigned.revision.clone(),
     })
+}
+
+/// `property` of the material assigned to `region` (a part, `mechanical/<part>.json`), along
+/// `direction` in the material's axes, at `at`: the value with its unit, uncertainty and the
+/// revision that answered, or why there is none. The one query 07, 08 and 12 ask of a region.
+pub(crate) fn property_of(
+    session: &Session,
+    region: &str,
+    property: &str,
+    direction: Option<[f64; 3]>,
+    at: OperatingPoint,
+) -> PropertyOf {
+    match Library::read_or_empty(session.bytes_of(library::PATH)) {
+        Ok(library) => library::property_of(&library, region, property, direction, at),
+        Err(why) => PropertyOf {
+            region: region.to_owned(),
+            assigned: None,
+            answer: lince_specimen::properties::material::Answer::Unavailable {
+                property: property.to_owned(),
+                reason: format!("{} does not read: {why}", library::PATH),
+            },
+        },
+    }
+}
+
+/// A pressure as typed: pascals (`101325`, `101325 Pa`) or kilopascals (`101.325 kPa`).
+fn pascal(text: &str) -> Result<f64, String> {
+    let t = text.trim();
+    let (number, factor) = if let Some(n) = t.strip_suffix("kPa") {
+        (n, 1e3)
+    } else {
+        (t.strip_suffix("Pa").unwrap_or(t), 1.)
+    };
+    let v: f64 = number
+        .trim()
+        .parse()
+        .map_err(|_| format!("{text:?} is no pressure: write Pa, or kPa"))?;
+    let pa = v * factor;
+    if !(pa.is_finite() && pa >= 0.) {
+        return Err(format!("{text:?} is not a pressure from 0 Pa"));
+    }
+    Ok(pa)
+}
+
+/// A direction as typed: `x,y,z` in the material's axes, or nothing for an isotropic question.
+fn direction(text: &str) -> Result<Option<[f64; 3]>, String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let parts: Vec<&str> = t.split(',').map(str::trim).collect();
+    let [x, y, z] = parts.as_slice() else {
+        return Err(format!("{text:?} is no direction: write x,y,z, such as 1,0,0"));
+    };
+    let mut out = [0.; 3];
+    for (slot, part) in out.iter_mut().zip([x, y, z]) {
+        *slot = part
+            .parse()
+            .map_err(|_| format!("{text:?} is no direction: {part:?} is no number"))?;
+    }
+    if out.iter().any(|v| !v.is_finite()) || out.iter().all(|v| *v == 0.) {
+        return Err(format!("{text:?} is no direction: it needs a nonzero axis"));
+    }
+    Ok(Some(out))
 }
 
 /// A temperature as typed: kelvin (`293.15`, `293.15 K`) or Celsius (`20 °C`, `20 C`).
@@ -112,15 +213,59 @@ fn source(session: &Session, kind: &str, evidence: &str) -> Result<Source, Strin
     }
 }
 
-/// The open part's volume, m³: its closed form, else the solid kernel's record of this revision.
-fn volume_m3(session: &Session, path: &str, history: &History) -> Result<f64, String> {
-    if let Ok(built) = cad::rebuild(history)
-        && built.solid.volume_mm3 > 0.
-    {
-        return Ok(built.solid.volume_mm3 * 1e-9);
+/// A part's volume, m³. A feature history (04): its closed form, else the solid kernel's record of
+/// this revision. A parametric plate record — the published example's `mechanical/plate.json`,
+/// the bracket dimensions a Dimensioned solid keeps — its exact closed form
+/// ([`lince_laboratory::bracket::Sketch::volume_mm3`]).
+fn volume_m3(session: &Session, path: &str) -> Result<f64, String> {
+    let bytes = session
+        .bytes_of(path)
+        .ok_or_else(|| format!("{path} is not in this project"))?;
+    if let Ok(history) = cad::from_json(bytes) {
+        if let Ok(built) = cad::rebuild(&history)
+            && built.solid.volume_mm3 > 0.
+        {
+            return Ok(built.solid.volume_mm3 * 1e-9);
+        }
+        let record = super::exchange::solid_record(session, path)?;
+        return Ok(record.mass().0 * 1e-9);
     }
-    let record = super::exchange::solid_record(session, path)?;
-    Ok(record.mass().0 * 1e-9)
+    match serde_json::from_slice::<lince_laboratory::bracket::Sketch>(bytes) {
+        Ok(plate) => Ok(plate
+            .volume_mm3()
+            .map_err(|why| format!("{path} is no buildable plate: {why}"))?
+            * 1e-9),
+        Err(_) => Err(format!(
+            "{path} is neither a feature history nor a parametric plate record, so it has no \
+             volume"
+        )),
+    }
+}
+
+/// The part a material control acts on: the one named in `Material part` (`plate`, or
+/// `mechanical/plate.json`), else the part open in the editor. A named part need not be one the
+/// editor opens: a material belongs to the part's source, whatever records its geometry.
+fn target(shared: &Shared, editor: &Editor, typed: &str) -> Result<String, String> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return current(shared, editor).map(|(path, _, _)| path).ok_or_else(|| {
+            "press New part or Edit part first, or name the part in Material part".to_owned()
+        });
+    }
+    let path = if typed.starts_with("mechanical/") {
+        typed.to_owned()
+    } else {
+        format!("mechanical/{typed}.json")
+    };
+    if !library::valid_region(&path) {
+        return Err(format!(
+            "{typed:?} is no part: name it as plate or mechanical/plate.json"
+        ));
+    }
+    if shared.session.borrow().bytes_of(&path).is_none() {
+        return Err(format!("this project has no part {path}"));
+    }
+    Ok(path)
 }
 
 fn draft_text(draft: &Option<MaterialRevision>) -> String {
@@ -132,17 +277,33 @@ fn draft_text(draft: &Option<MaterialRevision>) -> String {
             m.identity(),
             m.properties
                 .values()
-                .map(|p| format!(
-                    "{} {} ± {} {} valid {}–{} K from {} {}",
-                    p.name,
-                    p.value,
-                    p.uncertainty.unwrap_or(f64::NAN),
-                    p.unit,
-                    p.valid_k.0,
-                    p.valid_k.1,
-                    p.source.word(),
-                    p.source.evidence()
-                ))
+                .map(|p| {
+                    let mut line = format!(
+                        "{} {} ± {} {} valid {}–{} K from {} {}",
+                        p.name,
+                        p.value,
+                        p.uncertainty.unwrap_or(f64::NAN),
+                        p.unit,
+                        p.valid_k.0,
+                        p.valid_k.1,
+                        p.source.word(),
+                        p.source.evidence()
+                    );
+                    if let Some((lo, hi)) = p.valid_pa {
+                        line.push_str(&format!(" at {lo}–{hi} Pa"));
+                    }
+                    if let Some(o) = m.originals.get(&p.name) {
+                        line.push_str(&format!(
+                            " (supplied as {} {}; {}; {}",
+                            o.text, o.unit, o.preparation, o.limits
+                        ));
+                        if let Some([x, y, z]) = o.orientation {
+                            line.push_str(&format!("; along {x},{y},{z}"));
+                        }
+                        line.push(')');
+                    }
+                    line
+                })
                 .collect::<Vec<_>>()
                 .join(" | ")
         ),
@@ -152,6 +313,10 @@ fn draft_text(draft: &Option<MaterialRevision>) -> String {
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
     let m = Rc::new(Materials {
         draft: RefCell::default(),
+        evidence: RefCell::default(),
+        samples: RefCell::default(),
+        samples_text: w.signal(Arc::<str>::from("no sample entered")),
+        answer: w.signal(Arc::<str>::from("no property asked")),
         pending: RefCell::default(),
         effect: w.signal(Arc::<str>::from("no material previewed")),
         draft_text: w.signal(Arc::<str>::from("no material entered")),
@@ -238,6 +403,16 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             })();
             match entered {
                 Ok(draft) => {
+                    // A different material or revision starts afresh: evidence read for the old
+                    // draft is not published with this one.
+                    let continuing = m
+                        .draft
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|d| d.id == draft.id && d.revision == draft.revision);
+                    if !continuing {
+                        m.evidence.borrow_mut().clear();
+                    }
                     let said = draft_text(&Some(draft.clone()));
                     *m.draft.borrow_mut() = Some(draft);
                     w.set(m.draft_text, Arc::from(said.as_str()));
@@ -257,16 +432,27 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                 return v.say(w, "Refused: enter a property first, then Start material.");
             };
             let what = format!("Start material {}", draft.identity());
-            if publish(w, &v, &shared, &what, &Change::Start(draft)) {
-                m.draft.borrow_mut().take();
-                w.set(m.draft_text, Arc::from("no material entered"));
-            }
+            publish_draft(w, &v, &shared, &m, &what, &Change::Start(draft));
+        });
+    }
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Add revision", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(draft) = m.draft.borrow().clone() else {
+                return v.say(w, "Refused: enter a property first, then Add revision.");
+            };
+            let what = format!("Add revision {}", draft.identity());
+            publish_draft(w, &v, &shared, &m, &what, &Change::Revise(draft));
         });
     }
     {
         let m = m.clone();
         look::button(w, row, "Discard material", move |w| {
             m.draft.borrow_mut().take();
+            m.evidence.borrow_mut().clear();
             w.set(m.draft_text, Arc::from("no material entered"));
         });
     }
@@ -275,16 +461,188 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Material draft", move |w| w.get(m.draft_text));
     }
 
+    // Evidence: a coupon table entered here, or a pack or table read from a file.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Evidence name");
+    let evidence_name = field(w, row, "Evidence name", "coupon-c1", 110.);
+    caption(w, row, "Sample row");
+    let sample_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Sample row",
+        "",
+        256,
+    );
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Add sample", move |w| {
+            let typed = look::field_text(w, sample_field);
+            let mut rows = m.samples.borrow().clone();
+            rows.push(typed.clone());
+            match lince_specimen::properties::material::read_csv(&coupon_table(&rows)) {
+                Ok(_) => {
+                    *m.samples.borrow_mut() = rows;
+                    let said = samples_text(&m.samples.borrow());
+                    w.set(m.samples_text, Arc::from(said.as_str()));
+                }
+                Err(why) => v.say(w, format!("Refused: {why}. The sample is not entered.")),
+            }
+        });
+    }
+    {
+        let m = m.clone();
+        look::button(w, row, "Clear samples", move |w| {
+            m.samples.borrow_mut().clear();
+            w.set(m.samples_text, Arc::from("no sample entered"));
+        });
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Observations", move |w| w.get(m.samples_text));
+    }
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Observation metadata");
+    let metadata_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(420.)),
+        "Observation metadata",
+        "",
+        2048,
+    );
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Import observations", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let name = text(w, evidence_name);
+            let rows = m.samples.borrow().clone();
+            let metadata = text(w, metadata_field);
+            let (from, to) = (text(w, from_field), text(w, to_field));
+            let (id, revision) = (text(w, id_field), text(w, revision_field));
+            let read = (|| -> Result<Read, String> {
+                if rows.is_empty() {
+                    return Err("enter a Sample row and press Add sample first".into());
+                }
+                let valid_k = (kelvin(&from)?, kelvin(&to)?);
+                coupons(
+                    &name,
+                    coupon_table(&rows).into_bytes(),
+                    metadata.into_bytes(),
+                    valid_k,
+                    &revision,
+                )
+            })();
+            let landed = take_in(w, &v, &shared, &m, &id, &revision, read);
+            if landed {
+                m.samples.borrow_mut().clear();
+                w.set(m.samples_text, Arc::from("no sample entered"));
+            }
+        });
+    }
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Evidence file");
+    let file_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(260.)),
+        "Evidence file",
+        "",
+        1024,
+    );
+    caption(w, row, "Pack material");
+    let pack_field = field(w, row, "Pack material", "", 130.);
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Import evidence file", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let name = text(w, evidence_name);
+            let typed = text(w, file_field);
+            let material = text(w, pack_field);
+            let (from, to) = (text(w, from_field), text(w, to_field));
+            let (id, revision) = (text(w, id_field), text(w, revision_field));
+            let read = (|| -> Result<Read, String> {
+                let session = shared.session.borrow();
+                let bytes = evidence_bytes(&session, &typed)?;
+                if typed.ends_with(".json") {
+                    pack(&name, bytes, &material, &revision)
+                } else if let Some(stem) = typed.strip_suffix(".csv") {
+                    let metadata = evidence_bytes(&session, &format!("{stem}.json"))?;
+                    let valid_k = (kelvin(&from)?, kelvin(&to)?);
+                    coupons(&name, bytes, metadata, valid_k, &revision)
+                } else {
+                    Err(format!(
+                        "{typed:?} is no evidence file: an offline supplier pack .json, or a \
+                         coupon table .csv with its metadata .json beside it"
+                    ))
+                }
+            })();
+            take_in(w, &v, &shared, &m, &id, &revision, read);
+        });
+    }
+
+    // Ask the part's material for a property at an operating point. `Material part` names the
+    // part both this row and the assignment below act on; empty, the open part.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Material part");
+    let part_field = field(w, row, "Material part", "", 110.);
+    caption(w, row, "Queried property");
+    let query_field = field(w, row, "Queried property", "density", 150.);
+    caption(w, row, "Query direction");
+    let direction_field = field(w, row, "Query direction", "", 80.);
+    caption(w, row, "Operating pressure");
+    let pressure_field = field(w, row, "Operating pressure", "101325 Pa", 90.);
+    // The operating temperature is the one the material preview uses, below.
+    let at_field = {
+        caption(w, row, "Operating temperature");
+        field(w, row, "Operating temperature", "293.15 K", 80.)
+    };
+    {
+        let (v, e, m) = (view.clone(), editor.clone(), m.clone());
+        look::button(w, row, "Query property", move |w| {
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let asked = (|| -> Result<String, String> {
+                let shared = v.shared(w).ok_or("open or start a project first")?;
+                let path = target(&shared, &e, &text(w, part_field))?;
+                let property = text(w, query_field);
+                if property.is_empty() {
+                    return Err("name the property in Queried property".into());
+                }
+                let at = OperatingPoint {
+                    kelvin: kelvin(&text(w, at_field))?,
+                    pascal: pascal(&text(w, pressure_field))?,
+                };
+                let toward = direction(&text(w, direction_field))?;
+                let answer = property_of(&shared.session.borrow(), &path, &property, toward, at);
+                Ok(answer.summary())
+            })();
+            let said = asked.unwrap_or_else(|why| format!("Refused: {why}."));
+            w.set(m.answer, Arc::from(said.as_str()));
+        });
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Property answer", move |w| w.get(m.answer));
+    }
+
     let row = look::wrap_row(w, section);
     caption(w, row, "Assign material");
     let assign_field = field(w, row, "Assign material", "pa12@1", 110.);
-    caption(w, row, "Operating temperature");
-    let at_field = field(w, row, "Operating temperature", "293.15 K", 80.);
     {
         let (v, e, m) = (view.clone(), editor.clone(), m.clone());
         look::button(w, row, "Preview material", move |w| {
-            let typed = (look::field_text(w, assign_field), look::field_text(w, at_field));
-            preview(w, &v, &e, &m, &typed.0, &typed.1)
+            let typed = (
+                look::field_text(w, assign_field),
+                look::field_text(w, at_field),
+                look::field_text(w, part_field),
+            );
+            preview(w, &v, &e, &m, &typed.0, &typed.1, &typed.2)
         });
     }
     {
@@ -316,12 +674,19 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Material effect", move |w| w.get(m.effect));
     }
     let v = view.clone();
-    status(w, section, view, editor, "Part material", move |w, _, part| {
-        let Some((path, history, _)) = part else {
-            return "no part".to_owned();
-        };
+    status(w, section, view, editor, "Part material", move |w, e, _| {
         let Some(shared) = v.shared(w) else {
             return "no project opened".to_owned();
+        };
+        // Tracked, so the line follows the part named as it is typed.
+        let typed = w
+            .field_value(part_field)
+            .map(|(text, _)| text.to_string())
+            .unwrap_or_default();
+        let path = match target(&shared, e, &typed) {
+            Ok(path) => path,
+            Err(_) if typed.trim().is_empty() => return "no part".to_owned(),
+            Err(why) => return why,
         };
         let session = shared.session.borrow();
         let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
@@ -331,7 +696,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let Some(assigned) = library.assigned(&path) else {
             return format!("{path} has no material assigned");
         };
-        let mass = match (volume_m3(&session, &path, &history), library.revision(assigned)) {
+        let mass = match (volume_m3(&session, &path), library.revision(assigned)) {
             (Ok(volume), Some(m)) => match library::mass(m, volume, 293.15) {
                 Ok((kg, u)) => format!("{} ± {} g at 293.15 K", kg * 1e3, u * 1e3),
                 Err(why) => format!("mass unavailable ({why})"),
@@ -351,6 +716,263 @@ fn publish(
     what: &str,
     change: &Change,
 ) -> bool {
+    publish_with(w, view, shared, what, change, &[])
+}
+
+/// The largest evidence file read, bytes: the bound of an offline pack.
+const MAX_EVIDENCE_BYTES: usize = 1024 * 1024;
+
+/// Evidence read for the draft: its values converted to SI with their originals, the files it
+/// is kept as under `evidence/materials/` with their bytes as they arrived, and what was read.
+struct Read {
+    imported: Vec<Imported>,
+    files: Vec<(String, Vec<u8>)>,
+    said: String,
+}
+
+/// The coupon table the entered rows make: the header with the units, then each row as typed.
+fn coupon_table(rows: &[String]) -> String {
+    let mut text = format!("{}\n", material_import::COUPON_HEADER);
+    for row in rows {
+        text.push_str(row.trim());
+        text.push('\n');
+    }
+    text
+}
+
+fn samples_text(rows: &[String]) -> String {
+    if rows.is_empty() {
+        return "no sample entered".to_owned();
+    }
+    format!(
+        "{} sample(s) · {} · {}",
+        rows.len(),
+        material_import::COUPON_HEADER,
+        rows.join(" · ")
+    )
+}
+
+/// The member a piece of evidence named `name` is kept as, with its extension.
+fn evidence_path(name: &str, extension: &str) -> Result<String, String> {
+    if !library::valid_id(name) {
+        return Err(format!(
+            "{name:?} is no Evidence name: lower-case letters, digits and dashes, such as coupon-c1"
+        ));
+    }
+    Ok(format!("{EVIDENCE}{name}.{extension}"))
+}
+
+/// A coupon table and its metadata read as a measured density.
+fn coupons(
+    name: &str,
+    table: Vec<u8>,
+    metadata: Vec<u8>,
+    valid_k: (f64, f64),
+    revision: &str,
+) -> Result<Read, String> {
+    let (csv_path, json_path) = (evidence_path(name, "csv")?, evidence_path(name, "json")?);
+    let text = std::str::from_utf8(&table).map_err(|_| "a coupon table is UTF-8 text")?;
+    let read = material_import::import_coupons(text, &metadata, &csv_path, valid_k, revision)?;
+    let said = format!(
+        "density {} ± {} kg/m3 measured on {} coupon(s), band {}–{} kg/m³, kept as {csv_path} \
+         and {json_path}",
+        read.imported.si.value,
+        read.imported.si.uncertainty.unwrap_or(f64::NAN),
+        read.coupons,
+        read.band.low_kg_m3,
+        read.band.high_kg_m3
+    );
+    Ok(Read {
+        imported: vec![read.imported],
+        files: vec![(csv_path, table), (json_path, metadata)],
+        said,
+    })
+}
+
+/// The rows an offline supplier pack states for `material`.
+fn pack(name: &str, bytes: Vec<u8>, material: &str, revision: &str) -> Result<Read, String> {
+    let path = evidence_path(name, "json")?;
+    if material.trim().is_empty() {
+        return Err("name the pack's material in Pack material".into());
+    }
+    let pack = Pack::import(&bytes)?;
+    let imported = material_import::import_material(&pack, material.trim(), revision, &path)?;
+    let said = format!(
+        "{} row(s) of {} from pack {}, kept as {path}",
+        imported.len(),
+        material.trim(),
+        pack.revision
+    );
+    Ok(Read {
+        imported,
+        files: vec![(path, bytes)],
+        said,
+    })
+}
+
+/// The bytes `typed` names: a member of the project, else a file on this computer, within the
+/// evidence bound.
+fn evidence_bytes(session: &Session, typed: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Err(
+            "name a file in Evidence file: a file on this computer, or a project member such as \
+             evidence/materials/coupon-c1.csv"
+                .into(),
+        );
+    }
+    let bytes = match session.bytes_of(typed) {
+        Some(bytes) => bytes.to_vec(),
+        None => {
+            let file = std::fs::File::open(crate::place_form::path(typed))
+                .map_err(|e| format!("{typed} cannot be read: {e}"))?;
+            let mut bytes = Vec::new();
+            file.take(MAX_EVIDENCE_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| format!("{typed} cannot be read: {e}"))?;
+            bytes
+        }
+    };
+    if bytes.len() > MAX_EVIDENCE_BYTES {
+        return Err(format!("{typed} is above the {MAX_EVIDENCE_BYTES} bytes evidence may hold"));
+    }
+    Ok(bytes)
+}
+
+/// Whether `path` may keep `bytes`: it is new, or already keeps exactly these. Evidence a revision
+/// cites is never replaced by other bytes under the same name.
+fn may_keep(
+    session: &Session,
+    pending: &[(String, Vec<u8>)],
+    path: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let held = session.bytes_of(path).or_else(|| {
+        pending
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, b)| b.as_slice())
+    });
+    match held {
+        Some(held) if held != bytes => Err(format!(
+            "{path} already keeps other evidence, which a revision may cite: name this evidence \
+             differently in Evidence name"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Takes what `read` holds into the draft of `id`@`revision`, or says why not; nothing is
+/// published yet. Whether it was taken.
+fn take_in(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    m: &Rc<Materials>,
+    id: &str,
+    revision: &str,
+    read: Result<Read, String>,
+) -> bool {
+    let taken = (|| -> Result<(MaterialRevision, Read, bool), String> {
+        let read = read?;
+        if !library::valid_id(id) {
+            return Err(format!(
+                "{id:?} is no material id: lower-case letters, digits and dashes"
+            ));
+        }
+        let continuing = m
+            .draft
+            .borrow()
+            .as_ref()
+            .is_some_and(|d| d.id == id && d.revision == revision);
+        let pending = if continuing {
+            m.evidence.borrow().clone()
+        } else {
+            Vec::new()
+        };
+        let session = shared.session.borrow();
+        for (path, bytes) in &read.files {
+            may_keep(&session, &pending, path, bytes)?;
+        }
+        let mut draft = match m.draft.borrow().clone() {
+            Some(d) if continuing => d,
+            _ => MaterialRevision::new(id, revision)?,
+        };
+        for imported in &read.imported {
+            draft.accept_imported(imported)?;
+        }
+        Ok((draft, read, continuing))
+    })();
+    match taken {
+        Ok((draft, read, continuing)) => {
+            let mut evidence = m.evidence.borrow_mut();
+            if !continuing {
+                evidence.clear();
+            }
+            for (path, bytes) in read.files {
+                if !evidence.iter().any(|(p, _)| *p == path) {
+                    evidence.push((path, bytes));
+                }
+            }
+            drop(evidence);
+            let text = draft_text(&Some(draft.clone()));
+            *m.draft.borrow_mut() = Some(draft);
+            w.set(m.draft_text, Arc::from(text.as_str()));
+            view.say(w, format!("Entered, not accepted: {}.", read.said));
+            true
+        }
+        Err(why) => {
+            view.say(w, format!("Refused: {why}. Nothing is entered."));
+            false
+        }
+    }
+}
+
+/// Publishes the draft by `change` with the evidence its imported values came from, as one
+/// guarded edit; on success the draft is done.
+fn publish_draft(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    m: &Rc<Materials>,
+    what: &str,
+    change: &Change,
+) {
+    let evidence = m.evidence.borrow().clone();
+    let checked = (|| -> Result<Vec<(String, Vec<u8>)>, String> {
+        let session = shared.session.borrow();
+        let mut kept = Vec::new();
+        for (path, bytes) in &evidence {
+            may_keep(&session, &[], path, bytes)?;
+            // A file the project already keeps byte for byte is cited, not written again.
+            if session.bytes_of(path).is_none() {
+                kept.push((path.clone(), bytes.clone()));
+            }
+        }
+        Ok(kept)
+    })();
+    let kept = match checked {
+        Ok(kept) => kept,
+        Err(why) => return view.say(w, format!("Refused: {why}. Nothing changed.")),
+    };
+    if publish_with(w, view, shared, what, change, &kept) {
+        m.draft.borrow_mut().take();
+        m.evidence.borrow_mut().clear();
+        w.set(m.draft_text, Arc::from("no material entered"));
+    }
+}
+
+/// Applies `change` to the project's material document, with each piece of `evidence` written as
+/// its own new member, as one guarded edit. Whether it landed.
+fn publish_with(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    what: &str,
+    change: &Change,
+    evidence: &[(String, Vec<u8>)],
+) -> bool {
     let read = Library::read_or_empty(shared.session.borrow().bytes_of(library::PATH));
     let mut library = match read {
         Ok(library) => library,
@@ -364,17 +986,29 @@ fn publish(
         return false;
     }
     let bytes = library.write();
-    super::super::apply_edit(
-        w,
-        view,
-        shared,
-        what,
-        Edit::Source {
-            path: library::PATH.to_owned(),
-            bytes: bytes.clone(),
-        },
-    );
-    shared.session.borrow().bytes_of(library::PATH) == Some(bytes.as_slice())
+    let document = Edit::Source {
+        path: library::PATH.to_owned(),
+        bytes: bytes.clone(),
+    };
+    let edit = if evidence.is_empty() {
+        document
+    } else {
+        let mut edits: Vec<Edit> = evidence
+            .iter()
+            .map(|(path, bytes)| Edit::Source {
+                path: path.clone(),
+                bytes: bytes.clone(),
+            })
+            .collect();
+        edits.push(document);
+        Edit::Batch(edits)
+    };
+    super::super::apply_edit(w, view, shared, what, edit);
+    let session = shared.session.borrow();
+    session.bytes_of(library::PATH) == Some(bytes.as_slice())
+        && evidence
+            .iter()
+            .all(|(path, kept)| session.bytes_of(path) == Some(kept.as_slice()))
 }
 
 /// `Preview material`: what assigning the typed revision does to the open part. Nothing changes.
@@ -385,6 +1019,7 @@ fn preview(
     m: &Rc<Materials>,
     typed: &str,
     at: &str,
+    part: &str,
 ) {
     let refuse = |w: &mut World, why: String| {
         m.pending.borrow_mut().take();
@@ -393,8 +1028,9 @@ fn preview(
     let Some(shared) = view.shared(w) else {
         return refuse(w, "open or start a project first".into());
     };
-    let Some((path, history, _)) = current(&shared, editor) else {
-        return refuse(w, "press New part first: a material is assigned to a part".into());
+    let path = match target(&shared, editor, part) {
+        Ok(path) => path,
+        Err(why) => return refuse(w, why),
     };
     let found = (|| -> Result<(Assigned, String, Option<Vec<u8>>), String> {
         let assigned = Assigned::parse(typed)?;
@@ -405,7 +1041,7 @@ fn preview(
         if library.assigned(&path) == Some(&assigned) {
             return Err(format!("{path} already has {}", assigned.identity()));
         }
-        let volume = volume_m3(&session, &path, &history)?;
+        let volume = volume_m3(&session, &path)?;
         let effect = library::effect(&library, &path, &assigned, volume, at_k)?;
         Ok((assigned, effect.summary(), held))
     })();

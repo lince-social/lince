@@ -7,6 +7,11 @@
 # The 04 plate, 80 × 40 × 8 mm with a Ø10 bore: (3200 − 25π) × 8 = 24,971.6815 mm³. By hand:
 #   - steel, 7,850 ± 20 kg/m³: 196.0277 g ± 0.4994 g;
 #   - the polymer, 2.5 ± 0.02 g/cm³ (2,500 ± 20 kg/m³): 62.4292 g ± 0.4994 g.
+#
+# The example already holds `mechanical/plate.json`, a parametric plate record (80 × 40 × 8 mm,
+# Ø10 bore) that the feature editor does not open, so the part built here is `carrier`, the same
+# dimensions. The example's own plate then takes steel@1 by name (`Material part`), its volume
+# from the record's closed form: the same 24,971.6815 mm³ and 196.0277 g.
 case ailuros_material_assign
 tags interface ailuros
 timeout 120
@@ -20,9 +25,9 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a del
 
 click field "Part name" in "Ailuros Project"
 key Ctrl+A
-type "plate"
+type "carrier"
 click button "New part" in "Ailuros Project"
-wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json*"
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json*"
 click field "Sketch width" in "Ailuros Project"
 key Ctrl+A
 type "80 mm"
@@ -51,7 +56,7 @@ type "0 mm"
 click button "Cut hole" in "Ailuros Project"
 click button "Accept change" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
-wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json has no material assigned"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json has no material assigned"
 
 # A value with no uncertainty is refused before it is accepted.
 click field "Material id" in "Ailuros Project"
@@ -137,23 +142,41 @@ click field "Operating temperature" in "Ailuros Project"
 key Ctrl+A
 type "293.15 K"
 click button "Preview material" in "Ailuros Project"
-wait for label "Material effect" in "Ailuros Project" value "mechanical/plate.json: no material → steel@1 at 293.15 K · mass none → 196.028 ± 0.499434 g for 24971.7 mm³ · density none → 7850 ± 20 kg/m3 · not assigned*"
+wait for label "Material effect" in "Ailuros Project" value "mechanical/carrier.json: no material → steel@1 at 293.15 K · mass none → 196.028 ± 0.499434 g for 24971.7 mm³ · density none → 7850 ± 20 kg/m3 · not assigned*"
 click button "Accept material" in "Ailuros Project"
-wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02* g at 293.15 K"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · steel@1 · 196.02* g at 293.15 K"
 
 # The substitute's effect is shown, and the old assignment is kept.
 click field "Assign material" in "Ailuros Project"
 key Ctrl+A
 type "polymer@1"
 click button "Preview material" in "Ailuros Project"
-wait for label "Material effect" in "Ailuros Project" value "mechanical/plate.json: steel@1 → polymer@1 at 293.15 K · mass 196.028 ± 0.499434 g → 62.4292 ± 0.499434 g for 24971.7 mm³ · density 7850 ± 20 kg/m3 → 2.5 ± 0.02 g/cm3 · not assigned*"
+wait for label "Material effect" in "Ailuros Project" value "mechanical/carrier.json: steel@1 → polymer@1 at 293.15 K · mass 196.028 ± 0.499434 g → 62.4292 ± 0.499434 g for 24971.7 mm³ · density 7850 ± 20 kg/m3 → 2.5 ± 0.02 g/cm3 · not assigned*"
 click button "Keep old material" in "Ailuros Project"
-wait for label "Ailuros Project notice" in "Ailuros Project" value "Kept steel@1 on mechanical/plate.json; polymer@1 was not assigned."
-wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02*"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Kept steel@1 on mechanical/carrier.json; polymer@1 was not assigned."
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · steel@1 · 196.02*"
 
 # Taken this time, then taken back by Undo.
 click button "Preview material" in "Ailuros Project"
 click button "Accept material" in "Ailuros Project"
-wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · polymer@1 · 62.429*"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · polymer@1 · 62.429*"
 click button "Undo" in "Ailuros Project"
-wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02*"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · steel@1 · 196.02*"
+
+# The example's own plate, a parametric record the editor does not open, takes a material by name.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json has no material assigned"
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "steel@1"
+click button "Preview material" in "Ailuros Project"
+wait for label "Material effect" in "Ailuros Project" value "mechanical/plate.json: no material → steel@1 at 293.15 K · mass none → 196.028 ± 0.499434 g for 24971.7 mm³ · density none → 7850 ± 20 kg/m3 · not assigned*"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02* g at 293.15 K"
+# The part the editor has open keeps its own assignment.
+click field "Material part" in "Ailuros Project"
+key Ctrl+A
+type "carrier"
+wait for label "Part material" in "Ailuros Project" value "mechanical/carrier.json · steel@1 · 196.02*"

@@ -17,12 +17,21 @@
 //!   revision does to the selected part: its mass from the part's volume and each property, old
 //!   and new, at the operating temperature, or why one is unavailable. Nothing changes until the
 //!   assignment is accepted; keeping the old one is the default.
+//! - **Revisions are added, never rewritten.** [`Change::Revise`] adds a new revision to a
+//!   material the document holds, checked as a first one is; an existing revision is never
+//!   replaced, so whatever pinned it still reads the same values.
+//! - **One query for the studies.** [`property_of`] is what 07, 08 and 12 ask of a region: a
+//!   property, along a direction, at an [`OperatingPoint`], from the revision assigned to that
+//!   region — or [`Answer::Unavailable`] saying exactly why not (no assignment, no such
+//!   property, outside its range, a direction nobody measured).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::material::{self, Answer, MaterialRevision, Property, Source, query, to_si};
+use super::material::{
+    self, Answer, MaterialRevision, OperatingPoint, Property, Source, query, query_at, to_si,
+};
 use crate::Result;
 
 /// The versioned encoding of the project's material document.
@@ -72,6 +81,8 @@ impl Assigned {
 pub enum Change {
     /// A new material with its first revision.
     Start(MaterialRevision),
+    /// A further revision of a material the document holds.
+    Revise(MaterialRevision),
     /// A region assigned one revision of one material, replacing any it had.
     Assign { region: String, assigned: Assigned },
     /// A region's assignment removed.
@@ -84,6 +95,12 @@ impl std::fmt::Display for Change {
             Change::Start(m) => write!(
                 f,
                 "start the material {} with {} propert(ies)",
+                m.identity(),
+                m.properties.len()
+            ),
+            Change::Revise(m) => write!(
+                f,
+                "add the revision {} with {} propert(ies)",
                 m.identity(),
                 m.properties.len()
             ),
@@ -244,24 +261,29 @@ impl Library {
                 if self.materials.contains_key(&m.id) {
                     return Err(format!("the project already has a material {}", m.id));
                 }
-                if m.properties.is_empty() {
+                check_revision(m)?;
+                self.materials.insert(m.id.clone(), vec![m.clone()]);
+            }
+            Change::Revise(m) => {
+                let Some(revisions) = self.materials.get(&m.id) else {
                     return Err(format!(
-                        "{} has no property yet: add one with its unit, valid range and \
-                         uncertainty",
+                        "the project has no material {:?} to revise: start it first",
+                        m.id
+                    ));
+                };
+                if m.revision.trim().is_empty() {
+                    return Err(format!("{:?} names no revision", m.id));
+                }
+                if revisions.iter().any(|r| r.revision == m.revision) {
+                    return Err(format!(
+                        "{} already exists: a revision is never rewritten, so name a new one",
                         m.identity()
                     ));
                 }
-                for (name, p) in &m.properties {
-                    p.validate()?;
-                    check_source(name, &p.source)?;
-                    if p.revision != m.revision {
-                        return Err(format!(
-                            "{name} was accepted for revision {}, not {}",
-                            p.revision, m.revision
-                        ));
-                    }
+                check_revision(m)?;
+                if let Some(revisions) = self.materials.get_mut(&m.id) {
+                    revisions.push(m.clone());
                 }
-                self.materials.insert(m.id.clone(), vec![m.clone()]);
             }
             Change::Assign { region, assigned } => {
                 if !valid_region(region) {
@@ -291,6 +313,96 @@ impl Library {
     }
 }
 
+/// Refuses a revision with no property, or with a property that lacks its unit, range,
+/// uncertainty or evidence, or that was accepted for another revision.
+fn check_revision(m: &MaterialRevision) -> Result<()> {
+    if m.properties.is_empty() {
+        return Err(format!(
+            "{} has no property yet: add one with its unit, valid range and uncertainty",
+            m.identity()
+        ));
+    }
+    for (name, p) in &m.properties {
+        p.validate()?;
+        check_source(name, &p.source)?;
+        if p.revision != m.revision {
+            return Err(format!(
+                "{name} was accepted for revision {}, not {}",
+                p.revision, m.revision
+            ));
+        }
+    }
+    for (name, original) in &m.originals {
+        if !m.properties.contains_key(name) {
+            return Err(format!(
+                "{name}: an original is kept for a property the revision does not hold"
+            ));
+        }
+        original.validate(name)?;
+    }
+    Ok(())
+}
+
+/// What a study asks of a region and what it is told: the revision that answered, when the
+/// region has one, and the answer — a value in its unit with its uncertainty, or why there is
+/// none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PropertyOf {
+    pub region: String,
+    pub assigned: Option<Assigned>,
+    pub answer: Answer,
+}
+
+/// `property` of the material assigned to `region`, along `direction` (in the material's own
+/// axes; `None` for an isotropic question) at `at`. A region with no material, or a revision the
+/// document does not hold, is answered as unavailable with that reason — never with a zero.
+pub fn property_of(
+    library: &Library,
+    region: &str,
+    property: &str,
+    direction: Option<[f64; 3]>,
+    at: OperatingPoint,
+) -> PropertyOf {
+    let unavailable = |reason: String| Answer::Unavailable {
+        property: property.to_owned(),
+        reason,
+    };
+    let assigned = library.assigned(region).cloned();
+    let answer = match &assigned {
+        None => unavailable(format!("{region} has no material assigned")),
+        Some(a) => match library.revision(a) {
+            None => unavailable(format!(
+                "{region} is assigned {}, which the document does not hold",
+                a.identity()
+            )),
+            Some(m) => query_at(m, property, direction, at),
+        },
+    };
+    PropertyOf {
+        region: region.to_owned(),
+        assigned,
+        answer,
+    }
+}
+
+impl PropertyOf {
+    /// The answer as a builder reads it: the region, the revision and the value, or why there is
+    /// none.
+    pub fn summary(&self) -> String {
+        let which = self
+            .assigned
+            .as_ref()
+            .map_or("no material".to_owned(), Assigned::identity);
+        let what = match &self.answer {
+            Answer::Value { .. } => answer_text(&self.answer),
+            Answer::Unavailable { property, reason } => {
+                format!("{property} unavailable: {reason}")
+            }
+        };
+        format!("{} · {which} · {what}", self.region)
+    }
+}
+
 /// A property a builder enters: refused unless its unit, valid temperature range, uncertainty and
 /// evidence are all there.
 pub fn entered(
@@ -308,6 +420,7 @@ pub fn entered(
         value,
         uncertainty,
         valid_k,
+        valid_pa: None,
         source,
         revision: revision.trim().to_owned(),
     };
@@ -600,6 +713,85 @@ mod tests {
             })
             .expect("accepted");
         assert_eq!(library.assigned(plate), Some(&substitute));
+    }
+
+    #[test]
+    fn a_revision_is_added_never_rewritten_and_a_region_is_asked_by_property_direction_and_point() {
+        let mut library = Library::default();
+        library.apply(&Change::Start(steel())).expect("started");
+        // A second revision of steel with a lower density; the first stays as it was.
+        let mut second = MaterialRevision::new("steel", "2").expect("an id");
+        second
+            .accept(
+                entered(
+                    "density",
+                    7800.,
+                    "kg/m3",
+                    Some(10.),
+                    (250., 350.),
+                    Source::Supplier {
+                        reference: "mill certificate 41".into(),
+                    },
+                    "2",
+                )
+                .expect("whole"),
+            )
+            .expect("accepted");
+        library
+            .apply(&Change::Revise(second.clone()))
+            .expect("revised");
+        assert_eq!(library.materials["steel"].len(), 2);
+        assert_eq!(library.materials["steel"][0], steel());
+        let again = library.apply(&Change::Revise(second.clone()));
+        assert!(again.expect_err("rewritten").contains("never rewritten"));
+        let mut unknown = second.clone();
+        unknown.id = "brass".into();
+        assert!(library.apply(&Change::Revise(unknown)).is_err());
+
+        let plate = "mechanical/plate.json";
+        let at = OperatingPoint::at(293.15);
+        // No assignment: unavailable, with the reason, never zero.
+        let none = property_of(&library, plate, "density", None, at);
+        assert_eq!(none.assigned, None);
+        assert_eq!(
+            none.answer.reason(),
+            Some("mechanical/plate.json has no material assigned")
+        );
+        library
+            .apply(&Change::Assign {
+                region: plate.into(),
+                assigned: Assigned::parse("steel@2").expect("an identity"),
+            })
+            .expect("assigned");
+        let density = property_of(&library, plate, "density", Some([0., 0., 1.]), at);
+        assert_eq!(density.answer.value(), Some(7800.));
+        assert_eq!(
+            density.summary(),
+            "mechanical/plate.json · steel@2 · 7800 ± 10 kg/m3"
+        );
+        // Revision 2 states no conductivity; revision 1 did. The answer names the revision asked.
+        let k = property_of(&library, plate, "thermal_conductivity", None, at);
+        assert_eq!(
+            k.summary(),
+            "mechanical/plate.json · steel@2 · thermal_conductivity unavailable: steel@2 holds \
+             no value, relation or measurement for thermal_conductivity"
+        );
+        // Outside the valid range, and at an impossible pressure.
+        let hot = property_of(&library, plate, "density", None, OperatingPoint::at(400.));
+        assert!(hot.answer.reason().is_some_and(|r| r.contains("250–350 K")));
+        let negative = property_of(
+            &library,
+            plate,
+            "density",
+            None,
+            OperatingPoint {
+                kelvin: 293.15,
+                pascal: -1.,
+            },
+        );
+        assert!(negative.answer.value().is_none());
+        // The document keeps both revisions through a save.
+        assert_eq!(Library::read(&library.write()).expect("reads"), library);
     }
 
     #[test]

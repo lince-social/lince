@@ -179,7 +179,10 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "experiment-recipe" => Some(FamilyWriter::Installed(Discipline::Experiments)),
         "material-set" => Some(FamilyWriter::Installed(Discipline::Materials)),
         "mechanical-features" => Some(FamilyWriter::Installed(Discipline::Mechanical)),
-        "mechanical-opening" | "ecad-schema1" | "mechanical-step-import" => {
+        "mechanical-opening"
+        | "ecad-schema1"
+        | "mechanical-step-import"
+        | "material-evidence" => {
             Some(FamilyWriter::Native("source"))
         }
         // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
@@ -255,6 +258,7 @@ impl Registry {
             &["ailuros.decisions/1"],
         )));
         registry.register(Box::new(Json(&MATERIAL_SET, &["ailuros.materials/1"])));
+        registry.register(Box::new(crate::material_evidence::MaterialEvidence));
         registry.register(Box::new(Json(
             &MECHANICAL_FEATURES,
             &["ailuros.features/1"],

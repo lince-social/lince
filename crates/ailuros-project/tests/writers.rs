@@ -572,6 +572,12 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 path: "mechanical/imports/bracket.step".to_owned(),
                 bytes: BRACKET_STEP.as_bytes().to_vec(),
             },
+            // A material's coupon table (06), kept whole under `evidence/materials/`.
+            ("material-evidence", FamilyWriter::Native("source")) => Edit::Source {
+                path: "evidence/materials/coupon-c1.csv".to_owned(),
+                bytes: b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n"
+                    .to_vec(),
+            },
             // The bench power record (12), an empty one written whole through `Edit::Source`.
             ("bench-power", FamilyWriter::Native("source")) => Edit::Source {
                 path: lince_ailuros_project::power::record::PATH.to_owned(),
@@ -623,8 +629,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        27,
-        "twenty-seven families have a writer: {written:?}"
+        28,
+        "twenty-eight families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

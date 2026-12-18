@@ -537,6 +537,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-bench-clock.case"),
     ),
     (
+        "ailuros-bench-timing.case",
+        include_str!("../../cases/ailuros-bench-timing.case"),
+    ),
+    (
         "ailuros-bench-staging.case",
         include_str!("../../cases/ailuros-bench-staging.case"),
     ),

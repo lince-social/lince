@@ -648,7 +648,19 @@ impl Content {
                         why: Arc::from(why),
                     })
             }
-            UiEvent::Frame { item, .. } => self.w.term_frame(item),
+            UiEvent::Frame {
+                item,
+                time,
+                interval,
+                ..
+            } => {
+                self.w.term_frame(item);
+                self.w.shell_event(&crate::world::ShellEvent::Frame {
+                    item,
+                    time,
+                    interval,
+                });
+            }
             UiEvent::FileGranted { item, grants } => self.w.file_granted(item, grants),
             UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),
             UiEvent::DragOutEnded { item, dropped } => self.w.drag_out_ended(item, dropped),

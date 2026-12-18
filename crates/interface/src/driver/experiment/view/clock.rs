@@ -20,6 +20,16 @@
 //! the meter the bench attaches and the input the clock delivers act on one group, and nothing
 //! solves it a second time.
 //!
+//! **Responsive under a costly solve** (Workbench, "Keep the UI responsive during costly solves
+//! … Record wall time, simulation time, solver steps and stale sample age separately. Under
+//! overload show the actual speed and backlog. Never skip electrical events to meet a display
+//! target."): [`Run::catch_up`] advances in slices of simulated time and stops once it has spent
+//! [`BUDGET_NS`] of wall time, so the interface gets its turn; what is left is the backlog, taken
+//! up at the next wake ([`Run::next_wake`]). Each slice runs every event and every scheduled input
+//! up to its end, in order: falling behind slows the run, it never skips. [`Run::timing`] says the
+//! four times apart, and the actual speed and backlog when the run cannot keep up. The latency
+//! from an accepted input to its presented reading is kept by [`super::latency::Latency`].
+//!
 //! **The experiment keeps its settings.** A control set away from where the design rests it keeps
 //! that setting across a revision that leaves its part's value alone: the clock delivers it again
 //! into the recompiled circuit, journalled as kept. Where the edit changed the part's value, the
@@ -38,7 +48,21 @@ use lince_wire::stepping::{
 };
 
 use super::super::circuit::Which;
+use super::latency::{Latency, ms};
 use super::live::{Live, Rewired, same_nets};
+
+/// The wall time one catch-up may spend advancing before it gives the interface its turn.
+pub(crate) const BUDGET_NS: u64 = 8_000_000;
+/// The simulated time of the first slice, and the bounds an adapting slice stays within.
+const SLICE: Time = 1_000_000;
+const MIN_SLICE: Time = 1_000;
+const MAX_SLICE: Time = 10_000_000_000;
+/// The wall delay before taking up a backlog again: the interface gets a turn in between.
+const BACKLOG_WAKE_NS: u64 = 4_000_000;
+/// A run more than this far behind the wall clock after a catch-up is overloaded.
+const OVERLOAD_NS: Time = 50_000_000;
+/// The wall-clock window the actual speed is measured over.
+const SPEED_WINDOW_NS: u64 = 1_000_000_000;
 
 /// The control that sets the simulated supply's volts: the experiment's own, not the design's.
 pub const SUPPLY_SETPOINT: &str = "Supply setpoint";
@@ -133,6 +157,8 @@ struct Wiring {
     base: Time,
     /// The run's time the groups stand at.
     now: Time,
+    /// Steps the solver took for the groups of this run, every advance counted.
+    steps: u64,
 }
 
 type Shared = Arc<Mutex<Wiring>>;
@@ -209,6 +235,7 @@ impl Stepping for Circuit {
         for group in &wiring.groups {
             let done = Stepping::advance_to(&mut *held(group), t.saturating_sub(base));
             work = work.saturating_add(done.work);
+            wiring.steps = wiring.steps.saturating_add(u64::from(done.work));
             reached = reached.min(done.reached.saturating_add(base));
         }
         wiring.now = reached.max(wiring.now);
@@ -413,6 +440,18 @@ pub(crate) struct Run {
     earlier: Vec<String>,
     /// This run's number: one more after each reset.
     runs: u32,
+    /// The wall instant this run started at.
+    started: u64,
+    /// The simulated time a catch-up advances at once, adapted to what a slice costs.
+    slice: Time,
+    /// How far the run's clock stood behind the wall clock after the last catch-up.
+    backlog: Time,
+    /// Wall and run instants after each catch-up, the last [`SPEED_WINDOW_NS`] of them.
+    pace: std::collections::VecDeque<(u64, Time)>,
+    /// The run time of the reading the bench last showed.
+    shown: Option<Time>,
+    /// From each accepted input to its presented reading.
+    pub(crate) latency: Latency,
 }
 
 impl Run {
@@ -441,6 +480,12 @@ impl Run {
             log: Vec::new(),
             earlier: Vec::new(),
             runs: 1,
+            started: 0,
+            slice: SLICE,
+            backlog: 0,
+            pace: std::collections::VecDeque::new(),
+            shown: None,
+            latency: Latency::default(),
         }
     }
 
@@ -461,6 +506,20 @@ impl Run {
         Some(self.settings.get(name).copied().unwrap_or(control.rest))
     }
 
+    /// The run goes from the wall clock's instant now and its own clock's: started (`fresh`),
+    /// resumed or reset (`fresh`). The actual speed is measured afresh from there.
+    fn go(&mut self, fresh: bool) {
+        let wall = (self.wall)();
+        self.origin = Some((wall, self.authority.now()));
+        self.pace.clear();
+        self.backlog = 0;
+        if fresh {
+            self.started = wall;
+            self.slice = SLICE;
+            self.shown = None;
+        }
+    }
+
     fn note(&mut self, line: String) -> String {
         self.log.push(line.clone());
         line
@@ -469,23 +528,114 @@ impl Run {
     /// The run's clock brought up to the wall clock: while the run goes, one nanosecond of the
     /// run passes per nanosecond of the wall clock since it was started or resumed, and every
     /// input scheduled on the way is delivered at its stamp. Paused, it stands.
+    ///
+    /// It advances slice by slice and stops once it has spent [`BUDGET_NS`] of wall time; the rest
+    /// is the backlog, taken up at the next call. Every slice runs every event and scheduled input
+    /// up to its end, so a run that cannot keep up falls behind and never skips one.
     pub(crate) fn catch_up(&mut self) -> Result<(), String> {
         let Some((wall, at)) = self.origin else {
+            self.backlog = 0;
             return Ok(());
         };
-        let target = at.saturating_add((self.wall)().saturating_sub(wall));
-        if target <= self.authority.now() {
-            return Ok(());
+        let start = (self.wall)();
+        let target = at.saturating_add(start.saturating_sub(wall));
+        let mut last = start;
+        while self.authority.now() < target {
+            let next = self.authority.now().saturating_add(self.slice).min(target);
+            if let Err(e) = self.authority.advance_to(next) {
+                self.backlog = target.saturating_sub(self.authority.now());
+                return Err(format!(
+                    "the run stopped at {}: {e}",
+                    seconds(self.authority.now())
+                ));
+            }
+            let now = (self.wall)();
+            let spent = now.saturating_sub(last);
+            last = now;
+            // A slice should cost a quarter of the budget at most: halve a dear one, double a
+            // cheap one.
+            if spent > BUDGET_NS / 4 {
+                self.slice = (self.slice / 2).max(MIN_SLICE);
+            } else if spent < BUDGET_NS / 16 {
+                self.slice = self.slice.saturating_mul(2).min(MAX_SLICE);
+            }
+            if now.saturating_sub(start) >= BUDGET_NS {
+                break;
+            }
         }
-        self.authority
-            .advance_to(target)
-            .map(|_| ())
-            .map_err(|e| format!("the run stopped at {}: {e}", seconds(self.authority.now())))
+        self.backlog = target.saturating_sub(self.authority.now());
+        self.pace.push_back((last, self.authority.now()));
+        while self
+            .pace
+            .front()
+            .is_some_and(|&(w, _)| last.saturating_sub(w) > SPEED_WINDOW_NS)
+            && self.pace.len() > 2
+        {
+            self.pace.pop_front();
+        }
+        Ok(())
     }
 
-    /// The wall-clock delay until the next input the run has scheduled, while it runs.
+    /// The run's clock behind the wall clock after the last catch-up, ns.
+    #[cfg(test)]
+    pub(crate) fn backlog(&self) -> Time {
+        self.backlog
+    }
+
+    /// The bench showed a reading of the run as it stands now.
+    pub(crate) fn shown(&mut self) {
+        self.shown = (self.mounted.is_some()).then(|| self.authority.now());
+    }
+
+    /// Simulated seconds per wall second over the last [`SPEED_WINDOW_NS`], when measured.
+    fn speed(&self) -> Option<f64> {
+        let (&(w0, t0), &(w1, t1)) = (self.pace.front()?, self.pace.back()?);
+        (w1 > w0).then(|| t1.saturating_sub(t0) as f64 / (w1 - w0) as f64)
+    }
+
+    /// Wall time, simulation time, solver steps and the age of the reading shown, apart; and
+    /// while the run cannot keep up, its actual speed and backlog.
+    pub(crate) fn timing(&mut self) -> String {
+        if self.mounted.is_none() {
+            return "no circuit on the clock yet".to_owned();
+        }
+        let wall = (self.wall)();
+        let steps = wired(&self.wiring).steps;
+        let age = match (self.origin, self.shown, &self.paused) {
+            (_, _, Some(_)) => "paused: the reading shown is the clock's, which stands".to_owned(),
+            (Some((w, at)), Some(t), None) => {
+                // The wall instant the shown sample's run time stands for, and how long ago.
+                let due = w.saturating_add(t.saturating_sub(at));
+                format!("reading shown {} old", ms(wall.saturating_sub(due)))
+            }
+            _ => "no reading shown yet".to_owned(),
+        };
+        let state = if self.paused.is_some() || self.origin.is_none() {
+            String::new()
+        } else if self.backlog > OVERLOAD_NS {
+            format!(
+                " · overloaded: running at {} real time, {} behind; every electrical event is                  still solved, in order",
+                self.speed()
+                    .map_or_else(|| "an unmeasured fraction of".to_owned(), |v| format!("{v:.2}×")),
+                seconds(self.backlog)
+            )
+        } else {
+            " · keeping up with the wall clock".to_owned()
+        };
+        format!(
+            "wall {} · simulation {} · {steps} solver step(s) · {age}{state}",
+            seconds(wall.saturating_sub(self.started)),
+            seconds(self.authority.now())
+        )
+    }
+
+    /// The wall-clock delay until the next input the run has scheduled, while it runs; soon when
+    /// it has a backlog to take up.
     pub(crate) fn next_wake(&mut self) -> Option<u64> {
         let (wall, at) = self.origin?;
+        if self.backlog > 0 {
+            return Some(BACKLOG_WAKE_NS);
+        }
         let due = self.authority.pending().next().map(|(stamp, _)| stamp.time)?;
         let now = at.saturating_add((self.wall)().saturating_sub(wall));
         Some(due.saturating_sub(now))
@@ -585,7 +735,7 @@ impl Run {
     pub(crate) fn follow(&mut self, live: &Live, carried: bool) -> String {
         let Some(mounted) = &self.mounted else {
             self.mount(live);
-            self.origin = Some(((self.wall)(), self.authority.now()));
+            self.go(true);
             let line = format!(
                 "run {} started at {} · {} control(s) on the clock",
                 self.runs,
@@ -702,7 +852,7 @@ impl Run {
         self.authority.changed_assembly(&digest_of(&live.shape()));
         let kept = self.mount(live);
         self.paused = None;
-        self.origin = Some(((self.wall)(), self.authority.now()));
+        self.go(false);
         let line = format!(
             "state transferred at {} · {removed} element(s) out and {inserted} in, through the \
              clock's own groups · resumed{}",
@@ -743,7 +893,7 @@ impl Run {
         self.end();
         self.runs += 1;
         self.mount(live);
-        self.origin = Some(((self.wall)(), 0));
+        self.go(true);
         let line = format!(
             "reset · run {} starts the {} circuit from its initial state at 0 s, every control \
              at its design value · run {} closed with {count} accepted input(s), kept below",
@@ -796,10 +946,17 @@ impl Run {
             .knobs
             .get(name)
             .ok_or_else(|| format!("{name} is no control of this run"))?;
+        let builder = source != KEPT;
         let source = self.authority.source(source);
-        self.authority
+        let accepted = self
+            .authority
             .apply(source, domain, 0, value, occurrence)
-            .map_err(|e| format!("{name}: {e}"))
+            .map_err(|e| format!("{name}: {e}"))?;
+        if builder {
+            let at = (self.wall)();
+            self.latency.accepted(at);
+        }
+        Ok(accepted)
     }
 
     /// Set control `name` to `value` from `source` on the run's clock, at the instant the wall
@@ -1388,5 +1545,82 @@ mod tests {
             .expect("the new run takes inputs");
         assert_eq!(accepted.stamp.time, MS, "1 ms of wall clock since the reset");
         close(reading(&live), 2., "SENSE follows VIN at 2 V");
+    }
+
+    /// Workbench, "Keep the UI responsive during costly solves … Record wall time, simulation
+    /// time, solver steps and stale sample age separately. Under overload show the actual speed
+    /// and backlog. Never skip electrical events to meet a display target."
+    ///
+    /// A wall clock that moves 3 ms each time it is read stands for slices that each cost 3 ms. A
+    /// catch-up then stops after the read that passes its 8 ms budget, the slice halving after
+    /// each dear one, and the rest is backlog: from 1 ms with a 2 ms slice, slices end at 3, 4 and
+    /// 4.5 ms, read at 1.003, 1.006 and 1.009 s. The next ends at 4.75, 4.875 and 4.9375 ms, read
+    /// at 1.015, 1.018 and 1.021 s: 0.4375 ms of run in 12 ms of wall, 0.04×, and 1.012 s −
+    /// 4.9375 ms = 1.0070625 s behind. The momentary release stamped at 5.6 ms has not come, and
+    /// the supply still reads as held; once the slices are cheap again it lands at its own stamp.
+    #[test]
+    fn a_costly_run_falls_behind_and_says_so_without_skipping_an_event() {
+        let session = divider();
+        let wall = Rc::new(Cell::new(0u64));
+        let cost = Rc::new(Cell::new(0u64));
+        let (clock, each) = (wall.clone(), cost.clone());
+        let mut run = Run::new(Box::new(move || {
+            let t = clock.get();
+            clock.set(t + each.get());
+            t
+        }));
+        let mut live = Live::build(&session, Which::AsWired, &values()).expect("it compiles");
+        live.observe(sense(&live, &session), None).expect("ideal");
+        run.follow(&live, false);
+
+        // Held at 0 V from 1 ms for 4.6 ms: the release is stamped at 5.6 ms.
+        wall.set(MS);
+        let (press, release) = run
+            .momentary(SUPPLY_SETPOINT, Some(Value::Real(0.)), 4_600_000)
+            .expect("pressed");
+        assert_eq!((press.stamp.time, release.time), (MS, 5_600_000));
+
+        cost.set(3 * MS);
+        wall.set(1_000 * MS);
+        run.catch_up().expect("a slice at a time");
+        assert_eq!(run.now(), 4_500_000, "three slices, then the budget is spent");
+        assert_eq!(run.backlog(), 1_000_000_000 - 4_500_000);
+        assert_eq!(run.next_wake(), Some(BACKLOG_WAKE_NS), "the backlog is taken up soon");
+        run.catch_up().expect("three more slices");
+        assert_eq!(run.now(), 4_937_500);
+        assert_eq!(run.backlog(), 1_007_062_500);
+        close(reading(&live), 0., "still held: the release has not come");
+        let journal = run.journal(64);
+        assert!(
+            !journal.contains("0.005600000 s · µ0 · momentary press"),
+            "not yet released: {journal}"
+        );
+        run.shown();
+        let timing = run.timing();
+        assert!(timing.starts_with("wall 1.024000000 s · simulation 0.004937500 s · "), "{timing}");
+        assert!(timing.contains(" solver step(s) · reading shown 1019.062 ms old"), "{timing}");
+        assert!(
+            timing.ends_with(
+                "overloaded: running at 0.04× real time, 1.007062500 s behind; every electrical \
+                 event is still solved, in order"
+            ),
+            "{timing}"
+        );
+
+        // Cheap slices again: the run catches up through the release, at its own stamp.
+        cost.set(0);
+        run.catch_up().expect("caught up");
+        assert_eq!(run.backlog(), 0);
+        assert_eq!(run.now(), 1_027_000_000);
+        let journal = run.journal(64);
+        assert!(
+            journal.contains(
+                "0.005600000 s · µ0 · momentary press · Supply setpoint · momentary release = 5 V"
+            ),
+            "{journal}"
+        );
+        close(reading(&live), 2.5, "released to 5 V: 5 × 1k / 2k");
+        assert!(run.timing().ends_with("keeping up with the wall clock"));
+        assert_eq!(run.next_wake(), None, "nothing scheduled, nothing behind");
     }
 }

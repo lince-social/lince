@@ -56,8 +56,16 @@
 //!   gesture on the knob is recorded with its samples (`Last gesture`) and `Adopt setting` makes
 //!   its final value one undoable sheet edit. A structural edit pauses the run (`Bench run`
 //!   previews the changed topology) until `Transfer state` or `Reset bench run`.
+//! - **Responsive under a costly solve** (Workbench, "Keep the UI responsive during costly
+//!   solves"). The run advances within a wall-time budget per turn and takes up the rest at its
+//!   next wake, never skipping an electrical event; `Bench timing` keeps wall time, simulation
+//!   time, solver steps and the shown reading's age apart, with the actual speed and backlog under
+//!   overload. `Bench latency` takes each accepted input to the vblank that presented its reading
+//!   ([`latency`]) and judges the 95th percentile against 100 ms over 100 changes; the timing
+//!   case `ailuros_bench_timing` is the benchmark, kept apart from the correctness tests.
 
 pub(crate) mod clock;
+pub(crate) mod latency;
 pub(crate) mod live;
 
 use std::cell::{Cell, RefCell};
@@ -68,7 +76,7 @@ use std::time::Duration;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, ValueHandler};
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::world::TimerId;
+use lince_content::world::{ShellEvent, TimerId};
 use lince_content::{vocab::ItemId, world::World};
 use lince_controls::look;
 use lince_controls::slider::{SliderDef, slider};
@@ -197,6 +205,15 @@ pub struct Bench {
     wake: Cell<Option<TimerId>>,
     /// The bench itself, for the run's wake-ups to find it.
     me: RefCell<Weak<Bench>>,
+    /// The item whose view last drew the bench: the Stage says when an output showing it
+    /// presents a frame, which is when a reading becomes visible.
+    shown_in: Cell<Option<ItemId>>,
+    /// `Bench timing`: wall time, simulation time, solver steps and the shown reading's age, apart,
+    /// with the actual speed and backlog under overload.
+    timing: Signal<Arc<str>>,
+    /// `Bench latency`: from each accepted input to its presented reading, and the verdict on the
+    /// 95th percentile.
+    latency: Signal<Arc<str>>,
     /// `Bench run`, `Controlled`, `Control result`, `Last gesture` and `Control journal`.
     clock: Signal<Arc<str>>,
     controlled: Signal<Arc<str>>,
@@ -243,6 +260,9 @@ impl Bench {
                 last_scale: Cell::new(1.0),
                 wake: Cell::new(None),
                 me: RefCell::new(Weak::new()),
+                shown_in: Cell::new(None),
+                timing: w.signal(Arc::<str>::from("no circuit on the clock yet")),
+                latency: w.signal(Arc::<str>::from("no change measured yet")),
                 clock: w.signal(Arc::<str>::from("no circuit on the clock yet")),
                 controlled: w.signal(Arc::<str>::from(clock::SUPPLY_SETPOINT)),
                 said: w.signal(Arc::<str>::from("no control applied yet")),
@@ -253,6 +273,37 @@ impl Bench {
         *bench.me.borrow_mut() = Rc::downgrade(&bench);
         let follow = bench.clone();
         w.within(root, move |w| w.effect(move |w| follow.solve(w)));
+        // A frame presented by an output showing the bench: the readings written before it are
+        // visible now, and each input in them has its latency (Workbench, "from accepted input to a
+        // visibly updated reading").
+        let me = Rc::downgrade(&bench);
+        w.within(root, move |w| {
+            w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+                let ShellEvent::Frame {
+                    item,
+                    time,
+                    interval,
+                } = *ev
+                else {
+                    return;
+                };
+                let Some(bench) = me.upgrade() else {
+                    return;
+                };
+                if bench.shown_in.get() != Some(item) {
+                    return;
+                }
+                let (again, line) = {
+                    let mut run = bench.run.borrow_mut();
+                    let again = run.latency.presented(time, interval);
+                    (again, run.latency.line())
+                };
+                if again {
+                    w.request_frame(item);
+                }
+                w.set(bench.latency, Arc::from(line));
+            }))
+        });
         bench
     }
 
@@ -446,6 +497,15 @@ impl Bench {
         }
         w.set(self.meter, Arc::from(meter));
         w.set(self.supply, Arc::from(supply));
+        // The readings just written hold every input accepted so far: ask when they are seen.
+        let frame = {
+            let mut run = self.run.borrow_mut();
+            run.shown();
+            run.latency.drawn(lince_wire::now_ns())
+        };
+        if frame && let Some(item) = self.shown_in.get() {
+            w.request_frame(item);
+        }
         w.set(self.findings, Arc::from(found));
         w.set(self.each, Rc::new(each));
         if let Some(why) = stopped {
@@ -457,8 +517,10 @@ impl Bench {
 
     /// Say where the run stands: `Bench run`, `Controlled`, `Last gesture`, `Control journal`.
     fn restate_run(&self, w: &mut World) {
-        let (status, controlled, gesture, journal) = {
-            let run = self.run.borrow();
+        let (status, controlled, gesture, journal, timing, latency) = {
+            let mut run = self.run.borrow_mut();
+            let timing = run.timing();
+            let latency = run.latency.line();
             let name = self.chosen.borrow().clone();
             let controlled = match run.controls().iter().find(|c| c.name == name) {
                 Some(c) => format!(
@@ -476,9 +538,13 @@ impl Bench {
                 controlled,
                 run.gesture_line(),
                 run.journal(JOURNAL_LINES),
+                timing,
+                latency,
             )
         };
         w.set(self.clock, Arc::from(status));
+        w.set(self.timing, Arc::from(timing));
+        w.set(self.latency, Arc::from(latency));
         w.set(self.controlled, Arc::from(controlled));
         w.set(self.gesture, Arc::from(gesture));
         w.set(self.journal, Arc::from(journal));
@@ -1080,6 +1146,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     if let Some(shared) = castle.as_ref().and_then(|c| c.shared(w)) {
         bench.bind(w, &shared);
     }
+    bench.shown_in.set(Some(item));
     let body = look::column(w, parent, look::CASTLE_GAP);
     let which = bench.which;
     let status = bench.status;
@@ -1332,6 +1399,11 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     selectable(w, body, "Control result", move |w| w.get(said));
     selectable(w, body, "Last gesture", move |w| w.get(gesture));
     selectable(w, body, "Control journal", move |w| w.get(journal));
+    // Keeping up (Workbench, "Keep the UI responsive during costly solves"): the four times apart,
+    // and from each accepted input to its presented reading.
+    let (timing, latency) = (bench.timing, bench.latency);
+    selectable(w, body, "Bench timing", move |w| w.get(timing));
+    selectable(w, body, "Bench latency", move |w| w.get(latency));
     body
 }
 

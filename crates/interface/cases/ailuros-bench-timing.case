@@ -1,0 +1,779 @@
+# Workbench, "Keep the UI responsive during costly solves. For the small knob circuit target a
+# 95th percentile below 100 ms from accepted input to a visibly updated reading over 100 changes
+# on a recorded reference machine. … Keep the timing benchmark separate from deterministic
+# correctness tests."
+#
+# The timing benchmark. It carries its own tag, `ailuros-timing`, so neither the interface run
+# nor the Ailuros selection runs it: `drive ailuros-timing`. Its figure counts only on the recorded
+# reference machine (`Trials.lingua`); the `cost` marks make the run state the installation.
+#
+# The small knob circuit: the published divider As wired, an ideal meter on J1.2 and R2 on the
+# bench's control. 100 changes alternate R2 between 1500 Ω and 500 Ω, each typed and applied on
+# the clock, and each waits for its own reading before the next: 5 × 1500 / 2500 = 3 V and
+# 5 × 500 / 1500 = 1.667 V. `Bench latency` takes each change from the instant the clock accepted
+# it to the vblank that presented the reading holding it, and refuses a 95th percentile, the
+# sorted latency at rank ceil(0.95 × 100) = 95, at or above 100 ms. `Bench timing` keeps wall
+# time, simulation time, solver steps and the shown reading's age apart.
+case ailuros_bench_timing
+tags ailuros-timing
+timeout 600
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Timed divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Timed divider*"
+wait for label "Sheet groups" in "Ailuros Project" value "*SENSE: J1.2, R1.2, R2.1*"
+
+# The offered board under the example's contact table, and W1 and W2 placed again as jumpers.
+wait for group "Wires" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for button "Hole A1" in "Ailuros Project"
+click button "Hole C2" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C6" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C3" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C6" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W1: C2 → C6 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C3" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W2: C3 → C7 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# As wired, an ideal meter on J1.2: 2.500 V. The circuit is on the clock and running.
+click button "As wired" in "Ailuros Project"
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Bench run" in "Ailuros Project" value "running · run * at *"
+wait for label "Controlled" in "Ailuros Project" value "Supply setpoint · now 5 V · design 5 V"
+
+# R2 on the knob, the meter back on J1.2.
+click button "Hole D7" in "Ailuros Project"
+click button "Choose control" in "Ailuros Project"
+wait for label "Controlled" in "Ailuros Project" value "R2 resistance · now 1000 Ω · design 1000 Ω"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+cost "before the changes"
+# Change 1.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 2.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 3.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 4.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 5.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 6.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 7.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 8.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 9.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 10.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 11.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 12.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 13.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 14.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 15.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 16.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 17.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 18.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 19.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 20.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 21.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 22.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 23.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 24.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 25.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 26.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 27.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 28.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 29.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 30.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 31.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 32.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 33.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 34.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 35.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 36.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 37.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 38.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 39.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 40.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 41.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 42.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 43.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 44.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 45.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 46.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 47.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 48.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 49.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 50.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 51.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 52.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 53.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 54.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 55.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 56.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 57.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 58.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 59.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 60.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 61.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 62.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 63.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 64.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 65.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 66.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 67.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 68.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 69.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 70.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 71.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 72.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 73.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 74.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 75.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 76.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 77.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 78.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 79.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 80.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 81.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 82.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 83.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 84.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 85.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 86.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 87.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 88.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 89.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 90.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 91.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 92.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 93.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 94.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 95.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 96.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 97.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 98.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+# Change 99.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "1500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 3 within 0.001
+# Change 100.
+click field "Control setting" in "Ailuros Project"
+key Ctrl+A
+type "500 Ω"
+key Enter
+key Enter
+wait for label "Meter reading" in "Ailuros Project" number 1.6667 within 0.001
+cost "after the changes"
+
+# Every change measured, and the verdict: within the target, or the case fails here.
+wait for label "Bench latency" in "Ailuros Project" value "100 change(s) from accepted input to presented reading · p95 * (rank 95 of 100) · worst * · within the 100.000 ms target"
+wait for label "Bench timing" in "Ailuros Project" value "wall * s · simulation * s · * solver step(s) · reading shown * ms old*"

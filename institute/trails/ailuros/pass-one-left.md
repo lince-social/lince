@@ -2,16 +2,16 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 151. Open `[ ]`: 214. Validated `[x]`: 0.
+- Boxes: 365. Coded `[/]`: 158. Open `[ ]`: 207. Validated `[x]`: 0.
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- Package.lingua: 17 — lines 86,87,113,114,115,143,144,145,146,152,153,154,155,171,172,173,174
+- Package.lingua: 15 — lines 113,114,115,143,144,145,146,152,153,154,155,171,172,173,174
 - 17-simulation.lingua: 17 — lines 6,7,8,12,13,14,15,16,51,52,53,59,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
 - Behavior.lingua: 12 — lines 18,21,39,40,42,64,65,66,93,94,95,96
-- 15-computing.lingua: 11 — lines 6,7,8,18,19,20,24,25,26,27,31
+- 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
 - Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
 - Fidelity.lingua: 8 — lines 37,38,39,40,46,47,48,49
@@ -34,11 +34,10 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 05-assembly.lingua: 4 — lines 14,15,19,20
 - Workbench.lingua: 3 — lines 34,35,36
 - Verification.lingua: 3 — lines 6,57,58
-- 11-boards.lingua: 3 — lines 42,50,51
+- 11-boards.lingua: 1 — lines 42
 - Authoring.lingua: 2 — lines 73,99
 - Custom.lingua: 1 — lines 24
 - 02-interfaces.lingua: 1 — lines 42
-- 01-project.lingua: 1 — lines 14
 
 ## Written but not marked (commit carries "box stays open")
 

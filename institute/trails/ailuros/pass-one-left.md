@@ -2,42 +2,42 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 172. Open `[ ]`: 193. Validated `[x]`: 0.
+- Boxes: 365. Coded `[/]`: 186. Open `[ ]`: 179. Validated `[x]`: 0.
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- Package.lingua: 9 — lines 143,144,145,146,152,153,154,155,174
 - 17-simulation.lingua: 17 — lines 6,7,8,12,13,14,15,16,51,52,53,59,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
-- Behavior.lingua: 8 — lines 18,21,39,64,65,66,93,96
 - 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
-- Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
-- Fidelity.lingua: 8 — lines 37,38,39,40,46,47,48,49
-- 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
-- 21-endurance.lingua: 8 — lines 6,7,8,12,13,14,18,19
-- 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
-- 07-structures.lingua: 8 — lines 6,7,8,12,13,14,15,16
+- Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
+- Package.lingua: 9 — lines 143,144,145,146,152,153,154,155,174
 - 06-materials.lingua: 8 — lines 13,14,15,19,20,26,27,28
-- Potentiometer.lingua: 5 — lines 59,61,70,71,72
-- 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
+- 07-structures.lingua: 8 — lines 6,7,8,12,13,14,15,16
+- 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
+- 21-endurance.lingua: 8 — lines 6,7,8,12,13,14,18,19
+- 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
+- Behavior.lingua: 8 — lines 18,21,39,64,65,66,93,96
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
+- 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
-- 12-power.lingua: 5 — lines 15,22,23,27,28
-- 10-schematics.lingua: 6 — lines 40,41,42,43,47,48
-- Blink.lingua: 5 — lines 77,78,79,80,81
-- 09-components.lingua: 4 — lines 44,45,52,56
-- Commodity.lingua: 4 — lines 39,43,44,45
-- Ailuros.lingua: 4 — lines 94,95,96,97
-- 16-sensing.lingua: 4 — lines 15,21,22,23
 - 05-assembly.lingua: 4 — lines 14,15,19,20
-- Workbench.lingua: 3 — lines 34,35,36
+- 10-schematics.lingua: 4 — lines 42,43,47,48
+- 12-power.lingua: 4 — lines 15,23,27,28
+- 16-sensing.lingua: 4 — lines 15,21,22,23
+- Ailuros.lingua: 4 — lines 94,95,96,97
+- Commodity.lingua: 4 — lines 39,43,44,45
+- Fidelity.lingua: 4 — lines 37,38,39,47
+- 09-components.lingua: 3 — lines 45,52,56
+- Potentiometer.lingua: 3 — lines 59,61,72
 - Verification.lingua: 3 — lines 6,57,58
-- 11-boards.lingua: 1 — lines 42
 - Authoring.lingua: 2 — lines 73,99
-- Custom.lingua: 1 — lines 24
+- Blink.lingua: 2 — lines 77,81
+- Workbench.lingua: 2 — lines 34,35
 - 02-interfaces.lingua: 1 — lines 42
+- 11-boards.lingua: 1 — lines 42
+- Custom.lingua: 1 — lines 24
 
 ## Written but not marked (commit carries "box stays open")
 
@@ -63,7 +63,7 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 
 ## Known defects in coded boxes
 
-- `experiment/checked.rs` expands a library-linked model with its defaults only, so the experiment's typed control position (the knob) never reaches it; adopting a model control in `view/clock.rs` is refused instead of writing the experiment's starting setting.
+- `experiment/checked.rs` expands a library-linked model with its defaults only, so a compiled (not clocked) solve never sees the experiment's setting; adopting a model control in `view/clock.rs` is refused instead of writing the experiment's starting setting. On the clock, `Control setting` and the new `Shaft turn` do reach the model.
 - Camera pose verification (16 line 14): selecting the same transform again keeps the same revision digest, so its fit points would count as independent. Independence should follow the capture instant.
 - `driver/parts/models.rs` `linked()` does not call `experiment::model::pinned`, so the release-gap check accepts a model edited under the same revision.
 - 05 line 13: check that the tool is swept with `SlotId::NIL` against real occurrences in `interference::along_path`.
@@ -81,12 +81,17 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
 
-- 12 lines 22–23: `power::Accounting` and the expiring lamp estimate are tested but no app path uses them.
+- 12 line 15: the connector trial checks polarity, contact order, voltage windows and budgets; shared reference, isolation and backfeed through a signal pin need data the connector model lacks (a candidate's own source, isolation ratings).
+- 12 line 23 and Blink 81: the lamps' estimate would expire on a material change, but no material revision reaches the lamp's circuit (06 lines 27–28).
 - 06 line 26: the electrical property types in `pack.rs` exist; only tests use them until 06 line 27.
+- 06 line 27: `routing::extract` takes a `Material` and temperature, but no app path calls it.
 - 06 line 28: `material_to_light` computes the period by formula, not through the blinking lamp.
-- Potentiometer 71: `shaft_binding` maps angle to fraction inside the test; no shaft binding exists in the app.
-- Fidelity 46: `detail_scope` tests `fidelity::Placement`, not the scene codec's `DocOp::Select`.
+- Blink 77, Package 145, Ailuros 95: the room (copies, behaviors, phases) is not saved; reopening shows no room, and the case keeps `open` lines for loose-part building and a new-process reopen.
+- Fidelity 38: demand and `replaceable` now run in the app for internal requests and hidden assertions only; devices, sensors and saved experiments are not consumers there.
+- Fidelity 47: no dependency resolver over connections, observers and studies in the app.
+- Package 152: the inspector shows the operating point, but `study::Change::Geometry { mechanical_only }` is not applied by any edit path.
+- Workbench 35: no As wired comparison of the substitute against the contact graph.
+- Behavior 39 and 93: see the known defect above; `model_isolation` lacks undo, reopen and replay.
 - 19 line 21: the delivery has no paste or silkscreen layers.
-- 10 line 40: the sheet editor has no rotate, delete or copy.
 - Verification 6: `crates/interface/verification/ailuros.json` maps 46 of 365 items.
 - Openness 78: unclear what "preserve the two example entries as incomplete inventories" requires.

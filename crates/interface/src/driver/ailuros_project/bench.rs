@@ -9,14 +9,16 @@
 //! makes the three buttons switch the solve and the partition together, and both hold their own
 //! background work. Nothing in this file exposes a name either of them exposes.
 //!
-//! What stays here is the Castle's own: the two drawings of the board, the clock (`Pause`,
+//! What stays here is the Castle's own: the two views of the assembly ([`assembly`]), the clock (`Pause`,
 //! `Single step`), `Place in Workspace`, the typed entries neither view owns (`Control position`,
 //! `Track resistance`, `Shaft angle`) with their parsed quantities, `Active solvers`, `Edge count`,
 //! and the bench-to-sheet proposal (`Propose sheet from bench`, `Accept sheet`).
 //!
 //! The board itself is [`protoboard`]'s: the board `Add → Protoboard` offers, a hole pattern,
 //! pitch and conductive groups of the builder's own, and the joined holes and labelled breaks read
-//! from `bench/layout.json`.
+//! from `bench/layout.json`. [`assembly`] draws that board with the parts the contact table seats
+//! on it, sized from the sheet's packages, in a flat overhead view and a 3D view at physical
+//! scale.
 //!
 //! **Typed values show their parsed quantity before committing.** `1 MΩ` in a Lince value field is
 //! one megohm; the existing passive SPICE reader reads `1M` as one milliohm, so the import preview
@@ -41,16 +43,16 @@ use lince_ailuros_project::check::Report;
 use lince_ailuros_project::jobs::{JobSpec, Plan};
 use lince_ailuros_project::objects::{Link, Quantity};
 use lince_ailuros_project::session::Preview;
-use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::NodeIdx;
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
 
 use super::project::Content;
 use super::{Castle, caption, group};
 
+mod assembly;
 mod protoboard;
 
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
@@ -197,33 +199,6 @@ pub(crate) const DEFAULTS: [(&str, f64); 6] = [
     ("position", 0.5),
     ("wiper_ohm", 0.0),
 ];
-
-/// The prototype layout the bench draws: a board with a visible centre gap and split supply rails.
-///
-/// The joined holes come from the authored conductive groups, never from a rail's printed colour.
-const COLUMNS: usize = 12;
-const ROWS: usize = 6;
-
-/// The hole name at a column and row, as `bench/layout.json` names it.
-fn hole_name(column: usize, row: usize) -> String {
-    format!("{}{}", (b'A' + row as u8) as char, column + 1)
-}
-
-/// The conductive group of a hole: the rows above the centre gap join by column, the rows below
-/// join by column separately, and the two supply rails are split at the middle column.
-fn group_of(column: usize, row: usize) -> String {
-    if row == 0 || row == ROWS - 1 {
-        let half = if column < COLUMNS / 2 {
-            "left"
-        } else {
-            "right"
-        };
-        let rail = if row == 0 { "+V" } else { "RET" };
-        return format!("rail {rail} {half}");
-    }
-    let side = if row < ROWS / 2 { "upper" } else { "lower" };
-    format!("column {} {side}", column + 1)
-}
 
 /// `bench/layout.json` and `bench/contacts.csv`, the project's own board sources.
 const LAYOUT: &str = "bench/layout.json";
@@ -404,61 +379,11 @@ pub(crate) fn sheet_file(shared: &Rc<super::Shared>) -> Option<String> {
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     protoboard::controls(w, body, view);
     let section = group(w, body, "Bench controls");
-    views(w, section, view);
+    assembly::controls(w, section, view);
     typed(w, section, view);
     instruments(w, section, view);
     readings(w, section, view);
     to_sheet(w, section, view);
-}
-
-/// The flat overhead view and the 3D view at physical scale, sharing one selection.
-///
-/// Both are drawn from the same layout and the same selected hole, so panning, zooming or looking
-/// at the other view never changes the selection or the circuit. Focus, connection state and
-/// polarity are drawn as shapes — a square for a supply rail hole, a circle for a return, a ring
-/// around the selection — and reported as text in `Terminal groups`, so colour alone carries
-/// nothing.
-fn views(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
-    let blank = Arc::<[u8]>::from(blank_png());
-    let overhead = w.image_from_bytes(blank.clone());
-    let spatial = w.image_from_bytes(blank);
-    let row = look::wrap_row(w, section);
-    for (key, alt) in [
-        (overhead, "Bench overhead view"),
-        (spatial, "Bench 3D view"),
-    ] {
-        let n = w.image(
-            row,
-            LayoutStyle::default().fixed(256., 128.),
-            Visual::NONE,
-            key,
-            ImageFit::Fill,
-        );
-        w.semantics(
-            n,
-            lince_content::rows::Semantics {
-                role: lince_content::rows::Role::Image,
-                name: Some(alt.into()),
-                ..Default::default()
-            },
-        );
-    }
-    let v = view.clone();
-    w.effect(move |w| {
-        let selected = match v.shared(w) {
-            // Both drawings ring the session's one selection when it is a contact, wherever it was
-            // made (the sheet, a finding, the Inspector), and nothing otherwise.
-            Some(shared) => {
-                let _ = w.get(shared.turn);
-                selected_contact(&shared).unwrap_or_default()
-            }
-            // With no project the layout is still drawn, unselected: a builder can see the board
-            // before opening anything, and nothing is started by looking at it.
-            None => String::new(),
-        };
-        w.set_image_pixels(overhead, [VIEW_W, VIEW_H], draw(&selected, false));
-        w.set_image_pixels(spatial, [VIEW_W, VIEW_H], draw(&selected, true));
-    });
 }
 
 /// The contact the session's one selection names, if it names one.
@@ -479,87 +404,6 @@ pub(crate) fn contact(shared: &super::Shared) -> String {
         }
         None => shared.work.hole.borrow().clone(),
     }
-}
-
-/// The size both bench views are drawn at.
-const VIEW_W: u32 = 256;
-const VIEW_H: u32 = 128;
-
-/// An opaque picture of the view's size, so the key has a natural size the drawing fits in.
-fn blank_png() -> Vec<u8> {
-    use image::ImageEncoder;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
-    let pixels = vec![0u8; (VIEW_W * VIEW_H * 4) as usize];
-    let mut out = Vec::new();
-    let encoded =
-        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
-            .write_image(&pixels, VIEW_W, VIEW_H, image::ExtendedColorType::Rgba8);
-    if encoded.is_err() { Vec::new() } else { out }
-}
-
-/// The layout as pixels: `tilted` draws the same holes in an isometric projection at physical
-/// scale, so the two views show one assembly.
-fn draw(selected: &str, tilted: bool) -> Arc<[u8]> {
-    let mut pixels = vec![0u8; (VIEW_W * VIEW_H * 4) as usize];
-    for p in pixels.chunks_exact_mut(4) {
-        p.copy_from_slice(&[24, 27, 31, 255]);
-    }
-    let plot = |pixels: &mut Vec<u8>, x: i64, y: i64, colour: [u8; 4]| {
-        if x < 0 || y < 0 || x >= VIEW_W as i64 || y >= VIEW_H as i64 {
-            return;
-        }
-        let at = 4 * (VIEW_W as usize * y as usize + x as usize);
-        pixels[at..at + 4].copy_from_slice(&colour);
-    };
-    for row in 0..ROWS {
-        for column in 0..COLUMNS {
-            let name = hole_name(column, row);
-            let rail = row == 0 || row == ROWS - 1;
-            let chosen = name == selected;
-            // The centre gap: the two halves of the board are drawn apart, as the board is.
-            let gap = if row >= ROWS / 2 { 12 } else { 0 };
-            let (cx, cy) = if tilted {
-                (
-                    20 + column as i64 * 16 + row as i64 * 6,
-                    100 - row as i64 * 12 - gap,
-                )
-            } else {
-                (20 + column as i64 * 18, 18 + row as i64 * 16 + gap)
-            };
-            let colour = if chosen {
-                [240, 240, 240, 255]
-            } else if rail {
-                [90, 173, 189, 255]
-            } else {
-                [140, 140, 150, 255]
-            };
-            // A square for a supply rail hole, a circle for every other contact.
-            for dy in -3i64..=3 {
-                for dx in -3i64..=3 {
-                    let inside = if rail {
-                        dx.abs() <= 2 && dy.abs() <= 2
-                    } else {
-                        dx * dx + dy * dy <= 6
-                    };
-                    if inside {
-                        plot(&mut pixels, cx + dx, cy + dy, colour);
-                    }
-                }
-            }
-            // The focus ring: a shape, not a tint, so focus reads without colour.
-            if chosen {
-                for dy in -5i64..=5 {
-                    for dx in -5i64..=5 {
-                        let d = dx * dx + dy * dy;
-                        if (20..=26).contains(&d) {
-                            plot(&mut pixels, cx + dx, cy + dy, [240, 240, 240, 255]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    pixels.into()
 }
 
 /// The typed equivalents of this Castle's own drags.
@@ -868,24 +712,49 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let groups: Vec<String> = (0..COLUMNS)
-                .flat_map(|c| (0..ROWS).map(move |r| group_of(c, r)))
-                .collect();
-            let mut distinct: Vec<String> = Vec::new();
-            for g in groups {
-                if !distinct.contains(&g) {
-                    distinct.push(g);
-                }
+            // The groups are inferred from the board's own conductive groups and the contact
+            // table, exactly as Accept sheet infers them; nothing is assumed about the board.
+            let previewed = {
+                let session = shared.session.borrow();
+                protoboard::board_of(&session).and_then(|board| {
+                    let board = board.ok_or_else(|| {
+                        "This project has no protoboard yet; choose Add → Add protoboard."
+                            .to_owned()
+                    })?;
+                    Ok((board, protoboard::contacts_of(&session)?))
+                })
+            };
+            let (board, contacts) = match previewed {
+                Ok(both) => both,
+                Err(why) => return v.say(w, format!("Propose sheet from bench: {why}")),
+            };
+            let proposal = lince_ailuros_project::bench::propose_sheet(&board, &contacts);
+            if proposal.symbols.is_empty() {
+                *shared.work.proposal.borrow_mut() = None;
+                return v.say(
+                    w,
+                    format!(
+                        "Propose sheet from bench: no part is seated on board {} yet, so there \
+                         is no terminal group to infer.",
+                        board.board
+                    ),
+                );
             }
-            *shared.work.proposal.borrow_mut() = Some(format!(
-                "{} inferred terminal group(s) and an initial symbol layout",
-                distinct.len()
-            ));
+            let open = if proposal.open.is_empty() {
+                String::new()
+            } else {
+                format!(", left open: {}", proposal.open.join(", "))
+            };
+            let text = format!(
+                "{} inferred terminal group(s) and an initial layout of {} symbol(s){open}",
+                proposal.groups.len(),
+                proposal.symbols.len()
+            );
+            *shared.work.proposal.borrow_mut() = Some(text.clone());
             shared.changed(w);
             v.say(
                 w,
-                "Previewed the inferred terminal groups and the initial symbol layout. Nothing is \
-                 written to the sheet until Accept sheet.",
+                format!("Previewed {text}. Nothing is written to the sheet until Accept sheet."),
             );
         });
     }

@@ -443,7 +443,7 @@ pub(crate) fn board_of(session: &Session) -> Result<Option<LayoutDoc>, String> {
 }
 
 /// The contact table as the session holds it now. A table with only its header is empty.
-fn contacts_of(session: &Session) -> Result<Contacts, String> {
+pub(crate) fn contacts_of(session: &Session) -> Result<Contacts, String> {
     let Some(bytes) = session.bytes_of(CONTACTS) else {
         return Ok(Contacts::new());
     };
@@ -635,10 +635,24 @@ pub(crate) enum Change {
 /// A board that would lose a hole the contact table occupies is refused, naming each lead: a
 /// board is never changed out from under a lead or a jumper end. So is a board the bench could
 /// not use (two holes in one place, no hole at all) and a change that writes no byte.
+///
+/// A project that has a contact table and no `bench/layout.json` (an opened example, a table
+/// kept from another tool) takes a whole board, offered or defined, under that table; a single
+/// hole or a pitch needs a board to change first.
 pub(crate) fn propose(session: &Session, change: &Change) -> Result<(LayoutDoc, Vec<u8>), String> {
-    let current = board_of(session)?.ok_or_else(|| {
-        "this project has no protoboard yet; choose Add → Add protoboard first".to_owned()
-    })?;
+    let current = match (board_of(session)?, change) {
+        (Some(doc), _) => doc,
+        (None, Change::Offered | Change::Pattern(_)) => {
+            LayoutDoc::new(session.display(), super::PITCH_NM)
+        }
+        (None, _) => {
+            return Err(
+                "this project has no protoboard yet; choose Add → Add protoboard, or press Use \
+                 offered board"
+                    .to_owned(),
+            );
+        }
+    };
     let contacts = contacts_of(session)?;
     let next = match change {
         Change::Offered => Pattern::offered(&current.board).layout(&current)?,
@@ -762,7 +776,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(match &*board {
                 Ok(Some(board)) => summary(board),
                 Ok(None) => "This project has no protoboard yet. Choose Add → Add protoboard: it \
-                             seeds an empty board, and this group offers one."
+                             seeds an empty board, and this group offers one. A project with a \
+                             contact table and no board takes Use offered board directly."
                     .to_owned(),
                 Err(why) => why.clone(),
             })

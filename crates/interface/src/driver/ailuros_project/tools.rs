@@ -33,6 +33,13 @@
 //! through its grant and compares their digest with the reference a builder states. Running a tool
 //! is a separate, explicit dispatch against immutable staged inputs; no command, plugin, build
 //! script or model runs on open.
+//!
+//! **The self-test runs the program.** `Run self-test`, pressed only after a verification, reviews
+//! the stated version against the adapters that run the tool and then executes the granted
+//! program confined through `lince-worker` on a tiny input with a known answer and compares the
+//! answer ([`known`]): a program that runs but answers wrong fails. Its time and result are shown until the selection changes. Every external tool
+//! this build offers has one: ngspice, Icarus, kicad-cli, cargo, espflash and esptool. A tool
+//! without one cannot pass.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -58,6 +65,38 @@ use lince_worker::tool::profile::Profile;
 use super::{Castle, caption, group, row_button};
 use crate::driver::experiment::worker as experiment_worker;
 
+mod known;
+
+/// Reviewed programs no job kind or firmware chain names, selected here like any tool: `vvp` runs
+/// what `iverilog` compiled, so Icarus is selected, verified and self-tested as both; `esptool`
+/// writes the application image an ESP32 boot ROM loads (`esptool.elf2image`).
+const RUNTIMES: [(&str, &str); 2] = [
+    ("vvp", "icarus.simulate · runs what iverilog compiled"),
+    (
+        "esptool",
+        "esptool.elf2image · the application image an ESP32 boot ROM loads",
+    ),
+];
+
+/// The last self-test of a selection: when it ran, whether it passed, and what it found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LastTest {
+    /// Local wall-clock time, to the second.
+    pub(crate) at: String,
+    pub(crate) passed: bool,
+    pub(crate) detail: String,
+}
+
+impl LastTest {
+    fn words(this: Option<&LastTest>) -> String {
+        match this {
+            None => "never run".to_owned(),
+            Some(test) if test.passed => format!("passed at {}", test.at),
+            Some(test) => format!("failed at {}: {}", test.at, test.detail),
+        }
+    }
+}
+
 /// One external tool as this installation knows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Provider {
@@ -74,6 +113,8 @@ pub(crate) struct Provider {
     pub(crate) verified: bool,
     /// Whether the self-test has passed since the last change to the selection.
     pub(crate) self_tested: bool,
+    /// The last self-test of this selection, passed or not. A new selection starts with none.
+    pub(crate) last_test: Option<LastTest>,
     /// What the rights review decided, as a builder recorded it.
     pub(crate) rights: Option<String>,
     /// The version the builder stated with the selection. A reviewed adapter runs only a version
@@ -173,7 +214,8 @@ fn state(kind: JobKind, providers: &Providers) -> String {
         Some(t) => {
             let provider = providers.get(t);
             format!(
-                "{t} · provider {} · digest {} · rights {} · last self-test {} · {}",
+                "{t} · versions {} · provider {} · digest {} · rights {} · last self-test {} · {}",
+                versions_of(t),
                 if provider.source.is_some() {
                     "selected"
                 } else {
@@ -184,18 +226,44 @@ fn state(kind: JobKind, providers: &Providers) -> String {
                     .as_deref()
                     .map(|d| &d[..d.len().min(12)])
                     .unwrap_or("unread"),
-                provider.rights.as_deref().unwrap_or("not reviewed"),
-                if provider.self_tested {
-                    "passed"
-                } else {
-                    "never"
-                },
+                rights_of(t),
+                LastTest::words(provider.last_test.as_ref()),
                 providers
                     .admits(t)
                     .err()
                     .unwrap_or_else(|| "available".to_owned())
             )
         }
+    }
+}
+
+/// The versions of `tool` the adapters that run it were reviewed against: the compatible ones.
+fn versions_of(tool: &str) -> String {
+    let mut versions: Vec<&'static str> = Vec::new();
+    for adapter in lince_worker::tool::adapters().iter().filter(|a| a.program == tool) {
+        for version in adapter.reviewed {
+            if !versions.contains(version) {
+                versions.push(version);
+            }
+        }
+    }
+    if versions.is_empty() {
+        "none reviewed in this build".to_owned()
+    } else {
+        versions.join(", ")
+    }
+}
+
+/// The rights review of `tool`, as the adapters that run it record it: its licence and whether
+/// its bytes may travel with a project.
+fn rights_of(tool: &str) -> String {
+    match lince_worker::tool::adapters().iter().find(|a| a.program == tool) {
+        Some(adapter) => format!(
+            "{}, redistribution {}",
+            adapter.rights.licence,
+            adapter.rights.redistribute.word()
+        ),
+        None => "not reviewed".to_owned(),
     }
 }
 
@@ -440,45 +508,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         let v = view.clone();
         look::button(w, row, "Run self-test", move |w| {
             let tool = tool_named(&w.get(chosen));
-            let providers = Providers::of(w);
-            let mut provider = providers.get(tool);
-            if !provider.verified {
-                return v.say(
-                    w,
-                    format!(
-                        "Verify the {tool} installation against a reference first. A self-test on \
-                         an unverified binary proves nothing."
-                    ),
-                );
-            }
-            let tested = match &provider.source {
-                Some(source) => experiment_worker::program_of(w, source)
-                    .and_then(|program| self_test(tool, &program, provider.version.as_deref())),
-                None => Err(format!("Select a local {tool} installation first.")),
-            };
-            provider.self_tested = tested.is_ok();
-            let source = provider.source.clone();
-            let version = provider.version.clone();
-            providers.set(tool, provider);
-            match (&tested, source) {
-                (Ok(_), Some(source)) => {
-                    crate::firmware_tools::admit(tool, &source, version.as_deref());
-                }
-                _ => crate::firmware_tools::withdraw(tool),
-            }
-            if let Some(shared) = v.shared(w) {
-                shared.changed(w);
-            }
-            v.say(
-                w,
-                match tested {
-                    Ok(passed) => format!(
-                        "{passed}. Its jobs may be dispatched against immutable staged inputs \
-                         now; upgrading the installation clears this."
-                    ),
-                    Err(why) => format!("The {tool} self-test failed: {why}"),
-                },
-            );
+            run_self_test(w, &v, tool);
         });
     }
     let host = look::column(w, section, 2.);
@@ -506,6 +536,19 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 .collect();
             // The firmware chain's tools (Ailuros 14): selected, verified and self-tested here,
             // run by the Program.
+            rows.extend(RUNTIMES.iter().map(|&(tool, serves)| {
+                let provider = providers.get(tool);
+                format!(
+                    "{tool}\u{1f}{serves} · versions {} · rights {} · last self-test {} · {}",
+                    versions_of(tool),
+                    rights_of(tool),
+                    LastTest::words(provider.last_test.as_ref()),
+                    providers
+                        .admits(tool)
+                        .err()
+                        .unwrap_or_else(|| "available".into())
+                )
+            }));
             rows.extend(crate::firmware_tools::TOOLS.iter().map(|(tool, caps)| {
                 format!(
                     "{tool}\u{1f}{} · firmware chain · {}",
@@ -549,24 +592,21 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             .map(JobKind::id)
             .collect();
         Arc::from(format!(
-            "{tool} · serves {} · provider {} · verified {} · self-test {} · rights {} · {}",
-            if compatible.is_empty() {
-                "no job of this build".to_owned()
-            } else {
-                compatible.join(", ")
+            "{tool} · serves {} · versions {} · provider {} · verified {} · self-test {} · rights {} · {}",
+            match RUNTIMES.iter().find(|(name, _)| *name == tool) {
+                _ if !compatible.is_empty() => compatible.join(", "),
+                Some((_, serves)) => (*serves).to_owned(),
+                None => "no job of this build".to_owned(),
             },
+            versions_of(tool),
             if provider.source.is_some() {
                 "selected locally"
             } else {
                 "not detected"
             },
             provider.verified,
-            if provider.self_tested {
-                "passed"
-            } else {
-                "never run"
-            },
-            provider.rights.as_deref().unwrap_or("not reviewed"),
+            LastTest::words(provider.last_test.as_ref()),
+            rights_of(tool),
             providers
                 .admits(tool)
                 .err()
@@ -760,12 +800,191 @@ pub(crate) fn selected(w: &mut World, view: &Rc<Castle>, tool: &'static str, sou
     );
 }
 
+/// `Run self-test`: the stated version is reviewed against the adapters that run `tool`, then,
+/// where this build has a known-answer run for it ([`known`]), the granted program is executed
+/// confined on that input on a thread of its own and its answer compared. A tool without one is
+/// reviewed only, and the result says so.
+fn run_self_test(w: &mut World, view: &Rc<Castle>, tool: &'static str) {
+    let providers = Providers::of(w);
+    let provider = providers.get(tool);
+    if !provider.verified {
+        return view.say(
+            w,
+            format!(
+                "Verify the {tool} installation against a reference first. A self-test on \
+                 an unverified binary proves nothing."
+            ),
+        );
+    }
+    let Some(source) = provider.source.clone() else {
+        return view.say(w, format!("Select a local {tool} installation first."));
+    };
+    let reviewed = experiment_worker::program_of(w, &source).and_then(|program| {
+        self_test(tool, &program, provider.version.as_deref()).map(|words| (program, words))
+    });
+    let (program, reviewed) = match reviewed {
+        Ok(found) => found,
+        Err(why) => return tested(w, view, tool, &source, Err(why)),
+    };
+    let Some(input) = known::input_of(tool) else {
+        // A version review alone proves nothing about the program: no pass without a run.
+        let why = format!(
+            "{reviewed}, but this build has no known-answer run for {tool}, so it cannot pass"
+        );
+        return tested(w, view, tool, &source, Err(why));
+    };
+    let Some(shim) = w
+        .ext::<experiment_worker::ConfiningShim>()
+        .map(|shim| shim.0.clone())
+    else {
+        let why = "this build does not answer the confining shim's `bounded-tool`, so the \
+                   self-test cannot run the program confined"
+            .to_owned();
+        return tested(w, view, tool, &source, Err(why));
+    };
+    let resolve = |w: &World, provider: &Provider| -> Result<known::Program, String> {
+        let source = provider.source.as_deref().ok_or("not selected")?;
+        Ok(known::Program {
+            path: experiment_worker::program_of(w, source)?,
+            version: provider.version.clone().unwrap_or_default(),
+        })
+    };
+    let mine = known::Program {
+        path: program,
+        version: provider.version.clone().unwrap_or_default(),
+    };
+    // Every program the run needs, resolved here, on the Content thread, from its grant.
+    let run = match tool {
+        "ngspice" => known::Known::Ngspice(mine),
+        // Icarus is two programs: its self-test runs the selected iverilog and the selected vvp.
+        "iverilog" | "vvp" => {
+            let name = if tool == "iverilog" { "vvp" } else { "iverilog" };
+            let theirs = providers.get(name);
+            if !theirs.verified {
+                let why = format!(
+                    "select and verify {name} as well: Icarus is two programs, and its self-test \
+                     compiles with iverilog and runs the result with vvp"
+                );
+                return tested(w, view, tool, &source, Err(why));
+            }
+            let other = match resolve(&*w, &theirs) {
+                Ok(program) => program,
+                Err(why) => return tested(w, view, tool, &source, Err(why)),
+            };
+            if tool == "iverilog" {
+                known::Known::Icarus {
+                    iverilog: mine,
+                    vvp: other,
+                }
+            } else {
+                known::Known::Icarus {
+                    iverilog: other,
+                    vvp: mine,
+                }
+            }
+        }
+        "kicad-cli" => match known::divider_sources() {
+            Ok((sheet, project)) => known::Known::Kicad {
+                program: mine,
+                sheet,
+                project,
+            },
+            Err(why) => return tested(w, view, tool, &source, Err(why)),
+        },
+        "cargo" => known::Known::Cargo(mine),
+        "espflash" => known::Known::Espflash(mine),
+        "esptool" => known::Known::Esptool(mine),
+        _ => {
+            let why = format!("this build has no known-answer run for {tool}");
+            return tested(w, view, tool, &source, Err(why));
+        }
+    };
+    view.say(
+        w,
+        format!("Running the {tool} self-test confined: {input}…"),
+    );
+    let (poster, item, answered) = (w.poster(), view.item, source.clone());
+    let started = std::thread::Builder::new()
+        .name("tool-self-test".into())
+        .spawn(move || {
+            let result = run
+                .run(&shim)
+                .map(|answer| format!("{reviewed}, and {answer}"));
+            poster.post(move |w: &mut World| {
+                if let Some(view) = super::view_of(w, item) {
+                    tested(w, &view, tool, &answered, result);
+                }
+            });
+        });
+    if let Err(e) = started {
+        tested(
+            w,
+            view,
+            tool,
+            &source,
+            Err(format!("the self-test could not start its thread: {e}")),
+        );
+    }
+}
+
+/// A self-test of the selection `source` of `tool` ended: its result is recorded with the time,
+/// and the tool is admitted only when it passed. A result for a selection that changed while it
+/// ran is dropped.
+fn tested(
+    w: &mut World,
+    view: &Rc<Castle>,
+    tool: &'static str,
+    source: &str,
+    result: Result<String, String>,
+) {
+    let providers = Providers::of(w);
+    let mut provider = providers.get(tool);
+    if provider.source.as_deref() != Some(source) {
+        return view.say(
+            w,
+            format!(
+                "The {tool} selection changed while its self-test ran; nothing was recorded. Run \
+                 it again."
+            ),
+        );
+    }
+    provider.self_tested = result.is_ok();
+    provider.last_test = Some(LastTest {
+        at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+        passed: result.is_ok(),
+        detail: match &result {
+            Ok(words) | Err(words) => words.clone(),
+        },
+    });
+    let version = provider.version.clone();
+    providers.set(tool, provider);
+    if result.is_ok() {
+        crate::firmware_tools::admit(tool, source, version.as_deref());
+    } else {
+        crate::firmware_tools::withdraw(tool);
+    }
+    if let Some(shared) = view.shared(w) {
+        shared.changed(w);
+    }
+    view.say(
+        w,
+        match result {
+            Ok(passed) => format!(
+                "{passed}. Its jobs may be dispatched against immutable staged inputs now; \
+                 upgrading the installation clears this."
+            ),
+            Err(why) => format!("The {tool} self-test failed: {why}"),
+        },
+    );
+}
+
 /// The tool a capability row named, as a static name the registry is keyed by.
 fn tool_named(text: &str) -> &'static str {
     KINDS
         .into_iter()
         .filter_map(JobKind::tool)
         .chain(crate::firmware_tools::TOOLS.iter().map(|(t, _)| *t))
+        .chain(RUNTIMES.iter().map(|(t, _)| *t))
         .find(|t| *t == text)
         .unwrap_or("native")
 }
@@ -871,7 +1090,9 @@ mod tests {
                 }
                 _ => {
                     let tool = kind.tool().expect("an external kind names its tool");
-                    assert!(row.starts_with(&format!("{tool} · provider not detected")), "{row}");
+                    assert!(row.starts_with(&format!("{tool} · versions ")), "{row}");
+                    assert!(row.contains(" · provider not detected · "), "{row}");
+                    assert!(row.contains(" · last self-test never run · "), "{row}");
                     assert!(
                         row.ends_with(&format!("no local {tool} installation has been selected here")),
                         "{row}"
@@ -895,6 +1116,53 @@ mod tests {
             if kind.native() && !bundled(kind) {
                 assert_eq!(capability.reason, Some(unanswered(kind)));
             }
+        }
+    }
+
+    /// Each row states the compatible versions and the rights review from the reviewed adapters,
+    /// and the last self-test with its time and result.
+    #[test]
+    fn a_row_states_versions_rights_and_the_last_self_test_with_its_time() {
+        assert_eq!(versions_of("ngspice"), "44, 44.2, 45, 45.2");
+        assert_eq!(versions_of("vvp"), "12.0, 13.0");
+        assert_eq!(versions_of("synthesis"), "none reviewed in this build");
+        assert!(rights_of("iverilog").starts_with("GPL-2.0-or-later, redistribution "));
+        assert_eq!(rights_of("fmi"), "not reviewed");
+        assert_eq!(LastTest::words(None), "never run");
+        let failed = LastTest {
+            at: "2026-12-18 10:00:00".into(),
+            passed: false,
+            detail: "ngspice answered v(mid) = 4 V where 5 V is known".into(),
+        };
+        assert_eq!(
+            LastTest::words(Some(&failed)),
+            "failed at 2026-12-18 10:00:00: ngspice answered v(mid) = 4 V where 5 V is known"
+        );
+        let providers = Providers::default();
+        providers.set(
+            "ngspice",
+            Provider {
+                source: Some("grant".into()),
+                verified: true,
+                last_test: Some(failed),
+                ..Provider::default()
+            },
+        );
+        let row = state(JobKind::Ngspice, &providers);
+        assert!(row.contains(" · versions 44, 44.2, 45, 45.2 · "), "{row}");
+        assert!(row.contains(" · last self-test failed at 2026-12-18 10:00:00: "), "{row}");
+        assert!(row.ends_with("has not passed its self-test since it changed"), "{row}");
+        assert_eq!(tool_named("vvp"), "vvp", "the Icarus runtime is selectable");
+        assert_eq!(tool_named("esptool"), "esptool", "esptool is selectable");
+        // Every external tool this view offers has a known-answer run: none passes on a review.
+        for tool in KINDS
+            .into_iter()
+            .filter_map(JobKind::tool)
+            .chain(crate::firmware_tools::TOOLS.iter().map(|(t, _)| *t))
+            .chain(RUNTIMES.iter().map(|(t, _)| *t))
+            .filter(|t| lince_worker::tool::adapters().iter().any(|a| a.program == *t))
+        {
+            assert!(known::input_of(tool).is_some(), "{tool} has no known-answer run");
         }
     }
 

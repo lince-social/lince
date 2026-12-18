@@ -29,6 +29,16 @@
 //! path: the shim grants read **and execute** over it and over nothing else. A tree this host
 //! does not have is not granted, and the tool then fails to start rather than running
 //! half-confined.
+//!
+//! **The helper directory comes from the selected installation.** Distributions put it in
+//! different places: `lib/ivl` on most, `lib/x86_64-linux-gnu/ivl` (multiarch) on Debian and
+//! Ubuntu, and inside its own store path for a Nix installation, which no fixed list can name.
+//! [`helpers`] finds it beside the selected program (`<prefix>/bin/iverilog` →
+//! `<prefix>/lib…/ivl`) and the run grants exactly that folder; an installation whose helpers are
+//! in none of the known places is refused before anything starts, with the places it looked.
+
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::limits::{Limits, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported, text};
@@ -38,9 +48,53 @@ use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported,
 const RUNTIME: &[&str] = &[
     "/usr/lib/ivl",
     "/usr/lib64/ivl",
+    "/usr/lib/x86_64-linux-gnu/ivl",
+    "/usr/lib/aarch64-linux-gnu/ivl",
     "/usr/local/lib/ivl",
     "/usr/include/iverilog",
 ];
+
+/// Where an installation keeps its helper directory, relative to its prefix: the plain layout,
+/// the 64-bit library folder, and the Debian and Ubuntu multiarch folders.
+pub const HELPERS: &[&str] = &[
+    "lib/ivl",
+    "lib64/ivl",
+    "lib/x86_64-linux-gnu/ivl",
+    "lib/aarch64-linux-gnu/ivl",
+];
+
+/// The helper directory of the Icarus installation `program` (`iverilog` or `vvp`) belongs to:
+/// the program is resolved through its links to `<prefix>/bin/<program>`, and the first of
+/// [`HELPERS`] under `<prefix>` that is a directory is the answer. Refused, naming every place
+/// looked at, when there is none: the tool would otherwise start and fail half-confined.
+pub fn helpers(program: &Path) -> Result<PathBuf, String> {
+    let resolved = fs::canonicalize(program)
+        .map_err(|e| format!("the Icarus program {} cannot be resolved: {e}", program.display()))?;
+    let prefix = resolved
+        .parent()
+        .filter(|bin| bin.file_name().is_some_and(|name| name == "bin"))
+        .and_then(Path::parent)
+        .ok_or_else(|| {
+            format!(
+                "the Icarus program {} is not in an installation's bin folder, so its helper \
+                 directory cannot be found",
+                resolved.display()
+            )
+        })?;
+    let looked: Vec<PathBuf> = HELPERS.iter().map(|helper| prefix.join(helper)).collect();
+    looked.iter().find(|path| path.is_dir()).cloned().ok_or_else(|| {
+        format!(
+            "the Icarus installation at {} has its helper directory (ivlpp, ivl and the VPI \
+             modules) in none of: {}",
+            prefix.display(),
+            looked
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
 
 const RIGHTS: Rights = Rights {
     licence: "GPL-2.0-or-later",
@@ -163,6 +217,60 @@ fn diagnose_vcd(name: &str, bytes: &[u8]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An installation laid out under `prefix` with `iverilog` in `bin` and the helper folders
+    /// `dirs` under it.
+    fn installation(prefix: &Path, dirs: &[&str]) -> PathBuf {
+        fs::create_dir_all(prefix.join("bin")).unwrap();
+        let program = prefix.join("bin/iverilog");
+        fs::write(&program, b"#!/bin/false\n").unwrap();
+        for dir in dirs {
+            fs::create_dir_all(prefix.join(dir)).unwrap();
+        }
+        program
+    }
+
+    /// Debian and Ubuntu's multiarch folder is found beside the program, a plain `lib/ivl` wins
+    /// over it, a link to the program resolves to the real installation (as a Nix profile's does),
+    /// and an installation with no helper folder is refused naming each place looked at.
+    #[test]
+    fn the_helper_directory_is_found_beside_the_selected_installation() {
+        let root = tempfile::tempdir().unwrap();
+        let debian = root.path().join("debian");
+        let program = installation(&debian, &["lib/x86_64-linux-gnu/ivl"]);
+        let found = helpers(&program).unwrap();
+        assert_eq!(
+            found,
+            fs::canonicalize(&debian).unwrap().join("lib/x86_64-linux-gnu/ivl")
+        );
+
+        let plain = root.path().join("plain");
+        let program = installation(&plain, &["lib/x86_64-linux-gnu/ivl", "lib/ivl"]);
+        assert!(helpers(&program).unwrap().ends_with("plain/lib/ivl"));
+
+        let store = root.path().join("store/abc-iverilog-12.0");
+        let real = installation(&store, &["lib/ivl"]);
+        let profile = root.path().join("profile/bin");
+        fs::create_dir_all(&profile).unwrap();
+        std::os::unix::fs::symlink(&real, profile.join("iverilog")).unwrap();
+        assert!(
+            helpers(&profile.join("iverilog"))
+                .unwrap()
+                .ends_with("store/abc-iverilog-12.0/lib/ivl")
+        );
+
+        let bare = root.path().join("bare");
+        let program = installation(&bare, &[]);
+        let refused = helpers(&program).unwrap_err();
+        for helper in HELPERS {
+            assert!(refused.contains(helper), "{refused}");
+        }
+        assert!(refused.contains("helper directory"), "{refused}");
+
+        let loose = root.path().join("iverilog");
+        fs::write(&loose, b"").unwrap();
+        assert!(helpers(&loose).unwrap_err().contains("not in an installation's bin folder"));
+    }
 
     #[test]
     fn simulation_is_its_own_capability_and_names_no_synthesis() {

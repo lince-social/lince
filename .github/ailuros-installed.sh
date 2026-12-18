@@ -6,7 +6,8 @@
 #
 #     .github/ailuros-installed.sh <lince-x86_64-unknown-linux-gnu.tar.gz> <absent|provided>
 #
-# The packaged archive (as `build.yml` packages it) is unpacked and its `bin/lince` alone runs in a
+# The packaged archive (as `build.yml` packages it) is unpacked and its `bin` folder (`lince` and the
+# `lince-cad-brepkit` worker beside it) is all that runs in a
 # container: no source tree, so nothing under `crates/laboratory` or `institute/` can be read at
 # run time; no network; no Rust compiler, Cargo or rustup; empty HOME and XDG folders.
 #
@@ -14,9 +15,10 @@
 #   iverilog, espflash, esptool). Commodity's route must pass on the bundled evaluators alone, and
 #   the Tools view must say each external provider is not detected.
 # - `provided`: ngspice and Icarus Verilog are installed in the container as a builder installs
-#   them, outside Lince, and configured in the Tools view: `ailuros_tools_provider` picks each
-#   through the file picker, verifies it against its digest and runs its self-test, at the versions
-#   it states (checked here against what was installed). Until then Lince neither finds nor runs
+#   them, outside Lince, and configured in the Tools view: `ailuros_tools_provider` picks ngspice,
+#   iverilog and vvp through the file picker, verifies each against its digest and runs its
+#   self-test, which executes the program confined on a known input and compares the answer, at
+#   the versions it states (checked here against what was installed). Until then Lince neither finds nor runs
 #   them: the Ailuros, Edit and store cases pass as in `absent`.
 #
 # Each mode runs the Ailuros selection (the fast interface suite tied, the mandatory Protein case,
@@ -37,6 +39,8 @@ trap 'rm -rf -- "$unpacked"' EXIT
 tar -xzf "$archive" -C "$unpacked"
 binary=$unpacked/lince/bin/lince
 [[ -x $binary ]] || { echo "The archive holds no lince/bin/lince" >&2; exit 1; }
+# The whole packaged bin folder is mounted: the CAD worker ships beside the program.
+bin=$unpacked/lince/bin
 
 image=lince-ailuros-installed-$mode
 # The runtime libraries the desktop test image carries (`.github/test-desktop.sh`), and in
@@ -53,10 +57,12 @@ DOCKERFILE
 
 docker run --rm -i --network none --user "$(id -u):$(id -g)" --env HOME=/tmp/home \
     --env "MODE=$mode" --env "PROVIDERS=$providers" \
-    --mount "type=bind,source=$(realpath "$binary"),target=/opt/lince/bin/lince,readonly" \
+    --mount "type=bind,source=$(realpath "$bin"),target=/opt/lince/bin,readonly" \
     "$image" bash -s <<'INSIDE'
 set -euo pipefail
 lince=/opt/lince/bin/lince
+# The brepkit CAD worker travels in the same bin folder and must run from there.
+[[ -x /opt/lince/bin/lince-cad-brepkit ]] || { echo "The package holds no executable lince/bin/lince-cad-brepkit" >&2; exit 1; }
 mkdir -p "$HOME"
 scratch=$(mktemp -d)
 export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state"
@@ -81,6 +87,13 @@ for tool in ngspice iverilog; do
     fi
 done
 [[ ! -e /crates && ! -e /institute ]] || { echo "A source tree is visible" >&2; exit 1; }
+# vvp, Icarus's runtime, comes with the iverilog package and goes with it.
+if [[ " $PROVIDERS " == *" iverilog "* ]]; then
+    command -v vvp >/dev/null || { echo "vvp was to come with iverilog and did not" >&2; exit 1; }
+elif command -v vvp >/dev/null; then
+    echo "vvp is installed in the $MODE retest" >&2
+    exit 1
+fi
 # The versions `ailuros-tools-provider.case` states for the providers it configures.
 if [[ $MODE == provided ]]; then
     ngspice_version=$(ngspice -v 2>&1 | grep -oE 'ngspice-[0-9]+(\.[0-9]+)?' | head -1 || true)

@@ -1587,6 +1587,17 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         // Nothing has been started: the refusal happens before the program exists.
         return Outcome2::Unavailable(refused.words());
     }
+    // Icarus starts its own helpers from its installation's helper directory, which differs per
+    // distribution and per store path: it is found beside the selected program and granted, or
+    // the run is refused here, before a lease and before anything starts.
+    let icarus_helpers = if adapter.id == icarus::COMPILE.id || adapter.id == icarus::SIMULATE.id {
+        match icarus::helpers(&program) {
+            Ok(helpers) => Some(helpers),
+            Err(why) => return Outcome2::Unavailable(why),
+        }
+    } else {
+        None
+    };
     let lease = match budget.reserve(&adapter.limits) {
         Ok(lease) => lease,
         Err(saturated) => return Outcome2::Unavailable(saturated.to_string()),
@@ -1604,6 +1615,11 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
         if !readable.contains(&path) {
             readable.push(path);
         }
+    }
+    if let Some(helpers) = icarus_helpers
+        && !readable.contains(&helpers)
+    {
+        readable.push(helpers);
     }
     readable.push(inv.input_dir.clone());
     // The declared read-only directory, granted read **and execute** like every other readable

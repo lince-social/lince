@@ -67,6 +67,7 @@
 pub(crate) mod clock;
 pub(crate) mod latency;
 pub(crate) mod live;
+pub(crate) mod shaft;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -196,6 +197,8 @@ pub struct Bench {
     fresh: Cell<bool>,
     /// The control the knob, the typed setting and the momentary press act on.
     chosen: RefCell<String>,
+    /// The shaft bound to a model's fraction control, once `Bind shaft` binds it.
+    shaft: RefCell<Option<shaft::Shaft>>,
     /// The knob, as a fraction of the chosen control's design value: one per session, so every
     /// view's knob shows the same.
     scale: Signal<f64>,
@@ -256,6 +259,7 @@ impl Bench {
                 run: RefCell::new(clock::Run::new(Box::new(lince_wire::now_ns))),
                 fresh: Cell::new(false),
                 chosen: RefCell::new(clock::SUPPLY_SETPOINT.to_owned()),
+                shaft: RefCell::new(None),
                 scale: w.signal(1.0f64),
                 last_scale: Cell::new(1.0),
                 wake: Cell::new(None),
@@ -759,6 +763,79 @@ impl Bench {
         };
         self.follow_knob(w);
         said
+    }
+
+    /// `Bind shaft`: the shaft turns the chosen control, which must be a model's fraction.
+    fn bind_shaft(&self) -> String {
+        let name = self.chosen.borrow().clone();
+        let run = self.run.borrow();
+        match run.controls().iter().find(|c| c.name == name) {
+            Some(c) if c.turn.is_some() && c.unit().is_empty() => {
+                let bound = shaft::Shaft::bind(&name);
+                let said = format!("Shaft {}", bound.text());
+                *self.shaft.borrow_mut() = Some(bound);
+                said
+            }
+            Some(_) => format!(
+                "Bind shaft · {name} is not a model's fraction: choose a knob's position first"
+            ),
+            None => format!(
+                "Bind shaft · {name} is not a control of the circuit on the clock: select the \
+                 knob and press Choose control"
+            ),
+        }
+    }
+
+    /// `Reverse mating` and `Review direction` on the bound shaft.
+    fn shaft_mating(&self, review: bool) -> String {
+        match self.shaft.borrow_mut().as_mut() {
+            None => "No shaft is bound: press Bind shaft first".to_owned(),
+            Some(bound) => {
+                if review {
+                    bound.review();
+                } else {
+                    bound.reverse();
+                }
+                format!("Shaft {}", bound.text())
+            }
+        }
+    }
+
+    /// `Shaft turn`: the bound shaft to `text` degrees, its fraction applied on the clock, or the
+    /// missing coverage shown at a stop the model cannot solve.
+    fn turn_shaft(&self, w: &mut World, text: &str) -> String {
+        let Some(bound) = self.shaft.borrow().clone() else {
+            return "Shaft turn · no shaft is bound, so turning the knob body changes nothing \
+                    electrical: press Bind shaft first"
+                .to_owned();
+        };
+        let degrees = match shaft::angle(text) {
+            Ok(d) => d,
+            Err(why) => return format!("Shaft turn · {why}"),
+        };
+        let range = {
+            let run = self.run.borrow();
+            run.controls()
+                .iter()
+                .find(|c| c.name == bound.control)
+                .and_then(|c| c.turn.as_ref().map(|t| (t.min, t.max)))
+        };
+        let Some((min, max)) = range else {
+            return format!(
+                "Shaft turn · {} is no longer a control of the circuit on the clock",
+                bound.control
+            );
+        };
+        match bound.turn(degrees, min, max) {
+            Err(why) => format!("Shaft turn · {why}"),
+            Ok(shaft::Turned::Uncovered { fraction, min, max }) => {
+                format!("Shaft turn · {}", shaft::uncovered(degrees, fraction, min, max))
+            }
+            Ok(shaft::Turned::Fraction(fraction)) => format!(
+                "Shaft turn · {degrees}° is {fraction} of travel · {}",
+                self.typed(w, &bound.control, Value::Real(fraction))
+            ),
+        }
     }
 
     /// The knob shows where the chosen control now stands, without applying anything.
@@ -1554,6 +1631,38 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
         w.set(said, Arc::from(text));
         retouch(w, which);
     });
+
+    // The shaft (Potentiometer, `shaft_binding`): bound explicitly, turned in degrees.
+    let shaft_row = look::wrap_row(w, body);
+    let bind = bench.clone();
+    look::button(w, shaft_row, "Bind shaft", move |w| {
+        let text = bind.bind_shaft();
+        w.set(said, Arc::from(text));
+    });
+    for (label, review) in [("Reverse mating", false), ("Review direction", true)] {
+        let mating = bench.clone();
+        look::button(w, shaft_row, label, move |w| {
+            let text = mating.shaft_mating(review);
+            w.set(said, Arc::from(text));
+        });
+    }
+    let turn = look::input(
+        w,
+        shaft_row,
+        LayoutStyle::default().w(Sizing::Fixed(90.)),
+        "Shaft turn",
+        "135°",
+        16,
+    );
+    {
+        let turning = bench.clone();
+        look::on_submit(w, turn, move |w| {
+            let text = look::field_text(w, turn);
+            let said_now = turning.turn_shaft(w, &text);
+            w.set(said, Arc::from(said_now));
+            retouch(w, which);
+        });
+    }
 
     let resume_row = look::wrap_row(w, body);
     let adopting = bench.clone();

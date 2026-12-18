@@ -19,15 +19,16 @@
 //! else. It derives net membership even when the sheet disagrees, and it excludes jumper ends
 //! when it reports component terminals: a jumper is a conductor, not a terminal of the circuit.
 //!
-//! **Acceptance ends at the writer.** A proposal holds [`SheetEdit`]s, the typed intermediate a
-//! preview is made of; [`Proposal::accept_into`] converts them with [`to_kicad`] and hands them to
-//! [`lince_ecad::kicad::edit::apply`], which stages every affected file, **reopens and re-parses
-//! the bytes** and compares them against the intent before committing. A mismatch is a refusal and
-//! nothing is written: there is no half-written sheet. Every fresh symbol, wire, junction and
-//! label takes its UUID from the codec's one generator ([`lince_ecad::kicad::Identities`]); this
-//! module mints none. A symbol is written only where the resolver has said which library symbol
-//! the part is placed from ([`SymbolChoice`]), never from a reference, a prefix or a value, and a
-//! sheet rotation that is not a quarter turn is refused rather than rounded.
+//! **Acceptance only draws wires.** [`Proposal::accept`] wires each board group between the pin
+//! anchors of a sheet that already carries every part, skips terminals the sheet already joins,
+//! leaves open terminals open and never places, moves or relabels anything. It stages the wires
+//! on a scratch copy through [`lince_ecad::kicad::edit::apply`], which **reopens and re-parses the
+//! bytes**, and reads the sheet's groups back: a wire that would merge two board groups or leave
+//! one split is a refusal, and nothing is written. Every fresh object takes its UUID from the
+//! codec's one generator ([`lince_ecad::kicad::Identities`]); this module mints none. A symbol is
+//! written only where the resolver has said which library symbol the part is placed from
+//! ([`SymbolChoice`]), never from a reference, a prefix or a value, and a sheet rotation that is
+//! not a quarter turn is refused rather than rounded.
 //!
 //! **An acceptance is undone as one batch.** [`Proposal::accept_undoable`] answers the edits it
 //! converted together with the [`SheetEdit`]s that remove exactly the objects it minted, so undo
@@ -51,6 +52,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lince_ecad::kicad::sheet::{PinId, SheetFile, SheetGraph};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -1104,9 +1106,10 @@ pub enum SheetEdit {
 /// has not answered for has no library symbol chosen, and the proposal says so by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SymbolChoice {
-    /// `Nickname:Name` of the library symbol. The sheet's own `lib_symbols` has to define it;
-    /// the codec refuses a placement whose definition is absent, because the placement would have
-    /// no pin anchors and the partition would silently lose its terminals.
+    /// `Nickname:Name` of the library symbol. When the sheet's own `lib_symbols` lacks it,
+    /// `AddSymbol` copies the definition there from the project symbol library the nickname
+    /// names, so the placement has its pin anchors; a symbol neither defines is refused, because
+    /// the partition would silently lose its terminals.
     pub lib_id: String,
     /// The `Value` property the placement carries.
     pub value: String,
@@ -1358,9 +1361,8 @@ fn quarter_turn(rotation_mdeg: i32, what: &str) -> Result<(), Error> {
 /// [`lince_ecad::kicad::edit::MAX_EDITS`].
 ///
 /// **Apply these once.** Each result is exactly a `crate::session::Edit::Sheet` payload, and the
-/// session stages and compares them as one guarded journal edit. Use that path inside a session;
-/// use [`Proposal::accept_into`] only when holding the parsed files directly, headless. Doing
-/// both would apply the same change set twice.
+/// session stages and compares them as one guarded journal edit; applying them again would draw
+/// the same change set twice.
 pub fn to_kicad(
     edits: &[SheetEdit],
     identities: &mut lince_ecad::kicad::Identities,
@@ -1399,110 +1401,139 @@ pub fn to_kicad_undoable(
     Ok((written, undo))
 }
 
-/// A sheet proposed from a wired board: the inferred terminal groups and an initial symbol
-/// layout. Nothing is written until [`Proposal::accept`] is called.
+/// A sheet proposed from a wired board: the board's partition and the parts it seats. Nothing is
+/// written until [`Proposal::accept`] is called, and acceptance only draws wires.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Proposal {
-    /// The inferred conductive sets, as component terminal labels.
+    /// The board's conductive sets of two or more component terminals, as terminal labels.
     pub groups: Vec<BTreeSet<String>>,
-    /// An intended name per group, by its index. Absent where the physical layout cannot supply
-    /// one: the builder is asked rather than a name invented.
-    pub names: BTreeMap<usize, String>,
-    /// The initial symbol layout: part reference to sheet position in nanometres.
+    /// The parts the board seats, by reference, each with a suggested sheet column for a part a
+    /// builder still has to draw. Acceptance never places or moves a symbol: a part the sheet does
+    /// not carry is refused by name.
     pub symbols: BTreeMap<String, [i64; 2]>,
-    /// The symbol instance UUID each staged part already has on the sheet, by part reference.
-    /// A part absent here has no symbol yet and one is added for it, from the library symbol
-    /// [`Proposal::symbols_library`] names. Never filled in by inference: the resolver supplies
-    /// it.
-    pub symbols_bound: BTreeMap<String, String>,
-    /// The library symbol each part is placed from, by part reference. The resolver supplies it;
-    /// a part absent here has no library symbol chosen, and the proposal says so by name rather
-    /// than guessing one ([`SymbolChoice`]).
-    pub symbols_library: BTreeMap<String, SymbolChoice>,
-    /// The label UUID each named group already has on the sheet, by group index. A group absent
-    /// here has no label yet and one is added, carrying the group's name exactly.
-    pub labels_bound: BTreeMap<usize, String>,
-    /// Terminals the board leaves isolated. A partly wired prototype is savable and these stay
-    /// unresolved.
+    /// Terminals the board leaves alone: alone on a strip, or a lead seated in no hole. They are
+    /// never wired and never marked unconnected, so a partly wired prototype stays savable and
+    /// these stay unresolved.
     pub open: Vec<String>,
 }
 
 impl Proposal {
-    /// Explicit acceptance, and only explicit acceptance, produces the sheet writes.
+    /// The board's whole partition: every group, and each open terminal as a group of its own.
+    pub fn partition(&self) -> Vec<BTreeSet<String>> {
+        let mut parts = self.groups.clone();
+        parts.extend(self.open.iter().map(|t| BTreeSet::from([t.clone()])));
+        parts
+    }
+
+    /// Explicit acceptance, and only explicit acceptance, produces the sheet writes: wires between
+    /// pin anchors on `sheet`, whose parsed contents are `file`.
     ///
-    /// `sheet` is the project-relative sheet file they address; a proposal reads the board and
-    /// the contact table and so chooses no file of its own. The result is the typed intermediate
-    /// — [`to_kicad`] turns it into the codec's edits, and [`Proposal::accept_into`] carries it
-    /// all the way through the writer's staged, reopened, compared commit.
-    ///
-    /// **One run per group, and a dot only where three or more conductors meet.** A group of n
-    /// terminals is joined end to end by n - 1 wires, and only an interior terminal of that run
-    /// has three conductors at one point. Two wire ends joining need no dot, so none is written
-    /// for them: a dot that marks nothing would make a plain join unreadable as the three-way
-    /// node it is not. Dropping it changes no connectivity — the sheet graph reads the pin
-    /// anchors, the wires and the labels, and the run still reaches every terminal of the group.
-    pub fn accept(self, sheet: &str) -> Vec<SheetEdit> {
-        let mut edits = Vec::new();
-        for (part, at) in &self.symbols {
-            edits.push(SheetEdit::PlaceSymbol {
-                file: sheet.to_string(),
-                part: part.clone(),
-                symbol: self.symbols_bound.get(part).cloned(),
-                choice: self.symbols_library.get(part).cloned(),
-                at: *at,
-                rotation_mdeg: 0,
-            });
+    /// - **Wires only, between pin anchors.** Each group is one run: every terminal the sheet does
+    ///   not already join to an earlier one of the group is wired from the last anchor drawn to
+    ///   its own anchor ([`SheetFile::terminal_at`]). A terminal the sheet already joins is
+    ///   skipped, so accepting twice draws nothing the second time.
+    /// - **Nothing moves.** No symbol is placed, moved or chosen, and no label is added, moved or
+    ///   renamed: the builder's layout and names are theirs.
+    /// - **Open stays open.** A terminal alone on a strip or seated in no hole is never wired.
+    /// - **Every part must be on the sheet.** A part the board seats and the sheet does not carry
+    ///   is refused by name; no library symbol is guessed.
+    /// - **Checked before it is answered.** A sheet that already joins what the board keeps apart
+    ///   is refused. The wires are then staged on a scratch copy and the sheet read back: the
+    ///   acceptance is refused when it would merge two board groups (a wire crossing another pin)
+    ///   or leave one split.
+    pub fn accept(&self, sheet: &str, file: &SheetFile) -> Result<Vec<SheetEdit>, Error> {
+        let missing: Vec<&str> = self
+            .symbols
+            .keys()
+            .map(String::as_str)
+            .filter(|part| !file.symbols().iter().any(|s| s.reference == *part))
+            .collect();
+        if !missing.is_empty() {
+            return Err(Error::Refused(format!(
+                "{} {} on the board and not on {sheet}: seat a part through Parts, which places \
+                 its symbol with its leads, or draw it with Place symbol; acceptance never places, \
+                 moves or guesses a symbol",
+                missing.join(", "),
+                if missing.len() == 1 { "is" } else { "are" }
+            )));
         }
-        for (index, group) in self.groups.iter().enumerate() {
-            let mut terminals: Vec<&String> = group.iter().collect();
-            terminals.sort();
-            let row = (index as i64 + 1) * PROPOSED_ROW_NM;
-            for pair in terminals.windows(2) {
-                let (left, right) = (
-                    self.symbols
-                        .get(part_of(pair[0]))
-                        .copied()
-                        .unwrap_or([0, row]),
-                    self.symbols
-                        .get(part_of(pair[1]))
-                        .copied()
-                        .unwrap_or([PROPOSED_ROW_NM, row]),
-                );
-                edits.push(SheetEdit::Wire {
-                    file: sheet.to_string(),
-                    from: [left[0], row],
-                    to: [right[0], row],
-                });
-            }
-            // A group of n terminals is drawn as one run along the row, so n - 1 wires join them
-            // end to end. A dot goes only where three or more conductors meet, which on that run
-            // is an interior terminal: two wire ends and the terminal's own pin at one point. The
-            // two ends of the run have one wire end and a pin, so they get none, and a group of
-            // two terminals gets no dot at all. A terminal whose part has no staged position has
-            // no point for a dot either, and none is invented for it.
-            for terminal in terminals
-                .iter()
-                .skip(1)
-                .take(terminals.len().saturating_sub(2))
-            {
-                if let Some(at) = self.symbols.get(part_of(terminal.as_str())) {
-                    edits.push(SheetEdit::Junction {
+        let parts = self.partition();
+        let graph = file.graph().map_err(Error::Refused)?;
+        if let Some((a, b)) = merged(file, &graph, &parts)? {
+            return Err(Error::Refused(format!(
+                "{sheet} already joins {a} and {b}, which the board keeps apart; acceptance only \
+                 adds wires, so remove that connection or rewire the board first"
+            )));
+        }
+
+        let mut edits = Vec::new();
+        for group in parts.iter().filter(|part| part.len() > 1) {
+            let mut joined: BTreeSet<String> = BTreeSet::new();
+            let mut previous: Option<[i64; 2]> = None;
+            for terminal in group {
+                let key = graph
+                    .group_of(&pin_of(file, terminal)?)
+                    .map_or_else(|| terminal.clone(), |index| format!("sheet group {index}"));
+                if !joined.insert(key) {
+                    continue;
+                }
+                let (reference, number) = terminal_name(terminal)?;
+                let at = file
+                    .terminal_at(reference, number)
+                    .map_err(Error::Refused)?;
+                if let Some(from) = previous {
+                    edits.push(SheetEdit::Wire {
                         file: sheet.to_string(),
-                        at: [at[0], row],
+                        from,
+                        to: at,
                     });
                 }
-            }
-            if let Some(name) = self.names.get(&index) {
-                edits.push(SheetEdit::GlobalLabel {
-                    file: sheet.to_string(),
-                    name: name.clone(),
-                    label: self.labels_bound.get(&index).cloned(),
-                    at: [0, row],
-                    rotation_mdeg: 0,
-                });
+                previous = Some(at);
             }
         }
-        edits
+        if edits.is_empty() {
+            return Ok(edits);
+        }
+
+        // Stage on a scratch copy and read the sheet back before answering.
+        let mut scratch = lince_ecad::kicad::Identities::seeded("bench acceptance scratch");
+        let written = to_kicad(&edits, &mut scratch)?;
+        let mut sources = BTreeMap::from([(sheet.to_string(), file.source().clone())]);
+        let staged = lince_ecad::kicad::edit::apply(&mut sources, &written).map_err(|refused| {
+            Error::Refused(format!(
+                "{sheet}: the proposed wires were refused on a scratch copy, so nothing was \
+                 written: {refused}"
+            ))
+        })?;
+        let bytes = staged
+            .bytes
+            .get(sheet)
+            .map_or(file.bytes(), Vec::as_slice);
+        let after = SheetFile::parse(sheet, bytes).map_err(Error::Refused)?;
+        let drawn = after.graph().map_err(Error::Refused)?;
+        if let Some((a, b)) = merged(&after, &drawn, &parts)? {
+            return Err(Error::Refused(format!(
+                "a proposed wire would join {a} and {b}, which the board keeps apart (it crosses \
+                 another pin); draw that net with Connect instead"
+            )));
+        }
+        for group in parts.iter().filter(|part| part.len() > 1) {
+            let held = group
+                .iter()
+                .map(|terminal| -> Result<Option<usize>, Error> {
+                    Ok(drawn.group_of(&pin_of(&after, terminal)?))
+                })
+                .collect::<Result<Vec<Option<usize>>, Error>>()?;
+            if held.first().copied().flatten().is_none() || held.iter().any(|g| *g != held[0]) {
+                let each: Vec<&str> = group.iter().map(String::as_str).collect();
+                return Err(Error::Refused(format!(
+                    "the proposed wires would leave {} apart on {sheet}, which the board joins; \
+                     nothing was written",
+                    each.join(", ")
+                )));
+            }
+        }
+        Ok(edits)
     }
 
     /// Accept, and answer the writer's edits together with the batch that undoes them.
@@ -1513,62 +1544,89 @@ impl Proposal {
     /// placements, jumper endpoints and the physical discrepancy are the board's and the contact
     /// table's, so undoing the sheet writes leaves all three exactly as they were.
     pub fn accept_undoable(
-        self,
+        &self,
         sheet: &str,
+        file: &SheetFile,
         identities: &mut lince_ecad::kicad::Identities,
     ) -> Result<(Vec<lince_ecad::kicad::edit::Edit>, Vec<SheetEdit>), Error> {
-        to_kicad_undoable(&self.accept(sheet), identities)
-    }
-
-    /// Accept the proposal all the way through the KiCad writer.
-    ///
-    /// The edits are converted, then handed to [`lince_ecad::kicad::edit::apply`], which rewrites
-    /// every affected file, **reopens and re-parses the staged bytes** and compares terminals,
-    /// bindings, coordinates and orientations against the intent before anything is committed. A
-    /// mismatch comes back as a refusal and `files` is left exactly as it was: there is no such
-    /// thing here as a half-written sheet.
-    pub fn accept_into(
-        self,
-        sheet: &str,
-        files: &mut std::collections::BTreeMap<String, lince_ecad::kicad::sexpr::Source>,
-        identities: &mut lince_ecad::kicad::Identities,
-    ) -> Result<lince_ecad::kicad::edit::Staged, Error> {
-        let edits = to_kicad(&self.accept(sheet), identities)?;
-        lince_ecad::kicad::edit::apply(files, &edits).map_err(|refused| {
-            Error::Refused(format!(
-                "{sheet}: the proposed sheet was staged and reopened, and the comparison \
-                 refused it, so nothing was written: {refused}"
-            ))
-        })
+        to_kicad_undoable(&self.accept(sheet, file)?, identities)
     }
 }
 
-/// The sheet row spacing a proposal lays symbols out on, nanometres (10 mm).
+/// The sheet column spacing a proposal suggests for parts still to be drawn, nanometres (10 mm).
 pub const PROPOSED_ROW_NM: i64 = 10_000_000;
 
-fn part_of(label: &str) -> &str {
-    label.split_once('.').map_or(label, |(part, _)| part)
+/// A terminal label's part and pin: `R1.2` is `("R1", "2")`.
+fn terminal_name(label: &str) -> Result<(&str, &str), Error> {
+    label
+        .split_once('.')
+        .filter(|(part, pin)| !part.is_empty() && !pin.is_empty())
+        .ok_or_else(|| Error::Refused(format!("{label} is not a PART.PIN terminal")))
 }
 
-/// Propose a sheet from a wired board. Preview only: the inferred groups, an initial symbol
-/// layout and the open connections it leaves alone.
+/// The root-sheet pin a terminal label names, on whichever unit of the part draws that pin.
+fn pin_of(file: &SheetFile, label: &str) -> Result<PinId, Error> {
+    let (reference, number) = terminal_name(label)?;
+    for symbol in file.symbols().iter().filter(|s| s.reference == reference) {
+        let anchors = file.pin_anchors(symbol).map_err(Error::Refused)?;
+        if anchors.iter().any(|(pin, _, _)| pin == number) {
+            return Ok(PinId::root(&symbol.uuid, number));
+        }
+    }
+    Err(Error::Refused(format!(
+        "{} draws no pin {label}",
+        file.source().file()
+    )))
+}
+
+/// The first two terminals of different board groups that one sheet group joins.
+fn merged(
+    file: &SheetFile,
+    graph: &SheetGraph,
+    parts: &[BTreeSet<String>],
+) -> Result<Option<(String, String)>, Error> {
+    let mut owner: BTreeMap<usize, (usize, &String)> = BTreeMap::new();
+    for (index, part) in parts.iter().enumerate() {
+        for terminal in part {
+            let Some(group) = graph.group_of(&pin_of(file, terminal)?) else {
+                continue;
+            };
+            match owner.get(&group) {
+                Some((at, seen)) if *at != index => {
+                    return Ok(Some(((*seen).clone(), terminal.clone())));
+                }
+                Some(_) => {}
+                None => {
+                    owner.insert(group, (index, terminal));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Propose a sheet from a wired board. Preview only: the board's groups, the parts it seats and
+/// the terminals it leaves open.
 ///
-/// The bindings are left empty here, because the board cannot answer them: the resolver fills
-/// [`Proposal::symbols_bound`], [`Proposal::symbols_library`] and [`Proposal::labels_bound`]
-/// before acceptance, and a part it cannot answer for is refused by name rather than placed from
-/// a guessed library symbol.
+/// [`groups`] answers a terminal alone on its strip as a set of one; here that terminal is open,
+/// beside every lead the contact table seats in no hole. A jumper is a conductor, never a part.
 pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
-    let sets = groups(layout, contacts);
-    let connected: BTreeSet<String> = sets.iter().flatten().cloned().collect();
+    let (sets, alone): (Vec<_>, Vec<_>) = groups(layout, contacts)
+        .into_iter()
+        .partition(|set| set.len() > 1);
+    let seated: BTreeSet<String> = sets.iter().chain(&alone).flatten().cloned().collect();
     let jumpers = layout.jumper_parts();
-    let mut open: Vec<String> = contacts
-        .rows()
-        .iter()
-        .filter(|r| !jumpers.contains(r.part.as_str()))
-        .map(Contact::label)
-        .filter(|label| !connected.contains(label))
-        .collect();
+    let mut open: Vec<String> = alone.into_iter().flatten().collect();
+    open.extend(
+        contacts
+            .rows()
+            .iter()
+            .filter(|r| !jumpers.contains(r.part.as_str()))
+            .map(Contact::label)
+            .filter(|label| !seated.contains(label)),
+    );
     open.sort();
+    open.dedup();
     let mut symbols = BTreeMap::new();
     let mut parts: Vec<&str> = contacts
         .rows()
@@ -1583,11 +1641,7 @@ pub fn propose_sheet(layout: &LayoutDoc, contacts: &Contacts) -> Proposal {
     }
     Proposal {
         groups: sets,
-        names: BTreeMap::new(),
         symbols,
-        symbols_bound: BTreeMap::new(),
-        symbols_library: BTreeMap::new(),
-        labels_bound: BTreeMap::new(),
         open,
     }
 }

@@ -418,3 +418,84 @@ fn a_sheet_with_no_parts_gets_a_blank_board() {
     );
     assert_eq!(board.edge_cuts().len(), 1, "one outline");
 }
+
+/// 01-project.lingua line 37: start with the sheet and the protoboard (Commodity), add the board
+/// (Custom) keeping the contact map, move one resistor lead on the protoboard, and check each
+/// physical implementation against the same sheet on its own: the move changes the protoboard's
+/// answer, names the lead, and leaves the board's answer as it was.
+#[test]
+fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
+    use lince_ailuros_project::bench::{Command, Contacts, LayoutDoc};
+    use lince_ailuros_project::objects::Discipline;
+
+    let mut session = sheet_only();
+    session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
+    let commodity = session.implementations().expect("the sheet compares");
+    assert_eq!(
+        commodity.iter().map(|i| i.kind).collect::<Vec<_>>(),
+        vec!["protoboard"],
+        "no board yet: PCB presence is optional"
+    );
+    let contacts = session
+        .bytes_of("bench/contacts.csv")
+        .expect("the bench map")
+        .to_vec();
+
+    // Custom: the board joins the same project; the contact map is retained.
+    let preview = session
+        .add_board_from_sheet_with(&record_plan())
+        .expect("the board is proposed");
+    session.apply(preview).expect("the board is adopted");
+    let preview = session.preview(&record_routing()).expect("routes");
+    session.apply(preview).expect("routed");
+    assert_eq!(
+        session.bytes_of("bench/contacts.csv"),
+        Some(contacts.as_slice())
+    );
+    let custom = session.implementations().expect("both compare");
+    assert_eq!(
+        custom.iter().map(|i| i.kind).collect::<Vec<_>>(),
+        vec!["protoboard", "board"]
+    );
+    assert_eq!(custom[0].differences, commodity[0].differences, "the board moved nothing");
+    assert_eq!(custom[0].sheet_digest, custom[1].sheet_digest, "one sheet, one revision");
+    let board_before = custom[1].differences.clone();
+
+    // Move R2's second lead to a strip nothing else occupies.
+    let layout = LayoutDoc::read(session.bytes_of("bench/layout.json").expect("the layout"))
+        .expect("the layout reads");
+    let table = Contacts::read(&contacts).expect("the map reads");
+    let occupied = table.occupied();
+    let empty = layout
+        .conductive_groups()
+        .into_values()
+        .find(|holes| holes.iter().all(|hole| !occupied.contains_key(hole)))
+        .and_then(|holes| holes.into_iter().next().map(str::to_owned))
+        .expect("an empty strip");
+    let preview = session
+        .preview(&Edit::Batch(vec![
+            Edit::Bench(Command::Vacate {
+                part: "R2".to_owned(),
+                pin: "2".to_owned(),
+            }),
+            Edit::Bench(Command::Occupy {
+                part: "R2".to_owned(),
+                pin: "2".to_owned(),
+                socket: empty.clone(),
+            }),
+        ]))
+        .expect("the move previews");
+    session.apply(preview).expect("the lead moves");
+    let moved = Contacts::read(session.bytes_of("bench/contacts.csv").expect("the map"))
+        .expect("it reads");
+    assert_eq!(moved.socket_of("R2", "2"), Some(empty.as_str()), "its observed contact moved");
+
+    let after = session.implementations().expect("both compare");
+    assert_ne!(after[0].differences, custom[0].differences);
+    assert!(
+        after[0].differences.iter().any(|d| d.contains("R2.2")),
+        "the moved lead is named: {:?}",
+        after[0].differences
+    );
+    assert_eq!(after[1].differences, board_before, "the board's answer is its own");
+}

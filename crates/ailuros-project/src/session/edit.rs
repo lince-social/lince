@@ -833,7 +833,8 @@ impl Session {
                 let path = self
                     .first_under("assembly/", "model-selections.json")
                     .unwrap_or_else(|| "assembly/model-selections.json".to_owned());
-                let mut selections = match self.staged.get(&path) {
+                // An earlier change of the same batch is built on, not overwritten.
+                let mut selections = match out.get(&path).or_else(|| self.staged.get(&path)) {
                     Some(staged) => sources::read_model_selections(&staged.bytes)?,
                     None => Vec::new(),
                 };

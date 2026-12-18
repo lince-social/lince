@@ -2268,3 +2268,57 @@ fn package_recovery_a_changed_pad_and_a_changed_resistor_invalidate_their_result
     }
     assert_eq!(std::fs::read(&destination).expect("reads"), before);
 }
+
+/// Workbench#11: two model links in one batch both survive, because the second builds on the
+/// first instead of on the staged file, and one undo takes both back.
+#[test]
+fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
+    use lince_ailuros_project::sources::{ModelSelection, read_model_selections};
+
+    const PATH: &str = "assembly/model-selections.json";
+    let (mut session, _) = Session::new_project("Head", Seed::Assembly).expect("a blank project");
+    let link = |occurrence: &str, model: &str| Edit::Model {
+        occurrence: occurrence.to_owned(),
+        selection: ModelSelection {
+            occurrence: occurrence.to_owned(),
+            variant: "3-pin".to_owned(),
+            interface_revision: "1".to_owned(),
+            model: model.to_owned(),
+            model_revision: "1".to_owned(),
+            file: format!("experiments/{model}.json"),
+            ports: BTreeMap::new(),
+            overrides: BTreeMap::new(),
+        },
+    };
+    let before = session.bytes_of(PATH).map(<[u8]>::to_vec);
+
+    let preview = session
+        .preview(&Edit::Batch(vec![
+            link("head-1", "divider-connector"),
+            link("head-2", "sense-connector"),
+        ]))
+        .expect("the batch previews");
+    session.apply(preview).expect("the batch applies");
+    let selections =
+        read_model_selections(session.bytes_of(PATH).expect("the selections are written"))
+            .expect("they read back");
+    let linked: std::collections::BTreeSet<(&str, &str)> = selections
+        .iter()
+        .map(|one| (one.occurrence.as_str(), one.model.as_str()))
+        .collect();
+    assert_eq!(
+        linked,
+        std::collections::BTreeSet::from([
+            ("head-1", "divider-connector"),
+            ("head-2", "sense-connector"),
+        ]),
+        "neither link of the batch is lost"
+    );
+
+    session.undo().expect("one undo");
+    assert_eq!(
+        session.bytes_of(PATH).map(<[u8]>::to_vec),
+        before,
+        "one undo takes both links back"
+    );
+}

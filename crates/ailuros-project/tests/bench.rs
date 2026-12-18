@@ -9,10 +9,11 @@ use lince_ailuros_project::bench::Compiled;
 use lince_network_solver::{ElementId, Model, Node};
 use lince_ailuros_project::bench::{
     Contacts, Instrument, JumperDoc, LayoutDoc, Loading, MismatchKind, Selected, SheetEdit,
-    PROPOSED_ROW_NM, Surface, SymbolChoice, Virtual, Which, compile, groups, import_preview,
-    parse_quantity, propose_sheet, spice_passive_quantity, to_kicad,
+    Surface, SymbolChoice, Virtual, Which, compile, groups, import_preview, parse_quantity,
+    propose_sheet, spice_passive_quantity, to_kicad,
 };
 use lince_ailuros_project::objects::Quantity;
+use lince_ecad::kicad::sheet::{PinId, SheetFile};
 
 /// The Commodity fixture, quoted from 10-schematics: A through E in each numbered row form a
 /// strip, rows are isolated, two jumpers join strips and J1 is a three-contact header.
@@ -102,12 +103,25 @@ fn contact_table_groups_and_proposal() {
         "three symbols are staged, the two jumpers are not"
     );
 
-    // Acceptance produces the typed intermediate, and the bridge to the KiCad writer converts
-    // exactly the constructs the codec can write.
-    let staged = proposal.accept("electronics/divider.kicad_sch");
-    assert!(!staged.is_empty(), "acceptance stages the sheet writes");
+    // The bridge to the KiCad writer converts exactly the constructs the codec can write: a wire
+    // between two pin anchors, and a symbol placement no library symbol was chosen for.
+    let staged = vec![
+        SheetEdit::Wire {
+            file: SHEET.to_string(),
+            from: [38_100_000, 45_720_000],
+            to: [101_600_000, 40_640_000],
+        },
+        SheetEdit::PlaceSymbol {
+            file: SHEET.to_string(),
+            part: "J1".to_string(),
+            symbol: None,
+            choice: None,
+            at: [30_480_000, 50_800_000],
+            rotation_mdeg: 0,
+        },
+    ];
     assert!(
-        staged.iter().all(|e| e.file() == "electronics/divider.kicad_sch"),
+        staged.iter().all(|e| e.file() == SHEET),
         "every edit names the sheet it addresses"
     );
 
@@ -138,7 +152,7 @@ fn contact_table_groups_and_proposal() {
     let place = staged
         .iter()
         .find(|e| matches!(e, SheetEdit::PlaceSymbol { .. }))
-        .expect("the proposal stages symbols");
+        .expect("a placement is staged");
     match place.to_kicad(&mut identities) {
         Err(lince_ailuros_project::Error::Unsupported { what, reason }) => {
             assert!(what.contains("J1"), "the part is named: {what}");
@@ -215,12 +229,6 @@ fn contact_table_groups_and_proposal() {
     );
 }
 
-/// The part reference a terminal label names, "J1.2" -> "J1". The proposal lays a part out in one
-/// column, so this is what says which column a wire end sits on.
-fn part_of(label: &str) -> &str {
-    label.split_once('.').map_or(label, |(part, _)| part)
-}
-
 /// The resolver's answer for the three staged parts of the fixture: which library symbol each is
 /// placed from. A contact table cannot say this, so the test states it exactly as a session's
 /// library resolver would.
@@ -253,157 +261,176 @@ fn chosen() -> [(&'static str, SymbolChoice); 3] {
     ]
 }
 
-/// The fixture's proposal with every binding a resolver supplies: a library symbol per part and
-/// the three net names 10-schematics authors.
-fn resolved_proposal() -> lince_ailuros_project::bench::Proposal {
-    let (layout, contacts) = fixture();
-    let mut proposal = propose_sheet(&layout, &contacts);
-    assert!(
-        proposal.symbols_library.is_empty(),
-        "the board answers no library symbol; the resolver does"
-    );
-    for (part, choice) in chosen() {
-        proposal.symbols_library.insert(part.to_string(), choice);
-    }
-    for (index, name) in [(0usize, "VIN"), (1, "SENSE"), (2, "RET")] {
-        proposal.names.insert(index, name.to_string());
-    }
-    proposal
+/// The card the Record publishes: its sheet places J1, R1 and R2, the parts the fixture seats.
+const CARD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+);
+
+/// The card's divider sheet as published: the three symbols, joined by wires and global labels.
+fn card_sheet() -> SheetFile {
+    use lince_ailuros_package::read::{Archive, Source as _};
+    use std::io::Read as _;
+    let mut archive = Archive::open_path(std::path::Path::new(CARD)).expect("the card opens");
+    let mut bytes = Vec::new();
+    archive
+        .open(SHEET)
+        .expect("the card carries its sheet")
+        .read_to_end(&mut bytes)
+        .expect("the sheet reads");
+    SheetFile::parse(SHEET, &bytes).expect("the card's sheet parses")
 }
 
-/// `10-schematics` authors the divider **from a blank sheet**: with a library symbol chosen for
-/// each part, an accepted proposal writes the three symbols, the wires, their junctions and the
-/// three global labels, and every new object takes its own identity from the codec's generator.
-#[test]
-fn accepted_proposal_writes_symbols_wires_and_labels() {
-    use lince_ecad::kicad::edit::{Change, Target};
+/// The card's sheet with every wire, label and junction taken out: the three symbols alone,
+/// where the builder put them.
+fn unwired_sheet() -> SheetFile {
+    let card = card_sheet();
+    let source = card.source();
+    let heads = ["wire", "global_label", "label", "junction"];
+    let mut spans: Vec<lince_ecad::kicad::sexpr::Span> = heads
+        .into_iter()
+        .flat_map(|head| source.find(&["kicad_sch", head]))
+        .filter_map(|index| source.span(index))
+        .collect();
+    spans.sort_by_key(|span| std::cmp::Reverse(span.start));
+    let mut bytes = card.bytes().to_vec();
+    for span in spans {
+        bytes.drain(span.start..span.end);
+    }
+    SheetFile::parse(SHEET, &bytes).expect("the symbols alone still parse")
+}
 
-    let proposal = resolved_proposal();
-    // What the acceptance is derived from, kept so the drawn connectivity can be compared with it.
-    let partition = proposal.groups.clone();
-    let columns = proposal.symbols.clone();
-    let edits = proposal.accept(SHEET);
-    let mut identities = lince_ecad::kicad::Identities::seeded("divider-from-blank");
-    let written =
-        to_kicad(&edits, &mut identities).expect("every edit of this proposal is written");
-
-    let mut symbols: Vec<String> = Vec::new();
-    let mut labels: Vec<String> = Vec::new();
-    let mut wires: Vec<([i64; 2], [i64; 2])> = Vec::new();
-    let mut junctions: Vec<[i64; 2]> = Vec::new();
-    let mut minted: BTreeSet<String> = BTreeSet::new();
-    for edit in &written {
-        assert_eq!(edit.file, SHEET, "every edit names the sheet it addresses");
-        let uuid = edit
-            .change
-            .mints()
-            .expect("authoring a blank sheet adds objects, and each is a fresh identity");
-        assert!(
-            minted.insert(uuid.to_string()),
-            "every fresh object gets its own UUID"
-        );
-        match &edit.change {
-            Change::AddSymbol {
-                lib_id,
-                reference,
-                value,
-                unit,
-                rotation_mdeg,
-                ..
-            } => {
-                assert_eq!(edit.target, Target::Root, "an addition addresses the file");
-                assert_eq!(*unit, 1, "the resolver's unit, not a guessed one");
-                assert_eq!(*rotation_mdeg, 0, "an unturned initial layout");
-                assert!(!lib_id.is_empty() && !value.is_empty());
-                symbols.push(reference.clone());
-            }
-            Change::AddWire { from, to, .. } => wires.push((*from, *to)),
-            Change::AddJunction { at, .. } => junctions.push(*at),
-            Change::AddLabel {
-                kind,
-                text,
-                rotation_mdeg,
-                ..
-            } => {
-                assert_eq!(*kind, lince_ecad::kicad::sheet::LabelKind::Global);
-                assert_eq!(*rotation_mdeg, 0);
-                labels.push(text.clone());
-            }
-            other => panic!("a blank sheet is authored by additions only, found {other:?}"),
+/// The sheet's own groups of two or more terminals, read back from its graph as `REF.PIN`.
+fn drawn_groups(file: &SheetFile) -> Vec<BTreeSet<String>> {
+    let graph = file.graph().expect("the sheet's connectivity reads");
+    let mut names: BTreeMap<PinId, String> = BTreeMap::new();
+    for symbol in file.symbols() {
+        for (pin, _, _) in file.pin_anchors(symbol).expect("the symbol's pins read") {
+            names.insert(
+                PinId::root(&symbol.uuid, &pin),
+                format!("{}.{pin}", symbol.reference),
+            );
         }
     }
+    let mut out: Vec<BTreeSet<String>> = graph
+        .groups
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .filter_map(|pin| names.get(pin).cloned())
+                .collect::<BTreeSet<String>>()
+        })
+        .filter(|group| group.len() > 1)
+        .collect();
+    out.sort();
+    out
+}
 
+/// `file` with the writer's edits applied, reopened and parsed again.
+fn applied(file: &SheetFile, written: &[lince_ecad::kicad::edit::Edit]) -> SheetFile {
+    let mut sources = BTreeMap::from([(SHEET.to_string(), file.source().clone())]);
+    let staged = lince_ecad::kicad::edit::apply(&mut sources, written).expect("the codec writes");
+    SheetFile::parse(SHEET, &staged.bytes[SHEET]).expect("the written sheet reads back")
+}
+
+/// `10-schematics` authors the divider from the board: on a sheet that carries the three symbols
+/// and nothing else, the accepted proposal writes wires only, each between two pin anchors, and
+/// the sheet read back holds exactly the board's three groups. The symbols stay where the builder
+/// put them and no label is written or moved; accepting again draws nothing; a sheet whose
+/// symbols and labels already join the groups is left alone; and a part the board seats that the
+/// sheet does not carry is refused by name.
+#[test]
+fn accepted_proposal_writes_symbols_wires_and_labels() {
+    use lince_ecad::kicad::edit::Change;
+
+    let (layout, contacts) = fixture();
+    let proposal = propose_sheet(&layout, &contacts);
+    let before = unwired_sheet();
+    assert!(drawn_groups(&before).is_empty(), "the unwired sheet joins nothing");
+
+    let edits = proposal
+        .accept(SHEET, &before)
+        .expect("every part the board seats is on the sheet");
+    let anchors: BTreeSet<[i64; 2]> = before
+        .symbols()
+        .iter()
+        .flat_map(|symbol| {
+            before
+                .pin_anchors(symbol)
+                .expect("the symbol's pins read")
+                .into_iter()
+                .map(|(_, at, _)| at)
+        })
+        .collect();
+    for edit in &edits {
+        let SheetEdit::Wire { from, to, .. } = edit else {
+            panic!("acceptance writes wires only, found {edit:?}");
+        };
+        assert!(
+            anchors.contains(from) && anchors.contains(to),
+            "a wire runs between two pin anchors: {from:?} to {to:?}"
+        );
+    }
     assert_eq!(
-        symbols,
-        vec!["J1", "R1", "R2"],
-        "three symbols, each placed under the part reference the contact table uses"
-    );
-    assert_eq!(
-        wires.len(),
+        edits.len(),
         4,
         "a group of n terminals is one run of n - 1 wires: 1 + 2 + 1 across the three groups"
     );
 
-    // One dot, and it sits where the three SENSE conductors meet: the two wire ends of the run
-    // and R1's own pin, at R1's column on the SENSE row. The groups of two terminals get none —
-    // a dot there would mark a plain end-to-end join as a three-way node.
-    let sense_row = 2 * PROPOSED_ROW_NM;
-    let sense_middle = columns["R1"][0];
-    assert_eq!(
-        junctions,
-        vec![[sense_middle, sense_row]],
-        "a dot marks a node where three or more conductors meet, and nothing else"
+    let mut identities = lince_ecad::kicad::Identities::seeded("divider-from-blank");
+    let written = to_kicad(&edits, &mut identities).expect("every wire is written");
+    assert!(
+        written
+            .iter()
+            .all(|edit| matches!(edit.change, Change::AddWire { .. })),
+        "no symbol, label or junction is added"
     );
-    let meeting = wires
-        .iter()
-        .filter(|(from, to)| from[1] == sense_row && to[1] == sense_row)
-        .filter(|(from, to)| from[0] == sense_middle || to[0] == sense_middle)
-        .count();
+    let after = applied(&before, &written);
     assert_eq!(
-        meeting, 2,
-        "two wire ends meet R1 on the SENSE row, which with its pin is the third conductor"
+        drawn_groups(&after),
+        groups(&layout, &contacts),
+        "the written wires join exactly the board's groups, read back from the sheet"
+    );
+    let placed = |file: &SheetFile| {
+        file.symbols()
+            .iter()
+            .map(|symbol| (symbol.reference.clone(), symbol.at, symbol.rotation_mdeg))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(placed(&after), placed(&before), "no symbol moves");
+    assert!(
+        proposal
+            .accept(SHEET, &after)
+            .expect("the wired sheet still matches the board")
+            .is_empty(),
+        "terminals the sheet already joins are skipped, so a second acceptance draws nothing"
     );
 
-    // Dropping the redundant dots changes no connectivity. The partition is the board's, each
-    // named net still holds exactly the terminals it held, and each group is still drawn as one
-    // run reaching every column its parts occupy.
-    let (layout, contacts) = fixture();
-    assert_eq!(
-        partition,
-        groups(&layout, &contacts),
-        "the proposal carries the board's partition, before and after"
+    // The card's own sheet joins the groups through its wires and labels: nothing is drawn and
+    // nothing of the builder's is touched.
+    let card = card_sheet();
+    assert_eq!(drawn_groups(&card), groups(&layout, &contacts));
+    assert!(
+        proposal
+            .accept(SHEET, &card)
+            .expect("the card's sheet matches the board")
+            .is_empty(),
+        "labels already join what the board joins"
     );
-    assert_eq!(partition[0], set(&["J1.1", "R1.1"]), "VIN");
-    assert_eq!(partition[1], set(&["J1.2", "R1.2", "R2.1"]), "SENSE");
-    assert_eq!(partition[2], set(&["J1.3", "R2.2"]), "RET");
-    for (index, group) in partition.iter().enumerate() {
-        let row = (index as i64 + 1) * PROPOSED_ROW_NM;
-        let expected: BTreeSet<i64> = group.iter().map(|t| columns[part_of(t)][0]).collect();
-        let run: Vec<&([i64; 2], [i64; 2])> = wires
-            .iter()
-            .filter(|(from, to)| from[1] == row && to[1] == row)
-            .collect();
-        let reached: BTreeSet<i64> = run.iter().flat_map(|(from, to)| [from[0], to[0]]).collect();
-        assert_eq!(
-            reached, expected,
-            "the run reaches every column this group's parts occupy"
-        );
-        assert_eq!(
-            run.len(),
-            expected.len() - 1,
-            "n columns joined by n - 1 wires is one net, with or without a dot at its ends"
-        );
+
+    // A part seated on the board and absent from the sheet is refused by name.
+    let mut seated = contacts.clone();
+    seated
+        .occupy("R9", "1", "E1")
+        .expect("E1 is free on the fixture");
+    match propose_sheet(&layout, &seated).accept(SHEET, &before) {
+        Err(lince_ailuros_project::Error::Refused(text)) => {
+            assert!(text.contains("R9"), "the part is named: {text}");
+            assert!(text.contains("Place symbol"), "and the editor that draws it: {text}");
+        }
+        other => panic!("an unplaced part must be refused, found {other:?}"),
     }
-    assert_eq!(
-        labels,
-        vec!["VIN", "SENSE", "RET"],
-        "the exact net names: a global label joins every other one spelling the same thing"
-    );
-    assert_eq!(
-        minted.len(),
-        written.len(),
-        "every written edit mints exactly one identity, and no two share it"
-    );
 }
 
 /// A part the resolver has not answered for is refused naming the part and the resolver. The
@@ -532,49 +559,32 @@ fn a_label_turns_only_by_quarters() {
 }
 
 /// `Workbench.lingua` requires undoing an acceptance as one edit. The acceptance answers the
-/// batch that removes exactly the objects it minted, in the reverse order they were written.
+/// batch that removes exactly the wires it minted, in the reverse order they were written, and
+/// applying it gives back the sheet's own groups.
 #[test]
 fn an_acceptance_is_undone_as_one_batch() {
     use lince_ecad::kicad::edit::{Change, Target};
 
+    let (layout, contacts) = fixture();
+    let before = unwired_sheet();
     let mut identities = lince_ecad::kicad::Identities::seeded("undoable-acceptance");
-    let (written, undo) = resolved_proposal()
-        .accept_undoable(SHEET, &mut identities)
+    let (written, undo) = propose_sheet(&layout, &contacts)
+        .accept_undoable(SHEET, &before, &mut identities)
         .expect("every edit of this proposal is written");
+    assert!(!written.is_empty(), "the unwired sheet takes wires");
     assert_eq!(
         undo.len(),
         written.len(),
         "every addition of this acceptance has a reverse"
     );
-
-    // An AddSymbol inverts to a RemoveSymbol of the identity it minted, and so does every other
-    // addition.
     for edit in &written {
         let uuid = edit.change.mints().expect("an addition mints an identity");
-        let found = undo.iter().any(|back| match back {
-            SheetEdit::RemoveSymbol { uuid: id, .. }
-            | SheetEdit::RemoveLabel { uuid: id, .. }
-            | SheetEdit::RemoveWire { uuid: id, .. }
-            | SheetEdit::RemoveJunction { uuid: id, .. } => id == uuid,
-            _ => false,
-        });
-        assert!(found, "{uuid} is minted and not removed by the undo batch");
-    }
-    let added_symbols: Vec<&str> = written
-        .iter()
-        .filter_map(|e| match &e.change {
-            Change::AddSymbol { uuid, .. } => Some(uuid.as_str()),
-            _ => None,
-        })
-        .collect();
-    for uuid in &added_symbols {
         assert!(
             undo.iter()
-                .any(|back| matches!(back, SheetEdit::RemoveSymbol { uuid: id, .. } if id == uuid)),
-            "the placement {uuid} is undone by removing that instance"
+                .any(|back| matches!(back, SheetEdit::RemoveWire { uuid: id, .. } if id == uuid)),
+            "{uuid} is minted and not removed by the undo batch"
         );
     }
-    assert_eq!(added_symbols.len(), 3);
 
     // The last object written is the first one removed.
     let last = written
@@ -582,32 +592,33 @@ fn an_acceptance_is_undone_as_one_batch() {
         .and_then(|e| e.change.mints())
         .expect("the acceptance wrote something");
     assert!(
-        matches!(&undo[0], SheetEdit::RemoveLabel { uuid, .. } if uuid == last),
+        matches!(&undo[0], SheetEdit::RemoveWire { uuid, .. } if uuid == last),
         "the undo batch runs in reverse"
     );
 
-    // The batch itself is written, removes only, and mints nothing of its own.
+    // The batch itself is written, removes only, mints nothing, and restores the groups.
     let mut back = lince_ecad::kicad::Identities::seeded("undoable-acceptance-undo");
     let reversed =
         to_kicad(&undo, &mut back).expect("every removal is a construct the codec writes");
     for edit in &reversed {
         assert!(
-            matches!(
-                edit.change,
-                Change::RemoveSymbol
-                    | Change::RemoveLabel
-                    | Change::RemoveWire
-                    | Change::RemoveJunction
-            ),
+            matches!(edit.change, Change::RemoveWire),
             "undoing an acceptance removes what it added: {:?}",
             edit.change
         );
         assert!(edit.change.mints().is_none(), "undoing mints no identity");
         assert_ne!(edit.target, Target::Root, "a removal names the object it removes");
     }
+    let accepted = applied(&before, &written);
+    assert_eq!(drawn_groups(&accepted), groups(&layout, &contacts));
+    let undone = applied(&accepted, &reversed);
+    assert!(
+        drawn_groups(&undone).is_empty(),
+        "undo takes the sheet back to joining nothing"
+    );
 
-    // A move and a rename are not inverted here: the position, rotation and text the object had
-    // are the sheet's, and the proposal never read them.
+    // A move is not inverted here: the position and rotation the instance had are the sheet's,
+    // and the proposal never read them.
     let moved = SheetEdit::PlaceSymbol {
         file: SHEET.to_string(),
         part: "R1".to_string(),
@@ -624,7 +635,8 @@ fn an_acceptance_is_undone_as_one_batch() {
 }
 
 /// A partly wired prototype with an isolated pin is savable and the open connection stays
-/// unresolved: removing W1 strands R1.2.
+/// unresolved: removing W1 strands R1.2. It is open, never wired, and a sheet that still joins it
+/// to SENSE is refused by name.
 #[test]
 fn removing_w1_isolates_r1_2() {
     let (mut layout, mut contacts) = fixture();
@@ -646,9 +658,43 @@ fn removing_w1_isolates_r1_2() {
 
     let proposal = propose_sheet(&layout, &contacts);
     assert!(
-        proposal.groups.contains(&set(&["R1.2"])),
+        proposal.groups.iter().all(|group| group.len() > 1),
+        "a terminal alone on its strip is not a group to wire"
+    );
+    assert_eq!(
+        proposal.open,
+        vec!["R1.2".to_string()],
         "the open connection is shown and left unresolved"
     );
+
+    // Accepted on the unwired sheet, R1.2 stays unwired.
+    let before = unwired_sheet();
+    let edits = proposal
+        .accept(SHEET, &before)
+        .expect("every part is on the sheet");
+    let mut identities = lince_ecad::kicad::Identities::seeded("w1-removed");
+    let after = applied(
+        &before,
+        &to_kicad(&edits, &mut identities).expect("every wire is written"),
+    );
+    assert_eq!(
+        drawn_groups(&after),
+        vec![
+            set(&["J1.1", "R1.1"]),
+            set(&["J1.2", "R2.1"]),
+            set(&["J1.3", "R2.2"]),
+        ],
+        "SENSE is J1.2 and R2.1 only; R1.2 joins nothing"
+    );
+
+    // The card's sheet still joins R1.2 to SENSE, which the board now keeps apart.
+    match proposal.accept(SHEET, &card_sheet()) {
+        Err(lince_ailuros_project::Error::Refused(text)) => {
+            assert!(text.contains("R1.2"), "the stranded terminal is named: {text}");
+            assert!(text.contains("already joins"), "and what the sheet does: {text}");
+        }
+        other => panic!("a sheet joining what the board keeps apart is refused, got {other:?}"),
+    }
 }
 
 /// `bench_wrong_row`: move W1 from C6 to E3. SENSE joins RET, R1.2 is stranded on the prototype

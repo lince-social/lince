@@ -36,6 +36,7 @@ mod drafts;
 mod edit;
 mod history;
 mod implementations;
+mod kicad_capture;
 mod save;
 mod status;
 mod work;
@@ -76,6 +77,7 @@ pub use drafts::{Head, PendingSave, Recovered};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use implementations::Implementation;
+pub use kicad_capture::{Capture, Captured, CapturedKind, KICAD_DIRECTORY, LeftOut, MAX_LISTED};
 pub use save::{
     Expectation, Handoff, OperationCheck, Prepared, Receipt, Recipient, Reconciled, SaveOutcome,
 };
@@ -680,6 +682,29 @@ impl Session {
         })
     }
 
+    /// The dependency review as adoption and release may count it: a decision's evidence counts
+    /// only while it holds now — a source this draft carries, a result that is the current one
+    /// for its target and still holds everything it read, another declared item, or an object
+    /// that resolves. A reference to a missing file or to a stale or superseded result is not a
+    /// verified alternative, so the operation it would unblock stays blocked and is named.
+    pub fn verified_review(&self) -> crate::dependencies::Review {
+        self.review.with_evidence_that(|evidence| self.evidence_holds(evidence))
+    }
+
+    fn evidence_holds(&self, evidence: &ObjectRef) -> bool {
+        if evidence.project != self.project {
+            return false;
+        }
+        match &evidence.key {
+            ObjectKey::Source { path } => self.staged.contains_key(path),
+            ObjectKey::Result { .. } => self.evidence.get(evidence).is_some_and(|ran| {
+                self.evidence_is_current(ran) && self.ledger.current(&ran.target) == Some(evidence)
+            }),
+            ObjectKey::Dependency { id } => self.review.items().contains(&id.as_str()),
+            _ => self.resolve(evidence).is_ok(),
+        }
+    }
+
     /// Every staged member a registered family claims but whose bytes this build only reads,
     /// with the reason: an older or newer version, kept byte for byte and not edited here.
     pub fn read_only_members(&self) -> Vec<(String, String)> {
@@ -1157,7 +1182,7 @@ impl Session {
                 }),
             }
         }
-        match self.review.adoptable(Phase::Custom) {
+        match self.verified_review().adoptable(Phase::Custom) {
             Ok(()) => findings.push(Finding::plain(
                 DEPENDENCIES_ADOPTION_PASSED,
                 Severity::Note,
@@ -2009,6 +2034,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-scene" => "editor.assembly-scene",
         "assembly-connectors" => "editor.assembly-connectors",
         "assembly-removals" => "editor.assembly-removals",
+        "mechanical-opening" => "editor.mechanical-opening",
         "kept-part" => "editor.kept-part",
         "requirement-set" => "editor.requirement-set",
         "kept-part-file" => "editor.kept-part-file",

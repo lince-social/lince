@@ -3162,6 +3162,7 @@ pub(super) mod tests {
     use lince_ailuros_project::jobs::NoJobs;
     use lince_ailuros_project::objects::Discipline;
     use lince_ailuros_project::power::Segment;
+    use lince_ailuros_project::power::saved::SavedPath;
     use lince_ailuros_project::session::{Expectation, SaveOutcome};
     use lince_ailuros_project::{ProjectId, RevisionId};
 
@@ -3314,8 +3315,54 @@ pub(super) mod tests {
         path.push_supply(Segment::measured(at("A1"), RevisionId("r1".to_owned()), 0.1));
         path.push_return(Segment::measured(at("A3"), RevisionId("r1".to_owned()), 0.1));
         setup.meter = Some(MeterSpec { load_ohms: None });
-        setup.parasitics = Some(Parasitics::from_path("bench leads", &path).expect("a path"));
         save(&mut session, &setup).expect("the recipe stages");
+        // Nothing kept by 12 yet: Include parasitics has nothing to select, and the recipe stays
+        // on ideal wires.
+        assert!(select_parasitics(&session, "").is_err());
+        assert!(
+            parasitics_status(&session, &setup)
+                .starts_with("none selected · ideal wires; 12 keeps no traced path"),
+            "{}",
+            parasitics_status(&session, &setup)
+        );
+        // 12 keeps R2's closed round trip as a derived member, as Trace supply and return does;
+        // Include parasitics selects it by its load, exactly as the button does.
+        let keep = |session: &mut Session, path: &PathGraph| {
+            let bytes = SavedPath::of("R2", &at("A2"), path)
+                .and_then(|kept| kept.bytes())
+                .expect("a closed round trip");
+            session
+                .stage_derived(
+                    &saved::path("R2").expect("a load name"),
+                    bytes,
+                    vec!["electronics/divider.kicad_sch".to_owned()],
+                    saved::PRODUCER.to_owned(),
+                )
+                .expect("12 keeps it");
+        };
+        keep(&mut session, &path);
+        assert_eq!(traced_names(&session), vec!["R2".to_owned()]);
+        assert!(
+            select_parasitics(&session, "R9").is_err(),
+            "a path 12 does not keep"
+        );
+        setup.parasitics = Some(select_parasitics(&session, "R2").expect("the kept path"));
+        assert_eq!(
+            setup.parasitics.as_ref().map(|p| p.path.as_str()),
+            Some("bench/paths/R2.trace.json")
+        );
+        assert_eq!(
+            select_parasitics(&session, ""),
+            select_parasitics(&session, "bench/paths/R2.trace.json"),
+            "the only kept path, by name or by package path"
+        );
+        save(&mut session, &setup).expect("the recipe stages");
+        assert!(
+            parasitics_status(&session, &setup)
+                .starts_with("selected from 12 · bench/paths/R2.trace.json · 1 supply segment(s)"),
+            "{}",
+            parasitics_status(&session, &setup)
+        );
         assert_eq!(
             setup.instrumented(&sheet).expect("it instruments").solved().len(),
             5,
@@ -3342,6 +3389,21 @@ pub(super) mod tests {
         let mut open_path = path.clone();
         open_path.open_return();
         assert!(Parasitics::from_path("open", &open_path).is_err());
+        // 12 traces R2 again with a worse supply lead: the selected path is said to be old, and
+        // the recipe keeps the one it selected until the builder includes the new one.
+        let mut retraced = PathGraph::new(5.);
+        retraced.push_supply(Segment::measured(at("A1"), RevisionId("r2".to_owned()), 0.3));
+        retraced.push_return(Segment::measured(at("A3"), RevisionId("r1".to_owned()), 0.1));
+        keep(&mut session, &retraced);
+        assert!(
+            parasitics_status(&session, &setup).contains("12 has traced it again since"),
+            "{}",
+            parasitics_status(&session, &setup)
+        );
+        assert_eq!(
+            open(&session, &id).expect("the recipe").parasitics,
+            setup.parasitics
+        );
 
         // The reference run with no worker: its own availability and an unverified result, and
         // the native traces exactly as they were.

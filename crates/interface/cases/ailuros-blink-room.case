@@ -63,9 +63,12 @@ advance 0.25
 expect label "Edge count" in "Ailuros Project" value "0 light change(s) emitted across 256 copy(ies)* 0 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
 
-# The minute. Edges fall at 0.5 s, 1.0 s … 60.0 s: 120 a copy, 30,720 in all.
+# The minute. Edges fall at 0.5 s, 1.0 s … 60.0 s: 120 a copy, 30,720 in all. It is the report's
+# `ailuros.room` workload: its interval, deadline counts and the owners' event and job counts.
+workload begin "ailuros.room"
 advance 60
 wait for label "Edge count" in "Ailuros Project" value "30720 light change(s) emitted across 256 copy(ies)* 30720 agenda event(s) processed *"
+workload end "ailuros.room"
 expect label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 cost "timed minute"
 

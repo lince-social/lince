@@ -263,6 +263,10 @@ pub enum Step {
     /// before, into the record, the peak then reset (`super::cost`). Any build takes it; the run
     /// credits the figures only on the recorded reference installation.
     Cost(String),
+    /// `workload begin "id"` and `workload end "id"`: an Ailuros workload's interval, accounted as
+    /// a recorded workflow is, with its owner's event and job counts
+    /// (`super::ailuros_project::workload`). `true` begins.
+    Workload(String, bool),
     /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
     /// longer than the budget or the limit is reached.
     Stress(String, f64, usize),
@@ -1243,6 +1247,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "tree" => Some(Step::Tree),
             "resources" => Some(Step::Resources),
             "cost" => Some(Step::Cost(r.text("the phase's name").map_err(at)?)),
+            "workload" => {
+                let begins = match r.bare("begin or end").map_err(at)?.as_str() {
+                    "begin" => true,
+                    "end" => false,
+                    other => return Err(at(format!("workload {other}: write workload begin or workload end"))),
+                };
+                Some(Step::Workload(r.text("the Ailuros workload's identifier").map_err(at)?, begins))
+            }
             "stress" => {
                 let name = r.text("the store's name of a kind").map_err(at)?;
                 let (mut budget, mut limit) = (20.0, 8_192);
@@ -1601,6 +1613,14 @@ mod tests {
         // `alter` and `detach` name places inside HOME too.
         let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
         assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));
+        // An Ailuros workload's two boundaries, and nothing else after `workload`.
+        let bounded = parse("w.case", "workload begin \"ailuros.room\"\nworkload end \"ailuros.room\"\n")
+            .expect("a workload");
+        assert_eq!(bounded.steps[0].step, Step::Workload("ailuros.room".into(), true));
+        assert_eq!(bounded.steps[1].step, Step::Workload("ailuros.room".into(), false));
+        assert!(parse("w.case", "workload pause \"ailuros.room\"\n").is_err());
+        let rewritten = parse("r.case", "rewrite \"f\" replace \"a\" with \"b\"\n").expect("a rewrite");
+        assert_eq!(rewritten.steps[0].step, Step::Rewrite("f".into(), "a".into(), "b".into()));
         let detached = parse("d.case", "detach \"other\"\n").expect("a detach");
         assert_eq!(detached.steps[0].step, Step::Detach("other".into()));
         for bad in ["alter \"/etc/passwd\"\n", "alter \"../x\"\n", "detach \"/mnt\"\n"] {

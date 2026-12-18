@@ -1653,6 +1653,7 @@ pub fn record(
     for (seconds, terminal, volts) in &study.samples {
         waveforms.push_str(&format!("{seconds:e},{},{volts:e}\n", cell(terminal)));
     }
+    crate::driver::ailuros_project::workload::job();
     session
         .run_local(spec, move |_| {
             Ok(match kind {

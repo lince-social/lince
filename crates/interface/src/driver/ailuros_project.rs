@@ -76,6 +76,7 @@ mod inventory;
 mod jobs;
 pub(crate) mod karma;
 pub(crate) mod kicad;
+pub(crate) mod workload;
 mod lamps;
 mod library;
 mod members;
@@ -697,6 +698,8 @@ pub(crate) struct Shared {
 impl Shared {
     /// Everything that reads this session is told to read it again.
     pub(crate) fn changed(&self, w: &mut World) {
+        // Counted at the owner, one add per published change (`workload`).
+        workload::event();
         let n = w.peek(self.turn).unwrap_or(0);
         w.set(self.turn, n.wrapping_add(1));
     }

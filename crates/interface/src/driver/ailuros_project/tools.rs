@@ -376,6 +376,8 @@ impl Jobs for Composed {
     }
 
     fn dispatch(&self, spec: &JobSpec) -> Result<Running, Error> {
+        // Counted at the owner, one add per dispatch asked for (`super::workload`).
+        super::workload::job();
         // The input set is bounded before anything is dispatched, never after.
         lince_ailuros_project::jobs::check_inputs(spec)?;
         let reason = match spec.kind.tool() {

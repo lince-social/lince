@@ -111,6 +111,9 @@ pub struct Options {
     pub baseline: Option<PathBuf>,
     /// `--trials N`: paired trials per compared workload ([`super::trials::TRIALS`] unless set).
     pub trials: usize,
+    /// `--instrumentation on|off`: whether the Ailuros owners count their events and jobs. Off is
+    /// the cross-check: the same workload intervals, timed with no counter touched.
+    pub instrumented: bool,
 }
 
 /// The prefix of every directory the command makes.
@@ -314,6 +317,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         temperature: Temperature::Cold,
         baseline: None,
         trials: super::trials::TRIALS,
+        instrumented: true,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -342,6 +346,13 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             "--baseline" => {
                 let program = PathBuf::from(args.next().ok_or("--baseline needs the other version's lince-interface")?);
                 o.baseline = Some(std::path::absolute(&program).map_err(|e| format!("--baseline {}: {e}", program.display()))?);
+            }
+            "--instrumentation" => {
+                o.instrumented = match args.next().as_deref() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err("--instrumentation needs on or off".into()),
+                }
             }
             "--trials" => o.trials = args.next().and_then(|v| v.parse().ok()).filter(|n| (1..=50).contains(n)).ok_or("--trials needs a count from 1 to 50")?,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
@@ -558,6 +569,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-solids.case",
         include_str!("../../cases/ailuros-solids.case"),
+    ),
+    (
+        "ailuros-solid-evaluator.case",
+        include_str!("../../cases/ailuros-solid-evaluator.case"),
     ),
     (
         "ailuros-assembly.case",
@@ -1246,6 +1261,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     if o.patient {
         case.patience = 0.0;
     }
+    // Off: the owners count nothing, and each workload interval is timed alone.
+    super::ailuros_project::workload::instrument(o.instrumented);
     // Mixed: the background room comes first, then the case's own steps, unchanged.
     if o.temperature == Temperature::Mixed && measured(&case) {
         let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE)?;
@@ -1456,6 +1473,9 @@ fn spawn_as(
     }
     command.arg("--limit").arg(o.limit.to_string());
     command.arg("--temperature").arg(temperature.word());
+    if !o.instrumented {
+        command.arg("--instrumentation").arg("off");
+    }
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
     let own = installation(dir);
@@ -1800,6 +1820,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "requirements": tied,
         // CPU time, memory and transition peaks, `measured` or `open` with every reason.
         "cost": cost,
+        // Ailuros's own workloads: each interval with its deadline counts and, instrumented, its
+        // owners' event and job counts; never one of the ten Workspace workflows.
+        "workloads": super::ailuros_project::workload::gathered(&results),
+        "instrumentation": if o.instrumented { "on" } else { "off" },
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
@@ -1881,6 +1905,11 @@ mod tests {
         assert_eq!((o.baseline.as_deref(), o.trials), (Some(Path::new("/b/lince-interface")), 7));
         assert!(args(&["--suite", "ailuros-scale", "--trials", "0"]).is_err());
         assert!(args(&["--suite", "ailuros-scale", "--baseline"]).is_err());
+        // Instrumentation on unless turned off for the cross-check.
+        assert!(o.instrumented);
+        let off = args(&["--suite", "ailuros-scale", "--instrumentation", "off"]).expect("off");
+        assert!(!off.instrumented);
+        assert!(args(&["--suite", "ailuros-scale", "--instrumentation", "maybe"]).is_err());
         let o = args(&["--suite", "ailuros-scale", "--reference", "/r/reference.json"])
             .expect("a reference");
         assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));
@@ -1959,6 +1988,7 @@ mod tests {
             "ailuros-scale",
             "ailuros-provider",
             "ailuros-kicad",
+            "ailuros-installed",
         ] {
             assert!(
                 select(&all, tag)

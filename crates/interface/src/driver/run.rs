@@ -298,6 +298,8 @@ struct Run<'a> {
     recipient: bool,
     /// The places `revoke` withdrew write permission from, with what they had.
     revoked: Revoked,
+    /// The Ailuros workloads begun and not yet ended, by identifier.
+    workloads: std::collections::BTreeMap<String, crate::driver::ailuros_project::workload::Begun>,
     /// The places `detach` moved out of reach, to be put back.
     detached: Detached,
     /// The paths the case's grants name, resolved inside the run's scratch HOME.
@@ -2142,6 +2144,17 @@ impl Run<'_> {
                 self.clock.as_ref().map(|clock| clock.now()),
             ))),
             Step::BackgroundRoom => self.background_room(),
+            Step::Workload(id, true) => {
+                let begun = crate::driver::ailuros_project::workload::begin(id)?;
+                if self.workloads.insert(id.clone(), begun).is_some() {
+                    return Err(format!("workload {id} had already begun"));
+                }
+                Ok(None)
+            }
+            Step::Workload(id, false) => match self.workloads.remove(id) {
+                Some(begun) => Ok(Some(crate::driver::ailuros_project::workload::end(id, begun))),
+                None => Err(format!("workload {id} was not begun")),
+            },
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),
@@ -2434,6 +2447,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         origin: read_origin(case),
         recipient: case.recipient,
         revoked: Revoked::default(),
+        workloads: Default::default(),
         detached: Detached::default(),
         grants: granted(case),
     };

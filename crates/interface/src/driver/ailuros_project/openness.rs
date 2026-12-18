@@ -568,6 +568,7 @@ pub(crate) fn native_check(
     } else {
         Err(Error::Refused(failed.join("; ")))
     };
+    super::workload::job();
     let landed = session
         .run_local(spec, move |_| outputs)
         .map_err(|e| e.to_string())?;

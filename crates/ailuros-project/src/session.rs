@@ -188,6 +188,21 @@ impl Seed {
     }
 }
 
+/// A recipient copy rebuilt from permitted assets ([`Session::recipient_copy`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RecipientCopy {
+    /// What travels, byte for byte as staged.
+    pub members: BTreeMap<String, Staged>,
+    /// What is withheld, with the item whose terms keep it back.
+    pub withheld: Vec<(String, String)>,
+    /// References that no longer hold in the copy, each named.
+    pub broken: Vec<String>,
+    /// The operations that depended on a withheld item and need review.
+    pub needs_review: Vec<String>,
+    /// The notices that travel with what ships.
+    pub notices: Vec<crate::dependencies::Obligation>,
+}
+
 /// One staged source: the exact bytes, how they arose and what they were made from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Staged {
@@ -689,6 +704,41 @@ impl Session {
     /// verified alternative, so the operation it would unblock stays blocked and is named.
     pub fn verified_review(&self) -> crate::dependencies::Review {
         self.review.with_evidence_that(|evidence| self.evidence_holds(evidence))
+    }
+
+    /// The recipient copy rebuilt from permitted assets, with its references validated again
+    /// (Openness, "Rebuild a recipient copy from permitted assets and validate its references
+    /// again"). A member whose exact bytes are a payload the review excludes is withheld, naming
+    /// its item; every remaining member is validated by its own family again, and a derived
+    /// member whose input was withheld is named as broken rather than shipped as if whole. The
+    /// author's own staged sources are untouched.
+    pub fn recipient_copy(&self) -> RecipientCopy {
+        let shared = self.review.shareable();
+        let mut copy = RecipientCopy::default();
+        for (path, staged) in &self.staged {
+            if let Some(item) = self.review.item_at(&staged.digest)
+                && shared.excluded.iter().any(|one| one == item)
+            {
+                copy.withheld.push((path.clone(), item.to_owned()));
+                continue;
+            }
+            copy.members.insert(path.clone(), staged.clone());
+        }
+        for (path, staged) in &copy.members {
+            for input in &staged.inputs {
+                if !copy.members.contains_key(input) {
+                    copy.broken.push(format!(
+                        "{path} was made from {input}, which this copy withholds"
+                    ));
+                }
+            }
+            if let Err(why) = self.registry.validate(path, &staged.bytes) {
+                copy.broken.push(format!("{path}: {why}"));
+            }
+        }
+        copy.notices = shared.notices;
+        copy.needs_review = shared.needs_review;
+        copy
     }
 
     fn evidence_holds(&self, evidence: &ObjectRef) -> bool {

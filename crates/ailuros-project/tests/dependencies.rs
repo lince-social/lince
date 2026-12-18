@@ -592,3 +592,49 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         "the edit made while blocked is in the adopted revision"
     );
 }
+
+/// Openness line 79: the recipient copy is rebuilt from permitted assets only. A payload whose
+/// terms are unreviewed is withheld by its exact bytes, naming its item; a derived member made
+/// from it is named as broken, not shipped as if whole; the author's sources are untouched.
+#[test]
+fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_again() {
+    use lince_ailuros_package::manifest::Role;
+    use lince_ailuros_project::dependencies::Change;
+    use lince_ailuros_project::session::{Edit, Seed, Session, sha256_hex};
+
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    let table = b"sample_id,length_mm,width_mm,thickness_mm,mass_g\nC1,100.00,20.00,2.00,10.00\n";
+    let payload = "evidence/materials/coupon-c1.csv";
+    session
+        .stage_source(payload, table.to_vec(), Role::Source)
+        .expect("the supplier's table stages");
+    session
+        .stage_derived(
+            "evidence/fit/coupon-fit.txt",
+            b"fitted from C1\n".to_vec(),
+            vec![payload.to_owned()],
+            "lince fit 1".to_owned(),
+        )
+        .expect("the fit stages");
+    let mut supplied = item("supplier-table", "unknown", "unknown", &["fit the coupon model"]);
+    supplied.sha256 = Some(sha256_hex(table));
+    let preview = session
+        .preview(&Edit::Dependency(Change::Add(Box::new(supplied))))
+        .expect("declaring the table previews");
+    session.apply(preview).expect("the table is declared");
+
+    let before = session.sources().clone();
+    let copy = session.recipient_copy();
+    assert_eq!(copy.withheld, [(payload.to_owned(), "supplier-table".to_owned())]);
+    assert!(!copy.members.contains_key(payload));
+    assert!(
+        copy.broken
+            .iter()
+            .any(|b| b.contains("evidence/fit/coupon-fit.txt") && b.contains(payload)),
+        "{:?}",
+        copy.broken
+    );
+    assert!(copy.needs_review.iter().any(|op| op == "fit the coupon model"));
+    assert!(copy.members.keys().any(|p| p.ends_with(".kicad_sch")), "the sheet travels");
+    assert_eq!(session.sources(), &before, "the author's copy is untouched");
+}

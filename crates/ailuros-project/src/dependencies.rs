@@ -631,6 +631,15 @@ impl Review {
         }
     }
 
+    /// The item declared at exactly these bytes, whatever its decision: which item a payload
+    /// belongs to, so a recipient copy can withhold it by content.
+    pub fn item_at(&self, sha256: &str) -> Option<&str> {
+        self.at
+            .iter()
+            .find(|(_, at)| at.as_str() == sha256)
+            .map(|(item, _)| item.as_str())
+    }
+
     /// The item whose recorded decision permits including a payload with these exact bytes.
     ///
     /// A payload is authorized only by content: an item declared at this SHA-256 whose current

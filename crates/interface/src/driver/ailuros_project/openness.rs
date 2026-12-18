@@ -234,6 +234,45 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         let _ = w.get(shared.turn);
         Arc::from(review_text(&shared.session.borrow()))
     });
+    let v = view.clone();
+    look::status(w, section, "Recipient copy", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        Arc::from(recipient_text(&shared.session.borrow()).as_str())
+    });
+}
+
+/// `Recipient copy`: the copy rebuilt from permitted assets, what it withholds and why, which
+/// references no longer hold in it, and the notices that travel ([`Session::recipient_copy`]).
+fn recipient_text(session: &Session) -> String {
+    let copy = session.recipient_copy();
+    let withheld: Vec<String> = copy
+        .withheld
+        .iter()
+        .map(|(path, item)| format!("{path} ({item})"))
+        .collect();
+    format!(
+        "{} member(s) travel · withheld: {} · references: {} · needs review: {} · notices: {}",
+        copy.members.len(),
+        if withheld.is_empty() {
+            "nothing".to_owned()
+        } else {
+            withheld.join(", ")
+        },
+        if copy.broken.is_empty() {
+            "all hold in the copy".to_owned()
+        } else {
+            copy.broken.join("; ")
+        },
+        if copy.needs_review.is_empty() {
+            "nothing".to_owned()
+        } else {
+            copy.needs_review.join(", ")
+        },
+        copy.notices.len()
+    )
 }
 
 /// One row per reviewed item, each selecting its dependency.

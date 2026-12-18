@@ -547,6 +547,74 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    // Change the design (Blink): one copy forks its timing part — R1 typed in Commodity, or
+    // obtained in Custom from a strip's material — while every other copy keeps its revision and
+    // schedule; its estimate is rechecked, and its two alternatives compared, before acceptance.
+    caption(w, row, "Fork R1");
+    let fork_r1 = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(130.)),
+        "Fork R1",
+        "144269.504 Ω",
+        24,
+    );
+    caption(w, row, "Strip material");
+    let strip_material = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(130.)),
+        "Strip material",
+        "",
+        48,
+    );
+    caption(w, row, "Strip");
+    let strip = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(200.)),
+        "Strip",
+        "10 mm, 1 mm, 10 µm, 20 °C",
+        48,
+    );
+    for label in [
+        "Fork timing part",
+        "Fork from material",
+        "Recheck estimate",
+        "Compare behaviors",
+        "Accept comparison",
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(index) = super::lamps::acted_on(&shared) else {
+                return v.say(w, "Select or enter a copy first.");
+            };
+            let base = shared.work.lamps.borrow().circuit_of(index);
+            let fork = match label {
+                "Fork timing part" => {
+                    super::lamps::typed_fork(&look::field_text(w, fork_r1), base).map(Some)
+                }
+                "Fork from material" => {
+                    let material = look::field_text(w, strip_material);
+                    super::lamps::strip_dimensions(&look::field_text(w, strip)).and_then(|dims| {
+                        let session = shared.session.borrow();
+                        let library = lince_specimen::properties::library::Library::read_or_empty(
+                            session.bytes_of(lince_specimen::properties::library::PATH),
+                        )?;
+                        super::lamps::strip_fork(&library, &material, dims, base).map(Some)
+                    })
+                }
+                _ => Ok(None),
+            };
+            match fork.and_then(|fork| super::lamps::design(w, &shared, index, label, fork)) {
+                Ok(said) => v.say(w, said),
+                Err(why) => v.say(w, format!("{label} refused: {why}")),
+            }
+        });
+    }
     caption(w, row, "Copy number");
     let copy = look::input(
         w,
@@ -664,6 +732,22 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let _ = w.get(shared.turn);
             let _ = w.get(shared.work.edges);
             super::lamps::phase_text(&shared)
+        });
+    }
+    {
+        // Blink: the acted-on copy's timing part, its inputs and what its comparison covers.
+        let v = view.clone();
+        super::value(w, section, "Copy circuit", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            let lamps = shared.work.lamps.borrow();
+            Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
+                Some(index) => lamps.fork_text(index),
+                None => "no copy entered or selected".to_owned(),
+            })
         });
     }
     {

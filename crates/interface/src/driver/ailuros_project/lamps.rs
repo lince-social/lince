@@ -212,6 +212,48 @@ struct Lamp {
     /// current sampled while the circuit was solved, newest last.
     intervals: Vec<(u64, Model)>,
     samples: Vec<(u64, f64)>,
+    /// Its own timing part, once forked from the room's definition.
+    fork: Option<Fork>,
+    /// The last comparison of its detailed circuit and its timed light, with the inputs it covers.
+    comparison: Option<Comparison>,
+}
+
+/// A copy's own timing part (Blink, "Change the design"): R1 typed in Commodity or resolved from
+/// a strip's material in Custom. Every other copy keeps the room's definition and schedule.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fork {
+    pub(crate) circuit: Circuit,
+    /// Its timed half-period, the circuit's `τ ln 2` to the millisecond.
+    pub(crate) half_ns: u64,
+    /// Where R1 came from, as a reader reads it.
+    pub(crate) source: String,
+    /// The revision its estimate and its comparison rest on: `typed R1 144269.504 Ω` or the
+    /// strip's `<material>@<revision>`.
+    pub(crate) revision: String,
+    /// For a strip: the temperatures its property was accepted for, and the one it runs at, °C.
+    pub(crate) range_c: Option<((f64, f64), f64)>,
+}
+
+/// One comparison of a copy's two alternatives under the same stimulus (Behavior, "Compare the
+/// alternatives with the same stimuli"): from the same start, the solver's located edges against
+/// the timer's.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Comparison {
+    /// The circuit and revision it covers ([`Lamps::inputs`]).
+    pub(crate) inputs: String,
+    pub(crate) edges: usize,
+    pub(crate) worst_ns: f64,
+    pub(crate) passed: bool,
+    pub(crate) accepted: bool,
+}
+
+/// Light changes a comparison follows, and the error allowed after them (Blink, `blink_circuit`).
+const COMPARE_EDGES: usize = 20;
+const COMPARE_TOLERANCE_NS: f64 = 2e6;
+
+/// A half-period to the millisecond, as the timed alternative proposes it.
+fn rounded_half(circuit: &Circuit) -> u64 {
+    ((circuit.half_ns() / 1e6).round() * 1e6) as u64
 }
 
 /// The model a scope interval was run by.
@@ -295,7 +337,7 @@ impl Lamps {
     pub(crate) fn new(circuit: Circuit) -> Lamps {
         Lamps {
             circuit,
-            half_ns: ((circuit.half_ns() / 1e6).round() * 1e6) as u64,
+            half_ns: rounded_half(&circuit),
             lamps: Vec::new(),
             agenda: Agenda::default(),
             events: 0,
@@ -315,22 +357,263 @@ impl Lamps {
 
     /// One whole cycle of this circuit, analytically ([`power::lamp_energy`]): the LED branch at
     /// `(5 V − 2 V) / R2` for one half-period, and C1 charged from 5/3 V to 10/3 V at the source.
-    fn cycle_energy(&self) -> lince_ailuros_project::objects::Quantity {
+    fn cycle_energy(&self, index: usize) -> lince_ailuros_project::objects::Quantity {
+        let circuit = self.circuit_of(index);
         power::lamp_energy(
             1,
             RAIL,
-            (RAIL - 2.0) / self.circuit.r2_ohms,
-            self.half_ns as f64 / 1e9,
-            self.circuit.c1_farads,
+            (RAIL - 2.0) / circuit.r2_ohms,
+            self.half_of(index) as f64 / 1e9,
+            circuit.c1_farads,
             LOWER,
             UPPER,
+        )
+    }
+
+    /// Lamp `index`'s circuit: its fork's, or the room's.
+    pub(crate) fn circuit_of(&self, index: usize) -> Circuit {
+        self.lamps
+            .get(index)
+            .and_then(|l| l.fork.as_ref())
+            .map_or(self.circuit, |f| f.circuit)
+    }
+
+    /// Lamp `index`'s timed half-period, ns.
+    pub(crate) fn half_of(&self, index: usize) -> u64 {
+        self.lamps
+            .get(index)
+            .and_then(|l| l.fork.as_ref())
+            .map_or(self.half_ns, |f| f.half_ns)
+    }
+
+    /// The revision lamp `index`'s timing rests on.
+    fn revision_of(&self, index: usize) -> String {
+        self.lamps
+            .get(index)
+            .and_then(|l| l.fork.as_ref())
+            .map_or_else(|| "the room's definition".to_owned(), |f| f.revision.clone())
+    }
+
+    /// What a comparison of lamp `index` covers: its three values and their revision.
+    pub(crate) fn inputs(&self, index: usize) -> String {
+        let c = self.circuit_of(index);
+        format!(
+            "R1 {} Ω, C1 {} µF, R2 {} Ω from {}",
+            c.r1_ohms,
+            c.c1_farads * 1e6,
+            c.r2_ohms,
+            self.revision_of(index)
+        )
+    }
+
+    /// Lamp `index` takes its own timing part at `now`. A timed copy keeps its pending edge and
+    /// takes the new half-period from the next; a copy in detail is solved on, its capacitor and
+    /// output carried into the new circuit. Its estimate expires for it alone, and its earlier
+    /// comparison no longer covers its inputs. Every other copy is left as it is.
+    pub(crate) fn fork(&mut self, index: usize, now: u64, fork: Fork) -> Result<(), String> {
+        self.advance(now)?;
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        let rebuilt = match &lamp.behavior {
+            Behavior::Detailed { group, trigger, .. } => {
+                let sense = group
+                    .volts(SENSE)
+                    .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?;
+                let high = trigger.output() == Some(Level::High);
+                Some(fork.circuit.group(sense, high, 13 + index as u64)?)
+            }
+            _ => None,
+        };
+        let reason = format!(
+            "copy {}'s timing part is now {}: its earlier estimate rested on {}, so recheck its \
+             period, charging contribution and applicable range before using a new one",
+            index + 1,
+            fork.revision,
+            self.revision_of(index)
+        );
+        let to = lince_ailuros_project::RevisionId(fork.revision.clone());
+        let lamp = &mut self.lamps[index];
+        if let Some((group, trigger)) = rebuilt {
+            lamp.behavior = Behavior::Detailed {
+                group: Box::new(group),
+                trigger: Box::new(trigger),
+                origin_ns: now,
+            };
+        }
+        lamp.fork = Some(fork);
+        self.accounting.expire(&Self::object(index), &to, reason);
+        Ok(())
+    }
+
+    /// `Recheck estimate`: lamp `index`'s period from its circuit against its timer, its charging
+    /// contribution, and for a strip the temperature its property was accepted for; then its
+    /// whole-cycle energy is counted once against its revision.
+    pub(crate) fn recheck(&mut self, index: usize) -> Result<String, String> {
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        if !matches!(lamp.behavior, Behavior::Timed { .. }) {
+            return Err(format!(
+                "copy {} is not on the timed light: only the timed light's estimate is counted",
+                index + 1
+            ));
+        }
+        if let Some(((low, high), at)) = lamp.fork.as_ref().and_then(|f| f.range_c)
+            && !(low..=high).contains(&at)
+        {
+            return Err(format!(
+                "copy {} runs at {at} °C, outside the {low}–{high} °C its strip's property was \
+                 accepted for",
+                index + 1
+            ));
+        }
+        let circuit = self.circuit_of(index);
+        let half = self.half_of(index);
+        let analytic = circuit.half_ns();
+        if (half as f64 - analytic).abs() > 1e6 {
+            return Err(format!(
+                "copy {}'s timer half-period {} ms is not its circuit's {:.3} ms",
+                index + 1,
+                half as f64 / 1e6,
+                analytic / 1e6
+            ));
+        }
+        let period_s = 2.0 * half as f64 / 1e9;
+        let charge_j = circuit.c1_farads * (UPPER - LOWER) * RAIL;
+        let energy = self.cycle_energy(index);
+        let per_cycle = energy.value;
+        let basis = power::Basis {
+            material: lince_ailuros_project::RevisionId(self.revision_of(index)),
+            period_s,
+            charge_j,
+        };
+        self.accounting
+            .recheck(&Self::object(index), energy, basis)
+            .map_err(|e| e.to_string())?;
+        let cycles = (60.0 / period_s).floor();
+        Ok(format!(
+            "copy {} rechecked: period {period_s} s, charging {:.6} mJ per cycle, {:.6} mJ per \
+             cycle in all; {cycles} complete cycles in a nominal minute give {:.4} J",
+            index + 1,
+            charge_j * 1e3,
+            per_cycle * 1e3,
+            cycles * per_cycle
+        ))
+    }
+
+    /// `Compare behaviors`: lamp `index`'s detailed circuit and its timed light from the same
+    /// start (on, capacitor at 5/3 V) over twenty light changes, edge by edge. Passes within
+    /// 2 ms. Run apart from the room: nothing of it moves, and a failure leaves the copy's model
+    /// as it was.
+    pub(crate) fn compare(&mut self, index: usize) -> Result<Comparison, String> {
+        if index >= self.lamps.len() {
+            return Err(format!("there is no lamp {}", index + 1));
+        }
+        let circuit = self.circuit_of(index);
+        let half = self.half_of(index);
+        let span = half * COMPARE_EDGES as u64 + half / 2;
+        let mut detailed = Lamps::new(circuit);
+        detailed.add(0)?;
+        detailed.advance(span)?;
+        let mut timed = Lamps::new(circuit);
+        timed.half_ns = half;
+        timed.add_timed(0);
+        timed.advance(span)?;
+        let (d, t) = (&detailed.lamps[0].trace, &timed.lamps[0].trace);
+        let edges = d.len().min(t.len());
+        let worst_ns = d
+            .iter()
+            .zip(t)
+            .map(|(a, b)| (*a as f64 - *b as f64).abs())
+            .fold(0.0_f64, f64::max);
+        let comparison = Comparison {
+            inputs: self.inputs(index),
+            edges,
+            worst_ns,
+            passed: edges >= COMPARE_EDGES && worst_ns <= COMPARE_TOLERANCE_NS,
+            accepted: false,
+        };
+        self.lamps[index].comparison = Some(comparison.clone());
+        Ok(comparison)
+    }
+
+    /// `Accept comparison`: the timed light of lamp `index` is taken as verified for its light
+    /// timing, only on a passed comparison that still covers its inputs.
+    pub(crate) fn accept_comparison(&mut self, index: usize) -> Result<(), String> {
+        let inputs = self.inputs(index);
+        let lamp = self
+            .lamps
+            .get_mut(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        match lamp.comparison.as_mut() {
+            None => Err(format!("copy {} has no comparison: Compare behaviors first", index + 1)),
+            Some(c) if c.inputs != inputs => Err(format!(
+                "copy {}'s comparison is stale: it covers {}, and the copy now has {inputs}",
+                index + 1,
+                c.inputs
+            )),
+            Some(c) if !c.passed => Err(format!(
+                "copy {}'s comparison failed ({} edge(s), worst {:.3} ms): the copy keeps its \
+                 model and nothing else changes",
+                index + 1,
+                c.edges,
+                c.worst_ns / 1e6
+            )),
+            Some(c) => {
+                c.accepted = true;
+                Ok(())
+            }
+        }
+    }
+
+    /// `Copy circuit`: lamp `index`'s timing part, and what its comparison says of it.
+    pub(crate) fn fork_text(&self, index: usize) -> String {
+        let Some(lamp) = self.lamps.get(index) else {
+            return format!("there is no lamp {}", index + 1);
+        };
+        let part = match &lamp.fork {
+            None => "the room's timing part".to_owned(),
+            Some(f) => format!("its own timing part: {}", f.source),
+        };
+        let inputs = self.inputs(index);
+        let comparison = match &lamp.comparison {
+            None => "no comparison: its timed light is an assumption".to_owned(),
+            Some(c) if c.inputs != inputs => format!(
+                "comparison stale: it covers {}, not the inputs now",
+                c.inputs
+            ),
+            Some(c) => format!(
+                "comparison {} over {} edge(s), worst {:.3} ms{}",
+                if c.passed { "passed" } else { "failed" },
+                c.edges,
+                c.worst_ns / 1e6,
+                if c.accepted {
+                    " · accepted: verified for light timing only"
+                } else {
+                    " · not accepted"
+                }
+            ),
+        };
+        format!(
+            "copy {} · {part} · {inputs} · half-period {} ms · {comparison}",
+            index + 1,
+            self.half_of(index) as f64 / 1e6
         )
     }
 
     /// The interval model takes lamp `index` over: its cycle energy counted once, its electrical
     /// load removed.
     fn interval_takes_over(&mut self, index: usize) -> Result<(), String> {
-        let energy = self.cycle_energy();
+        // An estimate waiting for its recheck is not replaced silently; the detailed load still
+        // leaves, and nothing is counted for the copy until `Recheck estimate`.
+        if self.accounting.awaiting(&Self::object(index)).is_some() {
+            self.accounting.release(&Self::object(index), false);
+            return Ok(());
+        }
+        let energy = self.cycle_energy(index);
         self.accounting
             .adopt_interval(&Self::object(index), energy)
             .map(|_| ())
@@ -396,6 +679,8 @@ impl Lamps {
             replay: None,
             intervals: Vec::new(),
             samples: Vec::new(),
+            fork: None,
+            comparison: None,
         });
         self.mark(index, now, Model::Detailed);
         Ok(index)
@@ -501,6 +786,8 @@ impl Lamps {
             replay: None,
             intervals: Vec::new(),
             samples: Vec::new(),
+            fork: None,
+            comparison: None,
         });
         self.arm(index, now.saturating_add(self.half_ns));
         self.mark(index, now, Model::Timed);
@@ -655,7 +942,8 @@ impl Lamps {
         let Behavior::Timed { due_ns, .. } = lamp.behavior else {
             return None;
         };
-        let expected = lamp.started_ns as f64 + f64::from(lamp.edges + 1) * self.half_ns as f64;
+        let expected =
+            lamp.started_ns as f64 + f64::from(lamp.edges + 1) * self.half_of(index) as f64;
         Some((due_ns as f64 - expected).abs())
     }
 
@@ -755,7 +1043,7 @@ impl Lamps {
                     *next += 1;
                     interval
                 }
-                _ => self.half_ns,
+                _ => lamp.fork.as_ref().map_or(self.half_ns, |f| f.half_ns),
             };
             let next = due_ns.saturating_add(interval);
             lamp.behavior = Behavior::Timed {
@@ -851,7 +1139,7 @@ impl Lamps {
             Some(Behavior::Timed { .. } | Behavior::Unpowered | Behavior::Stopped) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
-        let remaining = self.circuit.remaining_ns(sense, high);
+        let remaining = self.circuit_of(index).remaining_ns(sense, high);
         self.lamps[index].on = high;
         self.arm(index, now.saturating_add(remaining.round() as u64));
         self.mark(index, now, Model::Timed);
@@ -895,9 +1183,11 @@ impl Lamps {
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
         let remaining = due.saturating_sub(now) as f64;
-        let elapsed = self.circuit.half_ns() - remaining;
-        let sense = self.circuit.voltage_after(elapsed, on);
-        let (group, trigger) = self.circuit.group(sense, on, 13 + index as u64)?;
+        let circuit = self.circuit_of(index);
+        // A pending edge armed on an earlier timing part can lie further off than this half-cycle.
+        let elapsed = (circuit.half_ns() - remaining).max(0.0);
+        let sense = circuit.voltage_after(elapsed, on);
+        let (group, trigger) = circuit.group(sense, on, 13 + index as u64)?;
         self.agenda.retire_timer(index as u32, TIMER, generation);
         // The circuit takes the lamp back: the interval estimate leaves, the load returns.
         self.accounting.release(&Self::object(index), true);
@@ -952,7 +1242,7 @@ impl Lamps {
         lamp.on = true;
         lamp.edges += 1;
         lamp.trace.push(now);
-        self.arm(index, now.saturating_add(self.half_ns));
+        self.arm(index, now.saturating_add(self.half_of(index)));
         self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
     }
@@ -997,7 +1287,7 @@ impl Lamps {
             Some(_) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         }
-        self.arm(index, now.saturating_add(self.half_ns));
+        self.arm(index, now.saturating_add(self.half_of(index)));
         self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
     }
@@ -1467,6 +1757,191 @@ pub(crate) fn control(
     said
 }
 
+/// A fork whose R1 is typed in Commodity: `144269.504`, `144269.504 Ω` or `144.269504 kΩ`.
+/// Every other value of `base` is held.
+pub(crate) fn typed_fork(text: &str, base: Circuit) -> Result<Fork, String> {
+    let t = text.trim().trim_end_matches("ohm").trim_end_matches('Ω').trim();
+    let (number, factor) = match t.strip_suffix('k') {
+        Some(n) => (n.trim(), 1e3),
+        None => (t, 1.),
+    };
+    let ohms = number
+        .parse::<f64>()
+        .map_err(|_| format!("{text:?} is no resistance: type ohms, such as 144269.504 Ω"))?
+        * factor;
+    if !(ohms.is_finite() && ohms > 0.) {
+        return Err(format!("{text:?} is no positive resistance"));
+    }
+    let circuit = Circuit {
+        r1_ohms: ohms,
+        ..base
+    };
+    Ok(Fork {
+        circuit,
+        half_ns: rounded_half(&circuit),
+        source: format!("R1 typed as {ohms} Ω"),
+        revision: format!("typed R1 {ohms} Ω"),
+        range_c: None,
+    })
+}
+
+/// The strip the Custom route makes R1 of: length, width and thickness, and the temperature it
+/// runs at, as typed `10 mm, 1 mm, 10 µm, 20 °C` (the units may be left out in that order).
+pub(crate) fn strip_dimensions(text: &str) -> Result<[f64; 4], String> {
+    let parts: Vec<&str> = text.split(',').map(str::trim).collect();
+    let [l, wd, t, c] = parts[..] else {
+        return Err(format!(
+            "{text:?}: type length, width, thickness and temperature, such as 10 mm, 1 mm, \
+             10 µm, 20 °C"
+        ));
+    };
+    let number = |s: &str, unit: &str| -> Result<f64, String> {
+        s.trim_end_matches(unit)
+            .trim()
+            .parse::<f64>()
+            .map_err(|_| format!("{s:?} is no number of {unit}"))
+    };
+    Ok([
+        number(l, "mm")? * 1e-3,
+        number(wd, "mm")? * 1e-3,
+        number(t, "µm")? * 1e-6,
+        number(c, "°C")?,
+    ])
+}
+
+/// A fork whose R1 is resolved from a material revision in Custom (06, `material_to_light`):
+/// the revision's accepted electrical conductivity at the strip's temperature, then
+/// `R = L / (σ w t)` through [`lince_ecad::routing::Conductor`]. Every other value of `base` is
+/// held. A temperature outside the property's accepted range is refused, never extrapolated.
+pub(crate) fn strip_fork(
+    library: &lince_specimen::properties::library::Library,
+    material: &str,
+    [length_m, width_m, thickness_m, celsius]: [f64; 4],
+    base: Circuit,
+) -> Result<Fork, String> {
+    use lince_ecad::routing::{Conductor, extract};
+    use lince_specimen::properties::library::Assigned;
+    use lince_specimen::properties::material::query;
+    use lince_specimen::properties::pack;
+    let assigned = Assigned::parse(material)?;
+    let revision = library
+        .revision(&assigned)
+        .ok_or_else(|| format!("the project holds no material {}", assigned.identity()))?;
+    // The electrical property the revision accepted: a conductivity, else a resistivity.
+    let (name, property) = ["electrical_conductivity", "electrical_resistivity"]
+        .into_iter()
+        .find_map(|name| revision.properties.get(name).map(|p| (name, p)))
+        .ok_or_else(|| {
+            format!(
+                "{} states no electrical conductivity or resistivity: R1 cannot be obtained \
+                 from it",
+                assigned.identity()
+            )
+        })?;
+    let kelvin = celsius + 273.15;
+    let answer = query(revision, name, None, kelvin);
+    let value = answer.value().ok_or_else(|| {
+        answer
+            .reason()
+            .unwrap_or("no electrical property there")
+            .to_owned()
+    })?;
+    // Typed by kind (06 line 26): a thermal unit is refused, a resistivity inverted, and zero or
+    // invalid conductivity is no conductor at DC.
+    let unit = property.unit.as_str();
+    let typed = match (name, unit) {
+        (_, "W/(m K)" | "W/m/K" | "W/(m·K)") => pack::Property::Conductivity {
+            value,
+            unit: unit.to_owned(),
+        },
+        ("electrical_conductivity", _) => pack::Property::ElectricalConductivity {
+            value,
+            unit: unit.to_owned(),
+        },
+        (_, "Ω·m" | "Ω m" | "ohm·m") => pack::Property::Resistivity {
+            value,
+            unit: "ohm m".to_owned(),
+        },
+        _ => pack::Property::Resistivity {
+            value,
+            unit: unit.to_owned(),
+        },
+    };
+    let sigma = pack::electrical_conductivity_s_per_m(&typed)?;
+    let rho = pack::resistivity_ohm_m(sigma)?;
+    let resolved = Conductor {
+        material: extract::Material {
+            resistivity_ohm_m: rho,
+            reference_c: celsius,
+            alpha_per_k: 0.0,
+        },
+        source: assigned.identity(),
+        length_m,
+        width_m,
+        thickness_m,
+        celsius,
+    }
+    .resolve()?;
+    let circuit = Circuit {
+        r1_ohms: resolved.ohms,
+        ..base
+    };
+    let (low, high) = property.valid_k;
+    Ok(Fork {
+        circuit,
+        half_ns: rounded_half(&circuit),
+        source: format!(
+            "R1 {:.3} Ω from {} at {sigma} S/m, {}",
+            resolved.ohms, resolved.source, resolved.dimensions
+        ),
+        revision: assigned.identity(),
+        range_c: Some(((low - 273.15, high - 273.15), celsius)),
+    })
+}
+
+/// `Fork timing part`, `Recheck estimate`, `Compare behaviors` and `Accept comparison` on lamp
+/// `index`, at the room's clock.
+pub(crate) fn design(
+    w: &mut World,
+    shared: &Rc<Shared>,
+    index: usize,
+    action: &str,
+    fork: Option<Fork>,
+) -> Result<String, String> {
+    let at = now(shared);
+    let said = {
+        let mut lamps = shared.work.lamps.borrow_mut();
+        let copy = index + 1;
+        match (action, fork) {
+            (_, Some(fork)) => {
+                let half = fork.half_ns;
+                lamps.fork(index, at, fork).map(|()| {
+                    format!(
+                        "Copy {copy} has its own timing part: half-period {} ms from its next \
+                         edge. Its estimate and its comparison are stale; every other copy \
+                         keeps its revision and schedule.",
+                        half as f64 / 1e6
+                    )
+                })
+            }
+            ("Recheck estimate", None) => lamps.recheck(index),
+            ("Compare behaviors", None) => lamps.compare(index).map(|c| {
+                format!(
+                    "Copy {copy}: {} edge(s) compared, worst {:.3} ms — {}.",
+                    c.edges,
+                    c.worst_ns / 1e6,
+                    if c.passed { "passed" } else { "failed; the copy keeps its model" }
+                )
+            }),
+            (_, None) => lamps.accept_comparison(index).map(|()| {
+                format!("Copy {copy}'s timed light is accepted: verified for light timing only.")
+            }),
+        }
+    };
+    run(w, shared);
+    said
+}
+
 /// The copy the one selection names, by its place in the room.
 pub(crate) fn selected_copy(shared: &Shared) -> Option<usize> {
     let selected = shared.selected()?;
@@ -1871,5 +2346,162 @@ mod tests {
             ),
             "{scope}"
         );
+    }
+
+    /// The synthetic strip of `material_to_light` as one revision of `sense-strip`, accepted for
+    /// 10–30 °C.
+    fn strip_revision(
+        library: &mut lince_specimen::properties::library::Library,
+        revision: &str,
+        sigma: f64,
+    ) {
+        use lince_specimen::properties::library::Change;
+        use lince_specimen::properties::material::{MaterialRevision, Property, Source};
+        let mut m = MaterialRevision::new("sense-strip", revision).unwrap();
+        m.accept(
+            Property::new(
+                "electrical_conductivity",
+                "S/m",
+                sigma,
+                1e-6,
+                (283.15, 303.15),
+                Source::Supplier {
+                    reference: "synthetic strip".into(),
+                },
+                revision,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let change = if library.materials.contains_key("sense-strip") {
+            Change::Revise(m)
+        } else {
+            Change::Start(m)
+        };
+        library.apply(&change).unwrap();
+    }
+
+    const STRIP: [f64; 4] = [10e-3, 1e-3, 10e-6, 20.0];
+
+    /// 06 line 28, `material_to_light`, through the room: the strip of revision A resolves R1 to
+    /// 72,134.752 Ω and a 1 s period, revision B to 144,269.504 Ω and 2 s, every other value
+    /// held; each solved circuit's edges keep that period within 1 ms; outside the accepted
+    /// temperatures, or with no conductivity, nothing is resolved.
+    #[test]
+    fn material_to_light_resolves_r1_from_the_strip_and_doubles_the_period() {
+        let mut library = lince_specimen::properties::library::Library::default();
+        strip_revision(&mut library, "A", 13.862_943_611_2);
+        strip_revision(&mut library, "B", 6.931_471_805_6);
+        let a = strip_fork(&library, "sense-strip@A", STRIP, Circuit::BLINK).unwrap();
+        let b = strip_fork(&library, "sense-strip@B", STRIP, Circuit::BLINK).unwrap();
+        close(a.circuit.r1_ohms, 72_134.752, 0.01);
+        close(b.circuit.r1_ohms, 144_269.504, 0.01);
+        for fork in [&a, &b] {
+            assert_eq!(fork.circuit.c1_farads, Circuit::BLINK.c1_farads);
+            assert_eq!(fork.circuit.r2_ohms, Circuit::BLINK.r2_ohms);
+        }
+        assert_eq!((a.half_ns, b.half_ns), (500 * MS, 1_000 * MS));
+        assert_eq!(b.revision, "sense-strip@B");
+        assert!(b.source.contains("10 mm long, 1 mm wide, 10 µm thick, at 20 °C"), "{}", b.source);
+        for (fork, period) in [(&a, 1_000 * MS), (&b, 2_000 * MS)] {
+            let mut lamps = Lamps::new(fork.circuit);
+            lamps.add(0).unwrap();
+            lamps.advance(5 * period).unwrap();
+            let trace = &lamps.lamps[0].trace;
+            assert!(trace.len() >= 9, "{trace:?}");
+            for (k, at) in trace.iter().enumerate() {
+                close(*at as f64, (k as u64 + 1) as f64 * period as f64 / 2.0, MS as f64);
+            }
+        }
+        let hot = strip_fork(&library, "sense-strip@B", [10e-3, 1e-3, 10e-6, 120.0], Circuit::BLINK);
+        assert!(hot.unwrap_err().contains("never extrapolated"));
+        assert!(strip_fork(&library, "sense-strip@C", STRIP, Circuit::BLINK).is_err());
+        // A thermal value under the electrical name is refused by its unit.
+        let mut thermal = lince_specimen::properties::library::Library::default();
+        {
+            use lince_specimen::properties::library::Change;
+            use lince_specimen::properties::material::{MaterialRevision, Property, Source};
+            let mut m = MaterialRevision::new("sense-strip", "T").unwrap();
+            m.accept(
+                Property::new(
+                    "electrical_conductivity",
+                    "W/(m K)",
+                    150.,
+                    1.,
+                    (283.15, 303.15),
+                    Source::Supplier {
+                        reference: "a thermal sheet".into(),
+                    },
+                    "T",
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            thermal.apply(&Change::Start(m)).unwrap();
+        }
+        let refused = strip_fork(&thermal, "sense-strip@T", STRIP, Circuit::BLINK).unwrap_err();
+        assert!(refused.contains("W/(m K)"), "{refused}");
+        let typed = strip_dimensions("10 mm, 1 mm, 10 µm, 20 °C").unwrap();
+        for (found, want) in typed.into_iter().zip(STRIP) {
+            close(found, want, want.abs() * 1e-12);
+        }
+    }
+
+    /// Blink line 81 and 12 line 23: one copy forks its timing part (typed, then from the
+    /// strip's material). Its estimate expires though its light looks the same, its comparison
+    /// goes stale, a recheck finds 30 cycles and 1.5025 J in the nominal minute, and the slower
+    /// blink is compared and accepted. The other copy keeps its revision, schedule and estimate.
+    #[test]
+    fn one_copy_forks_its_timing_part_and_is_rechecked_while_the_other_keeps_its_schedule() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let (one, two) = (lamps.add_timed(0), lamps.add_timed(0));
+        assert!(lamps.compare(one).unwrap().passed);
+        lamps.accept_comparison(one).unwrap();
+        lamps.advance(1_200 * MS).unwrap();
+        let other_before = lamps.lamps[two].trace.clone();
+
+        let typed = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
+        lamps.fork(one, 1_200 * MS, typed).unwrap();
+        let expired = lamps.accounting().ask("copy 1", Question::CycleEnergy).unwrap_err();
+        assert!(expired.to_string().contains("recheck"), "{expired}");
+        assert!(lamps.accounting().counted().contains_key("copy 2"));
+        assert!(lamps.fork_text(one).contains("comparison stale"), "{}", lamps.fork_text(one));
+        assert!(lamps.accept_comparison(one).unwrap_err().contains("stale"));
+        // Detail and back does not check it: the estimate waits for its recheck.
+        lamps.detail(one, 1_300 * MS).unwrap();
+        lamps.time(one, 1_400 * MS).unwrap();
+        assert!(lamps.accounting().ask("copy 1", Question::CycleEnergy).is_err());
+        assert!(lamps.accounting().electrical_loads().is_empty(), "its load left all the same");
+
+        // In Custom the same change comes from the strip's material.
+        let mut library = lince_specimen::properties::library::Library::default();
+        strip_revision(&mut library, "B", 6.931_471_805_6);
+        let strip = strip_fork(&library, "sense-strip@B", STRIP, Circuit::BLINK).unwrap();
+        lamps.fork(one, 1_400 * MS, strip).unwrap();
+        let said = lamps.recheck(one).unwrap();
+        assert!(said.contains("period 2 s"), "{said}");
+        assert!(said.contains("30 complete cycles"), "{said}");
+        let counted = lamps.accounting().counted()["copy 1"].value;
+        close(30.0 * counted, 1.5025, 1e-3);
+        assert_eq!(lamps.accounting().basis("copy 1").unwrap().material.0, "sense-strip@B");
+
+        let comparison = lamps.compare(one).unwrap();
+        assert!(comparison.passed, "{comparison:?}");
+        lamps.accept_comparison(one).unwrap();
+        assert!(lamps.fork_text(one).contains("accepted"), "{}", lamps.fork_text(one));
+
+        // The other copy: the room's revision, its 500 ms schedule, its estimate untouched.
+        lamps.advance(4_000 * MS).unwrap();
+        let other = &lamps.lamps[two].trace;
+        assert_eq!(other[..other_before.len()], other_before[..]);
+        for (k, at) in other.iter().enumerate() {
+            assert_eq!(*at, (k as u64 + 1) * 500 * MS);
+        }
+        assert!(lamps.fork_text(two).contains("the room's timing part"));
+        close(lamps.accounting().counted()["copy 2"].value, 0.025_083_333, 1e-6);
+        // The forked copy's edges now come a second apart.
+        let mine = &lamps.lamps[one].trace;
+        let last = mine[mine.len() - 1] - mine[mine.len() - 2];
+        assert_eq!(last, 1_000 * MS);
     }
 }

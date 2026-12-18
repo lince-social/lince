@@ -720,6 +720,9 @@ pub struct Accounting {
     expired: BTreeMap<String, String>,
     /// The material revision the accounting currently stands at, once one is stated.
     material: Option<RevisionId>,
+    /// Objects whose estimate one changed input expired, with the revision a recheck must stand
+    /// at ([`Accounting::expire`]). Nothing is counted for them until [`Accounting::recheck`].
+    pending: BTreeMap<String, RevisionId>,
 }
 
 /// What an interval estimate was checked against before it was used: the material revision of
@@ -819,13 +822,63 @@ impl Accounting {
     pub fn release(&mut self, object: &str, electrical: bool) -> Option<Quantity> {
         let left = self.counted.remove(object);
         self.bases.remove(object);
-        self.expired.remove(object);
+        // An estimate waiting for its recheck stays expired: going into detail and back does not
+        // check it.
+        if !self.pending.contains_key(object) {
+            self.expired.remove(object);
+        }
         if electrical {
             self.electrical_loads.insert(object.to_string());
         } else {
             self.electrical_loads.remove(object);
         }
         left
+    }
+
+    /// One object's input changed to `to` (its own timing part forked, its strip's material
+    /// revised): its estimate leaves the count and stays unavailable with `reason`, however the
+    /// lamp looks, until [`Accounting::recheck`] adopts one checked against `to`. Every other
+    /// object keeps its estimate. Returns whether an estimate was counted.
+    pub fn expire(&mut self, object: &str, to: &RevisionId, reason: String) -> bool {
+        let had = self.counted.remove(object).is_some();
+        self.bases.remove(object);
+        self.expired.insert(object.to_string(), reason);
+        self.pending.insert(object.to_string(), to.clone());
+        had
+    }
+
+    /// The revision an expired object's recheck must stand at, while it waits for one.
+    pub fn awaiting(&self, object: &str) -> Option<&RevisionId> {
+        self.pending.get(object)
+    }
+
+    /// A rechecked estimate for an object [`Accounting::expire`] expired: checked against the
+    /// revision it expired to, with a positive period and a finite charging contribution.
+    pub fn recheck(
+        &mut self,
+        object: &str,
+        energy: Quantity,
+        basis: Basis,
+    ) -> Result<Adopted, Error> {
+        if let Some(want) = self.pending.get(object)
+            && want != &basis.material
+        {
+            return Err(Error::Refused(format!(
+                "{object}'s estimate must be checked against {}, not {}",
+                want.0, basis.material.0
+            )));
+        }
+        if !(basis.period_s.is_finite() && basis.period_s > 0.0 && basis.charge_j.is_finite()) {
+            return Err(Error::Refused(format!(
+                "{object}: a checked period and charging contribution are required"
+            )));
+        }
+        self.pending.remove(object);
+        self.expired.remove(object);
+        self.counted.remove(object);
+        let adopted = self.adopt_interval(object, energy)?;
+        self.bases.insert(object.to_string(), basis);
+        Ok(adopted)
     }
 
     /// The check an estimate rests on, when it was adopted with one.

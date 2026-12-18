@@ -812,6 +812,22 @@ impl Accounting {
         Ok(adopted)
     }
 
+    /// The interval model gives `object` back: its counted estimate leaves the accounting, with
+    /// any basis or expiry, and, when `electrical`, its detailed load returns, as when a lamp
+    /// goes back into detail. Without `electrical` nothing of it is counted, as when its supply
+    /// is cut. Returns the estimate that left.
+    pub fn release(&mut self, object: &str, electrical: bool) -> Option<Quantity> {
+        let left = self.counted.remove(object);
+        self.bases.remove(object);
+        self.expired.remove(object);
+        if electrical {
+            self.electrical_loads.insert(object.to_string());
+        } else {
+            self.electrical_loads.remove(object);
+        }
+        left
+    }
+
     /// The check an estimate rests on, when it was adopted with one.
     pub fn basis(&self, object: &str) -> Option<&Basis> {
         self.bases.get(object)

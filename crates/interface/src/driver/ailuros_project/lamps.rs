@@ -30,6 +30,8 @@ use lince_mixed_signal::trigger::{self, Cause, Input, Level, Trigger};
 use lince_network_solver::{Element, Group, Model, groups};
 use lince_wire::stepping::Stamp;
 
+use lince_ailuros_project::power::{self, Accounting, Question};
+
 use super::Shared;
 
 /// The trigger output: the 5 V rail while high, the return while low.
@@ -213,6 +215,10 @@ pub(crate) struct Lamps {
     steps: u64,
     /// Where the lamps were last advanced to.
     at_ns: u64,
+    /// The room's power accounting (12): a lamp in detail is an electrical load; a timed lamp's
+    /// whole-cycle energy is counted once by the interval model the moment it takes over, and the
+    /// electrical load leaves at the same moment.
+    accounting: Accounting,
 }
 
 impl Lamps {
@@ -225,6 +231,74 @@ impl Lamps {
             events: 0,
             steps: 0,
             at_ns: 0,
+            accounting: Accounting::new(),
+        }
+    }
+
+    /// The accounting's name for lamp `index`.
+    fn object(index: usize) -> String {
+        format!("copy {}", index + 1)
+    }
+
+    /// One whole cycle of this circuit, analytically ([`power::lamp_energy`]): the LED branch at
+    /// `(5 V − 2 V) / R2` for one half-period, and C1 charged from 5/3 V to 10/3 V at the source.
+    fn cycle_energy(&self) -> lince_ailuros_project::objects::Quantity {
+        power::lamp_energy(
+            1,
+            RAIL,
+            (RAIL - 2.0) / self.circuit.r2_ohms,
+            self.half_ns as f64 / 1e9,
+            self.circuit.c1_farads,
+            LOWER,
+            UPPER,
+        )
+    }
+
+    /// The interval model takes lamp `index` over: its cycle energy counted once, its electrical
+    /// load removed.
+    fn interval_takes_over(&mut self, index: usize) -> Result<(), String> {
+        let energy = self.cycle_energy();
+        self.accounting
+            .adopt_interval(&Self::object(index), energy)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// The room's accounting, as `Lamp power` reads it: loads in detail, estimates counted once.
+    pub(crate) fn accounting(&self) -> &Accounting {
+        &self.accounting
+    }
+
+    /// What can be said of lamp `index`'s power, question by question: whole-cycle energy from
+    /// the interval model of a timed lamp, the circuit's own demand for a lamp in detail, and for
+    /// a question the interval model cannot answer, the model it would need. Never a zero for a
+    /// missing answer.
+    pub(crate) fn power_text(&self, index: usize) -> String {
+        let object = Self::object(index);
+        match self.lamps.get(index).map(|l| &l.behavior) {
+            None => format!("there is no lamp {}", index + 1),
+            Some(Behavior::Unpowered) => format!("{object} · unpowered · nothing counted · 0 mA"),
+            Some(Behavior::Detailed { .. }) => format!(
+                "{object} · detailed circuit, counted as an electrical load · battery {:.3} mA now · \
+                 no interval estimate counted",
+                self.supply_amps(index).unwrap_or(f64::NAN) * 1e3
+            ),
+            Some(Behavior::Timed { .. }) => {
+                let answers: Vec<String> = [
+                    ("cycle energy", Question::CycleEnergy),
+                    ("startup", Question::Startup),
+                    ("interrupted cycle", Question::InterruptedCycle),
+                    ("peak demand", Question::PeakDemand),
+                    ("shared rail", Question::SharedRail),
+                ]
+                .into_iter()
+                .map(|(name, question)| match self.accounting.ask(&object, question) {
+                    Ok(q) => format!("{name} {:.6} mJ per cycle, counted once", q.value * 1e3),
+                    Err(e) => format!("{name}: {e}"),
+                })
+                .collect();
+                format!("{object} · timed light · {}", answers.join(" · "))
+            }
         }
     }
 
@@ -232,6 +306,7 @@ impl Lamps {
     pub(crate) fn add(&mut self, now: u64) -> Result<usize, String> {
         let index = self.lamps.len();
         let (group, trigger) = self.circuit.group(LOWER, true, 13 + index as u64)?;
+        self.accounting.add_electrical(&Self::object(index));
         self.lamps.push(Lamp {
             behavior: Behavior::Detailed {
                 group: Box::new(group),
@@ -260,6 +335,9 @@ impl Lamps {
             generations: 0,
         });
         self.arm(index, now.saturating_add(self.half_ns));
+        // A copy placed timed is the interval model's from its start: counted once, no load.
+        self.accounting.release(&Self::object(index), false);
+        let _ = self.interval_takes_over(index);
         index
     }
 
@@ -281,6 +359,9 @@ impl Lamps {
     /// edit was refused). A timer one of them armed is dropped when it comes due: no lamp holds
     /// its index, or the lamp that does holds a timer of its own with its own deadline.
     pub(crate) fn retire_from(&mut self, len: usize) {
+        for index in len..self.lamps.len() {
+            self.accounting.release(&Self::object(index), false);
+        }
         self.lamps.truncate(len);
     }
 
@@ -534,7 +615,7 @@ impl Lamps {
         let remaining = self.circuit.remaining_ns(sense, high);
         self.lamps[index].on = high;
         self.arm(index, now.saturating_add(remaining.round() as u64));
-        Ok(())
+        self.interval_takes_over(index)
     }
 
     /// Lamp `index` goes into detail at `now`: the capacitor's voltage is rebuilt from the time
@@ -569,6 +650,8 @@ impl Lamps {
         let sense = self.circuit.voltage_after(elapsed, on);
         let (group, trigger) = self.circuit.group(sense, on, 13 + index as u64)?;
         self.agenda.retire_timer(index as u32, TIMER, generation);
+        // The circuit takes the lamp back: the interval estimate leaves, the load returns.
+        self.accounting.release(&Self::object(index), true);
         self.lamps[index].behavior = Behavior::Detailed {
             group: Box::new(group),
             trigger: Box::new(trigger),
@@ -592,6 +675,8 @@ impl Lamps {
         if matches!(lamp.behavior, Behavior::Unpowered) {
             return Ok(());
         }
+        // No supply: neither a load nor an estimate stays counted for it.
+        self.accounting.release(&Self::object(index), false);
         let lamp = &mut self.lamps[index];
         if lamp.on {
             lamp.edges += 1;
@@ -615,7 +700,7 @@ impl Lamps {
         lamp.on = true;
         lamp.edges += 1;
         self.arm(index, now.saturating_add(self.half_ns));
-        Ok(())
+        self.interval_takes_over(index)
     }
 
     /// Whether lamp `index` has its supply.
@@ -1003,7 +1088,38 @@ mod tests {
         assert_eq!(lamps.live_timers(), 255, "the other 255 continue on events");
         lamps.time(5, 2_700 * MS).unwrap();
         assert_eq!(lamps.solvers(), 0, "returning releases the circuit");
+        // 12: one estimate counted per powered timed lamp, no electrical load left behind.
+        assert_eq!(lamps.accounting().counted().len(), 256);
+        assert!(lamps.accounting().electrical_loads().is_empty());
         assert_eq!(lamps.live_timers(), 256);
         assert_eq!(lamps.edges(1), Some(5));
+    }
+
+    /// 12 line 22: when the timed light takes a lamp over, its whole-cycle energy is counted once
+    /// (25.083333 mJ by hand: 5 V × 10 mA × 0.5 s plus 10 µF × 5/3 V × 5 V) and its electrical load
+    /// leaves at the same moment; startup, an interrupted cycle, peak demand and a shared rail
+    /// each name the model they need, never a zero; back in detail the estimate leaves and the
+    /// load returns.
+    #[test]
+    fn the_interval_model_counts_a_lamp_once_and_names_what_it_cannot_answer() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let lamp = lamps.add(0).unwrap();
+        assert!(lamps.accounting().electrical_loads().contains("copy 1"));
+        assert!(lamps.accounting().counted().is_empty());
+        lamps.time(lamp, 250 * MS).unwrap();
+        assert!(lamps.accounting().electrical_loads().is_empty(), "the load left");
+        let counted = &lamps.accounting().counted()["copy 1"];
+        close(counted.value, 0.025_083_333, 1e-6);
+        let text = lamps.power_text(lamp);
+        assert!(text.contains("cycle energy 25.083333 mJ per cycle, counted once"), "{text}");
+        for model in ["startup-model", "interrupted-cycle-model", "peak-demand-model", "shared-rail-model"] {
+            assert!(text.contains(model), "{model}: {text}");
+        }
+        assert!(lamps.time(lamp, 300 * MS).is_ok(), "already timed: nothing counted again");
+        assert_eq!(lamps.accounting().counted().len(), 1);
+        lamps.detail(lamp, 400 * MS).unwrap();
+        assert!(lamps.accounting().counted().is_empty(), "the estimate left");
+        assert!(lamps.accounting().electrical_loads().contains("copy 1"), "the load returned");
+        assert!(lamps.power_text(lamp).contains("counted as an electrical load"));
     }
 }

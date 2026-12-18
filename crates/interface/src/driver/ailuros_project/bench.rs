@@ -621,6 +621,27 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             super::lamps::phase_text(&shared)
         });
     }
+    {
+        // 12: what the room's power accounting can say, counted once per lamp.
+        let v = view.clone();
+        super::value(w, section, "Lamp power", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            let lamps = shared.work.lamps.borrow();
+            let room = format!(
+                "{} electrical load(s) in detail · {} interval estimate(s), each counted once",
+                lamps.accounting().electrical_loads().len(),
+                lamps.accounting().counted().len()
+            );
+            Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
+                Some(index) => format!("{} · {room}", lamps.power_text(index)),
+                None => room,
+            })
+        });
+    }
 }
 
 /// Bench to sheet: a proposal previewed, accepted only explicitly, and a wiring comparison that

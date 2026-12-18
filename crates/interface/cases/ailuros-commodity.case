@@ -237,6 +237,9 @@ wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
 wait for group "Parts" in "Ailuros Project"
+# Add seeds an empty board; the Protoboard group offers the breadboard.
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
 wait for label "Library search" in "Ailuros Project" value "3 of 3 part(s) match every part"
 
 # J1 by keyboard: pick it, type its first hole, turn it three quarters along row A.
@@ -279,25 +282,36 @@ key Enter
 click button "Insert part" in "Ailuros Project"
 wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R2: pin 1 → D2, pin 2 → D7"
 
-# The jumpers: W1 C2–C6, W2 C3–C7.
-click field "Contact" in "Ailuros Project"
-type "C2"
-click field "Contact" in "Ailuros Project"
-type "C6"
-click field "Contact" in "Ailuros Project"
-type "C3"
-click field "Contact" in "Ailuros Project"
-type "C7"
+# The jumpers, with the Wires group: W1 C2–C6, W2 C3–C7.
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C2.*"
+click button "Hole C6" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C3" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C3.*"
+click button "Hole C7" in "Ailuros Project"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
 
 # Only explicit acceptance writes the wires, junctions and labels.
 click button "Propose sheet from bench" in "Ailuros Project"
 wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
 wait for group "Sheet" in "Ailuros Project"
-wait for label "Terminal groups" in "Ailuros Project" number 3
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
 
 # The meter observes the terminal Compare wiring selects: J1.2's contact, ideal first. Line 37.
 click button "As wired" in "Ailuros Project"
+# The Probe load starts at 1 kΩ: emptied, the meter is ideal.
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
 click button "Attach meter" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
 key Ctrl+A
@@ -306,8 +320,10 @@ click button "Compare wiring" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 wait for label "Selected object" in "Ailuros Project" value "*A2*"
-# Observing changes what is observed: a 1 kΩ meter loads SENSE to 1.667 V; detached, 2.500 V.
+# Observing changes what is observed: a 1 kΩ meter loads SENSE to 1.667 V;
+# detached, nothing is read, and an ideal meter again reads 2.500 V.
 click field "Probe load" in "Ailuros Project"
+key Ctrl+A
 type "1 kΩ"
 key Enter
 wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
@@ -315,18 +331,33 @@ key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "not attached"
+# An ideal meter attached again reads 2.500 V.
+click field "Probe load" in "Ailuros Project"
+key Ctrl+A
+type " "
+click button "Attach meter" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 
 # A wrong row, then its repair: both independent connectivity checks agree again afterwards.
-click field "Contact" in "Ailuros Project"
-type "C6"
-click field "Contact" in "Ailuros Project"
-type "E3"
+click button "Hole C6" in "Ailuros Project"
+click button "Pick up wire end" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "W1 end 2 picked up from C6.*"
+click button "Hole E3" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W1 end 2: C6 → E3 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+# The meter observes J1.2 again: its contact is selected once more.
+click button "Hole A2" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
-wait for label "Terminal groups" in "Ailuros Project" number 2
+# W1 now joins SENSE to RET.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, J1.3, R2.1, R2.2}*"
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · *R1*"
 click button "Undo" in "Ailuros Project"
-wait for label "Terminal groups" in "Ailuros Project" number 3
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed"
 click field "Contact" in "Ailuros Project"
 key Ctrl+A
@@ -348,7 +379,10 @@ key Enter
 key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001
-wait for label "Terminal groups" in "Ailuros Project" number 3
+# The three intended groups, by pin identity.
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.1, R1.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.2, R1.2, R2.1}*"
+wait for label "Terminal groups" in "Ailuros Project" value "*{J1.3, R2.2}*"
 wait for label "Implementations" in "Ailuros Project" value "protoboard · bench/contacts.csv · passed"
 
 # A synthetic recording, bound to the placement and labelled as replay. Only the first of 03's five

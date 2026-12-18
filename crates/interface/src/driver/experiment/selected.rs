@@ -3829,4 +3829,32 @@ pub(super) mod tests {
         session.apply(preview).expect("the edit applies");
         assert_eq!(written_value(&session, "R2"), Some(("2k".to_owned(), 2000.)));
     }
+
+    /// The field reads SI with its unit; the sheet's Value is written in the sheet's own dialect
+    /// and read back by the experiment's reader as the same number. `1 MΩ` is a megohm both
+    /// ways and `1 mΩ` a milliohm; never the SPICE `1M`.
+    #[test]
+    fn a_typed_component_value_is_written_in_the_sheet_dialect() {
+        assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));
+        assert_eq!(sheet_value("1 MΩ", "Ω"), Ok((1e6, "1M".to_owned())));
+        assert_eq!(sheet_value("1 mΩ", "Ω"), Ok((1e-3, "1m".to_owned())));
+        assert_eq!(sheet_value("4.7 µF", "F"), Ok((4.7e-6, "4.7u".to_owned())));
+        assert_eq!(sheet_value("100 nH", "H"), Ok((1e-7, "100n".to_owned())));
+        // Every digit typed is kept: the scaled form carries them all.
+        assert_eq!(
+            sheet_value("1.0000000001 kΩ", "Ω"),
+            Ok((1000.0000001, "1.0000000001k".to_owned()))
+        );
+        let bare = sheet_value("2k", "Ω").expect_err("no unit");
+        assert!(bare.contains("needs an explicit unit"), "{bare}");
+        assert_eq!(
+            sheet_value("5 V", "Ω"),
+            Err("5 V is in V, not Ω".to_owned())
+        );
+        assert_eq!(engineering(330.), "330");
+        assert_eq!(engineering(2.2e-12), "2.2p");
+        assert_eq!(engineering(1e-15), "0.001p");
+        assert_eq!(engineering(-5.), "-5");
+        assert_eq!(engineering(47e3), "47k");
+    }
 }

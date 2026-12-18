@@ -3,8 +3,12 @@
 //! move either end, remove the jumper, or duplicate a small assembly.
 //!
 //! Controls: `Start wire`, `Add bend` with the field `Bend at`, `Place wire`, `Pick up wire end`,
-//! `Remove wire`, `Cancel wire`; `Duplicate holes`, `Duplicate to` and `Duplicate`. Labels:
-//! `Wire preview` and `Wire ends`.
+//! `Pick up lead`, `Lift lead`, `Remove wire`, `Cancel wire`; `Duplicate holes`, `Duplicate to`
+//! and `Duplicate`. Labels: `Wire preview` and `Wire ends`.
+//!
+//! A part's lead is wiring too (Workbench, "Recompute connectivity on a wiring edit"): `Pick up
+//! lead` stages the lead in the selected hole and `Place wire` moves it to the selected hole, and
+//! `Lift lead` takes it off the board ([`plan_lift`]), each one guarded edit that Undo reverses.
 //!
 //! - **A wire is a jumper.** Its two ends are rows of `bench/contacts.csv` under a `W` reference,
 //!   its bends and colour are `bench/layout.json`'s; both change in one guarded edit, which Undo
@@ -48,7 +52,8 @@ const RGB: [u8; 3] = [200, 40, 40];
 pub(crate) enum Stage {
     /// A new wire from the hole `start`, through `bends` (board positions on the pitch, nm).
     New { start: String, bends: Vec<[i64; 2]> },
-    /// The end `pin` of the jumper `part`, picked up from the hole `from`.
+    /// The end `pin` of the jumper `part`, or the lead `pin` of the part `part`, picked up from
+    /// the hole `from`.
     Move {
         part: String,
         pin: String,
@@ -269,6 +274,44 @@ pub(crate) fn wire_at(
         .iter()
         .find(|r| r.socket == hole && jumpers.contains(r.part.as_str()))
         .map(|r| (r.part.clone(), r.pin.clone()))
+}
+
+/// The part lead in `hole`, never a jumper's end: its part and pin.
+pub(crate) fn lead_at(
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    hole: &str,
+) -> Result<(String, String), String> {
+    let row = contacts
+        .rows()
+        .iter()
+        .find(|r| r.socket == hole)
+        .ok_or_else(|| format!("{hole} holds no lead"))?;
+    if layout.jumper_parts().contains(row.part.as_str()) {
+        return Err(format!(
+            "{hole} holds an end of wire {}: Pick up wire end moves it, Remove wire takes it out",
+            row.part
+        ));
+    }
+    Ok((row.part.clone(), row.pin.clone()))
+}
+
+/// The part lead in `hole` lifted off the board: its contact row goes, the part and its sheet
+/// stay. Its conductor loses that terminal, which the preview names.
+pub(crate) fn plan_lift(
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    hole: &str,
+) -> Result<Planned, String> {
+    let (part, pin) = lead_at(layout, contacts, hole)?;
+    let mut after = contacts.clone();
+    after.vacate(&part, &pin).map_err(|e| e.to_string())?;
+    let mut lines = vec![format!("{part}.{pin} lifted from {hole}")];
+    lines.extend(affected((layout, contacts), (layout, &after)));
+    Ok(Planned {
+        edit: Edit::Bench(Command::Vacate { part, pin }),
+        lines,
+    })
 }
 
 /// The end `pin` of jumper `part` moved to `to`.
@@ -664,15 +707,27 @@ fn staged_plan(shared: &Shared) -> Result<Planned, String> {
     }
 }
 
-/// Apply `planned` as one guarded edit; the stage ends when it lands.
-fn commit(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, what: &str, planned: Planned) {
+/// Apply `planned` as one guarded edit; the stage ends when it lands. `Ok` when it was written,
+/// else why not, as the guarded edit said it.
+fn commit(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    what: &str,
+    planned: Planned,
+) -> Result<(), String> {
     let before = shared.session.borrow().generation();
     let what = format!("{what} · {}", planned.lines.join(" · "));
     apply_edit(w, view, shared, &what, planned.edit);
-    if shared.session.borrow().generation() != before {
-        *shared.work.wire.borrow_mut() = None;
-        shared.changed(w);
+    if shared.session.borrow().generation() == before {
+        return Err(w
+            .peek(view.notice)
+            .map(|said| said.to_string())
+            .unwrap_or_default());
     }
+    *shared.work.wire.borrow_mut() = None;
+    shared.changed(w);
+    Ok(())
 }
 
 /// The Wires group.
@@ -766,7 +821,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     button(w, row, "Place wire", |w, v, shared| {
         let planned = staged_plan(shared)?;
-        commit(w, v, shared, "Place wire", planned);
+        commit(w, v, shared, "Place wire", planned)?;
         Ok("Placed. Undo takes the whole wire edit back.".to_owned())
     });
     let ends = look::wrap_row(w, section);
@@ -787,6 +842,33 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             "{part} end {pin} picked up from {hole}. Select where it goes, then Place wire."
         ))
     });
+    button(w, ends, "Pick up lead", |w, _, shared| {
+        let hole = selected_hole(shared)?;
+        let (part, pin) = {
+            let session = shared.session.borrow();
+            let (layout, contacts) = bench(&session)?;
+            lead_at(&layout, &contacts, &hole)?
+        };
+        *shared.work.wire.borrow_mut() = Some(Stage::Move {
+            part: part.clone(),
+            pin: pin.clone(),
+            from: hole.clone(),
+        });
+        shared.changed(w);
+        Ok(format!(
+            "{part} lead {pin} picked up from {hole}. Select where it goes, then Place wire."
+        ))
+    });
+    button(w, ends, "Lift lead", |w, v, shared| {
+        let hole = selected_hole(shared)?;
+        let planned = {
+            let session = shared.session.borrow();
+            let (layout, contacts) = bench(&session)?;
+            plan_lift(&layout, &contacts, &hole)?
+        };
+        commit(w, v, shared, "Lift lead", planned)?;
+        Ok("Lifted. Undo seats the lead again.".to_owned())
+    });
     button(w, ends, "Remove wire", |w, v, shared| {
         let hole = selected_hole(shared)?;
         let planned = {
@@ -796,7 +878,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .ok_or_else(|| format!("{hole} holds no wire end"))?;
             plan_remove(&layout, &contacts, &part)?
         };
-        commit(w, v, shared, "Remove wire", planned);
+        commit(w, v, shared, "Remove wire", planned)?;
         Ok("Removed. Undo puts the wire back whole.".to_owned())
     });
     button(w, ends, "Cancel wire", |w, _, shared| {
@@ -846,7 +928,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 })
             };
             match planned {
-                Ok(planned) => commit(w, &v, &shared, "Duplicate", planned),
+                // The guarded edit has said what it wrote, or why nothing.
+                Ok(planned) => {
+                    let _ = commit(w, &v, &shared, "Duplicate", planned);
+                }
                 Err(why) => v.say(w, format!("Duplicate wrote nothing: {why}")),
             }
         });
@@ -1228,5 +1313,61 @@ mod tests {
             divider_nets(),
             "the original, with W1 joining nothing new"
         );
+    }
+
+    /// A part's lead is wiring too: Pick up lead moves R1.2 from B4 to B7 through [`plan_move`],
+    /// and Lift lead takes J1.3 off the board, the part and its sheet kept. A jumper end is not a
+    /// lead: [`lead_at`] names the wire instead.
+    #[test]
+    fn a_lead_is_moved_and_lifted_and_a_wire_end_is_not_a_lead() {
+        let (mut session, _) = seated();
+        let (layout, contacts) = now(&session);
+        assert_eq!(
+            lead_at(&layout, &contacts, "B4"),
+            Ok(("R1".to_owned(), "2".to_owned()))
+        );
+        assert_eq!(
+            lead_at(&layout, &contacts, "D5"),
+            Err("D5 holds no lead".to_owned())
+        );
+        let moved = plan_move(&layout, &contacts, "R1", "2", "B7").expect("planned");
+        apply(&mut session, &moved.edit);
+        assert_eq!(
+            conductors(&session),
+            BTreeSet::from([
+                set(&["J1.1", "R1.1"]),
+                set(&["J1.2", "R2.1"]),
+                set(&["J1.3", "R1.2", "R2.2"]),
+            ])
+        );
+
+        let (layout, contacts) = now(&session);
+        let lifted = plan_lift(&layout, &contacts, "A7").expect("planned");
+        assert_eq!(lifted.lines[0], "J1.3 lifted from A7");
+        assert!(
+            lifted.lines[1..]
+                .iter()
+                .any(|line| line.starts_with("no longer one conductor: J1.3")),
+            "{:?}",
+            lifted.lines
+        );
+        apply(&mut session, &lifted.edit);
+        let (layout, contacts) = now(&session);
+        assert_eq!(contacts.socket_of("J1", "3"), None);
+        assert_eq!(
+            conductors(&session),
+            BTreeSet::from([
+                set(&["J1.1", "R1.1"]),
+                set(&["J1.2", "R2.1"]),
+                set(&["R1.2", "R2.2"]),
+            ])
+        );
+
+        let wire = plan_new(&layout, &contacts, "D1", &[], "D4").expect("planned");
+        apply(&mut session, &wire.edit);
+        let (layout, contacts) = now(&session);
+        let refused = lead_at(&layout, &contacts, "D1").expect_err("a wire end");
+        assert!(refused.contains("wire W1"), "{refused}");
+        assert!(plan_lift(&layout, &contacts, "D1").is_err());
     }
 }

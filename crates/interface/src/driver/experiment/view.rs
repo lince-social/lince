@@ -27,6 +27,16 @@
 //!   only when the observed terminal or its load changes. Anything else (another view, a resize,
 //!   a selection of something that is not a terminal) reads the committed sample. `solves`
 //!   counts every compile and every attachment, and nothing else.
+//! - **A wiring edit is carried when it is local** (Workbench, "Recompute connectivity on a wiring
+//!   edit"). Every edit compiles the circuit's connectivity again; when each solver group keeps
+//!   its nets, the groups already solving take the change through their own `Group::remove` and
+//!   `Group::insert` ([`live::Live::carry`]), and when a wire joins or separates groups they are
+//!   built again. `Circuit update` says which. The meter is rebound to the terminal it observed,
+//!   by identity, while the selection that named it stays.
+//! - **A reading that cannot be solved stays, stale.** A sample is kept across recompilations
+//!   ([`Kept`]): a powered input disconnected from its return leaves the meter and the supply
+//!   current at their last valid values, said stale, until the circuit is solvable again. Only a
+//!   new question (another implementation, terminal or load) drops a sample.
 //! - **A loaded meter changes the circuit once.** Attaching moves the one meter: the previous
 //!   probe's loading leaves its group before the new one enters ([`live::Live::observe`]).
 //! - **`Run` renders the plan; `Start run` starts it.** Pressing `Run` calls
@@ -58,10 +68,10 @@ use lince_network_instruments::experiment::RevisionId;
 use super::circuit::{self, Device, Which};
 use super::editable::{Landed, Started};
 use super::recipe::{Recipe, Study, Trace};
-use super::selected::{Terminal, part_value_edit};
+use super::selected::{Terminal, part_value_edit, sheet_value};
 use crate::driver::ailuros_project::Shared;
-use lince_ailuros_project::objects::ObjectKey;
-use live::Live;
+use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
+use live::{Live, Rewired};
 
 /// The longest a held run waits for its release before it goes on by itself, so a case that
 /// fails before releasing it never leaves a thread waiting for good.
@@ -120,8 +130,13 @@ pub struct Bench {
     load_ohms: Cell<Option<f64>>,
     /// Whether the scope shows the meter's terminal in a run.
     scope: Cell<bool>,
-    /// The last committed sample of the meter and of the supply current.
-    samples: Cell<(Reading, Reading)>,
+    /// The last committed sample of the meter and of the supply current, and what each answers.
+    kept: RefCell<Kept>,
+    /// The selection the meter was last bound through, and the terminal it named then: while the
+    /// selection stays, a recompilation rebinds the meter to that terminal by its identity.
+    bound_to: RefCell<Binding>,
+    /// What the last recompilation did to the solving groups.
+    rewired: Signal<Arc<str>>,
     /// The runs kept, with the recipe they answer.
     study: RefCell<Option<Study>>,
     /// Advanced by `Start run` and `Stop`: a reply that lands under an older serial is rejected.
@@ -163,7 +178,9 @@ impl Bench {
                 attached: Cell::new(false),
                 load_ohms: Cell::new(None),
                 scope: Cell::new(false),
-                samples: Cell::new((Reading::Unavailable, Reading::Unavailable)),
+                kept: RefCell::new(Kept::new()),
+                bound_to: RefCell::default(),
+                rewired: w.signal(Arc::<str>::from("not compiled yet")),
                 study: RefCell::default(),
                 serial: Rc::new(Cell::new(0)),
                 which: w.signal(Which::default()),
@@ -213,6 +230,8 @@ impl Bench {
         let _ = w.get(shared.turn);
         let selection = shared.selected();
         let values = shared.work.values.borrow().clone();
+        self.kept.borrow_mut().run(choice);
+        let mut rewired = None;
         // Every borrow is released before any signal is written.
         let (meter, supply, found, each, solved) = {
             let session = shared.session.borrow();
@@ -226,11 +245,40 @@ impl Bench {
                     .collect(),
             );
             if self.compiled_for.borrow().as_ref() != Some(&key) {
-                *self.live.borrow_mut() = Live::build(&session, choice, &values);
+                // Compile, then carry the groups already solving into it when the edit was local
+                // (`Live::carry`). The samples stay: a reading that fails now keeps its last valid
+                // value, stale, until the circuit is solvable again.
+                let mut next = Live::build(&session, choice, &values);
+                let said = match (&mut next, &*self.live.borrow()) {
+                    (Ok(next), Ok(before)) if before.which == next.which => {
+                        match next.carry(before) {
+                            Rewired::InPlace {
+                                removed,
+                                inserted,
+                                groups,
+                            } => format!(
+                                "in place · revision {} · {removed} element(s) out and {inserted} \
+                                 in, through the solving groups' own remove and insert · \
+                                 {groups} group(s) kept with their nets",
+                                next.revision
+                            ),
+                            Rewired::Recompiled => format!(
+                                "recompiled · revision {} · a wire joined or separated solver \
+                                 groups, or a net appeared or went",
+                                next.revision
+                            ),
+                        }
+                    }
+                    (Ok(next), _) => format!("compiled · {choice} · revision {}", next.revision),
+                    (Err(why), _) => format!(
+                        "not solvable · {why} · each reading keeps its last valid value, stale, \
+                         until the circuit is solvable again"
+                    ),
+                };
+                *self.live.borrow_mut() = next;
+                rewired = Some(said);
                 *self.compiled_for.borrow_mut() = Some(key);
                 *self.observed_for.borrow_mut() = None;
-                self.samples
-                    .set((Reading::Unavailable, Reading::Unavailable));
                 solved += 1;
             }
             let mut live = self.live.borrow_mut();
@@ -238,7 +286,14 @@ impl Bench {
                 Ok(live) => {
                     let mut why_not = None;
                     if self.attached.get() {
-                        match live.terminal(&session, selection.as_ref()) {
+                        // While the selection stays, the meter stays on the terminal it named:
+                        // after a wiring edit it is rebound by that terminal's identity, not
+                        // to whatever now sits in the selected hole.
+                        let resolved = self
+                            .bound_to
+                            .borrow_mut()
+                            .observe(&selection, || live.terminal(&session, selection.as_ref()));
+                        match resolved {
                             Ok(observed) => {
                                 let want: Observed =
                                     (observed, self.load_ohms.get().map(f64::to_bits));
@@ -248,9 +303,8 @@ impl Bench {
                                     {
                                         why_not = Some(why);
                                     }
+                                    self.kept.borrow_mut().ask(&want);
                                     *self.observed_for.borrow_mut() = Some(want);
-                                    let (_, supply) = self.samples.get();
-                                    self.samples.set((Reading::Unavailable, supply));
                                     solved += 1;
                                 }
                             }
@@ -268,6 +322,7 @@ impl Bench {
                             }
                         }
                     } else if self.observed_for.borrow_mut().take().is_some() {
+                        self.bound_to.borrow_mut().clear();
                         if let Err(why) = live.unobserve() {
                             why_not = Some(why);
                         }
@@ -288,15 +343,28 @@ impl Bench {
                     };
                     (meter, supply, found, each, solved)
                 }
-                Err(why) => (
-                    why.clone(),
-                    why.clone(),
-                    format!("{choice} · not compiled: {why}"),
-                    Vec::new(),
-                    solved,
-                ),
+                Err(why) => {
+                    // Not solvable now: each reading keeps its last valid value, stale.
+                    let mut kept = self.kept.borrow_mut();
+                    let meter = if self.attached.get() {
+                        said(kept.meter(Err(why.clone())), "V")
+                    } else {
+                        "not attached".to_owned()
+                    };
+                    let supply = said(kept.supply(Err(why.clone())), "A");
+                    (
+                        meter,
+                        supply,
+                        format!("{choice} · not compiled: {why}"),
+                        Vec::new(),
+                        solved,
+                    )
+                }
             }
         };
+        if let Some(said) = rewired {
+            w.set(self.rewired, Arc::from(said));
+        }
         if solved > 0 {
             let n = w.peek(self.solves).unwrap_or(0);
             w.set(self.solves, n.wrapping_add(solved));
@@ -310,35 +378,23 @@ impl Bench {
     /// Commit the meter's sample and say it: the value first, where it is, and what it is of. A
     /// reading that fails keeps the last valid one, marked stale.
     fn commit_meter(&self, read: Result<f64, String>, live: &Live, choice: Which) -> String {
-        let (before, supply) = self.samples.get();
-        let (now, text) = match read {
-            Ok(v) => (
-                Reading::Valid(v),
-                format!(
-                    "{v:.6} V · {} · {choice} · revision {} · probe {}",
-                    live.observed().unwrap_or_default(),
-                    live.revision,
-                    match self.load_ohms.get() {
-                        Some(ohms) => format!("{ohms} Ω input resistance"),
-                        None => "ideal".to_owned(),
-                    }
-                ),
+        match self.kept.borrow_mut().meter(read) {
+            Ok(v) => format!(
+                "{v:.6} V · {} · {choice} · revision {} · probe {}",
+                live.observed().unwrap_or_default(),
+                live.revision,
+                match self.load_ohms.get() {
+                    Some(ohms) => format!("{ohms} Ω input resistance"),
+                    None => "ideal".to_owned(),
+                }
             ),
-            Err(why) => stale(before, why, "V"),
-        };
-        self.samples.set((now, supply));
-        text
+            Err(text) => text,
+        }
     }
 
     /// Commit the supply current's sample and say it.
     fn commit_supply(&self, read: Result<f64, String>) -> String {
-        let (meter, before) = self.samples.get();
-        let (now, text) = match read {
-            Ok(a) => (Reading::Valid(a), format!("{a:.6} A")),
-            Err(why) => stale(before, why, "A"),
-        };
-        self.samples.set((meter, now));
-        text
+        said(self.kept.borrow_mut().supply(read), "A")
     }
 
     /// Put the kept study's recipe onto the question the circuit now asks, keeping every trace.
@@ -443,6 +499,125 @@ impl Bench {
             results,
         });
         landed
+    }
+}
+
+/// The selection the meter was last bound through, and the terminal it named then.
+///
+/// While that selection stays, the meter observes that terminal by its identity: a wiring edit
+/// that moves another part's lead into a selected hole does not move the meter onto it. A new
+/// selection is resolved again, and detaching clears the binding.
+#[derive(Default)]
+struct Binding(Option<(Option<ObjectRef>, Terminal)>);
+
+impl Binding {
+    /// The terminal the meter observes: the bound one while `selection` is the selection that
+    /// named it, else what `name` resolves `selection` to now, which is bound from then on. A
+    /// selection that names nothing observable clears the binding.
+    fn observe(
+        &mut self,
+        selection: &Option<ObjectRef>,
+        name: impl FnOnce() -> Result<Terminal, String>,
+    ) -> Result<Terminal, String> {
+        if let Some((through, terminal)) = &self.0
+            && through == selection
+        {
+            return Ok(terminal.clone());
+        }
+        match name() {
+            Ok(terminal) => {
+                self.0 = Some((selection.clone(), terminal.clone()));
+                Ok(terminal)
+            }
+            Err(why) => {
+                self.0 = None;
+                Err(why)
+            }
+        }
+    }
+
+    /// The meter is detached: nothing is bound.
+    fn clear(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// The last committed sample of the meter and of the supply current, and what each answers.
+///
+/// A sample is kept across a recompilation, so a reading that fails after a wiring edit is said
+/// as its last valid value, stale, until the circuit is solvable again ([`stale`]). It is dropped
+/// only when the question changes: another implementation, or another observed terminal or load
+/// for the meter. A sample of one question is never shown as the answer to another.
+struct Kept {
+    meter: Reading,
+    supply: Reading,
+    /// The implementation both samples answer.
+    which: Option<Which>,
+    /// The terminal and load the meter's sample answers.
+    asked: Option<Observed>,
+}
+
+impl Kept {
+    fn new() -> Kept {
+        Kept {
+            meter: Reading::Unavailable,
+            supply: Reading::Unavailable,
+            which: None,
+            asked: None,
+        }
+    }
+
+    /// The bench now runs `which`: the samples of another implementation answered another
+    /// circuit, so they go.
+    fn run(&mut self, which: Which) {
+        if self.which != Some(which) {
+            *self = Kept {
+                which: Some(which),
+                ..Kept::new()
+            };
+        }
+    }
+
+    /// The meter is asked about `question`: another terminal or load drops the old sample.
+    fn ask(&mut self, question: &Observed) {
+        if self.asked.as_ref() != Some(question) {
+            self.meter = Reading::Unavailable;
+            self.asked = Some(question.clone());
+        }
+    }
+
+    /// Commit the meter's reading: its value, or why not with the last valid value stale.
+    fn meter(&mut self, read: Result<f64, String>) -> Result<f64, String> {
+        commit(&mut self.meter, read, "V")
+    }
+
+    /// Commit the supply current's reading, as [`Kept::meter`].
+    fn supply(&mut self, read: Result<f64, String>) -> Result<f64, String> {
+        commit(&mut self.supply, read, "A")
+    }
+}
+
+/// Commit `read` over the sample `kept`: a value replaces it, a failure keeps its last valid value
+/// stale and says so.
+fn commit(kept: &mut Reading, read: Result<f64, String>, unit: &str) -> Result<f64, String> {
+    match read {
+        Ok(v) => {
+            *kept = Reading::Valid(v);
+            Ok(v)
+        }
+        Err(why) => {
+            let (now, text) = stale(*kept, why, unit);
+            *kept = now;
+            Err(text)
+        }
+    }
+}
+
+/// A committed reading as it is said: the value in `unit`, or why not.
+fn said(read: Result<f64, String>, unit: &str) -> String {
+    match read {
+        Ok(v) => format!("{v:.6} {unit}"),
+        Err(text) => text,
     }
 }
 
@@ -700,6 +875,9 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     selectable(w, body, "Meter reading", move |w| w.get(meter));
     selectable(w, body, "Supply current", move |w| w.get(supply));
     selectable(w, body, "Circuit findings", move |w| w.get(findings));
+    // What the last edit did to the solving groups: carried in place, or compiled again.
+    let rewired = bench.rewired;
+    selectable(w, body, "Circuit update", move |w| w.get(rewired));
     // One named value per finding, each reached with Tab and copied with Ctrl+C.
     let each = bench.each;
     look::keyed(
@@ -735,89 +913,6 @@ fn unit_of(device: Device) -> Option<&'static str> {
         Device::Voltage => Some("V"),
         Device::Terminals => None,
     }
-}
-
-/// A value typed in the Lince value field, with its unit, and the sheet `Value` text it is written
-/// as.
-///
-/// The field's convention is SI: `1 MΩ` is one megohm, `1 mΩ` one milliohm, and the unit is
-/// required. The sheet's `Value` is a different dialect, the one [`circuit::value`] reads (`2k`,
-/// `4.7u`, no unit), so the written text is chosen and then read back with that reader: it is kept
-/// only when it reads as the same number, and otherwise the plain decimal is written. Neither
-/// convention is ever read as the other.
-fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), String> {
-    let q = lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())?;
-    if q.unit != unit {
-        return Err(format!("{text} is in {}, not {unit}", q.unit));
-    }
-    if !q.value.is_finite() || (unit != "V" && q.value <= 0.) {
-        return Err(format!("{text} is not a positive value in {unit}"));
-    }
-    let reads_back = |written: &str| {
-        circuit::value(written)
-            .is_some_and(|v| (v - q.value).abs() <= 4. * f64::EPSILON * v.abs().max(q.value.abs()))
-    };
-    let scaled = engineering(q.value);
-    let written = if reads_back(&scaled) {
-        scaled
-    } else {
-        format!("{}", q.value)
-    };
-    if !reads_back(&written) {
-        return Err(format!(
-            "{text} has no sheet Value that reads back as {}",
-            q.value
-        ));
-    }
-    Ok((q.value, written))
-}
-
-/// `value` with the scale letter of [`circuit::value`]: `2000` is `2k`, `4.7e-6` is `4.7u`.
-///
-/// The digits are moved as text, from the shortest decimal that reads back as `value`, so no
-/// division adds a rounding of its own.
-fn engineering(value: f64) -> String {
-    if value == 0. {
-        return "0".to_owned();
-    }
-    let sci = format!("{:e}", value.abs());
-    let Some((digits, exponent)) = sci.split_once('e') else {
-        return format!("{value}");
-    };
-    let Ok(exponent) = exponent.parse::<i32>() else {
-        return format!("{value}");
-    };
-    let scaled = (exponent.div_euclid(3) * 3).clamp(-12, 12);
-    let letter = match scaled {
-        12 => "T",
-        9 => "G",
-        6 => "M",
-        3 => "k",
-        0 => "",
-        -3 => "m",
-        -6 => "u",
-        -9 => "n",
-        _ => "p",
-    };
-    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
-    let all = format!("{whole}{fraction}");
-    // Where the decimal point falls in `all` once the exponent is the scaled one.
-    let point = whole.len() as i32 + exponent - scaled;
-    let mantissa = if point <= 0 {
-        format!("0.{}{all}", "0".repeat(point.unsigned_abs() as usize))
-    } else {
-        let point = point as usize;
-        let padded = format!("{all:0<point$}");
-        let (int, frac) = padded.split_at(point);
-        let frac = frac.trim_end_matches('0');
-        if frac.is_empty() {
-            int.to_owned()
-        } else {
-            format!("{int}.{frac}")
-        }
-    };
-    let sign = if value < 0. { "-" } else { "" };
-    format!("{sign}{mantissa}{letter}")
 }
 
 /// Set the value of the part the selection names, through the session's guarded edit: a design
@@ -943,37 +1038,4 @@ fn component_value(
 fn retouch(w: &mut World, which: Signal<Which>) {
     let choice = w.peek(which).unwrap_or_default();
     w.set_always(which, choice);
-}
-
-#[cfg(test)]
-mod value_tests {
-    use super::{engineering, sheet_value};
-
-    /// The field reads SI with its unit; the sheet's Value is written in the sheet's own dialect
-    /// and read back by the experiment's reader as the same number. `1 MΩ` is a megohm both
-    /// ways and `1 mΩ` a milliohm; never the SPICE `1M`.
-    #[test]
-    fn a_typed_component_value_is_written_in_the_sheet_dialect() {
-        assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));
-        assert_eq!(sheet_value("1 MΩ", "Ω"), Ok((1e6, "1M".to_owned())));
-        assert_eq!(sheet_value("1 mΩ", "Ω"), Ok((1e-3, "1m".to_owned())));
-        assert_eq!(sheet_value("4.7 µF", "F"), Ok((4.7e-6, "4.7u".to_owned())));
-        assert_eq!(sheet_value("100 nH", "H"), Ok((1e-7, "100n".to_owned())));
-        // Every digit typed is kept: the scaled form carries them all.
-        assert_eq!(
-            sheet_value("1.0000000001 kΩ", "Ω"),
-            Ok((1000.0000001, "1.0000000001k".to_owned()))
-        );
-        let bare = sheet_value("2k", "Ω").expect_err("no unit");
-        assert!(bare.contains("needs an explicit unit"), "{bare}");
-        assert_eq!(
-            sheet_value("5 V", "Ω"),
-            Err("5 V is in V, not Ω".to_owned())
-        );
-        assert_eq!(engineering(330.), "330");
-        assert_eq!(engineering(2.2e-12), "2.2p");
-        assert_eq!(engineering(1e-15), "0.001p");
-        assert_eq!(engineering(-5.), "-5");
-        assert_eq!(engineering(47e3), "47k");
-    }
 }

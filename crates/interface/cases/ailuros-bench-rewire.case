@@ -1,0 +1,107 @@
+# Workbench, "Recompute connectivity on a wiring edit": the published divider on a protoboard,
+# rewired lead by lead with the Wires group while the bench solves it.
+#
+# - A local edit is carried in place. R1's second lead moves from B6 to B3: the nets stay VIN,
+#   SENSE and RET, so the solving group removes R1 and inserts it again (`Group::remove` and
+#   `Group::insert`) instead of being rebuilt. SENSE then reads 0 V and the supply gives 5 mA.
+# - A wire that separates nets recompiles. Removing W2 (C3–C7) cuts R2's return away, a new net
+#   appears, and the bench compiles again: SENSE reads the full 5 V.
+# - A powered input lifted from its return stays stale. Lifting J1.3 from A3 leaves the supply
+#   with no return, so the circuit cannot be solved. Each reading keeps its last valid value,
+#   marked stale, until Undo seats the lead again.
+#
+# The example's contact table names its jumpers W1 and W2, but the offered board declares no
+# jumper. So their four rows are lifted first and the two wires placed again with Start wire
+# and Place wire: same holes, same names, now jumpers.
+case ailuros_bench_rewire
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Rewired divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Rewired divider*"
+wait for label "Sheet groups" in "Ailuros Project" value "*SENSE: J1.2, R1.2, R2.1*"
+
+# The offered board goes under the example's contact table: rows of five, A–E per number.
+wait for group "Wires" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for button "Hole A1" in "Ailuros Project"
+
+# W1 and W2 as real jumpers.
+click button "Hole C2" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C6" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C3" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole C2" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Wire started at C2.*"
+click button "Hole C6" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W1: C2 → C6 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+click button "Hole C3" in "Ailuros Project"
+click button "Start wire" in "Ailuros Project"
+click button "Hole C7" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · W2: C3 → C7 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Placed.*"
+
+# The bench as wired, an ideal meter on J1.2 against RET: 2.500 V, and the supply gives 2.5 mA.
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Meter reading" in "Ailuros Project" value "*J1.2 (SENSE) against J1.3 (RET)*"
+wait for label "Supply current" in "Ailuros Project" number -0.0025 within 0.00001
+
+# In place: R1.2 from B6 to B3 keeps every net, so the solving group is edited, not rebuilt.
+click button "Hole B6" in "Ailuros Project"
+click button "Pick up lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "R1 lead 2 picked up from B6.*"
+click button "Hole B3" in "Ailuros Project"
+wait for label "Wire preview" in "Ailuros Project" value "would write · R1 end 2: B6 → B3 · *"
+click button "Place wire" in "Ailuros Project"
+wait for label "Circuit update" in "Ailuros Project" value "in place · revision * · 1 element(s) out and 1 in, *"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 0 within 0.001
+wait for label "Supply current" in "Ailuros Project" number -0.005 within 0.00001
+# Undo puts R1.2 back, in place again; A2 stays selected, so the meter stays on J1.2.
+click button "Undo" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Circuit update" in "Ailuros Project" value "in place · *"
+
+# Recompiled: removing W2 separates R2's return from RET, so a net appears.
+click button "Hole C3" in "Ailuros Project"
+click button "Remove wire" in "Ailuros Project"
+wait for label "Circuit update" in "Ailuros Project" value "recompiled · revision * · a wire joined or separated solver groups, or a net appeared or went"
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 5 within 0.001
+click button "Undo" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Stale: the meter on J1.3 (0 V, the reference), then J1.3 lifted from A3. The supply has no
+# return, so the circuit is not solvable; both readings keep their last valid value, stale.
+click button "Hole A3" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" value "*J1.3 (RET) against J1.3 (RET)*"
+wait for label "Supply current" in "Ailuros Project" number -0.0025 within 0.00001
+click button "Lift lead" in "Ailuros Project"
+wait for label "Circuit update" in "Ailuros Project" value "not solvable · *J1.3*cannot be the reference* · each reading keeps its last valid value, stale, until the circuit is solvable again"
+wait for label "Meter reading" in "Ailuros Project" value "*J1.3*cannot be the reference* · last valid 0.000000 V, stale"
+wait for label "Supply current" in "Ailuros Project" value "*J1.3*cannot be the reference* · last valid -0.002500 A, stale"
+
+# Undo seats J1.3 again: solvable, the readings are live again.
+click button "Undo" in "Ailuros Project"
+wait for label "Circuit update" in "Ailuros Project" value "compiled · * · revision *"
+wait for label "Supply current" in "Ailuros Project" number -0.0025 within 0.00001
+click button "Hole A2" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+wait for label "Meter reading" in "Ailuros Project" value "*J1.2 (SENSE) against J1.3 (RET)*"

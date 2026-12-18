@@ -42,7 +42,7 @@ use lince_network_instruments::Bench as Instruments;
 use lince_network_instruments::experiment::{Experiment, Plan, Revision};
 use lince_network_instruments::probe::{Probe, ProbeId};
 use lince_network_solver::devices::Conditions;
-use lince_network_solver::{ElementId, Model};
+use lince_network_solver::{Element, ElementId, Group, Model, Node};
 
 use super::super::checked::{Checked, Unsupported};
 use super::super::circuit::{BLOCKED, Which};
@@ -101,6 +101,8 @@ pub struct Live {
     circuit: Revision,
     meter: Option<Meter>,
     current: Result<(usize, ProbeId), String>,
+    /// The simulated supply's element, whose current [`Live::supply_amps`] reads.
+    supply: ElementId,
     /// The element id a loaded meter's resistance takes: above every compiled element.
     load: ElementId,
     /// Bench leads the sheet lacks, and refused model inputs.
@@ -188,16 +190,7 @@ impl Live {
             .enumerate()
             .map(|(i, g)| Instruments::new(&format!("group {}", i + 1), g))
             .collect();
-        let current = match groups
-            .iter()
-            .position(|b| b.group().elements().iter().any(|e| e.id == supply))
-        {
-            Some(at) => groups[at]
-                .attach(Probe::current(SUPPLY, supply))
-                .map(|id| (at, id))
-                .map_err(|f| format!("the supply current cannot be read: {f}")),
-            None => Err(unsolved(&compiled)),
-        };
+        let current = supply_probe(&mut groups, supply, &compiled);
         Ok(Live {
             which,
             revision,
@@ -211,9 +204,77 @@ impl Live {
             circuit,
             meter: None,
             current,
+            supply,
             load,
             notes,
         })
+    }
+
+    /// Take a wiring edit into the groups `before` was solving, when it is local.
+    ///
+    /// This compilation is the authority on what the circuit now is. When every solver group of
+    /// it has exactly the nets of one group `before` solved, the edit only moved elements between
+    /// existing nets (a lead moved to another row of the same group, a value changed, a meter's
+    /// loading gone), so each group of `before` is carried over and changed through its own
+    /// [`Group::remove`] and [`Group::insert`]: its time and its stored state stay, and it ends
+    /// with exactly this compilation's elements. When a wire joined or separated solver groups,
+    /// or a net appeared or went, nothing is carried: this compilation's groups stand as built.
+    /// A carried group the solver refuses an edit on is a recompilation too, never a half edit.
+    pub fn carry(&mut self, before: &Live) -> Rewired {
+        if before.which != self.which {
+            return Rewired::Recompiled;
+        }
+        let nets = |groups: &[Instruments]| {
+            let mut all: Vec<BTreeSet<Node>> = groups.iter().map(|b| nets_of(b.group())).collect();
+            all.sort();
+            all
+        };
+        if nets(&before.groups) != nets(&self.groups) {
+            return Rewired::Recompiled;
+        }
+        let mut carried = Vec::with_capacity(self.groups.len());
+        let (mut removed, mut inserted) = (0, 0);
+        for (i, next) in self.groups.iter().enumerate() {
+            let want = next.group().elements();
+            let here = nets_of(next.group());
+            let Some(old) = before.groups.iter().find(|b| nets_of(b.group()) == here) else {
+                return Rewired::Recompiled;
+            };
+            let Ok(mut group) = Group::from_state(&old.group().get_state()) else {
+                return Rewired::Recompiled;
+            };
+            let gone: Vec<Element> = old
+                .group()
+                .elements()
+                .into_iter()
+                .filter(|e| !want.contains(e))
+                .collect();
+            for element in &gone {
+                if group.remove(group.revision(), element.id).is_err() {
+                    return Rewired::Recompiled;
+                }
+            }
+            let held = group.elements();
+            let new: Vec<Element> = want.iter().filter(|e| !held.contains(e)).copied().collect();
+            for element in &new {
+                if group.insert(group.revision(), *element).is_err() {
+                    return Rewired::Recompiled;
+                }
+            }
+            // The meter's loading leaves with the old groups and is attached again by the bench;
+            // it is no element of the circuit, so it is not counted as one.
+            removed += gone.iter().filter(|e| e.id != before.load).count();
+            inserted += new.len();
+            carried.push(Instruments::new(&format!("group {}", i + 1), group));
+        }
+        self.groups = carried;
+        self.meter = None;
+        self.current = supply_probe(&mut self.groups, self.supply, &self.compiled);
+        Rewired::InPlace {
+            removed,
+            inserted,
+            groups: self.groups.len(),
+        }
     }
 
     /// The terminal a selection names, by identity: a sheet pin, or a lead on a bench contact's
@@ -452,6 +513,48 @@ impl Live {
             .flat_map(|b| b.group().elements())
             .filter(|e| e.id == element)
             .count()
+    }
+}
+
+/// What a wiring edit did to the solved groups ([`Live::carry`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rewired {
+    /// Every solver group kept its nets: `removed` elements were taken out of the groups already
+    /// solving and `inserted` put into them, `groups` groups in all.
+    InPlace {
+        removed: usize,
+        inserted: usize,
+        groups: usize,
+    },
+    /// A wire joined or separated solver groups, or a net appeared or went: compiled again.
+    Recompiled,
+}
+
+/// The nets a solver group holds: every element's terminals and its reference.
+fn nets_of(group: &Group) -> BTreeSet<Node> {
+    group
+        .elements()
+        .iter()
+        .flat_map(|e| [e.a, e.b])
+        .chain([group.reference()])
+        .collect()
+}
+
+/// The supply's current probe, on the group that holds the supply.
+fn supply_probe(
+    groups: &mut [Instruments],
+    supply: ElementId,
+    compiled: &Compiled,
+) -> Result<(usize, ProbeId), String> {
+    match groups
+        .iter()
+        .position(|b| b.group().elements().iter().any(|e| e.id == supply))
+    {
+        Some(at) => groups[at]
+            .attach(Probe::current(SUPPLY, supply))
+            .map(|id| (at, id))
+            .map_err(|f| format!("the supply current cannot be read: {f}")),
+        None => Err(unsolved(compiled)),
     }
 }
 
@@ -1086,6 +1189,146 @@ mod tests {
         assert_ne!(wired.read, drawn.read, "As wired read the bench too");
     }
 
+    /// The divider's contact table with `from` replaced by `to`, as one edit of the table.
+    fn rewire(session: &mut Session, from: &str, to: &str) {
+        let contacts =
+            String::from_utf8(session.bytes_of(CONTACTS).expect("staged").to_vec()).expect("text");
+        assert!(contacts.contains(from), "the table holds {from:?}");
+        apply(
+            session,
+            Edit::Source {
+                path: CONTACTS.to_owned(),
+                bytes: contacts.replace(from, to).into_bytes(),
+            },
+        );
+    }
+
+    /// Workbench, "Recompute connectivity on a wiring edit": a lead moved between two nets of the
+    /// one solving group is carried into that group through its own remove and insert, and a
+    /// wire that makes a new net is compiled again. Both answer what a fresh compilation answers,
+    /// worked by hand: R1 from VIN to RET leaves SENSE on R2 alone, 0 V, and the supply drives
+    /// 5 V across 1 kΩ, 5 mA; with W2 gone R2 hangs from SENSE, which follows VIN, 5 V, and the
+    /// supply drives nothing.
+    #[test]
+    fn a_local_wiring_edit_is_carried_in_place_and_a_new_net_recompiles() {
+        let mut session = divider();
+        let mut before = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        let observed = sense(&before, &session);
+        before
+            .observe(observed.clone(), Some(1000.))
+            .expect("a loaded meter");
+
+        // R1.2 from B6 (SENSE, through W1) to B3, RET's row.
+        rewire(&mut session, "R1,2,B6", "R1,2,B3");
+        let mut after = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        assert_eq!(
+            after.carry(&before),
+            Rewired::InPlace {
+                removed: 1,
+                inserted: 1,
+                groups: 1
+            }
+        );
+        // The meter's loading left with the old group; the bench attaches it again.
+        assert!(after.meter().is_none());
+        assert_eq!(after.occurrences(before.load), 0);
+        after.observe(observed.clone(), None).expect("ideal");
+        close(after.meter().expect("a meter").expect("reads"), 0., "SENSE");
+        close(after.supply_amps().expect("reads"), -5e-3, "supply");
+        let fresh = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        let elements = |live: &Live| {
+            let mut all: Vec<Element> = live
+                .groups
+                .iter()
+                .flat_map(|b| b.group().elements())
+                .collect();
+            all.sort_by_key(|e| e.id);
+            all
+        };
+        assert_eq!(
+            elements(&after),
+            elements(&fresh),
+            "the carried group is the compiled one"
+        );
+
+        // R1.2 back on B6, and W2 out: R2.2's row is a net of its own, so nothing is carried.
+        rewire(&mut session, "R1,2,B3", "R1,2,B6");
+        rewire(&mut session, "W2,1,C3\nW2,2,C7\n", "");
+        let mut split = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        assert_eq!(split.carry(&after), Rewired::Recompiled);
+        split.observe(observed, None).expect("ideal");
+        close(split.meter().expect("a meter").expect("reads"), 5., "SENSE");
+        close(split.supply_amps().expect("reads"), 0., "supply");
+    }
+
+    /// Workbench, "test a powered input disconnected from its return. Keep that group's last
+    /// reading visibly stale until the circuit is solvable again": J1.3, the supply's return, is
+    /// lifted off the board, so nothing is solved; the meter's 2.5 V stays, said stale, through
+    /// every recompilation; with the lead back the same terminal reads 2.5 V again.
+    #[test]
+    fn a_powered_input_disconnected_from_its_return_stays_stale_until_solvable() {
+        let mut session = divider();
+        let mut kept = super::super::Kept::new();
+        kept.run(Which::AsWired);
+        let mut live = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        let observed = sense(&live, &session);
+        live.observe(observed.clone(), None).expect("ideal");
+        let question = (observed.clone(), None);
+        kept.ask(&question);
+        close(
+            kept.meter(live.meter().expect("a meter")).expect("reads"),
+            2.5,
+            "ideal",
+        );
+        close(
+            kept.supply(live.supply_amps()).expect("reads"),
+            -2.5e-3,
+            "supply",
+        );
+
+        rewire(&mut session, "J1,3,A3\n", "");
+        let Err(why) = Live::build(&session, Which::AsWired, &values()) else {
+            panic!("a supply with no return is solved");
+        };
+        assert!(
+            why.contains("J1.3") && why.contains("cannot be the reference"),
+            "{why}"
+        );
+        for _ in 0..2 {
+            // The same question, asked again after each recompilation, keeps its sample.
+            kept.ask(&question);
+            assert_eq!(
+                kept.meter(Err(why.clone())),
+                Err(format!("{why} · last valid 2.500000 V, stale"))
+            );
+            assert_eq!(
+                kept.supply(Err(why.clone())),
+                Err(format!("{why} · last valid -0.002500 A, stale"))
+            );
+        }
+
+        rewire(&mut session, "J1,2,A2\n", "J1,2,A2\nJ1,3,A3\n");
+        let mut back = Live::build(&session, Which::AsWired, &values()).expect("solvable again");
+        back.observe(observed.clone(), None)
+            .expect("rebound by identity");
+        kept.ask(&question);
+        close(
+            kept.meter(back.meter().expect("a meter")).expect("reads"),
+            2.5,
+            "reconnected",
+        );
+
+        // Another terminal or another implementation is another question: no stale answer.
+        let other = (
+            back.terminal(&session, None).expect("SENSE"),
+            Some(1000f64.to_bits()),
+        );
+        kept.ask(&other);
+        assert_eq!(kept.meter(Err("x".to_owned())), Err("x".to_owned()));
+        kept.run(Which::AsDrawn);
+        assert_eq!(kept.supply(Err("y".to_owned())), Err("y".to_owned()));
+    }
+
     /// A 2 kΩ resistor model selected for R2 through R2's own binding records.
     fn select_r2(session: &mut Session, revision: &str) {
         let r2 = Sheet::of(session)
@@ -1185,5 +1428,60 @@ mod tests {
         let observed = sense(&live, &session);
         live.observe(observed, None).expect("observed");
         assert!(live.meter().expect("a meter").is_err());
+    }
+
+    /// The bench's meter binding (`Binding`, Workbench "Recompute connectivity on a wiring
+    /// edit"): contact A2 names J1.2; a wiring edit that puts R2.1 in A2 and J1.2 in E2, on the
+    /// same strip, leaves the meter on J1.2 while A2 stays selected. Detaching clears the binding,
+    /// and A2 then names what is in it now.
+    #[test]
+    fn the_meter_stays_on_the_terminal_it_named_until_it_is_detached() {
+        let mut session = divider();
+        let selection = Some(crate::driver::named_nets::graph::contact_ref(
+            session.project(),
+            "A2",
+        ));
+        let mut binding = super::super::Binding::default();
+        let live = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        let named = binding
+            .observe(&selection, || live.terminal(&session, selection.as_ref()))
+            .expect("A2 holds J1.2");
+
+        rewire(&mut session, "J1,2,A2", "J1,2,E2");
+        rewire(&mut session, "R2,1,D2", "R2,1,A2");
+        let mut next = Live::build(&session, Which::AsWired, &values()).expect("compiles");
+        let now_in_a2 = next
+            .terminal(&session, selection.as_ref())
+            .expect("A2 holds R2.1");
+        assert_ne!(now_in_a2, named, "another part's lead is in A2 now");
+        let bound = binding
+            .observe(&selection, || {
+                panic!("a selection that has not changed is not resolved again")
+            })
+            .expect("bound");
+        assert_eq!(bound, named);
+        next.observe(bound, None).expect("ideal");
+        assert_eq!(
+            next.observed().as_deref(),
+            Some("J1.2 (SENSE) against J1.3 (RET)")
+        );
+        close(
+            next.meter().expect("a meter").expect("reads"),
+            2.5,
+            "J1.2 is still on SENSE",
+        );
+
+        // Detached: nothing is bound, and A2 names its new occupant.
+        binding.clear();
+        assert!(binding.0.is_none());
+        let renamed = binding
+            .observe(&selection, || next.terminal(&session, selection.as_ref()))
+            .expect("A2 holds R2.1");
+        assert_eq!(renamed, now_in_a2);
+        next.observe(renamed, None).expect("ideal");
+        assert_eq!(
+            next.observed().as_deref(),
+            Some("R2.1 (SENSE) against J1.3 (RET)")
+        );
     }
 }

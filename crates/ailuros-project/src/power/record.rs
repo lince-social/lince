@@ -7,7 +7,11 @@
 //!   voltage ([`Supply`]);
 //! - **each contact's resistance**, by the hole it is in, measured or estimated ([`ContactOhms`]);
 //! - **each load's demand**: the part, its supply and return pins, the current it draws and the
-//!   least rail voltage it accepts ([`Load`]).
+//!   least rail voltage it accepts ([`Load`]);
+//! - **each jumper's and cable's resistance** ([`Conductor`]): a bench jumper by the part its two
+//!   contact rows use, or a cable that carries one of the supply's leads;
+//! - **routed copper replaced by a measured or extracted value** ([`CopperOhms`]), by the board
+//!   and the identity the board stores for the track or via.
 //!
 //! Every value carries where it came from and its own revision, bumped each time it is changed,
 //! so a prediction names the exact values it rests on. Nothing here is inferred: a contact with no
@@ -104,6 +108,56 @@ pub struct ContactOhms {
     pub revision: u32,
 }
 
+/// What a conductor is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConductorKind {
+    /// A protoboard jumper between two contacts.
+    Jumper,
+    /// A cable or harness conductor.
+    Cable,
+}
+
+impl ConductorKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ConductorKind::Jumper => "jumper",
+            ConductorKind::Cable => "cable",
+        }
+    }
+}
+
+/// One jumper's or cable's resistance.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Conductor {
+    /// A jumper's part in the layout, or a cable's own name.
+    pub part: String,
+    pub kind: ConductorKind,
+    /// The supply lead a cable carries to the bench or board; `None` for a jumper between two
+    /// contacts, which the layout places.
+    #[serde(default)]
+    pub lead: Option<Pin>,
+    pub ohms: f64,
+    pub basis: Stated,
+    pub source: String,
+    pub revision: u32,
+}
+
+/// One routed copper item's resistance, replacing the estimate its geometry gives.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CopperOhms {
+    /// The board member path.
+    pub board: String,
+    /// The track's or via's stored identity.
+    pub uuid: String,
+    pub ohms: f64,
+    pub basis: Stated,
+    pub source: String,
+    pub revision: u32,
+}
+
 /// One load: a part, the pins its current enters and leaves by, what it draws and the least rail
 /// voltage it accepts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -134,6 +188,12 @@ pub struct PowerRecord {
     /// In part order.
     #[serde(default)]
     pub loads: Vec<Load>,
+    /// In part order.
+    #[serde(default)]
+    pub conductors: Vec<Conductor>,
+    /// In board and identity order.
+    #[serde(default)]
+    pub copper: Vec<CopperOhms>,
 }
 
 impl Default for PowerRecord {
@@ -143,6 +203,8 @@ impl Default for PowerRecord {
             supply: None,
             contacts: Vec::new(),
             loads: Vec::new(),
+            conductors: Vec::new(),
+            copper: Vec::new(),
         }
     }
 }
@@ -202,7 +264,10 @@ impl PowerRecord {
     /// Every value is finite and of its sign, every row names what it is about once, and every
     /// value cites a source.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.contacts.len() > MAX_ROWS || self.loads.len() > MAX_ROWS {
+        if [self.contacts.len(), self.loads.len(), self.conductors.len(), self.copper.len()]
+            .into_iter()
+            .any(|n| n > MAX_ROWS)
+        {
             return Err(refuse(format!(
                 "states more than {MAX_ROWS} contacts or loads"
             )));
@@ -236,13 +301,15 @@ impl PowerRecord {
         }
         let mut parts = std::collections::BTreeSet::new();
         for l in &self.loads {
-            if !pin_ok(&l.supply) || !pin_ok(&l.ret) || l.supply.part != l.ret.part {
+            if !pin_ok(&l.supply) || !pin_ok(&l.ret) {
                 return Err(refuse(format!(
-                    "load {}: its supply and return are two pins of the same part",
+                    "load {}: its supply and return are two terminals",
                     l.supply.label()
                 )));
             }
-            if l.supply.pin == l.ret.pin || !parts.insert(l.supply.part.as_str()) {
+            // A load is named by the part its current enters; it may leave by another part's
+            // pin, as a divider's current leaves by its lower resistor.
+            if l.supply == l.ret || !parts.insert(l.supply.part.as_str()) {
                 return Err(refuse(format!(
                     "load {} is stated twice, or enters and leaves by one pin",
                     l.supply.part
@@ -262,7 +329,132 @@ impl PowerRecord {
             }
             source_text(&l.source)?;
         }
+        let mut names = std::collections::BTreeSet::new();
+        for c in &self.conductors {
+            let name = c.part.trim();
+            if name.is_empty() || name.chars().any(char::is_control) || !names.insert(name) {
+                return Err(refuse(format!(
+                    "conductor {:?} is stated twice or has no name",
+                    c.part
+                )));
+            }
+            if !(c.ohms.is_finite() && c.ohms > 0.0) {
+                return Err(refuse(format!(
+                    "{} {name}: {} Ω is not a conductor's resistance",
+                    c.kind.label(),
+                    c.ohms
+                )));
+            }
+            match (c.kind, &c.lead) {
+                (ConductorKind::Jumper, Some(_)) => {
+                    return Err(refuse(format!(
+                        "jumper {name} joins two contacts the layout places; only a cable \
+                         carries a supply lead"
+                    )));
+                }
+                (_, Some(lead)) if !pin_ok(lead) => {
+                    return Err(refuse(format!("cable {name}: its lead is no terminal")));
+                }
+                _ => (),
+            }
+            source_text(&c.source)?;
+        }
+        let mut items = std::collections::BTreeSet::new();
+        for c in &self.copper {
+            let fine = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
+            if !fine(&c.board) || !fine(&c.uuid) || !items.insert((&c.board, &c.uuid)) {
+                return Err(refuse(format!(
+                    "copper {} in {} is stated twice or not named",
+                    c.uuid, c.board
+                )));
+            }
+            if !(c.ohms.is_finite() && c.ohms > 0.0) {
+                return Err(refuse(format!(
+                    "copper {}: {} Ω is not a resistance",
+                    c.uuid, c.ohms
+                )));
+            }
+            source_text(&c.source)?;
+        }
         Ok(())
+    }
+
+    /// The resistance stated for the jumper or cable `part`.
+    pub fn conductor(&self, part: &str) -> Option<&Conductor> {
+        self.conductors.iter().find(|c| c.part == part)
+    }
+
+    /// The cables carrying `lead`, in name order.
+    pub fn cables_of(&self, lead: &Pin) -> Vec<&Conductor> {
+        self.conductors
+            .iter()
+            .filter(|c| c.lead.as_ref() == Some(lead))
+            .collect()
+    }
+
+    /// The resistance stated for the copper item `uuid` of `board`.
+    pub fn copper_of(&self, board: &str, uuid: &str) -> Option<&CopperOhms> {
+        self.copper
+            .iter()
+            .find(|c| c.board == board && c.uuid == uuid)
+    }
+
+    /// States the resistance of the jumper or cable `part`, a new revision of it. Answers the
+    /// resistance it replaces.
+    pub fn set_conductor(
+        &mut self,
+        part: &str,
+        kind: ConductorKind,
+        lead: Option<Pin>,
+        ohms: f64,
+        stated: (Stated, &str),
+    ) -> Result<Option<f64>, Error> {
+        let part = part.trim();
+        let before = self.conductor(part).map(|c| (c.ohms, c.revision));
+        let row = Conductor {
+            part: part.to_owned(),
+            kind,
+            lead,
+            ohms,
+            basis: stated.0,
+            source: source_text(stated.1)?,
+            revision: before.map_or(1, |(_, r)| r.saturating_add(1)),
+        };
+        let mut next = self.clone();
+        next.conductors.retain(|c| c.part != part);
+        next.conductors.push(row);
+        next.conductors.sort_by(|a, b| a.part.cmp(&b.part));
+        next.validate()?;
+        *self = next;
+        Ok(before.map(|(ohms, _)| ohms))
+    }
+
+    /// States the resistance of the routed copper item `uuid` of `board`, replacing the estimate
+    /// its geometry gives. Answers the stated resistance it replaces.
+    pub fn set_copper(
+        &mut self,
+        board: &str,
+        uuid: &str,
+        ohms: f64,
+        stated: (Stated, &str),
+    ) -> Result<Option<f64>, Error> {
+        let before = self.copper_of(board, uuid).map(|c| (c.ohms, c.revision));
+        let row = CopperOhms {
+            board: board.to_owned(),
+            uuid: uuid.trim().to_owned(),
+            ohms,
+            basis: stated.0,
+            source: source_text(stated.1)?,
+            revision: before.map_or(1, |(_, r)| r.saturating_add(1)),
+        };
+        let mut next = self.clone();
+        next.copper.retain(|c| !(c.board == board && c.uuid == row.uuid));
+        next.copper.push(row);
+        next.copper
+            .sort_by(|a, b| (&a.board, &a.uuid).cmp(&(&b.board, &b.uuid)));
+        next.validate()?;
+        *self = next;
+        Ok(before.map(|(ohms, _)| ohms))
     }
 
     /// The resistance stated for the contact in `hole`.
@@ -361,7 +553,14 @@ pub static BENCH_POWER: Family = Family {
     directory: "bench/",
     extensions: &["power.json"],
     role: Role::Source,
-    operations: &["read", "set-supply", "set-contact-resistance", "declare-load"],
+    operations: &[
+        "read",
+        "set-supply",
+        "set-contact-resistance",
+        "declare-load",
+        "set-conductor-resistance",
+        "replace-copper-estimate",
+    ],
 };
 
 /// The source handler of [`BENCH_POWER`].

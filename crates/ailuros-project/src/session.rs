@@ -1884,6 +1884,8 @@ impl Session {
             ObjectKey::SheetPin { .. } => self.first_under("electronics/", ".kicad_sch"),
             ObjectKey::BoardPad { board, .. } => Some(board.clone()),
             ObjectKey::Contact { .. } => self.first_under("bench/", "contacts.csv"),
+            ObjectKey::Conductor { .. } => self.first_under("bench/", "layout.json"),
+            ObjectKey::Copper { board, .. } => Some(board.clone()),
             ObjectKey::Port { .. } => self
                 .first_under("assembly/", "model-selections.json")
                 .or_else(|| self.first_under("assembly/", "bindings.json")),

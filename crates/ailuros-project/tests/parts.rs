@@ -4,14 +4,17 @@
 //!
 //! The part is the parts fixture's red LED (`Diodes`/`LED-RED-0603`), fetched from a catalogue
 //! built in a scratch directory. The attached files are the fixture's own files, read from
-//! `lince_ecad::catalogue::fixture::FILES`, not from the closure under test.
+//! `fixture::FILES` (`crates/ecad/tests/support/parts.rs`), not from the closure under test.
+
+#[path = "../../ecad/tests/support/parts.rs"]
+mod fixture;
 
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::parts;
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
-use lince_ecad::catalogue::{ArtifactKind, Catalogue, Fork, Package, fixture};
+use lince_ecad::catalogue::{ArtifactKind, Catalogue, Fork, Package};
 use tempfile::tempdir;
 
 const FOLDER: &str = "electronics/parts/Diodes/LED-RED-0603/";

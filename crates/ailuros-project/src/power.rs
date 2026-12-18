@@ -27,10 +27,12 @@
 //!
 //! **A bench is traced from its own record** ([`route`]). `bench/power.json` ([`record`]) states
 //! the supply, each contact's resistance and each load's demand; the layout and the contact table
-//! decide the path. Each traced path is kept as a derived member ([`saved`]) that 13 can select
-//! as an experiment's parasitics. An experiment keeps its timing limits and source schedule
-//! beside its recipe ([`schedule`]).
+//! decide the path; on a routed board the board's nets do ([`board`]), cables first and then
+//! the layer and via data of 11. Each traced path is kept as a derived member ([`saved`]) that
+//! 13 can select as an experiment's parasitics. An experiment keeps its timing limits and source
+//! schedule beside its recipe ([`schedule`]).
 
+pub mod board;
 pub mod record;
 pub mod route;
 pub mod saved;

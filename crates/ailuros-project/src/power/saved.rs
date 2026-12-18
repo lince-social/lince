@@ -2,8 +2,9 @@
 //! for 13 to select as an experiment's physical parasitics ([`traced`]).
 //!
 //! Each closed round trip is kept as `bench/paths/<load>.trace.json`, a **derived** member made
-//! from `bench/power.json`, `bench/layout.json` and `bench/contacts.csv` by [`PRODUCER`]: changing
-//! any of them makes it stale, never silently current. Every segment keeps its own location, its
+//! by [`PRODUCER`] from `bench/power.json` and the bench layout and contact table, or the board,
+//! it was traced on ([`super::route::Compiled::inputs`]): changing any of them makes it stale,
+//! never silently current. Every segment keeps its own location, its
 //! own resistance, its basis and the revision its resistance was stated at. A round trip that does
 //! not close is not kept, so the last closed one stays readable beside the open one.
 
@@ -23,12 +24,6 @@ pub const SUFFIX: &str = ".trace.json";
 pub const SCHEMA: &str = "lince.traced-path/1";
 /// What makes a kept path.
 pub const PRODUCER: &str = "lince-ailuros-project power::route";
-/// The members a kept path is made from.
-pub const INPUTS: [&str; 3] = [
-    super::record::PATH,
-    "bench/layout.json",
-    "bench/contacts.csv",
-];
 
 /// The package path `load`'s traced path is kept at. Refused for a part name that is not one
 /// path component of letters, digits, `-`, `_` and `+`.

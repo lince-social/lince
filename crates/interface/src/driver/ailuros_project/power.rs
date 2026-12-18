@@ -19,6 +19,14 @@
 //! selected contact retraces the round trip it is on and lists each contact's loss before and
 //! after.
 //!
+//! **Measured jumpers and cables first, then the board's copper** ([`compile_in`]). `Set …
+//! conductor resistance` states a jumper's wire or a cable carrying a supply lead. On a bench the
+//! contacts, jumpers and cables are compiled in the order the current meets them; when the board
+//! places the load, its cables come first and then the routed copper of 11. `Elements` shows each
+//! modelled segment with its location, resistance, basis, length and revision, and each supplies
+//! one resistance to the solver. `Replace estimate with measurement` states the measured value of
+//! one traced element and says what left the voltage drop and the heat sum.
+//!
 //! **An experiment keeps its timing limits and source schedule** ([`schedule`]): beside its recipe,
 //! with each link's rise against its limit and the schedule's energy.
 
@@ -27,20 +35,22 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::check::Status;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
-use lince_ailuros_project::power::record::{self, Pin, PowerRecord, Stated};
-use lince_ailuros_project::power::route::{self, Route};
+use lince_ailuros_project::power::board::{self, BoardInput};
+use lince_ailuros_project::power::record::{self, ConductorKind, Pin, PowerRecord, Stated};
+use lince_ailuros_project::power::route::{self, Compiled};
 use lince_ailuros_project::power::saved::{self, SavedPath};
 use lince_ailuros_project::power::schedule::{self, ExperimentPower, TimingLimit};
-use lince_ailuros_project::power::{Path, Round, Trip};
+use lince_ailuros_project::power::{Estimate, Path, Round, Segment, Trip};
 use lince_ailuros_project::session::{Edit, Session};
+use lince_ailuros_project::{ProjectId, RevisionId};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
+use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::ProjectSheet;
 
 use super::circuit::{self, kicad_files};
@@ -49,10 +59,9 @@ use super::{Castle, Shared, caption};
 /// One traced load of one project, with the prediction it keeps.
 pub(crate) struct Traced {
     pub(crate) project: ProjectId,
-    pub(crate) route: Route,
+    /// The round trip as last compiled: its elements, consumers and, on a bench, its holes.
+    pub(crate) compiled: Compiled,
     pub(crate) path: Path,
-    /// The traced load's consumer reference.
-    pub(crate) load_at: ObjectRef,
     /// What the last retrace said when the round trip did not close.
     pub(crate) open: Option<String>,
     /// How the losses moved at the last change of a contact on the route: each contact, before
@@ -100,7 +109,10 @@ pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (S
         .unwrap_or_default()
         .into_iter()
         .collect();
-    t.route
+    let Some(bench) = t.compiled.route.as_ref() else {
+        return BTreeMap::new();
+    };
+    bench
         .holes()
         .into_iter()
         .map(|(hole, supply, what)| {
@@ -113,7 +125,7 @@ pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (S
                 Side::Supply => "supply",
                 Side::Return => "return",
             };
-            (hole, (side, format!("{words} of {} · {what}{loss}", t.route.load)))
+            (hole, (side, format!("{words} of {} · {what}{loss}", t.compiled.load)))
         })
         .collect()
 }
@@ -253,21 +265,54 @@ pub(crate) fn state_load(
     Ok(said)
 }
 
+/// The board `session` holds, when it places `part`: its member path, parsed file and revision.
+/// `None` when the project has no board or its board does not place `part`.
+type Placing = Option<(String, BoardFile, RevisionId)>;
+
+fn board_placing(session: &Session, part: &str) -> Result<Placing, String> {
+    let Some((path, staged)) = session
+        .sources()
+        .iter()
+        .find(|(p, _)| p.starts_with("electronics/") && p.ends_with(".kicad_pcb"))
+    else {
+        return Ok(None);
+    };
+    let name = &path["electronics/".len()..];
+    let file = BoardFile::parse(name, &staged.bytes)?;
+    if !board::places(&file, part) {
+        return Ok(None);
+    }
+    let revision = RevisionId(format!("{path} sha256 {}", staged.digest));
+    Ok(Some((path.clone(), file, revision)))
+}
+
+/// `part`'s round trip as `session` states it now: on the board when the board places it, its
+/// cables first and then the board's routed copper; otherwise on the bench, its contacts,
+/// jumpers and cables.
+pub(crate) fn compile_in(session: &Session, part: &str) -> Result<Compiled, String> {
+    let power = power_of(session)?;
+    let project = session.project().clone();
+    if let Some((path, file, revision)) = board_placing(session, part)? {
+        let input = BoardInput {
+            path: &path,
+            file: &file,
+            revision,
+        };
+        return board::compile(&project, &input, &power, part).map_err(|e| e.to_string());
+    }
+    let (layout, contacts) = circuit::bench(session)?
+        .ok_or("the project has neither a board placing the load nor a bench to trace")?;
+    route::compile(&project, &layout, &contacts, &power, part).map_err(|e| e.to_string())
+}
+
 /// Traces `part`'s supply and return in `session`: the round trip, solved, and kept as a derived
 /// member when it closes.
 pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, String> {
-    let (layout, contacts) = circuit::bench(session)?.ok_or("the project has no bench to trace")?;
-    let power = power_of(session)?;
-    let project = session.project().clone();
-    let route = route::route(&layout, &contacts, &power, part).map_err(|e| e.to_string())?;
-    let graph = route::graph(&project, &contacts, &route, &power).map_err(|e| e.to_string())?;
-    let load_at =
-        route::load_at(&project, &contacts, &route, &power).map_err(|e| e.to_string())?;
+    let compiled = compile_in(session, part)?;
     let mut traced = Traced {
-        project,
-        route,
-        path: Path::new(graph),
-        load_at,
+        project: session.project().clone(),
+        path: Path::new(compiled.graph.clone()),
+        compiled,
         open: None,
         moved: Vec::new(),
     };
@@ -275,49 +320,42 @@ pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, Stri
     Ok(traced)
 }
 
-/// Retraces `traced` from the bench as `session` states it now, keeping the prior prediction when
-/// the round trip does not close and recording how the losses moved.
+/// Retraces `traced` from the bench or board as `session` states it now, keeping the prior
+/// prediction when the round trip does not close and recording how the losses moved.
 pub(crate) fn retrace_in(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
-    let (layout, contacts) = circuit::bench(session)?.ok_or("the project has no bench to trace")?;
-    let power = power_of(session)?;
-    let route = route::route(&layout, &contacts, &power, &traced.route.load)
-        .map_err(|e| e.to_string())?;
-    let graph =
-        route::graph(&traced.project, &contacts, &route, &power).map_err(|e| e.to_string())?;
-    traced.route = route;
-    traced.path.graph = graph;
+    let compiled = compile_in(session, &traced.compiled.load)?;
+    traced.path.graph = compiled.graph.clone();
+    traced.compiled = compiled;
     settle(session, traced)
 }
 
 /// Solves `traced`'s path again, records how the losses moved, and keeps a closed round trip.
 fn settle(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
     let before = traced.path.prior().cloned();
-    match traced.path.retrace(&traced.load_at) {
+    let load = traced.compiled.load.clone();
+    let load_at = traced.compiled.load_at.clone();
+    match traced.path.retrace(&load_at) {
         Round::Complete(trip) => {
             traced.open = None;
             traced.moved = before
                 .as_ref()
                 .map(|b| route::moved(b, &trip))
                 .unwrap_or_default();
-            let kept = SavedPath::of(&traced.route.load, &traced.load_at, &traced.path.graph)
+            let kept = SavedPath::of(&load, &load_at, &traced.path.graph)
                 .and_then(|s| s.bytes())
                 .map_err(|e| e.to_string())?;
-            let path = saved::path(&traced.route.load).map_err(|e| e.to_string())?;
+            let path = saved::path(&load).map_err(|e| e.to_string())?;
             session
                 .stage_derived(
                     &path,
                     kept,
-                    saved::INPUTS.iter().map(|p| (*p).to_owned()).collect(),
+                    traced.compiled.inputs.clone(),
                     saved::PRODUCER.to_owned(),
                 )
                 .map_err(|e| super::refusal("Trace supply and return", &e))?;
         }
         Round::Incomplete { .. } => {
-            let why = [&traced.route.supply, &traced.route.returns]
-                .into_iter()
-                .filter_map(|side| side.as_ref().err().cloned())
-                .collect::<Vec<_>>()
-                .join("; ");
+            let why = traced.compiled.open.join("; ");
             traced.open = Some(if why.is_empty() {
                 "the round trip does not close".to_owned()
             } else {
@@ -327,6 +365,124 @@ fn settle(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// States the resistance of the jumper or cable `part`: a cable when it carries `lead`, a
+/// jumper between two contacts otherwise. Answers what it replaced.
+pub(crate) fn set_conductor_in(
+    session: &mut Session,
+    part: &str,
+    lead: Option<Pin>,
+    ohms: f64,
+    stated: (Stated, &str),
+) -> Result<Option<f64>, String> {
+    let mut power = power_of(session)?;
+    let kind = if lead.is_some() {
+        ConductorKind::Cable
+    } else {
+        ConductorKind::Jumper
+    };
+    let before = power
+        .set_conductor(part, kind, lead, ohms, stated)
+        .map_err(|e| e.to_string())?;
+    let bytes = power.bytes().map_err(|e| e.to_string())?;
+    stage(session, record::PATH, bytes, "Set conductor resistance")?;
+    Ok(before)
+}
+
+/// Replaces the estimate of the traced element named `element` (a hole, a jumper or cable, or a
+/// track's or via's identity) with a measured `ohms`: the measurement is stated in
+/// `bench/power.json`, the round trip is compiled again, and the answer says what left the
+/// voltage drop and the heat sum and what took its place.
+pub(crate) fn replace_estimate_in(
+    session: &mut Session,
+    traced: &mut Traced,
+    element: &str,
+    ohms: f64,
+    source: &str,
+) -> Result<String, String> {
+    let wanted = element.trim();
+    let found = traced
+        .compiled
+        .elements
+        .iter()
+        .find(|e| e.at.key.components().last().is_some_and(|(_, v)| v == wanted))
+        .cloned()
+        .ok_or_else(|| format!("the traced round trip has no element {wanted:?}"))?;
+    // What the replacement takes out of the path, before anything is written.
+    let mut replacing = traced.path.graph.clone();
+    let replaced = replacing
+        .replace(
+            &found.at,
+            Segment {
+                at: found.at.clone(),
+                revision: RevisionId("the measurement".to_owned()),
+                ohms,
+                source: Estimate::Measured,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    let stated = (Stated::Measured, source);
+    match &found.at.key {
+        ObjectKey::Contact { hole } => {
+            set_contact(session, hole, ohms, Stated::Measured, source)?;
+        }
+        ObjectKey::Conductor { part } => {
+            let lead = power_of(session)?
+                .conductor(part)
+                .and_then(|c| c.lead.clone());
+            set_conductor_in(session, part, lead, ohms, stated)?;
+        }
+        ObjectKey::Copper { board, uuid } => {
+            let mut power = power_of(session)?;
+            power
+                .set_copper(board, uuid, ohms, stated)
+                .map_err(|e| e.to_string())?;
+            let bytes = power.bytes().map_err(|e| e.to_string())?;
+            stage(session, record::PATH, bytes, "Replace estimate")?;
+        }
+        other => return Err(format!("{other} carries no resistance of its own")),
+    }
+    retrace_in(session, traced)?;
+    let now = traced
+        .compiled
+        .elements
+        .iter()
+        .find(|e| e.at == found.at)
+        .ok_or_else(|| format!("{} left the round trip", found.at.key))?;
+    if now.compiled.ohms != ohms || now.source != Estimate::Measured {
+        return Err(format!("{} was not replaced: {}", found.at.key, now.text()));
+    }
+    let gone = |r: &lince_ailuros_project::power::Removal| {
+        format!("{} Ω ({}, {})", r.ohms, r.source.label(), r.revision.0)
+    };
+    Ok(format!(
+        "{}: {} left the voltage drop and {} left the I²R heat; {ohms} Ω measured stands in \
+         their place at {}. Losses: {}",
+        found.at.key,
+        gone(&replaced.removed_from_voltage),
+        gone(&replaced.removed_from_heat),
+        now.revision.0,
+        moved_line(traced)
+    ))
+}
+
+/// The `Elements` line of `traced`: every modelled segment with its location, resistance,
+/// basis, length and revision, supply side first.
+pub(crate) fn elements_line(traced: &Traced) -> String {
+    if traced.compiled.elements.is_empty() {
+        return "no elements: the round trip does not close".to_owned();
+    }
+    traced
+        .compiled
+        .elements
+        .iter()
+        .map(|e| {
+            let side = if e.supply { "supply" } else { "return" };
+            format!("{side}: {}", e.text())
+        })
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 /// States the resistance of the contact in `hole`. Answers what it replaced.
@@ -351,7 +507,7 @@ pub(crate) fn set_contact(
 }
 
 fn ohms_of(trip: &Trip) -> String {
-    let side = |segments: &[lince_ailuros_project::power::Segment]| {
+    let side = |segments: &[Segment]| {
         segments
             .iter()
             .map(|s| format!("{} {} Ω ({})", hole_of(&s.at), s.ohms, s.source.label()))
@@ -381,13 +537,15 @@ fn hole_of(at: &ObjectRef) -> String {
 pub(crate) fn round_line(traced: &Traced) -> String {
     let prior = traced.path.prior().map(ohms_of);
     match (&traced.open, prior) {
-        (None, Some(trip)) => format!("{} · {trip}", traced.route.load),
+        (None, Some(trip)) => format!("{} · {trip}", traced.compiled.load),
         (Some(why), Some(trip)) => format!(
             "{} · open: {why} · the prior prediction is kept and no fresh verdict is given: {trip}",
-            traced.route.load
+            traced.compiled.load
         ),
-        (Some(why), None) => format!("{} · open: {why} · nothing predicted yet", traced.route.load),
-        (None, None) => format!("{} · not traced", traced.route.load),
+        (Some(why), None) => {
+            format!("{} · open: {why} · nothing predicted yet", traced.compiled.load)
+        }
+        (None, None) => format!("{} · not traced", traced.compiled.load),
     }
 }
 
@@ -402,16 +560,16 @@ pub(crate) fn consumers_line(traced: &Traced) -> String {
         .collect::<Vec<_>>();
     let mut line = format!(
         "{} drawing at once through this round trip: {}",
-        traced.route.simultaneous.len(),
-        traced.route.simultaneous.join(", ")
+        traced.compiled.simultaneous.len(),
+        traced.compiled.simultaneous.join(", ")
     );
     if !at_node.is_empty() {
         line.push_str(&format!(" · {}", at_node.join(", ")));
     }
-    if !traced.route.elsewhere.is_empty() {
+    if !traced.compiled.elsewhere.is_empty() {
         line.push_str(&format!(
             " · on the same supply at other nodes, not in this round trip: {}",
-            traced.route.elsewhere.join(", ")
+            traced.compiled.elsewhere.join(", ")
         ));
     }
     line
@@ -646,6 +804,47 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     answer(w, "Simultaneous consumers", consumers_line);
     answer(w, "Worst margin", margin_line);
     answer(w, "Losses moved", moved_line);
+    answer(w, "Elements", elements_line);
+
+    // A jumper's or cable's resistance.
+    let row = look::wrap_row(w, section);
+    let part = field(w, row, "Jumper or cable", "", 80.);
+    let carries = field(w, row, "Supply lead it carries (cables)", "", 80.);
+    let wire = field(w, row, "Conductor resistance (Ω)", "", 80.);
+    let wire_source = field(w, row, "Conductor source", "", 160.);
+    for (label, basis) in [
+        ("Set measured conductor resistance", Stated::Measured),
+        ("Set estimated conductor resistance", Stated::Estimated),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = [part, carries, wire, wire_source].map(|f| look::field_text(w, f));
+            let traces = traces(w);
+            let said = conductor_here(&shared, &traces, basis, &typed);
+            done(w, &v, &shared, said);
+        });
+    }
+
+    // Replacing an estimate on the traced round trip with a measurement.
+    let row = look::wrap_row(w, section);
+    let element = field(w, row, "Element (hole, jumper, cable or copper id)", "", 160.);
+    let measured = field(w, row, "Measured (Ω)", "", 70.);
+    let measured_source = field(w, row, "Measurement source", "", 160.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Replace estimate with measurement", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = [element, measured, measured_source].map(|f| look::field_text(w, f));
+            let traces = traces(w);
+            let said = replace_here(&shared, &traces, &typed);
+            done(w, &v, &shared, said);
+        });
+    }
 
     // The saved experiment's timing limits and source schedule.
     let row = look::wrap_row(w, section);
@@ -759,6 +958,68 @@ fn contact_here(
     Ok(said)
 }
 
+/// `Set … conductor resistance` from the typed part, carried lead, resistance and source, then
+/// the traced round trip compiled again with the losses that moved.
+fn conductor_here(
+    shared: &Shared,
+    traces: &Traces,
+    basis: Stated,
+    [part, carries, ohms, source]: &[String; 4],
+) -> Result<String, String> {
+    let ohms = number(ohms, "Conductor resistance (Ω)")?;
+    let lead = if carries.trim().is_empty() {
+        None
+    } else {
+        Some(Pin::parse(carries).map_err(|e| e.to_string())?)
+    };
+    let kind = if lead.is_some() { "cable" } else { "jumper" };
+    let before = set_conductor_in(
+        &mut shared.session.borrow_mut(),
+        part,
+        lead,
+        ohms,
+        (basis, source),
+    )?;
+    let mut said = format!(
+        "{kind} {}: {} → {ohms} Ω ({}).",
+        part.trim(),
+        before.map_or_else(|| "none stated".to_owned(), |b| format!("{b} Ω")),
+        match basis {
+            Stated::Measured => "measured",
+            Stated::Estimated => "estimated",
+        }
+    );
+    let mut all = traces.0.borrow_mut();
+    if let Some(t) = all.iter_mut().find(|t| t.project == shared.project) {
+        match retrace_in(&mut shared.session.borrow_mut(), t) {
+            Ok(()) => said.push_str(&format!(" Losses: {}", moved_line(t))),
+            Err(why) => said.push_str(&format!(" The trace was not renewed: {why}")),
+        }
+    }
+    Ok(said)
+}
+
+/// `Replace estimate with measurement` on the traced round trip of this project.
+fn replace_here(
+    shared: &Shared,
+    traces: &Traces,
+    [element, ohms, source]: &[String; 3],
+) -> Result<String, String> {
+    let ohms = number(ohms, "Measured (Ω)")?;
+    let mut all = traces.0.borrow_mut();
+    let traced = all
+        .iter_mut()
+        .find(|t| t.project == shared.project)
+        .ok_or("Trace supply and return first: an estimate is replaced on a traced round trip.")?;
+    replace_estimate_in(
+        &mut shared.session.borrow_mut(),
+        traced,
+        element,
+        ohms,
+        source,
+    )
+}
+
 /// `Trace supply and return` from the load whose pin or contact is selected.
 fn trace_here(shared: &Shared, traces: &Traces) -> Result<String, String> {
     let selected = shared
@@ -821,24 +1082,11 @@ mod tests {
         }
     }
 
-    /// 12, "After 02 and 10, choose **Trace supply and return** from a load. Overlay the round
-    /// trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector
-    /// and show where the predicted losses move. Add timing limits and a source schedule to the
-    /// saved experiment."
-    ///
-    /// The builder's route, control by control, on a project of their own: State supply, a
-    /// measured resistance for each contact, State load at the selected contact C3, Trace supply
-    /// and return from the selected contact C5, then Set measured contact resistance at A1, then
-    /// Set timing limit, Remove timing limit and Set source schedule on the saved experiment.
-    ///
-    /// The answers are the page's synthetic values, worked by hand: a 0.20 Ω round trip at 5 V
-    /// and 2 A leaves 5 − 2·0.20 = 4.60 V and 2²·0.20 = 0.80 W, below the trial 4.70 V; A1 from
-    /// 112.5 mΩ to 12.5 mΩ makes it 0.10 Ω, 4.80 V and 0.40 W, and A1's own loss is the one that
-    /// moves, 2²·0.1125 = 0.45 W to 2²·0.0125 = 0.05 W. 1 kΩ·100 pF·ln(7/3) = 84.73 ns passes a
-    /// 120 ns limit, 200 pF's 169.46 ns fails it, no limit is unknown; 2 W·900 s + 6 W·2700 s =
-    /// 18 000 J = 5 Wh.
-    #[test]
-    fn trace_supply_and_return_from_a_load_and_keep_the_experiment_limits() {
+    const MEASURED: (Stated, &str) = (Stated::Measured, "four-wire meter");
+
+    /// A project of the builder's own with the six-strip bench of [`CONTACTS`] staged, and the
+    /// supply stated at J1.1 and J1.2.
+    fn bench_project() -> Session {
         let (mut session, _) =
             Session::new_project("Divider", Seed::Experiment).expect("a project");
         let mut layout = LayoutDoc::strips("power", 6, "ABCDE", 2_540_000).unwrap();
@@ -857,11 +1105,36 @@ mod tests {
         session
             .stage_source("bench/contacts.csv", CONTACTS.as_bytes().to_vec(), source)
             .unwrap();
-
         state_supply(&mut session, "J1.1", "J1.2", 5.0, "bench supply display").unwrap();
+        session
+    }
+
+    /// 12, "After 02 and 10, choose **Trace supply and return** from a load. Overlay the round
+    /// trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector
+    /// and show where the predicted losses move. Add timing limits and a source schedule to the
+    /// saved experiment."
+    ///
+    /// The builder's route, control by control, on a project of their own: State supply, a
+    /// measured resistance for each contact, State load at the selected contact C3, Trace supply
+    /// and return from the selected contact C5, then Set measured contact resistance at A1, then
+    /// Set timing limit, Remove timing limit and Set source schedule on the saved experiment.
+    ///
+    /// The answers are the page's synthetic values, worked by hand: a 0.20 Ω round trip (seven
+    /// contacts and two jumper wires of 10 mΩ, A1 at 110 mΩ) at 5 V and 2 A leaves
+    /// 5 − 2·0.20 = 4.60 V and 2²·0.20 = 0.80 W, below the trial 4.70 V; A1 from 110 mΩ to 10 mΩ
+    /// makes it 0.10 Ω, 4.80 V and 0.40 W, and A1's own loss is the one that moves,
+    /// 2²·0.11 = 0.44 W to 2²·0.01 = 0.04 W. 1 kΩ·100 pF·ln(7/3) = 84.73 ns passes a
+    /// 120 ns limit, 200 pF's 169.46 ns fails it, no limit is unknown; 2 W·900 s + 6 W·2700 s =
+    /// 18 000 J = 5 Wh.
+    #[test]
+    fn trace_supply_and_return_from_a_load_and_keep_the_experiment_limits() {
+        let mut session = bench_project();
         for hole in ["A1", "B1", "B3", "C3", "C5", "B5", "B6", "A6"] {
-            let ohms = if hole == "A1" { 0.1125 } else { 0.0125 };
+            let ohms = if hole == "A1" { 0.11 } else { 0.01 };
             set_contact(&mut session, hole, ohms, Stated::Measured, "four-wire meter").unwrap();
+        }
+        for part in ["W1", "W2"] {
+            set_conductor_in(&mut session, part, None, 0.01, MEASURED).unwrap();
         }
         let supply = selected_pin(&session, &contact("C3")).unwrap();
         assert_eq!(supply.label(), "U1.1");
@@ -875,13 +1148,14 @@ mod tests {
         for said in ["loop 0.2000 Ω", "2.0000 A", "4.6000 V at the load", "0.8000 W in the loop"] {
             assert!(round.contains(said), "{round}");
         }
-        assert!(round.contains("contact A1 0.1125 Ω (measured) → contact B1"), "{round}");
+        assert!(round.contains("contact A1 0.11 Ω (measured) → contact B1"), "{round}");
         let consumers = consumers_line(&traced);
         assert!(consumers.starts_with("1 drawing at once"), "{consumers}");
         assert!(consumers.contains("2 A at contact C3"), "{consumers}");
         let margin = margin_line(&traced);
         assert!(margin.contains("margin -0.1000 V · fail"), "{margin}");
-        assert_eq!(traced.route.holes().len(), 8, "the overlay marks every contact");
+        let holes = traced.compiled.route.as_ref().map(|r| r.holes().len());
+        assert_eq!(holes, Some(8), "the overlay marks every contact");
 
         // The traced path is kept for 13, each segment at its own revision.
         let kept = saved::traced(&session);
@@ -894,8 +1168,8 @@ mod tests {
         assert_eq!(revision(&kept), "bench/power.json contact A1 revision 1");
 
         // Set measured contact resistance at the selected A1: the loss moves there only.
-        let before = set_contact(&mut session, "A1", 0.0125, Stated::Measured, "after cleaning");
-        assert_eq!(before.unwrap(), Some(0.1125));
+        let before = set_contact(&mut session, "A1", 0.01, Stated::Measured, "after cleaning");
+        assert_eq!(before.unwrap(), Some(0.11));
         retrace_in(&mut session, &mut traced).unwrap();
         let round = round_line(&traced);
         for said in ["loop 0.1000 Ω", "4.8000 V at the load", "0.4000 W in the loop"] {
@@ -903,7 +1177,7 @@ mod tests {
         }
         assert!(margin_line(&traced).ends_with("pass"));
         let moved = moved_line(&traced);
-        assert!(moved.contains("contact A1 0.4500 W → 0.0500 W ← moved"), "{moved}");
+        assert!(moved.contains("contact A1 0.4400 W → 0.0400 W ← moved"), "{moved}");
         assert_eq!(moved.matches("← moved").count(), 1, "{moved}");
         let kept = saved::traced(&session);
         assert_eq!(revision(&kept), "bench/power.json contact A1 revision 2");
@@ -930,5 +1204,110 @@ mod tests {
         let again = ExperimentPower::read("Divider", Some(bytes)).unwrap();
         assert_eq!(again.timing[0].max_rise_s, None);
         assert_eq!(again.schedule.len(), 2);
+    }
+
+    /// 12, "Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and
+    /// cable paths first, then use layer and via data from 11. Give every element a location,
+    /// source revision and units. Supply a single resistance per modeled segment to
+    /// `lince-network-solver`. Replacing an estimate must remove it from both the voltage and heat
+    /// calculations."
+    ///
+    /// The builder's route twice. On their own bench: Set measured conductor resistance for a
+    /// 30 mΩ cable carrying J1.1 and for W2's wire, Set estimated conductor resistance of 90 mΩ
+    /// for W1's, Trace supply and return, then Replace estimate with measurement at W1 with
+    /// 10 mΩ. On the published divider card, whose board places the load: a 30 mΩ cable carrying
+    /// J1.1, Trace supply and return from R1 (in at R1.1, out at R2.2), then Replace estimate with
+    /// measurement at the RET track with 10 mΩ.
+    ///
+    /// Worked by hand. The bench loop is 8 × 10 + 90 + 10 + 30 mΩ = 0.21 Ω; replacing W1's 90 mΩ
+    /// with 10 mΩ leaves 0.13 Ω, so at 2 A the load sees 5 − 2·0.13 = 4.74 V and the loop takes
+    /// 2²·0.13 = 0.52 W. The card's VIN and RET are single 0.25 mm tracks of one-ounce copper,
+    /// 11 mm and 20 mm long (the board file), so each is ρ·L/(w·t) with ρ = 1.724e-8 Ω·m.
+    #[test]
+    fn measured_jumpers_and_cables_compile_first_then_the_cards_copper_and_an_estimate_is_replaced()
+    {
+        let mut session = bench_project();
+        for hole in ["A1", "B1", "B3", "C3", "C5", "B5", "B6", "A6"] {
+            set_contact(&mut session, hole, 0.01, Stated::Measured, "four-wire meter").unwrap();
+        }
+        let estimate = (Stated::Estimated, "22 AWG, 150 mm, typical");
+        set_conductor_in(&mut session, "W1", None, 0.09, estimate).unwrap();
+        set_conductor_in(&mut session, "W2", None, 0.01, MEASURED).unwrap();
+        let lead = Some(Pin::parse("J1.1").unwrap());
+        set_conductor_in(&mut session, "CBL+", lead, 0.03, MEASURED).unwrap();
+        let supply = selected_pin(&session, &contact("C3")).unwrap();
+        state_load(&mut session, supply, "U1.2", 2.0, Some(4.70), "trial limit").unwrap();
+
+        let mut traced = trace_in(&mut session, "U1").unwrap();
+        let elements = elements_line(&traced);
+        assert!(elements.starts_with("supply: conductor(CBL+) · 0.03 Ω (measured)"), "{elements}");
+        let w1 = "supply: conductor(W1) · 0.09 Ω (estimated) · 0 m · at (2540000, 0) nm · \
+                  bench/power.json conductor W1 revision 1";
+        assert!(elements.contains(w1), "{elements}");
+        assert_eq!(elements.matches(" | ").count(), 10, "eleven elements: {elements}");
+        // One resistor per element, beside the source and the load.
+        assert_eq!(traced.path.graph.elements().unwrap().len(), 11 + 2);
+        assert!(round_line(&traced).contains("loop 0.2100 Ω"), "{}", round_line(&traced));
+
+        let said = replace_estimate_in(&mut session, &mut traced, "W1", 0.01, "four-wire meter");
+        let said = said.unwrap();
+        let gone = "0.09 Ω (estimated, bench/power.json conductor W1 revision 1)";
+        assert!(said.contains(&format!("{gone} left the voltage drop")), "{said}");
+        assert!(said.contains(&format!("{gone} left the I²R heat")), "{said}");
+        assert!(said.contains("0.01 Ω measured stands in their place at bench/power.json \
+                               conductor W1 revision 2"), "{said}");
+        let round = round_line(&traced);
+        for said in ["loop 0.1300 Ω", "4.7400 V at the load", "0.5200 W in the loop"] {
+            assert!(round.contains(said), "{round}");
+        }
+        assert!(!elements_line(&traced).contains("0.09 Ω"));
+        let moved = moved_line(&traced);
+        assert!(moved.contains("conductor(W1) 0.3600 W → 0.0400 W ← moved"), "{moved}");
+        assert_eq!(moved.matches("← moved").count(), 1, "{moved}");
+
+        // The published card: its board places the load, so the board's copper is compiled.
+        const BOARD: &str = "electronics/divider.kicad_pcb";
+        const RET_TRACK: &str = "9a510d2b-744a-40a6-aaeb-000000000151";
+        let card = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive =
+            lince_ailuros_package::read::Archive::open_path(std::path::Path::new(card)).unwrap();
+        let (mut card, _) =
+            Session::open(&mut archive, lince_ailuros_package::Limits::DEFAULT).unwrap();
+        state_supply(&mut card, "J1.1", "J1.3", 5.0, "bench supply display").unwrap();
+        let r1 = Pin::parse("R1.1").unwrap();
+        state_load(&mut card, r1, "R2.2", 0.1, Some(4.9), "the divider's design").unwrap();
+        let lead = Some(Pin::parse("J1.1").unwrap());
+        set_conductor_in(&mut card, "CBL+", lead, 0.03, MEASURED).unwrap();
+        let mut traced = trace_in(&mut card, "R1").unwrap();
+        let track = |mm: f64| 1.724e-8 * (mm * 1e-3) / (0.25e-3 * 35e-6);
+        let elements = elements_line(&traced);
+        let digest = card.sources()[BOARD].digest.clone();
+        for said in [
+            "supply: conductor(CBL+) · 0.03 Ω (measured)".to_owned(),
+            format!("supply: copper({BOARD}, 9a510d2b-744a-40a6-aaeb-000000000150) · "),
+            "(routed) · ".to_owned(),
+            "m · at (10000000, 5000000) nm · ".to_owned(),
+            format!("return: copper({BOARD}, {RET_TRACK}) · "),
+            format!("{BOARD} sha256 {digest}"),
+        ] {
+            assert!(elements.contains(&said), "{said} in {elements}");
+        }
+        let loop_ohms = 0.03 + track(11.0) + track(20.0);
+        let round = round_line(&traced);
+        assert!(round.contains(&format!("loop {loop_ohms:.4} Ω")), "{round}");
+
+        let said = replace_estimate_in(&mut card, &mut traced, RET_TRACK, 0.01, "meter").unwrap();
+        assert!(said.contains(&format!("(routed, {BOARD} sha256 {digest}) left the voltage drop")));
+        let replaced = 0.03 + track(11.0) + 0.01;
+        let round = round_line(&traced);
+        assert!(round.contains(&format!("loop {replaced:.4} Ω")), "{round}");
+        let volts = 5.0 - 0.1 * replaced;
+        assert!(round.contains(&format!("{volts:.4} V at the load")), "{round}");
+        assert!(round.contains(&format!("{:.4} W in the loop", 0.01 * replaced)), "{round}");
+        let kept = saved::traced(&card);
+        assert!(kept.iter().any(|(path, _)| path == "bench/paths/R1.trace.json"));
     }
 }

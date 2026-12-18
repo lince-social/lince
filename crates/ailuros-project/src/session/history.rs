@@ -330,6 +330,8 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
         ObjectKey::SheetPin { .. } => first("electronics/", ".kicad_sch"),
         ObjectKey::BoardPad { board, .. } => Some(board.clone()),
         ObjectKey::Contact { .. } => first("bench/", "contacts.csv"),
+        ObjectKey::Conductor { .. } => first("bench/", "layout.json"),
+        ObjectKey::Copper { board, .. } => Some(board.clone()),
         ObjectKey::Port { .. } => first("assembly/", "model-selections.json")
             .or_else(|| first("assembly/", "bindings.json")),
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),

@@ -321,19 +321,20 @@ fn power_path() {
     };
     let at = [10_000_000, 5_000_000];
     let mut segments = compile_paths(
-        sheet.design(),
-        2,
+        Some((sheet.design(), 2)),
         &Stackup::FR4,
         &[Measured {
             at,
             ohms: 0.20,
             what: Estimate::MeasuredCable,
+            revision: 7,
         }],
     )
     .expect("the measured loop");
     assert_eq!(segments.len(), 1, "one resistance per modeled segment");
     assert_eq!(segments[0].source, Estimate::MeasuredCable);
     assert_eq!(segments[0].at, at, "with its location");
+    assert_eq!(segments[0].revision, 7, "and its measurement's revision");
     assert!((5.0 - 2.0 * total(&segments) - 4.60).abs() < 1e-9, "4.60 V at the load");
     assert!((watts(&segments, 2.0) - 0.80).abs() < 1e-9, "0.80 W in the loop");
 
@@ -347,13 +348,14 @@ fn power_path() {
             ohms: 0.10,
             source: Estimate::Extracted,
             length_m: 0.1,
+            uuid: None,
         },
     );
     assert_eq!(replaced.from_voltage, 0.20, "removed from the voltage drop");
     assert_eq!(replaced.from_heat, 0.20, "and from the heat");
     assert!((5.0 - 2.0 * total(&segments) - 4.80).abs() < 1e-9, "4.80 V");
     assert!((watts(&segments, 2.0) - 0.40).abs() < 1e-9, "0.40 W");
-    let unchanged = segments[0];
+    let unchanged = segments[0].clone();
     assert_eq!(
         replace_estimate(&mut segments, 909, unchanged),
         Default::default(),
@@ -368,11 +370,13 @@ fn power_path() {
             at,
             ohms: 0.05,
             what: Estimate::MeasuredContact,
+            revision: 41,
         },
         Measured {
             at: [30_000_000, 10_080_000],
             ohms: 0.05,
             what: Estimate::MeasuredContact,
+            revision: 42,
         },
     ];
     let path = compile_document_paths(&board, 2, &Stackup::FR4, &measured).expect("compiled");
@@ -389,10 +393,21 @@ fn power_path() {
             .all(|s| s.source == Estimate::Routed { net: 2 }),
         "then the layer and via data"
     );
-    assert!(
-        path.iter().all(|s| s.revision == board.revision()),
-        "every element names its source revision"
+    assert_eq!(
+        path.iter().map(|s| s.revision).collect::<Vec<_>>()[..2],
+        [41, 42],
+        "a measured element names its own measurement's revision"
     );
+    assert!(
+        path[2..].iter().all(|s| s.revision == board.revision()),
+        "a routed element names the board's revision"
+    );
+    assert!(path[..2].iter().all(|s| s.uuid.is_none()));
+
+    // A protoboard bench has no board: its measured path is the whole path.
+    let bench = compile_paths(None, &Stackup::FR4, &measured).expect("the bench path");
+    assert_eq!(bench.len(), 2);
+    assert_eq!(bench, path[..2]);
     let ids: BTreeSet<u64> = path.iter().map(|s| s.id).collect();
     assert_eq!(ids.len(), 6, "ids are distinct");
     assert!(ids.contains(&(ROUTED_BASE + 3)), "the via keeps its copper id");

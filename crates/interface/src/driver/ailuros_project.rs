@@ -870,6 +870,13 @@ impl Saved {
                 requirement: part("requirement")?,
                 criterion: part("criterion")?,
             },
+            "conductor" => ObjectKey::Conductor {
+                part: part("part")?,
+            },
+            "copper" => ObjectKey::Copper {
+                board: part("board")?,
+                uuid: part("uuid")?,
+            },
             other => {
                 return Err(format!(
                     "a {other} selection names a scene identity, which settings do not carry"

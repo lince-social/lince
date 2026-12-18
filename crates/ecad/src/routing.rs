@@ -1034,6 +1034,9 @@ pub enum Estimate {
     MeasuredCable,
     /// A protoboard jumper, from its authored length.
     Jumper,
+    /// A contact, jumper or cable resistance estimated from a datasheet or a typical value, not
+    /// measured on the built assembly.
+    Stated,
     /// Closed forms over the routed copper of a net (stage 11).
     Routed { net: Id },
     /// Extracted elements that replaced an estimate.
@@ -1042,15 +1045,29 @@ pub enum Estimate {
 
 /// One modeled segment of a supply or return path, with where it is, which
 /// revision it came from and how its resistance was obtained.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+///
+/// Its units are fixed and named by [`SEGMENT_UNITS`]: `at` in nanometres, `ohms` in ohms,
+/// `length_m` in metres.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PathSegment {
     pub id: Id,
+    /// Where it is, nm.
     pub at: Point,
+    /// The revision of what it came from: the measurement's own for a measured segment, the
+    /// board's for routed copper.
     pub revision: u64,
+    /// Its resistance, Ω.
     pub ohms: f64,
     pub source: Estimate,
+    /// Its length, m; 0 for a contact.
     pub length_m: f64,
+    /// The stored identity of the routed copper item it is, so a caller can name it; `None` for
+    /// a measured segment and for copper not yet saved.
+    pub uuid: Option<String>,
 }
+
+/// The unit of a [`PathSegment`]'s `at`, `ohms` and `length_m`.
+pub const SEGMENT_UNITS: [(&str, &str); 3] = [("at", "nm"), ("ohms", "Ω"), ("length_m", "m")];
 
 /// A resistance measured on the built assembly, at a board location.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1058,6 +1075,8 @@ pub struct Measured {
     pub at: Point,
     pub ohms: f64,
     pub what: Estimate,
+    /// The revision of the measurement record it was read from.
+    pub revision: u64,
 }
 
 /// The first id a measured segment takes.
@@ -1066,12 +1085,13 @@ pub const MEASURED_BASE: Id = 1;
 /// never collide and a segment keeps its id across a recompilation.
 pub const ROUTED_BASE: Id = 1_000_000;
 
-/// The modeled path of `net`: the measured contacts and cables first, in the order given, then
-/// the routed copper of the net from the layer and via data of stage 11. Every segment carries
-/// its location, its source revision (0 until a document stamps it) and ohms.
+/// The modeled path: the measured contacts, jumpers and cables first, in the order given, each
+/// at its own measurement's revision; then, when a board and net are given, the routed copper
+/// of the net from the layer and via data of stage 11. With no board (a protoboard bench) the
+/// measured path is the whole path. Every segment carries its location, its source revision (0
+/// for routed copper until a document stamps it) and ohms.
 pub fn compile_paths(
-    design: &Design,
-    net: Id,
+    board: Option<(&Design, Id)>,
     stackup: &Stackup,
     measured: &[Measured],
 ) -> Result<Vec<PathSegment>> {
@@ -1089,12 +1109,16 @@ pub fn compile_paths(
         segments.push(PathSegment {
             id: MEASURED_BASE + i as Id,
             at: m.at,
-            revision: 0,
+            revision: m.revision,
             ohms: m.ohms,
             source: m.what,
             length_m: 0.,
+            uuid: None,
         });
     }
+    let Some((design, net)) = board else {
+        return Ok(segments);
+    };
     let forms = inspect(design, net, stackup)?;
     let mut by_id = BTreeMap::new();
     for t in &forms.tracks {
@@ -1104,30 +1128,33 @@ pub fn compile_paths(
         by_id.insert(v.id, (v.resistance, stackup.board_nm as f64 * NM));
     }
     for (id, (ohms, length_m)) in by_id {
-        let at = design.board.copper.get(&id).map_or([0, 0], |c| c.at);
+        let copper = design.board.copper.get(&id);
         segments.push(PathSegment {
             id: ROUTED_BASE + id,
-            at,
+            at: copper.map_or([0, 0], |c| c.at),
             revision: 0,
             ohms,
             source: Estimate::Routed { net },
             length_m,
+            uuid: copper.and_then(|c| c.uuid.clone()),
         });
     }
     Ok(segments)
 }
 
-/// [`compile_paths`] with the document's revision stamped on every segment, so a prediction
-/// names the source it came from.
+/// [`compile_paths`] over a document's net, with the document's revision stamped on every routed
+/// segment, so a prediction names the source it came from. A measured segment keeps its own.
 pub fn compile_document_paths(
     doc: &Document,
     net: Id,
     stackup: &Stackup,
     measured: &[Measured],
 ) -> Result<Vec<PathSegment>> {
-    let mut segments = compile_paths(doc.design(), net, stackup, measured)?;
+    let mut segments = compile_paths(Some((doc.design(), net)), stackup, measured)?;
     for s in &mut segments {
-        s.revision = doc.revision();
+        if matches!(s.source, Estimate::Routed { .. }) {
+            s.revision = doc.revision();
+        }
     }
     Ok(segments)
 }
@@ -1147,8 +1174,7 @@ pub fn replace_estimate(segments: &mut Vec<PathSegment>, id: Id, with: PathSegme
     let Some(at) = segments.iter().position(|s| s.id == id) else {
         return Replaced::default();
     };
-    let old = segments[at];
-    segments[at] = with;
+    let old = std::mem::replace(&mut segments[at], with);
     Replaced {
         from_voltage: old.ohms,
         from_heat: old.ohms,

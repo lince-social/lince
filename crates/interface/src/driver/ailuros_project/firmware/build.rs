@@ -846,6 +846,19 @@ fn ask(w: &mut World, v: &Rc<Castle>, purpose: Purpose) {
         Ok(found) => found,
         Err(why) => return v.say(w, why),
     };
+    // A missing emulator closes emulation only: host tests, the target build and the IDE never
+    // ask it.
+    if purpose == Purpose::Emulation
+        && let Err(why) = emulation::emulator_for(emulation::EMULATED)
+    {
+        return v.say(
+            w,
+            format!(
+                "Nothing was emulated: {why}. Run host tests, Build target and Edit in IDE stay \
+                 available."
+            ),
+        );
+    }
     let asked = match purpose {
         Purpose::Target => spec(&shared.session.borrow(), &controller),
         Purpose::Emulation => emulation_spec(&shared.session.borrow(), &controller),

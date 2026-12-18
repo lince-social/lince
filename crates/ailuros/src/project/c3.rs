@@ -62,6 +62,44 @@ pub const BOARD: &str = "esp32-c3-devkitm-1";
 /// The pinned Rust toolchain. Stable Rust carries the C3 target; no vendor
 /// fork is required for the RISC-V path.
 pub const RUST_TOOLCHAIN: &str = "1.93.0";
+/// Refuses `program`, selected for the C3 job `id`, when it belongs to the S3's ESP Rust toolchain
+/// (Ailuros 14, existing projects: "Verify that a C3 request cannot silently use it"). That
+/// toolchain is the S3's own worker: the Xtensa compiler fork `espup` installs as
+/// [`super::iroh::RUST_TOOLCHAIN`] (or as `esp`, its default name), on which the S3's known
+/// codegen regression is run. Its `cargo` reports a 1.93 version too, so a stated version cannot
+/// tell them apart; its toolchain folder does: its name, and the Xtensa targets under
+/// `lib/rustlib`, which no upstream toolchain carries. Nothing is executed. Both the path as
+/// selected and its resolved form are checked, so a link to it is refused too.
+pub fn own_toolchain(id: &str, program: &Path) -> Result<()> {
+    let mut seen = vec![program.to_path_buf()];
+    if let Ok(real) = program.canonicalize() {
+        seen.push(real);
+    }
+    for path in seen {
+        let Some(toolchain) = path.parent().and_then(Path::parent) else {
+            continue;
+        };
+        let named = toolchain
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == super::iroh::RUST_TOOLCHAIN || name == "esp");
+        let xtensa = fs::read_dir(toolchain.join("lib/rustlib"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| entry.file_name().to_str().is_some_and(|n| n.starts_with("xtensa-")));
+        if named || xtensa {
+            return Err(format!(
+                "The program selected for {id} ({}) belongs to the S3's ESP Rust toolchain, the \
+                 S3's own worker. A C3 job never uses it: select the C3 project's own toolchain \
+                 ({RUST_TOOLCHAIN}) for {id} in Tools",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The pinned bare-metal board layer. It stands in the artifact's `idf` field
 /// the way ESP-IDF does for the S3, so one field names the platform SDK of
 /// whichever chip produced the image.

@@ -16,7 +16,8 @@
 //!
 //! **Refused before any job** ([`plan`]): a project whose board is not the C3 (the S3 keeps its
 //! ESP-IDF worker, and a C3 request never reaches it), a step whose capability has no selected
-//! program, a selected program that is absent, and one whose version is not reviewed.
+//! program, a selected program that is absent, one of the S3's ESP Rust toolchain
+//! ([`super::own_toolchain`]), and one whose version is not reviewed.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -80,6 +81,7 @@ pub fn plan(root: &Path, tools: &Profile) -> Result<Vec<Step>> {
                 "The program selected for {id} is absent; select it again in Tools"
             ));
         }
+        super::own_toolchain(id, &provider.path)?;
         if !provider.reviewed {
             return Err(format!(
                 "The program selected for {id} reports version {}, which is not reviewed: {}",
@@ -271,5 +273,80 @@ mod tests {
         let unreviewed = plan(&root, &tools).unwrap_err();
         assert!(unreviewed.contains("not reviewed"), "{unreviewed}");
         assert!(unreviewed.contains("0.0.1"), "{unreviewed}");
+    }
+
+    /// 14, existing projects: "Verify that a C3 request cannot silently use it." The S3's known
+    /// regression runs on its own worker, the ESP Rust toolchain `espup` installs; its `cargo`
+    /// states a reviewed 1.93 too. Every C3 Cargo job (the chain, the host tests, the emulation
+    /// build) refuses it before any job, by its name or by its Xtensa targets, and takes the C3's
+    /// own toolchain. Nothing here runs a program.
+    #[test]
+    fn a_c3_job_never_runs_on_the_s3_esp_rust_toolchain() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().join("firmware/head");
+        crate::project::c3::export(&root, crate::profile::C3_BOARD).unwrap();
+        let toolchains = scratch.path().join("toolchains");
+        let named = toolchains.join(format!("{}/bin/cargo", crate::project::iroh::RUST_TOOLCHAIN));
+        let renamed = toolchains.join("mine/bin/cargo");
+        let own = toolchains.join("1.93.0-x86_64-unknown-linux-gnu/bin/cargo");
+        let espflash = scratch.path().join("tools/bin/espflash");
+        for program in [&named, &renamed, &own, &espflash] {
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            std::fs::write(program, b"").unwrap();
+        }
+        for target in [
+            "mine/lib/rustlib/xtensa-esp32s3-espidf",
+            "1.93.0-x86_64-unknown-linux-gnu/lib/rustlib/riscv32imc-unknown-none-elf",
+        ] {
+            std::fs::create_dir_all(toolchains.join(target)).unwrap();
+        }
+        let select = |cargo: &Path| {
+            let mut tools = Profile::empty();
+            for id in ["cargo.vendor", "cargo.build", "cargo.test"] {
+                tools.select(id, cargo.to_path_buf()).unwrap();
+                assert!(tools.retest(id, Some("1.93.0".into())).unwrap().reviewed, "{id}");
+            }
+            tools.select("espflash.save-image", espflash.clone()).unwrap();
+            tools.retest("espflash.save-image", Some("3.3.0".into())).unwrap();
+            tools
+        };
+        let mut inputs = BTreeMap::new();
+        for path in super::super::emulation::INPUTS {
+            inputs.insert(path.to_owned(), std::fs::read(root.join(path)).unwrap());
+        }
+        let budget = Budget::new(0, 0);
+        let cancel = Cancel::new().unwrap();
+        for s3 in [&named, &renamed] {
+            let tools = select(s3);
+            let refused = plan(&root, &tools).unwrap_err();
+            assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");
+            assert!(refused.contains("cargo.vendor"), "{refused}");
+            let mut store = lince_worker::Discard;
+            let jobs = Jobs {
+                tools: &tools,
+                shim: Path::new("/nonexistent/lince-bounded-worker"),
+                scratch: scratch.path(),
+                budget: &budget,
+                cancel: &cancel,
+                store: &mut store,
+            };
+            let refused = host_tests(&root, jobs).unwrap_err();
+            assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");
+            assert!(refused.contains("cargo.test"), "{refused}");
+            let mut store = lince_worker::Discard;
+            let jobs = Jobs {
+                tools: &tools,
+                shim: Path::new("/nonexistent/lince-bounded-worker"),
+                scratch: scratch.path(),
+                budget: &budget,
+                cancel: &cancel,
+                store: &mut store,
+            };
+            let refused = super::super::emulation::build(&inputs, jobs).unwrap_err();
+            assert!(refused.contains("S3's ESP Rust toolchain"), "{refused}");
+            assert!(refused.contains("cargo.build"), "{refused}");
+        }
+        let steps = plan(&root, &select(&own)).expect("the C3's own toolchain is taken");
+        assert_eq!(steps.len(), 3);
     }
 }

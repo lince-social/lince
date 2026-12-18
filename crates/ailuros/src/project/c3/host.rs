@@ -106,6 +106,7 @@ pub fn run(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<(Stri
             "The program selected for cargo.test is absent; select it again in Tools".into(),
         );
     }
+    super::own_toolchain(adapter.id, &provider.path)?;
     if !provider.reviewed {
         return Err(format!(
             "The program selected for cargo.test reports version {}, which is not reviewed: {}",

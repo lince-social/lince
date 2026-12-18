@@ -8,19 +8,31 @@ name: Ailuros tests
 # The `cases` and `scale` groups build the application and run its Ailuros `.case` files through
 # `lince-interface drive` instead of `cargo test`.
 #
-# `cad-workers` is a job of its own, outside the matrix: it builds the brepkit and OCCT kernel
-# workers from their own manifests in Ubuntu 26.04 (whose OCCT has TKDESTEP) and runs the ignored
-# 04 qualification test `lince-laboratory --test ailuros_cad_workers` against them.
+# `cad-workers` is a job of its own, outside the matrix: it builds all six kernel workers (OCCT,
+# truck, monstertruck, SolidCraft, arris, brepkit) from their own manifests in Ubuntu 26.04 (whose
+# OCCT has TKDESTEP) and runs the ignored 04 tests `lince-laboratory --test ailuros_cad_workers`
+# against them: brepkit's qualification, and the release rule that must select the packaged
+# kernel (`kernels::RELEASED_DRIVER`) on the trials of all six.
 #
 # `firmware-target` is a job of its own too: it installs the C3 project's pinned toolchain beside
 # the repository's, builds espflash 3.3.0 and the bounded-worker shim, and runs the ignored 14 test
 # `lince-ailuros --test firmware_chain` (host test, RISC-V library, board image through isolated
 # jobs, stale and S3 images refused before any device).
 #
+# `s3-regression` is the S3's own worker, apart from `firmware-target`: in `nix develop
+# .#ailuros-rust` (ESP-IDF 5.5.2, espup) it runs the ignored 14 test that links the S3's iroh
+# qualification image in full with ESP Rust esp-1.93.0.0, the optimized link where ESP Rust 1.97's
+# known codegen regression shows and `cargo check` did not, beside the compiler gate that refuses
+# that compiler. Then it gives the ESP Rust `cargo` it installed to the C3 chain, stated as a
+# reviewed 1.93.0, and requires refusal before any job (`iroh_sdk`
+# `a_c3_request_refuses_the_s3_workers_own_toolchain`).
+#
 # `ngspice-reference` is a job of its own as well: it takes ngspice from `nix develop
-# .#ailuros-tools`, builds the bounded-worker shim and runs the ignored 13 test
-# `lince-interface --lib loaded_probe_with_ngspice` (the reference comparison with ngspice present,
-# through the confined worker the Castle dispatches).
+# .#ailuros-tools`, builds the bounded-worker shim and runs the ignored 13 tests
+# `lince-interface --lib _with_ngspice`: `loaded_probe_with_ngspice` (the reference comparison
+# with ngspice present, through the confined worker the Castle dispatches) and
+# `circuit_study_with_ngspice` (a circuit study's operating point, transistor, zener, NTC and
+# motor included, solved again by ngspice through the same worker).
 #
 # `kicad-reference` is a job of its own: it takes `kicad-cli`, `xmllint` and the IPC-2581C schema
 # from `nix develop .#ailuros-tools` and runs every ignored lince-ecad test that compares with
@@ -78,6 +90,7 @@ jobs:
       tests: ${{ steps.select.outputs.tests }}
       cad: ${{ steps.select.outputs.cad }}
       firmware: ${{ steps.select.outputs.firmware }}
+      s3: ${{ steps.select.outputs.s3 }}
       ngspice: ${{ steps.select.outputs.ngspice }}
       kicad: ${{ steps.select.outputs.kicad }}
       graph: ${{ steps.select.outputs.graph }}
@@ -115,7 +128,7 @@ jobs:
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
           # Groups that are jobs of their own, outside the matrix.
-          separate = {"cad-workers", "firmware-target", "ngspice-reference", "kicad-reference", "graph", "installed"}
+          separate = {"cad-workers", "firmware-target", "s3-regression", "ngspice-reference", "kicad-reference", "graph", "installed"}
           wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or [*groups, *sorted(separate)]
           unknown = sorted(set(wanted) - set(groups) - separate)
           if unknown:
@@ -132,6 +145,7 @@ jobs:
               print(f"tests={'true' if include else 'false'}", file=out)
               print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
               print(f"firmware={'true' if 'firmware-target' in wanted else 'false'}", file=out)
+              print(f"s3={'true' if 's3-regression' in wanted else 'false'}", file=out)
               print(f"ngspice={'true' if 'ngspice-reference' in wanted else 'false'}", file=out)
               print(f"kicad={'true' if 'kicad-reference' in wanted else 'false'}", file=out)
               print(f"graph={'true' if 'graph' in wanted else 'false'}", file=out)
@@ -364,18 +378,18 @@ jobs:
           toolchain: ${{ steps.toolchain.outputs.version }}
       # Before linux-build sets the workspace RUSTFLAGS: the workers are separate workspaces built
       # as stage-checks.yml builds them.
-      - name: Build the brepkit and OCCT workers
+      - name: Build the six kernel workers
         shell: bash
         run: |
           set -euo pipefail
-          for adapter in brepkit occt; do
+          for adapter in occt truck monstertruck solidcraft arris brepkit; do
             cargo build --release --manifest-path "crates/laboratory/cad-workers/$adapter/Cargo.toml" \
               --target-dir "$PWD/target/cad"
+            ls -l "target/cad/release/lince-cad-$adapter"
           done
-          ls -l target/cad/release/lince-cad-brepkit target/cad/release/lince-cad-occt
       # lince-laboratory's own build inputs, as the `laboratory` group installs them.
       - uses: ./.github/actions/linux-build
-      - name: Qualify brepkit against the closed forms and the OCCT reference
+      - name: Qualify brepkit and select the released kernel on all six workers' trials
         shell: bash
         run: |
           set -euo pipefail
@@ -459,6 +473,70 @@ jobs:
           path: ${{ runner.temp }}/out/firmware-target.log
           retention-days: 14
 
+  # Ailuros 14, existing projects: "Run the known S3 regression on its own worker. Verify that a C3
+  # request cannot silently use it." ESP Rust 1.97 miscompiles the S3's iroh dependency set at full
+  # optimization, and `cargo check` alone did not catch it (crates/ailuros/TESTING.txt). Its own
+  # worker is the `ailuros-rust` shell with the ESP Rust esp-1.93.0.0 that espup installs here;
+  # nothing of the C3's `firmware-target` job is shared with it. The tests are built outside the
+  # shell with the repository's toolchain and Ubuntu libraries, as `ngspice-reference` builds its
+  # test, and run inside it.
+  s3-regression:
+    needs: plan
+    if: ${{ needs.plan.outputs.s3 == 'true' }}
+    name: s3-regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - name: Refuse the regressed and unpinned compilers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-ailuros --lib \
+            compiler_gate_rejects_the_known_codegen_regression_and_unpinned_versions \
+            2>&1 | tee "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Build the S3 SDK tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          binary=$(cargo test --locked -p lince-ailuros --test iroh_sdk --no-run \
+            --message-format=json | jq -r \
+            'select(.profile.test == true and .target.name == "iroh_sdk") | .executable')
+          test -x "$binary"
+          echo "IROH_SDK=$binary" >> "$GITHUB_ENV"
+      - name: Link the S3 qualification image on the S3's own worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix develop .#ailuros-rust --command "$IROH_SDK" --ignored --exact --nocapture \
+            exported_iroh_qualification_links_and_produces_guarded_images \
+            2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Refuse the S3 worker's toolchain for a C3 request
+        shell: bash
+        run: |
+          set -euo pipefail
+          LINCE_S3_CARGO=$(nix develop .#ailuros-rust --command \
+            rustup which --toolchain esp-1.93.0.0 cargo)
+          export LINCE_S3_CARGO
+          "$IROH_SDK" --ignored --exact --nocapture \
+            a_c3_request_refuses_the_s3_workers_own_toolchain \
+            2>&1 | tee -a "$RUNNER_TEMP/out/s3-regression.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-s3-regression
+          path: ${{ runner.temp }}/out/s3-regression.log
+          retention-days: 14
+
   # Ailuros 13: "Test `loaded_probe` through the editor. … Repeat the reference comparison with
   # ngspice absent and present." The absent half runs in the `interface` group; this is the present
   # half. ngspice comes from the tools shell the plan names, and only ngspice: the test is built
@@ -502,13 +580,13 @@ jobs:
           set -euo pipefail
           cargo build --locked -p lince-worker --bin lince-bounded-worker
           echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
-      - name: Run loaded_probe_with_ngspice
+      - name: Run loaded_probe_with_ngspice and circuit_study_with_ngspice
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
           export RUST_MIN_STACK=33554432
-          cargo test --locked -p lince-interface --lib loaded_probe_with_ngspice -- --ignored \
+          cargo test --locked -p lince-interface --lib _with_ngspice -- --ignored \
             --nocapture 2>&1 | tee "$RUNNER_TEMP/out/ngspice-reference.log"
       - name: Upload the log
         if: ${{ !cancelled() }}
@@ -526,7 +604,8 @@ jobs:
   #     turned_offset_and_back_side_lands_are_delivered_where_kicad_delivers_them,
   #     every_ipc2581_delivery_validates_against_the_published_schema (also xmllint and the schema),
   #     j1_reads_back_in_kicad_as_lince_imports_it
-  #   kicad: every_sheet_partition_is_the_one_kicad_derives
+  #   kicad: every_sheet_partition_is_the_one_kicad_derives,
+  #     a_split_symbol_with_stacked_pads_partitions_as_kicad_derives (09's explicit terminal map)
   # The tools come from the shell; the tests are built with the `ecad` group's toolchain and
   # Ubuntu libraries, as `ngspice-reference` builds its test.
   kicad-reference:
@@ -566,12 +645,39 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           cargo test --locked -p lince-ecad --test kicad_reference --test kicad -- --ignored \
             --nocapture 2>&1 | tee "$RUNNER_TEMP/out/kicad-reference.log"
+      # Authoring, "Support independent checks with KiCad CLI": the Castle's own check, run by the
+      # confined worker. The confined job unshares a user and a network namespace; Ubuntu 24.04's
+      # AppArmor denies an unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Install the tools the interface test links
+        run: bash .github/actions/linux-build/ubuntu.sh ffmpeg
+      - name: Build the bounded-worker shim
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince-worker --bin lince-bounded-worker
+          echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
+      - name: Run the Castle's KiCad check with kicad-cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUST_MIN_STACK=33554432
+          cargo test --locked -p lince-interface --lib \
+            the_divider_checked_with_kicad_cli_agrees_with_its_sheet -- --ignored --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/out/kicad-check.log"
       - name: Upload the log
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: ailuros-logs-kicad-reference
-          path: ${{ runner.temp }}/out/kicad-reference.log
+          path: |
+            ${{ runner.temp }}/out/kicad-reference.log
+            ${{ runner.temp }}/out/kicad-check.log
           retention-days: 14
 
   # Ailuros Authoring: "Wire the new crates into the root Cargo workspace and the relevant
@@ -648,7 +754,9 @@ jobs:
           mkdir -p target
           cargo xtask park release --target "$BUILD_TARGET" > target/release-build-info.json
       # The archive keeps `build.yml`'s "Package Linux binary" layout: the retest reads
-      # `lince/bin/lince` from it, the compiled ELF itself.
+      # `lince/bin/lince` from it, the compiled ELF itself, with the released solid evaluator
+      # (04, `kernels::RELEASED_DRIVER`) beside it, which `cargo xtask park release` built for the
+      # target and placed beside the application.
       - name: Package the binary
         shell: bash
         run: |
@@ -657,6 +765,9 @@ jobs:
           [[ $(od -An -tx1 -N4 "$executable" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected an ELF executable' >&2; exit 1; }
           root=$RUNNER_TEMP/package
           install -Dm755 "$executable" "$root/lince/bin/lince"
+          kernel=$(dirname "$executable")/lince-cad-brepkit
+          [[ $(od -An -tx1 -N4 "$kernel" | tr -d ' \n') == 7f454c46 ]] || { echo 'Expected the lince-cad-brepkit ELF beside the application' >&2; exit 1; }
+          install -Dm755 "$kernel" "$root/lince/bin/lince-cad-brepkit"
           tar -I 'gzip -1' -cf "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" -C "$root" lince
       - name: Retest with no external provider
         shell: bash

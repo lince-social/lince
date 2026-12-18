@@ -568,9 +568,28 @@ fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 .find(|(project, folder, _)| *project == shared.project && *folder == controller.folder)
                 .map(|(_, _, results)| results.line(stage, &now))
                 .unwrap_or_else(|| Results::default().line(stage, &now));
+            if stage == Stage::Simulation
+                && let Some(note) = emulator_note(&shared.session.borrow(), &controller)
+            {
+                return Arc::from(format!("{line} · {note}"));
+            }
             Arc::from(line)
         });
     }
+}
+
+/// What the Simulation line adds when no emulator speaks for the target image (Ailuros 14,
+/// existing projects: "A missing emulator must leave source editing and host tests available"):
+/// the chip, the reason, and that host tests, the target build and the IDE never wait on one.
+/// `None` when an emulator does, or when the target does not read.
+fn emulator_note(session: &Session, controller: &Controller) -> Option<String> {
+    let (target, _, _) = target_and_pins(session, controller).ok()?;
+    let why = lince_ailuros::project::c3::emulation::emulator_for(&target.chip).err()?;
+    Some(format!(
+        "no emulator for the {} image: {why}. Run host tests, Build target and Edit in IDE stay \
+         available; Build for emulation runs only the portable half",
+        target.chip
+    ))
 }
 
 #[cfg(test)]
@@ -710,5 +729,42 @@ mod tests {
             Some(&controller)
         );
         assert_eq!(member(&reopened, &controller, "pins.json").unwrap(), mapped);
+    }
+
+    /// 14, existing projects: "A missing emulator must leave source editing and host tests
+    /// available." No emulator speaks for the builder's C3 image. The Simulation line says so for
+    /// the target it reads, and an IDE save, the host tests and the target build go on, each asked
+    /// of the edited source. Emulation alone waits on an emulator.
+    #[test]
+    fn a_missing_emulator_leaves_editing_host_tests_and_the_target_build() {
+        use lince_ailuros::project::c3::emulation;
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let (design, [slot, _]) = two_placements(&mut session);
+        give_gpio(&mut session, design);
+        let controller =
+            add_in(&mut session, slot, &slot.to_string(), "Head").expect("firmware is added");
+
+        let (target, _, _) = target_and_pins(&session, &controller).expect("the target reads");
+        assert_eq!(target.chip, "esp32c3");
+        let missing = emulation::emulator_for(&target.chip).expect_err("no emulator for a C3");
+        let note = emulator_note(&session, &controller).expect("the Simulation line says so");
+        assert!(note.contains("esp32c3") && note.contains(&missing), "{note}");
+        assert!(note.contains("Run host tests") && note.contains("Edit in IDE"), "{note}");
+
+        // Edit in IDE: its save stages the edit in the project, with Undo.
+        let path = controller.path("src/sample.rs");
+        let edited = super::super::members::text_in(&session, &path).expect("the source reads")
+            + "\n// edited with no emulator\n";
+        assert!(super::super::members::stage_in(&mut session, &path, &edited).expect("staged"));
+        assert_eq!(session.bytes_of(&path), Some(edited.as_bytes()));
+
+        // The host tests and the target build are asked of the edited source.
+        let host = build::host_tests_spec(&session, &controller).expect("host tests stay");
+        assert_eq!(host.settings["files"][&path], edited.as_str());
+        let built = build::spec(&session, &controller).expect("the target build stays");
+        assert_eq!(built.settings["files"][&path], edited.as_str());
+
+        // The emulator of the portable half speaks for its own chip only.
+        emulation::emulator_for(emulation::EMULATED).expect("the RV32I subset is emulated");
     }
 }

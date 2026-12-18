@@ -35,6 +35,16 @@ use crate::Result;
 
 /// The target the Laboratory emulator executes.
 pub const TARGET: &str = "riscv32i-unknown-none-elf";
+/// The chip the Laboratory emulator speaks for: its RV32I subset with labelled peripherals.
+pub const EMULATED: &str = "laboratory-rv32i";
+
+/// Whether an emulator speaks for an image built for `chip`, or why none does
+/// ([`lince_firmware_build::certifies`]). None does for the C3: its image and peripherals are
+/// validated on the board. A missing emulator closes only emulation: source editing, host tests
+/// and the target build never ask this (Ailuros 14, existing projects).
+pub fn emulator_for(chip: &str) -> Result<()> {
+    lince_firmware_build::certifies(chip).map_err(|refused| refused.reason())
+}
 /// Where the linked program is kept inside the controller's `build/` folder.
 pub const ELF: &str = "emulation.elf";
 /// The controller's own portable sources, by their path in its firmware project.
@@ -247,6 +257,7 @@ pub fn build(project: &BTreeMap<String, Vec<u8>>, jobs: Jobs) -> Result<(Vec<u8>
             "The program selected for {BUILD_CAPABILITY} is absent; select it again in Tools"
         ));
     }
+    super::own_toolchain(adapter.id, &provider.path)?;
     if !provider.reviewed {
         return Err(format!(
             "The program selected for {BUILD_CAPABILITY} reports version {}, which is not \

@@ -103,7 +103,8 @@ jobs:
         run: |
           import json, os
           # name: (packages, cargo test arguments after the package list, extra Ubuntu packages)
-          # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features)
+          # or, for a drive group: (package, "", extra Ubuntu packages, drive arguments, features,
+          # cargo test arguments whose log the drive counts in its verification tally)
           groups = {
               "ecad": ("lince-ecad", "", ""),
               "project": ("lince-ailuros lince-ailuros-package lince-ailuros-project lince-firmware-build", "", ""),
@@ -124,7 +125,9 @@ jobs:
               "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source", ""),
               # The null host: the runners' llvmpipe lacks the Vulkan fences the headless Stage
               # needs, so `painted` checks run only on a machine with a GPU.
-              "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
+              # The Rust tests run first at this revision; the drive counts their log with the cases'
+              # results in its Ailuros verification tally (`Verification.lingua`, line 7).
+              "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", "", "--lib"),
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
           # Groups that are jobs of their own, outside the matrix.
@@ -138,8 +141,8 @@ jobs:
               if g in separate:
                   continue
               packages, args, apt, *drive = groups[g]
-              drive, features = drive or ("", "")
-              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features})
+              drive, features, tests = (list(drive) + ["", "", ""])[:3]
+              include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features, "tests": tests})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
               print(f"tests={'true' if include else 'false'}", file=out)
@@ -204,6 +207,8 @@ jobs:
           DRIVE: ${{ matrix.drive }}
           GROUP: ${{ matrix.group }}
           FEATURES: ${{ matrix.features }}
+          TESTS: ${{ matrix.tests }}
+          REVISION: ${{ github.sha }}
           WGPU_BACKEND: vulkan
         run: |
           # Keep going after a failing package: every package gets its log and status line.
@@ -227,6 +232,15 @@ jobs:
             features=()
             [[ -n $FEATURES ]] && features=(--features "$FEATURES")
             name=drive-$GROUP
+            if [[ -n $TESTS ]]; then
+              # The test log the tally reads, headed by the revision it ran at: a log for any
+              # other revision is counted stale.
+              read -ra tests <<< "$TESTS"
+              log=$out/verification-tests.log
+              { echo "revision $REVISION"; cargo test --locked --no-fail-fast -p "$PACKAGES" "${tests[@]}" 2>&1; } | tee "$log"
+              echo "verification-tests ${PIPESTATUS[0]}" >> "$out/status.txt"
+              drive+=(--tests "$log" --revision "$REVISION" --report "$out/$name-report.json")
+            fi
             cargo build --locked -p "$PACKAGES" "${features[@]}" 2>&1 | tee "$out/$name.log"
             build=${PIPESTATUS[0]}
             if (( build == 0 )); then
@@ -330,6 +344,7 @@ jobs:
           name: ailuros-logs-${{ matrix.group }}
           path: |
             ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/*-report.json
             ${{ runner.temp }}/out/status.txt
             ${{ runner.temp }}/out/summary.md
           retention-days: 14

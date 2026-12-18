@@ -1626,75 +1626,135 @@
   {
    "item": "Verification.lingua#902b19b0b2cd",
    "record": "r_4M6AMDHHXCP5G3M4H4V8TECQ72",
-   "action": "Report counts per operation and evidence type",
+   "action": "Report counts per operation and evidence type and close a milestone only when all is current",
    "module": "crates/interface/src/driver/verification.rs",
-   "ui": "drive report",
-   "capability": "verification report",
+   "ui": "drive --suite ailuros --tests LOG --revision ID --needs CAPS",
+   "capability": "verification tally",
    "fixture": "generated in the test from fixed inputs; no external fixture",
    "claims": [
     {
-     "claim": "Counts per operation and evidence type",
+     "claim": "Counts per operation and evidence type, a stale result outstanding, optional work apart",
      "kind": "process",
      "test": {
-      "planned": "verification_counts_per_operation"
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "counts_per_operation_and_kind_and_a_milestone_closes_only_when_all_is_current"
+      }
      },
-     "positive": "required, passed, failed, inconclusive, blocked and unrun",
-     "failure": "a stale result counts as outstanding",
-     "expected": "the counts",
+     "positive": "passed, failed, inconclusive, blocked and unrun each counted",
+     "failure": "a log of another revision is stale and never passed",
+     "expected": "1 passed, 1 failed, 1 blocked, 1 inconclusive per the synthetic record",
+     "independent": "the synthetic results, counted by hand",
+     "units": "checks",
+     "tolerance": "exact",
+     "evidence": "the report tally"
+    },
+    {
+     "claim": "A milestone closes only with every required check current and passing, no missing mapping and no unexplained difference",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "counts_per_operation_and_kind_and_a_milestone_closes_only_when_all_is_current"
+      }
+     },
+     "positive": "all current and passing closes",
+     "failure": "one unmapped item or one unexplained difference keeps it open",
+     "expected": "closes true, then false",
      "independent": "the record and the run",
      "units": "checks",
      "tolerance": "exact",
-     "evidence": "the report"
+     "evidence": "the report tally"
     },
     {
-     "claim": "A milestone closes only with zero missing mappings",
+     "claim": "A test log is read by its revision and outcomes",
      "kind": "process",
      "test": {
-      "planned": "a_milestone_closes_only_when_every_required_check_is_current"
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "a_test_log_reads_its_revision_and_each_outcome"
+      }
      },
-     "positive": "all current and passing closes",
-     "failure": "one missing mapping keeps it open",
-     "expected": "open",
-     "independent": "the record",
-     "units": "checks",
+     "positive": "ok and FAILED read by name",
+     "failure": "an ignored test is not counted as run",
+     "expected": "revision abc123, one: [true, true]",
+     "independent": "the log text",
+     "units": "tests",
      "tolerance": "exact",
-     "evidence": "the report"
+     "evidence": "the test output"
     }
    ]
   },
   {
    "item": "Verification.lingua#3a3da6ee2934",
    "record": "r_4M6AMDHHXCP5G3M4H4V8TECQ72",
-   "action": "Store what reproduces a result and reopen without tools",
-   "module": "crates/interface/src/driver/verification.rs",
-   "ui": "drive report",
-   "capability": "evidence storage",
-   "fixture": "generated in the test from fixed inputs; no external fixture",
+   "action": "Store what reproduces a result, keep reports outside the design, redact, and follow a decision after reopening",
+   "module": "crates/interface/src/driver/ailuros_project/kept.rs",
+   "ui": "Workspace → Ailuros Project Castle → Dependencies → Keep result, Cite kept result, Follow decision",
+   "capability": "kept results and the drive report",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
    "claims": [
     {
-     "claim": "The result keeps recipe, read set, digests and first divergence",
-     "kind": "process",
+     "claim": "A kept result stores recipe, read set, fixture, build and provider, input order, seed, expected and observed values, first divergence and artifact digests, derived",
+     "kind": "calculation",
      "test": {
-      "planned": "a_result_keeps_what_reproduces_it"
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/kept.rs",
+       "name": "a_kept_result_reproduces_and_a_decision_is_followed_to_its_inputs_after_reopening"
+      }
      },
-     "positive": "every field stored",
-     "failure": "a private input is redacted",
-     "expected": "the stored fields",
-     "independent": "the package roles",
+     "positive": "every field present, staged derived from its read set",
+     "failure": "a result this Castle did not solve is refused",
+     "expected": "the read set digest equals jobs::read_digest of the evidence",
+     "independent": "the session evidence, read independently of the record",
      "units": "none",
      "tolerance": "exact",
-     "evidence": "the saved evidence"
+     "evidence": "the kept member"
     },
     {
-     "claim": "Reopened without tools a decision is followed to its inputs",
+     "claim": "A case result keeps what reproduces it in the test-run report, outside the design",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "a_case_result_keeps_what_reproduces_it"
+      }
+     },
+     "positive": "case and fixtures by digest, first divergence at its line",
+     "failure": "a report named as a project file is refused",
+     "expected": "line 4, it read 2.4",
+     "independent": "the synthetic result",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the drive report"
+    },
+    {
+     "claim": "Local grants and private inputs are redacted",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/verification.rs",
+       "name": "local_grants_private_inputs_and_local_paths_are_redacted_and_named"
+      }
+     },
+     "positive": "package paths stay",
+     "failure": "a grant and an absolute path are replaced and named",
+     "expected": "three pointers",
+     "independent": "the input JSON",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Reopened in a new process with no tool, a decision is followed to its inputs",
      "kind": "authoring",
      "test": {
-      "planned": "a_decision_is_followed_to_its_inputs_offline"
+      "case": "ailuros_kept_result"
      },
-     "positive": "the inputs are reached",
-     "failure": "a missing input is named",
-     "expected": "the input digests",
-     "independent": "the archive",
+     "positive": "every input current after reopening",
+     "failure": "keeping with nothing selected is refused",
+     "expected": "holds · evidence/kept/implementations-…",
+     "independent": "the archive the case saved",
      "units": "none",
      "tolerance": "exact",
      "evidence": "the drive report"

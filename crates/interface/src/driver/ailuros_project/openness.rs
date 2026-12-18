@@ -178,6 +178,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    super::kept::controls(w, section, view, id);
     rows(w, section, view);
     let v = view.clone();
     look::status(w, section, "Dependency review", move |w| {
@@ -250,7 +251,7 @@ fn dependency(shared: &Shared, id: &str) -> Result<ObjectRef, Error> {
 }
 
 /// The item a command acts on: the typed id, or the selected dependency when none was typed.
-fn named(shared: &Shared, typed: &str) -> Result<String, String> {
+pub(super) fn named(shared: &Shared, typed: &str) -> Result<String, String> {
     let typed = typed.trim();
     if !typed.is_empty() {
         return Ok(typed.to_owned());
@@ -345,7 +346,7 @@ pub(crate) fn accepting(
 }
 
 /// The decision on `item` as recorded, with `result` added to its evidence.
-fn cited(session: &Session, item: &str, result: &ObjectRef) -> Result<Decision, String> {
+pub(super) fn cited(session: &Session, item: &str, result: &ObjectRef) -> Result<Decision, String> {
     let mut decision = session.review().decision(item).cloned().ok_or_else(|| {
         format!("{item} has no recorded decision: accept it first, then cite what supports it")
     })?;
@@ -569,8 +570,8 @@ pub(crate) fn native_check(
         Err(Error::Refused(failed.join("; ")))
     };
     super::workload::job();
-    let landed = session
-        .run_local(spec, move |_| outputs)
+    // Through the kept-results runner, so `Keep result` can store what it answered.
+    let landed = super::kept::run_local(session, spec, move |_| outputs)
         .map_err(|e| e.to_string())?;
     if !failed.is_empty() {
         return Err(format!(

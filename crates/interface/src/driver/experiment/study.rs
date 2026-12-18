@@ -1654,17 +1654,17 @@ pub fn record(
         waveforms.push_str(&format!("{seconds:e},{},{volts:e}\n", cell(terminal)));
     }
     crate::driver::ailuros_project::workload::job();
-    session
-        .run_local(spec, move |_| {
-            Ok(match kind {
-                JobKind::NativeTransient => BTreeMap::from([
-                    ("waveforms.csv".to_owned(), waveforms.into_bytes()),
-                    ("events.json".to_owned(), summary),
-                ]),
-                _ => BTreeMap::from([("operating-point.json".to_owned(), summary)]),
-            })
+    // Through the kept-results runner, so `Keep result` can store what the study answered.
+    crate::driver::ailuros_project::kept::run_local(session, spec, move |_| {
+        Ok(match kind {
+            JobKind::NativeTransient => BTreeMap::from([
+                ("waveforms.csv".to_owned(), waveforms.into_bytes()),
+                ("events.json".to_owned(), summary),
+            ]),
+            _ => BTreeMap::from([("operating-point.json".to_owned(), summary)]),
         })
-        .map_err(|e| e.to_string())
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// What [`record`] did, in the words that lead the study's notice. A superseded result is kept

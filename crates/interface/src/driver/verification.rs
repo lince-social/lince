@@ -41,7 +41,6 @@
 //! release keeps it listed there.
 
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
 use std::path::Path;
 
 use serde::Deserialize;
@@ -801,6 +800,121 @@ pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde
     })
 }
 
+/// This program's identity: its package version, the revision it was built from when the build
+/// stated one (`LINCE_REVISION`), and whether it is an optimized build.
+pub fn build() -> serde_json::Value {
+    serde_json::json!({
+        "program": env!("CARGO_PKG_NAME"),
+        "version": env!("CARGO_PKG_VERSION"),
+        "revision": option_env!("LINCE_REVISION"),
+        "optimized": !cfg!(debug_assertions),
+    })
+}
+
+/// Keys whose values are local grants or private inputs: never stored, whatever they hold.
+const PRIVATE: [&str; 8] = [
+    "grant", "grants", "token", "secret", "password", "credential", "account", "home",
+];
+
+/// Whether `text` names a place on this machine: an absolute path or a file URL.
+fn local(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with('/')
+        || t.starts_with("file:")
+        || t.starts_with('~')
+        || t.as_bytes().get(1..3) == Some(&b":\\"[..])
+        || t.contains("/home/")
+        || t.contains("/tmp/")
+}
+
+/// Replaces every local grant, private input and local path in `value` with `"(redacted)"` and
+/// returns where, as JSON pointers. Package paths (`electronics/divider.kicad_sch`) stay.
+pub fn redact(value: &mut serde_json::Value) -> Vec<String> {
+    fn walk(value: &mut serde_json::Value, at: &str, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, inner) in map.iter_mut() {
+                    let here = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
+                    if PRIVATE.contains(&key.to_lowercase().as_str()) && !inner.is_null() {
+                        *inner = serde_json::json!("(redacted)");
+                        out.push(here);
+                    } else {
+                        walk(inner, &here, out);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for (i, inner) in items.iter_mut().enumerate() {
+                    walk(inner, &format!("{at}/{i}"), out);
+                }
+            }
+            serde_json::Value::String(text) if local(text) => {
+                *text = "(redacted)".to_owned();
+                out.push(at.to_owned());
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(value, "", &mut out);
+    out
+}
+
+/// Lowercase hexadecimal SHA-256.
+pub fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What a test run reproduces from, for one case result of a drive report: kept in the report,
+/// never in a design. The recipe is the case, by name and digest; the read set the fixtures it
+/// was given, each with its digest; then this build, the providers it configured, its place in
+/// the run's order, the seed (none: a case takes no random input), the first failing step as the
+/// expected and observed values and the first divergence, and each picture it left by digest.
+/// Local paths are redacted.
+pub fn reproduce(
+    order: usize,
+    case: &str,
+    source: &[u8],
+    read: &[(String, String)],
+    providers: &[String],
+    result: &serde_json::Value,
+) -> serde_json::Value {
+    let failure = &result["failure"];
+    let decided = failure["line"].is_number();
+    let artifacts: BTreeMap<String, String> = result["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["picture"].as_str())
+        .filter_map(|path| {
+            let bytes = std::fs::read(path).ok()?;
+            let name = Path::new(path).file_name()?.to_string_lossy().into_owned();
+            Some((name, sha256(&bytes)))
+        })
+        .collect();
+    let mut record = serde_json::json!({
+        "order": order,
+        "recipe": { "case": case, "sha256": sha256(source) },
+        "fixture": sha256(source),
+        "read": read.iter().map(|(name, digest)| serde_json::json!({ "input": name, "sha256": digest })).collect::<Vec<_>>(),
+        "build": build(),
+        "providers": providers,
+        "seed": serde_json::Value::Null,
+        "passed": result["passed"],
+        "expected": if decided { failure["step"].clone() } else { serde_json::Value::Null },
+        "observed": if decided { failure["reason"].clone() } else { serde_json::Value::Null },
+        "first_divergence": if decided {
+            serde_json::json!({ "line": failure["line"], "step": failure["step"], "reason": failure["reason"] })
+        } else {
+            serde_json::Value::Null
+        },
+        "artifacts": artifacts,
+    });
+    let redacted = redact(&mut record);
+    record["redacted"] = serde_json::json!(redacted);
+    record
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -819,6 +933,58 @@ mod tests {
         let mut all = checked.problems;
         all.extend(checked.unmapped);
         assert!(all.is_empty(), "{}", all.join("\n"));
+    }
+
+    /// Local grants, private inputs and local paths are redacted wherever they stand, and named
+    /// by pointer; package paths stay.
+    #[test]
+    fn local_grants_private_inputs_and_local_paths_are_redacted_and_named() {
+        let mut value = serde_json::json!({
+            "read": { "electronics/divider.kicad_sch": "ab12" },
+            "settings": { "grant": "folder 7", "parameters": { "out": "/home/someone/out.csv" } },
+            "notes": ["kept in file:///tmp/x", "a package path: bench/contacts.csv"],
+            "Token": null,
+        });
+        let mut redacted = redact(&mut value);
+        redacted.sort();
+        assert_eq!(redacted, vec!["/notes/0", "/settings/grant", "/settings/parameters/out"]);
+        assert_eq!(value["read"]["electronics/divider.kicad_sch"], "ab12");
+        assert_eq!(value["settings"]["grant"], "(redacted)");
+        assert_eq!(value["notes"][1], "a package path: bench/contacts.csv");
+        assert!(value["Token"].is_null(), "nothing to redact");
+    }
+
+    /// A case result's reproduction record: the case and its fixtures by digest, this build, its
+    /// providers, its order, no seed, and its first failing step as expected, observed and first
+    /// divergence, with each picture by digest and no local path.
+    #[test]
+    fn a_case_result_keeps_what_reproduces_it() {
+        let dir = std::env::temp_dir().join(format!("lince-reproduce-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let picture = dir.join("before.png");
+        std::fs::write(&picture, b"png").expect("a picture");
+        let result = serde_json::json!({
+            "case": "c", "passed": false,
+            "steps": [{ "line": 3, "picture": picture.to_string_lossy() }],
+            "failure": { "line": 4, "step": "wait for label \"V\" value \"2.5\"", "reason": "it read 2.4" },
+        });
+        let read = [("Divider.ailuros".to_owned(), sha256(b"card"))];
+        let record = reproduce(2, "c", b"case c", &read, &["ngspice".to_owned()], &result);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(record["order"], 2);
+        assert_eq!(record["fixture"], serde_json::json!(sha256(b"case c")));
+        assert_eq!(record["read"][0]["sha256"], serde_json::json!(sha256(b"card")));
+        assert_eq!(record["build"]["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(record["providers"][0], "ngspice");
+        assert!(record["seed"].is_null());
+        assert_eq!(record["expected"], "wait for label \"V\" value \"2.5\"");
+        assert_eq!(record["observed"], "it read 2.4");
+        assert_eq!(record["first_divergence"]["line"], 4);
+        assert_eq!(record["artifacts"]["before.png"], serde_json::json!(sha256(b"png")));
+        assert!(!record.to_string().contains(&dir.to_string_lossy().to_string()));
+        // A run that never reached a deciding step has no divergence to name.
+        let undecided = serde_json::json!({ "case": "c", "passed": false, "failure": { "reason": "no record" } });
+        assert!(reproduce(0, "c", b"", &[], &[], &undecided)["first_divergence"].is_null());
     }
 
     /// The built-in pages are exactly the trail's pages that hold a checkbox, so no page escapes

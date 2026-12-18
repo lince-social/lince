@@ -346,7 +346,14 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                     _ => return Err("drive: --host needs null or headless (a case never runs in a window or on the displays)".into()),
                 }
             }
-            "--report" => o.report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
+            "--report" => {
+                let file = PathBuf::from(args.next().ok_or("--report needs a file")?);
+                // A test-run report is kept outside the design, never written as a project.
+                if file.extension().is_some_and(|x| x.eq_ignore_ascii_case("ailuros")) {
+                    return Err("--report names a project file: a test-run report is kept outside the design".into());
+                }
+                o.report = Some(file);
+            }
             "--stop" => o.stop = Some(PathBuf::from(args.next().ok_or("--stop needs a file")?)),
             "--pictures" => {
                 let dir = PathBuf::from(args.next().ok_or("--pictures needs a directory")?);
@@ -646,6 +653,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-dependencies.case"),
     ),
     (
+        "ailuros-kept-result.case",
+        include_str!("../../cases/ailuros-kept-result.case"),
+    ),
+    (
         "ailuros-unpack.case",
         include_str!("../../cases/ailuros-unpack.case"),
     ),
@@ -841,6 +852,36 @@ pub fn select(
         .filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection))
         .collect();
     Ok((chosen, rules))
+}
+
+/// Each case result's reproduction record ([`super::verification::reproduce`]): the case by its
+/// digest, the fixtures it was given by theirs, this build, its providers, its place in the run,
+/// and its first divergence.
+fn reproduced(cases: &[(PathBuf, Case)], results: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    use super::verification::{reproduce, sha256};
+    let example = sha256(super::ailuros_project::example_bytes());
+    results
+        .iter()
+        .enumerate()
+        .filter_map(|(order, result)| {
+            let name = result["case"].as_str()?;
+            let (file, case) = cases.iter().find(|(_, c)| c.name == name)?;
+            let source = std::fs::read(file).unwrap_or_default();
+            // The example archive every case can open; the fixtures its head lines placed.
+            let mut read = vec![("Divider.ailuros".to_owned(), example.clone())];
+            if case.schema1.is_some() {
+                read.push(("b43.json".to_owned(), sha256(B43)));
+            }
+            if case.kicad.is_some() {
+                read.push(("KiCad sample, from Divider.ailuros".to_owned(), example.clone()));
+            }
+            if let Some((_, upstream)) = &case.library {
+                let which = if *upstream { "upstream" } else { "current" };
+                read.push((format!("parts sample ({which}), built into this program"), String::new()));
+            }
+            Some(reproduce(order, name, &source, &read, &case.providers, result))
+        })
+        .collect()
 }
 
 /// The verification record for the [`AILUROS`] selection, which has checked it already: its
@@ -1889,6 +1930,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let keep = o.keep || failed > 0;
     // Credited only where a tie's whole journey ran, in order, and passed.
     let tied = requirements::report(&rules, &results);
+    let reproduce = reproduced(&cases, &results);
     // The cost marks the cases took, credited only on the recorded reference installation.
     let phases = super::cost::phases(&results);
     let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
@@ -1922,6 +1964,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         // The Ailuros verification record: each checklist item's claims and how each is checked,
         // a planned test and a trial named as such.
         "verification": verification_report(o, &results)?,
+        // What each case reproduces from: kept here, in the test-run report, never in a design.
+        "reproduce": reproduce,
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
@@ -1989,6 +2033,7 @@ mod tests {
         assert!(o.tests.as_deref().is_some_and(|t| t.is_absolute() && t.ends_with("t.log")));
         assert_eq!((o.revision.as_deref(), o.needs.as_slice()), (Some("r2"), &["logic".to_owned(), "fmi".to_owned()][..]));
         assert!(args(&["--revision", " ", "a.case"]).is_err() && args(&["--tests"]).is_err());
+        assert!(args(&["--report", "run.ailuros", "a.case"]).is_err(), "a report is never a project");
         let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
         assert_eq!(
             pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"),
@@ -2152,6 +2197,7 @@ mod tests {
             "ailuros_schema1_conversion",
             "ailuros_kicad_capture",
             "ailuros_dependencies",
+            "ailuros_kept_result",
             "ailuros_unpack",
             "ailuros_unpack_reopen",
             "ailuros_draft_crash",

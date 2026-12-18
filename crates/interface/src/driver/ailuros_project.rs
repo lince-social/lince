@@ -81,6 +81,7 @@ pub(crate) mod workload;
 mod lamps;
 mod library;
 mod members;
+pub(crate) mod kept;
 mod openness;
 pub(crate) mod opening;
 mod part;
@@ -94,6 +95,7 @@ pub(crate) mod superseded;
 mod tools;
 pub(crate) mod unpack;
 mod units;
+mod placement_keys;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -2158,6 +2160,7 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 assembly::controls(w, column, &built);
                 part::controls(w, column, &built);
                 units::controls(w, column, &built);
+                placement_keys::controls(w, column, &built);
                 requirements::controls(w, column, &built);
                 firmware::controls(w, column, &built);
                 members::controls(w, column, &built);

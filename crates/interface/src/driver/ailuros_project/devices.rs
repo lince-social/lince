@@ -21,9 +21,16 @@
 //! ESP32-S3 profiles are migration cases, whose device is never carried over to the new
 //! controller.
 //!
-//! **The live view is a Karma camera's.** `Watch live` attaches to a camera board's Signal; a USB
-//! camera of the computer running the Workspace and a scalar head are bound and answered here, and
-//! their live observation is refused with that reason.
+//! **Every unit is watched through what Ailuros already has** ([`heads`]): a camera board through
+//! the Cell's receiver and the camera feed's viewer, the scalar head through the readings the
+//! Cell accepted from its enrolled device, a USB camera through the media adapter's camera,
+//! painted into the same viewer. `Observation` shows beside the viewer the source, the units or
+//! frame size, the sequence, the time, the freshness and the connection state ([`observed`]),
+//! opening with whether it is a live reading, a recorded sample or a generated value.
+//!
+//! **The Rust firmware workflow names the same identity.** `Firmware identity` reads the
+//! enrollment stage 14 staged for the placement's firmware folder, and binding a C3 there is
+//! refused for any device but the one that folder enrolled.
 //!
 //! **The live view is the camera feed's own** ([`crate::driver::camera_feeds::live`]): `Watch live`
 //! runs that session for the placement's Signal, with the placement as the sensor occurrence, the
@@ -73,6 +80,8 @@ use super::{Castle, Shared, caption, describe, row_button};
 use crate::driver::camera_feeds::live;
 
 mod from_karma;
+mod heads;
+mod observed;
 
 /// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
 /// consumer requiring samples at most 100 ms old").
@@ -260,6 +269,23 @@ fn bind_in(
     };
     let id = id_of(object, slot);
     let unit = installed_unit(session, object)?;
+    // The C3's Rust firmware workflow enrolled one identity for this placement: the bound unit
+    // is that identity, so its readings are the ones the firmware signs.
+    if profile == Profile::Esp32C3
+        && let Candidate::Karma(device) = candidate
+        && let Some((path, enrolled)) = enrolled_here(session, &id)?
+        && enrolled.device_uid != device.uid
+    {
+        return Err(format!(
+            "{path} enrolled device {} for {} through the Rust firmware workflow, and {} is \
+             device {}. Add the enrolled device, or enroll this unit from the exported folder \
+             first",
+            enrolled.device_uid,
+            describe(object),
+            device.name,
+            device.uid
+        ));
+    }
     let mut all = Bindings::read(session.bytes_of(file::PATH))?;
     let bound = all.bind(&id, profile, candidate, &unit)?.clone();
     stage(session, &all, "Bind device")?;
@@ -488,6 +514,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let panel: Option<Rc<live::Panel>> = None;
     let panel = Rc::new(std::cell::RefCell::new(panel));
+    // The newest observation a scalar head's or a USB camera's session posts beside the viewer.
+    let observation = w.signal(None::<observed::Observed>);
     {
         let v = view.clone();
         let panel = panel.clone();
@@ -509,17 +537,6 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
                 Err(why) => return v.say(w, why),
             };
-            if binding.host() != Host::Controller || binding.kind != Kind::Camera {
-                return v.say(
-                    w,
-                    format!(
-                        "Watch live shows a camera board's frames from its Karma Signal, and {} is \
-                         bound as a {}. It stays bound and inactive.",
-                        binding.unit,
-                        binding.profile.name()
-                    ),
-                );
-            }
             let bench = bench(w);
             if bench
                 .live
@@ -544,16 +561,35 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     format!("{} states no interface it expects.", describe(&object)),
                 );
             };
-            let target = live::Target {
-                occurrence: describe(&object),
-                installation: recording::installation(&id, binding.session),
-                bound: live::Bound {
-                    binding: binding.clone(),
-                    content_type: interface.content_type.clone(),
-                    limit_ns: interface.max_age_ms.saturating_mul(1_000_000),
-                },
+            // Each unit through what Ailuros already has: a camera board through the Cell's
+            // receiver, a scalar head through its accepted readings, a USB camera through the
+            // media adapter's camera.
+            let started = match (binding.host(), binding.kind) {
+                (Host::Controller, Kind::Camera) => {
+                    let target = live::Target {
+                        occurrence: describe(&object),
+                        installation: recording::installation(&id, binding.session),
+                        bound: live::Bound {
+                            binding: binding.clone(),
+                            content_type: interface.content_type.clone(),
+                            limit_ns: interface.max_age_ms.saturating_mul(1_000_000),
+                        },
+                    };
+                    live::start(w, &shown, target)
+                }
+                (Host::Controller, Kind::Scalar) => {
+                    heads::readings(w, &shown, observation, binding.clone(), interface.clone())
+                }
+                (Host::Workspace, _) => heads::usb(
+                    w,
+                    v.item,
+                    &shown,
+                    observation,
+                    binding.clone(),
+                    interface.clone(),
+                ),
             };
-            match live::start(w, &shown, target) {
+            match started {
                 Ok(stop) => {
                     bench.live.borrow_mut().retain(|l| l.item != v.item);
                     bench.live.borrow_mut().push(Live {
@@ -567,13 +603,23 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     v.say(
                         w,
                         format!(
-                            "Watching {} live at {}, session {}. The binding is resolved against \
-                             this Cell's enrolment first; frames arrive only while the Cell's \
-                             receiver and the device's own access allow; Stop live view ends \
+                            "Watching {} live at {}, session {}, as a {}. {} Stop live view ends \
                              capture.",
                             binding.unit,
                             describe(&object),
-                            binding.session
+                            binding.session,
+                            binding.profile.name(),
+                            match binding.host() {
+                                Host::Controller => {
+                                    "The binding is resolved against this Cell's enrolment first; \
+                                     observations arrive only while the Cell's receiver and the \
+                                     device's own access allow."
+                                }
+                                Host::Workspace => {
+                                    "The camera is opened on this computer through its camera \
+                                     list, which refuses where physical cameras are not allowed."
+                                }
+                            }
                         ),
                     );
                 }
@@ -655,7 +701,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     devices_list(w, section, view);
-    answers(w, section, view, &panel);
+    answers(w, section, view, &panel, observation);
     *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
     // Closing this view ends its live session: the camera is released and its views revoked.
     let item = view.item;
@@ -866,6 +912,7 @@ fn answers(
     section: NodeIdx,
     view: &Rc<Castle>,
     panel: &Rc<std::cell::RefCell<Option<Rc<live::Panel>>>>,
+    observation: lince_content::reactive::Signal<Option<observed::Observed>>,
 ) {
     // Every answer reads the live view's latest observation, so it follows the session as it
     // starts, reports and ends.
@@ -936,10 +983,9 @@ fn answers(
             let bench = bench(w);
             if watching(&bench, v.item, &shared.project, &id, binding.session) {
                 return Arc::from(format!(
-                    "live · frames of Signal {} from unit {}, through the Cell's receiver · \
-                     reaches the view beside the feed",
-                    binding.signal.as_deref().unwrap_or("none"),
-                    binding.unit
+                    "live · unit {} · {} · reaches the view beside the feed",
+                    binding.unit,
+                    binding.source_line()
                 ));
             }
             let replays = bench.replays.borrow();
@@ -980,6 +1026,15 @@ fn answers(
                 }
             };
             let bench = bench(w);
+            let posted = w.get(observation);
+            if watching(&bench, v.item, &shared.project, &id, binding.session)
+                && (binding.host(), binding.kind) != (Host::Controller, Kind::Camera)
+            {
+                return Arc::from(posted.map_or_else(
+                    || "no observation yet · watching live".to_owned(),
+                    |o| o.freshness(),
+                ));
+            }
             if watching(&bench, v.item, &shared.project, &id, binding.session) {
                 let limit = bindings(&shared)
                     .ok()
@@ -1039,6 +1094,33 @@ fn answers(
                     "no observation · the consumer requires at most {FRESH_MS} ms"
                 )),
             }
+        });
+    }
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::status(w, section, "Observation", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from(observed::nothing("no project", FRESH_MS));
+            };
+            let _ = w.get(shared.turn);
+            let followed = follow(w, &p);
+            let posted = w.get(observation);
+            Arc::from(observation_line(w, &v, &shared, followed, posted))
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Firmware identity", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("none · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let (id, _) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return Arc::from(why),
+            };
+            let binding = bindings(&shared).ok().and_then(|all| all.of(&id).cloned());
+            Arc::from(firmware_identity(&shared.session.borrow(), &id, binding.as_ref()))
         });
     }
     {
@@ -1123,6 +1205,141 @@ fn answers(
         ));
         Arc::from(lines.join("\n"))
     });
+}
+
+/// The line `Observation` shows for the selected placement: the live session's newest
+/// observation while this view watches it, else the replay's newest accepted row, else the
+/// session's newest kept sample, else that nothing was observed. `followed` is the camera
+/// board's newest frame and the viewer's status; `posted` what a scalar head's or a USB camera's
+/// session posted.
+fn observation_line(
+    w: &mut World,
+    view: &Castle,
+    shared: &Shared,
+    followed: Option<(Option<live::Seen>, Arc<str>)>,
+    posted: Option<observed::Observed>,
+) -> String {
+    let (id, object, binding) = match current(shared) {
+        Ok(found) => found,
+        Err(why) => return format!("no observation · {why}"),
+    };
+    let Ok(all) = bindings(shared) else {
+        return observed::nothing(&describe(&object), FRESH_MS);
+    };
+    let Some(interface) = all.interface(&id).cloned() else {
+        return observed::nothing(&describe(&object), FRESH_MS);
+    };
+    let (seen, status) = followed.unwrap_or((None, Arc::from("")));
+    let bench = bench(w);
+    if watching(&bench, view.item, &shared.project, &id, binding.session) {
+        let found = match (binding.host(), binding.kind) {
+            (Host::Controller, Kind::Camera) => seen
+                .as_ref()
+                .map(|seen| observed::from_seen(seen, &binding, &interface, &status)),
+            _ => posted,
+        };
+        return found.map_or_else(
+            || format!("live · no observation yet · connection: {status}"),
+            |o| o.line(),
+        );
+    }
+    let replays = bench.replays.borrow();
+    if let Some(r) = replays.iter().find(|r| {
+        r.project == shared.project
+            && r.placement == id
+            && r.rehearsal.bound.session == binding.session
+    }) && let Some(row) = r.rehearsal.latest()
+    {
+        return observed::from_row(&r.rehearsal, row).line();
+    }
+    drop(replays);
+    let session = shared.session.borrow();
+    match newest_kept(&session, &id, binding.session) {
+        Some((path, kept, frame)) => observed::from_kept(&kept, &path, frame).line(),
+        None => format!(
+            "{} · {}",
+            observed::nothing(&describe(&object), interface.max_age_ms),
+            live_state(&bench, view.item, &shared.project, &id, binding.session, Some(&*status))
+        ),
+    }
+}
+
+/// The newest sample kept for `placement`'s `session`: its timing record's path, the record, and
+/// the frame size its kept bytes state.
+fn newest_kept(
+    session: &Session,
+    placement: &str,
+    number: u32,
+) -> Option<(String, file::KeptSample, Option<[u32; 2]>)> {
+    let folder = format!("{}/", file::KeptSample::folder(placement, number));
+    session
+        .sources()
+        .keys()
+        .filter(|path| path.starts_with(&folder) && path.ends_with(".json"))
+        .filter_map(|path| {
+            let kept = file::KeptSample::read(session.bytes_of(path)?).ok()?;
+            Some((path.clone(), kept))
+        })
+        .max_by_key(|(_, kept)| kept.sequence)
+        .map(|(path, kept)| {
+            let frame = session
+                .bytes_of(&format!("{folder}{}", kept.file))
+                .and_then(observed::jpeg_size);
+            (path, kept, frame)
+        })
+}
+
+/// What the Rust firmware workflow of stage 14 says about the unit at `placement`: the device
+/// its exported folder enrolled there, and whether it is the bound one.
+fn firmware_identity(session: &Session, placement: &str, binding: Option<&Binding>) -> String {
+    if binding.is_some_and(|b| b.host() == Host::Workspace) {
+        return "none · a camera of the computer running the Workspace runs no firmware of its \
+                own"
+            .to_owned();
+    }
+    match enrolled_here(session, placement) {
+        Err(why) => format!("unreadable · {why}"),
+        Ok(None) => "none · no Rust firmware folder of this placement has enrolled a unit; Export \
+                     firmware folder, then enroll from it in Karma Castle"
+            .to_owned(),
+        Ok(Some((path, enrolled))) => match binding.and_then(|b| b.device.as_deref()) {
+            Some(device) if device == enrolled.device_uid => format!(
+                "{path} enrolled device {device}, the bound unit · its readings are signed by \
+                 that identity"
+            ),
+            Some(device) => format!(
+                "{path} enrolled device {}, and the bound unit is {device} · add the enrolled \
+                 device, or enroll this unit from the folder",
+                enrolled.device_uid
+            ),
+            None => format!(
+                "{path} enrolled device {} · nothing is bound here yet",
+                enrolled.device_uid
+            ),
+        },
+    }
+}
+
+/// The enrollment record the Rust firmware workflow staged for `placement`, with its path.
+fn enrolled_here(
+    session: &Session,
+    placement: &str,
+) -> Result<Option<(String, lince_ailuros::firmware::origin::Enrollment)>, String> {
+    use lince_ailuros::firmware::{self, origin};
+    let controllers = firmware::Controllers::read(session.bytes_of(firmware::PATH))?;
+    let Some(controller) = controllers.of(placement) else {
+        return Ok(None);
+    };
+    let path = controller.path(origin::ENROLLMENT_FILE);
+    let Some(bytes) = session.bytes_of(&path) else {
+        return Ok(None);
+    };
+    match origin::ProjectRecord::read(bytes)? {
+        origin::ProjectRecord::Enrollment(enrolled) => Ok(Some((path, enrolled))),
+        origin::ProjectRecord::Installation(_) => {
+            Err(format!("{path} holds an installation record"))
+        }
+    }
 }
 
 /// A recording was granted for the placement this view asked to replay into: it is read through
@@ -1899,4 +2116,128 @@ mod tests {
 
     use lince_av::feed::observation::{Origin, Requirement, qualifies};
     use lince_av::feed::recording::Row;
+
+    /// Ailuros 03, reusing enrollment and connecting the Rust firmware workflow: a builder's own
+    /// controller exports its firmware folder, Karma enrolls device `e_c` from it, and the record
+    /// is staged in the project as 14 stages it. The C3 scalar head is then bound at that
+    /// placement: another device is refused, because the firmware enrolled `e_c` there, and `e_c`
+    /// binds and is named the bound unit by `Firmware identity`. A camera sample kept as
+    /// evidence reads back as a recorded sample, with the frame size its JPEG header states
+    /// (written out by hand), never as live.
+    #[test]
+    fn bench_observation_identity_follows_the_firmware_workflow() {
+        use super::super::firmware::origin::tests::project;
+        use super::super::firmware::origin::{export_files, record_in};
+        use lince_ailuros::firmware::origin::{self as folder, Origin as FolderOrigin};
+
+        let (mut session, controller) = project();
+        let files = export_files(&session, &controller).expect("an export");
+        let (_, origin_bytes) = files.last().expect("the origin is written last");
+        let found = FolderOrigin::read(origin_bytes).expect("the origin reads");
+        let enrolled = folder::enrollment(
+            &found,
+            None,
+            "e_c",
+            1,
+            "pk-c",
+            folder::Said {
+                authorized: "this Cell's own Karma access, asked from this program",
+                evidence: "key pk-c saved as device e_c at revision 1, its access disabled",
+                at: "2026-12-18T00:00:01Z",
+            },
+        );
+        record_in(
+            &mut session,
+            &json!({
+                "origin": found,
+                "record": String::from_utf8(enrolled.bytes().unwrap()).unwrap(),
+            }),
+        )
+        .expect("the enrollment is staged");
+
+        let (target, head) = from_karma::targets_in(&session)
+            .into_iter()
+            .find(|(t, _)| t.placement == controller.placement)
+            .expect("the controller's placement is listed");
+        install(&mut session, &head, "C3-1", 1);
+        let device = |uid: &str, name: &str| {
+            Candidate::Karma(Device {
+                uid: uid.into(),
+                name: name.into(),
+                signal: format!("r_{uid}"),
+                stream: None,
+            })
+        };
+        assert!(
+            firmware_identity(&session, &target.placement, None)
+                .contains("enrolled device e_c · nothing is bound here yet")
+        );
+        let refused = bind_in(&mut session, &head, Profile::Esp32C3, &device("e_x", "X"))
+            .expect_err("the firmware enrolled another identity here");
+        assert!(refused.contains("enrolled device e_c"), "{refused}");
+        let bound = bind_in(&mut session, &head, Profile::Esp32C3, &device("e_c", "C"))
+            .expect("the enrolled head binds");
+        let line = firmware_identity(&session, &target.placement, Some(&bound));
+        assert!(line.contains("enrolled device e_c, the bound unit"), "{line}");
+        assert!(line.starts_with(&controller.path(folder::ENROLLMENT_FILE)), "{line}");
+
+        // A camera placement: its consented sample, kept, reads back as a recorded sample.
+        let [camera] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("one placement");
+        install(&mut session, &camera, "CAM-1", 2);
+        let a = device_of(
+            karma::choices(&karma_rows())
+                .iter()
+                .find(|c| c.name == "A")
+                .expect("A is offered"),
+        );
+        bind_in(&mut session, &camera, CAM, &a).expect("camera A binds");
+        let id = named(&camera);
+        let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
+        all.retain(&id, Retention::Consented).expect("bound");
+        stage(&mut session, &all, "Retain consented samples").expect("the choice stages");
+        // SOI, an APP0 of 16 bytes, then SOF0: precision 8, height 480, width 640.
+        let jpeg: [u8; 33] = [
+            0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1,
+            0, 0, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03, 0x01, 0xff, 0xd9,
+        ];
+        let members = all
+            .evidence(
+                &id,
+                &file::Sample {
+                    device: "e_a",
+                    key_epoch: 1,
+                    sequence: 9,
+                    captured_at_ms: 1_000,
+                    content_type: "image/jpeg",
+                    bytes: &jpeg,
+                    timing: file::Timing {
+                        device_ns: 1_000_000_000,
+                        monotonic_ns: 1_040_000_000,
+                        offset_ns: 40_000_000,
+                        drift_ppm: 0.0,
+                        error_ns: 1_000_000,
+                    },
+                    age_ns: 40_000_000,
+                    verdict: "fresh",
+                },
+            )
+            .expect("a consented sample of the bound unit");
+        keep_in(&mut session, &members).expect("kept");
+        let (path, kept, frame) = newest_kept(&session, &id, 1).expect("the kept sample");
+        assert_eq!(path, members[1].0);
+        assert_eq!(frame, Some([640, 480]));
+        let shown = observed::from_kept(&kept, &path, frame);
+        assert!(!shown.keepable(), "a recorded sample is never kept again as live");
+        let line = shown.line();
+        for part in [
+            "recorded sample · read back from evidence/bench/",
+            "device e_a on Signal r_camera_a",
+            "frame 640×480 px",
+            "sequence 9",
+            "40 ms old ± 1 ms · at most 100 ms accepted · fresh when kept",
+            "connection: none",
+        ] {
+            assert!(line.contains(part), "{part:?} in {line}");
+        }
+    }
 }

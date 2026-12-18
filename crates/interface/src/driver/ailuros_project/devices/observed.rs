@@ -1,0 +1,487 @@
+//! What the bench shows beside an observation (Ailuros 03, the shortest usable path): its source,
+//! its units or frame dimensions, its sequence, its time, its freshness against the placement's
+//! limit and the state of the connection it came through, in one line ([`Observed::line`]).
+//!
+//! **Three origins are never confused** ([`Origin`]). A *live reading* is taken now from the bound
+//! unit through a running session; a *recorded sample* is read back from a kept sample or a
+//! replayed recording; a *generated value* is a model's or a simulation's. The line opens with
+//! the origin, and only a live reading may be kept as a new sample.
+//!
+//! One builder per source: a camera board's frame through the Cell's receiver ([`from_seen`]), a
+//! scalar head's signed reading ([`from_reading`]), a frame of a USB camera of the computer
+//! running the Workspace ([`from_frame`]), a replayed row ([`from_row`]) and a kept sample read
+//! back ([`from_kept`]).
+
+use lince_ailuros::bench::{Binding, Interface, KeptSample};
+use lince_av::feed::recording::{Rehearsal, Row};
+use lince_life::karma::ailuros::rfc3339_utc;
+
+use crate::driver::camera_feeds::live::Seen;
+
+/// Where an observation came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// Taken now from the bound unit through a running session.
+    Live,
+    /// Kept or recorded earlier and read back: `from` names the record or the recording.
+    Recorded { from: String },
+    /// Made by a model or a simulation, not by the unit.
+    Generated,
+}
+
+impl Origin {
+    /// The origin in a builder's words: the first words of every observation line.
+    pub(crate) fn words(&self) -> String {
+        match self {
+            Origin::Live => "live reading".to_owned(),
+            Origin::Recorded { from } => format!("recorded sample · read back from {from}"),
+            Origin::Generated => "generated value · not an observation of the unit".to_owned(),
+        }
+    }
+}
+
+/// What one observation measures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Measure {
+    /// A frame, width and height in pixels.
+    Frame([u32; 2]),
+    /// A decimal reading in its unit.
+    Reading { value: String, unit: String },
+    /// Neither is stated, with why.
+    Unstated(String),
+}
+
+impl Measure {
+    fn words(&self) -> String {
+        match self {
+            Measure::Frame([width, height]) => format!("frame {width}×{height} px"),
+            Measure::Reading { value, unit } => format!("reading {value} · unit: {unit}"),
+            Measure::Unstated(why) => why.clone(),
+        }
+    }
+}
+
+/// One observation as the bench shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Observed {
+    pub(crate) origin: Origin,
+    pub(crate) source: String,
+    pub(crate) measure: Measure,
+    pub(crate) sequence: Option<u64>,
+    /// When it was captured, and on which clock.
+    pub(crate) time: String,
+    /// Its age in milliseconds and the bound on that age, when a clock places it.
+    pub(crate) age_ms: Option<(u64, Option<u64>)>,
+    pub(crate) limit_ms: u64,
+    /// Whether a consumer of the placement would take it, in words.
+    pub(crate) verdict: String,
+    pub(crate) connection: String,
+}
+
+impl Observed {
+    /// The line shown beside the observation.
+    pub(crate) fn line(&self) -> String {
+        format!(
+            "{} · source: {} · {} · sequence {} · {} · {} · connection: {}",
+            self.origin.words(),
+            self.source,
+            self.measure.words(),
+            self.sequence
+                .map_or_else(|| "not stated".to_owned(), |s| s.to_string()),
+            self.time,
+            self.freshness(),
+            self.connection
+        )
+    }
+
+    /// Its age against the placement's limit.
+    pub(crate) fn freshness(&self) -> String {
+        match self.age_ms {
+            Some((age, Some(error))) => format!(
+                "{age} ms old ± {error} ms · at most {} ms accepted · {}",
+                self.limit_ms, self.verdict
+            ),
+            Some((age, None)) => format!(
+                "{age} ms old · at most {} ms accepted · {}",
+                self.limit_ms, self.verdict
+            ),
+            None => format!(
+                "age unknown · at most {} ms accepted · {}",
+                self.limit_ms, self.verdict
+            ),
+        }
+    }
+
+    /// Whether it may be kept as a new sample: a live reading alone.
+    pub(crate) fn keepable(&self) -> bool {
+        self.origin == Origin::Live
+    }
+}
+
+/// `ms` as a UTC instant to the millisecond.
+pub(crate) fn stamp(ms: i64) -> String {
+    let at = rfc3339_utc(ms);
+    at.replacen(
+        "+00:00",
+        &format!(".{:03}+00:00", ms.rem_euclid(1000)),
+        1,
+    )
+}
+
+/// The width and height a baseline or progressive JPEG states in its frame header, or `None`
+/// when `bytes` holds no frame header.
+pub(crate) fn jpeg_size(bytes: &[u8]) -> Option<[u32; 2]> {
+    if !bytes.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut at = 2;
+    loop {
+        // Markers may be padded with any number of 0xff bytes.
+        while *bytes.get(at)? == 0xff && *bytes.get(at + 1)? == 0xff {
+            at += 1;
+        }
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        if marker == 0xd9 || marker == 0xda {
+            return None;
+        }
+        let length = usize::from(u16::from_be_bytes([*bytes.get(at + 2)?, *bytes.get(at + 3)?]));
+        // SOF0–SOF15, except DHT (C4), JPG (C8) and DAC (CC).
+        if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
+            let height = u16::from_be_bytes([*bytes.get(at + 5)?, *bytes.get(at + 6)?]);
+            let width = u16::from_be_bytes([*bytes.get(at + 7)?, *bytes.get(at + 8)?]);
+            return Some([u32::from(width), u32::from(height)]);
+        }
+        if length < 2 {
+            return None;
+        }
+        at = at.checked_add(2 + length)?;
+    }
+}
+
+/// A camera board's newest frame as the live view took it through the Cell's receiver.
+pub(crate) fn from_seen(
+    seen: &Seen,
+    binding: &Binding,
+    interface: &Interface,
+    connection: &str,
+) -> Observed {
+    let source = match &seen.source {
+        Some(signed) => format!(
+            "device {} on Signal {}, signed under key epoch {}, through the Cell's receiver",
+            signed.device,
+            binding.signal.as_deref().unwrap_or("none"),
+            signed.key_epoch
+        ),
+        None => "no authenticated device".to_owned(),
+    };
+    let verdict = match &seen.refused {
+        Some(why) => format!("refused: {why}"),
+        None => seen.verdict.clone(),
+    };
+    Observed {
+        origin: Origin::Live,
+        source,
+        measure: jpeg_size(&seen.bytes).map_or_else(
+            || Measure::Unstated(format!("a {} frame stating no size", seen.content_type)),
+            Measure::Frame,
+        ),
+        sequence: Some(seen.sequence),
+        time: format!("captured {} on the device's clock", stamp(seen.captured_at_ms)),
+        age_ms: Some((
+            seen.age_ns / 1_000_000,
+            seen.error_ns.map(|e| e.div_ceil(1_000_000)),
+        )),
+        limit_ms: interface.max_age_ms,
+        verdict,
+        connection: connection.to_owned(),
+    }
+}
+
+/// A scalar head's newest reading the Cell accepted, at `now_ms` on the Cell's clock. Its age is
+/// counted from the Cell's receipt, so it is never younger than it was received.
+pub(crate) fn from_reading(
+    reading: &engine::ailuros::LatestReading,
+    binding: &Binding,
+    interface: &Interface,
+    now_ms: i64,
+    connection: &str,
+) -> Observed {
+    let age = u64::try_from(now_ms.saturating_sub(reading.received_at_ms)).unwrap_or(0);
+    let verdict = match &reading.unusable {
+        Some(why) => why.clone(),
+        None if age <= interface.max_age_ms => "fresh".to_owned(),
+        None => "stale".to_owned(),
+    };
+    let issued = reading.issued_at.map_or_else(
+        || "no device stamp".to_owned(),
+        |s| format!("issued {} on the device's clock", stamp(s.saturating_mul(1000))),
+    );
+    Observed {
+        origin: Origin::Live,
+        source: format!(
+            "device {} on Signal {}, signed under key epoch {}, through the Cell's receiver",
+            reading.device, reading.signal, reading.key_epoch
+        ),
+        measure: Measure::Reading {
+            value: reading.value.clone(),
+            unit: binding
+                .profile
+                .reading_unit()
+                .unwrap_or("not stated")
+                .to_owned(),
+        },
+        sequence: u64::try_from(reading.sequence).ok(),
+        time: format!(
+            "{issued} · accepted {} on the Cell's clock",
+            stamp(reading.received_at_ms)
+        ),
+        age_ms: Some((age, reading.error_ns.map(|e| e.div_ceil(1_000_000)))),
+        limit_ms: interface.max_age_ms,
+        verdict,
+        connection: connection.to_owned(),
+    }
+}
+
+/// The newest frame of a USB camera of the computer running the Workspace: `index` frames since
+/// it opened, captured `age_ns` ago on this computer's monotonic clock, at `captured_ms`.
+pub(crate) fn from_frame(
+    binding: &Binding,
+    interface: &Interface,
+    size: [u32; 2],
+    index: u64,
+    age_ns: u64,
+    captured_ms: i64,
+    connection: &str,
+) -> Observed {
+    let age = age_ns / 1_000_000;
+    Observed {
+        origin: Origin::Live,
+        source: format!(
+            "camera {:?} attached to the computer running the Workspace, no Karma device",
+            binding.camera.as_deref().unwrap_or("unnamed")
+        ),
+        measure: Measure::Frame(size),
+        sequence: Some(index),
+        time: format!(
+            "captured {} on this computer's clock",
+            stamp(captured_ms)
+        ),
+        age_ms: Some((age, None)),
+        limit_ms: interface.max_age_ms,
+        verdict: if age <= interface.max_age_ms {
+            "fresh".to_owned()
+        } else {
+            "stale".to_owned()
+        },
+        connection: connection.to_owned(),
+    }
+}
+
+/// A row of a replayed recording, decided on the recording's own clock.
+pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
+    let verdict = rehearsal
+        .decisions
+        .iter()
+        .find(|d| d.row.line == row.line)
+        .map_or_else(|| "not decided".to_owned(), |d| d.verdict.word().to_owned());
+    Observed {
+        origin: Origin::Recorded {
+            from: format!("the recording {}, line {}", rehearsal.recording, row.line),
+        },
+        source: format!("unit {} in session {}, as the recording states", row.unit, row.session),
+        measure: Measure::Unstated("a recorded row states no frame or value".to_owned()),
+        sequence: Some(row.sequence),
+        time: format!(
+            "captured at {} ms, received at {} ms on the recording's clock",
+            row.capture_ms, row.receive_ms
+        ),
+        age_ms: row.age_ms().map(|age| (age, None)),
+        limit_ms: rehearsal.bound.limit_ms,
+        verdict,
+        connection: "none · read from a recording; nothing is connected".to_owned(),
+    }
+}
+
+/// A sample kept as evidence, read back from its timing record at `path`.
+pub(crate) fn from_kept(kept: &KeptSample, path: &str, frame: Option<[u32; 2]>) -> Observed {
+    Observed {
+        origin: Origin::Recorded {
+            from: path.to_owned(),
+        },
+        source: format!(
+            "device {} on Signal {}, signed under key epoch {}, as kept",
+            kept.device, kept.signal, kept.key_epoch
+        ),
+        measure: frame.map_or_else(
+            || Measure::Unstated(format!("{} bytes of {}", kept.bytes, kept.content_type)),
+            Measure::Frame,
+        ),
+        sequence: Some(kept.sequence),
+        time: format!(
+            "captured {} on the device's clock",
+            stamp(kept.captured_at_ms)
+        ),
+        age_ms: Some((
+            kept.age_ns / 1_000_000,
+            Some(kept.receiver.error_ns.div_ceil(1_000_000)),
+        )),
+        limit_ms: kept.max_age_ms,
+        verdict: format!("{} when kept", kept.verdict),
+        connection: "none · read back from the project; nothing is connected".to_owned(),
+    }
+}
+
+/// What is shown when nothing live or recorded stands for the placement.
+pub(crate) fn nothing(object: &str, limit_ms: u64) -> String {
+    format!(
+        "no observation · nothing live or recorded at {object} · a generated value (a model's or a \
+         simulation's) is never shown as one · the consumer requires at most {limit_ms} ms"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros::bench::{Bindings, Candidate, Device, Kind, LocalCamera, Profile, Stream};
+    use lince_av::feed::recording;
+
+    fn binding(profile: Profile, candidate: Candidate) -> (Binding, Interface) {
+        let mut all = Bindings::default();
+        let bound = all.bind("p1", profile, &candidate, "A").unwrap().clone();
+        let interface = all.interface("p1").unwrap().clone();
+        (bound, interface)
+    }
+
+    /// A 2×2 baseline JPEG header, written out by hand: SOI, an APP0 of 16 bytes, then SOF0 with
+    /// precision 8, height 480 and width 640.
+    const JPEG: [u8; 31] = [
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+        0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x03, 0x01,
+    ];
+
+    /// Ailuros 03: the line beside an observation states its source, units or frame size,
+    /// sequence, time, freshness and connection, and opens with its origin, so a live reading, a
+    /// recorded sample and a generated value read differently. Ages are checked against a hand
+    /// subtraction; the frame size against the JPEG header written out by hand.
+    #[test]
+    fn bench_observation_line_keeps_live_recorded_and_generated_apart() {
+        assert_eq!(jpeg_size(&JPEG), Some([640, 480]));
+        assert_eq!(jpeg_size(&JPEG[..20]), None);
+        assert_eq!(jpeg_size(b"not a jpeg"), None);
+        assert_eq!(stamp(1_000_250), "1970-01-01T00:16:40.250+00:00");
+
+        // The scalar head: received at 10 000 ms, shown at 11 500 ms: 1500 ms old, within 2000.
+        let (head, head_interface) = binding(
+            Profile::Esp32C3,
+            Candidate::Karma(Device {
+                uid: "e_t".into(),
+                name: "T".into(),
+                signal: "r_t".into(),
+                stream: None,
+            }),
+        );
+        assert_eq!(head.kind, Kind::Scalar);
+        let reading = engine::ailuros::LatestReading {
+            device: "e_t".into(),
+            signal: "r_t".into(),
+            key_epoch: 2,
+            sequence: 41,
+            value: "2048".into(),
+            issued_at: Some(9),
+            received_at_ms: 10_000,
+            captured_ns: None,
+            error_ns: Some(500_000_000),
+            unusable: None,
+        };
+        let live = from_reading(&reading, &head, &head_interface, 11_500, "watching");
+        assert!(live.keepable());
+        let line = live.line();
+        for part in [
+            "live reading",
+            "device e_t on Signal r_t, signed under key epoch 2",
+            "reading 2048 · unit: ADC counts (12-bit, 0–4095, uncalibrated)",
+            "sequence 41",
+            "issued 1970-01-01T00:00:09.000+00:00",
+            "1500 ms old ± 500 ms · at most 2000 ms accepted · fresh",
+            "connection: watching",
+        ] {
+            assert!(line.contains(part), "{part:?} in {line}");
+        }
+        let late = from_reading(&reading, &head, &head_interface, 12_001, "watching");
+        assert!(late.line().contains("2001 ms old"), "{}", late.line());
+        assert!(late.line().contains("stale"), "{}", late.line());
+
+        // The USB camera: 40 ms old within 100 ms, its frame size the camera's.
+        let (usb, usb_interface) = binding(
+            Profile::UsbCamera,
+            Candidate::Workspace(LocalCamera {
+                name: "USB Camera".into(),
+            }),
+        );
+        let frame = from_frame(
+            &usb,
+            &usb_interface,
+            [640, 480],
+            7,
+            40_000_000,
+            1_000,
+            "watching",
+        );
+        let line = frame.line();
+        for part in [
+            "live reading",
+            "camera \"USB Camera\" attached to the computer running the Workspace",
+            "frame 640×480 px",
+            "sequence 7",
+            "40 ms old · at most 100 ms accepted · fresh",
+        ] {
+            assert!(line.contains(part), "{part:?} in {line}");
+        }
+
+        // A replayed row is a recorded sample, never live, and reaches nothing.
+        let (camera, _) = binding(
+            Profile::GoouuuEsp32S3Cam,
+            Candidate::Karma(Device {
+                uid: "e_a".into(),
+                name: "A".into(),
+                signal: "r_a".into(),
+                stream: Some(Stream {
+                    value_type: "jpeg".into(),
+                    upstream: false,
+                }),
+            }),
+        );
+        let rows = recording::parse(
+            "unit,session,sequence,capture_ms,receive_ms\nA,1,40,1000,1090\n",
+        )
+        .unwrap();
+        let rehearsal = recording::rehearse(
+            "rehearsal.csv",
+            &rows,
+            &recording::Bound {
+                placement: "p1".into(),
+                unit: camera.unit.clone(),
+                session: camera.session,
+                limit_ms: 100,
+            },
+        );
+        let replayed = from_row(&rehearsal, &rows[0]);
+        assert!(!replayed.keepable());
+        let line = replayed.line();
+        assert!(line.starts_with("recorded sample · read back from the recording rehearsal.csv"));
+        assert!(line.contains("90 ms old · at most 100 ms accepted · accept"), "{line}");
+        assert!(line.contains("connection: none"), "{line}");
+
+        // A generated value is named as one and never as an observation.
+        let generated = Observed {
+            origin: Origin::Generated,
+            ..replayed
+        };
+        assert!(!generated.keepable());
+        assert!(generated.line().starts_with("generated value · not an observation"));
+        assert!(nothing("p1", 100).contains("never shown as one"));
+    }
+}

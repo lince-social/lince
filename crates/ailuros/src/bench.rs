@@ -187,6 +187,17 @@ impl Profile {
         matches!(self, Profile::Esp32S3 | Profile::GoouuuEsp32S3Cam)
     }
 
+    /// What a scalar head's decimal reading counts, as its firmware sends it; `None` for a camera.
+    pub fn reading_unit(self) -> Option<&'static str> {
+        match self {
+            // The C3 starter's `src/sample.rs`: raw 12-bit counts, kept apart from calibration.
+            Profile::Esp32C3 => Some("ADC counts (12-bit, 0–4095, uncalibrated)"),
+            // The ESP-IDF scalar workflow sends the decimal configured on the device.
+            Profile::Esp32S3 => Some("the decimal configured on the device, no unit stated"),
+            Profile::UsbCamera | Profile::GoouuuEsp32S3Cam => None,
+        }
+    }
+
     /// The board profile of a controller ([`crate::profile::builtin`]); `None` for a USB camera.
     pub fn board(self) -> Option<&'static str> {
         match self.host() {
@@ -363,6 +374,51 @@ struct Record<'a> {
 
 /// The schema of a sample's timing record.
 pub const SAMPLE_SCHEMA: &str = "lince.bench-sample/1";
+
+/// A sample kept as evidence, read back from its timing record: a recorded sample of a live
+/// session, never live itself.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptSample {
+    pub schema: String,
+    pub placement: String,
+    pub unit: String,
+    pub device: String,
+    pub key_epoch: i64,
+    pub signal: String,
+    pub session: u32,
+    pub sequence: u64,
+    pub captured_at_ms: i64,
+    pub content_type: String,
+    pub file: String,
+    pub bytes: usize,
+    pub sha256: String,
+    pub receiver: Timing,
+    pub age_ns: u64,
+    pub max_age_ms: u64,
+    pub verdict: String,
+    pub retention: Retention,
+}
+
+impl KeptSample {
+    /// Reads a timing record written by [`Bindings::evidence`].
+    pub fn read(bytes: &[u8]) -> Result<KeptSample> {
+        let kept: KeptSample = serde_json::from_slice(bytes)
+            .map_err(|e| format!("A kept sample's timing record does not read: {e}"))?;
+        if kept.schema != SAMPLE_SCHEMA {
+            return Err(format!(
+                "A kept sample's timing record declares {:?}; this build reads {SAMPLE_SCHEMA}",
+                kept.schema
+            ));
+        }
+        Ok(kept)
+    }
+
+    /// The folder [`Bindings::evidence`] keeps the samples of `placement`'s `session` in.
+    pub fn folder(placement: &str, session: u32) -> String {
+        format!("evidence/bench/{}/session-{session}", placement.replace('/', "."))
+    }
+}
 
 /// Which observations of a session may be kept. Retention is a choice the operator makes for a
 /// session, never implied by having the data.
@@ -907,11 +963,7 @@ impl Bindings {
             "image/jpeg" => "jpg",
             _ => "bin",
         };
-        let folder = format!(
-            "evidence/bench/{}/session-{}",
-            placement.replace('/', "."),
-            binding.session
-        );
+        let folder = KeptSample::folder(placement, binding.session);
         let name = format!("sequence-{}.{extension}", sample.sequence);
         let record = Record {
             schema: SAMPLE_SCHEMA,
@@ -1166,6 +1218,10 @@ mod tests {
         assert_eq!(record, "evidence/bench/p1/session-1/sequence-7.json");
         assert_eq!(bytes, sample.bytes);
         let kept: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let back = KeptSample::read(&json).unwrap();
+        assert_eq!((back.sequence, back.session, back.unit.as_str()), (7, 1, "A"));
+        assert_eq!(back.receiver, timing);
+        assert_eq!(KeptSample::folder("p1", 1), "evidence/bench/p1/session-1");
         assert_eq!(kept["schema"], SAMPLE_SCHEMA);
         assert_eq!(kept["unit"], "A");
         assert_eq!(kept["device"], "e_1");

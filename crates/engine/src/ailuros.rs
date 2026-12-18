@@ -91,6 +91,27 @@ pub struct Enrolled {
     pub expired: bool,
 }
 
+/// The newest reading a scalar head sent, as [`Engine::ailuros_latest_reading`] reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LatestReading {
+    pub device: String,
+    pub signal: String,
+    pub key_epoch: i64,
+    pub sequence: i64,
+    /// The decimal the device signed.
+    pub value: String,
+    /// The device's own stamp, Unix seconds.
+    pub issued_at: Option<i64>,
+    /// When this Cell accepted it, Unix milliseconds on this Cell's clock.
+    pub received_at_ms: i64,
+    /// Its capture on the receiver's monotonic clock and the bound on it, when the receiver
+    /// placed it.
+    pub captured_ns: Option<u64>,
+    pub error_ns: Option<u64>,
+    /// Why the receiver holds it unusable for control, if it does.
+    pub unusable: Option<String>,
+}
+
 fn hexadecimal(value: &str) -> bool {
     value.len() == 64
         && value
@@ -131,6 +152,51 @@ impl Engine {
                 enabled: endpoint.enabled,
                 expired: endpoint.expires_at <= now,
             }))
+    }
+
+    /// The newest reading this Cell accepted from enrolled device `device` on
+    /// `/ailuros/readings`, as its fact keeps it, or `None` when it has sent none (Ailuros 03, a
+    /// scalar head's live observation). The value, sequence and device stamp are the signed
+    /// request's; the receipt time and the receiver's timing are this Cell's.
+    pub async fn ailuros_latest_reading(
+        &self,
+        device: &str,
+    ) -> Result<Option<LatestReading>, EngineError> {
+        let mut connection = self.store.pool.acquire().await?;
+        let Some(endpoint) = store::signal_endpoints::get_on(&mut connection, device).await? else {
+            return Ok(None);
+        };
+        let (Some(fact), Some(received_at_ms)) = (endpoint.last_fact_uid, endpoint.last_received_at)
+        else {
+            return Ok(None);
+        };
+        let payload: Option<String> =
+            store::sqlx::query_scalar("SELECT payload FROM fact WHERE uid = ? AND record_uid = ?")
+                .bind(&fact)
+                .bind(&endpoint.signal_uid)
+                .fetch_optional(&mut *connection)
+                .await?
+                .flatten();
+        let Some(payload) = payload else {
+            return Ok(None);
+        };
+        let payload: serde_json::Value = serde_json::from_str(&payload)
+            .map_err(|_| invalid("A device reading's record does not read"))?;
+        let receiver = payload.get("receiver");
+        Ok(Some(LatestReading {
+            device: endpoint.uid,
+            signal: endpoint.signal_uid,
+            key_epoch: payload["credential_epoch"].as_i64().unwrap_or(endpoint.credential_epoch),
+            sequence: payload["sequence"].as_i64().unwrap_or(endpoint.last_sequence),
+            value: payload["sample"].as_str().unwrap_or_default().to_owned(),
+            issued_at: payload["issued_at"].as_i64(),
+            received_at_ms,
+            captured_ns: receiver.and_then(|r| r["captured_ns"].as_u64()),
+            error_ns: receiver.and_then(|r| r["error_ns"].as_u64()),
+            unusable: receiver
+                .and_then(|r| r["control"].as_str())
+                .map(str::to_owned),
+        }))
     }
 
     pub async fn ailuros_stream_challenge(&self) -> Result<(String, String), EngineError> {

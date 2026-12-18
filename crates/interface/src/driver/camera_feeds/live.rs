@@ -134,7 +134,7 @@ pub(crate) struct Bound {
     pub(crate) content_type: String,
     pub(crate) limit_ns: u64,
 }
-const PREVIEW: [u32; 2] = [192, 108];
+pub(crate) const PREVIEW: [u32; 2] = [192, 108];
 const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
 /// The freshness limit a control consumer takes an observation under (Ailuros 16's synthetic
 /// 100 ms).
@@ -592,7 +592,8 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
 /// The live view of a bound placement: the preview the session paints, the lines it reports and
 /// the measured age of its latest observation.
 pub(crate) struct Panel {
-    key: ImageKey,
+    /// The preview image, which a bound USB camera's session paints too.
+    pub(crate) key: ImageKey,
     blank: Vec<u8>,
     pub(crate) status: Signal<Arc<str>>,
     pub(crate) seen: Signal<Option<Seen>>,

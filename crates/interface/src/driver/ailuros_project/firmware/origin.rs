@@ -204,7 +204,7 @@ pub(crate) fn record_in(session: &mut Session, answer: &J) -> Result<String, Str
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use lince_ailuros_package::write::Expectation;
     use lince_ailuros_project::connectors;
@@ -213,8 +213,8 @@ mod tests {
     use serde_json::json;
 
     /// A controller with its Rust firmware added, as `Define connector` (02) and `Add Rust
-    /// firmware` leave it.
-    fn project() -> (Session, Controller) {
+    /// firmware` leave it. Also the bench's firmware identity test's project (03).
+    pub(crate) fn project() -> (Session, Controller) {
         use lince_ailuros_project::connectors::{Change, Connector, Exact, Frame, Gender};
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
         let project = session.project().clone();

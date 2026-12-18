@@ -609,7 +609,9 @@ fn topology(session: &Session, which: Which, notes: &mut Vec<String>) -> Result<
 }
 
 /// The project's model selections and the file they are read from.
-fn selections(session: &Session) -> Result<(Option<String>, Vec<ModelSelection>), String> {
+pub(crate) fn selections(
+    session: &Session,
+) -> Result<(Option<String>, Vec<ModelSelection>), String> {
     let Some((path, staged)) = session
         .sources()
         .iter()

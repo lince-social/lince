@@ -58,6 +58,7 @@ mod marks;
 mod parts;
 mod protoboard;
 mod seat;
+pub(super) mod wires;
 
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
 /// last check and plan, and the state of the bench, sheet, library and detail editors.
@@ -106,6 +107,8 @@ pub(crate) struct Work {
     pub(crate) proposal: RefCell<Option<String>>,
     /// The board point, nm, the last press on the overhead view fell on: a pointer bend.
     pub(crate) pointer_nm: Cell<Option<[i64; 2]>>,
+    /// The wire being drawn, or the wire end being moved, until it is placed or cancelled.
+    pub(crate) wire: RefCell<Option<wires::Stage>>,
     /// The five independent simulation-detail controls of this session.
     pub(crate) detail: super::detail::Detail,
     /// The library editor's draft and its published revisions.
@@ -159,6 +162,7 @@ impl Work {
             hole: RefCell::default(),
             proposal: RefCell::default(),
             pointer_nm: Cell::new(None),
+            wire: RefCell::default(),
             detail: super::detail::Detail::new(),
             library: super::library::Library::new(),
             sheet: super::sheet::Sheet::new(),
@@ -297,6 +301,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let overlay = parts::Overlay::new(w);
     protoboard::controls(w, body, view, &overlay);
     parts::controls(w, body, view, &overlay);
+    wires::controls(w, body, view);
     let section = group(w, body, "Bench controls");
     assembly::controls(w, section, view);
     typed(w, section, view);

@@ -36,12 +36,13 @@ use std::sync::Arc;
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
+use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
 
 use lince_ailuros_project::fidelity::{self, Consumer};
 
-use super::{Castle, describe, group};
+use super::{Castle, caption, describe, group};
 
 /// The timed light the room is pinned to, as `Blink.lingua`'s policy states it: what it supplies
 /// across the lamp's boundary is the light, and nothing electrical.
@@ -74,6 +75,57 @@ fn request_id(index: usize) -> String {
 /// The id of copy `index`'s hidden assertion.
 fn assertion_id(index: usize) -> String {
     format!("copy {} hidden assertion", index + 1)
+}
+
+/// The id of copy `index`'s connected battery study: another device that loads the copy.
+fn battery_id(index: usize) -> String {
+    format!("copy {} battery study", index + 1)
+}
+
+/// The id of copy `index`'s offscreen light sensor.
+fn sensor_id(index: usize) -> String {
+    format!("copy {} light sensor", index + 1)
+}
+
+/// The id of a saved experiment bound to copy `index`.
+fn experiment_id(index: usize, name: &str) -> String {
+    format!("copy {} experiment {name}", index + 1)
+}
+
+/// What a saved experiment requests across the copy's boundary: each probe's quantity by its
+/// unit — `A` a current, `V` a voltage, `1` the light — and otherwise the probe's own name, so an
+/// unfamiliar probe is requested rather than dropped.
+fn experiment_outputs(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let experiment =
+        lince_ailuros_project::study::Experiment::read(bytes).map_err(|e| e.to_string())?;
+    Ok(probe_outputs(&experiment.probes))
+}
+
+/// The outputs `probes` request, by unit.
+fn probe_outputs(probes: &[lince_ailuros_project::study::Probe]) -> Vec<String> {
+    let mut outputs: Vec<String> = probes
+        .iter()
+        .map(|p| match p.unit.as_str() {
+            "A" => "current".to_owned(),
+            "V" => "voltage".to_owned(),
+            "1" => "light".to_owned(),
+            _ => p.name.clone(),
+        })
+        .collect();
+    outputs.sort();
+    outputs.dedup();
+    outputs
+}
+
+/// Removes the consumer `id` of copy `index`, saying what it removed or that there was none.
+fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: usize) -> String {
+    let before = consumers.len();
+    consumers.retain(|c| c.id() != id);
+    if consumers.len() < before {
+        format!("Removed the {what} of copy {}.", index + 1)
+    } else {
+        format!("Copy {} has no {what}.", index + 1)
+    }
 }
 
 /// Whether copy `index` may go back to the timed light: everything its active consumers still
@@ -660,7 +712,26 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 /// copy: requests, not loads.
 fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
-    for label in ["Close probe display", "Add hidden assertion", "Remove hidden assertion"] {
+    caption(w, row, "Saved experiment");
+    let experiment = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(140.)),
+        "Saved experiment",
+        "",
+        64,
+    );
+    for label in [
+        "Close probe display",
+        "Add hidden assertion",
+        "Remove hidden assertion",
+        "Connect battery study",
+        "Disconnect battery study",
+        "Add offscreen sensor",
+        "Remove offscreen sensor",
+        "Bind saved experiment",
+        "Unbind saved experiment",
+    ] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
             let Some(shared) = v.shared(w) else {
@@ -670,9 +741,75 @@ fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(index) = detail.entered.get() else {
                 return v.say(w, format!("Enter a copy first: {label} acts on the copy entered."));
             };
+            let name = look::field_text(w, experiment).trim().to_owned();
+            // A saved experiment's requests come from its own file, read before anything changes.
+            let bound = if label == "Bind saved experiment" {
+                let path = format!("experiments/{name}.json");
+                let read = shared
+                    .session
+                    .borrow()
+                    .bytes_of(&path)
+                    .map(experiment_outputs)
+                    .unwrap_or_else(|| Err(format!("the project holds no {path}")));
+                match read {
+                    Ok(outputs) => Some(outputs),
+                    Err(why) => return v.say(w, format!("Bind saved experiment refused: {why}")),
+                }
+            } else {
+                None
+            };
             let said = {
                 let mut consumers = detail.consumers.borrow_mut();
                 match label {
+                    "Disconnect battery study" => {
+                        remove_consumer(&mut consumers, &battery_id(index), "battery study", index)
+                    }
+                    "Remove offscreen sensor" => {
+                        remove_consumer(&mut consumers, &sensor_id(index), "offscreen sensor", index)
+                    }
+                    "Unbind saved experiment" => remove_consumer(
+                        &mut consumers,
+                        &experiment_id(index, &name),
+                        &format!("experiment {name}"),
+                        index,
+                    ),
+                    "Connect battery study" => {
+                        consumers.retain(|c| c.id() != battery_id(index));
+                        consumers.push(Consumer::Device {
+                            id: battery_id(index),
+                            outputs: vec!["current".to_owned()],
+                        });
+                        format!(
+                            "A battery study now loads copy {}: it needs the copy's current as \
+                             well as its light.",
+                            index + 1
+                        )
+                    }
+                    "Add offscreen sensor" => {
+                        consumers.retain(|c| c.id() != sensor_id(index));
+                        consumers.push(Consumer::Sensor {
+                            id: sensor_id(index),
+                            offscreen: true,
+                            outputs: vec!["light".to_owned()],
+                        });
+                        format!(
+                            "An offscreen sensor reads copy {}'s light; being offscreen does not \
+                             make it inactive.",
+                            index + 1
+                        )
+                    }
+                    "Bind saved experiment" => {
+                        let outputs = bound.unwrap_or_default();
+                        let id = experiment_id(index, &name);
+                        consumers.retain(|c| c.id() != id);
+                        let listed = outputs.join(", ");
+                        consumers.push(Consumer::Experiment { id, outputs });
+                        format!(
+                            "Experiment {name} is bound to copy {} and requests {}.",
+                            index + 1,
+                            if listed.is_empty() { "nothing".to_owned() } else { listed }
+                        )
+                    }
                     "Close probe display" => {
                         match consumers.iter_mut().find(|c| c.id() == request_id(index)) {
                             Some(Consumer::Meter { closed, .. }) => {
@@ -837,5 +974,47 @@ mod tests {
             outputs: vec!["light".to_owned()],
         });
         assert_eq!(may_return(&consumers, 0), Ok(()), "light crosses the boundary");
+    }
+
+    /// Fidelity line 38: demand comes from every active consumer. An offscreen sensor asks only
+    /// for light, so the room may run the timed light; a connected battery study also needs the
+    /// copy as a load, and a saved experiment probing a current holds it in detail too. Each
+    /// refusal names the missing output and who asks for it.
+    #[test]
+    fn demand_comes_from_devices_sensors_and_saved_experiments_as_well() {
+        use lince_ailuros_project::study::Probe;
+        let mut consumers = vec![Consumer::Sensor {
+            id: sensor_id(0),
+            offscreen: true,
+            outputs: vec!["light".to_owned()],
+        }];
+        assert_eq!(may_return(&consumers, 0), Ok(()), "a room may need only light");
+        consumers.push(Consumer::Device {
+            id: battery_id(0),
+            outputs: vec!["current".to_owned()],
+        });
+        let held = may_return(&consumers, 0).unwrap_err();
+        assert!(held.contains("current") && held.contains("copy 1 battery study"), "{held}");
+        assert_eq!(may_return(&consumers, 1), Ok(()), "another copy is not held");
+        let removed = remove_consumer(&mut consumers, &battery_id(0), "battery study", 0);
+        assert!(removed.starts_with("Removed"), "{removed}");
+        assert_eq!(may_return(&consumers, 0), Ok(()));
+
+        let probe = |name: &str, unit: &str| Probe {
+            name: name.to_owned(),
+            plus: "SENSE".to_owned(),
+            minus: None,
+            loading: None,
+            unit: unit.to_owned(),
+        };
+        let outputs = probe_outputs(&[probe("drain", "A"), probe("glow", "1"), probe("odd", "lx")]);
+        assert_eq!(outputs, vec!["current", "light", "odd"]);
+        consumers.push(Consumer::Experiment {
+            id: experiment_id(0, "drain"),
+            outputs,
+        });
+        let held = may_return(&consumers, 0).unwrap_err();
+        assert!(held.contains("copy 1 experiment drain"), "{held}");
+        assert!(held.contains("current") && held.contains("odd"), "{held}");
     }
 }

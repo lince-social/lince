@@ -510,6 +510,30 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    // The separate controls (Fidelity): stop and start, freeze and release, replay and stop
+    // replay, each on the acted-on copy alone; Pause and Use simpler behavior are elsewhere.
+    for label in [
+        "Stop copy",
+        "Start copy",
+        "Freeze light",
+        "Release light",
+        "Replay trace",
+        "Stop replay",
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(index) = super::lamps::acted_on(&shared) else {
+                return v.say(w, "Select or enter a copy first.");
+            };
+            match super::lamps::control(w, &shared, index, label) {
+                Ok(said) => v.say(w, said),
+                Err(why) => v.say(w, format!("{label} refused: {why}")),
+            }
+        });
+    }
     // Cost (Blink): detailed against timed on lamps apart from the room, on this machine.
     {
         let v = view.clone();

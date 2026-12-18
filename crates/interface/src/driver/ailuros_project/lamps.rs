@@ -186,6 +186,9 @@ enum Behavior {
     Timed { due_ns: u64, generation: u32 },
     /// Its supply is cut: dark, no circuit, no timer, nothing pending (Blink, Isolation).
     Unpowered,
+    /// Its behavior is stopped (Fidelity, "Keep separate controls"): the light holds where it
+    /// was, no circuit and no timer is held, and only `Start` runs it again.
+    Stopped,
 }
 
 /// One copy's lamp.
@@ -199,7 +202,16 @@ struct Lamp {
     /// The instant this lamp started, and the generation its next timer takes.
     started_ns: u64,
     generations: u32,
+    /// The light output held at a value while the behavior runs on underneath it.
+    frozen: Option<bool>,
+    /// The instants of its last timed light changes, newest last, at most [`TRACE`].
+    trace: Vec<u64>,
+    /// A trace being replayed: the intervals between its changes and the next one to use.
+    replay: Option<(Vec<u64>, usize)>,
 }
+
+/// The light changes a lamp's trace keeps.
+const TRACE: usize = 64;
 
 /// Every lamp of one room, one agenda and the counts the Castle shows.
 pub(crate) struct Lamps {
@@ -301,6 +313,7 @@ impl Lamps {
         match self.lamps.get(index).map(|l| &l.behavior) {
             None => format!("there is no lamp {}", index + 1),
             Some(Behavior::Unpowered) => format!("{object} · unpowered · nothing counted · 0 mA"),
+            Some(Behavior::Stopped) => format!("{object} · stopped · nothing counted, nothing solved"),
             Some(Behavior::Detailed { .. }) => format!(
                 "{object} · detailed circuit, counted as an electrical load · battery {:.3} mA now · \
                  no interval estimate counted",
@@ -340,6 +353,9 @@ impl Lamps {
             edges: 0,
             started_ns: now,
             generations: 0,
+            frozen: None,
+            trace: Vec::new(),
+            replay: None,
         });
         Ok(index)
     }
@@ -356,6 +372,9 @@ impl Lamps {
             edges: 0,
             started_ns: now,
             generations: 0,
+            frozen: None,
+            trace: Vec::new(),
+            replay: None,
         });
         self.arm(index, now.saturating_add(self.half_ns));
         // A copy placed timed is the interval model's from its start: counted once, no load.
@@ -449,7 +468,7 @@ impl Lamps {
     pub(crate) fn sense(&self, index: usize) -> Option<f64> {
         match &self.lamps.get(index)?.behavior {
             Behavior::Detailed { group, .. } => group.volts(SENSE).ok(),
-            Behavior::Timed { .. } | Behavior::Unpowered => None,
+            Behavior::Timed { .. } | Behavior::Unpowered | Behavior::Stopped => None,
         }
     }
 
@@ -458,7 +477,7 @@ impl Lamps {
     pub(crate) fn supply_amps(&self, index: usize) -> Option<f64> {
         match &self.lamps.get(index)?.behavior {
             Behavior::Detailed { group, .. } => group.amps(BATTERY).ok().map(f64::abs),
-            Behavior::Timed { .. } => None,
+            Behavior::Timed { .. } | Behavior::Stopped => None,
             // No supply, no demand: the one electrical figure an unpowered lamp states exactly.
             Behavior::Unpowered => Some(0.0),
         }
@@ -480,6 +499,10 @@ impl Lamps {
                 .map(f64::abs)
                 .map_err(|e| format!("the lamp circuit cannot be read: {e:?}")),
             Behavior::Unpowered => Ok(0.0),
+            Behavior::Stopped => Err(format!(
+                "copy {} is stopped: nothing is solved, so its current is unavailable until Start",
+                index + 1
+            )),
             Behavior::Timed { .. } => Err(format!(
                 "copy {} runs as a timed light, which holds its light, phase and next edge but no \
                  current: the internal current is refused until its circuit is active (Run in \
@@ -493,7 +516,7 @@ impl Lamps {
     pub(crate) fn due(&self, index: usize) -> Option<u64> {
         match self.lamps.get(index)?.behavior {
             Behavior::Timed { due_ns, .. } => Some(due_ns),
-            Behavior::Detailed { .. } | Behavior::Unpowered => None,
+            Behavior::Detailed { .. } | Behavior::Unpowered | Behavior::Stopped => None,
         }
     }
 
@@ -515,7 +538,7 @@ impl Lamps {
             .iter()
             .filter_map(|l| match l.behavior {
                 Behavior::Timed { due_ns, .. } => Some(due_ns),
-                Behavior::Detailed { .. } | Behavior::Unpowered => None,
+                Behavior::Detailed { .. } | Behavior::Unpowered | Behavior::Stopped => None,
             })
             .min()
     }
@@ -594,7 +617,20 @@ impl Lamps {
             lamp.on = !lamp.on;
             lamp.edges += 1;
             emitted += 1;
-            let next = due_ns.saturating_add(self.half_ns);
+            if lamp.trace.len() == TRACE {
+                lamp.trace.remove(0);
+            }
+            lamp.trace.push(due_ns);
+            // A replayed trace sets the next interval; otherwise the timed half-period.
+            let interval = match &mut lamp.replay {
+                Some((intervals, next)) if !intervals.is_empty() => {
+                    let interval = intervals[*next % intervals.len()];
+                    *next += 1;
+                    interval
+                }
+                _ => self.half_ns,
+            };
+            let next = due_ns.saturating_add(interval);
             lamp.behavior = Behavior::Timed {
                 due_ns: next,
                 generation,
@@ -675,7 +711,7 @@ impl Lamps {
                     .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?,
                 trigger.output() == Some(Level::High),
             ),
-            Some(Behavior::Timed { .. } | Behavior::Unpowered) => return Ok(()),
+            Some(Behavior::Timed { .. } | Behavior::Unpowered | Behavior::Stopped) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
         let remaining = self.circuit.remaining_ns(sense, high);
@@ -701,6 +737,15 @@ impl Lamps {
             }) => {
                 return Err(format!(
                     "copy {} has no power: restore its supply before running it in detail",
+                    index + 1
+                ));
+            }
+            Some(Lamp {
+                behavior: Behavior::Stopped,
+                ..
+            }) => {
+                return Err(format!(
+                    "copy {} is stopped: Start it before running it in detail",
                     index + 1
                 ));
             }
@@ -774,6 +819,104 @@ impl Lamps {
         self.lamps
             .get(index)
             .map(|l| !matches!(l.behavior, Behavior::Unpowered))
+    }
+
+    /// `Stop`: lamp `index`'s behavior ends at `now`. Its light holds, its circuit or its pending
+    /// edge is released, and nothing of it is counted or scheduled. Unlike a cut supply the light
+    /// does not change; unlike Pause the room's clock runs on for every other copy.
+    pub(crate) fn stop(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.advance(now)?;
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        match lamp.behavior {
+            Behavior::Timed { generation, .. } => {
+                self.agenda.retire_timer(index as u32, TIMER, generation);
+            }
+            Behavior::Unpowered | Behavior::Stopped => return Ok(()),
+            Behavior::Detailed { .. } => (),
+        }
+        self.accounting.release(&Self::object(index), false);
+        let lamp = &mut self.lamps[index];
+        lamp.behavior = Behavior::Stopped;
+        lamp.replay = None;
+        Ok(())
+    }
+
+    /// `Start`: a stopped lamp runs the timed light again from `now`, its next edge one
+    /// half-period later. Any other lamp is left as it is.
+    pub(crate) fn start(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.advance(now)?;
+        match self.lamps.get(index).map(|l| &l.behavior) {
+            Some(Behavior::Stopped) => (),
+            Some(_) => return Ok(()),
+            None => return Err(format!("there is no lamp {}", index + 1)),
+        }
+        self.arm(index, now.saturating_add(self.half_ns));
+        self.interval_takes_over(index)
+    }
+
+    /// `Freeze light` and `Release light`: the output held at its present value, or following its
+    /// behavior again. The behavior, its edges and its schedule run on underneath either way.
+    pub(crate) fn freeze(&mut self, index: usize, hold: bool) -> Result<(), String> {
+        let lamp = self
+            .lamps
+            .get_mut(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        lamp.frozen = hold.then_some(lamp.on);
+        Ok(())
+    }
+
+    /// The light lamp `index` shows: its frozen value, or its behavior's.
+    pub(crate) fn shown(&self, index: usize) -> Option<bool> {
+        self.lamps.get(index).map(|l| l.frozen.unwrap_or(l.on))
+    }
+
+    /// Whether lamp `index`'s output is frozen.
+    pub(crate) fn frozen(&self, index: usize) -> Option<bool> {
+        self.lamps.get(index).map(|l| l.frozen.is_some())
+    }
+
+    /// `Replay trace`: a timed lamp follows the intervals between its own recorded light changes,
+    /// in order and over again, from its next edge; `Stop replay` returns it to the half-period.
+    /// Refused without two recorded changes or for a lamp that is not timed.
+    pub(crate) fn replay(&mut self, index: usize, on: bool) -> Result<usize, String> {
+        let lamp = self
+            .lamps
+            .get_mut(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        if !on {
+            lamp.replay = None;
+            return Ok(0);
+        }
+        if !matches!(lamp.behavior, Behavior::Timed { .. }) {
+            return Err(format!(
+                "copy {} is not on the timed light: a trace replays on its timer",
+                index + 1
+            ));
+        }
+        let intervals: Vec<u64> = lamp.trace.windows(2).map(|p| p[1] - p[0]).collect();
+        if intervals.is_empty() {
+            return Err(format!(
+                "copy {} has recorded fewer than two light changes: nothing to replay",
+                index + 1
+            ));
+        }
+        let n = intervals.len();
+        lamp.replay = Some((intervals, 0));
+        Ok(n)
+    }
+
+    /// Whether lamp `index` is stopped, and whether it replays a trace.
+    pub(crate) fn stopped(&self, index: usize) -> Option<bool> {
+        self.lamps
+            .get(index)
+            .map(|l| matches!(l.behavior, Behavior::Stopped))
+    }
+
+    pub(crate) fn replaying(&self, index: usize) -> Option<bool> {
+        self.lamps.get(index).map(|l| l.replay.is_some())
     }
 }
 
@@ -1141,6 +1284,44 @@ pub(crate) fn power(w: &mut World, shared: &Rc<Shared>, index: usize, on: bool) 
     done
 }
 
+/// The five separate controls of one copy (Fidelity): run the substitute is `Use simpler
+/// behavior`, pausing is the room's `Pause`; these are the other three. Each acts on copy `index`
+/// alone, and the room runs on.
+pub(crate) fn control(
+    w: &mut World,
+    shared: &Rc<Shared>,
+    index: usize,
+    action: &str,
+) -> Result<String, String> {
+    let at = now(shared);
+    let said = {
+        let mut lamps = shared.work.lamps.borrow_mut();
+        let copy = index + 1;
+        match action {
+            "Stop copy" => lamps.stop(index, at).map(|()| {
+                format!("Copy {copy} stopped: its light holds, nothing of it is solved or scheduled.")
+            }),
+            "Start copy" => lamps
+                .start(index, at)
+                .map(|()| format!("Copy {copy} runs the timed light again from now.")),
+            "Freeze light" => lamps.freeze(index, true).map(|()| {
+                format!("Copy {copy}'s light is frozen; its behavior runs on underneath.")
+            }),
+            "Release light" => lamps
+                .freeze(index, false)
+                .map(|()| format!("Copy {copy}'s light follows its behavior again.")),
+            "Replay trace" => lamps.replay(index, true).map(|n| {
+                format!("Copy {copy} replays its last {n} recorded interval(s) from its next edge.")
+            }),
+            _ => lamps
+                .replay(index, false)
+                .map(|_| format!("Copy {copy} is back on its half-period.")),
+        }
+    };
+    run(w, shared);
+    said
+}
+
 /// The copy the one selection names, by its place in the room.
 pub(crate) fn selected_copy(shared: &Shared) -> Option<usize> {
     let selected = shared.selected()?;
@@ -1173,13 +1354,30 @@ pub(crate) fn phase_text(shared: &Shared) -> Arc<str> {
             lamps.solvers()
         ));
     };
-    let light = if lamps.on(index) == Some(true) {
-        "on"
-    } else {
-        "off"
+    let light = match (lamps.shown(index), lamps.frozen(index), lamps.on(index)) {
+        (Some(true), Some(true), Some(under)) => {
+            format!("on, frozen (behavior {})", if under { "on" } else { "off" })
+        }
+        (Some(false), Some(true), Some(under)) => {
+            format!("off, frozen (behavior {})", if under { "on" } else { "off" })
+        }
+        (Some(true), _, _) => "on".to_owned(),
+        _ => "off".to_owned(),
     };
     let edges = lamps.edges(index).unwrap_or(0);
     let at = lamps.at_ns();
+    if lamps.stopped(index) == Some(true) {
+        return Arc::from(format!(
+            "copy {} · light {light} · {edges} change(s) · stopped · nothing pending · nothing \
+             solved",
+            index + 1
+        ));
+    }
+    let replaying = if lamps.replaying(index) == Some(true) {
+        " · replaying its trace"
+    } else {
+        ""
+    };
     if lamps.powered(index) == Some(false) {
         return Arc::from(format!(
             "copy {} · light off · {edges} change(s) · unpowered · nothing pending · 0 mA",
@@ -1198,8 +1396,8 @@ pub(crate) fn phase_text(shared: &Shared) -> Arc<str> {
             let due = lamps.due(index).unwrap_or(at);
             let error = lamps.phase_error_ns(index).unwrap_or(f64::INFINITY);
             format!(
-                "copy {} · light {light} · {edges} change(s) · timed light · next edge in {:.1} ms \
-                 · {} ({:.3} ms from the uninterrupted schedule)",
+                "copy {} · light {light} · {edges} change(s) · timed light{replaying} · next edge \
+                 in {:.1} ms · {} ({:.3} ms from the uninterrupted schedule)",
                 index + 1,
                 due.saturating_sub(at) as f64 / 1e6,
                 if error <= 2e6 {
@@ -1450,5 +1648,46 @@ mod tests {
         assert_eq!(batched.delivered, whole.delivered, "the same events, in the same order");
         assert_eq!(batched.total_edges(), whole.total_edges());
         assert_eq!(batched.next_due(), whole.next_due());
+    }
+
+    /// Fidelity line 40: stop, freeze and replay are separate from each other, from Pause and
+    /// from the substitute. A stopped copy holds its light and its timer is released while the
+    /// others run on; a frozen light holds while the behavior changes underneath; a replayed trace
+    /// repeats the recorded intervals; a detailed copy stopped releases its circuit.
+    #[test]
+    fn stop_freeze_and_replay_act_on_one_copy_and_release_what_they_hold() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let (a, b) = (lamps.add_timed(0), lamps.add_timed(0));
+        lamps.advance(2_100 * MS).unwrap();
+        assert_eq!(lamps.edges(a), Some(4));
+        lamps.stop(a, 2_100 * MS).unwrap();
+        assert_eq!(lamps.stopped(a), Some(true));
+        assert_eq!(lamps.on(a), Some(true), "the light holds");
+        assert_eq!(lamps.live_timers(), 1, "only copy 2's timer is live");
+        assert!(lamps.internal_current(a).unwrap_err().contains("stopped"));
+        lamps.advance(3_100 * MS).unwrap();
+        assert_eq!(lamps.edges(a), Some(4));
+        assert_eq!(lamps.edges(b), Some(6), "the other copy runs on");
+        lamps.start(a, 3_100 * MS).unwrap();
+        assert_eq!(lamps.due(a), Some(3_600 * MS));
+
+        lamps.freeze(b, true).unwrap();
+        let held = lamps.shown(b);
+        lamps.advance(3_700 * MS).unwrap();
+        assert_eq!(lamps.edges(b), Some(7), "the behavior runs on underneath");
+        assert_eq!(lamps.shown(b), held, "the shown light holds");
+        lamps.freeze(b, false).unwrap();
+        assert_eq!(lamps.shown(b), lamps.on(b));
+
+        assert_eq!(lamps.replay(b, true), Ok(6), "seven recorded changes, six intervals");
+        lamps.advance(4_100 * MS).unwrap();
+        assert_eq!(lamps.due(b), Some(4_500 * MS), "the replayed interval is the recorded one");
+        assert_eq!(lamps.replay(b, false), Ok(0));
+
+        let c = lamps.add(4_100 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 1);
+        lamps.stop(c, 4_200 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 0, "stopping releases the circuit");
+        assert!(lamps.detail(c, 4_300 * MS).unwrap_err().contains("Start it"));
     }
 }

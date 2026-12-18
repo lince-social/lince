@@ -27,6 +27,7 @@ pub mod authoring;
 pub mod checked;
 pub mod circuit;
 pub mod editable;
+pub mod equivalent;
 pub mod recipe;
 pub mod reference;
 pub mod selected;

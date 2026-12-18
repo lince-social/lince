@@ -32,29 +32,33 @@
 //!   segments enter the circuit, in series with the source's two leads, one element per segment.
 //! - **A trace keeps its inputs.** Each [`Trace`] records the sheet digest and the recipe's
 //!   question it answered, so [`compare`] marks a trace stale for a changed input and keeps it
-//!   readable, never deleting it and never presenting it as current.
+//!   readable, never deleting it and never presenting it as current. A run is solved apart and
+//!   kept only by [`land_native`]: one cancelled ([`NativeRuns`]), or one whose recipe or sheet
+//!   changed while it ran, adds nothing.
 //! - **The reference run is separate.** [`offer_reference`] has its own availability
 //!   ([`reference_availability`]) and its own result ([`ReferenceResult`]); an unavailable worker
 //!   is an **unverified** comparison, never a disagreement, and it leaves every native trace as it
 //!   was. The run itself is [`worker`](super::worker)'s: its reply comes back to [`receive`].
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use lince_ailuros_package::Role;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, Landed, Outcome, Reply};
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef, Quantity};
 use lince_ailuros_project::power::PathGraph;
-use lince_ailuros_project::session::{Session, sha256_hex};
+use lince_ailuros_project::session::{Edit, Session, sha256_hex};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::{vocab::ItemId, world::World};
 use lince_controls::look;
+use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
 use lince_ecad::kicad::sheet::{PinId, SheetFile, SheetGraph};
-use lince_network_instruments::experiment::{Experiment, Revision};
+use lince_network_instruments::experiment::{Experiment, Results, Revision};
 use lince_network_instruments::probe::Probe;
 use lince_network_solver::{Element, ElementId, Model, Node};
 use lince_worker::tool::ngspice::{self, Command};
@@ -62,6 +66,7 @@ use serde::{Deserialize, Serialize};
 
 use super::checked::{self, Checked, Fed, Map};
 use super::circuit::{Declared, declared};
+use super::equivalent::Comparison;
 use crate::driver::ailuros_project::Shared;
 
 /// The schema of a saved recipe.
@@ -741,28 +746,18 @@ impl Setup {
 
     /// Run the `lince-network-instruments` experiment through `lince-network-solver` and read the
     /// meter and the source from its one operating point. The second value is what
-    /// `lince-mixed-signal` was fed.
+    /// `lince-mixed-signal` was fed. The app runs the same steps apart ([`start_native`]).
+    #[cfg(test)]
     pub fn run(&self, sheet: &Sheet, run: u64) -> Result<(Trace, Fed), String> {
+        let (circuit, trace) = self.start(sheet, run)?;
+        let results = solve(&circuit.circuit, &circuit.experiment);
+        Ok((read_trace(trace, results)?, circuit.fed))
+    }
+
+    /// Everything a run fixes before it solves: the instrumented circuit, and the trace it will
+    /// become, its two readings not yet read ([`read_trace`]).
+    fn start(&self, sheet: &Sheet, run: u64) -> Result<(Instrumented, Trace), String> {
         let circuit = self.instrumented(sheet)?;
-        let results = circuit
-            .experiment
-            .run(&circuit.circuit)
-            .map_err(|e| format!("the experiment was refused: {e}"))?;
-        let ran = results
-            .runs
-            .first()
-            .ok_or("the experiment ran no candidate")?;
-        if let Some(stop) = &ran.stop {
-            return Err(format!("the run stopped before its operating point: {stop:?}"));
-        }
-        let end = ran.end_ns().ok_or("the run recorded no sample")?;
-        let read = |probe: usize, what: &str| {
-            ran.value(probe, end).ok_or_else(|| {
-                format!("the {what} could not be attached to the solved circuit")
-            })
-        };
-        let volts = read(0, "meter")?;
-        let source_amps = read(1, "source current")?;
         let reference = self.reference.as_ref().map(|t| sheet.display(t));
         let source = self.source.as_ref();
         let trace = Trace {
@@ -773,18 +768,18 @@ impl Setup {
             source_volts: source.map_or(0., |s| s.volts),
             load_ohms: self.meter.as_ref().and_then(|m| m.load_ohms),
             parasitics: self.parasitics.as_ref().map(Parasitics::line),
-            volts,
-            source_amps,
+            volts: f64::NAN,
+            source_amps: f64::NAN,
             sheet_digest: sheet.digest.clone(),
             conditions: self.conditions(),
-            left_out: circuit.left_out,
+            left_out: circuit.left_out.clone(),
             solver: "lince-network-instruments experiment on lince-network-solver, operating point"
                 .to_owned(),
             experiment: format!("{:016x}", circuit.experiment.fingerprint()),
             mixed_signal: circuit.fed.line(),
-            warnings: circuit.warnings,
+            warnings: circuit.warnings.clone(),
         };
-        Ok((trace, circuit.fed))
+        Ok((circuit, trace))
     }
 
     /// The reference deck for the circuit as it now stands, generated here with locally written
@@ -887,20 +882,20 @@ impl Trace {
     }
 }
 
-/// Every signal of every kept trace, one line each, led by the signal and its value: the observed
-/// terminal in volts, then the source's current in milliamperes, each followed by its trace's
-/// [`compare`] row. The view shows each as its own named value.
+/// Every signal of every kept trace, one line each, led by its value and the signal it is: the
+/// observed terminal in volts, then the current the source draws in milliamperes, each followed by
+/// its trace's [`compare`] row. The view shows each as its own named value, oldest trace first.
 pub fn signals(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<String> {
     traces
         .iter()
         .zip(compare(traces, sheet_digest, conditions))
         .flat_map(|(t, row)| {
             [
-                format!("{} reads {:.6} V · {row}", t.observed, t.volts),
+                format!("{:.6} V at {} · {row}", t.volts, t.observed),
                 format!(
-                    "source {} draws {:.6} mA · {row}",
-                    t.source,
-                    -t.source_amps * 1e3
+                    "{:.6} mA drawn from source {} · {row}",
+                    -t.source_amps * 1e3,
+                    t.source
                 ),
             ]
         })
@@ -1018,22 +1013,112 @@ pub fn traces(session: &Session, id: &str) -> Result<Vec<Trace>, String> {
     }
 }
 
-/// Run the native solver on the recipe as saved and keep the trace with the earlier ones.
-pub fn run_native(session: &mut Session, id: &str) -> Result<Trace, String> {
+/// The experiment's one operating point, solved by `lince-network-solver` through
+/// `lince-network-instruments`. Needs nothing of the session, so it runs on a thread of its own.
+fn solve(circuit: &Revision, experiment: &Experiment) -> Result<Results, String> {
+    experiment
+        .run(circuit)
+        .map_err(|e| format!("the experiment was refused: {e}"))
+}
+
+/// The meter and the source current, read from the solved operating point into `trace`.
+fn read_trace(mut trace: Trace, results: Result<Results, String>) -> Result<Trace, String> {
+    let results = results?;
+    let ran = results
+        .runs
+        .first()
+        .ok_or("the experiment ran no candidate")?;
+    if let Some(stop) = &ran.stop {
+        return Err(format!("the run stopped before its operating point: {stop:?}"));
+    }
+    let end = ran.end_ns().ok_or("the run recorded no sample")?;
+    let read = |probe: usize, what: &str| {
+        ran.value(probe, end)
+            .ok_or_else(|| format!("the {what} could not be attached to the solved circuit"))
+    };
+    trace.volts = read(0, "meter")?;
+    trace.source_amps = read(1, "source current")?;
+    Ok(trace)
+}
+
+/// A native run, started: the circuit and experiment it solves, the trace it becomes and the
+/// exact recipe and sheet it answers.
+///
+/// It is solved apart from the session ([`NativeRun::solver`]) and kept only by [`land_native`],
+/// which refuses it when the recipe or the sheet changed while it ran. A run that is cancelled is
+/// never landed, so it leaves the kept traces as they were.
+pub struct NativeRun {
+    id: String,
+    circuit: Revision,
+    experiment: Experiment,
+    trace: Trace,
+    fed: Fed,
+    /// The recipe's digest when it started.
+    recipe: String,
+    /// The sheet's package path.
+    sheet: String,
+}
+
+impl NativeRun {
+    /// The solve itself, for a thread of its own.
+    pub fn solver(&self) -> impl FnOnce() -> Result<Results, String> + Send + 'static {
+        let (circuit, experiment) = (self.circuit.clone(), self.experiment.clone());
+        move || solve(&circuit, &experiment)
+    }
+}
+
+/// Start a native run on the recipe as saved and the sheet as it stands.
+pub fn start_native(session: &Session, id: &str) -> Result<NativeRun, String> {
     let setup = open(session, id)?;
     let sheet = Sheet::of(session)?;
-    let mut kept = traces(session, id)?;
-    let next = kept.last().map_or(1, |t| t.run + 1);
-    let (trace, fed) = setup.run(&sheet, next)?;
+    let recipe = session
+        .sources()
+        .get(&recipe_path(id))
+        .map(|staged| staged.digest.clone())
+        .ok_or_else(|| format!("{} is not in this project", recipe_path(id)))?;
+    let (circuit, trace) = setup.start(&sheet, 0)?;
+    Ok(NativeRun {
+        id: id.to_owned(),
+        circuit: circuit.circuit,
+        experiment: circuit.experiment,
+        trace,
+        fed: circuit.fed,
+        recipe,
+        sheet: sheet.path,
+    })
+}
+
+/// Keep a solved native run with the earlier traces, numbered after them, when the recipe and
+/// the sheet are still the ones it started from. Otherwise nothing is kept: it answers inputs
+/// that are gone.
+pub fn land_native(
+    session: &mut Session,
+    run: NativeRun,
+    results: Result<Results, String>,
+) -> Result<Trace, String> {
+    let digest = |path: &str| session.sources().get(path).map(|staged| staged.digest.clone());
+    if digest(&recipe_path(&run.id)).as_deref() != Some(run.recipe.as_str())
+        || digest(&run.sheet).as_deref() != Some(run.trace.sheet_digest.as_str())
+    {
+        return Err(
+            "the recipe or the sheet changed while this run was going: it answers inputs that \
+             are gone, so nothing was kept; run again"
+                .to_owned(),
+        );
+    }
+    let id = run.id;
+    let mut trace = read_trace(run.trace, results)?;
+    let mut kept = traces(session, &id)?;
+    trace.run = kept.last().map_or(1, |t| t.run + 1);
     kept.push(trace.clone());
     let bytes = serde_json::to_vec_pretty(&kept)
         .map_err(|e| format!("the traces could not be written: {e}"))?;
-    let inputs = vec![recipe_path(id), sheet.path.clone()];
+    let inputs = vec![recipe_path(&id), run.sheet.clone()];
     // The generated subcircuit is its own derived member, apart from the recipe and the traces.
-    if let Fed::Same(feed) = fed {
+    if let Fed::Same(feed) = run.fed {
         session
             .stage_derived(
-                &passive_path(id),
+                &passive_path(&id),
                 feed.text.into_bytes(),
                 inputs.clone(),
                 PRODUCER.to_owned(),
@@ -1041,9 +1126,17 @@ pub fn run_native(session: &mut Session, id: &str) -> Result<Trace, String> {
             .map_err(|e| e.to_string())?;
     }
     session
-        .stage_derived(&traces_path(id), bytes, inputs, PRODUCER.to_owned())
+        .stage_derived(&traces_path(&id), bytes, inputs, PRODUCER.to_owned())
         .map_err(|e| e.to_string())?;
     Ok(trace)
+}
+
+/// Run the native solver on the recipe as saved and keep the trace with the earlier ones, in one
+/// step: [`start_native`], its solve, then [`land_native`].
+pub fn run_native(session: &mut Session, id: &str) -> Result<Trace, String> {
+    let run = start_native(session, id)?;
+    let results = (run.solver())();
+    land_native(session, run, results)
 }
 
 /// The open experiment's checked circuit in one line: every node with its terminals, every part
@@ -1436,11 +1529,13 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// The **New experiment** controls, mounted in the Ailuros Project Castle over its session.
 ///
 /// Accessible names: the buttons `New experiment`, `Choose reference`, `Add virtual source`, `Add
-/// meter`, `Remove meter`, `Run native solver` and `Run reference`; the inputs `Experiment
-/// terminal`, `Reference terminal`, `Source terminal`, `Source volts` and `Meter input
-/// resistance`; the labels `Experiment setup`, `Checked circuit`, `Physical parasitics`,
-/// `Reference availability`, `Reference result` and `Experiment notice`; and the values
-/// `Experiment reading` and one `Trace` per signal of each kept trace ([`signals`]).
+/// meter`, `Remove meter`, `Change part value`, `Run native solver`, `Cancel run`, `Run
+/// reference` and `Compare equivalent`; the inputs `Experiment terminal`, `Reference terminal`,
+/// `Source terminal`, `Source volts`, `Meter input resistance`, `Part`, `Part value`, `Equivalent
+/// meter` and `Held-out load`; the labels `Experiment setup`, `Checked circuit`, `Physical
+/// parasitics`, `Reference availability`, `Reference result` and `Experiment notice`; and the
+/// values `Experiment reading`, `Equivalent comparison` and one `Trace` per signal of each kept
+/// trace ([`signals`]).
 ///
 /// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
 /// dispatched through it and nowhere else.
@@ -1460,6 +1555,8 @@ pub(crate) fn view(
         "Select a sheet terminal, or type one, and press New experiment.",
     ));
     let reference: Rc<RefCell<ReferenceResult>> = Rc::new(RefCell::new(ReferenceResult::NotRun));
+    // The last terminal-equivalent comparison, kept with the sheet it was taken from.
+    let compared: Rc<RefCell<Option<Comparison>>> = Rc::new(RefCell::new(None));
 
     if !w.is_inert(item) {
         let field = |w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32| {
@@ -1571,18 +1668,93 @@ pub(crate) fn view(
             });
         }
 
+        // A part of the sheet changed from the experiment: one guarded edit of the project's own
+        // sheet, through the Castle like every other editor's. Earlier traces stay, stale.
         let row = look::wrap_row(w, body);
+        let part_field = field(w, row, "Part", "R2", 70.);
+        let value_field = field(w, row, "Part value", "", 80.);
         {
-            let (shared, current) = (shared.clone(), current.clone());
+            let shared = shared.clone();
+            look::button(w, row, "Change part value", move |w| {
+                let part = look::field_text(w, part_field);
+                let value = look::field_text(w, value_field);
+                let sheet_now = || Sheet::of(&shared.session.borrow()).map(|s| s.digest);
+                let before = sheet_now();
+                let edit = part_value_edit(&shared.session.borrow(), &part, &value);
+                let castle = crate::driver::ailuros_project::view_of(w, item);
+                let said = match (edit, castle) {
+                    (Err(why), _) => Err(why),
+                    (Ok(_), None) => Err("this view is not mounted in a Castle".to_owned()),
+                    (Ok(edit), Some(castle)) => {
+                        let what = format!("{} is now {}", part.trim(), value.trim());
+                        crate::driver::ailuros_project::apply_edit(w, &castle, &shared, &what, edit);
+                        if sheet_now() == before {
+                            Err(format!(
+                                "the sheet was not changed: the Castle's notice says why ({what} \
+                                 was asked)"
+                            ))
+                        } else {
+                            Ok(format!(
+                                "{what} on the sheet · every earlier trace stays, stale for the \
+                                 new input"
+                            ))
+                        }
+                    }
+                };
+                finish(w, &shared, notice, said);
+            });
+        }
+
+        let row = look::wrap_row(w, body);
+        // The native runs this view started: `Cancel run` drops the one going.
+        let runs = Rc::new(NativeRuns::default());
+        held(w);
+        {
+            let (shared, current, runs) = (shared.clone(), current.clone(), runs.clone());
             look::button(w, row, "Run native solver", move |w| {
-                let id = current.borrow().clone();
-                let said = match id {
-                    None => Err("press New experiment on a terminal first".to_owned()),
-                    Some(id) => {
-                        let mut session = shared.session.borrow_mut();
-                        run_native(&mut session, &id).map(|t| {
+                let Some(id) = current.borrow().clone() else {
+                    return finish(
+                        w,
+                        &shared,
+                        notice,
+                        Err("press New experiment on a terminal first".to_owned()),
+                    );
+                };
+                let started = start_native(&shared.session.borrow(), &id);
+                let run = match started {
+                    Ok(run) => run,
+                    Err(why) => return finish(w, &shared, notice, Err(why)),
+                };
+                let serial = runs.begin();
+                let solver = run.solver();
+                let gate = held(w).gate.borrow().clone();
+                let (landing, ran) = (shared.clone(), runs.clone());
+                crate::study_waiter::wait(
+                    w,
+                    move || {
+                        if let Some(gate) = gate {
+                            gate.wait();
+                        }
+                        solver()
+                    },
+                    move |w, results| {
+                        // A run cancelled, or replaced by a newer one, is read and dropped.
+                        if !ran.lands(serial) {
+                            w.set(
+                                notice,
+                                Arc::from(
+                                    "cancelled · its reply was dropped and nothing was kept from it",
+                                ),
+                            );
+                            return;
+                        }
+                        let landed = {
+                            let mut session = landing.session.borrow_mut();
+                            land_native(&mut session, run, results)
+                        };
+                        let said = landed.map(|t| {
                             // The adopted reading, for the Inspector's "What did it predict?".
-                            *shared.work.reading.borrow_mut() = Some(Quantity {
+                            *landing.work.reading.borrow_mut() = Some(Quantity {
                                 value: t.volts,
                                 unit: "V".to_owned(),
                                 text: format!("{} reads {:.6} V", t.observed, t.volts),
@@ -1593,8 +1765,27 @@ pub(crate) fn view(
                                 t.loading(),
                                 t.volts
                             )
-                        })
-                    }
+                        });
+                        finish(w, &landing, notice, said);
+                    },
+                );
+                finish(
+                    w,
+                    &shared,
+                    notice,
+                    Ok("running · Cancel run stops it and nothing is kept from it".to_owned()),
+                );
+            });
+        }
+        {
+            let (shared, runs) = (shared.clone(), runs.clone());
+            look::button(w, row, "Cancel run", move |w| {
+                let said = if runs.cancel() {
+                    Ok("cancelled · nothing is kept from a cancelled run; the earlier traces are \
+                        as they were"
+                        .to_owned())
+                } else {
+                    Err("no native run is going".to_owned())
                 };
                 finish(w, &shared, notice, said);
             });
@@ -1642,6 +1833,39 @@ pub(crate) fn view(
                 finish(w, &shared, notice, said);
             });
         }
+
+        // `divider_equivalent`: the selected circuit reduced at its terminal and reference, then
+        // the original and the substitute asked the same three questions.
+        let row = look::wrap_row(w, body);
+        let meter_field = field(w, row, "Equivalent meter", "1 kΩ", 80.);
+        let held_field = field(w, row, "Held-out load", "2 kΩ", 80.);
+        {
+            let (shared, current, compared) = (shared.clone(), current.clone(), compared.clone());
+            look::button(w, row, "Compare equivalent", move |w| {
+                let meter = look::field_text(w, meter_field);
+                let held = look::field_text(w, held_field);
+                let said = (|| -> Result<String, String> {
+                    let id = current
+                        .borrow()
+                        .clone()
+                        .ok_or("press New experiment on a terminal first")?;
+                    let (meter, held) = (quantity(&meter, "Ω")?, quantity(&held, "Ω")?);
+                    let c = super::equivalent::compare(&shared.session.borrow(), &id, meter, held)?;
+                    let verdict = if c.departures().is_empty() {
+                        "agrees"
+                    } else {
+                        "departs"
+                    };
+                    let said = format!(
+                        "equivalent compared · {:.6} V behind {:.6} Ω · the substitute {verdict}",
+                        c.thevenin.open_volts, c.thevenin.ohms
+                    );
+                    *compared.borrow_mut() = Some(c);
+                    Ok(said)
+                })();
+                finish(w, &shared, notice, said);
+            });
+        }
     }
 
     {
@@ -1671,15 +1895,16 @@ pub(crate) fn view(
             let session = shared.session.borrow();
             Arc::from(match traces(&session, &id) {
                 Ok(kept) => match kept.last() {
+                    // The reading first, so it is the figure the value states.
                     Some(t) => format!(
-                        "run {} · {} · {} reads {:.6} V against {} · source draws {:.6} mA · \
-                         {} · lince-mixed-signal {}",
-                        t.run,
-                        t.loading(),
-                        t.observed,
+                        "{:.6} V at {} against {} · source draws {:.6} mA · run {} · {} · {} · \
+                         lince-mixed-signal {}",
                         t.volts,
+                        t.observed,
                         t.reference,
                         -t.source_amps * 1e3,
+                        t.run,
+                        t.loading(),
                         t.solver,
                         t.mixed_signal
                     ),
@@ -1758,6 +1983,21 @@ pub(crate) fn view(
             Arc::from(reference.borrow().line())
         });
     }
+    {
+        let (shared, compared) = (shared.clone(), compared.clone());
+        crate::driver::ailuros_project::value(w, body, "Equivalent comparison", move |w| {
+            let _ = w.get(shared.turn);
+            let now = Sheet::of(&shared.session.borrow()).map(|s| s.digest);
+            Arc::from(match &*compared.borrow() {
+                None => "not compared · press Compare equivalent".to_owned(),
+                Some(c) if now.as_deref() == Ok(c.sheet_digest.as_str()) => c.line(),
+                Some(c) => format!(
+                    "{} · stale: the sheet changed since it was taken",
+                    c.line()
+                ),
+            })
+        });
+    }
     look::status(w, body, "Experiment notice", move |w| w.get(notice));
     body
 }
@@ -1804,6 +2044,134 @@ fn edit(
     let said = change(&mut setup, &sheet)?;
     save(&mut session, &setup)?;
     Ok(said)
+}
+
+/// The native runs one view started: which may still be kept, and whether one is going.
+///
+/// `Cancel run` moves the serial on, so a run that answers afterwards is read and dropped; so is
+/// one a newer run replaced. A dropped run adds no trace and leaves the earlier ones as they were.
+#[derive(Default)]
+pub struct NativeRuns {
+    serial: Cell<u64>,
+    going: Cell<bool>,
+}
+
+impl NativeRuns {
+    /// A run starts: its serial.
+    pub fn begin(&self) -> u64 {
+        let next = self.serial.get().wrapping_add(1);
+        self.serial.set(next);
+        self.going.set(true);
+        next
+    }
+
+    /// Stop the run going. Whether one was.
+    pub fn cancel(&self) -> bool {
+        let was = self.going.replace(false);
+        if was {
+            self.serial.set(self.serial.get().wrapping_add(1));
+        }
+        was
+    }
+
+    /// Whether the run started as `serial` may be kept now; it is then no longer going.
+    pub fn lands(&self, serial: u64) -> bool {
+        let keeps = self.going.get() && self.serial.get() == serial;
+        if keeps {
+            self.going.set(false);
+        }
+        keeps
+    }
+}
+
+/// How long a held run waits before it goes on regardless.
+const HOLD_LIMIT: Duration = Duration::from_secs(60);
+
+/// A native run held at its start, an injected delay outside the edit path: a driven case emits
+/// `ailuros-hold-run` so a run is still going when it presses `Cancel run`, and
+/// `ailuros-release-run` to let it go — the events the bench's runs answer too. A held run solves
+/// exactly what it would have, only later.
+#[derive(Default)]
+struct Gate {
+    released: Mutex<bool>,
+    wake: Condvar,
+}
+
+impl Gate {
+    fn wait(&self) {
+        let guard = self.released.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = self
+            .wake
+            .wait_timeout_while(guard, HOLD_LIMIT, |released| !*released);
+    }
+
+    fn release(&self) {
+        *self.released.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.wake.notify_all();
+    }
+}
+
+/// The hold a case armed, if any, for runs starting now.
+#[derive(Default)]
+struct Held {
+    gate: RefCell<Option<Arc<Gate>>>,
+}
+
+/// The World's hold, listening for the case's two events from the first view on.
+fn held(w: &mut World) -> Rc<Held> {
+    if let Some(held) = w.ext::<Held>() {
+        return held;
+    }
+    let held = Rc::new(Held::default());
+    w.set_ext(held.clone());
+    let hold = w.rt.event_name("ailuros-hold-run");
+    let release = w.rt.event_name("ailuros-release-run");
+    let root = w.rt.root();
+    w.within(root, |w| {
+        w.listen(hold, |w, _| {
+            if let Some(held) = w.ext::<Held>() {
+                held.gate.borrow_mut().get_or_insert_with(Default::default);
+            }
+        });
+        w.listen(release, |w, _| {
+            if let Some(held) = w.ext::<Held>()
+                && let Some(gate) = held.gate.borrow_mut().take()
+            {
+                gate.release();
+            }
+        });
+    });
+    held
+}
+
+/// The edit that sets `part`'s value on the project's sheet, as one typed KiCad change through the
+/// session. A value the experiment could not read is refused before anything is written.
+pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edit, String> {
+    let (part, value) = (part.trim(), value.trim());
+    if super::circuit::value(value).is_none() {
+        return Err(format!(
+            "{value:?} is not a value the experiment reads; write it as 2k or 2.2k"
+        ));
+    }
+    let sheet = Sheet::of(session)?;
+    let instance = sheet
+        .file
+        .symbol_by_reference(part)
+        .ok_or_else(|| format!("{part} is not placed on {}", sheet.path))?;
+    let file = sheet
+        .path
+        .strip_prefix("electronics/")
+        .ok_or_else(|| format!("{} is not a sheet of the project's electronics", sheet.path))?;
+    Ok(Edit::Sheet(KicadEdit {
+        file: file.to_owned(),
+        target: Target::SymbolProperty {
+            uuid: instance.uuid.clone(),
+            key: "Value".to_owned(),
+        },
+        change: Change::SetProperty {
+            value: value.to_owned(),
+        },
+    }))
 }
 
 /// Tell every view of the session, then say what happened. The session is not borrowed here, so
@@ -2040,8 +2408,8 @@ mod tests {
         // One named value per signal: each trace's volts, then its source's milliamperes.
         let named = signals(&kept, &sheet.digest, &setup.conditions());
         assert_eq!(named.len(), 6);
-        assert!(named[4].starts_with(&format!("{} reads {:.6} V · ", kept[2].observed, kept[2].volts)), "{}", named[4]);
-        assert!(named[5].starts_with("source ") && named[5].contains(" mA · run "), "{}", named[5]);
+        assert!(named[4].starts_with(&format!("{:.6} V at {} · run ", kept[2].volts, kept[2].observed)), "{}", named[4]);
+        assert!(named[5].contains(" mA drawn from source ") && named[5].contains(" · run "), "{}", named[5]);
         // A path with no return is refused.
         let mut open_path = path.clone();
         open_path.open_return();
@@ -2381,5 +2749,248 @@ mod tests {
             receive(&mut session, &id, asked, late, &worker),
             ReferenceResult::Unverified { .. }
         ));
+    }
+
+    /// `loaded_probe` (13, "Test `loaded_probe` through the editor…"), on the published divider
+    /// and through the same calls the New experiment controls make:
+    /// - 2.500 V and 5/3 V, with −2.5 mA and −10/3 mA, within 1 mV and 1 µA, the sheet unchanged;
+    /// - R2 changed to 2 kΩ on the sheet (`Change part value`), a new run cancelled and one that
+    ///   started before the change refused, so neither adds a trace;
+    /// - saved and reopened: the earlier traces are kept and identified as stale for the new R2,
+    ///   and a new run answers it — 2.000 V and −3 mA by hand under the 1 kΩ meter;
+    /// - the reference comparison with ngspice absent: unverified, every trace as it was.
+    ///
+    /// The comparison with ngspice present is [`loaded_probe_with_ngspice`].
+    #[test]
+    fn loaded_probe() {
+        let mut session = opened(std::path::Path::new(ARCHIVE));
+        let sheet_path = "electronics/divider.kicad_sch";
+        let sheet_bytes = session.bytes_of(sheet_path).expect("the sheet").to_vec();
+        let (id, _) = new_experiment(&mut session, "J1.2", None).expect("typed J1.2");
+        let sheet = Sheet::of(&session).expect("the root sheet");
+        let mut setup = open(&session, &id).expect("the recipe");
+        setup.reference = Some(sheet.resolve("RET").expect("RET"));
+        setup.source = Some(SourceSpec {
+            plus: sheet.resolve("VIN").expect("VIN"),
+            volts: 5.,
+        });
+        setup.meter = Some(MeterSpec { load_ohms: None });
+        save(&mut session, &setup).expect("the recipe stages");
+
+        // Each run as `Run native solver` makes it: started, solved apart, then kept.
+        let runs = NativeRuns::default();
+        let run = |session: &mut Session| -> Result<Trace, String> {
+            let started = start_native(session, &id)?;
+            let serial = runs.begin();
+            let results = (started.solver())();
+            assert!(runs.lands(serial), "nothing cancelled it");
+            land_native(session, started, results)
+        };
+
+        // The ideal probe and the 1 kΩ meter: the 13 table.
+        let ideal = run(&mut session).expect("the ideal run");
+        close(ideal.volts, 2.5, VOLT_TOLERANCE, "ideal J1.2");
+        close(ideal.source_amps, -2.5e-3, AMP_TOLERANCE, "ideal source current");
+        setup.meter = Some(MeterSpec {
+            load_ohms: Some(1000.),
+        });
+        save(&mut session, &setup).expect("the recipe stages");
+        let loaded = run(&mut session).expect("the loaded run");
+        close(loaded.volts, 5. / 3., VOLT_TOLERANCE, "J1.2 under a 1 kΩ meter");
+        close(loaded.source_amps, -10e-3 / 3., AMP_TOLERANCE, "loaded source current");
+        assert_eq!(
+            session.bytes_of(sheet_path),
+            Some(sheet_bytes.as_slice()),
+            "no run changed the sheet"
+        );
+
+        // Change R2. A value the experiment cannot read, or a part that is not placed, is refused
+        // before anything is written.
+        assert!(part_value_edit(&session, "R2", "two").is_err());
+        assert!(part_value_edit(&session, "R9", "2k").is_err());
+        let before_edit = start_native(&session, &id).expect("a run started before the edit");
+        let edit = part_value_edit(&session, "R2", "2k").expect("R2 is on the sheet");
+        let preview = session.preview(&edit).expect("the edit previews");
+        session.apply(preview).expect("the edit applies");
+        let changed = Sheet::of(&session).expect("the changed sheet");
+        assert_ne!(changed.digest, sheet.digest, "R2 is a different sheet now");
+
+        // The run started before the edit answers the old R2: it is refused, not kept.
+        let results = (before_edit.solver())();
+        assert!(land_native(&mut session, before_edit, results).is_err());
+        // A new run, cancelled: its reply is dropped, so nothing is kept from it.
+        let cancelled = start_native(&session, &id).expect("a new run starts");
+        let serial = runs.begin();
+        let _dropped = (cancelled.solver())();
+        assert!(runs.cancel(), "the run was going");
+        assert!(!runs.lands(serial), "a cancelled run is never kept");
+        assert!(!runs.cancel(), "nothing is going any more");
+        assert_eq!(traces(&session, &id).expect("the traces").len(), 2);
+
+        // Save and reopen.
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let to = scratch.path().join("Divider.ailuros");
+        let outcome = session
+            .save_revision(&to, Expectation::absent())
+            .expect("the save runs");
+        assert!(
+            matches!(outcome, SaveOutcome::Saved { .. } | SaveOutcome::Blocked { receipt: Some(_), .. }),
+            "{outcome:?}"
+        );
+        let mut reopened = opened(&to);
+        assert_eq!(experiments(&reopened), vec![id.clone()]);
+        let reopened_sheet = Sheet::of(&reopened).expect("the reopened sheet");
+        assert_eq!(reopened_sheet.digest, changed.digest, "R2 stays changed");
+
+        // The earlier results are kept and identified as stale for the new input.
+        let kept = traces(&reopened, &id).expect("the traces reopen");
+        assert_eq!(kept, vec![ideal.clone(), loaded.clone()]);
+        let conditions = open(&reopened, &id).expect("the recipe reopens").conditions();
+        for row in compare(&kept, &reopened_sheet.digest, &conditions) {
+            assert!(row.ends_with("stale for the present inputs, kept with its own"), "{row}");
+        }
+
+        // A run on the reopened project answers the new R2: 2k ∥ 1k = 666.7 Ω under 1k.
+        let fresh = run(&mut reopened).expect("the run after reopening");
+        close(fresh.volts, 2.0, VOLT_TOLERANCE, "J1.2 with R2 = 2 kΩ under a 1 kΩ meter");
+        close(fresh.source_amps, -3e-3, AMP_TOLERANCE, "source current with R2 = 2 kΩ");
+        let rows = compare(
+            &traces(&reopened, &id).expect("the traces"),
+            &reopened_sheet.digest,
+            &conditions,
+        );
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].ends_with("kept with its own") && rows[1].ends_with("kept with its own"));
+        assert!(rows[2].ends_with("current"), "{}", rows[2]);
+
+        // ngspice absent: its own availability, an unverified comparison, the traces untouched.
+        let before = traces(&reopened, &id).expect("the traces");
+        assert!(reference_availability(&NoJobs).starts_with("unavailable"));
+        let offered = offer_reference(&mut reopened, &id, &NoJobs).expect("it is offered");
+        assert!(
+            matches!(offered, ReferenceResult::Unverified { .. }),
+            "{offered:?}"
+        );
+        assert!(offered.line().starts_with("unverified comparison, not a disagreement"));
+        assert_eq!(traces(&reopened, &id).expect("the traces"), before);
+    }
+
+    /// The local ngspice a test runs, found as a builder would point Tools at it, and the shim
+    /// that confines it: `lince-bounded-worker`, which answers `bounded-tool`.
+    struct Present {
+        program: std::path::PathBuf,
+        version: String,
+        shim: std::path::PathBuf,
+        replies: RefCell<Vec<Reply>>,
+    }
+
+    impl Present {
+        fn here() -> Present {
+            let program = std::env::var_os("PATH")
+                .and_then(|path| {
+                    std::env::split_paths(&path)
+                        .map(|folder| folder.join("ngspice"))
+                        .find(|candidate| candidate.is_file())
+                })
+                .expect("ngspice is not on PATH: run inside `nix develop .#ailuros-tools`");
+            let said = std::process::Command::new(&program)
+                .arg("-v")
+                .output()
+                .expect("ngspice answers -v");
+            let text = String::from_utf8_lossy(&said.stdout).into_owned();
+            let version = text
+                .split_whitespace()
+                .find_map(|word| word.strip_prefix("ngspice-"))
+                .unwrap_or_else(|| panic!("no version in `ngspice -v`: {text}"))
+                .to_owned();
+            let shim = std::env::var_os("LINCE_BOUNDED_WORKER")
+                .map(std::path::PathBuf::from)
+                .expect("LINCE_BOUNDED_WORKER names the built lince-bounded-worker");
+            Present {
+                program,
+                version,
+                shim,
+                replies: RefCell::default(),
+            }
+        }
+    }
+
+    impl Jobs for Present {
+        fn capabilities(&self) -> Vec<lince_ailuros_project::session::Capability> {
+            vec![lince_ailuros_project::session::Capability {
+                id: JobKind::Ngspice.id(),
+                available: true,
+                reason: None,
+            }]
+        }
+
+        fn dispatch(
+            &self,
+            spec: &JobSpec,
+        ) -> Result<lince_ailuros_project::jobs::Running, lince_ailuros_project::Error> {
+            let outcome = super::super::worker::run_now(
+                spec,
+                self.program.clone(),
+                &self.version,
+                self.shim.clone(),
+            );
+            let running = lince_ailuros_project::jobs::Running {
+                id: self.replies.borrow().len() as u64 + 1,
+                kind: spec.kind,
+                read_digest: spec.read_digest(),
+            };
+            self.replies.borrow_mut().push(Reply {
+                running: running.clone(),
+                outcome,
+            });
+            Ok(running)
+        }
+
+        fn cancel(
+            &self,
+            _running: &lince_ailuros_project::jobs::Running,
+        ) -> Result<(), lince_ailuros_project::Error> {
+            Ok(())
+        }
+    }
+
+    /// `loaded_probe`'s reference comparison with ngspice present: the deck the experiment
+    /// generates runs in the confined worker, and ngspice's own numbers agree with the native
+    /// runs — 2.500 V and 5/3 V — within 1 mV and 1 µA, kept with the version it ran as.
+    #[test]
+    #[ignore = "needs ngspice on PATH and LINCE_BOUNDED_WORKER: nix develop .#ailuros-tools"]
+    fn loaded_probe_with_ngspice() {
+        let present = Present::here();
+        let mut session = opened(std::path::Path::new(ARCHIVE));
+        let (id, _) = new_experiment(&mut session, "J1.2", None).expect("typed J1.2");
+        let sheet = Sheet::of(&session).expect("the root sheet");
+        let mut setup = open(&session, &id).expect("the recipe");
+        setup.reference = Some(sheet.resolve("RET").expect("RET"));
+        setup.source = Some(SourceSpec {
+            plus: sheet.resolve("VIN").expect("VIN"),
+            volts: 5.,
+        });
+        for (load, volts) in [(None, 2.5), (Some(1000.), 5. / 3.)] {
+            setup.meter = Some(MeterSpec { load_ohms: load });
+            save(&mut session, &setup).expect("the recipe stages");
+            let native = run_native(&mut session, &id).expect("the native run");
+            close(native.volts, volts, VOLT_TOLERANCE, "the native reading");
+            assert!(reference_availability(&present).starts_with("available"));
+            let offered = offer_reference(&mut session, &id, &present).expect("it is offered");
+            let ReferenceResult::Running { asked, .. } = &offered else {
+                panic!("dispatched: {offered:?}");
+            };
+            let reply = present.replies.borrow_mut().pop().expect("the worker answered");
+            let landed = receive(&mut session, &id, asked, reply, &present);
+            let ReferenceResult::Agrees {
+                observed, solver, ..
+            } = &landed
+            else {
+                panic!("ngspice agrees with the native run: {landed:?}");
+            };
+            assert_eq!(solver, &format!("ngspice {}", present.version));
+            let printed = ngspice::printed(observed, &asked.vectors[0]).expect("printed");
+            close(printed, volts, VOLT_TOLERANCE, "ngspice's own reading");
+        }
     }
 }

@@ -54,7 +54,7 @@ R2 in parallel with the meter gives 500 Ω. Compare both solvers with these valu
 
 For `divider_equivalent` include the ideal 5 V source inside the selected divider. Expose SENSE and RET to a second circuit. Calculate the open voltage of 2.500 V and the Thévenin resistance of 500 Ω from the two 1 kΩ resistors. Provide the resulting ideal voltage source and series resistor to the same electrical solver. Unload the internal group after switching.
 
-- [ ] Compare the original and substitute with an ideal probe, a 1 kΩ meter and a held-out 2 kΩ load. Expect 2.500 V, 5/3 V and 2.000 V respectively. At 2 kΩ require 1 mA through the load. Use 1 mV and 1 µA tolerances. The substitute must react to connecting and removing the meter.
+- [/] Compare the original and substitute with an ideal probe, a 1 kΩ meter and a held-out 2 kΩ load. Expect 2.500 V, 5/3 V and 2.000 V respectively. At 2 kΩ require 1 mA through the load. Use 1 mV and 1 µA tolerances. The substitute must react to connecting and removing the meter.
 - [ ] At open circuit the load draws zero but the original source still delivers 2.5 mA. Requesting battery current must select a model that preserves it. An output-only equivalent cannot satisfy that request. Reject stale evidence after a resistor edit. Verify that a closed [timed lamp](Blink.lingua) also refuses a request for internal current until the circuit is active.
 - [ ] Expose which terminals, operating conditions and study types the substitution covers. Limit this test to DC. Measure work before claiming a saving. A two-resistor network is a useful correctness test even when changing models costs more than solving it.
 

@@ -883,6 +883,96 @@ pub fn track_resistance(length_m: f64, width_m: f64, copper_m: f64) -> f64 {
     COPPER_RESISTIVITY * length_m / (width_m * copper_m)
 }
 
+/// A uniform conductor whose resistance comes from an accepted electrical property, its geometry
+/// and its temperature (06, "generalize the fixed copper calculation"): `R = ρ(T) L / (w t)`.
+/// [`track_resistance`] stays as the reference, which [`Conductor::copper`] reproduces at 20 °C.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conductor {
+    /// The accepted property, as resistivity at its reference temperature with its coefficient.
+    pub material: extract::Material,
+    /// The material revision that accepted the property, `sense-strip@B`; for the reference,
+    /// `annealed copper (IEC 60028)`.
+    pub source: String,
+    pub length_m: f64,
+    pub width_m: f64,
+    pub thickness_m: f64,
+    pub celsius: f64,
+}
+
+/// A conductor's resolved resistance, with what produced it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Resolved {
+    pub ohms: f64,
+    pub resistivity_ohm_m: f64,
+    /// The material revision the property came from.
+    pub source: String,
+    /// The dimensions and temperature it was resolved at, as a reader reads them.
+    pub dimensions: String,
+}
+
+impl extract::Material {
+    /// An accepted electrical conductivity σ (S/m) at `reference_c`, with `alpha_per_k`: ρ = 1/σ.
+    /// Zero, negative or invalid conductivity is refused: it is no conductor at DC.
+    pub fn from_conductivity(
+        conductivity_s_per_m: f64,
+        reference_c: f64,
+        alpha_per_k: f64,
+    ) -> Result<extract::Material> {
+        if !(conductivity_s_per_m.is_finite() && conductivity_s_per_m > 0.0) {
+            return Err(format!(
+                "conductivity {conductivity_s_per_m} S/m is not a conductor at DC"
+            ));
+        }
+        Ok(extract::Material {
+            resistivity_ohm_m: 1.0 / conductivity_s_per_m,
+            reference_c,
+            alpha_per_k,
+        })
+    }
+}
+
+impl Conductor {
+    /// A copper track or strip: the reference calculation.
+    pub fn copper(length_m: f64, width_m: f64, thickness_m: f64) -> Conductor {
+        Conductor {
+            material: extract::Material::ANNEALED_COPPER,
+            source: "annealed copper (IEC 60028)".to_owned(),
+            length_m,
+            width_m,
+            thickness_m,
+            celsius: 20.0,
+        }
+    }
+
+    /// `ρ(T) L / (w t)`, refused for a dimension that is not positive.
+    pub fn resolve(&self) -> Result<Resolved> {
+        let dims = [self.length_m, self.width_m, self.thickness_m];
+        if !dims.iter().all(|d| d.is_finite() && *d > 0.0) {
+            return Err(format!(
+                "a conductor of {} m × {} m × {} m has no positive length and cross-section",
+                self.length_m, self.width_m, self.thickness_m
+            ));
+        }
+        let rho = self.material.at(self.celsius)?;
+        Ok(Resolved {
+            ohms: rho * self.length_m / (self.width_m * self.thickness_m),
+            resistivity_ohm_m: rho,
+            source: self.source.clone(),
+            dimensions: {
+                // To the micrometre or nanometre: a reader's figure, not the float's last bit.
+                let tidy = |v: f64| (v * 1e3).round() / 1e3;
+                format!(
+                    "{} mm long, {} mm wide, {} µm thick, at {} °C",
+                    tidy(self.length_m * 1e3),
+                    tidy(self.width_m * 1e3),
+                    tidy(self.thickness_m * 1e6),
+                    self.celsius
+                )
+            },
+        })
+    }
+}
+
 /// The current a cross-section of `area_m2` carries at `rise_k` on an external layer, amperes:
 /// IPC-2221's `I = 0.048 ΔT^0.44 A^0.725`, `A` in square mils.
 pub fn current_capacity(area_m2: f64, rise_k: f64) -> f64 {

@@ -1,0 +1,161 @@
+# Ailuros 04 · New part (`04-solids.lingua`, the first checkbox of "Rust implementation in Lince"):
+# a part drawn in a blank project through the installed controls alone, every change previewed
+# with its failed constraints and dependent mounts before it is accepted, then saved. The reopen
+# in a clean installation of its own is `ailuros-new-part-reopen.case`: one case is one process.
+#
+# Every expected number is a hand calculation from 04, not a value the editor reported earlier:
+# 80 × 40 × 8 mm is 25,600 mm³; with a Ø10 mm through bore it is (3200 − 25π) × 8 = 24,971.6815
+# mm³. An 8 mm wide plate cannot hold the 10 mm bore. Widening to 100 mm adds 20 × 40 × 8 = 6,400
+# mm³ and, with the left face held at x = 0, moves the bore from assembly x = 40 to 50 mm while its
+# own x stays 0.
+case ailuros_new_part
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-new-part"
+grant create "ailuros-new-part/Carrier.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Carrier"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Carrier · unsaved draft"
+
+# New part: mechanical/carrier.json with its base plane, chosen for the sketch.
+wait for group "Part" in "Ailuros Project"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "carrier"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json · 1 feature(s) · plane 1 chosen for the sketch"
+wait for label "Part planes" in "Ailuros Project" value "plane 1 at z = 0 mm (chosen)"
+wait for label "Part volume" in "Ailuros Project" value "no body yet"
+
+# A second plane, previewed and discarded: choosing a plane is a choice, never a default.
+click field "Plane offset" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Add plane" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · add a plane 5 mm above the base*"
+click button "Discard change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Part planes" in "Ailuros Project" value "plane 1 at z = 0 mm (chosen)"
+click field "Sketch plane" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click button "Choose plane" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Plane 1 chosen at z = 0 mm*"
+
+# Constrain the sketch 80 × 40 mm on that plane. A sketch fastens nothing yet.
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · constrain a 80 × 40 mm sketch on plane 1*"
+wait for label "Dependent mounts" in "Ailuros Project" value "no mounts depend on it"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part features" in "Ailuros Project" value "1 plane · offset_mm 0 mm | 2 sketch on plane 1 · width_mm 80 mm · depth_mm 40 mm"
+
+# A wrong unit is refused by name, before any preview.
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 cm"
+click button "Extrude" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: value 8 cm is not in mm*"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# Extrude 8 mm: 25,600 mm³.
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+wait for label "Preview volume" in "Ailuros Project" number 25600 within 0.01
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+
+# Cut a Ø10 mm hole through the top face at the centre: the preview names the mount it adds.
+click field "Hole face" in "Ailuros Project"
+key Ctrl+A
+type "top"
+click field "Hole diameter" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click field "Hole x" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click field "Hole y" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click button "Cut hole" in "Ailuros Project"
+wait for label "Dependent mounts" in "Ailuros Project" value "adds hole Ø10 mm 4/face:bore · local (0, 0, 4) mm*"
+wait for label "Preview volume" in "Ailuros Project" number 24971.6815 within 0.01
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+
+# Hold the left face at x = 0 in the assembly: the bore lands at assembly x = 40 mm.
+click field "Held face" in "Ailuros Project"
+key Ctrl+A
+type "left"
+click field "Held at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 0 mm"
+click button "Hold face" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore · local (0, 0, 4) mm · assembly (40, 0, 4) mm | held left face 3/face:left*"
+
+# Edit a dimension in the feature list: an 8 mm plate cannot hold the 10 mm bore. The preview
+# names the failed feature and the mount that hangs on it, and Accept change refuses it.
+click field "Feature" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "width_mm"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · set width_mm of feature 2 to 8 mm · failed constraints: feature 4 · a 10 mm hole at (0, 0) mm leaves the body*"
+wait for label "Dependent mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore would be lost · feature 4 fails*"
+wait for label "Preview volume" in "Ailuros Project" value "no solid: the previewed change fails"
+click button "Accept change" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not accepted: Not acceptable*"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+
+# Widen it to 100 mm instead: 6,400 mm³ more, the bore moves from assembly x = 40 to 50 mm and
+# stays at its own x = 0.
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "100 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Dependent mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore moves · local (0, 0, 4) → (0, 0, 4) mm · assembly (40, 0, 4) → (50, 0, 4) mm*"
+wait for label "Preview volume" in "Ailuros Project" number 31371.6815 within 0.01
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+wait for label "Part features" in "Ailuros Project" value "*2 sketch on plane 1 · width_mm 100 mm · depth_mm 40 mm*"
+
+# The project's Undo takes the accepted change back as one guarded edit, and Redo restores it.
+click button "Undo" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+click button "Redo" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-new-part"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-new-part"
+click field "Name" in "File picker"
+type "Carrier.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Carrier · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+tree

@@ -16,9 +16,15 @@
 //!   [`History::parameters`] takes that dimension's value, and its unit must match. [`Built`]
 //!   records which features each dimension drove, so a hole can be followed back to the
 //!   dimension that put it there.
-//! - **On disk** ([`to_json`], [`from_json`]): schema `lince.cad-history/1`, unknown fields
-//!   refused, every parameter carrying its unit and the authored text kept verbatim, so a no-op
-//!   round trip is byte-identical and the original precision survives.
+//! - **On disk** ([`to_json`], [`from_json`]): schema `ailuros.features/1`, the schema the
+//!   project's `mechanical-features` family registers and the blank part seed writes, so the one
+//!   document under `mechanical/` is both the seed and the history. Unknown fields are refused,
+//!   every parameter carries its unit and the authored text is kept verbatim, so a no-op round
+//!   trip is byte-identical and the original precision survives. The earlier
+//!   `lince.cad-history/1` encoding of the same fields is still read.
+//! - **A part in progress** ([`evaluate`]): a part that has planes and a sketch but no body yet
+//!   is valid and publishes its references; [`rebuild`] is the same evaluation that also requires
+//!   the body, for every consumer that needs a solid.
 //!
 //! Lengths are millimetres, angles degrees, counts dimensionless (`1`). The part's own frame is
 //! centred on the extruded profile with the base plane at its plane's offset;
@@ -30,8 +36,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// The versioned encoding of a feature history under `mechanical/`.
-pub const SCHEMA: &str = "lince.cad-history/1";
+/// The versioned encoding of a feature history under `mechanical/`: the schema the project
+/// registers for its `mechanical-features` family, so a part this crate writes stays writable.
+pub const SCHEMA: &str = "ailuros.features/1";
+/// The earlier encoding of the same fields, read and never written.
+pub const EARLIER_SCHEMA: &str = "lince.cad-history/1";
 /// The most features one history may hold.
 pub const MAX_FEATURES: usize = 4096;
 /// The most copies one pattern may place.
@@ -85,6 +94,46 @@ impl Parameter {
             Err(_) => Err(Error::Unparsed {
                 text: text.to_owned(),
             }),
+        }
+    }
+
+    /// A parameter as a builder types it into a field expecting `unit`: a number (`80`), a number
+    /// with that unit (`80 mm`, `80mm`), or the name of a dimension of
+    /// [`History::parameters`] that drives it (`width_mm`). The number's text is kept exactly as
+    /// typed, so `0.010` keeps its precision. A number in another unit is refused rather than
+    /// converted: `8 cm` in a millimetre field is [`Error::Unit`].
+    pub fn typed(text: &str, unit: &str) -> Result<Parameter, Error> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(Error::Unparsed {
+                text: text.to_owned(),
+            });
+        }
+        let split = text
+            .char_indices()
+            .find(|(_, c)| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E')))
+            .map_or(text.len(), |(at, _)| at);
+        let (number, suffix) = text.split_at(split);
+        let suffix = suffix.trim();
+        match number.parse::<f64>() {
+            Ok(value) if suffix.is_empty() || suffix == unit => Parameter::new(value, unit, number),
+            Ok(_) => Err(Error::Unit {
+                text: text.to_owned(),
+                expected: unit.to_owned(),
+            }),
+            // Not a number at all: the name of a dimension, letters, digits and underscores,
+            // starting with a letter.
+            Err(_) => {
+                let named = text.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                    && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                if named {
+                    Parameter::driven(text, unit)
+                } else {
+                    Err(Error::Unparsed {
+                        text: text.to_owned(),
+                    })
+                }
+            }
         }
     }
 
@@ -163,7 +212,9 @@ impl fmt::Display for Reference {
 /// the references it publishes; [`rebuild`] refuses anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FeatureKind {
-    /// A datum plane. `offset_mm` (optional). Publishes `plane:base`.
+    /// A datum plane parallel to the part's base, `offset_mm` (optional, default 0) above it.
+    /// The offset is measured from the part's base plane z = 0, never from another plane, so the
+    /// order of planes in the list cannot move one. Publishes `plane:base`.
     Plane,
     /// A rectangular profile on a plane. `width_mm`, `depth_mm`. Publishes `face:profile` and
     /// `edge:left`, `edge:right`, `edge:front`, `edge:back`.
@@ -225,6 +276,47 @@ impl FeatureKind {
         .into_iter()
         .find(|k| k.word() == text)
     }
+
+    /// Every parameter this kind reads, with the one unit [`rebuild`] accepts for it, in the order
+    /// a feature list shows them. A name outside this list is never read, so an editor refuses it
+    /// rather than saving a dimension that drives nothing.
+    pub fn parameters(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Plane => &[("offset_mm", "mm")],
+            Self::Sketch => &[("width_mm", "mm"), ("depth_mm", "mm")],
+            Self::Extrude => &[("height_mm", "mm")],
+            Self::Cut => &[
+                ("width_mm", "mm"),
+                ("depth_mm", "mm"),
+                ("x_mm", "mm"),
+                ("y_mm", "mm"),
+            ],
+            Self::Hole => &[
+                ("diameter_mm", "mm"),
+                ("x_mm", "mm"),
+                ("y_mm", "mm"),
+                ("depth_mm", "mm"),
+            ],
+            Self::Fillet => &[("radius_mm", "mm")],
+            Self::Chamfer => &[("distance_mm", "mm")],
+            Self::Shell => &[("thickness_mm", "mm")],
+            Self::Pattern => &[("count", "1"), ("spacing_mm", "mm"), ("direction_deg", "deg")],
+            Self::Mirror => &[("plane_x_mm", "mm")],
+        }
+    }
+
+    /// The parameter `name` names on this kind, with its unit. A builder may leave the unit suffix
+    /// off (`width` for `width_mm`); any other spelling is not a parameter of this kind.
+    pub fn parameter(self, name: &str) -> Option<(&'static str, &'static str)> {
+        let name = name.trim();
+        self.parameters().iter().copied().find(|(known, unit)| {
+            *known == name
+                || (*unit != "1"
+                    && known
+                        .strip_suffix(&format!("_{unit}"))
+                        .is_some_and(|bare| bare == name))
+        })
+    }
 }
 
 /// One feature of the ordered list.
@@ -250,6 +342,9 @@ pub struct Placement {
 /// faces and edges by persistent reference, never by index.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct History {
+    /// The part's name as its document states it, kept through every rewrite. A blank part seed
+    /// carries one; a history built in code may have none.
+    pub name: Option<String>,
     pub features: Vec<Feature>,
     pub parameters: BTreeMap<String, Parameter>,
     /// The one datum held in the assembly frame, when the part is placed.
@@ -339,6 +434,7 @@ impl History {
     pub fn to_json(&self) -> Vec<u8> {
         let wire = WireHistory {
             schema: SCHEMA.to_owned(),
+            name: self.name.clone(),
             parameters: self
                 .parameters
                 .iter()
@@ -427,7 +523,7 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
     let wire: WireHistory = serde_json::from_slice(bytes).map_err(|e| Error::Decode {
         reason: e.to_string(),
     })?;
-    if wire.schema != SCHEMA {
+    if wire.schema != SCHEMA && wire.schema != EARLIER_SCHEMA {
         return Err(Error::Schema { found: wire.schema });
     }
     if wire.features.len() > MAX_FEATURES {
@@ -435,7 +531,10 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
             limit: MAX_FEATURES,
         });
     }
-    let mut history = History::default();
+    let mut history = History {
+        name: wire.name.clone(),
+        ..History::default()
+    };
     for (name, p) in &wire.parameters {
         history.parameters.insert(name.clone(), p.parameter(None)?);
     }
@@ -511,6 +610,12 @@ pub enum Error {
     Unparsed {
         text: String,
     },
+    /// A number typed in another unit than the one the parameter is read in. It is refused, never
+    /// converted, so the authored text and the saved value can never disagree.
+    Unit {
+        text: String,
+        expected: String,
+    },
     /// The authored text and the value disagree: the original precision would be lost.
     Precision {
         text: String,
@@ -527,6 +632,10 @@ pub enum Error {
     /// A saved history could not be read or written, or its name would leave `mechanical/`.
     File {
         path: String,
+        reason: String,
+    },
+    /// An editor's change that this part cannot take as it stands, with what to do instead.
+    Refused {
         reason: String,
     },
 }
@@ -548,6 +657,9 @@ impl fmt::Display for Error {
             } => write!(f, "{feature} parameter {name}: {reason}"),
             Self::NoUnit { text } => write!(f, "value {text} has no unit"),
             Self::Unparsed { text } => write!(f, "value {text} is neither a number nor a dimension"),
+            Self::Unit { text, expected } => {
+                write!(f, "value {text} is not in {expected}: give it in {expected}")
+            }
             Self::Precision {
                 text,
                 value,
@@ -556,6 +668,7 @@ impl fmt::Display for Error {
             Self::TooManyFeatures { limit } => write!(f, "a history holds at most {limit} features"),
             Self::Unknown { what } => write!(f, "unknown {what}"),
             Self::File { path, reason } => write!(f, "{path}: {reason}"),
+            Self::Refused { reason } => f.write_str(reason),
         }
     }
 }
@@ -742,6 +855,11 @@ impl Built {
     pub fn bore(&self, reference: &Reference) -> Option<&Bore> {
         self.solid.holes.iter().find(|h| h.reference == *reference)
     }
+
+    /// Whether the features built a body: `false` for a part in progress read by [`evaluate`].
+    pub fn has_body(&self) -> bool {
+        self.solid.volume_mm3 > 0.
+    }
 }
 
 /// A one-line description of a rebuild's failures, for a preview.
@@ -766,7 +884,8 @@ pub fn describe(failures: &[Failure]) -> String {
 }
 
 struct Partial {
-    plane_z: f64,
+    /// The height of the plane the profile was sketched on: where an extrusion starts.
+    profile_z: f64,
     profile: Option<[f64; 2]>,
     extent: Option<[[f64; 2]; 3]>,
     volume: f64,
@@ -777,11 +896,23 @@ struct Partial {
 /// Evaluates the ordered features. On failure every independent failure is returned with the
 /// features that depend on it, and no partial solid is published.
 pub fn rebuild(history: &History) -> Result<Built, Vec<Failure>> {
+    build(history, true)
+}
+
+/// Evaluates the ordered features of a part that may still be in progress: planes and a sketch
+/// with no extrusion yet are valid, publish their references and leave [`Built::solid`] empty
+/// ([`Built::has_body`] is `false`). Every feature that exists is checked exactly as [`rebuild`]
+/// checks it, so a failed constraint is reported the same way whether or not a body exists yet.
+pub fn evaluate(history: &History) -> Result<Built, Vec<Failure>> {
+    build(history, false)
+}
+
+fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
     let mut built = Built::default();
     let mut failures: Vec<Failure> = Vec::new();
     let mut failed: BTreeSet<FeatureId> = BTreeSet::new();
     let mut state = Partial {
-        plane_z: 0.,
+        profile_z: 0.,
         profile: None,
         extent: None,
         volume: 0.,
@@ -836,21 +967,24 @@ pub fn rebuild(history: &History) -> Result<Built, Vec<Failure>> {
         built.references.remove(reference);
         built.anchors.remove(reference);
     }
-    let extent = match state.extent {
-        Some(extent) => extent,
-        None => {
+    let has_body = state.extent.is_some();
+    match state.extent {
+        Some(extent) => {
+            built.solid = Solid {
+                extent_mm: extent,
+                holes: state.holes,
+                volume_mm3: state.volume,
+            };
+        }
+        None if require_body => {
             return Err(vec![Failure {
                 feature: FeatureId(0),
                 reason: "the history builds no body: sketch a profile and extrude it".into(),
                 dependents: Vec::new(),
             }]);
         }
-    };
-    built.solid = Solid {
-        extent_mm: extent,
-        holes: state.holes,
-        volume_mm3: state.volume,
-    };
+        None => built.solid = Solid::default(),
+    }
     if let Some(placement) = &history.placement {
         let anchor = match built.anchor_mm(&placement.datum) {
             Some(anchor) => anchor,
@@ -864,7 +998,7 @@ pub fn rebuild(history: &History) -> Result<Built, Vec<Failure>> {
         };
         built.offset_mm = std::array::from_fn(|i| placement.at_mm[i] - anchor[i]);
     }
-    if !built.solid.volume_mm3.is_finite() || built.solid.volume_mm3 <= 0. {
+    if has_body && (!built.solid.volume_mm3.is_finite() || built.solid.volume_mm3 <= 0.) {
         return Err(vec![Failure {
             feature: *built.order.last().unwrap_or(&FeatureId(0)),
             reason: format!(
@@ -895,9 +1029,7 @@ fn step(
     }
     match feature.kind {
         FeatureKind::Plane => {
-            let offset = optional(history, feature, built, "offset_mm", "mm", 0.)?;
-            state.plane_z += offset;
-            let z = state.plane_z;
+            let z = optional(history, feature, built, "offset_mm", "mm", 0.)?;
             emit(built, feature, "plane", "base", [0., 0., z]);
             Ok(())
         }
@@ -911,7 +1043,7 @@ fn step(
             if width <= 0. || depth <= 0. {
                 return Err("width and depth must be positive".into());
             }
-            state.plane_z = z;
+            state.profile_z = z;
             state.profile = Some([width, depth]);
             let (hx, hy) = (width / 2., depth / 2.);
             emit(built, feature, "face", "profile", [0., 0., z]);
@@ -933,7 +1065,7 @@ fn step(
             if height <= 0. {
                 return Err("the extrusion height must be positive".into());
             }
-            let z0 = state.plane_z;
+            let z0 = state.profile_z;
             let (hx, hy) = (width / 2., depth / 2.);
             let extent = [[-hx, hx], [-hy, hy], [z0, z0 + height]];
             state.extent = Some(extent);
@@ -1393,8 +1525,16 @@ pub fn plate_volume_mm3(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f
 #[serde(deny_unknown_fields)]
 struct WireHistory {
     schema: String,
+    /// Absent when the history has no name; a blank seed always states one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    /// A blank seed states only its schema, its name and an empty feature list: a missing
+    /// parameter table, placement or removal list reads as empty.
+    #[serde(default)]
     parameters: BTreeMap<String, WireParameter>,
+    #[serde(default)]
     placement: Option<WirePlacement>,
+    #[serde(default)]
     removed: Vec<WireReference>,
     features: Vec<WireFeature>,
 }

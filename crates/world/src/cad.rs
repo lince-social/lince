@@ -3,10 +3,12 @@
 //!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`history`] | the reusable ordered features, their parameters, references, rebuild, repair and `lince.cad-history/1` encoding |
+//! | [`history`] | the reusable ordered features, their parameters, references, rebuild, repair and `ailuros.features/1` encoding |
+//! | [`edit`] | the part editor's changes, each previewed with its failed constraints and dependent mounts before it is accepted |
 //!
 //! The bounded rebuild cache and the per-operation face correspondence a kernel adapter reports
 //! stay in [`crate::cad_history`]: this module decides *what* to rebuild, that one decides what
 //! may be reused and which face a mate's reference became.
 
+pub mod edit;
 pub mod history;

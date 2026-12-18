@@ -13,6 +13,11 @@
 //! with a bare failure. The token also makes a preview single-use: applying the same preview twice
 //! is refused, because the second application would be an edit nobody previewed.
 //!
+//! **Who writes the scene.** [`Edit::Scene`] carries `lince_scene` document ops — definitions,
+//! placements, installations — and writes no source bytes: its ops are the `ops` of the same one
+//! guarded journal edit, checked against a copy of the document at preview and accepted or refused
+//! by the journal as a unit. Undo publishes their inverses the same way.
+//!
 //! **Who writes the bytes.** The session writes three families itself: the KiCad sources, through
 //! `lince_ecad::kicad::edit::apply`, which rewrites every affected file, reopens it, re-parses it
 //! and compares terminals, bindings, layers, coordinates, orientations and rules against the
@@ -28,6 +33,7 @@ use std::fmt;
 use lince_ailuros_package::manifest::Role;
 use lince_journal::model::accept::Guard;
 use lince_journal::model::codec::Edit as JournalEdit;
+use lince_scene::doc::{DocOp, apply_all, inverses};
 use lince_scene::model::Text;
 
 use super::{Session, Staged};
@@ -83,6 +89,16 @@ pub enum Edit {
     Dependency(dependencies::Change),
     /// A change to a requirement's acceptance criterion.
     Criterion(crate::acceptance::Change),
+    /// A part's ordered features under `mechanical/`, written by the installed Mechanical writer.
+    Part {
+        /// The part's source, `mechanical/<name>.json`.
+        path: String,
+        /// Its whole new feature history (`ailuros.features/1`).
+        features: Vec<u8>,
+    },
+    /// Scene document ops — a definition, a placement, an installed unit — published as the ops
+    /// of the one guarded journal edit. They restage no source bytes.
+    Scene(Vec<DocOp>),
     /// A batch applied as one guarded journal edit, all or nothing.
     Batch(Vec<Edit>),
 }
@@ -116,6 +132,12 @@ impl Edit {
             Edit::Dependency(_) | Edit::Criterion(_) => {
                 out.insert(Discipline::Requirements);
             }
+            Edit::Part { .. } => {
+                out.insert(Discipline::Mechanical);
+            }
+            Edit::Scene(_) => {
+                out.insert(Discipline::Assembly);
+            }
             Edit::Batch(edits) => {
                 for edit in edits {
                     edit.collect_disciplines(out);
@@ -142,6 +164,8 @@ impl Edit {
             Edit::Study(_) => "experiment",
             Edit::Dependency(_) => "dependency",
             Edit::Criterion(_) => "criterion",
+            Edit::Part { .. } => "part",
+            Edit::Scene(_) => "scene",
             Edit::Batch(_) => "batch",
         }
     }
@@ -283,6 +307,8 @@ pub(super) struct Undoable {
     pub(super) before: BTreeMap<String, Option<Staged>>,
     /// The edit itself, so redo republishes the same thing.
     pub(super) edit: Edit,
+    /// The scene ops the next undo or redo publishes: the inverses of what last applied.
+    pub(super) scene: Vec<DocOp>,
 }
 
 impl Session {
@@ -332,6 +358,19 @@ impl Session {
                 }
                 base.insert(path.clone(), staged.digest.clone());
             }
+        }
+        // The scene ops are checked against a copy of the document, as one unit: an op the
+        // document refuses is named here, before anything is issued.
+        let ops = scene_ops(edit);
+        if !ops.is_empty() {
+            let mut copy = self.store.document().clone();
+            apply_all(&mut copy, &ops).map_err(|(at, why)| {
+                Error::Refused(format!(
+                    "scene op {} of {} was refused by the document: {why}",
+                    at + 1,
+                    ops.len()
+                ))
+            })?;
         }
         let targets = self.targets_of(edit)?;
         let stale = self.stale_for(&sources);
@@ -558,10 +597,12 @@ impl Session {
             self.generation.0,
             pending.edit.field()
         ));
+        let ops = scene_ops(&pending.edit);
+        let undo_ops = inverses(&ops);
         let journal = JournalEdit {
             request,
             actor: None,
-            ops: Vec::new(),
+            ops,
         };
         let guard = Guard::of(&journal, self.store.seen());
         self.store
@@ -587,6 +628,7 @@ impl Session {
             applied: applied.clone(),
             before,
             edit: pending.edit.clone(),
+            scene: undo_ops,
         });
         self.redo.clear();
         Ok(applied)
@@ -632,10 +674,13 @@ impl Session {
             self.generation.0,
             undoable.edit.field()
         ));
+        // The scene ops that undo what last applied; their own inverses redo it next time.
+        let ops = std::mem::take(&mut undoable.scene);
+        undoable.scene = inverses(&ops);
         let journal = JournalEdit {
             request,
             actor: None,
-            ops: Vec::new(),
+            ops,
         };
         let guard = Guard::of(&journal, self.store.seen());
         self.store
@@ -755,6 +800,8 @@ impl Session {
             }
             // Already staged as one change set by [`Session::compose_kicad`].
             Edit::Sheet(_) => Ok(()),
+            // The scene's ops travel in the journal edit itself; no source bytes change.
+            Edit::Scene(_) => Ok(()),
             Edit::Batch(edits) => {
                 for one in edits {
                     self.compose_into(one, out)?;
@@ -882,6 +929,22 @@ impl Session {
             Edit::Material { region, .. } => {
                 out.insert(region.clone());
             }
+            Edit::Scene(ops) => {
+                for op in ops {
+                    let key = match (op.definition(), op.slot()) {
+                        (Some(revision), _) => ObjectKey::Definition(revision),
+                        (None, Some(slot)) => ObjectKey::Placement(slot),
+                        // A canvas link or a calibration belongs to the document, not an object.
+                        (None, None) => continue,
+                    };
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        key,
+                    )?);
+                }
+            }
             Edit::Batch(edits) => {
                 for one in edits {
                     self.targets_into(one, out)?;
@@ -942,6 +1005,15 @@ impl Session {
                 pending.generation.0
             )
         }
+    }
+}
+
+/// Every scene op in the tree, in order: the ops of the one journal edit.
+fn scene_ops(edit: &Edit) -> Vec<DocOp> {
+    match edit {
+        Edit::Scene(ops) => ops.clone(),
+        Edit::Batch(edits) => edits.iter().flat_map(scene_ops).collect(),
+        _ => Vec::new(),
     }
 }
 

@@ -1,0 +1,47 @@
+# Ailuros 04 · New part, second half: the carrier `ailuros-new-part.case` saved, reopened in a clean
+# installation of its own (`recipient`: a HOME and XDG folders holding nothing but a fresh copy of
+# the granted archive). The part comes back from `mechanical/carrier.json` alone, with its feature
+# list, its held face and its bore in both frames, and it is still editable: narrowing it back to
+# 80 mm returns the hand-calculated (3200 − 25π) × 8 = 24,971.6815 mm³ and the bore to assembly
+# x = 40 mm.
+case ailuros_new_part_reopen
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-new-part-reopen"
+grant read "ailuros-new-part/Carrier.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-new-part/Carrier.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Carrier.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Carrier · revision *"
+
+# The part, as it was saved: 100 × 40 × 8 mm less the Ø10 mm bore.
+wait for label "Part" in "Ailuros Project" value "carrier · mechanical/carrier.json · 4 feature(s) · no plane chosen"
+wait for label "Part features" in "Ailuros Project" value "1 plane · offset_mm 0 mm | 2 sketch on plane 1 · width_mm 100 mm · depth_mm 40 mm | 3 extrude on profile of 2 · height_mm 8 mm | 4 hole on top of 3 · diameter_mm 10 mm · x_mm 0 mm · y_mm 0 mm"
+wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+wait for label "Part mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore · local (0, 0, 4) mm · assembly (50, 0, 4) mm | held left face 3/face:left*"
+
+# Still editable after the reopen, through the same preview.
+click field "Feature" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "width"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Dependent mounts" in "Ailuros Project" value "hole Ø10 mm 4/face:bore moves · local (0, 0, 4) → (0, 0, 4) mm · assembly (50, 0, 4) → (40, 0, 4) mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+tree

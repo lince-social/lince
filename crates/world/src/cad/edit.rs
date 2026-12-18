@@ -1,0 +1,627 @@
+//! A change to a part, proposed and previewed before it is accepted (Ailuros 04, **New part**).
+//!
+//! A part editor never edits the accepted [`History`] in place. Each operation a builder takes —
+//! add a datum plane, constrain a sketch on a chosen plane, extrude it, cut a hole, hold a face in
+//! the assembly, edit a dimension in the feature list — is one [`Change`]. [`preview`] applies it
+//! to a copy and evaluates the copy, and the [`Preview`] answers before anything is accepted:
+//!
+//! - **failed constraints**: every feature of the copy that fails, why, and the features that
+//!   depend on it ([`Failure`]);
+//! - **dependent mounts**: each place the part is fastened or held — every hole, where a screw or
+//!   a mate lands, and the face held in the assembly frame — and whether the change keeps it,
+//!   moves it (in the part's frame and in the assembly frame), adds it, or would lose it because
+//!   the feature it hangs on fails ([`MountChange`]);
+//! - the body's volume before and after.
+//!
+//! A preview with a failure is not acceptable ([`Preview::acceptable`]): the accepted history and
+//! its solid stay exactly as they were, and the copy is thrown away.
+//!
+//! [`propose`] refuses a change the part cannot take at all — a plane that is not a plane, a
+//! parameter the feature never reads, a number in the wrong unit, a second body — by name, before
+//! any evaluation. A refusal changes nothing.
+
+use std::fmt;
+
+use super::history::{
+    Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Reference,
+    describe as describe_failures, evaluate,
+};
+
+/// The faces of the body a hole may start on.
+pub const HOLE_FACES: [&str; 2] = ["top", "bottom"];
+/// The faces of the body that may be held in the assembly frame.
+pub const HELD_FACES: [&str; 6] = ["bottom", "top", "left", "right", "front", "back"];
+
+/// One operation of the part editor.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    /// A datum plane parallel to the part's base, `offset` above it (millimetres).
+    Plane { offset: Parameter },
+    /// The part's rectangular profile on the chosen datum `plane`, constrained by its `width` and
+    /// `depth` and centred on the part's axis, so it is symmetric about both and has no freedom
+    /// left once the two distances are given.
+    Sketch {
+        plane: FeatureId,
+        width: Parameter,
+        depth: Parameter,
+    },
+    /// The part's body: the sketch's profile extruded `height` up from its plane.
+    Extrude { height: Parameter },
+    /// A round through hole drilled into the body's `face` (`top` or `bottom`), its centre at
+    /// (`x`, `y`) in the part's frame.
+    Hole {
+        face: String,
+        diameter: Parameter,
+        x: Parameter,
+        y: Parameter,
+    },
+    /// One face of the body held at a coordinate of the assembly frame (millimetres).
+    Hold { face: String, at_mm: [f64; 3] },
+    /// One parameter of one feature in the list set to a number with its unit, or to the name of
+    /// a dimension that drives it.
+    Parameter {
+        feature: FeatureId,
+        name: String,
+        value: Parameter,
+    },
+    /// A named dimension of the part set to a number with its unit, created when it is new. Every
+    /// parameter that names it follows it.
+    Dimension { name: String, value: Parameter },
+}
+
+impl fmt::Display for Change {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Change::Plane { offset } => write!(
+                f,
+                "add a plane {} {} above the base",
+                offset.text, offset.unit
+            ),
+            Change::Sketch {
+                plane,
+                width,
+                depth,
+            } => write!(
+                f,
+                "constrain a {} × {} {} sketch on plane {}",
+                width.text, depth.text, width.unit, plane.0
+            ),
+            Change::Extrude { height } => {
+                write!(f, "extrude the sketch {} {}", height.text, height.unit)
+            }
+            Change::Hole {
+                face,
+                diameter,
+                x,
+                y,
+            } => write!(
+                f,
+                "cut a Ø{} {} hole in the {face} face at ({}, {}) {}",
+                diameter.text, diameter.unit, x.text, y.text, x.unit
+            ),
+            Change::Hold { face, at_mm } => write!(
+                f,
+                "hold the {face} face at ({}, {}, {}) mm",
+                number(at_mm[0]),
+                number(at_mm[1]),
+                number(at_mm[2])
+            ),
+            Change::Parameter {
+                feature,
+                name,
+                value,
+            } => write!(f, "set {name} of {feature} to {}", shown(value)),
+            Change::Dimension { name, value } => {
+                write!(f, "set dimension {name} to {}", shown(value))
+            }
+        }
+    }
+}
+
+/// A part history to start a new part from: a name and its base datum plane at z = 0, so a
+/// builder can choose a plane before anything else.
+pub fn new_part(name: &str) -> Result<History, Error> {
+    let mut history = History {
+        name: Some(name.to_owned()),
+        ..History::default()
+    };
+    history.push(
+        FeatureKind::Plane,
+        Vec::new(),
+        [("offset_mm".to_owned(), Parameter::of(0., "mm")?)]
+            .into_iter()
+            .collect(),
+    )?;
+    Ok(history)
+}
+
+/// `history` with `change` applied, without evaluating it. A change the part cannot take is
+/// refused by name and nothing is changed.
+pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
+    let mut next = history.clone();
+    match change {
+        Change::Plane { offset } => {
+            unit_of(FeatureKind::Plane, "offset_mm", offset)?;
+            next.push(
+                FeatureKind::Plane,
+                Vec::new(),
+                [("offset_mm".to_owned(), offset.clone())].into_iter().collect(),
+            )?;
+        }
+        Change::Sketch {
+            plane,
+            width,
+            depth,
+        } => {
+            let chosen = live(history, *plane).ok_or_else(|| Error::Unknown {
+                what: format!("plane {}", plane.0),
+            })?;
+            if chosen.kind != FeatureKind::Plane {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "{plane} is a {}, not a plane: choose one of the part's planes",
+                        chosen.kind.word()
+                    ),
+                });
+            }
+            if let Some(sketch) = only(history, FeatureKind::Sketch) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "the part already has its sketch ({sketch}): edit its width_mm or \
+                         depth_mm in the feature list"
+                    ),
+                });
+            }
+            unit_of(FeatureKind::Sketch, "width_mm", width)?;
+            unit_of(FeatureKind::Sketch, "depth_mm", depth)?;
+            next.push(
+                FeatureKind::Sketch,
+                vec![Reference::new(*plane, "plane", "base")],
+                [
+                    ("width_mm".to_owned(), width.clone()),
+                    ("depth_mm".to_owned(), depth.clone()),
+                ]
+                .into_iter()
+                .collect(),
+            )?;
+        }
+        Change::Extrude { height } => {
+            let sketch = only(history, FeatureKind::Sketch).ok_or_else(|| Error::Refused {
+                reason: "there is no sketch to extrude: choose a plane and constrain a sketch first"
+                    .into(),
+            })?;
+            if let Some(body) = only(history, FeatureKind::Extrude) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "the part already has its body ({body}): edit its height_mm in the \
+                         feature list. One part holds one body here."
+                    ),
+                });
+            }
+            unit_of(FeatureKind::Extrude, "height_mm", height)?;
+            next.push(
+                FeatureKind::Extrude,
+                vec![Reference::new(sketch, "face", "profile")],
+                [("height_mm".to_owned(), height.clone())].into_iter().collect(),
+            )?;
+        }
+        Change::Hole {
+            face,
+            diameter,
+            x,
+            y,
+        } => {
+            let body = body_of(history)?;
+            let face = face.trim();
+            if !HOLE_FACES.contains(&face) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "a hole starts on the {} face, not on {face}",
+                        HOLE_FACES.join(" or the ")
+                    ),
+                });
+            }
+            unit_of(FeatureKind::Hole, "diameter_mm", diameter)?;
+            unit_of(FeatureKind::Hole, "x_mm", x)?;
+            unit_of(FeatureKind::Hole, "y_mm", y)?;
+            next.push(
+                FeatureKind::Hole,
+                vec![Reference::new(body, "face", face)],
+                [
+                    ("diameter_mm".to_owned(), diameter.clone()),
+                    ("x_mm".to_owned(), x.clone()),
+                    ("y_mm".to_owned(), y.clone()),
+                ]
+                .into_iter()
+                .collect(),
+            )?;
+        }
+        Change::Hold { face, at_mm } => {
+            let body = body_of(history)?;
+            let face = face.trim();
+            if !HELD_FACES.contains(&face) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "the held face is one of {}, not {face}",
+                        HELD_FACES.join(", ")
+                    ),
+                });
+            }
+            if at_mm.iter().any(|v| !v.is_finite()) {
+                return Err(Error::Refused {
+                    reason: "the held position needs three finite coordinates in mm".into(),
+                });
+            }
+            next.placement = Some(Placement {
+                datum: Reference::new(body, "face", face),
+                at_mm: *at_mm,
+            });
+        }
+        Change::Parameter {
+            feature,
+            name,
+            value,
+        } => {
+            let kind = history
+                .feature(*feature)
+                .ok_or_else(|| Error::Unknown {
+                    what: format!("{feature}"),
+                })?
+                .kind;
+            let (canonical, unit) = kind.parameter(name).ok_or_else(|| Error::Parameter {
+                feature: *feature,
+                name: name.trim().to_owned(),
+                reason: format!(
+                    "a {} has no such parameter; it takes {}",
+                    kind.word(),
+                    kind.parameters()
+                        .iter()
+                        .map(|(n, _)| *n)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            })?;
+            unit_of(kind, canonical, value)?;
+            if let Some(f) = next.feature_mut(*feature) {
+                f.parameters.insert(canonical.to_owned(), value.clone());
+            }
+        }
+        Change::Dimension { name, value } => {
+            let name = name.trim();
+            let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !plain {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "a dimension's name is letters, digits and underscores starting with a \
+                         letter, not {name:?}"
+                    ),
+                });
+            }
+            if let Some(other) = value.drives() {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "dimension {name} needs a number with its unit, not the name {other}"
+                    ),
+                });
+            }
+            next.parameters.insert(name.to_owned(), value.clone());
+        }
+    }
+    Ok(next)
+}
+
+/// Where the part is fastened or held: a hole or the face held in the assembly frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mount {
+    /// The persistent reference the mount hangs on.
+    pub reference: Reference,
+    /// What it is, as a builder reads it: `hole Ø10 mm` or `held left face`.
+    pub what: String,
+    /// Its representative point in the part's own frame, millimetres.
+    pub local_mm: [f64; 3],
+    /// The same point in the assembly frame, millimetres.
+    pub assembly_mm: [f64; 3],
+}
+
+impl fmt::Display for Mount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} {} · local {} mm · assembly {} mm",
+            self.what,
+            self.reference,
+            point(self.local_mm),
+            point(self.assembly_mm)
+        )
+    }
+}
+
+/// Every mount of an evaluated part: each hole at its axis' mid height, then the held face.
+pub fn mounts(history: &History, built: &Built) -> Vec<Mount> {
+    let mut out = Vec::new();
+    for hole in &built.solid.holes {
+        let Some(local) = built.anchor_mm(&hole.reference) else {
+            continue;
+        };
+        out.push(Mount {
+            reference: hole.reference.clone(),
+            what: format!("hole Ø{} mm", number(hole.diameter_mm)),
+            local_mm: local,
+            assembly_mm: built.assembly_mm(local),
+        });
+    }
+    if let Some(placement) = &history.placement
+        && let Some(local) = built.anchor_mm(&placement.datum)
+    {
+        out.push(Mount {
+            reference: placement.datum.clone(),
+            what: format!("held {} face", placement.datum.tag),
+            local_mm: local,
+            assembly_mm: built.assembly_mm(local),
+        });
+    }
+    out
+}
+
+/// What a change does to one mount.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MountChange {
+    /// Same reference, same place in both frames.
+    Kept(Mount),
+    /// Same reference, another place in at least one frame.
+    Moved { before: Mount, after: Mount },
+    /// A mount the change adds.
+    Added(Mount),
+    /// A mount the change would lose: the feature it hangs on fails or no longer publishes it.
+    Lost { before: Mount, why: String },
+}
+
+impl fmt::Display for MountChange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MountChange::Kept(m) => write!(
+                f,
+                "{} {} stays · assembly {} mm",
+                m.what,
+                m.reference,
+                point(m.assembly_mm)
+            ),
+            MountChange::Moved { before, after } => write!(
+                f,
+                "{} {} moves · local {} → {} mm · assembly {} → {} mm",
+                after.what,
+                after.reference,
+                point(before.local_mm),
+                point(after.local_mm),
+                point(before.assembly_mm),
+                point(after.assembly_mm)
+            ),
+            MountChange::Added(m) => write!(f, "adds {m}"),
+            MountChange::Lost { before, why } => {
+                write!(f, "{} {} would be lost · {why}", before.what, before.reference)
+            }
+        }
+    }
+}
+
+/// What accepting a change would do, computed before it is accepted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preview {
+    /// The change previewed.
+    pub change: Change,
+    /// The history the change would leave: what accepting saves.
+    pub candidate: History,
+    /// The accepted part as it stands, evaluated; `None` when it does not evaluate itself.
+    pub before: Option<Built>,
+    /// The candidate evaluated, or every failed constraint with its dependents.
+    pub after: Result<Built, Vec<Failure>>,
+    /// What the change does to each mount.
+    pub mounts: Vec<MountChange>,
+}
+
+impl Preview {
+    /// Whether the change may be accepted: every feature of the candidate evaluates.
+    pub fn acceptable(&self) -> bool {
+        self.after.is_ok()
+    }
+
+    /// The failed constraints, empty when the change is acceptable.
+    pub fn failures(&self) -> &[Failure] {
+        match &self.after {
+            Ok(_) => &[],
+            Err(failures) => failures,
+        }
+    }
+
+    /// The mounts that depend on a failing feature or that the change would remove.
+    pub fn lost(&self) -> Vec<&MountChange> {
+        self.mounts
+            .iter()
+            .filter(|m| matches!(m, MountChange::Lost { .. }))
+            .collect()
+    }
+
+    /// The body's volume after the change, mm³, when the candidate builds one.
+    pub fn volume_after_mm3(&self) -> Option<f64> {
+        self.after
+            .as_ref()
+            .ok()
+            .filter(|b| b.has_body())
+            .map(|b| b.solid.volume_mm3)
+    }
+}
+
+impl fmt::Display for Preview {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let volume = |b: Option<&Built>| match b.filter(|b| b.has_body()) {
+            Some(b) => format!("{} mm³", number(b.solid.volume_mm3)),
+            None => "no body".to_owned(),
+        };
+        let mounts = if self.mounts.is_empty() {
+            "no mounts".to_owned()
+        } else {
+            self.mounts
+                .iter()
+                .map(|m| m.to_string())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        };
+        match &self.after {
+            Ok(after) => write!(
+                f,
+                "Acceptable · {} · volume {} → {} · dependent mounts: {mounts}",
+                self.change,
+                volume(self.before.as_ref()),
+                volume(Some(after))
+            ),
+            Err(failures) => write!(
+                f,
+                "Not acceptable · {} · failed constraints: {} · dependent mounts: {mounts} · the \
+                 accepted part is unchanged",
+                self.change,
+                describe_failures(failures)
+            ),
+        }
+    }
+}
+
+/// Applies `change` to a copy of `accepted`, evaluates it and compares its mounts with the
+/// accepted part's. Nothing is accepted here.
+pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
+    let candidate = propose(accepted, change)?;
+    let before = evaluate(accepted).ok();
+    let after = evaluate(&candidate);
+    let was = before
+        .as_ref()
+        .map(|b| mounts(accepted, b))
+        .unwrap_or_default();
+    let mut changes = Vec::new();
+    match &after {
+        Ok(built) => {
+            let now = mounts(&candidate, built);
+            for old in &was {
+                match now.iter().find(|m| m.same_mount(old)) {
+                    None => changes.push(MountChange::Lost {
+                        before: old.clone(),
+                        why: format!("the change no longer publishes {}", old.reference),
+                    }),
+                    Some(new)
+                        if same(new.local_mm, old.local_mm)
+                            && same(new.assembly_mm, old.assembly_mm) =>
+                    {
+                        changes.push(MountChange::Kept(new.clone()))
+                    }
+                    Some(new) => changes.push(MountChange::Moved {
+                        before: old.clone(),
+                        after: new.clone(),
+                    }),
+                }
+            }
+            for new in &now {
+                if !was.iter().any(|m| m.same_mount(new)) {
+                    changes.push(MountChange::Added(new.clone()));
+                }
+            }
+        }
+        Err(failures) => {
+            for old in &was {
+                // A mount hangs on the feature that published its reference. It is lost when that
+                // feature fails or depends on one that does; any other mount keeps its place.
+                let cause = failures.iter().find(|failure| {
+                    failure.feature == old.reference.feature
+                        || failure.dependents.contains(&old.reference.feature)
+                });
+                match cause {
+                    Some(failure) => changes.push(MountChange::Lost {
+                        before: old.clone(),
+                        why: format!("{} fails: {}", failure.feature, failure.reason),
+                    }),
+                    None => changes.push(MountChange::Kept(old.clone())),
+                }
+            }
+        }
+    }
+    Ok(Preview {
+        change: change.clone(),
+        candidate,
+        before,
+        after,
+        mounts: changes,
+    })
+}
+
+impl Mount {
+    /// Whether `other` is this mount before or after a change: the same reference, and both holes
+    /// or both the held face, so a held face and a hole never stand for each other.
+    fn same_mount(&self, other: &Mount) -> bool {
+        self.reference == other.reference
+            && self.what.starts_with("held") == other.what.starts_with("held")
+    }
+}
+
+/// The live feature `id`, when it exists and is not suppressed.
+fn live(history: &History, id: FeatureId) -> Option<&super::history::Feature> {
+    history.feature(id).filter(|f| !f.suppressed)
+}
+
+/// The part's one live feature of `kind`, when it has one.
+fn only(history: &History, kind: FeatureKind) -> Option<FeatureId> {
+    history
+        .features
+        .iter()
+        .find(|f| f.kind == kind && !f.suppressed)
+        .map(|f| f.id)
+}
+
+/// The extrusion that is the part's body, or why there is none yet.
+fn body_of(history: &History) -> Result<FeatureId, Error> {
+    only(history, FeatureKind::Extrude).ok_or_else(|| Error::Refused {
+        reason: "the part has no body yet: constrain a sketch and extrude it first".into(),
+    })
+}
+
+/// Refuses a literal in another unit than the one `kind` reads `name` in. A driven parameter
+/// carries the unit it is asked in and is checked against its dimension when evaluated.
+fn unit_of(kind: FeatureKind, name: &str, value: &Parameter) -> Result<(), Error> {
+    let Some((_, unit)) = kind.parameter(name) else {
+        return Err(Error::Unknown {
+            what: format!("parameter {name} of a {}", kind.word()),
+        });
+    };
+    if value.unit != unit {
+        return Err(Error::Unit {
+            text: shown(value),
+            expected: unit.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// A parameter as typed: the dimension's name, or the number with its unit.
+fn shown(value: &Parameter) -> String {
+    match value.drives() {
+        Some(name) => name.to_owned(),
+        None => format!("{} {}", value.text, value.unit),
+    }
+}
+
+fn same(a: [f64; 3], b: [f64; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-9)
+}
+
+/// A coordinate triple as `(x, y, z)`.
+fn point(p: [f64; 3]) -> String {
+    format!("({}, {}, {})", number(p[0]), number(p[1]), number(p[2]))
+}
+
+/// A length or volume as a builder reads it: at most four decimals, no trailing zeros, never `-0`.
+pub fn number(value: f64) -> String {
+    let text = format!("{value:.4}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text.to_owned()
+    }
+}

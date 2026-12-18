@@ -3,7 +3,7 @@ Start with the project in 01 and the mounting references in 02. Draw a carrier f
 
 ## Rust implementation in Lince
 
-- [ ] After 01–02, add **New part** to the project. Reuse Dimensioned solid's editing surface. Choose a plane, constrain a sketch, extrude it, cut a hole and edit a dimension in a feature list. Preview failed constraints and dependent mounts before accepting the change.
+- [/] After 01–02, add **New part** to the project. Reuse Dimensioned solid's editing surface. Choose a plane, constrain a sketch, extrude it, cut a hole and edit a dimension in a feature list. Preview failed constraints and dependent mounts before accepting the change.
 - [ ] Move the reusable history operations from `crates/laboratory/src/bracket/history.rs` into `lince-world` alongside `cad_history`. Keep ordered features, parameters, units and persistent face references in `mechanical/`. Generalize the worker comparison in `crates/laboratory/src/bracket/kernels.rs`. Evaluate the brepkit adapter against analytical shapes and the optional OCCT reference. Qualify topology, precision, STEP readback and redistribution before selecting a kernel for release.
 - [ ] Test `editable_carrier` by sketching the plate below without opening the example. Widen it with its left edge held. Verify the bore in local and assembly frames after reopen. Remove the referenced edge, require a repair choice, undo and recover the original feature identities.
 

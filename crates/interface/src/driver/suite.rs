@@ -106,6 +106,11 @@ pub struct Options {
     pub reference: Option<PathBuf>,
     /// `--temperature cold|warm|mixed`: how each measured case starts ([`Temperature`]).
     pub temperature: Temperature,
+    /// `--baseline PROGRAM`: the other version's `lince-interface`. Each measured case then runs
+    /// in paired trials against it ([`super::trials`]), alternating which version runs first.
+    pub baseline: Option<PathBuf>,
+    /// `--trials N`: paired trials per compared workload ([`super::trials::TRIALS`] unless set).
+    pub trials: usize,
 }
 
 /// The prefix of every directory the command makes.
@@ -307,6 +312,8 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         patient: false,
         reference: None,
         temperature: Temperature::Cold,
+        baseline: None,
+        trials: super::trials::TRIALS,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -332,6 +339,11 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                 o.reference = Some(std::path::absolute(&file).map_err(|e| format!("--reference {}: {e}", file.display()))?);
             }
             "--temperature" => o.temperature = Temperature::parse(args.next().as_deref())?,
+            "--baseline" => {
+                let program = PathBuf::from(args.next().ok_or("--baseline needs the other version's lince-interface")?);
+                o.baseline = Some(std::path::absolute(&program).map_err(|e| format!("--baseline {}: {e}", program.display()))?);
+            }
+            "--trials" => o.trials = args.next().and_then(|v| v.parse().ok()).filter(|n| (1..=50).contains(n)).ok_or("--trials needs a count from 1 to 50")?,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
                 let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
@@ -1406,12 +1418,29 @@ fn spawn(
     o: &Options,
     temperature: Temperature,
 ) -> serde_json::Value {
-    let name = &case.name;
-    let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
-        Err(e) => return failed(format!("cannot find this program to start the case: {e}")),
+        Err(e) => {
+            let reason = format!("cannot find this program to start the case: {e}");
+            return json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
+        }
     };
+    spawn_as(&exe, None, file, dir, case, o, temperature)
+}
+
+/// [`spawn`] with the program `exe` — this one, or the baseline of a paired trial — and, when
+/// given, the scratch profile `profile` in place of [`profile_root`]'s.
+fn spawn_as(
+    exe: &Path,
+    profile_at: Option<&Path>,
+    file: &Path,
+    dir: &Path,
+    case: &Case,
+    o: &Options,
+    temperature: Temperature,
+) -> serde_json::Value {
+    let name = &case.name;
+    let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
     let mut command = std::process::Command::new(exe);
     command
         .arg("drive")
@@ -1430,7 +1459,7 @@ fn spawn(
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
     let own = installation(dir);
-    let env = profile(&profile_root(case, dir, o));
+    let env = profile(&profile_at.map_or_else(|| profile_root(case, dir, o), Path::to_path_buf));
     if case.recipient
         && let Err(e) = hand_over(case, &o.root.join("home"), &own.join("home"))
     {
@@ -1587,6 +1616,68 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             continue;
         }
         let measuring = measured(case);
+        // Paired trials against the baseline: each run in a folder and each version in a scratch
+        // profile of its own, primed first when the temperature asks for populated caches.
+        if measuring && let Some(baseline) = &o.baseline {
+            let exe = std::env::current_exe().map_err(|e| e.to_string());
+            let mut first: Option<serde_json::Value> = None;
+            let report = super::trials::paired(o.trials, |version, trial, attempt| {
+                let program = match (version, &exe) {
+                    (super::trials::Version::Baseline, _) => baseline.clone(),
+                    (super::trials::Version::Candidate, Ok(exe)) => exe.clone(),
+                    (super::trials::Version::Candidate, Err(e)) => {
+                        return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("cannot find this program: {e}") } });
+                    }
+                };
+                let word = version.word();
+                let run = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}"));
+                // A profile per run, unless the case reads a producer's files from the shared
+                // HOME (`after`) or is a recipient with its own installation.
+                let own = o.root.join(format!("profile-{}-{word}-a{attempt}-t{trial}", case.name));
+                let own = (case.after.is_empty() && !case.recipient).then_some(own);
+                if let Err(e) = std::fs::create_dir_all(&run) {
+                    return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("{}: {e}", run.display()) } });
+                }
+                if o.temperature != Temperature::Cold {
+                    let priming = root.join(format!("case-{i}-a{attempt}-t{trial}-{word}-priming"));
+                    let primed = std::fs::create_dir_all(&priming)
+                        .map(|()| spawn_as(&program, own.as_deref(), file, &priming, case, o, Temperature::Warm));
+                    if !primed.as_ref().is_ok_and(|r| r["passed"] == json!(true)) {
+                        return json!({ "case": case.name, "passed": false, "failure": { "reason": format!("the {} run's priming run failed", o.temperature.word()) } });
+                    }
+                }
+                let home = own.clone().unwrap_or_else(|| profile_root(case, &run, o)).join("home");
+                let started_with = cache_state(&home);
+                let mut result = spawn_as(&program, own.as_deref(), file, &run, case, o, o.temperature);
+                result["cache_state"] = json!(started_with);
+                result["temperature"] = json!(o.temperature.word());
+                result["directory"] = json!(run);
+                if version == super::trials::Version::Candidate && first.is_none() {
+                    first = Some(result.clone());
+                }
+                result
+            });
+            // The case's own result is the candidate's first run; it passes only when the last
+            // attempt's every run passed, and it carries the whole paired report.
+            let mut result = first.unwrap_or_else(|| json!({ "case": case.name, "file": file }));
+            let clean = report
+                .pointer("/attempts")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|a| a.last())
+                .is_some_and(|last| {
+                    ["candidate", "baseline"].iter().all(|v| {
+                        last[*v]["failures"].as_array().is_some_and(Vec::is_empty)
+                    })
+                });
+            if !clean && result.pointer("/failure/reason").is_none() {
+                result["failure"] = json!({ "file": file, "reason": "a paired run failed: see paired.attempts" });
+            }
+            result["passed"] = json!(clean);
+            result["paired"] = report;
+            result["rules"] = json!(rules.get(&case.name));
+            results.push(result);
+            continue;
+        }
         // Warm and mixed: an unmeasured priming run of the same case, from a case folder of its
         // own, populates the profile's caches; the measured run then starts from the same
         // starting revision and state in a fresh folder.
@@ -1783,6 +1874,13 @@ mod tests {
         let o = args(&["--suite", "showoff", "--patient"]).expect("patient");
         assert!(o.patient);
         assert_eq!(o.reference, None);
+        // Paired trials: five unless asked, against the named baseline program.
+        assert_eq!((o.baseline.as_deref(), o.trials), (None, super::super::trials::TRIALS));
+        let o = args(&["--suite", "ailuros-scale", "--baseline", "/b/lince-interface", "--trials", "7"])
+            .expect("a baseline");
+        assert_eq!((o.baseline.as_deref(), o.trials), (Some(Path::new("/b/lince-interface")), 7));
+        assert!(args(&["--suite", "ailuros-scale", "--trials", "0"]).is_err());
+        assert!(args(&["--suite", "ailuros-scale", "--baseline"]).is_err());
         let o = args(&["--suite", "ailuros-scale", "--reference", "/r/reference.json"])
             .expect("a reference");
         assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));

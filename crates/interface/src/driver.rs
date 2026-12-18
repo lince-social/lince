@@ -84,6 +84,7 @@ pub(crate) mod cohesive_opening;
 pub(crate) mod compare_behaviors;
 pub mod corridor;
 mod cost;
+mod trials;
 pub(crate) mod coupon_press;
 pub mod crystal_cell;
 pub mod crystal_tensor;

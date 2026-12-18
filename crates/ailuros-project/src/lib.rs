@@ -57,6 +57,7 @@
 pub mod acceptance;
 pub mod bench;
 pub mod bench_devices;
+pub mod cables;
 pub mod bindings;
 pub mod check;
 pub mod connectors;

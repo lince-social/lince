@@ -340,6 +340,14 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .expect("an empty system record writes"),
     );
 
+    // The cable record (10), an empty one.
+    valid.insert(
+        lince_ailuros_project::cables::PATH.to_owned(),
+        lince_ailuros_project::cables::Cables::new()
+            .write()
+            .expect("an empty cable record writes"),
+    );
+
     // The accepted manufacturing delivery (19): the IPC-2581 revision C export of the published
     // card, and the record of its acceptance.
     let card_board = lince_ecad::prototype::divider_board().expect("the accepted card");

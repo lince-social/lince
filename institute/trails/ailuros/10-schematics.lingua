@@ -45,7 +45,7 @@ Excerpt from a `divider.kicad_sch` sheet with J1.2 at (38.1, 50.8) mm. The wire 
 ## Follow the same circuit onto the bench
 
 - [/] Extend `ecad::prototype` and `ecad::wiring` to accept the selected parts, arbitrary contact groups, rails, sockets, jumpers and solder bridges. Derive what actually touches independently of the requested connections.
-- [ ] Author a cable by mating face, numbered cavities, conductors, shields, splices, lengths and return paths. Produce a continuity checklist. Hand the harness to 05 for routing and service access. Retain observations per physical cable.
+- [/] Author a cable by mating face, numbered cavities, conductors, shields, splices, lengths and return paths. Produce a continuity checklist. Hand the harness to 05 for routing and service access. Retain observations per physical cable.
 
 ## Commodity fixture for the same seven terminals
 

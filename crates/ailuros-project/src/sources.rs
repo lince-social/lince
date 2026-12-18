@@ -167,6 +167,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         | "kept-part-file"
         | "bench-devices"
         | "bench-power"
+        | "bench-cables"
         | "system"
         | "firmware-installation"
         | "firmware-enrollment" => Some(FamilyWriter::Native("source")),
@@ -227,6 +228,7 @@ impl Registry {
         registry.register(Box::new(Contacts));
         registry.register(Box::new(BenchDevices));
         registry.register(Box::new(crate::power::record::BenchPower));
+        registry.register(Box::new(crate::cables::BenchCables));
         registry.register(Box::new(crate::system::SystemSource));
         registry.register(Box::new(FirmwareInstallation));
         registry.register(Box::new(FirmwareEnrollment));

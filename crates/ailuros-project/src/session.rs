@@ -2074,6 +2074,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "material-evidence" => "editor.material-evidence",
         "mechanical-features" => "editor.mechanical-features",
         "bench-power" => "editor.bench-power",
+        "bench-cables" => "editor.bench-cables",
         "experiment-rating-checks" => "editor.experiment-rating-checks",
         "release-ipc2581" => "editor.release-ipc2581",
         "release-record" => "editor.release-record",

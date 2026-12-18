@@ -55,6 +55,7 @@ use super::project::Content;
 use super::{Castle, caption, group};
 
 pub(super) mod assembly;
+mod cables;
 mod libraries;
 mod marks;
 mod parts;
@@ -231,6 +232,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     protoboard::controls(w, body, view, &overlay);
     parts::controls(w, body, view, &overlay);
     wires::controls(w, body, view);
+    cables::controls(w, body, view);
     let section = group(w, body, "Bench controls");
     assembly::controls(w, section, view);
     typed(w, section, view);

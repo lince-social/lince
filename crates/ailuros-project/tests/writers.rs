@@ -587,6 +587,13 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     .bytes()
                     .expect("an empty power record writes"),
             },
+            // The cable record (10), an empty one written whole through `Edit::Source`.
+            ("bench-cables", FamilyWriter::Native("source")) => Edit::Source {
+                path: lince_ailuros_project::cables::PATH.to_owned(),
+                bytes: lince_ailuros_project::cables::Cables::new()
+                    .write()
+                    .expect("an empty cable record writes"),
+            },
             // The system record (15), an empty one written whole through `Edit::Source`.
             ("system", FamilyWriter::Native("source")) => Edit::Source {
                 path: lince_ailuros_project::system::PATH.to_owned(),
@@ -631,8 +638,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        28,
-        "twenty-eight families have a writer: {written:?}"
+        29,
+        "twenty-nine families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

@@ -88,8 +88,8 @@ wait for button "Lince Fiote" in "Fiote"
 click button "Lince Fiote" in "Fiote"
 wait for combo "Model" in "Fiote"
 # Without a provider the Fiote says what it needs, with its next step beside it.
-wait for any "Needs a provider" in "Fiote"
-wait for button "Connect" in "Fiote"
+wait for any "*Needs a provider" in "Fiote"
+wait for button "Connect a provider" in "Fiote"
 expect button "Save changes" in "Fiote" absent
 
 # 6. Step 4: its Model opens the picker at its search, with nothing to choose from yet; Escape
@@ -102,7 +102,7 @@ wait for combo "Model" in "Fiote" focused
 expect field "Search Model" absent
 
 # 7. Connect: Connect a provider, then back to the thread.
-click button "Connect" in "Fiote"
+click button "Connect a provider" in "Fiote"
 wait for label "Connect a provider" in "Fiote"
 wait for button "Continue with ChatGPT" in "Fiote"
 tree

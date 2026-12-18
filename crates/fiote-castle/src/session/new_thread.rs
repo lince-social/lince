@@ -226,17 +226,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
 
 /// **In**: the Record the thread goes in.
 fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
-    let line = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle::row()
-            .w(Sizing::Fill(1.))
-            .gap(8.)
-            .min_h(FIELD_H)
-            .align(Align::Start, Align::Centre),
-        Visual::NONE,
-    );
-    look::label(w, line, look::SMALL, SECONDARY, "In");
+    let line = captioned(w, parent, "In");
     let mut places: Vec<(Option<String>, String)> = vec![(None, own_threads(p))];
     let rows = w.peek(p.rows).unwrap_or_default();
     let origin = p.origin.borrow().clone();
@@ -391,7 +381,6 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
         let roster = data.map(|s| fiotes(&s.visible)).unwrap_or_default();
         w.untrack(|w| {
             let (automatic, chosen) = addressed(&panel, &roster);
-            look::label(w, line, look::SMALL, SECONDARY, "To");
             let people: Vec<Person> = chosen
                 .iter()
                 .map(|(id, name)| Person {
@@ -683,12 +672,24 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     });
                 if let Some(intake) = intake {
                     let id = text(&intake, "record");
-                    if no_account || intake["enabled"] == false || ready(id) == Some(false) {
+                    // From its dashboard when known, else what the intake says.
+                    let off = intake["enabled"] == false;
+                    let lacks = dashboards
+                        .as_ref()
+                        .and_then(|s| Lacks::of(&s.visible, id, no_account))
+                        .or_else(|| {
+                            (no_account || off).then_some(Lacks {
+                                off,
+                                provider: no_account,
+                                model: false,
+                            })
+                        });
+                    if let Some(lacks) = lacks {
                         let name = match text(&intake, "title") {
                             "" => "Lince Fiote",
                             title => title,
                         };
-                        cannot_answer(&panel, w, lines, id, name, no_account);
+                        cannot_answer(&panel, w, lines, id, name, lacks);
                     }
                 } else if no_account
                     || (!roster.is_empty()
@@ -816,23 +817,26 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     );
                 }
                 // A Fiote that cannot answer is marked before sending, with its repair.
-                if dashboards.as_ref().and_then(|s| ready(&s.visible, id)) == Some(false) {
-                    cannot_answer(&panel, w, one, id, &name, no_account);
+                if let Some(lacks) = dashboards
+                    .as_ref()
+                    .and_then(|s| Lacks::of(&s.visible, id, no_account))
+                {
+                    cannot_answer(&panel, w, one, id, &name, lacks);
                 }
             }
         });
     });
 }
 
-/// Fiote `id` cannot answer yet: what is missing and the one button that repairs it, Connect a
-/// provider when this computer has no account, else its own page, where its model is chosen.
+/// Fiote `id` cannot answer yet: what is missing, in Settings' words and secondary ink, and the
+/// buttons that repair it ([`Lacks::repairs`]).
 fn cannot_answer(
     p: &Rc<Panel>,
     w: &mut World,
     parent: NodeIdx,
     id: &str,
     name: &str,
-    no_account: bool,
+    lacks: Lacks,
 ) {
     let line = w.node(
         parent,
@@ -843,12 +847,7 @@ fn cannot_answer(
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    // Settings' state words, in its secondary ink (Fiote.md, vocabulary).
-    let said = if no_account {
-        format!("{name} · Needs a provider")
-    } else {
-        format!("{name} · Needs a model")
-    };
+    let said = lacks.said(name);
     let n = w.label(
         line,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
@@ -864,28 +863,7 @@ fn cannot_answer(
             ..Default::default()
         },
     );
-    let (q, record) = (p.clone(), id.to_owned());
-    let (label, repair): (&str, Rc<dyn Fn(&mut World)>) = if no_account {
-        (
-            "Connect a provider",
-            Rc::new(move |w: &mut World| settings::connect(&q, w)),
-        )
-    } else {
-        (
-            "Choose its model",
-            Rc::new(move |w: &mut World| settings::open_fiote(&q, w, &record)),
-        )
-    };
-    let b = plain(w, line, label, move |w| repair(w));
-    w.part_key(b, "geist-authority");
-    w.semantics(
-        b,
-        Semantics {
-            role: Role::Button,
-            name: Some(format!("{label} for {name}").into()),
-            ..Default::default()
-        },
-    );
+    lacks.repairs(p, w, line, id, name, false);
 }
 
 /// With Automatic, no Fiote can answer yet: what is missing and its repair, Connect a provider
@@ -999,7 +977,16 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) 
         Visual::NONE,
     );
     let (panel, busy) = (p.clone(), sending);
-    send_icon(w, row, "Send", move |w| send(&panel, w, field, &busy));
+    send_icon(
+        w,
+        row,
+        "Send",
+        move |w| {
+            w.field_value(field)
+                .is_some_and(|(t, _)| !t.trim().is_empty())
+        },
+        move |w| send(&panel, w, field, &busy),
+    );
     let panel = p.clone();
     w.on_cleanup(move |w| {
         if let Some(text) = w.field_text(field) {

@@ -167,6 +167,112 @@ impl Person {
     }
 }
 
+/// What keeps a Fiote from answering, in Settings' words (Fiote.md, Fiote | Ready · Working ·
+/// Off · Needs a provider): it may be Off and need a provider or a model at once.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Lacks {
+    off: bool,
+    provider: bool,
+    model: bool,
+}
+
+impl Lacks {
+    /// Fiote `id`'s, from a status with its dashboard (`fiotes[].dashboard`); `None` while it can
+    /// answer or its dashboard is not known. `no_account`: this computer has no account.
+    fn of(s: &Value, id: &str, no_account: bool) -> Option<Lacks> {
+        let f = array(&s["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == id)?;
+        let d = &f["dashboard"];
+        if d.is_null() || d["ready"] == true {
+            return None;
+        }
+        let off = d["enabled"] == false;
+        let model = !no_account && text(d, "model").is_empty();
+        Some(Lacks {
+            off,
+            provider: no_account || (!off && !model),
+            model,
+        })
+    }
+    /// "a provider" or "a model": what it needs besides being On.
+    fn need(self) -> Option<&'static str> {
+        if self.provider {
+            Some("a provider")
+        } else if self.model {
+            Some("a model")
+        } else {
+            None
+        }
+    }
+    /// What is missing: "Off and needs a provider", "Off", "Needs a model".
+    fn state(self) -> String {
+        match (self.off, self.need()) {
+            (true, Some(need)) => format!("Off and needs {need}"),
+            (true, None) => "Off".into(),
+            (false, Some("a model")) => "Needs a model".into(),
+            (false, _) => "Needs a provider".into(),
+        }
+    }
+    /// "Lince Fiote is off and needs a provider", "Lince Fiote is off" (its **Turn on** follows),
+    /// "Lince Fiote · Needs a model".
+    fn said(self, name: &str) -> String {
+        match (self.off, self.need()) {
+            (true, Some(need)) => format!("{name} is off and needs {need}"),
+            (true, None) => format!("{name} is off"),
+            (false, _) => format!("{name} · {}", self.state()),
+        }
+    }
+    /// Its repairs in `line`: **Connect a provider**, **Choose its model** or **Turn on** (its
+    /// Fiote page, where On lives), each named for `name`. The first is the main button when
+    /// `main`.
+    fn repairs(
+        self,
+        p: &Rc<Panel>,
+        w: &mut World,
+        line: NodeIdx,
+        id: &str,
+        name: &str,
+        main: bool,
+    ) {
+        let mut first = main;
+        let mut add = |w: &mut World, label: &str, f: Rc<dyn Fn(&mut World)>| {
+            let b = if first {
+                main_button(w, line, label, move |w| f(w))
+            } else {
+                plain(w, line, label, move |w| f(w))
+            };
+            first = false;
+            w.part_key(b, "geist-authority");
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(format!("{label} for {name}").into()),
+                    ..Default::default()
+                },
+            );
+        };
+        if self.provider {
+            let q = p.clone();
+            add(
+                w,
+                "Connect a provider",
+                Rc::new(move |w: &mut World| settings::connect(&q, w)),
+            );
+        }
+        let (q, record) = (p.clone(), id.to_owned());
+        let page: Rc<dyn Fn(&mut World)> =
+            Rc::new(move |w: &mut World| settings::open_fiote(&q, w, &record));
+        // One button to its page, which holds both its model and On.
+        if self.model {
+            add(w, "Choose its model", page);
+        } else if self.off {
+            add(w, "Turn on", page);
+        }
+    }
+}
+
 /// A row of the sidebar (`fiote::config::ThreadRow`).
 #[derive(Clone, Default, PartialEq, serde::Deserialize)]
 #[serde(default)]
@@ -406,17 +512,32 @@ const ROW_HOVER: u32 = look::SAND_FILL;
 /// way to Ink, 3:1 on the page in every preset). The accent marks only the selected row's bar,
 /// the keyboard's focus ring and the page's main button.
 const QUIET_EDGE: u32 = settings::parts::EDGE;
-/// A popover's edge: the hairline on the panel the popover is drawn on.
+/// A popover's edge: the hairline around it on the page.
 const POPOVER_EDGE: u32 = look::mixed(
-    lince_controls::theme::Token::Surface,
+    lince_controls::theme::Token::SandBackground,
     lince_controls::theme::Token::Ink,
     3,
+);
+/// Send with nothing to send: a neutral ground under its secondary arrow.
+const IDLE_SEND: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    3,
+);
+/// A field's edge on the sidebar, one step stronger than [`QUIET_EDGE`]: the sidebar's ground is
+/// a step toward Ink, and the edge keeps 3:1 on it (Comfy Pink's would not).
+const SIDE_EDGE: u32 = look::mixed(
+    lince_controls::theme::Token::SandBackground,
+    lince_controls::theme::Token::Ink,
+    10,
 );
 
 /// A picker's marker and its size in px: the font's full triangle (its ▾ is a few px across at
 /// any size), 8–9 px wide.
 const MARKER: f32 = 12.;
 const MARKER_GLYPH: &str = "▼";
+/// A picker's caption's width at its left ("In", "To"), so their fields start together.
+const CAPTION_W: f32 = 24.;
 /// Every one-line field's and picker's height: Search, In, To and the message, as Settings'.
 const FIELD_H: f32 = settings::parts::VALUE_H;
 /// A field's padding, as Settings' ([`settings::parts::field_layout`]): 10 at the sides, 6 above
@@ -432,10 +553,11 @@ fn field_look() -> Visual {
         shadow: None,
     }
 }
-/// A popover in Fiote: the panel's ground, a hairline and the controls' roundness.
+/// A popover in Fiote: the page's own ground in every preset (Surface is another colour in some,
+/// Moss's brown), a hairline and the controls' roundness.
 fn popover_look() -> Visual {
     Visual {
-        fill: look::SURFACE,
+        fill: look::SAND_FILL,
         border: look::LINE,
         border_colour: POPOVER_EDGE,
         radius: look::RADIUS,
@@ -490,7 +612,7 @@ fn placeholder(
             ..LayoutStyle::default().w(Sizing::Fill(1.)).clip()
         },
         lince_content::style::TextStyle {
-            colour: SECONDARY,
+            colour: settings::parts::PLACEHOLDER,
             ..style
         },
         move |w| {
@@ -530,17 +652,47 @@ fn icon_plain(
     pressable(w, b, name, f);
     b
 }
-/// The **To** line in New thread and in a conversation alike: a picker's look, the field's
-/// quiet edge, a tint under the pointer, its ▾ at the end ([`picker_marker`]).
-fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
+/// A picker's line: `caption` at its left, outside the field ([`caption_left`]), then the field;
+/// returns the line.
+fn captioned(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
     let line = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    caption_left(w, line, caption);
+    line
+}
+/// "In", "To": a picker's caption at its left, as wide for each so their fields line up.
+fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
+    w.label(
+        line,
+        LayoutStyle {
+            min: [CAPTION_W, 0.],
+            ..LayoutStyle::default()
+        },
+        look::text(look::SMALL, SECONDARY),
+        caption,
+    );
+}
+/// The **To** picker in New thread and in a conversation alike, "To" outside it as In's caption:
+/// the field's quiet edge and height, a tint under the pointer, its marker at the end
+/// ([`picker_marker`]). Its content is centred with no padding above and below, so its 20 px
+/// faces never make it taller than [`FIELD_H`]. Returns the picker.
+fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let row = captioned(w, parent, "To");
+    let line = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
             .gap(6.)
             .min_h(FIELD_H)
-            .pad_xy(FIELD_PAD[0], FIELD_PAD[1])
+            .pad_xy(FIELD_PAD[0], 0.)
             .align(Align::Start, Align::Centre),
         field_look(),
     );
@@ -637,11 +789,13 @@ fn more_button(
     pressable(w, b, name, f);
     b
 }
-/// Send: "↑" on the accent in a 30 px circle, the page's one main button, named `name`.
+/// Send: "↑" on the accent in a 30 px circle, the page's one main button, named `name`; muted
+/// while `ready` (tracked) says there is nothing to send.
 fn send_icon(
     w: &mut World,
     parent: NodeIdx,
     name: &str,
+    ready: impl Fn(&mut World) -> bool + 'static,
     f: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
     let b = w.node(
@@ -650,21 +804,32 @@ fn send_icon(
         LayoutStyle::row()
             .fixed(30., 30.)
             .align(Align::Centre, Align::Centre),
-        Visual {
-            fill: look::ACCENT,
-            radius: 15.,
-            ..Visual::NONE
-        },
+        Visual::NONE,
     );
-    w.label(
-        b,
-        LayoutStyle::default(),
-        lince_content::style::TextStyle {
-            line_height: 1.,
-            ..look::text(18., look::SURFACE)
-        },
-        "↑",
-    );
+    // The accent with something to send; else a muted circle that reads as idle.
+    let ready = w.memo(ready);
+    w.effect(move |w| {
+        let on = w.read(ready);
+        w.set_visual(
+            b,
+            Visual {
+                fill: if on { look::ACCENT } else { IDLE_SEND },
+                radius: 15.,
+                ..Visual::NONE
+            },
+        );
+        w.untrack(|w| {
+            w.label(
+                b,
+                LayoutStyle::default(),
+                lince_content::style::TextStyle {
+                    line_height: 1.,
+                    ..look::text(18., if on { look::SURFACE } else { SECONDARY })
+                },
+                "↑",
+            );
+        });
+    });
     look::make_button(w, b, Some(name.into()), f);
     look::tip(w, b, &format!("{name} · Enter"), false);
     b

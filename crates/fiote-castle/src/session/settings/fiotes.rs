@@ -77,12 +77,24 @@ pub(super) fn state(f: &Value, accounts: bool) -> &'static str {
     } else if d["ready"] == true {
         "Ready"
     } else if d["model"].is_null() {
-        // Without a model the next step is choosing one, or connecting where to get it.
-        if accounts { "Choose a model" } else { "Needs a provider" }
+        // Without a model the next step is choosing one, or connecting where to get it; an Off
+        // Fiote says so too, so turning it on is no second, unannounced step.
+        missing(d["enabled"] == true, accounts)
     } else if d["enabled"] != true {
         "Off"
     } else {
         "Needs a provider"
+    }
+}
+
+/// What a Fiote with no model needs next: a model when an account is connected, else a provider;
+/// "Off · " before it while it is off.
+pub(super) fn missing(on: bool, accounts: bool) -> &'static str {
+    match (on, accounts) {
+        (true, true) => "Choose a model",
+        (true, false) => "Needs a provider",
+        (false, true) => "Off · Choose a model",
+        (false, false) => "Off · Needs a provider",
     }
 }
 
@@ -286,16 +298,16 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                             },
                         );
                     }
-                    "Needs a provider" => {
+                    "Needs a provider" | "Off · Needs a provider" => {
                         action_named(
                             w,
                             slot,
-                            "Connect",
-                            &format!("Connect {shown_name}"),
+                            "Connect a provider",
+                            &format!("Connect a provider for {shown_name}"),
                             move |w| connect_for(&p, w, &r),
                         );
                     }
-                    "Choose a model" => {
+                    "Choose a model" | "Off · Choose a model" => {
                         action_named(
                             w,
                             slot,

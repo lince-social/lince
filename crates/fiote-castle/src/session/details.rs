@@ -376,7 +376,14 @@ fn choices(
             look::text(look::BODY, look::INK),
             name,
         );
-        let summary = format!("{shown_model} · {thinking} thinking · {speed}");
+        // A Fiote that can't answer says what it lacks, in Settings' words, not settings it
+        // doesn't have (its repairs follow under it).
+        let no_account = accounts.as_array().is_some_and(Vec::is_empty);
+        let lacks = Lacks::of(s, fiote, no_account);
+        let summary = match lacks {
+            Some(lacks) => lacks.state(),
+            None => format!("{shown_model} · {thinking} thinking · {speed}"),
+        };
         let said = w.label(
             top,
             LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
@@ -401,6 +408,9 @@ fn choices(
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
+        if let Some(lacks) = lacks {
+            lacks.repairs(p, w, line, fiote, name, false);
+        }
         // Back to what the Fiote's own settings say: an empty choice.
         if own_choice {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());

@@ -220,7 +220,13 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         &initial,
         256,
     );
-    w.set_visual(search, field_look());
+    w.set_visual(
+        search,
+        Visual {
+            border_colour: SIDE_EDGE,
+            ..field_look()
+        },
+    );
     placeholder(w, holder, search, "Search", look::input_text(), pad);
     w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
     p.search.set(search);

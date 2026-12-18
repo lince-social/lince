@@ -29,6 +29,10 @@ use std::{
 
 /// Secondary ink: the frame's, Ink mixed into the Castle's ground.
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
+/// A field's placeholder: a step fainter than secondary words, so an empty field never reads as
+/// typed (secondary is close to Ink in the dark presets), and still 4.5:1 on the page in every
+/// preset (Comfy Pink's is the lowest, 5.1).
+pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 12);
 /// A hairline: the Castle's ground moved a little toward Ink.
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 /// A field's edge at rest, the one strength for every field of the Castle (Settings and the
@@ -47,9 +51,13 @@ const CAPTION: f32 = 112.;
 /// Between a caption and its value.
 const CAPTION_GAP: f32 = 8.;
 /// A field's text from its left and right edges, as the composer's message.
-const FIELD_PAD: f32 = 10.;
+pub(in crate::session) const FIELD_PAD: f32 = 10.;
+/// A picker's or combo's marker and its size in px, as the conversation's: the font's full
+/// triangle (its ▾ is a few px across at any size), 8–9 px wide.
+const MARKER: f32 = 12.;
+const MARKER_GLYPH: &str = "▼";
 /// A field's text from its top and bottom edges: with 20 px of text and its edges, 34.
-const FIELD_PAD_Y: f32 = 6.;
+pub(in crate::session) const FIELD_PAD_Y: f32 = 6.;
 /// A value's control height: every field, picker and short list of Settings is this high at
 /// the default text size, and a line of words beside buttons too, so their text shares the
 /// caption's line.
@@ -228,9 +236,22 @@ pub(in crate::session) fn head(w: &mut World, parent: NodeIdx) -> NodeIdx {
 }
 
 /// A title on the left and, on its line at the right, what the caller adds to the returned row
-/// after the title (the page's Add).
+/// after the title (the page's Add). The line is as tall as the title alone, at the theme's text
+/// size, and the taller Add is centred on it: the title sits where it does on pages with none.
 pub(in crate::session) fn title_line(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let line = look::row(w, parent, 8.);
+    let font = w.theme_of(w.rows.item[parent as usize]).font();
+    let high = (look::TITLE * font * look::LINE_HEIGHT).ceil();
+    w.set_layout(
+        line,
+        LayoutStyle {
+            max: [f32::INFINITY, high],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .gap(8.)
+                .align(Align::Start, Align::Centre)
+        },
+    );
     let name = title(w, line, s);
     w.set_layout(name, LayoutStyle::default().w(Sizing::Fill(1.)));
     line
@@ -342,7 +363,7 @@ pub(in crate::session) fn closed_row(
     name: &str,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    closed_as(w, parent, name, name, look::BODY, |_| "".into(), build)
+    closed_as(w, parent, name, name, true, |_| "".into(), build)
 }
 
 /// [`closed_named`] that shows its current answer beside its title while it is closed ("Closed
@@ -355,7 +376,7 @@ pub(in crate::session) fn closed_with(
     answer: impl FnMut(&mut World) -> Arc<str> + 'static,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    closed_as(w, parent, shown, name, SECTION, answer, build)
+    closed_as(w, parent, shown, name, false, answer, build)
 }
 
 fn closed_as(
@@ -363,17 +384,23 @@ fn closed_as(
     parent: NodeIdx,
     shown: &str,
     name: &str,
-    size: f32,
+    as_row: bool,
     mut answer: impl FnMut(&mut World) -> Arc<str> + 'static,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
-    // Its target reaches 4 above and below its title, drawn back so the title keeps a section
-    // title's place: 24 after what comes before, like any section.
+    // As a section, its target reaches 4 above and below its title, drawn back so the title
+    // keeps a section title's place: 24 after what comes before, like any section. As a row of
+    // a list, it is a whole row: at least 30 high, so rows of them are on a 30 px pitch.
+    let (size, pull, high) = if as_row {
+        (look::BODY, 0., look::BUTTON_MIN_H)
+    } else {
+        (SECTION, -4., 0.)
+    };
     let outer = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle {
-            padding: [0., -4., 0., -4.],
+            padding: [0., pull, 0., pull],
             ..LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .align(Align::Stretch, Align::Start)
@@ -387,6 +414,7 @@ fn closed_as(
         NodeKind::Box,
         LayoutStyle::row()
             .pad_xy(INSET, 4.)
+            .min_h(high)
             .gap(8.)
             .align(Align::Start, Align::Centre),
         REST,
@@ -1030,7 +1058,7 @@ pub(in crate::session) fn hinted_with(
             free_pos: edge,
             ..LayoutStyle::default()
         },
-        look::text(look::INPUT, SECONDARY),
+        look::text(look::INPUT, PLACEHOLDER),
         move |w| {
             let typed = w.field_value(f).is_some_and(|(t, _)| !t.is_empty());
             if typed { "".into() } else { hint(w) }
@@ -1362,8 +1390,8 @@ fn picker_as(
     w.label(
         toggle,
         LayoutStyle::default(),
-        look::text(look::BODY, SECONDARY),
-        "▾",
+        look::text(MARKER, SECONDARY),
+        MARKER_GLYPH,
     );
     let open: Rc<Cell<Option<ItemId>>> = Rc::default();
     let title: Arc<str> = name.into();
@@ -1653,7 +1681,7 @@ fn focus_search(w: &mut World, search: NodeIdx) -> bool {
 }
 
 /// A short list of fixed choices (the shared dropdown) in Fiote's look: a field's quiet edge
-/// and a quiet ▾, the accent only on keyboard focus. Returns its toggle.
+/// and a quiet ▼, the accent only on keyboard focus. Returns its toggle.
 pub(in crate::session) fn combo(
     w: &mut World,
     parent: NodeIdx,
@@ -1694,11 +1722,15 @@ pub(in crate::session) fn combo(
                 .align(Align::Start, Align::Centre)
         },
     );
-    // The ▾ is the toggle's last label.
+    // The marker is the toggle's last label: the conversation's ▼, in secondary ink.
     let marker = w.rows.children(toggle).last();
     if let Some(marker) = marker {
-        let quiet = w.styles.intern_text(look::text(look::BODY, SECONDARY));
+        let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
+        let quiet = w
+            .styles
+            .intern_text_in(scope, look::text(MARKER, SECONDARY));
         w.set_text_style(marker, quiet);
+        w.set_text(marker, Arc::from(MARKER_GLYPH));
     }
     toggle
 }

@@ -1,8 +1,8 @@
 //! Advanced (Fiote.md "Advanced"): stop everything, the agent programs found here and their
 //! updates, provider diagnostics, Fiote appearance, licenses and credits.
 use super::parts::{
-    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, list, main_buttons,
-    note, row, scroll, section, status, text, title, words,
+    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, list,
+    main_buttons, note, row, scroll, section, status, text, title, words,
 };
 use super::{Panel, profile, refresh, target};
 use crate::credits;
@@ -46,6 +46,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     diagnostics(p, w, body);
     appearance(w, body);
     let s = section(w, body, "Licenses and credits");
+    // One under another with no gap: each row is 30 high, so they are on a 30 px pitch.
+    let s = look::column(w, s, 0.);
     for (name, author, notice) in credits::ENTRIES {
         closed_row(w, s, name, move |w, body| {
             note(w, body, author);
@@ -141,7 +143,11 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             }
             let absent: Vec<Value> = absent.into_iter().cloned().collect();
             let panel = panel.clone();
+            // Its own entry of the list, a group's space under the last program.
             let more = in_list(w, rows);
+            let mut spaced = w.layout_of(more);
+            spaced.padding[1] = 8.;
+            w.set_layout(more, spaced);
             closed_row(
                 w,
                 more,

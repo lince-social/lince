@@ -6,10 +6,10 @@
 //! the typed values stay.
 use super::fiotes::state;
 use super::parts::{
-    Choice, Choices, Chosen, EDGE, Row, SECONDARY, action, array, ask, back, beside, buttons,
-    closed, closed_named, combo, confirm, field, field_layout, guard, head, line, list, note, only_when,
-    open_picker, picker, primary, readable, row, scroll, section, switch, text, trailing, watch,
-    words, words_and_buttons,
+    Choice, Choices, Chosen, EDGE, FIELD_PAD, FIELD_PAD_Y, Row, SECONDARY, action, array, ask, back,
+    beside, buttons, closed, closed_named, combo, confirm, field, field_layout, guard, head, line,
+    list, note, only_when, open_picker, picker, primary, readable, row, scroll, section, switch,
+    text, trailing, watch, words, words_and_buttons,
 };
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
 use lince_content::{
@@ -466,7 +466,7 @@ fn status_line(
         if matches!(saved, "Working" | "Ready") && !changed {
             saved
         } else if !model {
-            if accounts { "Choose a model" } else { "Needs a provider" }
+            super::fiotes::missing(on, accounts)
         } else if !on {
             "Off"
         } else if changed {
@@ -497,12 +497,12 @@ fn status_line(
                         stage(&p, w, &r, |d| d.settings["enabled"] = true.into())
                     });
                 }
-                "Needs a provider" => {
+                "Needs a provider" | "Off · Needs a provider" => {
                     let (p, r) = (panel.clone(), rec.clone());
                     let steps = trailing(w, line);
-                    action(w, steps, "Connect", move |w| connect_for(&p, w, &r));
+                    action(w, steps, "Connect a provider", move |w| connect_for(&p, w, &r));
                 }
-                "Choose a model" => {
+                "Choose a model" | "Off · Choose a model" => {
                     let at = model_at.clone();
                     let steps = trailing(w, line);
                     action(w, steps, "Choose", move |w| open_picker(w, at.get()));
@@ -659,26 +659,36 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                 [(head, "Name", false), (text_field, "Instructions", true)]
             {
                 let value = line(w, host, label);
-                // Instructions grow with their text (from three lines; the page scrolls), so
-                // no text size ever cuts their last line and the bottom padding stays.
-                let layout = if multiline {
+                let edge = Visual {
+                    border: look::EDGE,
+                    border_colour: EDGE,
+                    radius: look::RADIUS,
+                    ..Visual::NONE
+                };
+                // Instructions: as tall as their text, from three lines up to six; past that
+                // they scroll inside their edge, and a line under it says more is below.
+                let (parent, layout, visual) = if multiline {
+                    let bounded = frame_layout(w, value);
+                    let frame = w.node(value, NodeKind::Scroll, bounded, edge);
                     let three = 3. * look::INPUT * look::INPUT_LINE_HEIGHT;
-                    LayoutStyle {
+                    let layout = LayoutStyle {
+                        padding: [
+                            FIELD_PAD - RING,
+                            FIELD_PAD_Y - RING,
+                            FIELD_PAD - RING,
+                            FIELD_PAD_Y - RING,
+                        ],
                         min: [0., three],
-                        ..field_layout()
-                    }
+                        ..LayoutStyle::default().w(Sizing::Fill(1.))
+                    };
+                    (frame, layout, Visual::NONE)
                 } else {
-                    field_layout()
+                    (value, field_layout(), edge)
                 };
                 let f = w.field(
-                    value,
+                    parent,
                     layout,
-                    Visual {
-                        border: look::EDGE,
-                        border_colour: EDGE,
-                        radius: look::RADIUS,
-                        ..Visual::NONE
-                    },
+                    visual,
                     look::input_text(),
                     lince_content::world::FieldBinding::Cell { record: row, field },
                     multiline,
@@ -691,11 +701,72 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                         ..Default::default()
                     },
                 );
-                if multiline {
-                    note(w, value, "Saves as you type");
+                if !multiline {
+                    continue;
                 }
+                let more = w.signal(false);
+                let cue = w.node(value, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+                note(w, cue, "More below: scroll inside Instructions");
+                only_when(w, cue, move |w| w.get(more));
+                note(w, value, "Saves as you type");
+                overflows(w, parent, f, more);
             }
         });
+    });
+}
+
+/// The most lines Instructions show before they scroll inside their edge: six, so Model stays in
+/// the first view of the page at the default text size.
+const INSTRUCTIONS_LINES: f32 = 6.;
+/// Room between the Instructions edge and their text box, so the keyboard's focus ring shows.
+const RING: f32 = 4.;
+
+/// The Instructions edge: as tall as their text up to six whole lines at the theme's text size
+/// and padding (with the text box's padding and the edge's own), so the cap never cuts one of
+/// those six lines at its bottom.
+fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
+    let theme = w.theme_of(w.rows.item[at as usize]);
+    let (font, pad) = (theme.font(), theme.padding());
+    let cap = INSTRUCTIONS_LINES * look::INPUT * font * look::INPUT_LINE_HEIGHT
+        + 2. * FIELD_PAD_Y * pad;
+    LayoutStyle {
+        padding: [RING; 4],
+        max: [f32::INFINITY, cap.ceil()],
+        ..LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().clip()
+    }
+}
+
+/// Sets `more` while the Instructions text is taller than its edge shows: measured once laid
+/// out and again a moment after each change, not on every key.
+fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
+    let pending: Rc<Cell<Option<lince_content::world::TimerId>>> = Rc::default();
+    let measure = Rc::new(move |w: &mut World| {
+        if !w.rows.is_live(frame) || !w.rows.is_live(field) {
+            return;
+        }
+        let shown = w.rows.lbox[frame as usize].h;
+        let over = shown > 0. && w.rows.lbox[field as usize].h + 2. * RING > shown + 0.5;
+        w.set(more, over);
+    });
+    let wait = pending.clone();
+    w.effect(move |w| {
+        w.field_value(field);
+        w.untrack(|w| {
+            if let Some(id) = wait.take() {
+                w.cancel_timer(id);
+            }
+            let (m, done) = (measure.clone(), wait.clone());
+            let id = w.after(60_000_000, move |w| {
+                done.set(None);
+                m(w);
+            });
+            wait.set(Some(id));
+        });
+    });
+    w.on_cleanup(move |w| {
+        if let Some(id) = pending.take() {
+            w.cancel_timer(id);
+        }
     });
 }
 

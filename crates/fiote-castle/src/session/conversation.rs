@@ -237,22 +237,45 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
 }
 
 /// No account yet (Fiote.md, Conversation, Moments): the portrait, "Connect a provider to talk
-/// with Fiote" and **Connect a provider**, then "You can write to people without one". The
-/// composer under it works. Nothing once an account exists.
+/// with Fiote" and **Connect a provider**, then, when the Fiote that answers here is Off too, that
+/// connecting is not all ("Lince Fiote is off and needs a provider"), then "You can write to
+/// people without one". The composer under it works. Nothing once an account exists: an Off
+/// Fiote's **Turn on** is in New thread's mark and Thread details.
 fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     p.ask_accounts(w);
+    new_thread::dashboards(p, w);
     let slot = w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::column().w(Sizing::Fill(1.)),
         Visual::NONE,
     );
-    let (panel, accounts) = (p.clone(), p.accounts);
-    w.effect(move |w| {
-        let none = w.get(accounts).as_array().is_some_and(Vec::is_empty);
-        if !none {
-            return;
+    let panel = p.clone();
+    // `None` with an account; else the name of the Fiote that answers here when it is Off.
+    let moment = w.memo(move |w| {
+        if !w.get(panel.accounts).as_array().is_some_and(Vec::is_empty) {
+            return None;
         }
+        w.get(panel.redraw);
+        let dashboards = w.get(panel.dashboards);
+        let data = panel.data.borrow().clone();
+        let off = data
+            .as_ref()
+            .and_then(|s| answers_here(&s.visible))
+            .filter(|(id, _)| {
+                dashboards
+                    .as_ref()
+                    .and_then(|d| Lacks::of(&d.visible, id, true))
+                    .is_some_and(|l| l.off)
+            })
+            .map(|(_, name)| name);
+        Some(off)
+    });
+    let panel = p.clone();
+    w.effect(move |w| {
+        let Some(off) = w.read(moment) else {
+            return;
+        };
         let p = panel.clone();
         w.untrack(|w| {
             let moment = w.node(
@@ -282,6 +305,15 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                 settings::connect(&q, w)
             });
             w.part_key(connect, "geist-authority");
+            if let Some(name) = &off {
+                look::paragraph(
+                    w,
+                    moment,
+                    look::SMALL,
+                    SECONDARY,
+                    &format!("{name} is off and needs a provider: turn it on on its page after connecting"),
+                );
+            }
             look::paragraph(
                 w,
                 moment,
@@ -291,6 +323,28 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             );
         });
     });
+}
+
+/// The Fiote that answers the person's next message here: the first always addressed, else the
+/// one Automatic picks (`intake`). (record, name).
+fn answers_here(s: &Value) -> Option<(String, String)> {
+    let (people, chosen) = addressable(s);
+    let named = chosen
+        .iter()
+        .filter(|(id, always)| *always && id != AUTOMATIC)
+        .find_map(|(id, _)| people.iter().find(|p| p.id == *id && p.fiote()))
+        .map(|p| (p.id.clone(), p.name.clone()));
+    named.or_else(|| {
+        let intake = &s["intake"];
+        let id = text(intake, "record");
+        (!id.is_empty()).then(|| {
+            let name = match text(intake, "title") {
+                "" => "Lince Fiote",
+                title => title,
+            };
+            (id.to_owned(), name.to_owned())
+        })
+    })
 }
 
 /// Places the shown thread on the canvas: as the compact Sand of one thread, or in a Castle.
@@ -535,8 +589,17 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             .collect();
         (to, extra)
     });
-    // As New thread's To: one composer everywhere.
-    let line = picker_line(w, parent);
+    // As New thread's To: one composer everywhere, 4 above the message.
+    let holder = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [0., 0., 0., 4.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.))
+        },
+        Visual::NONE,
+    );
+    let line = picker_line(w, holder);
     let panel = p.clone();
     look::make_button(w, line, Some("To".into()), move |w| picker(&panel, w, line));
     w.rows.handlers.entry(line).or_default().tooltip =
@@ -545,12 +608,6 @@ pub(super) fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     w.effect(move |w| {
         let (to, extra) = w.read(addressed);
         w.untrack(|w| {
-            w.label(
-                line,
-                LayoutStyle::default(),
-                look::text(look::SMALL, SECONDARY),
-                "To",
-            );
             let mut people: Vec<Person> = to
                 .iter()
                 .filter(|a| a.always)

@@ -51,8 +51,8 @@ click button "Lince Fiote" in "Fiote Castle"
 wait for button "Back to fiotes" in "Fiote Castle"
 # Its state sits right under its name, with the step that makes it ready; On says when it
 # applies.
-wait for any "Needs a provider" in "Fiote Castle"
-expect button "Connect" in "Fiote Castle"
+wait for any "*Needs a provider" in "Fiote Castle"
+expect button "Connect a provider" in "Fiote Castle"
 expect any "Applies from the next reply" in "Fiote Castle"
 key Escape
 wait for button "Lince Fiote" in "Fiote Castle" focused

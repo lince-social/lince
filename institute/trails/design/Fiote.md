@@ -545,6 +545,19 @@ A run reports every failure it finds and does not stop at the first. Run what Li
 
 Record evidence and unrun checks here. Update [the field guide](30-Direction.md) with the actual shipped navigation. Keep the real signed-in trial separate from simulated evidence. The owner can then run [stage B acceptance](Design.md#acceptance) in their chosen workspace, followed by the [Organ pilot](Design.md#pilot). A live account or physical Park session is unnecessary for the automated work. Leave the separately assigned [Geist verification](Design.md#deferred-geist) in its existing place.
 
+### Evidence, 12-18
+
+Linux Actions ([fiote.yml](../../../.github/workflows/fiote.yml), [test-fiote.sh](../../../.github/test-fiote.sh)) built and ran every part on branch `fiote-cell`, in four fix cycles; the last run passed all of them.
+
+- **Provider and persistence.** [Cell tests](../../../crates/cell/src/fiote/tests.rs) for an account checked without a model, an endpoint with no model list, a second Fiote using a signed-in account, a disabled Fiote keeping every typed setting, display names kept from a model list, refusals without the engine prefix. Restart: [fiote-steps-reopen](../../../crates/interface/cases/fiote-steps-reopen.case).
+- **Castle and Sand cases.** Eleven [native cases](../../../crates/interface/cases/) named `fiote-*`, all passing: frame, settings, steps and reopen, back, keys, history, sand, request, quiet, and the [tour](../../../crates/interface/cases/fiote-tour.case) — 446 steps over every part of this plan with a scripted local provider (two models, a failing reply, a slow one, a reply that mentions another Fiote).
+- **Threads and Cell.** [Thread tests](../../../crates/cell/src/fiote/tests/threads.rs): stored recipients, a mention without recipients, Fiote-to-Fiote replies limited per message, side threads, waiting and per-Fiote Stop, a failed participant asked again alone, the ninth run waiting, list order, Protein and workspace filters, the change counter for threads the Cell makes.
+- **Nothing left behind.** [castle_ledger](../../../crates/fiote/tests/castle_ledger.rs) maps every request to its control.
+- **Quiet at rest.** [fiote-quiet](../../../crates/interface/cases/fiote-quiet.case) at 880 × 660; idle runs request no frames (`idle` steps in the tour and quiet cases).
+- **Visual review.** [Four presets](evidence/fiote/) walked with 13 snapshots each on this machine's GPU from the Actions binary, reviewed in four rounds; contrast pairs for faces, rows and hover in every preset are a [unit test](../../../crates/fiote-castle/src/session/faces.rs).
+
+Not run here: the signed-in trial with a real account; faces moving within their redraw budget and reduced motion, which need a session that draws; a peer's writing signal; the asking strip; the workspace rehearsal; and a Park session. Stage B acceptance and the Organ pilot are the owner's.
+
 <a id="code"></a>
 
 ## Code map for the implementing agent

@@ -258,7 +258,11 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         } else {
             Visual::NONE
         },
-        kit::text(16.0, kit::INK),
+        if st.single {
+            single::field_text()
+        } else {
+            kit::text(16.0, kit::INK)
+        },
         FieldBinding::Local,
         true,
     );
@@ -268,7 +272,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             row,
             field,
             "Message…",
-            kit::text(16.0, kit::INK),
+            single::field_text(),
             single::FIELD_PAD,
         );
     }
@@ -323,7 +327,16 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     }
     let s = st.clone();
     let send_button = if st.single {
-        single::send(w, below, move |w| send(w, &s))
+        let b = single::send(w, below, move |w| send(w, &s));
+        // Muted until there is something to send: words or an attached item.
+        let s = st.clone();
+        single::send_state(w, b, move |w| {
+            let typed = w
+                .field_value(field)
+                .is_some_and(|(t, _)| !t.trim().is_empty());
+            typed || !w.get(s.composer.parts).is_empty()
+        });
+        b
     } else {
         super::bare_control(
             w,
@@ -1067,8 +1080,19 @@ pub(super) mod single {
     const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
     /// Under the pointer: a neutral tint, never the accent.
     const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
+    /// Send with nothing to send: a neutral ground under its secondary arrow.
+    const IDLE_SEND: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 
     /// The message field's look: a quiet hairline and the controls' roundness.
+    /// The message's text: 16 px on the shared line height, as Fiote's own fields, so the field is
+    /// exactly its 34 px at the base text size.
+    pub fn field_text() -> TextStyle {
+        TextStyle {
+            line_height: look::LINE_HEIGHT,
+            ..crate::kit::text(16.0, crate::kit::INK)
+        }
+    }
+
     pub fn field_visual() -> Visual {
         Visual {
             fill: 0,
@@ -1164,20 +1188,39 @@ pub(super) mod single {
                 ..Visual::NONE
             },
         );
-        w.label(
-            b,
-            LayoutStyle::default(),
-            TextStyle {
-                face: 0,
-                size: 18.0,
-                line_height: 1.0,
-                colour: look::SURFACE,
-            },
-            "↑",
-        );
         look::make_button(w, b, Some("Send".into()), f);
         look::tip(w, b, "Send · Enter", false);
         b
+    }
+
+    /// Send `b`'s look as `ready` says (tracked): the accent with something to send, else a
+    /// muted circle with a secondary arrow, which reads as having nothing to do.
+    pub fn send_state(w: &mut World, b: NodeIdx, ready: impl Fn(&mut World) -> bool + 'static) {
+        let ready = w.memo(ready);
+        w.effect(move |w| {
+            let on = w.read(ready);
+            w.set_visual(
+                b,
+                Visual {
+                    fill: if on { look::ACCENT } else { IDLE_SEND },
+                    radius: 15.0,
+                    ..Visual::NONE
+                },
+            );
+            w.untrack(|w| {
+                w.label(
+                    b,
+                    LayoutStyle::default(),
+                    TextStyle {
+                        face: 0,
+                        size: 18.0,
+                        line_height: 1.0,
+                        colour: if on { look::SURFACE } else { SECONDARY },
+                    },
+                    "↑",
+                );
+            });
+        });
     }
 
     /// Node `n` takes no room while `empty` says so.

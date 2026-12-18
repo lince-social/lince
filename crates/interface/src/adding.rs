@@ -2261,7 +2261,8 @@ impl Ext {
 }
 
 /// Pans view `view` by the least that shows `items` whole, with item `near` too when both fit:
-/// what is added beside the work (Fiote's Place on canvas and ⤢) never lands off the output.
+/// what is added beside the work (Fiote's Place on canvas and ⤢) never lands off the output. When
+/// it is in view already the view stays.
 fn bring_into_view<H: Host>(
     stage: &mut Stage<H>,
     view: u32,
@@ -2313,6 +2314,13 @@ fn bring_into_view<H: Host>(
     else {
         return;
     };
+    // What was added and is already in view stays where the person sees it: no pan at all.
+    let seen = (0..2).all(|axis| {
+        added[axis] >= centre[axis] - half[axis] && added[axis + 2] <= centre[axis] + half[axis]
+    });
+    if seen {
+        return;
+    }
     let fits = |b: [f64; 4]| b[2] - b[0] <= 2.0 * half[0] && b[3] - b[1] <= 2.0 * half[1];
     let shown = bounds(near)
         .map(|n| union(added, n))

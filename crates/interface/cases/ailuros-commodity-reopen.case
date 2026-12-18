@@ -4,6 +4,7 @@
 # granted archive: no sender's journal, no caches, no settings. `relaunch` checks exactly that
 # before anything runs.
 case ailuros_commodity_reopen
+after "ailuros_commodity"
 tags ailuros-journey
 timeout 180
 recipient
@@ -26,7 +27,9 @@ wait for label "Project revision" in "Ailuros Project" value "Head · revision *
 # Follow J1.2 to its socket.
 click button "Inspector" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
+key Ctrl+A
 type "A2"
+click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*A2*"
 wait for label "Terminal groups" in "Ailuros Project" number 3
 
@@ -37,10 +40,192 @@ click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 click field "Probe load" in "Ailuros Project"
 type "1 kΩ"
+key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 click button "Detach meter" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# Line 38. The second builder holds no library of the first builder's: RV_10k comes from the
+# project's own library, carried in the archive. The meter stays detached, so it reads ideal.
+click field "Search package" in "Ailuros Project"
+key Ctrl+A
+type "RV_10k"
+key Enter
+wait for label "Library search" in "Ailuros Project" value "1 of 3 part(s) match*"
+click button "Part RV_10k · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: behavior model linear-track-10000-ohm revision 1*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "A10"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A10*"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted RV_10k as RV1: pin 1 → A10, pin 2 → A11, pin 3 → A12"
+# Half travel, and the knob's ends on J1's VIN and RET rows: D1–D10 and E3–E12.
+click field "Control position" in "Ailuros Project"
+key Ctrl+A
+type "0.5"
+click button "Apply typed entry" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D1"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "D10"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "E3"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "E12"
+click button "As wired" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# A different load: 1 kΩ from the wiper's row to RET's, R3 at B11–B16 and a jumper C16–C12.
+# Predicted by hand at half travel with an ideal meter: 5 × (5 kΩ ∥ 1 kΩ) / (5 kΩ + 5 kΩ ∥ 1 kΩ)
+# = 5 × 0.833333 / 5.833333 = 0.714286 V.
+click field "Search package" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+key Enter
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "B11"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R3: pin 1 → B11, pin 2 → B16"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "C16"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "C12"
+
+# The prediction against the bench, on the wiper's contact.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A11"
+click button "Compare wiring" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 0.714 within 0.001
+
+# And against the native solve of the sheet: the bench proposes it, the builder accepts it, and
+# the operating point names the same voltage at the wiper, with no gap.
+click button "Propose sheet from bench" in "Ailuros Project"
+wait for button "Accept sheet" in "Ailuros Project"
+click button "Accept sheet" in "Ailuros Project"
+click button "Operating point" in "Ailuros Project"
+wait for label "Circuit study" in "Ailuros Project" value "operating point at * · *0.714286 V at *"
+expect label "Circuit study" in "Ailuros Project" other "*gaps:*"
+
+# Replace the load with a part the native evaluator has no equations for: Lamp_Test, two leads
+# like R_1k's and no behavior model, authored here. Undo the accepted sheet, the jumper and R3, put
+# the lamp where the load was and rejoin it. The study still runs, and the replaced part is a
+# visible gap in it.
+click button "Undo" in "Ailuros Project"
+click button "Undo" in "Ailuros Project"
+click button "Undo" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "New component name" in "Ailuros Project"
+key Ctrl+A
+type "Lamp_Test"
+click field "Reference prefix" in "Ailuros Project"
+key Ctrl+A
+type "DS"
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "Lamp_Test · *"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "A"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Symbol pin side" in "Ailuros Project"
+key Ctrl+A
+type "right"
+click button "Add pin" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "rect"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "12.7"
+click button "Add pad" in "Ailuros Project"
+wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 A → pad 1 · pin 2 B → pad 2"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "15.24"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "6.35"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
+click button "Enter limits" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol Lamp_Test (2 pins)*"
+click field "Search package" in "Ailuros Project"
+key Ctrl+A
+type "Lamp_Test"
+key Enter
+click button "Part Lamp_Test · project library Ailuros" in "Ailuros Project"
+wait for label "Part inspection" in "Ailuros Project" value "*Model coverage: no simulation model*"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "B11"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted Lamp_Test as DS1: pin 1 → B11, pin 2 → B16"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "C16"
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "C12"
+click button "Propose sheet from bench" in "Ailuros Project"
+wait for button "Accept sheet" in "Ailuros Project"
+click button "Accept sheet" in "Ailuros Project"
+click button "Operating point" in "Ailuros Project"
+wait for label "Circuit study" in "Ailuros Project" value "operating point at * · gaps: DS1: * unsupported · the native evaluator has no equations for it; blocks *"
 
 # No live access transferred. The binding is there and inactive: the unit is still named, the
 # source is still the recording, and enabling the device is still an unpressed, explicit step —

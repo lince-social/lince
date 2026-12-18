@@ -1430,6 +1430,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         })
     });
     behavior::starting_controls(w, section, view);
+    behavior::import_controls(w, section, view, terminals_field, evaluator_field);
 }
 
 #[cfg(test)]

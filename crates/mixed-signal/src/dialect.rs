@@ -46,6 +46,9 @@ struct Device {
 pub struct PassiveModel<'a> {
     name: String,
     ports: Vec<String>,
+    /// Every node by its index as first written: the ports in header order, then each internal
+    /// node in the order an element first names it.
+    node_names: Vec<String>,
     node_count: usize,
     devices: Vec<Device>,
     source: &'a str,
@@ -135,6 +138,7 @@ impl<'a> PassiveModel<'a> {
             }
             ports.push((*pin).to_string());
         }
+        let mut node_names = ports.clone();
         let mut devices = Vec::new();
         let mut seen = BTreeSet::new();
         let mut end = false;
@@ -184,8 +188,16 @@ impl<'a> PassiveModel<'a> {
                 if !identifier(terminal) || *terminal == "0" {
                     return Err(format!("line {line}: invalid or global node {terminal}"));
                 }
-                let index = nodes.len();
-                *slot = *nodes.entry(terminal.to_ascii_lowercase()).or_insert(index);
+                let key = terminal.to_ascii_lowercase();
+                *slot = match nodes.get(&key) {
+                    Some(&index) => index,
+                    None => {
+                        let index = nodes.len();
+                        nodes.insert(key, index);
+                        node_names.push((*terminal).to_string());
+                        index
+                    }
+                };
             }
             devices.push(Device {
                 name: label.to_string(),
@@ -199,6 +211,7 @@ impl<'a> PassiveModel<'a> {
         Ok(Self {
             name: name.to_string(),
             ports,
+            node_names,
             node_count: nodes.len(),
             devices,
             source,
@@ -223,6 +236,21 @@ impl<'a> PassiveModel<'a> {
     }
     pub fn internal_nodes(&self) -> usize {
         self.node_count - self.ports.len()
+    }
+    /// The internal nodes by name, as first written, in index order.
+    pub fn internal_node_names(&self) -> &[String] {
+        &self.node_names[self.ports.len()..]
+    }
+    /// Every element as read: its label, its two nodes by name (a port or an internal node, as
+    /// first written) and the model the reader took, in [`PassiveModel::device_names`] order.
+    pub fn elements(&self) -> impl Iterator<Item = (&str, [&str; 2], Model)> {
+        self.devices.iter().map(|device| {
+            (
+                device.name.as_str(),
+                device.pins.map(|pin| self.node_names[pin].as_str()),
+                device.model,
+            )
+        })
     }
 
     /// Lower one occurrence into solver elements. The caller allocates disjoint

@@ -31,6 +31,7 @@
 pub mod curve;
 pub mod expand;
 pub mod expression;
+pub mod spice;
 
 pub use expand::{
     EQUILIBRIUM, Expansion, Field, Initial, Inputs, OccurrenceKey, Origin, Primitive, Provenance2,

@@ -41,8 +41,10 @@
 // `blink_circuit`: the blinking lamp drawn from these parts and run on the bench.
 #[cfg(test)]
 mod blink;
+mod import;
 mod starting;
 
+pub(crate) use import::controls as import_controls;
 pub(crate) use starting::controls as starting_controls;
 
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
@@ -416,7 +418,14 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
             (id, document)
         }
     };
-    let mut bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
+    read_back(&id, &document)
+}
+
+/// A written behavior document `id` read back through the model reader and its checks, as
+/// `experiments/<id>.json`: refused by name when the reader or a check refuses it, or when it
+/// reads an input it does not declare.
+pub(crate) fn read_back(id: &str, document: &serde_json::Value) -> Result<Authored, String> {
+    let mut bytes = serde_json::to_vec_pretty(document).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
     let definition = behavior::parse(&bytes).map_err(|e| format!("{id}: {e}"))?;
     definition

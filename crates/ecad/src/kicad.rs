@@ -35,6 +35,7 @@ pub mod rules;
 pub mod sexpr;
 pub mod sheet;
 pub mod symbol;
+pub mod update;
 
 use crate::{MAX_COORD, Result};
 use sha2::{Digest, Sha256};

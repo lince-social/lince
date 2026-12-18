@@ -436,7 +436,11 @@ pub enum Change {
     },
     /// Remove one board graphic addressed by [`Target::Graphic`]; anything else is refused.
     RemoveGraphic,
-    /// Set the net written on a pad.
+    /// Remove one footprint placement addressed by [`Target::Placement`], with everything it
+    /// carries. Tracks and vias that reached its pads stay where they are.
+    RemoveFootprint,
+    /// Set the net written on a pad ([`Target::Pad`]), or on a track or a via ([`Target::Segment`],
+    /// [`Target::Via`]) when a net is renamed with its copper. Anything else is refused.
     SetPadNet {
         /// Net name.
         net: String,
@@ -554,6 +558,7 @@ impl Change {
             Self::RemoveVia => "remove via",
             Self::AddEdgeCut { .. } => "add edge cut",
             Self::RemoveGraphic => "remove graphic",
+            Self::RemoveFootprint => "remove footprint",
             Self::SetPadNet { .. } => "set pad net",
             Self::AddLibrarySymbol { .. } => "author symbol",
             Self::AddLibraryFootprint { .. } => "author footprint",
@@ -656,6 +661,7 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
             "remove via",
             "add edge cut",
             "remove graphic",
+            "remove footprint",
             "set pad net",
         ],
         "kicad_symbol_lib" => vec!["author symbol"],
@@ -1686,6 +1692,14 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
             Ok(ops)
         }
         (Change::SetPadNet { net }, Some(node)) => {
+            let head = source.node(node).and_then(Node::head);
+            if !matches!(head, Some("pad" | "segment" | "arc" | "via")) {
+                return Err(format!(
+                    "{}: set pad net addresses a pad, a track or a via, not ({} ...)",
+                    at(node),
+                    head.unwrap_or("?")
+                ));
+            }
             let replacement = Node::list("net", vec![Node::Atom(Atom::string(net.clone()))]);
             match source.child_named(node, "net") {
                 Some(child) => Ok(vec![Rewrite::Replace {
@@ -2155,6 +2169,14 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                     .map_err(|why| format!("{}: {why}", source.file()))?,
             }])
         }
+        (Change::RemoveFootprint, Some(node)) => match source.node(node).and_then(Node::head) {
+            Some("footprint") => Ok(vec![Rewrite::Delete { node }]),
+            other => Err(format!(
+                "{}: remove footprint addresses a placement, not ({} ...)",
+                at(node),
+                other.unwrap_or("?")
+            )),
+        },
         (Change::RemoveGraphic, Some(node)) => match source.node(node).and_then(Node::head) {
             Some(head) if head.starts_with("gr_") => Ok(vec![Rewrite::Delete { node }]),
             other => Err(format!(
@@ -3583,6 +3605,7 @@ fn verify(
         | Change::RemoveSegment
         | Change::RemoveVia
         | Change::RemoveGraphic
+        | Change::RemoveFootprint
         | Change::RemoveSymbol
         | Change::RemoveLabel => {
             if let Some(uuid) = edit.target.uuid()

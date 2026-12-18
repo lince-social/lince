@@ -97,6 +97,9 @@ pub struct Placement {
     pub mirror: bool,
     /// `(path ...)`: the schematic symbol instance this placement answers to.
     pub path: Option<String>,
+    /// Whether the builder locked it: KiCad 7 and 8 write a bare `locked` after the name, later
+    /// versions `(locked yes)`. An update from the sheet does not move, replace or remove it.
+    pub locked: bool,
     /// The footprint content, with typed pad geometry.
     pub footprint: Footprint,
     /// Net name per pad number, from each pad's `(net ...)`.
@@ -1066,6 +1069,16 @@ fn read_placement(source: &Source, index: usize) -> Result<Placement> {
         .child_named(index, "mirror")
         .and_then(|i| source.node(i))
         .map(|n| !matches!(n.text(1), Some("no")));
+    let bare = source.node(index).is_some_and(|n| {
+        n.items()
+            .iter()
+            .skip(2)
+            .any(|i| matches!(i, Node::Atom(a) if !a.quoted() && a.text() == "locked"))
+    });
+    let flagged = source
+        .child_named(index, "locked")
+        .and_then(|i| source.node(i))
+        .is_some_and(|n| !matches!(n.text(1), Some("no")));
     let mut nets = BTreeMap::new();
     for pad in source.children_named(index, "pad") {
         let node = source.node(pad).ok_or_else(|| format!("{at}: lost pad"))?;
@@ -1085,6 +1098,7 @@ fn read_placement(source: &Source, index: usize) -> Result<Placement> {
         side,
         mirror: explicit_mirror.unwrap_or(side == Side::Back),
         path: text_child(source, index, "path"),
+        locked: bare || flagged,
         footprint,
         nets,
         node: index,

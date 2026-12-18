@@ -50,6 +50,15 @@
 //! `Board bindings` follows each hardware binding to the pad its sheet pin answers to, and says
 //! whether the layout fields it stored still name that pad ([`bindings_text`]).
 //!
+//! `Preview sheet changes` reads what the sheet now asks of the board and holds the proposal that
+//! brings the board to it ([`lince_ecad::kicad::update`]); `Sheet changes` names every addition,
+//! removal, rename, changed value, footprint and pad net, every net renamed with its tracks, the
+//! locked placements it keeps and what it leaves untouched. A placement is matched to its symbol
+//! by instance path, so a renamed part keeps its pose and its tracks. `Accept sheet changes`
+//! applies it as one guarded edit, unless the board or the sheet changed since it was read: then
+//! it is refused and each conflicting change is named ([`outdated`]). Where the board exchanged
+//! the nets of two equivalent pins, `Back-annotate swaps` carries the swap to the sheet instead.
+//!
 //! The `Board drawing` shows the board twice: on the left as seen from the front, on the right as
 //! seen from the back, mirrored as a person turning the board over sees it. A pad drawn filled is on
 //! that face; a through-hole land is ringed on both; a pad on the other face is not drawn; a track
@@ -73,6 +82,7 @@
 //! mechanical parts beside it ([`super::assembly::open_beside_board`]).
 
 use std::collections::BTreeMap;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -94,6 +104,7 @@ use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, Stack, route_net};
 use lince_ecad::kicad::footprint::{Drill, DrillHole, Pad, PadKind, PadShape};
 use lince_ecad::kicad::frame;
+use lince_ecad::kicad::update;
 use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm, rotate};
 use lince_ecad::routing::{self, View};
 use lince_ecad::rules::{self, Object};
@@ -1017,6 +1028,120 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // Bring the board to the sheet: preview what changed, then accept it as one guarded
+        // edit or carry a swap the board made back to the sheet instead.
+        let row = look::wrap_row(w, section);
+        let held: Rc<RefCell<Option<Held>>> = Rc::default();
+        let shown = w.signal(0u64);
+        let bump = move |w: &mut World| {
+            let n = w.peek(shown).unwrap_or(0);
+            w.set(shown, n.wrapping_add(1));
+        };
+        {
+            let (v, held) = (view.clone(), held.clone());
+            look::button(w, row, "Preview sheet changes", move |w| {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project first.");
+                };
+                let proposed = propose_update(&shared.session.borrow());
+                bump(w);
+                match proposed {
+                    Err(why) => {
+                        *held.borrow_mut() = None;
+                        v.say(w, format!("No proposal: {why}"));
+                    }
+                    Ok(next) => {
+                        let said = update_text(&next);
+                        *held.borrow_mut() = Some(next);
+                        v.say(w, format!("Sheet changes: {said}"));
+                    }
+                }
+            });
+        }
+        {
+            let (v, held) = (view.clone(), held.clone());
+            look::button(w, row, "Accept sheet changes", move |w| {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project first.");
+                };
+                let Some(mut current) = held.borrow_mut().take() else {
+                    return v.say(w, "Preview sheet changes first.");
+                };
+                let stale = outdated(&current, &shared.session.borrow());
+                bump(w);
+                if let Some(why) = stale {
+                    let said = why.join("; ");
+                    current.conflicts = why;
+                    *held.borrow_mut() = Some(current);
+                    return v.say(w, format!("Outdated proposal, not applied: {said}. Preview again."));
+                }
+                if current.proposal.is_empty() {
+                    return v.say(w, "The board already agrees with the sheet.");
+                }
+                let count = current.proposal.items.len();
+                super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Update the board from the sheet: {count} change(s)"),
+                    Edit::Batch(current.proposal.edits.into_iter().map(Edit::Sheet).collect()),
+                );
+            });
+        }
+        {
+            let (v, held) = (view.clone(), held.clone());
+            look::button(w, row, "Back-annotate swaps", move |w| {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project first.");
+                };
+                let Some(mut current) = held.borrow_mut().take() else {
+                    return v.say(w, "Preview sheet changes first.");
+                };
+                let (stale, edits) = {
+                    let session = shared.session.borrow();
+                    let stale = outdated(&current, &session);
+                    let edits = back_annotation(&session, &current);
+                    (stale, edits)
+                };
+                bump(w);
+                if let Some(why) = stale {
+                    let said = why.join("; ");
+                    current.conflicts = why;
+                    *held.borrow_mut() = Some(current);
+                    return v.say(w, format!("Outdated proposal, not carried back: {said}."));
+                }
+                match edits {
+                    Err(why) => {
+                        *held.borrow_mut() = Some(current);
+                        v.say(w, format!("Not carried back: {why}"));
+                    }
+                    Ok(edits) => {
+                        let named: Vec<String> = current
+                            .proposal
+                            .swaps
+                            .iter()
+                            .map(|s| format!("{0}.{1} ⇄ {0}.{2}", s.reference, s.pads[0], s.pads[1]))
+                            .collect();
+                        super::apply_edit(
+                            w,
+                            &v,
+                            &shared,
+                            &format!("Back-annotate the swap {}", named.join(", ")),
+                            Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                        );
+                    }
+                }
+            });
+        }
+        look::status(w, section, "Sheet changes", move |w| {
+            let _ = w.get(shown);
+            Arc::from(match held.borrow().as_ref() {
+                None => "no proposal: press Preview sheet changes".to_owned(),
+                Some(h) => update_text(h),
+            })
+        });
+    }
+    {
         let v = view.clone();
         look::button(w, row, "Jump to sheet pin", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -1315,6 +1440,137 @@ pub(super) fn bindings_text(bindings: &Bindings, name: &str, board: &BoardFile) 
     } else {
         lines.join(" · ")
     }
+}
+
+/// A sheet-to-board proposal held between `Preview sheet changes` and `Accept sheet changes`,
+/// with the project revision it was read from: the board's and every sheet's digest.
+pub(super) struct Held {
+    proposal: update::Proposal,
+    board_path: String,
+    board_digest: String,
+    sheets: BTreeMap<String, String>,
+    /// Why it was refused as outdated, once it was.
+    conflicts: Vec<String>,
+}
+
+/// The project's KiCad files by their name inside the KiCad project.
+fn kicad_files(session: &Session) -> BTreeMap<String, Vec<u8>> {
+    session
+        .sources()
+        .iter()
+        .filter_map(|(path, staged)| {
+            path.strip_prefix(ELECTRONICS)
+                .map(|name| (name.to_owned(), staged.bytes.clone()))
+        })
+        .collect()
+}
+
+/// Every sheet's digest, by member path.
+fn sheet_digests(session: &Session) -> BTreeMap<String, String> {
+    session
+        .sources()
+        .iter()
+        .filter(|(path, _)| path.starts_with(ELECTRONICS) && path.ends_with(".kicad_sch"))
+        .map(|(path, staged)| (path.clone(), staged.digest.clone()))
+        .collect()
+}
+
+/// What bringing the project's board to its sheet would change ([`update::propose`]), read from
+/// the session's staged files, with the revision it was read from.
+pub(super) fn propose_update(session: &Session) -> Result<Held, String> {
+    let (path, staged) = session
+        .sources()
+        .iter()
+        .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pcb"))
+        .ok_or("this project has no board yet: press Add board from sheet first")?;
+    let name = &path[ELECTRONICS.len()..];
+    let board = BoardFile::parse(name, &staged.bytes)?;
+    let wanted = update::wanted(&kicad_files(session))?;
+    let proposal = update::propose(&board, name, &wanted, &mut Identities::fresh())?;
+    Ok(Held {
+        proposal,
+        board_path: path.clone(),
+        board_digest: staged.digest.clone(),
+        sheets: sheet_digests(session),
+        conflicts: Vec::new(),
+    })
+}
+
+/// A held proposal as `Sheet changes` states it: why it was refused if it was, every change,
+/// what it keeps, and each swap that can be carried back to the sheet instead.
+pub(super) fn update_text(held: &Held) -> String {
+    let p = &held.proposal;
+    let mut parts = Vec::new();
+    if !held.conflicts.is_empty() {
+        parts.push(format!(
+            "outdated, not applied: {}; preview again",
+            held.conflicts.join("; ")
+        ));
+    }
+    if p.is_empty() {
+        parts.push("the board agrees with the sheet".to_owned());
+    } else {
+        let items: Vec<String> = p.items.iter().map(ToString::to_string).collect();
+        parts.push(format!("{} change(s): {}", items.len(), items.join(" · ")));
+    }
+    parts.push(format!(
+        "keeps {} placement(s), {} track(s), {} via(s)",
+        p.kept.placements, p.kept.tracks, p.kept.vias
+    ));
+    for s in &p.swaps {
+        parts.push(format!(
+            "{0}.{1} and {0}.{2} are swapped on the board: Back-annotate swaps keeps it on the \
+             sheet instead",
+            s.reference, s.pads[0], s.pads[1]
+        ));
+    }
+    parts.join(" · ")
+}
+
+/// Why `held` no longer applies to `session`, every conflicting edit named
+/// ([`update::Proposal::conflicts`]); `None` while the board and the sheets are the ones it read.
+pub(super) fn outdated(held: &Held, session: &Session) -> Option<Vec<String>> {
+    let mut why = Vec::new();
+    if sheet_digests(session) != held.sheets {
+        why.push("the sheet changed since the proposal".to_owned());
+    }
+    match session.sources().get(&held.board_path) {
+        None => why.push("the board was removed since the proposal".to_owned()),
+        Some(staged) if staged.digest != held.board_digest => {
+            let name = &held.board_path[ELECTRONICS.len()..];
+            match BoardFile::parse(name, &staged.bytes) {
+                Ok(now) => {
+                    let conflicts = held.proposal.conflicts(&now);
+                    if conflicts.is_empty() {
+                        why.push(
+                            "the board changed since the proposal, in objects it does not edit"
+                                .to_owned(),
+                        );
+                    }
+                    why.extend(conflicts);
+                }
+                Err(e) => why.push(format!("the board cannot be read: {e}")),
+            }
+        }
+        Some(_) => {}
+    }
+    (!why.is_empty()).then_some(why)
+}
+
+/// The sheet edits that carry every swap of `held` back to the sheet ([`update::back_annotate`]).
+pub(super) fn back_annotation(
+    session: &Session,
+    held: &Held,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    if held.proposal.swaps.is_empty() {
+        return Err("the proposal holds no swap of the board's to carry back".to_owned());
+    }
+    let files = kicad_files(session);
+    held.proposal
+        .swaps
+        .iter()
+        .map(|swap| update::back_annotate(&files, swap))
+        .collect()
 }
 
 /// The rule limits the board editor checks against until a fabrication profile is selected (11,
@@ -2679,5 +2935,106 @@ mod tests {
             pose_part(&turned, CARD_NAME, "R2", [45_000_000, 5_000_000], 30_000).map(|_| ()),
             Err("(45, 5) mm is off the board outline (0, 0)–(40, 25) mm".to_owned())
         );
+    }
+
+    /// 11, "Preview additions, removals and changed nets when the schematic changes. Match by
+    /// identity across renames ... Reject an outdated proposal with its conflicting edits
+    /// visible", on the saved card. R2 renamed R3 on the sheet is previewed as one rename of the
+    /// same placement. Once R2 is moved on the board the proposal is outdated, and the move is
+    /// named; previewed again and accepted, the board carries R3 where R2 was moved, with its
+    /// tracks, and its copper still forms the card's three groups.
+    #[test]
+    fn a_sheet_rename_is_previewed_refused_when_outdated_and_accepted() {
+        let mut session = card();
+        let agrees = propose_update(&session).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            update_text(&agrees),
+            "the board agrees with the sheet · keeps 3 placement(s), 5 track(s), 1 via(s)"
+        );
+        apply(
+            &mut session,
+            Edit::Sheet(kicad_edit::Edit {
+                file: "divider.kicad_sch".to_owned(),
+                target: Target::Symbol {
+                    uuid: "9a510d2b-744a-40a6-aaeb-000000000004".to_owned(),
+                },
+                change: Change::RenameReference {
+                    reference: "R3".to_owned(),
+                },
+            }),
+        );
+        let held = propose_update(&session).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            update_text(&held),
+            "1 change(s): rename R2 to R3 · keeps 2 placement(s), 5 track(s), 1 via(s)"
+        );
+        assert_eq!(outdated(&held, &session), None);
+        assert!(outdated(&agrees, &session).is_some(), "the sheet changed since");
+
+        let edits = move_part(&board_in(&session), CARD_NAME, "R2", [31_000_000, 7_540_000])
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        assert_eq!(
+            outdated(&held, &session),
+            Some(vec![
+                "R2 was moved since the proposal, from (30, 7.54) mm at 0° to (31, 7.54) mm at 0°"
+                    .to_owned()
+            ])
+        );
+
+        let fresh = propose_update(&session).unwrap_or_else(|e| panic!("{e}"));
+        apply(
+            &mut session,
+            Edit::Batch(fresh.proposal.edits.into_iter().map(Edit::Sheet).collect()),
+        );
+        let board = board_in(&session);
+        let r3 = board
+            .placements()
+            .iter()
+            .find(|p| p.reference() == Some("R3"))
+            .expect("R3 on the board");
+        assert_eq!(r3.at, [31_000_000, 7_540_000], "where R2 was moved");
+        assert_eq!(
+            copper_of(&session),
+            "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · J1.2, R1.2, R3.1 \
+             · J1.3, R3.2"
+        );
+        assert!(update_text(&propose_update(&session).expect("a proposal")).starts_with(
+            "the board agrees with the sheet"
+        ));
+    }
+
+    /// 11, "Offer deliberate back-annotation for edits such as swapping equivalent pins": R1's
+    /// two pad nets exchanged on the card's board are offered as a swap, and carrying it back
+    /// turns R1 on the sheet, after which the board and the sheet agree.
+    #[test]
+    fn a_swap_on_the_board_is_carried_back_to_the_sheet() {
+        let mut session = card();
+        let net = |pad: &str, net: &str| {
+            Edit::Sheet(kicad_edit::Edit {
+                file: CARD_NAME.to_owned(),
+                target: Target::Pad {
+                    footprint: "9a510d2b-744a-40a6-aaeb-000000000101".to_owned(),
+                    pad: pad.to_owned(),
+                },
+                change: Change::SetPadNet {
+                    net: net.to_owned(),
+                },
+            })
+        };
+        apply(&mut session, Edit::Batch(vec![net("1", "SENSE"), net("2", "VIN")]));
+        let held = propose_update(&session).unwrap_or_else(|e| panic!("{e}"));
+        let text = update_text(&held);
+        assert!(
+            text.contains(
+                "R1.1 and R1.2 are swapped on the board: Back-annotate swaps keeps it on the \
+                 sheet instead"
+            ),
+            "{text}"
+        );
+        let edits = back_annotation(&session, &held).unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        let after = update_text(&propose_update(&session).unwrap_or_else(|e| panic!("{e}")));
+        assert!(after.starts_with("the board agrees with the sheet"), "{after}");
     }
 }

@@ -68,12 +68,12 @@ fn normal(mdeg: i32) -> i32 {
 fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal> {
     let refuse =
         |why: &str| -> Result<Terminal> { Err(format!("{whence} pad {:?}: {why}", pad.number)) };
-    if pad.number.is_empty() {
-        return refuse("a pad without a number is not read into a design");
-    }
     match pad.kind {
         PadKind::NpThruHole => return refuse("an unplated hole is not read into a design"),
         PadKind::ThruHole | PadKind::Smd | PadKind::Connect => (),
+    }
+    if pad.number.is_empty() {
+        return refuse("a pad without a number is not read into a design");
     }
     let flip = |p: Point| if back { [p[0], -p[1]] } else { p };
     // The pad's angle inside its footprint, in the stored (already flipped) frame.
@@ -200,10 +200,29 @@ fn extent(board: &BoardFile) -> Result<(Point, Point)> {
     Ok((low, high))
 }
 
-/// Read `board` as one design on its own copper stack.
+/// Read `board` as one design on its own copper stack, exactly: what the rule check and a
+/// delivery read. A board this reader cannot carry whole is refused with the object named.
 pub fn design(board: &BoardFile) -> Result<Layout> {
+    read(board, true)
+}
+
+/// The board's copper as a design for seeing and routing it, where [`design`] would refuse the
+/// board's drawn shape: the outline's bounding box stands for its extent, a cutout stays in the
+/// frame ([`frame::outline`]), and an unplated pad, which carries no copper, is left out with a
+/// placement that has nothing else (a mounting hole). Every copper item is read as [`design`]
+/// reads it. Never for the rule check or a delivery, which must see the board exactly.
+pub fn copper(board: &BoardFile) -> Result<Layout> {
+    read(board, false)
+}
+
+fn read(board: &BoardFile, exact: bool) -> Result<Layout> {
     let mut layers = Layers::stack(board.copper_layers())?;
-    let (min, max) = extent(board)?;
+    let (min, max) = if exact {
+        extent(board)?
+    } else {
+        let [low, high] = frame::outline(board)?.0.extent();
+        (low, high)
+    };
     let mut parts: BTreeMap<Id, Part> = BTreeMap::new();
     // Identical front-side packages under one library name are one part, as a BOM counts them.
     let mut known: BTreeMap<(String, String), Id> = BTreeMap::new();
@@ -220,7 +239,12 @@ pub fn design(board: &BoardFile) -> Result<Layout> {
         let back = placement.mirror;
         let mut terminals = BTreeMap::new();
         let mut numbers = BTreeMap::new();
+        let mut unplated = 0;
         for pad in &placement.footprint.pads {
+            if !exact && matches!(pad.kind, PadKind::NpThruHole) {
+                unplated += 1;
+                continue;
+            }
             let t = terminal(pad, placement.rotation_mdeg, back, &whence)?;
             if numbers.insert(pad.number.clone(), ()).is_some() {
                 return Err(format!(
@@ -231,6 +255,9 @@ pub fn design(board: &BoardFile) -> Result<Layout> {
             terminals.insert(terminals.len() as Id + 1, t);
         }
         if terminals.is_empty() {
+            if unplated > 0 {
+                continue;
+            }
             return Err(format!("{whence} has no pad"));
         }
         let (library, name) = placement

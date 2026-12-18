@@ -16,10 +16,29 @@
 //! X`, `Via Y` when the route changes layer, and a track on the `Last layer`. A pad that is not on
 //! the net, or a track on a layer its pad does not reach, is refused by name. `Flip part` turns a
 //! part over onto the other face through the KiCad writer's own flip. `Move part` moves the `Part`
-//! to `Move X`, `Move Y` millimetres on its face and turn, one guarded edit; an anchor off the
-//! board outline is refused. Every track start on one of the part's pads moves with it, keeping
-//! its identity, so a net routed to the part stays joined; the far end of each track stays, and
-//! `Board` says whether each net is still joined.
+//! to `Move X`, `Move Y` millimetres on its face, at the `Turn` in degrees when one is typed (any
+//! angle, on either face) and at the turn it has otherwise, one guarded edit; an anchor off the
+//! drawn outline or in a cutout is refused. Its pads and texts turn with it, and every track start
+//! on one of its pads moves to where that pad lands, keeping its identity, so a net routed to the
+//! part stays joined; the far end of each track stays, and `Board` says whether each net is still
+//! joined ([`pose_part`]).
+//!
+//! `Draw outline` replaces the board's outline with the `Shape` (two `x, y` corners of a
+//! rectangle, three or more points of a polygon, or `circle x, y, r`, in millimetres) and `Add
+//! cutout` cuts the `Shape` out of the board; `Remove cutout` removes the cutout at `Hole X`, `Hole
+//! Y`, and `Add mounting hole` places an unplated `Hole drill` hole there as KiCad's own
+//! `MountingHole` footprints are. Each is one guarded edit on `Edge.Cuts` or the placements, and is
+//! refused when it would leave a pad off the board or cut into copper ([`draw_outline`],
+//! [`add_cutout`], [`add_mounting_hole`]). The drawing, routing and `Copper check` read the drawn
+//! shape as it is.
+//!
+//! `Board rules` checks the board against the editor's limits ([`LIMITS`]) and `Board fabrication`
+//! writes and reads back its delivery, both read exactly from the same staged board bytes the
+//! routing edits and stamped with the one revision they were read from ([`revision_of`]): the
+//! saved revision the draft is based on, the draft's generation and the board's digest. What the
+//! exact reader does not read yet (a cutout, an outline other than a rectangle, an unplated hole)
+//! is named as the reason nothing was checked or delivered, never left out. The Laboratory's
+//! `Board rules` and `Board fabrication` benches stay on their B43 fixture as its tests.
 //!
 //! `Remove via` removes the via whose land covers `Via X`, `Via Y`, and `Add track` lays one track
 //! from `Track from X`, `Track from Y` to `Track to X`, `Track to Y` on the `First layer`, named
@@ -69,13 +88,16 @@ use lince_controls::look;
 use lince_ecad::kicad::board::{BoardFile, DiscrepancyKind, PadRef};
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::local_terminal;
-use lince_ecad::kicad::edit::{self as kicad_edit, Change, Target};
+use lince_ecad::kicad::edit::{self as kicad_edit, Change, EdgeShape, Target};
 use lince_ecad::kicad::layout;
 use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, Stack, route_net};
+use lince_ecad::kicad::footprint::{Drill, DrillHole, Pad, PadKind, PadShape};
 use lince_ecad::kicad::frame;
-use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm};
+use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm, rotate};
 use lince_ecad::routing::{self, View};
+use lince_ecad::rules::{self, Object};
+use lince_ecad::{Document, fabrication, fabrication_review};
 use lince_ecad::{Point, Side};
 
 use super::library::draw::{Canvas, Fit, blank_png};
@@ -168,7 +190,7 @@ pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
         .collect();
     placed.sort();
     parts.push(placed.join(", "));
-    match layout::design(board) {
+    match layout::copper(board) {
         Err(why) => parts.push(format!("its copper cannot be read: {why}")),
         Ok(layout) => {
             let mut nets: Vec<String> = layout
@@ -256,7 +278,7 @@ pub(super) fn pick_pad(
     at: Point,
     side: Side,
 ) -> Result<Option<(String, String, String)>, String> {
-    let layout = layout::design(board)?;
+    let layout = layout::copper(board)?;
     let Some(pin) = routing::pick(&layout.design, &View::Board { at, side }, 0) else {
         return Ok(None);
     };
@@ -631,6 +653,29 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             })
         });
     }
+    // The rule check and the delivery read the same staged board bytes the routing above edits,
+    // each stamped with the one revision they were read from.
+    for (label, of) in [
+        ("Board rules", rules_text as fn(&BoardFile) -> String),
+        ("Board fabrication", fabrication_text),
+    ] {
+        let v = view.clone();
+        look::status(w, section, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                None => "no board yet".to_owned(),
+                Some(Err(why)) => format!("the board cannot be read: {why}"),
+                Some(Ok((path, _, board))) => format!(
+                    "{} · {}",
+                    revision_of(&shared.session.borrow(), &path),
+                    of(&board)
+                ),
+            })
+        });
+    }
 
     // Route a net across layers.
     let row = look::wrap_row(w, section);
@@ -845,16 +890,24 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let row = look::wrap_row(w, section);
         let move_x = field(w, row, "Move X", "", 50.);
         let move_y = field(w, row, "Move Y", "", 50.);
+        let turn = field(w, row, "Turn", "", 50.);
         let v = view.clone();
         look::button(w, row, "Move part", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let reference = look::field_text(w, part).trim().to_owned();
-            let typed = [move_x, move_y].map(|f| look::field_text(w, f));
+            let typed = [move_x, move_y, turn].map(|f| look::field_text(w, f));
             let moved = the_board(&shared).and_then(|(_, name, board)| {
                 let to = [length("move x", &typed[0])?, length("move y", &typed[1])?];
-                move_part(&board, &name, &reference, to).map(|edits| (edits, to))
+                let edits = match typed[2].trim().trim_end_matches('°').trim() {
+                    "" => move_part(&board, &name, &reference, to)?,
+                    degrees => {
+                        let mdeg = lince_ecad::kicad::deg_to_mdeg(degrees, "turn")?;
+                        pose_part(&board, &name, &reference, to, mdeg)?
+                    }
+                };
+                Ok((edits, to))
             });
             match moved {
                 Err(why) => v.say(w, format!("Not moved: {why}")),
@@ -868,6 +921,97 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                         nm_to_mm(to[1])
                     ),
                     Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    {
+        // Draw the board's shape: its outline, its cutouts and its mounting holes.
+        let row = look::wrap_row(w, section);
+        let shape = field(w, row, "Shape", "0,0; 40,0; 40,25; 0,25", 160.);
+        for (label, cut) in [("Draw outline", false), ("Add cutout", true)] {
+            let v = view.clone();
+            look::button(w, row, label, move |w| {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project first.");
+                };
+                let typed = look::field_text(w, shape);
+                let drawn = the_board(&shared).and_then(|(_, name, board)| {
+                    let shape = typed_shape(&typed)?;
+                    let mut ids = Identities::fresh();
+                    if cut {
+                        add_cutout(&board, &name, shape, &mut ids).map(|e| vec![e])
+                    } else {
+                        draw_outline(&board, &name, shape, &mut ids)
+                    }
+                });
+                let what = if cut { "Cut out" } else { "Draw the outline" };
+                match drawn {
+                    Err(why) => v.say(w, format!("Not drawn: {why}")),
+                    Ok(edits) => super::apply_edit(
+                        w,
+                        &v,
+                        &shared,
+                        &format!("{what} {}", typed.trim()),
+                        Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                    ),
+                }
+            });
+        }
+        let hole_x = field(w, row, "Hole X", "", 50.);
+        let hole_y = field(w, row, "Hole Y", "", 50.);
+        let drill = field(w, row, "Hole drill", "3.2", 50.);
+        {
+            let v = view.clone();
+            look::button(w, row, "Remove cutout", move |w| {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project first.");
+                };
+                let typed = [hole_x, hole_y].map(|f| look::field_text(w, f));
+                let removed = the_board(&shared).and_then(|(_, name, board)| {
+                    let at = [length("hole x", &typed[0])?, length("hole y", &typed[1])?];
+                    remove_cutout(&board, &name, at)
+                });
+                match removed {
+                    Err(why) => v.say(w, format!("Not removed: {why}")),
+                    Ok(edits) => super::apply_edit(
+                        w,
+                        &v,
+                        &shared,
+                        &format!(
+                            "Remove the cutout at ({}, {}) mm",
+                            typed[0].trim(),
+                            typed[1].trim()
+                        ),
+                        Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                    ),
+                }
+            });
+        }
+        let v = view.clone();
+        look::button(w, row, "Add mounting hole", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = [hole_x, hole_y, drill].map(|f| look::field_text(w, f));
+            let added = the_board(&shared).and_then(|(_, name, board)| {
+                let at = [length("hole x", &typed[0])?, length("hole y", &typed[1])?];
+                let d = length("hole drill", &typed[2])?;
+                add_mounting_hole(&board, &name, at, d, &mut Identities::fresh())
+            });
+            match added {
+                Err(why) => v.say(w, format!("Not added: {why}")),
+                Ok((edit, reference)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!(
+                        "Add mounting hole {reference} of {} mm at ({}, {}) mm",
+                        typed[2].trim(),
+                        typed[0].trim(),
+                        typed[1].trim()
+                    ),
+                    Edit::Sheet(edit),
                 ),
             }
         });
@@ -986,10 +1130,10 @@ pub(super) fn remove_via(
 }
 
 /// The edit that lays one track on `board` (the KiCad file `name`) between its two `ends` on
-/// `layer`, written with the net name `net` (none when empty) and `width` nm wide. The name is
-/// what the file says, not what the copper joins: a track named SENSE laid onto RET is still a
-/// short in [`copper_text`]. Refused when its ends are one point or off the outline, its layer is
-/// not copper of this board, or its width is out of range.
+/// `layer`, written with the net name `net` and `width` nm wide. The name is what the file says,
+/// not what the copper joins: a track named SENSE laid onto RET is still a short in
+/// [`copper_text`]. Refused when its ends are one point, off the outline or in a cutout, its
+/// layer is not copper of this board, its width is out of range or it names no net.
 pub(super) fn add_track(
     board: &BoardFile,
     name: &str,
@@ -1017,9 +1161,9 @@ pub(super) fn add_track(
             copper.join(", ")
         ));
     }
-    let outline = layout::design(board)?.design.board;
+    let (outline, cutouts) = frame::outline(board)?;
     for p in [start, end] {
-        if (0..2).any(|k| p[k] < outline.min[k] || p[k] > outline.max[k]) {
+        if !outline.contains(p) || cutouts.iter().any(|c| c.contains(p)) {
             return Err(format!(
                 "({}, {}) mm is off the board outline",
                 nm_to_mm(p[0]),
@@ -1028,6 +1172,9 @@ pub(super) fn add_track(
         }
     }
     let net = net.trim();
+    if net.is_empty() {
+        return Err("a track carries the name of a net; give the Net".to_owned());
+    }
     Ok(kicad_edit::Edit {
         file: name.to_owned(),
         target: Target::Root,
@@ -1036,7 +1183,7 @@ pub(super) fn add_track(
             end,
             width,
             layer: layer.to_owned(),
-            net: (!net.is_empty()).then(|| net.to_owned()),
+            net: Some(net.to_owned()),
             uuid: ids.next(),
         },
     })
@@ -1170,12 +1317,442 @@ pub(super) fn bindings_text(bindings: &Bindings, name: &str, board: &BoardFile) 
     }
 }
 
+/// The rule limits the board editor checks against until a fabrication profile is selected (11,
+/// "Apply the selected fabrication limits"): 0.2 mm clearance and track, a 0.25 mm drill, a
+/// 0.1 mm annular ring and 0.3 mm from the edge, the limits the B43 Board rules bench checks.
+pub(super) const LIMITS: rules::Limits = rules::Limits {
+    clearance: 200_000,
+    min_width: 200_000,
+    min_drill: 250_000,
+    min_ring: 100_000,
+    edge: 300_000,
+};
+
+/// The one project revision the board's checks are read from: the saved revision the draft is
+/// based on (none for a draft never saved), the draft's generation and the digest of the board's
+/// staged bytes. Routing, the rule check and the delivery all read those bytes, so two results
+/// with one stamp are of one board.
+pub(super) fn revision_of(session: &Session, path: &str) -> String {
+    let base = session
+        .base()
+        .map_or_else(|| "never saved".to_owned(), |r| format!("revision {r}"));
+    let digest = session
+        .sources()
+        .get(path)
+        .map_or("absent", |s| s.digest.get(..12).unwrap_or(s.digest.as_str()));
+    format!(
+        "{base}, draft {} · {path} {digest}",
+        session.generation().0
+    )
+}
+
+/// The rule check of `board`, read exactly ([`layout::design`]) against [`LIMITS`]
+/// ([`rules::check_on`]): every finding with its rule, where it is and what it names, or why the
+/// board was not checked (an outline other than a rectangle, a cutout or an unplated hole, which
+/// the check does not read yet, is named rather than left out).
+pub(super) fn rules_text(board: &BoardFile) -> String {
+    let checked = (|| -> Result<(Document, rules::Report), String> {
+        let layout = layout::design(board)?;
+        let doc = Document::new(1, layout.design)?;
+        let report = rules::check_on(&doc, LIMITS, &[], &layout.layers)?;
+        Ok((doc, report))
+    })();
+    let (doc, report) = match checked {
+        Ok(both) => both,
+        Err(why) => return format!("not checked: {why}"),
+    };
+    let design = doc.design();
+    let name = |object: &Object| match object {
+        Object::Pin(pin) => design
+            .instances
+            .get(&pin.instance)
+            .and_then(|i| {
+                let terminal = design.parts.get(&i.part)?.terminals.get(&pin.terminal)?;
+                Some(format!("{}.{}", i.label, terminal.pad))
+            })
+            .unwrap_or_else(|| format!("pin {}:{}", pin.instance, pin.terminal)),
+        Object::Copper(id) => match design.board.copper.get(id).and_then(|c| c.uuid.as_ref()) {
+            Some(uuid) => format!("copper {uuid}"),
+            None => format!("copper {id}"),
+        },
+    };
+    let limits = format!(
+        "clearance {} mm, width {} mm, drill {} mm, ring {} mm, edge {} mm",
+        nm_to_mm(LIMITS.clearance),
+        nm_to_mm(LIMITS.min_width),
+        nm_to_mm(LIMITS.min_drill),
+        nm_to_mm(LIMITS.min_ring),
+        nm_to_mm(LIMITS.edge)
+    );
+    if report.findings.is_empty() {
+        return format!("passes {limits}");
+    }
+    let findings: Vec<String> = report
+        .findings
+        .iter()
+        .map(|f| {
+            let objects: Vec<String> = f.objects.iter().map(&name).collect();
+            let nets = if f.nets.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", f.nets.join(", "))
+            };
+            let measured = match (f.measured_nm, f.limit_nm) {
+                (Some(m), Some(l)) => format!(", {:.3} mm against {} mm", m / 1e6, nm_to_mm(l)),
+                _ => String::new(),
+            };
+            format!(
+                "{:?} at ({}, {}) mm: {}{nets}{measured}",
+                f.rule,
+                nm_to_mm(f.location[0]),
+                nm_to_mm(f.location[1]),
+                objects.join(", ")
+            )
+        })
+        .collect();
+    format!(
+        "{} finding(s) against {limits}: {}",
+        findings.len(),
+        findings.join(" · ")
+    )
+}
+
+/// The delivery of `board`, read exactly ([`layout::design`]): every file
+/// [`fabrication::export_stack`] writes for its copper stack, read back by
+/// [`fabrication_review::compare`], or why nothing was delivered.
+pub(super) fn fabrication_text(board: &BoardFile) -> String {
+    let delivered = (|| -> Result<String, String> {
+        let layout = layout::design(board)?;
+        let doc = Document::new(1, layout.design)?;
+        let files = fabrication::export_stack(&doc, doc.revision(), &layout.layers)?;
+        let names: Vec<&str> = files.keys().map(String::as_str).collect();
+        let review = fabrication_review::compare(&doc, &files)
+            .map_err(|why| format!("{} file(s) written, read back refused: {why}", files.len()))?;
+        Ok(format!(
+            "{} file(s): {} · read back: {} package(s), {} hole(s), {} terminal(s), {} net(s), {} \
+             mask opening(s)",
+            files.len(),
+            names.join(", "),
+            review.packages,
+            review.holes,
+            review.terminals,
+            review.nets,
+            review.mask_openings
+        ))
+    })();
+    delivered.unwrap_or_else(|why| format!("not delivered: {why}"))
+}
+
+/// A closed shape typed in millimetres: two `x, y` corners separated by `;` for a rectangle, three
+/// or more for a polygon in drawing order, or `circle x, y, r`.
+pub(super) fn typed_shape(text: &str) -> Result<EdgeShape, String> {
+    let text = text.trim();
+    let point = |pair: &str| -> Result<Point, String> {
+        let (x, y) = pair
+            .split_once(',')
+            .ok_or_else(|| format!("{pair:?} is not written x, y"))?;
+        Ok([length("x", x)?, length("y", y)?])
+    };
+    if let Some(rest) = text.strip_prefix("circle") {
+        let fields: Vec<&str> = rest.split(',').collect();
+        let [x, y, r] = fields[..] else {
+            return Err(format!("a circle is written circle x, y, r, not {text:?}"));
+        };
+        return Ok(EdgeShape::Circle {
+            center: [length("x", x)?, length("y", y)?],
+            radius: length("radius", r)?,
+        });
+    }
+    let corners = text
+        .split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(point)
+        .collect::<Result<Vec<Point>, String>>()?;
+    match corners.len() {
+        2 => Ok(EdgeShape::Rect {
+            start: corners[0],
+            end: corners[1],
+        }),
+        n if n >= 3 => Ok(EdgeShape::Poly(corners)),
+        n => Err(format!(
+            "a shape is two corners, three or more points, or a circle; {n} point(s) given"
+        )),
+    }
+}
+
+/// The contour `shape` encloses, for testing what falls inside it: a rectangle's four corners, a
+/// polygon's points, or a circle as 72 points on it.
+fn contour_of(shape: &EdgeShape) -> frame::Contour {
+    let points = match shape {
+        EdgeShape::Rect { start, end } => {
+            vec![*start, [end[0], start[1]], *end, [start[0], end[1]]]
+        }
+        EdgeShape::Circle { center, radius } => (0..72_i32)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::PI / 36.0;
+                let r = *radius as f64;
+                [
+                    center[0] + (r * a.cos()).round() as i64,
+                    center[1] + (r * a.sin()).round() as i64,
+                ]
+            })
+            .collect(),
+        EdgeShape::Poly(points) => points.clone(),
+    };
+    frame::Contour {
+        points,
+        items: Vec::new(),
+    }
+}
+
+/// Every pad of `board` where it lands, named as a builder reads it (`J1.2`).
+fn pads_on(board: &BoardFile) -> Vec<(String, Point)> {
+    board
+        .placements()
+        .iter()
+        .flat_map(|p| {
+            let reference = p.reference().unwrap_or("?").to_owned();
+            p.footprint
+                .pads
+                .iter()
+                .map(move |pad| (format!("{reference}.{}", pad.number), p.pad_at(pad)))
+        })
+        .collect()
+}
+
+/// The removals of the board graphics that draw `contour`; refused when one is not a board
+/// graphic with an identity (a footprint's own outline, say), which this editor does not remove.
+fn removals(name: &str, contour: &frame::Contour) -> Result<Vec<kicad_edit::Edit>, String> {
+    contour
+        .items
+        .iter()
+        .map(|item| match item.split_once(' ') {
+            Some((construct, uuid)) if construct.starts_with("gr_") && !uuid.starts_with("at ") => {
+                Ok(kicad_edit::Edit {
+                    file: name.to_owned(),
+                    target: Target::Graphic {
+                        uuid: uuid.to_owned(),
+                    },
+                    change: Change::RemoveGraphic,
+                })
+            }
+            _ => Err(format!("it is drawn by {item}, which this editor does not remove")),
+        })
+        .collect()
+}
+
+/// The edits that replace the outline of `board` (the KiCad file `name`) with `shape`: every
+/// board graphic of the old outline removed and the new one drawn on `Edge.Cuts`, one guarded
+/// edit. Refused when a pad or a cutout would fall outside the new outline.
+pub(super) fn draw_outline(
+    board: &BoardFile,
+    name: &str,
+    shape: EdgeShape,
+    ids: &mut Identities,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    let (outline, cutouts) = frame::outline(board)?;
+    let new = contour_of(&shape);
+    if let Some((pad, at)) = pads_on(board).into_iter().find(|(_, at)| !new.contains(*at)) {
+        return Err(format!(
+            "{pad} at ({}, {}) mm would fall outside the new outline",
+            nm_to_mm(at[0]),
+            nm_to_mm(at[1])
+        ));
+    }
+    if let Some(cut) = cutouts
+        .iter()
+        .find(|c| c.points.iter().any(|p| !new.contains(*p)))
+    {
+        return Err(format!(
+            "the cutout drawn by {} would fall outside the new outline",
+            cut.items.join(", ")
+        ));
+    }
+    let mut edits =
+        removals(name, &outline).map_err(|why| format!("the outline is not replaced: {why}"))?;
+    edits.push(kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Root,
+        change: Change::AddEdgeCut {
+            shape,
+            uuid: ids.next(),
+        },
+    });
+    Ok(edits)
+}
+
+/// The edit that cuts `shape` out of `board` (the KiCad file `name`). Refused when it is not
+/// wholly inside the outline, when it meets another cutout, or when a pad, a track end or a via
+/// would be cut away.
+pub(super) fn add_cutout(
+    board: &BoardFile,
+    name: &str,
+    shape: EdgeShape,
+    ids: &mut Identities,
+) -> Result<kicad_edit::Edit, String> {
+    let (outline, cutouts) = frame::outline(board)?;
+    let new = contour_of(&shape);
+    if new.points.iter().any(|p| !outline.contains(*p)) {
+        return Err("a cutout lies wholly inside the board outline".to_owned());
+    }
+    if let Some(cut) = cutouts.iter().find(|c| {
+        c.points.iter().any(|p| new.contains(*p)) || new.points.iter().any(|p| c.contains(*p))
+    }) {
+        return Err(format!("it meets the cutout drawn by {}", cut.items.join(", ")));
+    }
+    let copper = pads_on(board)
+        .into_iter()
+        .chain(board.segments().iter().flat_map(|s| {
+            [
+                (format!("track {}", s.uuid), s.start),
+                (format!("track {}", s.uuid), s.end),
+            ]
+        }))
+        .chain(
+            board
+                .vias()
+                .iter()
+                .map(|v| (format!("via {}", v.uuid), v.at)),
+        );
+    for (what, at) in copper {
+        if new.contains(at) {
+            return Err(format!(
+                "{what} at ({}, {}) mm would be cut away",
+                nm_to_mm(at[0]),
+                nm_to_mm(at[1])
+            ));
+        }
+    }
+    Ok(kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Root,
+        change: Change::AddEdgeCut {
+            shape,
+            uuid: ids.next(),
+        },
+    })
+}
+
+/// The edits that remove the cutout of `board` (the KiCad file `name`) that `at` lies in.
+pub(super) fn remove_cutout(
+    board: &BoardFile,
+    name: &str,
+    at: Point,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    let (_, cutouts) = frame::outline(board)?;
+    let cut = cutouts.iter().find(|c| c.contains(at)).ok_or_else(|| {
+        format!(
+            "no cutout at ({}, {}) mm",
+            nm_to_mm(at[0]),
+            nm_to_mm(at[1])
+        )
+    })?;
+    removals(name, cut).map_err(|why| format!("the cutout is not removed: {why}"))
+}
+
+/// The edit that places an unplated mounting hole of `diameter` at `at` on `board` (the KiCad
+/// file `name`), as KiCad's own `MountingHole` footprints are: one `np_thru_hole` pad, its size
+/// its drill, numbered `""`, under the next free reference `H1`, `H2`, ... Refused when it is not
+/// 0.5 to 10 mm across, not wholly on the board, or when it would cut into a pad or a via.
+pub(super) fn add_mounting_hole(
+    board: &BoardFile,
+    name: &str,
+    at: Point,
+    diameter: i64,
+    ids: &mut Identities,
+) -> Result<(kicad_edit::Edit, String), String> {
+    if !(500_000..=10_000_000).contains(&diameter) {
+        return Err("a mounting hole is 0.5 to 10 mm across".to_owned());
+    }
+    let (outline, cutouts) = frame::outline(board)?;
+    let r = diameter / 2;
+    let rim = [
+        at,
+        [at[0] - r, at[1]],
+        [at[0] + r, at[1]],
+        [at[0], at[1] - r],
+        [at[0], at[1] + r],
+    ];
+    if rim
+        .iter()
+        .any(|p| !outline.contains(*p) || cutouts.iter().any(|c| c.contains(*p)))
+    {
+        return Err(format!(
+            "a hole of {} mm at ({}, {}) mm is not wholly on the board",
+            nm_to_mm(diameter),
+            nm_to_mm(at[0]),
+            nm_to_mm(at[1])
+        ));
+    }
+    let apart = |p: Point, reach: i64| {
+        let (dx, dy) = (
+            i128::from(p[0]) - i128::from(at[0]),
+            i128::from(p[1]) - i128::from(at[1]),
+        );
+        let gap = i128::from(r) + i128::from(reach);
+        dx * dx + dy * dy > gap * gap
+    };
+    for placement in board.placements() {
+        for pad in &placement.footprint.pads {
+            if !apart(placement.pad_at(pad), pad.size[0].max(pad.size[1]) / 2) {
+                return Err(format!(
+                    "it would cut into {}.{}",
+                    placement.reference().unwrap_or("?"),
+                    pad.number
+                ));
+            }
+        }
+    }
+    if let Some(via) = board.vias().iter().find(|v| !apart(v.at, v.size / 2)) {
+        return Err(format!("it would cut into via {}", via.uuid));
+    }
+    let reference = (1..)
+        .map(|n| format!("H{n}"))
+        .find(|h| {
+            !board
+                .placements()
+                .iter()
+                .any(|p| p.reference() == Some(h.as_str()))
+        })
+        .unwrap_or_else(|| "H".to_owned());
+    let pad = Pad {
+        number: String::new(),
+        kind: PadKind::NpThruHole,
+        shape: PadShape::Circle,
+        at: [0, 0],
+        rotation_mdeg: 0,
+        size: [diameter, diameter],
+        drill: Some(Drill {
+            hole: DrillHole::Circle(diameter),
+            offset: [0, 0],
+        }),
+        layers: vec!["*.Cu".to_owned(), "*.Mask".to_owned()],
+        uuid: None,
+        node: 0,
+    };
+    Ok((
+        kicad_edit::Edit {
+            file: name.to_owned(),
+            target: Target::Root,
+            change: Change::AddFootprint {
+                lib_id: "Lince:MountingHole".to_owned(),
+                uuid: ids.next(),
+                at,
+                rotation_mdeg: 0,
+                side: Placed::Front,
+                path: None,
+                reference: reference.clone(),
+                value: format!("MountingHole_{}mm", nm_to_mm(diameter)),
+                pads: vec![pad],
+            },
+        },
+        reference,
+    ))
+}
+
 /// The edits that move part `reference` of `board` (the KiCad file `name`) to `to`, on the face
-/// and at the turn it already has, with every track start on one of its pads: a segment end that
-/// sits on a pad of the part, on a layer that pad reaches, moves with the pad and keeps its
-/// identity, width, layer and net (Divider, "Move J1 to (11, 5) and move its three track starts
-/// with it"). The far end of each track stays where it is. Refused when the board has no such
-/// part or `to` is off the board outline.
+/// and at the turn it already has, with every track start on one of its pads ([`pose_part`]).
 pub(super) fn move_part(
     board: &BoardFile,
     name: &str,
@@ -1187,18 +1764,50 @@ pub(super) fn move_part(
         .iter()
         .find(|p| p.reference() == Some(reference))
         .ok_or_else(|| format!("the board has no part {reference:?}"))?;
-    let outline = layout::design(board)?.design.board;
-    if (0..2).any(|k| to[k] < outline.min[k] || to[k] > outline.max[k]) {
+    pose_part(board, name, reference, to, placement.rotation_mdeg)
+}
+
+/// The edits that set part `reference` of `board` (the KiCad file `name`) at `to`, turned to
+/// `rotation_mdeg` (any angle) on the face it is on, with every track start on one of its pads:
+/// a segment end that sits on a pad of the part, on a layer that pad reaches, moves to where that
+/// pad lands and keeps its identity, width, layer and net (Divider, "Move J1 to (11, 5) and move
+/// its three track starts with it"). The far end of each track stays where it is. The codec turns
+/// the part's pads and texts with it ([`Change::MoveFootprint`]). Refused when the board has no
+/// such part, or `to` is off the drawn outline or inside a cutout.
+pub(super) fn pose_part(
+    board: &BoardFile,
+    name: &str,
+    reference: &str,
+    to: Point,
+    rotation_mdeg: i32,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    let placement = board
+        .placements()
+        .iter()
+        .find(|p| p.reference() == Some(reference))
+        .ok_or_else(|| format!("the board has no part {reference:?}"))?;
+    let (outline, cutouts) = frame::outline(board)?;
+    if !outline.contains(to) {
+        let [low, high] = outline.extent();
         return Err(format!(
             "({}, {}) mm is off the board outline ({}, {})–({}, {}) mm",
             nm_to_mm(to[0]),
             nm_to_mm(to[1]),
-            nm_to_mm(outline.min[0]),
-            nm_to_mm(outline.min[1]),
-            nm_to_mm(outline.max[0]),
-            nm_to_mm(outline.max[1])
+            nm_to_mm(low[0]),
+            nm_to_mm(low[1]),
+            nm_to_mm(high[0]),
+            nm_to_mm(high[1])
         ));
     }
+    if let Some(cut) = cutouts.iter().find(|c| c.contains(to)) {
+        return Err(format!(
+            "({}, {}) mm is in the cutout drawn by {}",
+            nm_to_mm(to[0]),
+            nm_to_mm(to[1]),
+            cut.items.join(", ")
+        ));
+    }
+    let rotation_mdeg = rotation_mdeg.rem_euclid(360_000);
     let mut edits = vec![kicad_edit::Edit {
         file: name.to_owned(),
         target: Target::Placement {
@@ -1206,30 +1815,32 @@ pub(super) fn move_part(
         },
         change: Change::MoveFootprint {
             to,
-            rotation_mdeg: placement.rotation_mdeg,
+            rotation_mdeg,
             side: placement.side,
         },
     }];
-    // Same face and turn, so every pad moves by the anchor's own offset.
-    let by = [to[0] - placement.at[0], to[1] - placement.at[1]];
+    // Where each pad lands at the new pose: the stored pad frame turned by the new angle.
     let copper = board.copper_layers();
-    let on_pad = |point: Point, layer: &str| {
+    let landed = |point: Point, layer: &str| {
         placement
             .footprint
             .pads
             .iter()
-            .any(|pad| {
+            .find(|pad| {
                 placement.pad_at(pad) == point
                     && pad.copper_layers(&copper).iter().any(|l| l == layer)
             })
+            .map(|pad| {
+                let spun = rotate(pad.at, rotation_mdeg);
+                [to[0] + spun[0], to[1] + spun[1]]
+            })
     };
-    let shifted = |point: Point| [point[0] + by[0], point[1] + by[1]];
     for segment in board.segments() {
         let (start, end) = (
-            on_pad(segment.start, &segment.layer),
-            on_pad(segment.end, &segment.layer),
+            landed(segment.start, &segment.layer),
+            landed(segment.end, &segment.layer),
         );
-        if !start && !end {
+        if start.is_none() && end.is_none() {
             continue;
         }
         edits.push(kicad_edit::Edit {
@@ -1238,8 +1849,8 @@ pub(super) fn move_part(
                 uuid: segment.uuid.clone(),
             },
             change: Change::MoveSegment {
-                start: if start { shifted(segment.start) } else { segment.start },
-                end: if end { shifted(segment.end) } else { segment.end },
+                start: start.unwrap_or(segment.start),
+                end: end.unwrap_or(segment.end),
             },
         });
     }
@@ -1247,29 +1858,35 @@ pub(super) fn move_part(
 }
 
 /// The board seen from the front (left) and from the back (right, mirrored left to right), with
-/// every `picked` pad boxed on each face it is on.
+/// every `picked` pad boxed on each face it is on. The outline and every cutout are drawn as the
+/// frame chains them, and an unplated hole as a ring in the outline's colour on both faces.
 pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
     let mut canvas = Canvas::new(DRAWING);
-    let Ok(layout) = layout::design(board) else {
+    let Ok((contour, cutouts)) = frame::outline(board) else {
         return canvas.done();
     };
-    let outline = layout.design.board;
+    let [low, high] = contour.extent();
     let copper = board.copper_layers();
     let (front_layer, back_layer) = (
         copper.first().cloned().unwrap_or_default(),
         copper.last().cloned().unwrap_or_default(),
     );
     for (centre, layer, mirrored) in [(120, &front_layer, false), (360, &back_layer, true)] {
-        let fit = Fit::new(outline.min, outline.max, [220., 180.], [centre, 100], false);
+        let fit = Fit::new(low, high, [220., 180.], [centre, 100], false);
         let at = |p: Point| {
             let p = if mirrored {
-                [outline.min[0] + outline.max[0] - p[0], p[1]]
+                [low[0] + high[0] - p[0], p[1]]
             } else {
                 p
             };
             fit.at(p)
         };
-        canvas.rect(at(outline.min), at(outline.max), EDGE, false);
+        for drawn in std::iter::once(&contour).chain(&cutouts) {
+            let n = drawn.points.len();
+            for k in 0..n {
+                canvas.line(at(drawn.points[k]), at(drawn.points[(k + 1) % n]), EDGE);
+            }
+        }
         let colour = if mirrored { BACK } else { FRONT };
         for s in board.segments().iter().filter(|s| &s.layer == layer) {
             canvas.line(at(s.start), at(s.end), colour);
@@ -1281,6 +1898,12 @@ pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
         }
         for placement in board.placements() {
             for pad in &placement.footprint.pads {
+                if matches!(pad.kind, PadKind::NpThruHole) {
+                    let hole = pad.drill.map_or(pad.size[0], |d| d.extent());
+                    let ring = fit.length(hole / 2).max(2);
+                    canvas.disc(at(placement.pad_at(pad)), ring, EDGE, false);
+                    continue;
+                }
                 let reaches = pad.copper_layers(&copper);
                 if !reaches.contains(layer) {
                     continue;
@@ -1900,6 +2523,161 @@ mod tests {
         assert_eq!(
             bindings_of(&reopened),
             "head-test.sense → J1.2 on the front · stored pad agrees"
+        );
+    }
+
+    /// 11, "Refactor Board routing, Board rules and Board fabrication to use one selected project
+    /// revision ... Draw outlines, cutouts and mounting holes", on the saved card. The rule check
+    /// and the delivery read the routed board exactly and carry the stamp of the one revision they
+    /// were read from. A 3.2 mm mounting hole at (36, 21) mm, a cutout at (24, 15)–(28, 19) mm
+    /// and a five-sided outline are drawn on it, each one guarded edit, and the copper stays the
+    /// card's three groups throughout; the exact readers then refuse the board by naming what they
+    /// cannot read yet instead of leaving it out. A cutout over a pad and an outline that leaves a
+    /// part off the board are refused by name.
+    #[test]
+    fn the_cards_board_is_holed_cut_and_reshaped_and_checked_on_one_revision() {
+        let mut session = card();
+        let stamp = revision_of(&session, CARD_BOARD);
+        let digest = &session.sources()[CARD_BOARD].digest[..12];
+        assert!(stamp.contains(&format!("{CARD_BOARD} {digest}")), "{stamp}");
+        assert!(stamp.contains(", draft "), "{stamp}");
+        let routed = board_in(&session);
+        let rules = rules_text(&routed);
+        assert!(!rules.starts_with("not checked"), "{rules}");
+        assert!(rules.contains("clearance 0.2 mm, width 0.2 mm, drill 0.25 mm"), "{rules}");
+        let delivered = fabrication_text(&routed);
+        assert!(delivered.contains("read back: 3 package(s), "), "{delivered}");
+        assert!(delivered.contains(", 7 terminal(s), 3 net(s), "), "{delivered}");
+
+        // A mounting hole: an unplated pad the copper does not see.
+        let (edit, reference) = add_mounting_hole(
+            &routed,
+            CARD_NAME,
+            [36_000_000, 21_000_000],
+            3_200_000,
+            &mut Identities::seeded("hole"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(reference, "H1");
+        apply(&mut session, Edit::Sheet(edit));
+        assert_ne!(revision_of(&session, CARD_BOARD), stamp, "a new draft of the board");
+        assert_eq!(copper_of(&session), ROUTED, "a hole joins and parts no copper");
+        let holed = board_in(&session);
+        let drawn = frame::frame(&holed).unwrap_or_else(|e| panic!("{e}"));
+        assert!(drawn.holes.iter().any(|h| !h.plated && h.at == [36_000_000, 21_000_000]));
+        let rules = rules_text(&holed);
+        assert!(
+            rules.starts_with("not checked: placement H1 pad \"\": an unplated hole"),
+            "{rules}"
+        );
+        assert!(fabrication_text(&holed).starts_with("not delivered: "));
+        let near = add_mounting_hole(
+            &holed,
+            CARD_NAME,
+            [10_000_000, 6_000_000],
+            3_200_000,
+            &mut Identities::seeded("near"),
+        )
+        .map(|_| ());
+        assert_eq!(near, Err("it would cut into J1.1".to_owned()));
+
+        // A cutout: refused over a pad, drawn clear of the copper, then removed.
+        let over = add_cutout(
+            &holed,
+            CARD_NAME,
+            typed_shape("8,3; 12,7").expect("a shape"),
+            &mut Identities::seeded("over"),
+        )
+        .map(|_| ());
+        assert_eq!(over, Err("J1.1 at (10, 5) mm would be cut away".to_owned()));
+        let edit = add_cutout(
+            &holed,
+            CARD_NAME,
+            typed_shape("24,15; 28,19").expect("a shape"),
+            &mut Identities::seeded("cut"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Sheet(edit));
+        assert_eq!(copper_of(&session), ROUTED, "a cutout clear of the copper changes none");
+        let cut = board_in(&session);
+        assert_eq!(frame::outline(&cut).expect("a frame").1.len(), 1);
+        let moved = pose_part(&cut, CARD_NAME, "R2", [26_000_000, 17_000_000], 0).map(|_| ());
+        assert!(
+            moved.is_err_and(|e| e.starts_with("(26, 17) mm is in the cutout drawn by gr_rect ")),
+            "a part is not placed in a cutout"
+        );
+        let edits = remove_cutout(&cut, CARD_NAME, [26_000_000, 17_000_000])
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        assert!(frame::outline(&board_in(&session)).expect("a frame").1.is_empty());
+
+        // The outline: refused when it leaves J1 off the board, then redrawn with a cut corner.
+        let off = draw_outline(
+            &board_in(&session),
+            CARD_NAME,
+            typed_shape("15,0; 40,0; 40,25; 15,25").expect("a shape"),
+            &mut Identities::seeded("off"),
+        )
+        .map(|_| ());
+        assert_eq!(
+            off,
+            Err("J1.1 at (10, 5) mm would fall outside the new outline".to_owned())
+        );
+        let edits = draw_outline(
+            &board_in(&session),
+            CARD_NAME,
+            typed_shape("0,0; 40,0; 40,20; 35,25; 0,25").expect("a shape"),
+            &mut Identities::seeded("outline"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(edits.len(), 2, "the rectangle removed and the polygon drawn");
+        apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        let reshaped = board_in(&session);
+        let (outline, _) = frame::outline(&reshaped).expect("a frame");
+        assert_eq!(outline.points.len(), 5);
+        assert_eq!(copper_of(&session), ROUTED);
+        assert!(
+            rules_text(&reshaped).starts_with("not checked: "),
+            "the exact reader names what it does not read yet"
+        );
+        assert_ne!(draw(&reshaped, &[]), draw(&routed, &[]), "the drawing shows the new shape");
+    }
+
+    /// 11, "Place parts at arbitrary angles on either face": R2, on the back of the card, is turned
+    /// to 30° where it stands. Its pads turn with it and the two tracks that start on them follow,
+    /// so the copper is still the card's three groups, and the rule check reads the turned part. An
+    /// anchor off the outline is refused.
+    #[test]
+    fn a_part_on_the_back_turns_to_thirty_degrees_with_its_tracks() {
+        let mut session = card();
+        let board = board_in(&session);
+        let edits = pose_part(&board, CARD_NAME, "R2", [30_000_000, 7_540_000], 30_000)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(edits.len(), 3, "the placement and the RET and SENSE track ends on its pads");
+        apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        let turned = board_in(&session);
+        let r2 = turned
+            .placements()
+            .iter()
+            .find(|p| p.reference() == Some("R2"))
+            .expect("R2");
+        assert_eq!((r2.rotation_mdeg, r2.side), (30_000, Placed::Back));
+        assert!(r2.footprint.pads.iter().all(|p| p.rotation_mdeg == 30_000));
+        let two = r2.pad_at(r2.footprint.pad("2").expect("pad 2"));
+        assert_eq!(two, [31_270_000, 9_739_705], "(0, 2.54) mm turned 30°");
+        assert!(
+            turned
+                .segments()
+                .iter()
+                .any(|s| s.net.as_deref() == Some("RET") && s.end == two),
+            "the RET track follows R2.2"
+        );
+        assert_eq!(copper_of(&session), ROUTED);
+        let rules = rules_text(&turned);
+        assert!(!rules.starts_with("not checked"), "{rules}");
+        assert_eq!(
+            pose_part(&turned, CARD_NAME, "R2", [45_000_000, 5_000_000], 30_000).map(|_| ()),
+            Err("(45, 5) mm is off the board outline (0, 0)–(40, 25) mm".to_owned())
         );
     }
 }

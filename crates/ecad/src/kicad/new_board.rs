@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use crate::kicad::board::{BoardFile, Placement};
 use crate::kicad::edit::{Change, Edit, Target};
 use crate::kicad::footprint::Pad;
-use crate::kicad::layout;
+use crate::kicad::frame;
 use crate::kicad::{Identities, mm_to_nm, nm_to_mm};
 use crate::{Point, Result};
 
@@ -168,7 +168,7 @@ pub struct RouteRequest {
 /// The KiCad change set that lays `route` on `board` (the project file `file`): one track, or a
 /// track, a through via and a track. Refused, naming the object, when a pad is not on the net,
 /// a track would lie on a layer its pad does not reach, a layer is not in the stack, the via
-/// stands outside the outline or the width is out of range.
+/// stands outside the outline or in a cutout, or the width is out of range.
 pub fn route_net(
     board: &BoardFile,
     file: &str,
@@ -234,15 +234,23 @@ pub fn route_net(
         )),
         None => Ok(vec![segment(ends[0], ends[1], &route.layers.0, ids)]),
         Some(at) => {
-            let outline = layout::design(board)?.design.board;
+            // The drawn outline, cutouts included: the via's land stays inside the board and
+            // out of every cutout, at its centre and its four extreme points.
+            let (outline, cutouts) = frame::outline(board)?;
             let r = VIA[0] / 2;
-            if at[0] - r < outline.min[0]
-                || at[1] - r < outline.min[1]
-                || at[0] + r > outline.max[0]
-                || at[1] + r > outline.max[1]
+            let land = [
+                at,
+                [at[0] - r, at[1]],
+                [at[0] + r, at[1]],
+                [at[0], at[1] - r],
+                [at[0], at[1] + r],
+            ];
+            if land
+                .iter()
+                .any(|p| !outline.contains(*p) || cutouts.iter().any(|c| c.contains(*p)))
             {
                 return Err(format!(
-                    "a via at ({}, {}) mm stands outside the board outline",
+                    "a via at ({}, {}) mm stands outside the board outline or in a cutout",
                     nm_to_mm(at[0]),
                     nm_to_mm(at[1])
                 ));

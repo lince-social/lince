@@ -1,6 +1,6 @@
-//! The Workbench and 10-schematics bench cases: `wire_from_blank`, `bench_wrong_row` and
-//! `bench_portability`, on the Record's own contact fixture, and Potentiometer.lingua's
-//! `shaft_binding` on the synthetic 270° knob.
+//! The Workbench and 10-schematics bench cases: the contact table's groups and proposed sheet,
+//! `bench_wrong_row` and `bench_portability`, on the Record's own contact fixture, and
+//! Potentiometer.lingua's `shaft_binding` on the synthetic 270° knob.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,7 +69,7 @@ fn set(labels: &[&str]) -> BTreeSet<String> {
 /// The three nets of 10-schematics, derived from the contact table alone: VIN is J1.1 and R1.1,
 /// SENSE is J1.2, R1.2 and R2.1, RET is J1.3 and R2.2. The jumper ends are excluded.
 #[test]
-fn wire_from_blank() {
+fn contact_table_groups_and_proposal() {
     let (layout, contacts) = fixture();
     assert_eq!(contacts.len(), 11, "seven terminals and two jumpers");
 
@@ -111,7 +111,8 @@ fn wire_from_blank() {
         "every edit names the sheet it addresses"
     );
 
-    let mut identities = lince_ecad::kicad::Identities::seeded("wire_from_blank");
+    let mut identities =
+        lince_ecad::kicad::Identities::seeded("contact_table_groups_and_proposal");
 
     // A wire and a junction convert, each taking a fresh UUID from the codec's one generator.
     let wires: Vec<&SheetEdit> = staged

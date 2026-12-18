@@ -1859,7 +1859,9 @@ fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
 
 /// One container version admits a protoboard alone, a board alone and both, and a design an
 /// earlier writer saved survives being opened and saved by this one: the same member bytes, the
-/// same project and the same revision.
+/// same project and the same revision. What a project holds never moves its format version or
+/// its identity: one project saved with both, then without its bench map, then without its
+/// board, stays the same project at the same version, each save its own revision.
 #[test]
 fn one_package_version_admits_protoboard_board_and_both() {
     let scratch = tempdir().expect("a scratch directory");
@@ -1882,6 +1884,17 @@ fn one_package_version_admits_protoboard_board_and_both() {
         .save_revision(&board_path, Expectation::absent())
         .expect("the board saves");
 
+    // The same project with its bench map and without its board.
+    let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
+    let (mut unboarded, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    unboarded
+        .unstage_source("electronics/divider.kicad_pcb")
+        .expect("the board was staged");
+    let unboarded_path = scratch.path().join("Unboarded.ailuros");
+    unboarded
+        .save_revision(&unboarded_path, Expectation::absent())
+        .expect("the protoboard without a board saves");
+
     // Both: the card exactly as the earlier writer published it, saved by this one untouched.
     let mut archive = Archive::open_path(std::path::Path::new(CARD_ARCHIVE)).expect("the card");
     let (mut both, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
@@ -1901,13 +1914,27 @@ fn one_package_version_admits_protoboard_board_and_both() {
         "every member of the earlier design survives byte for byte"
     );
 
+    let mut card_revisions = std::collections::BTreeSet::new();
     for (path, bench_files, boards) in [
         (&bench_path, true, false),
         (&board_path, false, true),
         (&both_path, true, true),
+        (&unboarded_path, true, false),
     ] {
         let mut archive = Archive::open_path(path).expect("the archive opens");
         let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+        if path != &bench_path {
+            assert_eq!(
+                listed.project, opened.project,
+                "{}: changing what it holds keeps the project",
+                path.display()
+            );
+            assert!(
+                card_revisions.insert(listed.revision.clone()),
+                "{}: each content set is its own revision",
+                path.display()
+            );
+        }
         assert_eq!(listed.format_version, 1, "{}", path.display());
         assert!(listed.verified);
         let has = |suffix: &str| listed.files.iter().any(|file| file.path.ends_with(suffix));

@@ -7,6 +7,9 @@
 //! root sheet; the codec copies its definition into the sheet and writes its footprint.
 //! `Rename reference` renames the selected symbol (a terminal of it selected) to the `New
 //! reference`; its rows of `bench/contacts.csv` are renamed in the same edit, by symbol identity.
+//! `Rotate symbol` turns the selected symbol a quarter turn about its anchor, `Copy symbol` places
+//! the same library symbol beside it with a fresh identity and the lowest free reference, and
+//! `Delete symbol` removes it, its wires and contact rows kept so what it joined shows open.
 //! `Connect` draws a wire between two terminals' pin anchors and `Label net` puts a global label
 //! on one terminal's anchor, so the label joins that terminal. `Place jumper` defines a jumper and
 //! occupies both of its contacts. Each is one guarded journal edit, undone as one.
@@ -173,6 +176,110 @@ pub(crate) fn rename(
         }
     }
     Err("no sheet of the project draws the selected symbol any more".to_owned())
+}
+
+/// The selected symbol (a terminal of it selected) in whichever sheet file draws it.
+fn selected_symbol(
+    session: &Session,
+    selected: Option<&ObjectKey>,
+) -> Result<(String, SheetFile, lince_ecad::kicad::sheet::SymbolInstance), String> {
+    let Some(ObjectKey::SheetPin { symbol, .. }) = selected else {
+        return Err(
+            "select the symbol first: one of its terminals, with Select sheet terminal".to_owned(),
+        );
+    };
+    for (name, bytes) in circuit::kicad_files(session) {
+        if !name.ends_with(".kicad_sch") {
+            continue;
+        }
+        let file = SheetFile::parse(&name, &bytes)?;
+        if let Some(found) = file.symbols().iter().find(|s| s.uuid == *symbol).cloned() {
+            return Ok((name, file, found));
+        }
+    }
+    Err("no sheet of the project draws the selected symbol any more".to_owned())
+}
+
+/// The edit that turns the selected symbol a quarter turn counter-clockwise about its anchor, the
+/// only turns the sheet format allows. Its wires stay where they are, as KiCad leaves them: a pin
+/// that moves off its wire is shown dangling by the sheet's own checks.
+pub(crate) fn rotate(
+    session: &Session,
+    selected: Option<&ObjectKey>,
+) -> Result<(kicad_edit::Edit, String), String> {
+    let (file, _, symbol) = selected_symbol(session, selected)?;
+    let turned = (symbol.rotation_mdeg + 90_000).rem_euclid(360_000);
+    Ok((
+        kicad_edit::Edit {
+            file,
+            target: Target::Symbol { uuid: symbol.uuid },
+            change: Change::MovePlacement {
+                to: symbol.at,
+                rotation_mdeg: turned,
+            },
+        },
+        format!("Rotate {} to {} degrees", symbol.reference, turned / 1000),
+    ))
+}
+
+/// The edit that removes the selected symbol from its sheet. Its wires and labels stay, so what
+/// it joined is shown open; its rows of `bench/contacts.csv` keep their labels
+/// (`bench::follow_renames`), so a lead still on the protoboard is reported, never dropped.
+pub(crate) fn delete(
+    session: &Session,
+    selected: Option<&ObjectKey>,
+) -> Result<(kicad_edit::Edit, String), String> {
+    let (file, _, symbol) = selected_symbol(session, selected)?;
+    Ok((
+        kicad_edit::Edit {
+            file,
+            target: Target::Symbol { uuid: symbol.uuid },
+            change: Change::RemoveSymbol,
+        },
+        format!("Delete {}", symbol.reference),
+    ))
+}
+
+/// The first reference with `reference`'s letters that no symbol of `file` carries: R1 copies to
+/// the lowest free R<n>.
+fn free_reference(file: &SheetFile, reference: &str) -> String {
+    let prefix: String = reference.chars().take_while(|c| !c.is_ascii_digit()).collect();
+    let taken: BTreeSet<&str> = file.symbols().iter().map(|s| s.reference.as_str()).collect();
+    (1..)
+        .map(|n| format!("{prefix}{n}"))
+        .find(|candidate| !taken.contains(candidate.as_str()))
+        .unwrap_or_else(|| format!("{prefix}?"))
+}
+
+/// The edit that copies the selected symbol: the same library symbol, value, unit and turn,
+/// 5.08 mm to its right, with a fresh identity and the lowest free reference of its letters. The
+/// copy is a new part with no wires; nothing it is copied from changes.
+pub(crate) fn copy(
+    session: &Session,
+    selected: Option<&ObjectKey>,
+    ids: &mut Identities,
+) -> Result<(kicad_edit::Edit, String), String> {
+    let (name, file, symbol) = selected_symbol(session, selected)?;
+    let reference = free_reference(&file, &symbol.reference);
+    let unit = u8::try_from(symbol.unit)
+        .map_err(|_| format!("{} is unit {}, past what a copy places", symbol.reference, symbol.unit))?;
+    let said = format!("Copy {} as {reference}", symbol.reference);
+    Ok((
+        kicad_edit::Edit {
+            file: name,
+            target: Target::Root,
+            change: Change::AddSymbol {
+                lib_id: symbol.lib_id,
+                reference,
+                value: symbol.value,
+                at: [symbol.at[0] + 5_080_000, symbol.at[1]],
+                rotation_mdeg: symbol.rotation_mdeg,
+                unit,
+                uuid: ids.next(),
+            },
+        },
+        said,
+    ))
 }
 
 /// The edit that wires terminal `from` to terminal `to` (`REF.PIN` each) on the root sheet: one
@@ -543,6 +650,31 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     Edit::Sheet(edit),
                 ),
                 Err(why) => v.say(w, format!("Not renamed: {why}")),
+            }
+        });
+    }
+
+    // Rotate, delete or copy the selected symbol: one guarded edit each, undone as one.
+    let row = look::wrap_row(w, section);
+    for action in ["Rotate symbol", "Delete symbol", "Copy symbol"] {
+        let v = view.clone();
+        look::button(w, row, action, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let selected = shared.selected().map(|o| o.key);
+            let mut ids = super::identities(&shared);
+            let edit = {
+                let session = shared.session.borrow();
+                match action {
+                    "Rotate symbol" => rotate(&session, selected.as_ref()),
+                    "Delete symbol" => delete(&session, selected.as_ref()),
+                    _ => copy(&session, selected.as_ref(), &mut ids),
+                }
+            };
+            match edit {
+                Ok((edit, said)) => super::apply_edit(w, &v, &shared, &said, Edit::Sheet(edit)),
+                Err(why) => v.say(w, format!("{action} refused: {why}")),
             }
         });
     }
@@ -1260,5 +1392,60 @@ mod tests {
         assert_eq!(table.socket_of("J1", "2"), None);
         let sheet = circuit::sheet(&session).unwrap();
         assert_eq!(sheet.terminal("J5.2").unwrap().symbol, j1, "the same symbol, renamed");
+    }
+
+    /// 10 line 40: the selected symbol is turned a quarter turn, copied with a fresh identity and
+    /// the lowest free reference, and deleted, each one guarded edit that Undo takes back whole.
+    #[test]
+    fn a_symbol_is_rotated_copied_and_deleted_and_undo_restores_each() {
+        use lince_ailuros_package::Limits;
+        use lince_ailuros_package::read::Archive;
+
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(path)).unwrap();
+        let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+        let pin = circuit::sheet(&session).unwrap().terminal("J1.2").unwrap().clone();
+        let selected = ObjectKey::SheetPin {
+            sheet_path: pin.path,
+            symbol: pin.symbol.clone(),
+            pin: pin.number,
+        };
+        let j1 = |session: &Session| selected_symbol(session, Some(&selected)).map(|(_, _, s)| s);
+        assert!(rotate(&session, None).unwrap_err().starts_with("select the symbol first"));
+        let before = j1(&session).unwrap();
+
+        let (edit, said) = rotate(&session, Some(&selected)).unwrap();
+        assert!(said.starts_with("Rotate J1 to "), "{said}");
+        let preview = session.preview(&Edit::Sheet(edit)).unwrap();
+        session.apply(preview).unwrap();
+        let turned = j1(&session).unwrap();
+        assert_eq!(turned.at, before.at, "turned about its anchor");
+        assert_eq!(turned.rotation_mdeg, (before.rotation_mdeg + 90_000).rem_euclid(360_000));
+        session.undo().unwrap();
+        assert_eq!(j1(&session).unwrap().rotation_mdeg, before.rotation_mdeg);
+
+        let mut ids = Identities::seeded("copy");
+        let (edit, said) = copy(&session, Some(&selected), &mut ids).unwrap();
+        let preview = session.preview(&Edit::Sheet(edit)).unwrap();
+        session.apply(preview).unwrap();
+        let copied = said.rsplit(' ').next().unwrap().to_owned();
+        assert_ne!(copied, "J1");
+        assert!(copied.starts_with('J'), "{said}");
+        let (_, file, _) = selected_symbol(&session, Some(&selected)).unwrap();
+        let copy = file.symbols().iter().find(|s| s.reference == copied).expect("the copy");
+        assert_ne!(copy.uuid, before.uuid, "a fresh identity");
+        assert_eq!((copy.lib_id.as_str(), copy.value.as_str()), (before.lib_id.as_str(), before.value.as_str()));
+        session.undo().unwrap();
+
+        let (edit, said) = delete(&session, Some(&selected)).unwrap();
+        assert_eq!(said, "Delete J1");
+        let preview = session.preview(&Edit::Sheet(edit)).unwrap();
+        session.apply(preview).unwrap();
+        assert!(j1(&session).is_err(), "J1 is gone");
+        session.undo().unwrap();
+        assert_eq!(j1(&session).unwrap().uuid, before.uuid, "Undo restores the same symbol");
     }
 }

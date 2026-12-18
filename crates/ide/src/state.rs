@@ -106,7 +106,7 @@ impl Kept {
         let tabs: Vec<Tab> = def
             .tabs
             .iter()
-            .filter(|t| place::is_place(&t.source))
+            .filter(|t| place::is_place(&t.source) || editor::is_project_member(&t.source))
             .take(MAX_TABS)
             .cloned()
             .collect();
@@ -176,7 +176,8 @@ impl Kept {
         k
     }
 
-    /// The document of tab `t`, opened through its grant the first time.
+    /// The document of tab `t`, opened through its grant the first time; a project member's from
+    /// its project's session, with no grant ([`editor::DocStore::open_own`]).
     fn document(&self, w: &mut World, t: &Tab) -> Rc<RefCell<Doc>> {
         let def = EditorDef {
             doc: t.source.clone(),
@@ -186,6 +187,9 @@ impl Kept {
             face: self.face,
             size: TEXT_SIZE,
         };
+        if editor::is_project_member(&t.source) {
+            return self.docs.open_own(w, &def);
+        }
         self.docs.open_file(w, &def, t.source.clone())
     }
 
@@ -278,8 +282,23 @@ pub(crate) fn activate(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     k.discard.borrow_mut().take();
     w.set(k.review, None);
     w.set(k.closing, None);
-    w.set(k.active, Some(source));
+    w.set(k.active, Some(source.clone()));
     say(w, k, "");
+    // The workspace hears which tab shows (a project member's tab selects it in its project).
+    if let Some(shown) = w.ext::<crate::TabShown>() {
+        (shown.0)(w, k.item, &*source);
+    }
+}
+
+/// Shows the tab of `source` without taking the keyboard: another view's selection followed.
+pub(crate) fn show(w: &mut World, k: &Rc<Kept>, source: &str) {
+    let tabs = w.peek(k.tabs).unwrap_or_default();
+    let Some(tab) = tabs.iter().find(|t| &*t.source == source) else {
+        return;
+    };
+    if w.peek(k.active).flatten().as_deref() != Some(source) {
+        w.set(k.active, Some(tab.source.clone()));
+    }
 }
 
 /// The next tab (or the one before).
@@ -557,6 +576,11 @@ pub(crate) fn close_answer(w: &mut World, k: &Rc<Kept>, save: Option<bool>) {
         None => w.set(k.closing, None),
         Some(true) => {
             if let Some(doc) = k.docs.doc(&source) {
+                if editor::is_project_member(&source) {
+                    // Its project answers on the status line, after this turn: cleared now so
+                    // the answer read is this save's.
+                    editor::set_status(w, &k.docs, &source, None);
+                }
                 editor::save(w, &doc);
                 w.set(k.close_wait, Some(source));
             }
@@ -904,15 +928,19 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         };
         let p = editor::pulse(w, &doc);
         w.get(p);
-        let (dirty, saving, conflict) = {
+        let (dirty, saving, conflict, status) = {
             let d = doc.borrow();
-            (d.dirty(), d.saving(), d.conflict())
+            (d.dirty(), d.saving(), d.conflict(), d.status_signal())
         };
+        // A project member's save is answered by its project through the status line (no file
+        // save is in flight to wait on): until it answers, the tab waits.
+        let answered = !editor::is_project_member(&source)
+            || status.is_some_and(|s| w.get(s).is_some());
         let k2 = k1.clone();
         w.untrack(|w| {
             if !dirty && !conflict {
                 close_now(w, &k2, &source);
-            } else if !saving {
+            } else if !saving && answered {
                 w.set(k2.close_wait, None);
             }
         });

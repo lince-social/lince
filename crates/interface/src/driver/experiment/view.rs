@@ -83,6 +83,8 @@ pub struct Bench {
     supply: Signal<Arc<str>>,
     status: Signal<Arc<str>>,
     findings: Signal<Arc<str>>,
+    /// The same findings one per line, each its own named value (`Circuit finding`).
+    each: Signal<Rc<Vec<String>>>,
     last: Signal<Arc<str>>,
     /// How many times the session's circuit was solved for its readings. A read-only counter:
     /// it is what shows that another view adds no solve.
@@ -111,6 +113,7 @@ impl Bench {
                 supply: w.signal(Arc::<str>::from("not attached")),
                 status: w.signal(Arc::<str>::from("no plan yet")),
                 findings: w.signal(Arc::<str>::from("not checked yet")),
+                each: w.signal(Rc::new(Vec::new())),
                 last: w.signal(Arc::<str>::from("no result yet")),
                 solves: w.signal(0u64),
                 running: Rc::new(Cell::new(false)),
@@ -174,7 +177,7 @@ impl Bench {
         w.set(self.supply, Arc::from(current));
         // The selected implementation's own findings, said at the terminals a builder picked: an
         // As wired fault is found where it is, without changing the intended circuit.
-        let found = {
+        let (found, each) = {
             let borrowed = self.editable.borrow();
             match borrowed.as_ref() {
                 Ok(editable) => match super::circuit::diagnose(
@@ -182,14 +185,15 @@ impl Bench {
                     choice,
                     editable.prototype.as_ref(),
                 ) {
-                    Ok(found) if found.is_empty() => format!("{choice} · no finding"),
-                    Ok(found) => format!("{choice} · {}", found.join(" · ")),
-                    Err(why) => format!("{choice} · not checked: {why}"),
+                    Ok(found) if found.is_empty() => (format!("{choice} · no finding"), found),
+                    Ok(found) => (format!("{choice} · {}", found.join(" · ")), found),
+                    Err(why) => (format!("{choice} · not checked: {why}"), Vec::new()),
                 },
-                Err(why) => why.clone(),
+                Err(why) => (why.clone(), Vec::new()),
             }
         };
         w.set(self.findings, Arc::from(found));
+        w.set(self.each, Rc::new(each));
     }
 
     /// Which implementation the session runs: `As drawn`, `As wired` or `As routed`.
@@ -445,11 +449,31 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     }
 
     let (meter, supply, findings, last) = (bench.meter, bench.supply, bench.findings, bench.last);
-    look::status(w, body, "Meter reading", move |w| w.get(meter));
-    look::status(w, body, "Supply current", move |w| w.get(supply));
-    look::status(w, body, "Circuit findings", move |w| w.get(findings));
+    // Measured values are selectable text: each takes the focus and copies with Ctrl+C, and none
+    // is read from a drawing.
+    use crate::driver::ailuros_project::value as selectable;
+    selectable(w, body, "Meter reading", move |w| w.get(meter));
+    selectable(w, body, "Supply current", move |w| w.get(supply));
+    selectable(w, body, "Circuit findings", move |w| w.get(findings));
+    // One named value per finding, each reached with Tab and copied with Ctrl+C.
+    let each = bench.each;
+    look::keyed(
+        w,
+        body,
+        move |w| {
+            w.get(each)
+                .iter()
+                .enumerate()
+                .map(|(at, line)| format!("{at}\u{1f}{line}"))
+                .collect::<Vec<_>>()
+        },
+        |w, parent, key| {
+            let line: Arc<str> = Arc::from(key.split_once('\u{1f}').map_or(&**key, |(_, l)| l));
+            selectable(w, parent, "Circuit finding", move |_| line.clone())
+        },
+    );
     look::status(w, body, "Run status", move |w| w.get(status));
-    look::status(w, body, "Last valid result", move |w| w.get(last));
+    selectable(w, body, "Last valid result", move |w| w.get(last));
     body
 }
 

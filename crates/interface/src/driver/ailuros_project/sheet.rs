@@ -160,7 +160,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let from = look::field_text(w, designator);
-            let to = shared.work.hole.borrow().clone();
+            let to = super::bench::contact(&shared);
             if from.is_empty() || to.is_empty() {
                 return v.say(
                     w,
@@ -263,7 +263,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let contact = shared.work.hole.borrow().clone();
+            let contact = super::bench::contact(&shared);
             if contact.is_empty() {
                 return v.say(w, "Type the Contact the jumper starts at first.");
             }

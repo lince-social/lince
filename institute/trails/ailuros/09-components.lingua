@@ -41,7 +41,7 @@ Use `Ailuros:R_Test` with two square 1.2 mm surface pads on a 2.54 mm pitch, anc
 
 Follow [component behavior](Behavior.lingua) from a family through a specific variant to the installed unit. Bind a model by its typed interface and revision. A supplier identifier, body shape or picture cannot supply electrical behavior. A valid footprint permits layout. It says nothing about the accuracy of a transient study.
 
-- [ ] Use **New component → Behavior** to create a resistor value, a different package for that value and the [variable resistor with a wiper](Potentiometer.lingua). Insert each through the [native bench](Workbench.lingua). Change the surrounding load and require a new solution. Check pin order against the selected variant, independently of the model file.
+- [/] Use **New component → Behavior** to create a resistor value, a different package for that value and the [variable resistor with a wiper](Potentiometer.lingua). Insert each through the [native bench](Workbench.lingua). Change the surrounding load and require a new solution. Check pin order against the selected variant, independently of the model file.
 - [ ] Keep a purchased part in Custom when it passes the relevant checks. A footprint change requires fresh fit and routing checks. A model change requires fresh predictions for all affected studies. Replacing a physical unit requires new installation evidence. Apply each consequence only where it belongs.
 
 ## Turn the parts catalogue into a working library

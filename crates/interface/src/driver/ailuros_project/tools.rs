@@ -428,6 +428,9 @@ impl Jobs for Composed {
         if running.kind == JobKind::CargoBuild {
             super::firmware::build::cancel(running.id);
         }
+        if running.kind == JobKind::KicadNetlist {
+            check::cancel(running.id);
+        }
         Ok(())
     }
 }
@@ -705,6 +708,10 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     .asked
                     .borrow_mut()
                     .insert(running.id, (shared.clone(), spec));
+                // The run going now, which `Stop work at the selection` and `Stop orphaned work`
+                // end through the runner.
+                *shared.running.borrow_mut() = Some(running);
+                shared.owner.set(Some(v.item));
                 "Checking with KiCad: the staged sheet and project file, frozen by digest, are \
                  exported by the selected kicad-cli in a confined worker."
                     .to_owned()
@@ -740,10 +747,19 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 /// A KiCad check's reply, on the Content thread: access rechecked at publication, delivered
 /// against the inputs it froze, and compared with exactly those bytes.
 fn kicad_landed(w: &mut World, reply: Reply) {
+    check::landed(reply.running.id);
     let checks = Checks::of(w);
     let Some((shared, spec)) = checks.asked.borrow_mut().remove(&reply.running.id) else {
         return;
     };
+    let finished = shared
+        .running
+        .borrow()
+        .as_ref()
+        .is_some_and(|running| running.id == reply.running.id);
+    if finished {
+        shared.running.borrow_mut().take();
+    }
     let runner = runner(w);
     let outcome = reply.outcome.clone();
     let delivered = {
@@ -780,6 +796,51 @@ fn kicad_landed(w: &mut World, reply: Reply) {
     };
     checks.said.borrow_mut().insert(shared.project.clone(), said);
     shared.changed(w);
+}
+
+/// Every check holds at its start, or the held ones go: a driven case's `ailuros-hold-run` and
+/// `ailuros-release-run`.
+pub(crate) fn hold_checks(on: bool) {
+    check::hold(on);
+}
+
+/// `run` was started again by `Resume stopped work`: a KiCad check is followed to its answer
+/// like one `Check with KiCad` started, compared with exactly the bytes it froze. Any other kind
+/// is left to the view that runs it. Whether it is followed here.
+pub(crate) fn resumed(w: &mut World, shared: &Rc<super::Shared>, run: &Running) -> bool {
+    if run.kind != JobKind::KicadNetlist {
+        return false;
+    }
+    let Some(spec) = check::spec_of(run.id) else {
+        return false;
+    };
+    let checks = Checks::of(w);
+    checks
+        .asked
+        .borrow_mut()
+        .insert(run.id, (shared.clone(), spec));
+    checks.said.borrow_mut().insert(
+        shared.project.clone(),
+        "Checking with KiCad again: the stopped check resumed with the inputs it froze.".to_owned(),
+    );
+    *shared.running.borrow_mut() = Some(run.clone());
+    true
+}
+
+/// `run` was stopped at the selection: its answer, if one still comes, is followed by nothing,
+/// and the KiCad check says how to start it again.
+pub(crate) fn stopped(w: &mut World, shared: &Rc<super::Shared>, run: &Running) {
+    if run.kind != JobKind::KicadNetlist {
+        return;
+    }
+    let checks = Checks::of(w);
+    checks.asked.borrow_mut().remove(&run.id);
+    checks.said.borrow_mut().insert(
+        shared.project.clone(),
+        "KiCad check stopped before it answered · nothing was adopted · Resume stopped work in \
+         the Inspector starts it again"
+            .to_owned(),
+    );
 }
 
 /// Install guidance, built **on demand**: these controls exist only while the selected

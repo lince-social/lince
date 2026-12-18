@@ -94,6 +94,130 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             (None, _) => Arc::from("nothing pinned"),
         }
     });
+    {
+        // The tracked work that read the selection: pending, stopped or current, with why a
+        // stopped run stopped and the result a current one landed.
+        let v = view.clone();
+        look::status(w, section, "Work at the selection", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let Some(selected) = shared.selected() else {
+                return Arc::from("nothing selected");
+            };
+            let work = shared.session.borrow().work_at(&selected);
+            if work.is_empty() {
+                return Arc::from("no tracked work read this selection");
+            }
+            Arc::from(
+                work.iter()
+                    .map(|work| {
+                        let mut line = format!("{} · {}", work.target, work.state.word());
+                        if let Some(why) = &work.failed {
+                            line.push_str(&format!(" · {why}"));
+                        }
+                        if let Some(result) = &work.current {
+                            line.push_str(&format!(" · result {result}"));
+                        }
+                        line
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        });
+    }
+    {
+        // The run in flight at the selection is stopped through the runner that dispatched it:
+        // the session keeps its spec, so the work reads `stopped` and can be resumed.
+        let v = view.clone();
+        look::button(w, section, "Stop work at the selection", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(selected) = shared.selected() else {
+                return v.say(w, "Select something first.");
+            };
+            let pending: Vec<u64> = shared
+                .session
+                .borrow()
+                .work_at(&selected)
+                .into_iter()
+                .flat_map(|work| work.pending)
+                .collect();
+            let going = shared
+                .running
+                .borrow()
+                .clone()
+                .filter(|running| pending.contains(&running.id));
+            let Some(running) = going else {
+                return v.say(w, "Nothing at the selection is running.");
+            };
+            shared.running.borrow_mut().take();
+            let runner = super::tools::runner(w);
+            let stopped = shared
+                .session
+                .borrow_mut()
+                .stop_with(&running, runner.as_ref());
+            super::tools::stopped(w, &shared, &running);
+            shared.changed(w);
+            v.say(
+                w,
+                match stopped {
+                    Ok(()) => format!("Stopped the {} job; nothing was adopted.", running.kind),
+                    Err(e) => format!(
+                        "Stopped the {} job; its runner said: {e}. Nothing was adopted.",
+                        running.kind
+                    ),
+                },
+            );
+        });
+    }
+    {
+        // Every stopped run at the selection starts again through the composed runner.
+        let v = view.clone();
+        look::button(w, section, "Resume stopped work", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(selected) = shared.selected() else {
+                return v.say(w, "Select something first.");
+            };
+            let stopped: Vec<_> = shared
+                .session
+                .borrow()
+                .work_at(&selected)
+                .into_iter()
+                .filter(|work| work.resumable)
+                .map(|work| work.target)
+                .collect();
+            if stopped.is_empty() {
+                return v.say(w, "Nothing at the selection was stopped.");
+            }
+            let runner = super::tools::runner(w);
+            let mut said = Vec::new();
+            for target in stopped {
+                let resumed = {
+                    let mut session = shared.session.borrow_mut();
+                    session.offer(runner.as_ref());
+                    session.resume(&target, runner.as_ref())
+                };
+                said.push(match resumed {
+                    // A run started again is followed to its answer like the first one.
+                    Ok(lince_ailuros_project::session::Started::Running(running)) => {
+                        super::tools::resumed(w, &shared, &running);
+                        format!("{target} resumed")
+                    }
+                    Ok(lince_ailuros_project::session::Started::Reused(result)) => {
+                        format!("{target} resumed: reused {result}, its inputs still hold")
+                    }
+                    Err(why) => format!("{target} not resumed: {why}"),
+                });
+            }
+            shared.changed(w);
+            v.say(w, said.join("; "));
+        });
+    }
 }
 
 /// The three separate answers. Each reads its own evidence and reports its own state.

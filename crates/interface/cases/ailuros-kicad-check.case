@@ -47,6 +47,37 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "The selected
 click button "Run self-test" in "Ailuros Project"
 wait for label "Ailuros Project notice" in "Ailuros Project" value "*passed its self-test*J1.2 is on SENSE*"
 
+# The work at the selection (`01-project.lingua` line 18): the root sheet is selected, and the
+# check that reads it is held at its start (`emit "ailuros-hold-run"`, outside the edit path), so
+# the Inspector shows it pending. It is stopped there, so it reads stopped and adopts nothing;
+# then the hold is released and the stopped check is resumed with the inputs it froze.
+# The Divider's sources in path order put `electronics/divider.kicad_sch` eighth.
+click button "Project" in "Ailuros Project"
+wait for button "Select source" #8 in "Ailuros Project"
+click button "Select source" #8 in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected *"
+click button "Inspector" in "Ailuros Project"
+wait for label "Work at the selection" in "Ailuros Project" value "no tracked work read this selection"
+emit "ailuros-hold-run"
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+
 # Asked: the staged sheet and project file, frozen by digest, exported in a confined worker.
 click button "Check with KiCad" in "Ailuros Project"
+wait for label "KiCad check" in "Ailuros Project" value "Checking with KiCad*"
+click button "Inspector" in "Ailuros Project"
+wait for label "Work at the selection" in "Ailuros Project" value "* · pending*"
+click button "Stop work at the selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Stopped the * job; nothing was adopted."
+wait for label "Work at the selection" in "Ailuros Project" value "* · stopped*"
+emit "ailuros-release-run"
+click button "Resume stopped work" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "* resumed"
+wait for label "Work at the selection" in "Ailuros Project" value "* · current · result *"
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
 wait for label "KiCad check" in "Ailuros Project" value "KiCad agrees with the sheet · * net(s) · * terminal(s) compared by identity"
+
+# Asked again with nothing changed: the current result is reused, grant checked, and runs nothing.
+click button "Check with KiCad" in "Ailuros Project"
+wait for label "KiCad check" in "Ailuros Project" value "KiCad check reused, inputs unchanged · KiCad agrees with the sheet · *"

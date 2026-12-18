@@ -27,6 +27,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Outcome, Reply, Running, Tool, check_inputs};
@@ -46,6 +48,72 @@ pub(crate) const ADOPTED: &str = "netlist.net";
 /// Run ids of this check: far from the reference ngspice run's, so one runner never hands the
 /// session two runs with the same id.
 static NEXT: AtomicU64 = AtomicU64::new(1 << 48);
+
+/// Whether a driven case holds every check at its start (`emit "ailuros-hold-run"`), an injected
+/// delay outside the edit path: a held check is still pending when the case looks at it.
+static HELD: Mutex<bool> = Mutex::new(false);
+/// Wakes held checks when the hold is released or one of them is stopped.
+static WAKE: Condvar = Condvar::new();
+/// The checks asked to stop ([`cancel`]): one still held never runs, and answers `Cancelled`.
+static CANCELLED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+/// The spec each check in flight was dispatched with, so a resumed run is compared with exactly
+/// the bytes it froze ([`spec_of`]).
+static SPECS: Mutex<BTreeMap<u64, JobSpec>> = Mutex::new(BTreeMap::new());
+/// How long a held check waits before it goes on regardless.
+const HOLD_LIMIT: Duration = Duration::from_secs(60);
+
+/// Holds every check dispatched from now at its start, or lets the held ones go.
+pub(crate) fn hold(on: bool) {
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    *held = on;
+    WAKE.notify_all();
+}
+
+/// Asks check `id` to stop. One still held at its start never runs; one already running cannot
+/// be interrupted, and its late answer is adopted by nothing, because the session let it go.
+pub(crate) fn cancel(id: u64) {
+    let _held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    CANCELLED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id);
+    WAKE.notify_all();
+}
+
+/// The spec check `id` was dispatched with, while it is in flight.
+pub(crate) fn spec_of(id: u64) -> Option<JobSpec> {
+    SPECS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .cloned()
+}
+
+/// Forgets the spec of check `id` once its answer is taken.
+pub(crate) fn landed(id: u64) {
+    SPECS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
+
+/// Waits while checks are held; whether check `id` was stopped meanwhile.
+fn stopped_while_held(id: u64) -> bool {
+    let cancelled = |id: u64| {
+        CANCELLED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&id)
+    };
+    let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = WAKE
+        .wait_timeout_while(held, HOLD_LIMIT, |held| *held && !cancelled(id))
+        .unwrap_or_else(PoisonError::into_inner);
+    CANCELLED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id)
+}
 
 /// A `kicad-cli` that may run here: the program its grant names, the version stated for it, the
 /// selection it came from and the shim that confines it.
@@ -191,10 +259,20 @@ pub(crate) fn dispatch(
         read_digest: spec.read_digest(),
     };
     let (installation, poster, answered) = (installation.clone(), poster.clone(), running.clone());
+    SPECS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(running.id, spec.clone());
+    let id = running.id;
     std::thread::Builder::new()
         .name("kicad-check".into())
         .spawn(move || {
-            let outcome = execute(&installation, sheet, project);
+            // A check stopped while it was held never runs: nothing is exported or adopted.
+            let outcome = if stopped_while_held(id) {
+                Outcome::Cancelled
+            } else {
+                execute(&installation, sheet, project)
+            };
             let reply = Reply {
                 running: answered,
                 outcome,

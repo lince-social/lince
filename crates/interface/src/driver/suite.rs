@@ -649,6 +649,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-design-authority.case"),
     ),
     (
+        "ailuros-material-grade.case",
+        include_str!("../../cases/ailuros-material-grade.case"),
+    ),
+    (
+        "ailuros-material-grade-reopen.case",
+        include_str!("../../cases/ailuros-material-grade-reopen.case"),
+    ),
+    (
         "ailuros-assembly.case",
         include_str!("../../cases/ailuros-assembly.case"),
     ),
@@ -2228,6 +2236,8 @@ mod tests {
             "ailuros_narrow_layout",
             "ailuros_component_behavior",
             "ailuros_component_behavior_reopen",
+            "ailuros_material_grade",
+            "ailuros_material_grade_reopen",
             "ailuros_simulation_detail",
             "ailuros_independent_build",
             "ailuros_recovery",
@@ -2413,6 +2423,7 @@ mod tests {
             ("ailuros_native_bench_reopen", "ailuros_native_bench"),
             ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),
             ("ailuros_commodity_reopen", "ailuros_commodity"),
+            ("ailuros_material_grade_reopen", "ailuros_material_grade"),
             ("ailuros_custom", "ailuros_commodity"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),

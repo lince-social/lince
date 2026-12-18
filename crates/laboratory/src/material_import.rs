@@ -17,8 +17,15 @@
 //!   nominal value, with an uncertainty that covers every coupon's outward-rounded band, and the
 //!   rows exactly as entered kept as its original. The table and metadata themselves stay under
 //!   `evidence/`.
+//! - **Grade and basis** (06, "Link a material grade to a lot, supplier evidence, composition,
+//!   fabrication process, treatment, orientation, environment, date and permitted uses. Separate
+//!   measured values, estimates and assumptions."). Each imported row keeps the basis its pack
+//!   states: `measured` on the lot, or an `estimated` typical value (the default). A coupon table
+//!   is measured. [`import_grade`] links the grade and lot the pack states for a material, with
+//!   the member that keeps the pack added to its supplier evidence.
+use lince_specimen::properties::grade::Grade;
 use lince_specimen::properties::material::{
-    self, DensityBand, Imported, OriginalValue, Property as Accepted, Source, density_band,
+    self, Basis, DensityBand, Imported, OriginalValue, Property as Accepted, Source, density_band,
     read_csv, read_metadata,
 };
 use lince_specimen::properties::pack::{self, Candidate, Kind, Pack, Property};
@@ -101,8 +108,28 @@ pub fn import(candidate: &Candidate, evidence: &str) -> Result<Imported, String>
         &candidate.source_revision,
     )?;
     imported.si.valid_pa = Some((low_pa, high_pa));
-    imported.si.validate()?;
+    imported.si.basis = match &candidate.basis {
+        None => Basis::Estimated,
+        Some(word) => Basis::parse(word).map_err(|why| format!("{id}: {why}"))?,
+    };
+    imported.si.validate().map_err(|why| format!("{id}: {why}"))?;
     Ok(imported)
+}
+
+/// The grade and lot `pack` states for `material`, linked with `evidence` — the member that keeps
+/// the pack — among its supplier evidence; `None` when the pack states no grade for it.
+pub fn import_grade(pack: &Pack, material: &str, evidence: &str) -> Result<Option<Grade>, String> {
+    let Some(stated) = pack.grade(material) else {
+        return Ok(None);
+    };
+    let mut grade = stated.clone();
+    if !grade.supplier_evidence.iter().any(|e| e.trim() == evidence) {
+        grade.supplier_evidence.push(evidence.to_owned());
+    }
+    grade
+        .validate()
+        .map_err(|why| format!("{evidence}: the grade of {material}: {why}"))?;
+    Ok(Some(grade))
 }
 
 /// Every row of `pack` imported, or the first refusal with the row it names. Nothing is imported
@@ -349,6 +376,77 @@ mod tests {
          "uncertainty": 0.01, "value": {"Density": {"value": 1.3, "unit": "g/cm3"}}}
       ]
     }"#;
+
+    /// A pack stating the grade and lot of its alloy, one row measured on the lot and one typical.
+    const GRADED: &str = r#"{
+      "schema": 1,
+      "revision": "cert-4471",
+      "entries": [
+        {"id": "density", "material": "alloy", "source": "mill", "source_revision": "4471",
+         "license": "repository license", "retrieved": "2026-12-01", "method": "lot H-2291",
+         "kelvin": [273.15, 373.15], "pressure_pa": [90000, 110000], "uncertainty": 0.01,
+         "basis": "measured", "value": {"Density": {"value": 2.7, "unit": "g/cm3"}}},
+        {"id": "k", "material": "alloy", "source": "mill", "source_revision": "4471",
+         "license": "repository license", "retrieved": "2026-12-01", "method": "typical",
+         "kelvin": [273.15, 373.15], "pressure_pa": [90000, 110000], "uncertainty": 0.1,
+         "value": {"Conductivity": {"value": 1.67, "unit": "W/(cm K)"}}}
+      ],
+      "grades": {
+        "alloy": {"grade": "EN AW-6061", "lot": "H-2291",
+          "supplier_evidence": ["mill certificate MC-4471"],
+          "composition": [{"name": "Al", "percent": 97.9, "unit": "wt%"},
+                          {"name": "Mg", "percent": 1.0, "unit": "wt%"},
+                          {"name": "Si", "percent": 0.6, "unit": "wt%"}],
+          "process": "rolled sheet", "treatment": "T6",
+          "orientation": {"axis": [1, 0, 0], "meaning": "rolling direction"},
+          "environment": "dry store, 20 °C", "date": "2026-11-30",
+          "permitted_uses": ["bracket", "enclosure"]}
+      }
+    }"#;
+
+    #[test]
+    fn a_pack_links_its_grade_and_lot_and_keeps_each_row_measured_or_estimated() {
+        let evidence = "evidence/materials/cert-4471.json";
+        let pack = Pack::import(GRADED.as_bytes()).expect("the graded pack");
+        let rows = import_material(&pack, "alloy", "1", evidence).expect("the rows import");
+        let mut alloy = lince_specimen::properties::material::MaterialRevision::new("alloy", "1")
+            .expect("a revision");
+        for row in &rows {
+            alloy.accept_imported(row).expect("accepted");
+        }
+        let grade = import_grade(&pack, "alloy", evidence)
+            .expect("a whole grade")
+            .expect("the pack states one");
+        // The member that keeps the pack joins the supplier's own certificate.
+        assert_eq!(
+            grade.supplier_evidence,
+            vec!["mill certificate MC-4471".to_owned(), evidence.to_owned()]
+        );
+        assert_eq!((grade.lot.as_str(), grade.date.as_str()), ("H-2291", "2026-11-30"));
+        alloy.link_grade(grade).expect("linked");
+        assert_eq!(
+            alloy.basis_text(),
+            "measured: density · estimated: thermal_conductivity · assumed: —"
+        );
+        assert_eq!(import_grade(&pack, "other", evidence), Ok(None));
+
+        // A row stated as assumed, a grade for a material with no row, and a grade missing its
+        // lot are each refused when the pack is read.
+        let assumed = GRADED.replace("\"basis\": \"measured\"", "\"basis\": \"assumed\"");
+        assert_ne!(assumed, GRADED);
+        let why = Pack::import(assumed.as_bytes()).expect_err("an assumed supplier row");
+        assert!(why.contains("density") && why.contains("assumed"), "{why}");
+        let stray = GRADED.replace("\"alloy\": {\"grade\"", "\"brass\": {\"grade\"");
+        assert_ne!(stray, GRADED);
+        assert!(Pack::import(stray.as_bytes()).expect_err("no row").contains("brass"));
+        let no_lot = GRADED.replace("\"lot\": \"H-2291\"", "\"lot\": \"\"");
+        assert_ne!(no_lot, GRADED);
+        assert!(Pack::import(no_lot.as_bytes()).expect_err("no lot").contains("lot"));
+        // A pack with neither saves exactly as before: no grades, no basis written.
+        let plain = Pack::import(TWO.as_bytes()).expect("the plain pack");
+        let saved = String::from_utf8(pack::save(&plain, None).expect("saves")).expect("text");
+        assert!(!saved.contains("grades") && !saved.contains("basis"), "{saved}");
+    }
 
     #[test]
     fn a_material_imports_in_si_keeps_its_originals_and_answers_only_inside_its_limits() {

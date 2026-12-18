@@ -322,6 +322,9 @@ pub struct MaterialUse {
     pub material: String,
     /// The property-set revision the assignment was made against.
     pub revision: String,
+    /// The finish the part is delivered in: the treatment of the lot the revision is linked to
+    /// (06), `none` for untreated stock; `None` when the revision links no grade.
+    pub finish: Option<String>,
 }
 
 /// One dimension with its nominal value and its limits, in one unit.

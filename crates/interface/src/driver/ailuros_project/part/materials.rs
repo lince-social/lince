@@ -54,6 +54,25 @@
 //! becomes the new revision and is assigned in its place, in one guarded edit; the old revision is
 //! untouched and Undo restores it.
 //!
+//! **Grade, lot and basis** (06, "Extend Laboratory's material importer and selection tools. Link
+//! a material grade to a lot, supplier evidence, composition, fabrication process, treatment,
+//! orientation, environment, date and permitted uses. Separate measured values, estimates and
+//! assumptions."). `Value basis` states what a value rests on — `measured`, `estimated` or
+//! `assumed`; empty, the basis its source implies — and `Value source` also takes `assumed`, its
+//! `Value evidence` then the reason it is assumed; a basis the source contradicts is refused.
+//! `Grade`, `Lot`, `Supplier evidence` (`;`-separated: certificates, or members under
+//! `evidence/`, which must be kept), `Composition` (`Al 97.9 wt%; Mg 1.0 wt%`), `Stock
+//! process`, `Treatment` (`none` when untreated), `Orientation` (`isotropic`, or `1,0,0 rolling
+//! direction`), `Environment`, `Lot date` (`YYYY-MM-DD`) and `Permitted uses` (`;`-separated),
+//! then `Link grade`: the draft is linked to that lot of that grade, or the first missing link is
+//! named. A supplier pack that states its material's grade links it on `Import evidence file`
+//! ([`material_import::import_grade`]), and each of its rows keeps the basis the pack states.
+//! `Material grade` and `Material basis` show the draft's link and its values apart as measured,
+//! estimated and assumed; `Part grade` shows the same for the revision assigned to the part.
+//! `Select grade`, `Select lot`, `Select use`, `Select property` and `Weakest basis`, at the
+//! operating temperature and pressure, then `Select materials`: `Material selection` lists every
+//! revision kept and every one passed over with why ([`library::select`]).
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
@@ -70,9 +89,12 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::material_import;
-use lince_specimen::properties::library::{self, Assigned, Change, Library, PropertyOf};
+use lince_specimen::properties::grade::{self, Grade, Orientation};
+use lince_specimen::properties::library::{
+    self, Assigned, Change, Library, PropertyOf, Selection,
+};
 use lince_specimen::properties::material::{
-    Imported, MaterialRevision, OperatingPoint, Source, Standing,
+    Basis, Imported, MaterialRevision, OperatingPoint, Source, Standing,
 };
 use lince_specimen::properties::pack::Pack;
 use lince_world::cad::history as cad;
@@ -97,17 +119,48 @@ struct Materials {
     pending: RefCell<Option<(String, Assigned, Option<Vec<u8>>)>>,
     effect: Signal<Arc<str>>,
     draft_text: Signal<Arc<str>>,
+    /// The draft's grade link, and its values apart by basis.
+    grade_text: Signal<Arc<str>>,
+    basis_text: Signal<Arc<str>>,
+    /// The last selection.
+    selection: Signal<Arc<str>>,
+}
+
+/// Shows the draft as it stands now: its values, its grade link and its values by basis.
+fn show_draft(w: &mut World, m: &Materials) {
+    let draft = m.draft.borrow().clone();
+    w.set(m.draft_text, Arc::from(draft_text(&draft).as_str()));
+    let grade = match &draft {
+        None => "no material entered".to_owned(),
+        Some(d) => match &d.grade {
+            None => format!("{} · no grade linked", d.identity()),
+            Some(g) => format!("{} · {}", d.identity(), g.summary()),
+        },
+    };
+    w.set(m.grade_text, Arc::from(grade.as_str()));
+    let basis = match &draft {
+        None => "no material entered".to_owned(),
+        Some(d) => format!("{} · {}", d.identity(), d.basis_text()),
+    };
+    w.set(m.basis_text, Arc::from(basis.as_str()));
 }
 
 /// The material and revision assigned to `region` (a part, `mechanical/<part>.json`), as
-/// `materials/library.json` holds it now; `None` when it has none or the document does not read.
+/// `materials/library.json` holds it now, with the finish the part is delivered in: the treatment
+/// of the lot that revision is linked to (`none` for untreated stock), or `None` when the revision
+/// links no grade. `None` when the part has no material or the document does not read.
 pub(crate) fn material_of(session: &Session, region: &str) -> Option<MaterialUse> {
     let library = Library::read_or_empty(session.bytes_of(library::PATH)).ok()?;
     let assigned = library.assigned(region)?;
+    let finish = library
+        .revision(assigned)
+        .and_then(|m| m.grade.as_ref())
+        .map(|g| g.treatment.clone());
     Some(MaterialUse {
         region: ObjectRef::source(session.project(), region).ok()?,
         material: assigned.material.clone(),
         revision: assigned.revision.clone(),
+        finish,
     })
 }
 
@@ -220,9 +273,10 @@ fn source(session: &Session, kind: &str, evidence: &str) -> Result<Source, Strin
             member("specimen")?;
             Ok(Source::Specimen { run: evidence })
         }
+        "assumed" => Ok(Source::Assumed { reason: evidence }),
         other => Err(format!(
-            "{other:?} is no source: a value comes from a supplier, is measured or is computed \
-             from a specimen (supplier, measured, specimen)"
+            "{other:?} is no source: a value comes from a supplier, is measured, is computed \
+             from a specimen or is assumed (supplier, measured, specimen, assumed)"
         )),
     }
 }
@@ -335,6 +389,9 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         pending: RefCell::default(),
         effect: w.signal(Arc::<str>::from("no material previewed")),
         draft_text: w.signal(Arc::<str>::from("no material entered")),
+        grade_text: w.signal(Arc::<str>::from("no material entered")),
+        basis_text: w.signal(Arc::<str>::from("no material entered")),
+        selection: w.signal(Arc::<str>::from("no selection made")),
     });
 
     let row = look::wrap_row(w, section);
@@ -369,6 +426,8 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         "",
         512,
     );
+    caption(w, row, "Value basis");
+    let basis_field = field(w, row, "Value basis", "", 80.);
     {
         let (v, m) = (view.clone(), m.clone());
         look::button(w, row, "Add property", move |w| {
@@ -382,6 +441,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             let uncertainty = text(w, uncertainty_field);
             let (from, to) = (text(w, from_field), text(w, to_field));
             let (kind, evidence) = (text(w, source_field), text(w, evidence_field));
+            let basis = text(w, basis_field);
             let entered = (|| -> Result<MaterialRevision, String> {
                 let mut draft = match m.draft.borrow().clone() {
                     Some(d) if d.id == id && d.revision == revision => d,
@@ -413,6 +473,11 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     source,
                     &revision,
                 )?;
+                // Empty, the basis the source implies; stated, it must fit the source.
+                let p = match basis.trim() {
+                    "" => p,
+                    typed => p.resting_on(Basis::parse(typed)?)?,
+                };
                 draft.accept(p)?;
                 Ok(draft)
             })();
@@ -430,7 +495,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
                     }
                     let said = draft_text(&Some(draft.clone()));
                     *m.draft.borrow_mut() = Some(draft);
-                    w.set(m.draft_text, Arc::from(said.as_str()));
+                    show_draft(w, &m);
                     v.say(w, format!("Entered, not accepted: {said}"));
                 }
                 Err(why) => v.say(w, format!("Refused: {why}. The value is not entered.")),
@@ -468,12 +533,108 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::button(w, row, "Discard material", move |w| {
             m.draft.borrow_mut().take();
             m.evidence.borrow_mut().clear();
-            w.set(m.draft_text, Arc::from("no material entered"));
+            show_draft(w, &m);
         });
     }
     {
         let m = m.clone();
         look::status(w, section, "Material draft", move |w| w.get(m.draft_text));
+    }
+
+    // The grade and lot of stock the draft describes.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Grade");
+    let grade_field = field(w, row, "Grade", "", 110.);
+    caption(w, row, "Lot");
+    let lot_field = field(w, row, "Lot", "", 90.);
+    caption(w, row, "Lot date");
+    let date_field = field(w, row, "Lot date", "", 90.);
+    caption(w, row, "Supplier evidence");
+    let supplier_field = wide(w, row, "Supplier evidence", 260.);
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Composition");
+    let composition_field = wide(w, row, "Composition", 260.);
+    caption(w, row, "Stock process");
+    let process_field = field(w, row, "Stock process", "", 120.);
+    caption(w, row, "Treatment");
+    let treatment_field = field(w, row, "Treatment", "", 80.);
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Orientation");
+    let orientation_field = field(w, row, "Orientation", "isotropic", 160.);
+    caption(w, row, "Environment");
+    let environment_field = wide(w, row, "Environment", 160.);
+    caption(w, row, "Permitted uses");
+    let uses_field = wide(w, row, "Permitted uses", 200.);
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Link grade", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let (id, revision) = (text(w, id_field), text(w, revision_field));
+            let typed = TypedGrade {
+                grade: text(w, grade_field),
+                lot: text(w, lot_field),
+                date: text(w, date_field),
+                supplier: text(w, supplier_field),
+                composition: text(w, composition_field),
+                process: text(w, process_field),
+                treatment: text(w, treatment_field),
+                orientation: text(w, orientation_field),
+                environment: text(w, environment_field),
+                uses: text(w, uses_field),
+            };
+            let linked = (|| -> Result<(MaterialRevision, bool), String> {
+                if !library::valid_id(&id) {
+                    return Err(format!(
+                        "{id:?} is no material id: lower-case letters, digits and dashes"
+                    ));
+                }
+                let grade = typed.grade()?;
+                let continuing = m
+                    .draft
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|d| d.id == id && d.revision == revision);
+                let pending = if continuing {
+                    m.evidence.borrow().clone()
+                } else {
+                    Vec::new()
+                };
+                kept_evidence(&shared.session.borrow(), &pending, &grade)?;
+                let mut draft = match m.draft.borrow().clone() {
+                    Some(d) if continuing => d,
+                    _ => MaterialRevision::new(&id, &revision)?,
+                };
+                draft.link_grade(grade)?;
+                Ok((draft, continuing))
+            })();
+            match linked {
+                Ok((draft, continuing)) => {
+                    if !continuing {
+                        m.evidence.borrow_mut().clear();
+                    }
+                    let said = draft
+                        .grade
+                        .as_ref()
+                        .map_or_else(String::new, Grade::summary);
+                    let identity = draft.identity();
+                    *m.draft.borrow_mut() = Some(draft);
+                    show_draft(w, &m);
+                    v.say(w, format!("Linked, not accepted: {identity} · {said}"));
+                }
+                Err(why) => v.say(w, format!("Refused: {why}. No grade is linked.")),
+            }
+        });
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Material grade", move |w| w.get(m.grade_text));
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Material basis", move |w| w.get(m.basis_text));
     }
 
     // Evidence: a coupon table entered here, or a pack or table read from a file.
@@ -646,6 +807,50 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         look::status(w, section, "Property answer", move |w| w.get(m.answer));
     }
 
+    // Select among the project's revisions by grade, lot, use and the basis of a property, at
+    // the operating temperature and pressure above.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Select grade");
+    let select_grade = field(w, row, "Select grade", "", 110.);
+    caption(w, row, "Select lot");
+    let select_lot = field(w, row, "Select lot", "", 90.);
+    caption(w, row, "Select use");
+    let select_use = field(w, row, "Select use", "", 110.);
+    caption(w, row, "Select property");
+    let select_property = field(w, row, "Select property", "", 130.);
+    caption(w, row, "Weakest basis");
+    let weakest_field = field(w, row, "Weakest basis", "assumed", 80.);
+    {
+        let (v, m) = (view.clone(), m.clone());
+        look::button(w, row, "Select materials", move |w| {
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let optional = |t: String| (!t.is_empty()).then_some(t);
+            let chosen = (|| -> Result<String, String> {
+                let shared = v.shared(w).ok_or("open or start a project first")?;
+                let selection = Selection {
+                    grade: optional(text(w, select_grade)),
+                    lot: optional(text(w, select_lot)),
+                    use_: optional(text(w, select_use)),
+                    property: optional(text(w, select_property)),
+                    weakest: Basis::parse(&text(w, weakest_field))?,
+                    at: OperatingPoint {
+                        kelvin: kelvin(&text(w, at_field))?,
+                        pascal: pascal(&text(w, pressure_field))?,
+                    },
+                };
+                let session = shared.session.borrow();
+                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                Ok(library::select(&library, &selection).summary())
+            })();
+            let said = chosen.unwrap_or_else(|why| format!("Refused: {why}."));
+            w.set(m.selection, Arc::from(said.as_str()));
+        });
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Material selection", move |w| w.get(m.selection));
+    }
+
     let row = look::wrap_row(w, section);
     caption(w, row, "Assign material");
     let assign_field = field(w, row, "Assign material", "pa12@1", 110.);
@@ -717,6 +922,36 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             (Ok(_), None) => "mass unavailable".to_owned(),
         };
         format!("{path} · {} · {mass}", assigned.identity())
+    });
+
+    // The grade, lot and bases of the revision assigned to the part.
+    let v = view.clone();
+    status(w, section, view, editor, "Part grade", move |w, e, _| {
+        let Some(shared) = v.shared(w) else {
+            return "no project opened".to_owned();
+        };
+        let typed = tracked_text(w, part_field);
+        let path = match target(&shared, e, &typed) {
+            Ok(path) => path,
+            Err(_) if typed.trim().is_empty() => return "no part".to_owned(),
+            Err(why) => return why,
+        };
+        let session = shared.session.borrow();
+        let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
+            Ok(library) => library,
+            Err(why) => return format!("{} does not read: {why}", library::PATH),
+        };
+        let Some(assigned) = library.assigned(&path) else {
+            return format!("{path} has no material assigned");
+        };
+        let Some(m) = library.revision(assigned) else {
+            return format!("{path} is assigned {}, which is not held", assigned.identity());
+        };
+        let grade = m
+            .grade
+            .as_ref()
+            .map_or_else(|| "no grade linked".to_owned(), Grade::summary);
+        format!("{path} · {} · {grade} · {}", assigned.identity(), m.basis_text())
     });
 
     // The steady heat study's material inputs for the part, at the operating temperature: each
@@ -813,6 +1048,71 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             }
         });
     }
+}
+
+/// A named field for a longer entry than [`field`] holds: a list, a composition, a place.
+fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
+    look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(width)),
+        name,
+        "",
+        512,
+    )
+}
+
+/// The grade fields as typed.
+struct TypedGrade {
+    grade: String,
+    lot: String,
+    date: String,
+    supplier: String,
+    composition: String,
+    process: String,
+    treatment: String,
+    orientation: String,
+    environment: String,
+    uses: String,
+}
+
+impl TypedGrade {
+    /// The grade the fields state, or the first link that is missing or malformed, by name.
+    fn grade(&self) -> Result<Grade, String> {
+        let g = Grade {
+            grade: self.grade.trim().to_owned(),
+            lot: self.lot.trim().to_owned(),
+            supplier_evidence: grade::list(&self.supplier),
+            composition: grade::composition(&self.composition)?,
+            process: self.process.trim().to_owned(),
+            treatment: self.treatment.trim().to_owned(),
+            orientation: Orientation::parse(&self.orientation)?,
+            environment: self.environment.trim().to_owned(),
+            date: self.date.trim().to_owned(),
+            permitted_uses: grade::list(&self.uses),
+        };
+        g.validate()?;
+        Ok(g)
+    }
+}
+
+/// Refuses a grade whose supplier evidence names a member under `evidence/` that neither the
+/// project nor the draft's pending evidence keeps. A certificate's reference is taken as written.
+fn kept_evidence(
+    session: &Session,
+    pending: &[(String, Vec<u8>)],
+    g: &Grade,
+) -> Result<(), String> {
+    for named in &g.supplier_evidence {
+        let kept = session.bytes_of(named).is_some() || pending.iter().any(|(p, _)| p == named);
+        if named.starts_with("evidence/") && !kept {
+            return Err(format!(
+                "Supplier evidence names {named}, which this project does not keep: import it \
+                 first, or cite the certificate by its reference"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A field's text, tracked: a status line that reads it follows it as it is typed.
@@ -955,6 +1255,8 @@ struct Read {
     imported: Vec<Imported>,
     files: Vec<(String, Vec<u8>)>,
     said: String,
+    /// The grade and lot the evidence states for its material, when it states one.
+    grade: Option<Grade>,
 }
 
 /// The coupon table the entered rows make: the header with the units, then each row as typed.
@@ -1013,6 +1315,7 @@ fn coupons(
         imported: vec![read.imported],
         files: vec![(csv_path, table), (json_path, metadata)],
         said,
+        grade: None,
     })
 }
 
@@ -1024,16 +1327,21 @@ fn pack(name: &str, bytes: Vec<u8>, material: &str, revision: &str) -> Result<Re
     }
     let pack = Pack::import(&bytes)?;
     let imported = material_import::import_material(&pack, material.trim(), revision, &path)?;
-    let said = format!(
+    let grade = material_import::import_grade(&pack, material.trim(), &path)?;
+    let mut said = format!(
         "{} row(s) of {} from pack {}, kept as {path}",
         imported.len(),
         material.trim(),
         pack.revision
     );
+    if let Some(g) = &grade {
+        said.push_str(&format!(", linked to grade {} lot {}", g.grade, g.lot));
+    }
     Ok(Read {
         imported,
         files: vec![(path, bytes)],
         said,
+        grade,
     })
 }
 
@@ -1129,6 +1437,18 @@ fn take_in(
         for imported in &read.imported {
             draft.accept_imported(imported)?;
         }
+        if let Some(stated) = &read.grade {
+            if let Some(linked) = &draft.grade
+                && linked != stated
+            {
+                return Err(format!(
+                    "the draft is linked to grade {} lot {}, and this evidence states grade {} \
+                     lot {}: another lot is another revision",
+                    linked.grade, linked.lot, stated.grade, stated.lot
+                ));
+            }
+            draft.link_grade(stated.clone())?;
+        }
         Ok((draft, read, continuing))
     })();
     match taken {
@@ -1143,9 +1463,8 @@ fn take_in(
                 }
             }
             drop(evidence);
-            let text = draft_text(&Some(draft.clone()));
             *m.draft.borrow_mut() = Some(draft);
-            w.set(m.draft_text, Arc::from(text.as_str()));
+            show_draft(w, m);
             view.say(w, format!("Entered, not accepted: {}.", read.said));
             true
         }
@@ -1186,7 +1505,7 @@ fn publish_draft(
     if publish_with(w, view, shared, what, std::slice::from_ref(change), &kept) {
         m.draft.borrow_mut().take();
         m.evidence.borrow_mut().clear();
-        w.set(m.draft_text, Arc::from("no material entered"));
+        show_draft(w, m);
     }
 }
 

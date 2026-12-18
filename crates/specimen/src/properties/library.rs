@@ -24,13 +24,22 @@
 //!   property, along a direction, at an [`OperatingPoint`], from the revision assigned to that
 //!   region — or [`Answer::Unavailable`] saying exactly why not (no assignment, no such
 //!   property, outside its range, a direction nobody measured).
+//! - **Selected by grade, lot, use and basis** (06, "Extend Laboratory's material importer and
+//!   selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication
+//!   process, treatment, orientation, environment, date and permitted uses. Separate measured
+//!   values, estimates and assumptions."). [`select`] goes through every revision the document
+//!   holds and keeps those whose linked [`Grade`] is the grade and lot asked for, permits the use
+//!   asked for, and states the property asked for at the operating point on a basis at least as
+//!   strong as the weakest one accepted ([`Basis`]: measured, then estimated, then assumed). Every
+//!   other revision is listed with the first reason it was passed over.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::grade::Grade;
 use super::material::{
-    self, Answer, MaterialRevision, OperatingPoint, Property, Source, query, query_at, to_si,
+    self, Answer, Basis, MaterialRevision, OperatingPoint, Property, Source, query, query_at, to_si,
 };
 use crate::Result;
 
@@ -153,7 +162,7 @@ fn check_source(name: &str, source: &Source) -> Result<()> {
     if source.evidence().trim().is_empty() {
         return Err(format!(
             "{name}: a {} value names its evidence (the supplier's reference, the measurement or \
-             the specimen run)",
+             the specimen run) or, for an assumption, why it is assumed",
             source.word()
         ));
     }
@@ -462,12 +471,149 @@ pub fn entered(
         uncertainty,
         valid_k,
         valid_pa: None,
+        basis: Basis::implied_by(&source),
         source,
         revision: revision.trim().to_owned(),
     };
     p.validate()?;
     check_source(&p.name, &p.source)?;
     Ok(p)
+}
+
+/// What a selection asks of every revision; an empty criterion accepts any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selection {
+    /// The grade's designation, exactly.
+    pub grade: Option<String>,
+    /// The lot, exactly.
+    pub lot: Option<String>,
+    /// A use the grade must permit.
+    pub use_: Option<String>,
+    /// A property the revision must state at [`Self::at`].
+    pub property: Option<String>,
+    /// The weakest basis accepted for [`Self::property`]: `Estimated` accepts measured values and
+    /// estimates and passes over assumptions.
+    pub weakest: Basis,
+    pub at: OperatingPoint,
+}
+
+/// A revision a selection kept, with what it rests on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selected {
+    pub assigned: Assigned,
+    pub grade: Option<Grade>,
+    /// The asked property's answer and basis, when one was asked.
+    pub property: Option<(Answer, Basis)>,
+    /// Every property of the revision, by basis.
+    pub basis: String,
+}
+
+/// What [`select`] found: the revisions kept and the ones passed over, each with why.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    pub kept: Vec<Selected>,
+    pub passed: Vec<(Assigned, String)>,
+}
+
+/// Every revision of `library` against `selection`, in material and revision order.
+pub fn select(library: &Library, selection: &Selection) -> Found {
+    fn asked(o: &Option<String>) -> Option<&str> {
+        o.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    }
+    let mut found = Found::default();
+    for (id, revisions) in &library.materials {
+        for m in revisions {
+            let assigned = Assigned {
+                material: id.clone(),
+                revision: m.revision.clone(),
+            };
+            let verdict = (|| -> std::result::Result<Option<(Answer, Basis)>, String> {
+                let needs_grade = asked(&selection.grade)
+                    .or(asked(&selection.lot))
+                    .or(asked(&selection.use_));
+                match (&m.grade, needs_grade) {
+                    (None, Some(_)) => return Err("no grade linked".into()),
+                    (None, None) => {}
+                    (Some(g), _) => {
+                        if let Some(want) = asked(&selection.grade)
+                            && g.grade.trim() != want
+                        {
+                            return Err(format!("grade {}, not {want}", g.grade));
+                        }
+                        if let Some(want) = asked(&selection.lot)
+                            && g.lot.trim() != want
+                        {
+                            return Err(format!("lot {}, not {want}", g.lot));
+                        }
+                        if let Some(want) = asked(&selection.use_)
+                            && !g.permits(want)
+                        {
+                            return Err(format!(
+                                "not permitted for {want} (permitted for {})",
+                                g.permitted_uses.join(", ")
+                            ));
+                        }
+                    }
+                }
+                let Some(name) = asked(&selection.property) else {
+                    return Ok(None);
+                };
+                let answer = query_at(m, name, None, selection.at);
+                if let Answer::Unavailable { reason, .. } = &answer {
+                    return Err(format!("{name} unavailable: {reason}"));
+                }
+                // A relation answers in its property's unit; the basis is that property's.
+                let basis = m
+                    .properties
+                    .get(name)
+                    .map_or(Basis::Estimated, |p| p.basis);
+                if !basis.at_least(selection.weakest) {
+                    return Err(format!(
+                        "{name} is {}, weaker than the {} accepted",
+                        basis.word(),
+                        selection.weakest.word()
+                    ));
+                }
+                Ok(Some((answer, basis)))
+            })();
+            match verdict {
+                Ok(property) => found.kept.push(Selected {
+                    assigned,
+                    grade: m.grade.clone(),
+                    property,
+                    basis: m.basis_text(),
+                }),
+                Err(why) => found.passed.push((assigned, why)),
+            }
+        }
+    }
+    found
+}
+
+impl Found {
+    /// The selection as a builder reads it.
+    pub fn summary(&self) -> String {
+        let total = self.kept.len() + self.passed.len();
+        if total == 0 {
+            return "the project holds no material".to_owned();
+        }
+        let mut parts = vec![format!("{} of {total} revision(s) selected", self.kept.len())];
+        for s in &self.kept {
+            let mut line = s.assigned.identity();
+            if let Some(g) = &s.grade {
+                line.push_str(&format!(" · grade {} lot {} ({})", g.grade, g.lot, g.date));
+            }
+            if let Some((answer, basis)) = &s.property {
+                line.push_str(&format!(" · {} {}", basis.word(), answer_text(answer)));
+            }
+            line.push_str(&format!(" · {}", s.basis));
+            parts.push(line);
+        }
+        for (a, why) in &self.passed {
+            parts.push(format!("passed over {}: {why}", a.identity()));
+        }
+        parts.join(" | ")
+    }
 }
 
 /// One property of a substitute against the assigned revision, at the operating point.
@@ -854,6 +1000,114 @@ mod tests {
                 .expect_err("nothing left")
                 .contains("no property")
         );
+    }
+
+    /// A 6061 sheet of lot `lot`, permitted for brackets and enclosures, with one density.
+    fn sheet(revision: &str, lot: &str, density: Property) -> MaterialRevision {
+        use crate::properties::grade::{Orientation, composition, list};
+        let mut m = MaterialRevision::new("alloy", revision).expect("an id");
+        m.accept(density).expect("accepted");
+        m.link_grade(Grade {
+            grade: "EN AW-6061".into(),
+            lot: lot.into(),
+            supplier_evidence: list("mill certificate MC-4471"),
+            composition: composition("Al 97.9 wt%; Mg 1.0 wt%; Si 0.6 wt%").expect("shares"),
+            process: "rolled sheet".into(),
+            treatment: "T6".into(),
+            orientation: Orientation::parse("1,0,0 rolling direction").expect("an axis"),
+            environment: "dry store, 20 °C".into(),
+            date: "2026-11-30".into(),
+            permitted_uses: vec!["bracket".into(), "enclosure".into()],
+        })
+        .expect("a whole grade");
+        m
+    }
+
+    #[test]
+    fn a_selection_keeps_revisions_by_grade_lot_use_and_basis_and_says_why_it_passed_others() {
+        let mut library = Library::default();
+        library.apply(&Change::Start(steel())).expect("started");
+        let measured = entered(
+            "density",
+            2700.,
+            "kg/m3",
+            Some(10.),
+            (250., 350.),
+            Source::Measured {
+                coupon: "evidence/materials/h2291.csv".into(),
+            },
+            "1",
+        )
+        .expect("whole");
+        library
+            .apply(&Change::Start(sheet("1", "H-2291", measured)))
+            .expect("started");
+        let assumed = entered(
+            "density",
+            2700.,
+            "kg/m3",
+            Some(50.),
+            (250., 350.),
+            Source::Assumed {
+                reason: "same grade as H-2291, not yet weighed".into(),
+            },
+            "2",
+        )
+        .expect("whole");
+        library
+            .apply(&Change::Revise(sheet("2", "H-2302", assumed)))
+            .expect("revised");
+        // The grade and its basis survive the document's own round trip.
+        let reread = Library::read(&library.write()).expect("reads");
+        assert_eq!(reread, library);
+
+        let ask = |grade: &str, lot: &str, use_: &str, weakest: Basis| Selection {
+            grade: Some(grade.into()),
+            lot: Some(lot.into()),
+            use_: Some(use_.into()),
+            property: Some("density".into()),
+            weakest,
+            at: OperatingPoint::at(293.15),
+        };
+        let bracket = select(&reread, &ask("EN AW-6061", "", "bracket", Basis::Estimated));
+        assert_eq!(
+            bracket.summary(),
+            "1 of 3 revision(s) selected | alloy@1 · grade EN AW-6061 lot H-2291 (2026-11-30) · \
+             measured 2700 ± 10 kg/m3 · measured: density · estimated: — · assumed: — | passed \
+             over alloy@2: density is assumed, weaker than the estimated accepted | passed over \
+             steel@1: no grade linked"
+        );
+        // Accepting assumptions keeps the second lot too; naming it keeps it alone.
+        let any = select(&reread, &ask("EN AW-6061", "", "bracket", Basis::Assumed));
+        assert_eq!(any.kept.len(), 2);
+        let lot = select(&reread, &ask("", "H-2302", "", Basis::Assumed));
+        assert_eq!(
+            lot.kept.iter().map(|s| s.assigned.identity()).collect::<Vec<_>>(),
+            vec!["alloy@2"]
+        );
+        assert!(lot.passed.contains(&(
+            Assigned::parse("alloy@1").expect("an identity"),
+            "lot H-2291, not H-2302".into()
+        )));
+        // A use the grade does not permit, a property outside its range, and nothing asked.
+        let vessel = select(&reread, &ask("", "", "pressure vessel", Basis::Assumed));
+        assert!(vessel.kept.is_empty());
+        assert!(
+            vessel.passed[0]
+                .1
+                .contains("not permitted for pressure vessel (permitted for bracket, enclosure)")
+        );
+        let hot = Selection {
+            at: OperatingPoint::at(450.),
+            ..ask("", "", "", Basis::Assumed)
+        };
+        let hot = select(&reread, &hot);
+        assert!(hot.kept.is_empty() && hot.passed.iter().all(|(_, why)| why.contains("450 K")));
+        let open = Selection {
+            property: None,
+            ..ask("", "", "", Basis::Assumed)
+        };
+        assert_eq!(select(&reread, &open).kept.len(), 3);
     }
 
     #[test]

@@ -27,6 +27,10 @@ Where a checkbox on another page mentions a measurement, that checkbox covers th
 - Repeat `module_transfer` with the intended RISC-V host and its real drivers.
 - Replace a compute module, then a storage module, one at a time. Verify the same saved placements, recent edits and Signal history after each boot. Record boot time, peak memory, transfer throughput and storage use against the selected configuration.
 
+**[Commodity](Commodity.lingua) The first divider**
+
+- Repeat the `ailuros_commodity` workflow separately with the real sensor and a second builder.
+
 **[Behavior](Behavior.lingua), the [knob](Potentiometer.lingua) and purchased parts**
 
 - Take the held-out measurements for each required physical claim on the chosen variant.

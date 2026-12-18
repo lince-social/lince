@@ -1,0 +1,256 @@
+# Ailuros 05 · the assembly, first checkbox (`05-assembly.lingua`: "After 02 and 04, use Add
+# occurrence, Mate and Check removal in the assembly. Pick faces directly in 3D. Drag a joint within
+# its limits and inspect the first collision along a removal path. Start with the bench envelope.
+# Use the board geometry once 11 is available."), through the installed controls alone.
+#
+# Three parts drawn in the Part editor, each centred on its own origin, millimetres:
+#   - base 80 × 40 × 8: x −40 to 40, y −20 to 20, z 0 to 8, occurrence 1 at the origin;
+#   - cap 20 × 10 × 5, occurrence 2 at (100, 50, 0) turned 30°: its footprint reaches
+#     10 cos 30° + 5 sin 30° = 11.1603 across x and 10 sin 30° + 5 cos 30° = 9.3301 across y;
+#   - post 10 × 10 × 10, occurrence 3 at (35, 0, 8): x 30 to 40, z 8 to 18.
+# Every number below is worked by hand from those, not read back from the view:
+#   - Framing all three spans (−40, −20, 0) to (111.1603, 59.3301, 18): a half diagonal of
+#     85.8293 mm, fitted in 0.4 × 320 px: 128 / 85.8293 = 1.49 px per mm; 50 mm is the first
+#     round length between 40 and 160 px (74.6 px). Overhead, the centre (35.5801, 19.6651) mm is
+#     pixel (240, 160), so the base's top at (−20, 0) is pixel (157.1, 189.3) and the cap's top at
+#     (100, 50) is pixel (336.1, 114.8).
+#   - Mating the base's top to the cap's top lays the cap face down on the base, centred: x −10 to
+#     10, y −5 to 5, z 8 to 13. Its prismatic joint pulls the cap straight up, 0 to 30 mm.
+#   - Dragging 100 px at 1.49 px per mm asks 67 mm: the upper limit holds it at 30 mm.
+#   - At 10 mm the cap spans z 18 to 23 and passes over the post's top (z 18) touching it: no
+#     collision, least clearance 0. At 0 mm the cap's right face (x 10) meets the post's left
+#     face (x 30) after 20 mm, both witnesses at x = 30.
+#   - The bench envelope is the workbench's offered board and its five bodies: 6 blocks.
+case ailuros_assembly
+tags interface ailuros
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Fit bench"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Fit bench*"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
+
+# Nothing is assembled yet, and the designs say what each is made of.
+wait for group "Assembly" in "Ailuros Project"
+wait for label "Assembly status" in "Ailuros Project" value "The project has no assembly yet: press Add occurrence, starting with the bench envelope."
+wait for label "Assembly designs" in "Ailuros Project" value "bench: 6 block(s)*"
+
+# The three parts.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "base"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "base · mechanical/base.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "cap"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "cap · mechanical/cap.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "20 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 1000 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "post"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "post · mechanical/post.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 1000 within 0.01
+wait for label "Assembly designs" in "Ailuros Project" value "*mechanical/base.json: 1 block(s)*mechanical/cap.json: 1 block(s)*mechanical/post.json: 1 block(s)*"
+
+# Add occurrence: one assembly, numbered in order.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/base.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (mechanical/base.json) at (0, 0, 0) mm, turned 0° about z, as one guarded edit."
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/cap.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "100, 50, 0"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 2 (mechanical/cap.json)*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/post.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "35, 0, 8"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 3 (mechanical/post.json)*"
+
+# A design the project does not hold is refused by name.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/none.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Add occurrence: the project holds no mechanical/none.json"
+
+# The overhead view frames all three at physical scale.
+click button "Assembly overhead" in "Ailuros Project"
+wait for image "Assembly view" in "Ailuros Project"
+wait for label "Assembly status" in "Ailuros Project" value "Assembly overhead · looking straight down · 1.49 px per mm at physical scale, scale bar 50 mm · occurrence 1 (mechanical/base.json), occurrence 2 (mechanical/cap.json), occurrence 3 (mechanical/post.json) · drag joint off"
+
+# Pick two faces in the view: a press that does not move picks the face under it.
+drag image "Assembly view" in "Ailuros Project" from 157 189 to 158 189
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 1 (mechanical/base.json) body top at *. Press the second face."
+drag image "Assembly view" in "Ailuros Project" from 336 115 to 337 115
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 1 (mechanical/base.json) body top at * · second face: occurrence 2 (mechanical/cap.json) body top at *"
+
+# Mate as a prismatic joint from 0 to 30 mm: the cap lies face down on the base.
+click field "Mate kind" in "Ailuros Project"
+key Ctrl+A
+type "prismatic"
+click field "Joint lower" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Joint upper" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click button "Mate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mated occurrence 1 (mechanical/base.json) body top at * to occurrence 2 (mechanical/cap.json) body top at * as prismatic (slides along the frames' z axis), as one guarded edit."
+wait for label "Mates" in "Ailuros Project" value "mate 1: occurrence 1 body top to occurrence 2 body top, prismatic from 0 to 30 mm, at 0"
+wait for label "Picked faces" in "Ailuros Project" value "No face picked: press a face in the Assembly view."
+
+# Drag the joint: the upper limit holds it.
+click button "Drag joint" in "Ailuros Project"
+wait for label "Joints" in "Ailuros Project" value "Joint 1 at 0 mm (at its lower limit) · drag joint on"
+drag image "Assembly view" in "Ailuros Project" from 240 160 to 340 160
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Joint 1 at 30 mm: held at its upper limit."
+wait for label "Joints" in "Ailuros Project" value "Joint 1 at 30 mm (at its upper limit) · drag joint on"
+click button "Drag joint" in "Ailuros Project"
+
+# Typed travel outside the limits is refused; inside, it is set.
+click field "Joint travel" in "Ailuros Project"
+key Ctrl+A
+type "40"
+click button "Set joint travel" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Set joint travel: joint 1 travels from 0 to 30 mm: 40 is outside"
+click field "Joint travel" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click button "Set joint travel" in "Ailuros Project"
+wait for label "Joints" in "Ailuros Project" value "Joint 1 at 10 mm · drag joint off"
+
+# Removal along +x: lifted 10 mm the cap clears the post's top; seated it meets the post.
+click field "Moving occurrence" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Removal along" in "Ailuros Project"
+key Ctrl+A
+type "1, 0, 0"
+click field "Removal distance" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click button "Check removal" in "Ailuros Project"
+wait for label "Removal" in "Ailuros Project" value "occurrence 2 along (1, 0, 0) for 60 mm: no collision; least clearance 0 mm"
+click field "Joint travel" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Set joint travel" in "Ailuros Project"
+wait for label "Removal" in "Ailuros Project" value "*the assembly has changed since: press Check removal again"
+click button "Check removal" in "Ailuros Project"
+wait for label "Removal" in "Ailuros Project" value "occurrence 2 along (1, 0, 0) for 60 mm: first collision after 20 mm of travel (± 0 mm), its body against occurrence 3 (mechanical/post.json) body, witnesses (30, *) and (30, *) mm"
+
+# Removal steps in order (05, the second checkbox): lifted 10 mm first, the cap passes over the
+# post touching its top. The one-step path is saved under assembly/ and loaded back.
+click field "Removal name" in "Ailuros Project"
+key Ctrl+A
+type "cap out"
+click button "Save removal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Saved removal cap out: occurrence 2, 1 step(s), in assembly/removals.json as one guarded edit."
+wait for label "Saved removals" in "Ailuros Project" value "cap out: occurrence 2 (mechanical/cap.json), 1 step(s)"
+click field "Removal along" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 1"
+click field "Removal distance" in "Ailuros Project"
+key Ctrl+A
+type "10"
+click button "Add removal step" in "Ailuros Project"
+click field "Removal along" in "Ailuros Project"
+key Ctrl+A
+type "1, 0, 0"
+click field "Removal distance" in "Ailuros Project"
+key Ctrl+A
+type "60"
+click button "Add removal step" in "Ailuros Project"
+wait for label "Removal steps" in "Ailuros Project" value "step 1: along (0, 0, 1) for 10 mm · step 2: along (1, 0, 0) for 60 mm"
+click button "Check removal" in "Ailuros Project"
+wait for label "Removal" in "Ailuros Project" value "occurrence 2 along (0, 0, 1) for 10 mm, then (1, 0, 0) for 60 mm: no collision; least clearance 0 mm"
+click button "Clear removal" in "Ailuros Project"
+wait for label "Removal steps" in "Ailuros Project" value "No removal step added: Check removal takes the typed step alone."
+click button "Load removal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded removal cap out: occurrence 2, 1 step(s). Press Check removal."
+wait for label "Removal steps" in "Ailuros Project" value "step 1: along (1, 0, 0) for 60 mm"
+click button "Check removal" in "Ailuros Project"
+wait for label "Removal" in "Ailuros Project" value "occurrence 2 along (1, 0, 0) for 60 mm: first collision after 20 mm of travel*"
+
+# The 3D view: same assembly, another camera; the picks still work there.
+click button "Assembly 3D" in "Ailuros Project"
+wait for label "Assembly status" in "Ailuros Project" value "Assembly 3D · orbit yaw 25°, pitch 35° · *"
+click button "Assembly orbit left" in "Ailuros Project"
+wait for label "Assembly status" in "Ailuros Project" value "Assembly 3D · orbit yaw 10°, pitch 35° · *"
+click button "Clear picks" in "Ailuros Project"
+wait for label "Picked faces" in "Ailuros Project" value "No face picked: press a face in the Assembly view."
+
+# The bench envelope joins the assembly, its assumed dimensions labelled.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "bench"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, -100, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 4 (bench)*"
+wait for label "Assembly assumptions" in "Ailuros Project" value "*bench: board: *thickness 8.5 mm assumed for a solderless breadboard*"

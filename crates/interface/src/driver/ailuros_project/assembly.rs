@@ -1,0 +1,1286 @@
+//! The **Assembly** editor (05): occurrences of the bench envelope, the project's parts and its
+//! board in one assembly, mates made by picking faces in 3D, a joint dragged within its limits and
+//! the first collision along a removal path.
+//!
+//! `Add occurrence` places one occurrence of the `Occurrence design` — `bench` (the workbench's
+//! board and the bodies on it), a part `mechanical/<name>.json` or a board
+//! `electronics/<name>.kicad_pcb` — at `Occurrence at` (x, y, z millimetres) turned `Occurrence
+//! turn` degrees about z, as one guarded scene edit ([`model::add_occurrence`]). `Assembly designs`
+//! says which designs the project offers and why one cannot be used.
+//!
+//! The `Assembly view` draws every occurrence at physical scale, overhead or in 3D
+//! (`Assembly overhead`, `Assembly 3D`, the orbit, zoom and `Frame assembly` buttons; a drag orbits
+//! or pans, the wheel zooms). A press that does not move picks the face under it: the first press
+//! is the first face of a mate, the second the second (`Picked faces`; `Clear picks` starts over).
+//! `Mate` joins the two picked faces as the `Mate kind` with the joint's `Joint lower` and `Joint
+//! upper` limits (millimetres, or degrees for a revolute joint) and the `Mate play`, solves where
+//! the mated occurrences then stand and writes both as one guarded edit. A joint's axis is the
+//! picked faces' common normal: a prismatic joint pulls the second face straight off the first, a
+//! revolute one turns it about the normal through the face's centre.
+//!
+//! `Drag joint` turns the view's drag into a drag of the `Joint` numbered in `Mates`: across the
+//! picture, at its scale for a slide and half a degree a pixel for a turn, held within the joint's
+//! limits (`Joints` says when a limit held it). `Set joint travel` sets it exactly and refuses a
+//! value outside them. A joint's travel is the view's, not the design's: it is never saved.
+//!
+//! `Check removal` carries the `Moving occurrence` `Removal distance` millimetres along `Removal
+//! along` past every other occurrence and reports the first collision with a witness point on each
+//! of the two occurrences, drawn in the view with the mover where it first touches
+//! ([`model::removal`]). `Add removal step` queues the typed step, so a path out is several
+//! straight steps taken in order (`Removal steps`); with none queued the typed step is the path.
+//! `Clear removal` empties both. `Save removal` keeps the steps under the `Removal name` in
+//! `assembly/removals.json` as one guarded edit ([`lince_ailuros_project::removals`]), keyed to
+//! the leaving occurrence's slot, and `Load removal` brings them back (`Saved removals`). The
+//! mates themselves travel in `assembly/scene.json`.
+//!
+//! The bench envelope comes first; a board joins once 11 has made one, and the Board editor opens
+//! it here with [`open_beside_board`].
+
+mod model;
+mod picture;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_ailuros_project::removals::{self, Removals};
+use lince_ailuros_project::scene::parse_decimal;
+use lince_ailuros_project::session::{Edit, Session};
+use lince_content::image::ImageFit;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{NodeIdx, Role, Semantics, ValueHandler, ValueSpec, WheelHandler};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::world::World;
+use lince_controls::look;
+use lince_scene::doc::Decimal;
+use lince_scene::ids::SlotId;
+
+use self::model::{Design, Member, Pick, Removal, Travel, WorldBox};
+use self::picture::{Camera, H, Marks, W};
+use super::{Castle, Shared, apply_edit, caption, group, value};
+
+/// How far a press may move and still pick, pixels.
+const STILL_PX: f64 = 2.0;
+/// A revolute joint's drag, degrees a pixel.
+const DEG_PER_PX: f64 = 0.5;
+
+fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
+    let column = look::column(w, row, 2.);
+    caption(w, column, name);
+    look::input(
+        w,
+        column,
+        LayoutStyle::default().w(Sizing::Fixed(width)),
+        name,
+        initial,
+        64,
+    )
+}
+
+/// A decimal typed in a field, or why it is none.
+fn decimal(what: &str, text: &str) -> Result<Decimal, String> {
+    let t = text.trim().trim_end_matches("mm").trim_end_matches('°').trim();
+    parse_decimal(t).ok_or_else(|| format!("{what} is {text:?}, not a decimal number"))
+}
+
+/// Three decimals typed `x, y, z`.
+fn triple(what: &str, text: &str) -> Result<[Decimal; 3], String> {
+    let parts: Vec<&str> = text.split(',').collect();
+    let [x, y, z] = parts.as_slice() else {
+        return Err(format!("{what} is {text:?}: give x, y, z"));
+    };
+    Ok([decimal(what, x)?, decimal(what, y)?, decimal(what, z)?])
+}
+
+/// A whole number typed in a field.
+fn number(what: &str, text: &str) -> Result<usize, String> {
+    text.trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| format!("{what} is {text:?}, not a number from 1"))
+}
+
+/// One removal step as typed: a direction and a distance in millimetres.
+fn typed_step(along: &str, distance: &str) -> Result<removals::Step, String> {
+    let step = removals::Step {
+        along: triple("Removal along", along)?,
+        distance_mm: decimal("Removal distance", distance)?,
+    };
+    step.direction().map_err(|e| e.to_string())?;
+    let d = step.distance_mm.to_f64();
+    if d.is_nan() || d <= 0.0 || d > removals::MAX_DISTANCE_MM {
+        return Err(format!(
+            "a removal step runs above 0 and at most {} mm, not {distance}",
+            removals::MAX_DISTANCE_MM
+        ));
+    }
+    Ok(step)
+}
+
+/// The steps added so far, or the typed step alone when none was added.
+fn steps_of(
+    added: &[removals::Step],
+    along: &str,
+    distance: &str,
+) -> Result<Vec<removals::Step>, String> {
+    if added.is_empty() {
+        Ok(vec![typed_step(along, distance)?])
+    } else {
+        Ok(added.to_vec())
+    }
+}
+
+/// What the view keeps: never saved, never part of the design.
+struct State {
+    spatial: bool,
+    cameras: [Camera; 2],
+    /// The occurrences each camera was last fitted to: a change refits it.
+    fitted: [Option<Vec<SlotId>>; 2],
+    picks: Vec<Pick>,
+    travel: Travel,
+    drag_joint: bool,
+    /// The removal steps added so far, in order; none: `Check removal` takes the typed step.
+    steps: Vec<removals::Step>,
+    /// The last removal, the turn and the travel it was checked at, and the mover at contact.
+    removal: Option<(Removal, u64, Travel, Vec<WorldBox>)>,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            spatial: true,
+            cameras: [Camera::overhead(), Camera::spatial()],
+            fitted: [None, None],
+            picks: Vec::new(),
+            travel: Travel::new(),
+            drag_joint: false,
+            steps: Vec::new(),
+            removal: None,
+        }
+    }
+}
+
+impl State {
+    fn index(&self) -> usize {
+        usize::from(self.spatial)
+    }
+    fn camera(&self) -> &Camera {
+        &self.cameras[self.index()]
+    }
+    fn camera_mut(&mut self) -> &mut Camera {
+        let i = self.index();
+        &mut self.cameras[i]
+    }
+
+    /// Frames every box when the occurrences changed since the camera was last fitted.
+    fn fit(&mut self, boxes: &[WorldBox], members: &[Member]) {
+        let i = self.index();
+        let now: Vec<SlotId> = members.iter().map(|m| m.slot).collect();
+        if self.fitted[i].as_ref() == Some(&now) {
+            return;
+        }
+        if let Some((lo, hi)) = picture::bounds(boxes) {
+            self.cameras[i].frame(lo, hi);
+        }
+        self.fitted[i] = Some(now);
+    }
+}
+
+/// The designs of the project at one turn, read once a turn.
+struct Designs {
+    turn: (String, u64),
+    found: Rc<Vec<(String, Result<Design, String>)>>,
+}
+
+#[derive(Clone, Default)]
+struct Built(Rc<RefCell<Option<Designs>>>);
+
+impl Built {
+    fn now(&self, shared: &Shared, turn: u64) -> Rc<Vec<(String, Result<Design, String>)>> {
+        let key = (shared.project.0.clone(), turn);
+        if let Some(d) = self.0.borrow().as_ref()
+            && d.turn == key
+        {
+            return d.found.clone();
+        }
+        let found = Rc::new(model::designs(&shared.project.0, turn, &shared.session.borrow()));
+        *self.0.borrow_mut() = Some(Designs {
+            turn: key,
+            found: found.clone(),
+        });
+        found
+    }
+}
+
+/// The assembly as it stands: its placement, its occurrences, every block where the joints'
+/// travel puts it, and the designs it is made of.
+struct Scene {
+    placement: SlotId,
+    members: Vec<Member>,
+    boxes: Vec<WorldBox>,
+    designs: BTreeMap<String, Design>,
+}
+
+fn scene_of(
+    session: &Session,
+    found: &[(String, Result<Design, String>)],
+    travel: &Travel,
+) -> Result<Scene, String> {
+    let doc = session.scene();
+    let Some(placement) = model::assembly(doc)? else {
+        return Err(
+            "The project has no assembly yet: press Add occurrence, starting with the bench \
+             envelope."
+                .to_owned(),
+        );
+    };
+    let members = model::members(doc, placement);
+    let designs: BTreeMap<String, Design> = found
+        .iter()
+        .filter_map(|(key, d)| d.as_ref().ok().map(|d| (key.clone(), d.clone())))
+        .collect();
+    if let Some(m) = members.iter().find(|m| !designs.contains_key(&m.design)) {
+        let why = found
+            .iter()
+            .find(|(k, _)| *k == m.design)
+            .and_then(|(_, d)| d.as_ref().err().cloned())
+            .unwrap_or_else(|| format!("the project no longer holds {}", m.design));
+        return Err(format!("Occurrence {} ({}) cannot be drawn: {why}", m.number, m.design));
+    }
+    let poses = model::poses(doc, placement, travel)?;
+    let boxes = model::world_boxes(&members, &poses, &designs);
+    Ok(Scene {
+        placement,
+        members,
+        boxes,
+        designs,
+    })
+}
+
+/// Opens the project's board in the assembly beside the Board editor: adds an occurrence of it
+/// at the assembly's origin when there is none, as one guarded edit, and says which occurrence it
+/// is. The view frames the assembly again whenever its occurrences change.
+pub(crate) fn open_beside_board(w: &mut World, view: &Rc<Castle>) {
+    let Some(shared) = view.shared(w) else {
+        return view.say(w, "Open a project first.");
+    };
+    let (key, ops) = {
+        let session = shared.session.borrow();
+        let Some(key) = session
+            .sources()
+            .keys()
+            .find(|p| p.starts_with("electronics/") && p.ends_with(".kicad_pcb"))
+            .cloned()
+        else {
+            return view.say(
+                w,
+                "This project has no board yet: press Add board from sheet first.",
+            );
+        };
+        let doc = session.scene();
+        let held = model::assembly(doc)
+            .ok()
+            .flatten()
+            .and_then(|p| model::members(doc, p).into_iter().find(|m| m.design == key));
+        if let Some(m) = held {
+            return view.say(
+                w,
+                format!(
+                    "{key} is occurrence {} of the assembly; it is in the Assembly view.",
+                    m.number
+                ),
+            );
+        }
+        if let Err(why) = model::design(&shared.project.0, w.peek(shared.turn).unwrap_or(0), &session, &key) {
+            return view.say(w, format!("Open beside the board: {why}"));
+        }
+        let zero = Decimal {
+            mantissa: 0,
+            scale: 0,
+        };
+        match model::add_occurrence(doc, &key, [zero; 3], zero) {
+            Ok((ops, _)) => (key, ops),
+            Err(why) => return view.say(w, format!("Open beside the board: {why}")),
+        }
+    };
+    let before = w.peek(shared.turn);
+    apply_edit(w, view, &shared, "Open beside the board", Edit::Scene(ops));
+    if w.peek(shared.turn) != before {
+        let n = {
+            let session = shared.session.borrow();
+            let doc = session.scene();
+            model::assembly(doc)
+                .ok()
+                .flatten()
+                .map_or(0, |p| model::members(doc, p).len())
+        };
+        view.say(
+            w,
+            format!("Opened {key} beside the board as occurrence {n} of the assembly."),
+        );
+    }
+}
+
+/// The assembly's controls, its view and its readouts.
+pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
+    let section = group(w, column, "Assembly");
+    let state: Rc<RefCell<State>> = Rc::default();
+    let tick: Signal<u64> = w.signal(0);
+    let built = Built::default();
+    let bump = move |w: &mut World| {
+        let n = w.peek(tick).unwrap_or(0);
+        w.set(tick, n.wrapping_add(1));
+    };
+
+    // Add occurrence.
+    let row = look::wrap_row(w, section);
+    let design = field(w, row, "Occurrence design", model::BENCH, 220.);
+    let at = field(w, row, "Occurrence at", "0, 0, 0", 120.);
+    let turn = field(w, row, "Occurrence turn", "0", 60.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Add occurrence", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [design, at, turn].map(|f| look::field_text(w, f));
+            let key = typed[0].trim().to_owned();
+            let made = (|| {
+                let at_mm = triple("Occurrence at", &typed[1])?;
+                let turn_deg = decimal("Occurrence turn", &typed[2])?;
+                let session = shared.session.borrow();
+                let turn = w.peek(shared.turn).unwrap_or(0);
+                model::design(&shared.project.0, turn, &session, &key)?;
+                model::add_occurrence(session.scene(), &key, at_mm, turn_deg)
+            })();
+            let (ops, slot) = match made {
+                Ok(made) => made,
+                Err(why) => return v.say(w, format!("Add occurrence: {why}")),
+            };
+            let before = w.peek(shared.turn);
+            apply_edit(w, &v, &shared, "Add occurrence", Edit::Scene(ops));
+            if w.peek(shared.turn) != before {
+                let number = {
+                    let session = shared.session.borrow();
+                    let doc = session.scene();
+                    model::assembly(doc)
+                        .ok()
+                        .flatten()
+                        .and_then(|p| model::members(doc, p).into_iter().find(|m| m.slot == slot))
+                        .map_or(0, |m| m.number)
+                };
+                v.say(
+                    w,
+                    format!(
+                        "Added occurrence {number} ({key}) at ({}) mm, turned {}° about z, as one \
+                         guarded edit.",
+                        typed[1].trim(),
+                        typed[2].trim()
+                    ),
+                );
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        let built = built.clone();
+        value(w, section, "Assembly designs", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("No project opened.");
+            };
+            let turn = w.get(shared.turn);
+            let found = built.now(&shared, turn);
+            Arc::from(designs_text(&found))
+        });
+    }
+
+    // The view's camera.
+    let cameras = look::wrap_row(w, section);
+    let change = |w: &mut World, label: &'static str, act: fn(&mut State) -> Result<String, String>| {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, cameras, label, move |w| {
+            let said = act(&mut state.borrow_mut());
+            bump(w);
+            match said {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
+        });
+    };
+    change(w, "Assembly overhead", |s| {
+        s.spatial = false;
+        Ok("Assembly overhead: looking straight down. The assembly is unchanged.".to_owned())
+    });
+    change(w, "Assembly 3D", |s| {
+        s.spatial = true;
+        Ok("Assembly 3D. The assembly is unchanged.".to_owned())
+    });
+    change(w, "Assembly orbit left", |s| {
+        s.camera_mut().orbit(-15.0, 0.0)?;
+        Ok("Orbited 15° left.".to_owned())
+    });
+    change(w, "Assembly orbit right", |s| {
+        s.camera_mut().orbit(15.0, 0.0)?;
+        Ok("Orbited 15° right.".to_owned())
+    });
+    change(w, "Assembly orbit up", |s| {
+        s.camera_mut().orbit(0.0, 10.0)?;
+        Ok("Orbited 10° up.".to_owned())
+    });
+    change(w, "Assembly orbit down", |s| {
+        s.camera_mut().orbit(0.0, -10.0)?;
+        Ok("Orbited 10° down.".to_owned())
+    });
+    change(w, "Assembly zoom in", |s| {
+        s.camera_mut().zoom(1.25);
+        Ok("Zoomed in.".to_owned())
+    });
+    change(w, "Assembly zoom out", |s| {
+        s.camera_mut().zoom(0.8);
+        Ok("Zoomed out.".to_owned())
+    });
+    change(w, "Frame assembly", |s| {
+        let i = s.index();
+        s.fitted[i] = None;
+        Ok("Framed the whole assembly.".to_owned())
+    });
+
+    let key = w.image_from_bytes(Arc::<[u8]>::from(picture::blank_png()));
+    let image = w.image(
+        section,
+        LayoutStyle::default().fixed(W as f32, H as f32),
+        Visual::NONE,
+        key,
+        ImageFit::Fill,
+    );
+    w.semantics(
+        image,
+        Semantics {
+            role: Role::Image,
+            name: Some("Assembly view".into()),
+            ..Default::default()
+        },
+    );
+
+    // Picks, mates and the joint's travel.
+    let picks = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, picks, "Clear picks", move |w| {
+            state.borrow_mut().picks.clear();
+            bump(w);
+            v.say(w, "No face picked.");
+        });
+    }
+    let mates = look::wrap_row(w, section);
+    let kind = field(w, mates, "Mate kind", "fixed", 100.);
+    let lower = field(w, mates, "Joint lower", "", 70.);
+    let upper = field(w, mates, "Joint upper", "", 70.);
+    let play = field(w, mates, "Mate play", "0", 60.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        let built = built.clone();
+        look::button(w, mates, "Mate", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [kind, lower, upper, play].map(|f| look::field_text(w, f));
+            let turn = w.peek(shared.turn).unwrap_or(0);
+            let found = built.now(&shared, turn);
+            let made = (|| {
+                let kind = model::kind(&typed[0])?;
+                let limits = match (typed[1].trim(), typed[2].trim()) {
+                    ("", "") => None,
+                    (lo, hi) => Some((decimal("Joint lower", lo)?, decimal("Joint upper", hi)?)),
+                };
+                let spec = model::MateSpec {
+                    kind,
+                    limits,
+                    play_mm: decimal("Mate play", &typed[3])?,
+                };
+                let s = state.borrow();
+                let [a, b] = s.picks.as_slice() else {
+                    return Err(format!(
+                        "pick two faces in the Assembly view first ({} picked)",
+                        s.picks.len()
+                    ));
+                };
+                let session = shared.session.borrow();
+                let scene = scene_of(&session, &found, &s.travel)?;
+                let block = |p: &Pick| {
+                    scene
+                        .members
+                        .iter()
+                        .any(|m| m.slot == p.slot)
+                        .then(|| scene.designs.get(&p.design)?.blocks.get(p.block).cloned())
+                        .flatten()
+                        .ok_or_else(|| {
+                            format!("the picked {} is gone: pick again", p.text())
+                        })
+                };
+                let ops = model::mate(
+                    session.scene(),
+                    scene.placement,
+                    a,
+                    &block(a)?,
+                    b,
+                    &block(b)?,
+                    &spec,
+                )?;
+                Ok((ops, format!("{} to {}", a.text(), b.text()), kind))
+            })();
+            let (ops, what, kind) = match made {
+                Ok(made) => made,
+                Err(why) => return v.say(w, format!("Mate: {why}")),
+            };
+            let before = w.peek(shared.turn);
+            apply_edit(w, &v, &shared, "Mate", Edit::Scene(ops));
+            if w.peek(shared.turn) != before {
+                state.borrow_mut().picks.clear();
+                bump(w);
+                v.say(
+                    w,
+                    format!(
+                        "Mated {what} as {} ({}), as one guarded edit.",
+                        kind.word(),
+                        kind.permits()
+                    ),
+                );
+            }
+        });
+    }
+    let joints = look::wrap_row(w, section);
+    let joint_field = field(w, joints, "Joint", "1", 40.);
+    let travel = field(w, joints, "Joint travel", "0", 70.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, joints, "Drag joint", move |w| {
+            let on = {
+                let mut s = state.borrow_mut();
+                s.drag_joint = !s.drag_joint;
+                s.drag_joint
+            };
+            bump(w);
+            v.say(
+                w,
+                if on {
+                    "Drag joint on: a drag across the Assembly view moves the Joint within its \
+                     limits."
+                } else {
+                    "Drag joint off: a drag turns or pans the Assembly view."
+                },
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, joints, "Set joint travel", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [joint_field, travel].map(|f| look::field_text(w, f));
+            let set = (|| {
+                let n = number("Joint", &typed[0])?;
+                let session = shared.session.borrow();
+                let doc = session.scene();
+                let placement = model::assembly(doc)?.ok_or("the project has no assembly yet")?;
+                let j = model::joint(doc, placement, n)?;
+                let shown = decimal("Joint travel", &typed[1])?.to_f64();
+                let wanted = model::solver_value(j.kind, shown);
+                if j.held(wanted).1.is_some() {
+                    return Err(format!(
+                        "joint {n} travels from {} to {} {}: {shown} is outside",
+                        model::mm(model::shown_value(j.kind, j.lower)),
+                        model::mm(model::shown_value(j.kind, j.upper)),
+                        model::shown_unit(j.kind)
+                    ));
+                }
+                let mut s = state.borrow_mut();
+                let mut moved = s.travel.clone();
+                moved.insert(j.key.clone(), wanted);
+                model::poses(doc, placement, &moved)?;
+                s.travel = moved;
+                Ok(format!(
+                    "Joint {n} at {} {}.",
+                    model::mm(shown),
+                    model::shown_unit(j.kind)
+                ))
+            })();
+            bump(w);
+            match set {
+                Ok(said) => v.say(w, said),
+                Err(why) => v.say(w, format!("Set joint travel: {why}")),
+            }
+        });
+    }
+
+    // Removal.
+    let removal = look::wrap_row(w, section);
+    let moving = field(w, removal, "Moving occurrence", "2", 40.);
+    let along = field(w, removal, "Removal along", "0, 0, 1", 100.);
+    let distance = field(w, removal, "Removal distance", "50", 70.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, removal, "Add removal step", move |w| {
+            let typed = [along, distance].map(|f| look::field_text(w, f));
+            let added = typed_step(&typed[0], &typed[1]).and_then(|step| {
+                let mut s = state.borrow_mut();
+                if s.steps.len() >= model::MAX_STEPS {
+                    return Err(format!("a removal takes at most {} steps", model::MAX_STEPS));
+                }
+                s.steps.push(step);
+                Ok(s.steps.len())
+            });
+            bump(w);
+            match added {
+                Ok(n) => v.say(w, format!("Removal step {n} added.")),
+                Err(why) => v.say(w, format!("Add removal step: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        let built = built.clone();
+        look::button(w, removal, "Check removal", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [moving, along, distance].map(|f| look::field_text(w, f));
+            let turn = w.peek(shared.turn).unwrap_or(0);
+            let found = built.now(&shared, turn);
+            let checked = (|| {
+                let n = number("Moving occurrence", &typed[0])?;
+                let steps = steps_of(&state.borrow().steps, &typed[1], &typed[2])?;
+                let travel = state.borrow().travel.clone();
+                let session = shared.session.borrow();
+                let scene = scene_of(&session, &found, &travel)?;
+                if !scene.members.iter().any(|m| m.number == n) {
+                    return Err(format!(
+                        "the assembly has {} occurrence(s); there is no occurrence {n}",
+                        scene.members.len()
+                    ));
+                }
+                let path: Vec<(model::V3, f64)> = steps
+                    .iter()
+                    .map(|s| (s.along.map(Decimal::to_f64), s.distance_mm.to_f64()))
+                    .collect();
+                let r = model::removal(&scene.boxes, n, &path)?;
+                let ghost = r.first.as_ref().map_or_else(Vec::new, |c| {
+                    let shift = r.shift_at(c.travel_mm);
+                    scene
+                        .boxes
+                        .iter()
+                        .filter(|b| b.number == n)
+                        .map(|b| WorldBox {
+                            centre: [0, 1, 2].map(|k| b.centre[k] + shift[k]),
+                            ..b.clone()
+                        })
+                        .collect()
+                });
+                Ok((r, travel, ghost))
+            })();
+            match checked {
+                Ok((r, travel, ghost)) => {
+                    let said = model::removal_text(&r);
+                    state.borrow_mut().removal = Some((r, turn, travel, ghost));
+                    bump(w);
+                    v.say(w, format!("Check removal: {said}"));
+                }
+                Err(why) => v.say(w, format!("Check removal: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, removal, "Clear removal", move |w| {
+            {
+                let mut s = state.borrow_mut();
+                s.removal = None;
+                s.steps.clear();
+            }
+            bump(w);
+            v.say(w, "No removal step and no removal path.");
+        });
+    }
+
+    // The removal steps saved under assembly/, by name.
+    let saved = look::wrap_row(w, section);
+    let name = field(w, saved, "Removal name", "out", 120.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, saved, "Save removal", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [name, moving, along, distance].map(|f| look::field_text(w, f));
+            let made = (|| {
+                let n = number("Moving occurrence", &typed[1])?;
+                let steps = steps_of(&state.borrow().steps, &typed[2], &typed[3])?;
+                let session = shared.session.borrow();
+                let doc = session.scene();
+                let placement = model::assembly(doc)?.ok_or("the project has no assembly yet")?;
+                let leaving = model::members(doc, placement)
+                    .into_iter()
+                    .find(|m| m.number == n)
+                    .ok_or_else(|| format!("the assembly has no occurrence {n}"))?;
+                let mut all = Removals::read_or_empty(session.bytes_of(removals::PATH))
+                    .map_err(|e| e.to_string())?;
+                let label = typed[0].trim().to_owned();
+                all.put(removals::Removal {
+                    name: label.clone(),
+                    placement,
+                    moving: vec![leaving.slot],
+                    steps: steps.clone(),
+                })
+                .map_err(|e| e.to_string())?;
+                let bytes = all.write().map_err(|e| e.to_string())?;
+                Ok((bytes, label, n, steps.len()))
+            })();
+            let (bytes, label, n, count) = match made {
+                Ok(made) => made,
+                Err(why) => return v.say(w, format!("Save removal: {why}")),
+            };
+            let before = w.peek(shared.turn);
+            apply_edit(
+                w,
+                &v,
+                &shared,
+                "Save removal",
+                Edit::Source {
+                    path: removals::PATH.to_owned(),
+                    bytes,
+                },
+            );
+            if w.peek(shared.turn) != before {
+                v.say(
+                    w,
+                    format!(
+                        "Saved removal {label}: occurrence {n}, {count} step(s), in {} as one \
+                         guarded edit.",
+                        removals::PATH
+                    ),
+                );
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, saved, "Load removal", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let label = look::field_text(w, name).trim().to_owned();
+            let loaded = (|| {
+                let session = shared.session.borrow();
+                let all = Removals::read_or_empty(session.bytes_of(removals::PATH))
+                    .map_err(|e| e.to_string())?;
+                let r = all
+                    .get(&label)
+                    .ok_or_else(|| format!("{} holds no removal named {label:?}", removals::PATH))?;
+                let doc = session.scene();
+                let number = model::members(doc, r.placement)
+                    .into_iter()
+                    .find(|m| r.moving == [m.slot])
+                    .map(|m| m.number)
+                    .ok_or_else(|| {
+                        format!("the occurrence removal {label:?} moves is no longer in the assembly")
+                    })?;
+                Ok((number, r.steps.clone()))
+            })();
+            match loaded {
+                Ok((number, steps)) => {
+                    let count = steps.len();
+                    {
+                        let mut s = state.borrow_mut();
+                        s.steps = steps;
+                        s.removal = None;
+                    }
+                    w.set_field_text(moving, &number.to_string());
+                    bump(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Loaded removal {label}: occurrence {number}, {count} step(s). \
+                             Press Check removal."
+                        ),
+                    );
+                }
+                Err(why) => v.say(w, format!("Load removal: {why}")),
+            }
+        });
+    }
+
+    // A drag orbits the 3D view or pans the overhead one, or with Drag joint on moves the joint;
+    // a press that does not move picks the face under it; the wheel zooms.
+    {
+        let v = view.clone();
+        let st = state.clone();
+        let built = built.clone();
+        let start: Rc<RefCell<Option<Press>>> = Rc::default();
+        let dragged: ValueHandler = Rc::new(
+            move |w: &mut World, _: NodeIdx, at: [f32; 2], phase: lince_wire::ValuePhase| {
+                use lince_wire::ValuePhase;
+                let at = [
+                    f64::from(at[0]) * f64::from(W),
+                    f64::from(at[1]) * f64::from(H),
+                ];
+                match phase {
+                    ValuePhase::Begin => {
+                        let s = st.borrow();
+                        let joint = if s.drag_joint {
+                            Some(joint_under(w, &v, joint_field))
+                        } else {
+                            None
+                        };
+                        let joint = joint.map(|j| {
+                            j.map(|j| {
+                                let from = s.travel.get(&j.key).copied().unwrap_or(0.0);
+                                (j, from)
+                            })
+                        });
+                        *start.borrow_mut() = Some(Press {
+                            at,
+                            camera: *s.camera(),
+                            moved: false,
+                            joint,
+                            held: None,
+                        });
+                    }
+                    ValuePhase::Move => {
+                        let mut press = start.borrow_mut();
+                        let Some(p) = press.as_mut() else {
+                            return;
+                        };
+                        let (dx, dy) = (at[0] - p.at[0], at[1] - p.at[1]);
+                        p.moved |= dx.abs() > STILL_PX || dy.abs() > STILL_PX;
+                        // A press that has not moved yet is still a pick: the view stays put.
+                        if !p.moved {
+                            return;
+                        }
+                        let mut s = st.borrow_mut();
+                        match &p.joint {
+                            Some(Ok((j, from))) => {
+                                let step = match j.kind {
+                                    lince_scene::doc::mount::MateKind::Revolute => dx * DEG_PER_PX,
+                                    _ => model::solver_value(j.kind, dx / p.camera.px_per_mm),
+                                };
+                                let (value, held) = j.held(from + step);
+                                p.held = held;
+                                s.travel.insert(j.key.clone(), value);
+                            }
+                            Some(Err(_)) => {}
+                            None => {
+                                let mut moved = p.camera;
+                                if moved.overhead {
+                                    moved.pan(-dx, dy);
+                                } else {
+                                    let _ = moved.orbit(-dx * 0.5, dy * 0.3);
+                                }
+                                *s.camera_mut() = moved;
+                            }
+                        }
+                        drop(s);
+                        drop(press);
+                        bump(w);
+                    }
+                    ValuePhase::End => {
+                        let Some(p) = start.borrow_mut().take() else {
+                            return;
+                        };
+                        if let Some(joint) = &p.joint {
+                            let said = match joint {
+                                Err(why) => format!("Drag joint: {why}"),
+                                Ok((j, _)) => {
+                                    let now =
+                                        st.borrow().travel.get(&j.key).copied().unwrap_or(0.0);
+                                    joint_said(j, now, p.held)
+                                }
+                            };
+                            bump(w);
+                            return v.say(w, said);
+                        }
+                        if p.moved {
+                            return;
+                        }
+                        let Some(shared) = v.shared(w) else {
+                            return;
+                        };
+                        let turn = w.get(shared.turn);
+                        let found = built.now(&shared, turn);
+                        let (camera, travel) = {
+                            let s = st.borrow();
+                            (*s.camera(), s.travel.clone())
+                        };
+                        let scene = match scene_of(&shared.session.borrow(), &found, &travel) {
+                            Ok(scene) => scene,
+                            Err(why) => return v.say(w, why),
+                        };
+                        let (from, dir) = camera.ray(p.at);
+                        match model::pick(&scene.boxes, from, dir) {
+                            Some(pick) => {
+                                let said = {
+                                    let mut s = st.borrow_mut();
+                                    if s.picks.len() >= 2 {
+                                        s.picks.clear();
+                                    }
+                                    s.picks.push(pick.clone());
+                                    let which = if s.picks.len() == 1 { "First" } else { "Second" };
+                                    format!("{which} face: {}.", pick.text())
+                                };
+                                bump(w);
+                                v.say(w, said);
+                            }
+                            None => v.say(w, "No face under the pointer."),
+                        }
+                    }
+                }
+            },
+        );
+        let zoomed = state.clone();
+        let wheel: WheelHandler = Rc::new(move |w: &mut World, _: NodeIdx, steps: [f32; 2]| {
+            zoomed
+                .borrow_mut()
+                .camera_mut()
+                .zoom(0.8f64.powf(f64::from(steps[1])));
+            bump(w);
+        });
+        let h = w.rows.handlers.entry(image).or_default();
+        h.value = Some((
+            ValueSpec {
+                axes: [true, true],
+                ..Default::default()
+            },
+            dragged,
+        ));
+        h.wheel = Some(wheel);
+        w.hit_dirty.insert(w.rows.item[image as usize]);
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        let built = built.clone();
+        w.effect(move |w| {
+            let _ = w.get(tick);
+            let drawn = match v.shared(w) {
+                Some(shared) => {
+                    let turn = w.get(shared.turn);
+                    let found = built.now(&shared, turn);
+                    let mut s = state.borrow_mut();
+                    match scene_of(&shared.session.borrow(), &found, &s.travel) {
+                        Ok(scene) => {
+                            s.fit(&scene.boxes, &scene.members);
+                            let marks = marks_of(&s, turn);
+                            picture::render(&scene.boxes, s.camera(), &marks)
+                        }
+                        Err(_) => picture::render(&[], s.camera(), &Marks::default()),
+                    }
+                }
+                None => picture::render(&[], &Camera::spatial(), &Marks::default()),
+            };
+            w.set_image_pixels(key, [W, H], drawn.into());
+        });
+    }
+
+    let line = |w: &mut World,
+                name: &str,
+                text: fn(&State, &Scene, &Session, u64) -> String| {
+        let v = view.clone();
+        let state = state.clone();
+        let built = built.clone();
+        value(w, section, name, move |w| {
+            let _ = w.get(tick);
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("No project opened.");
+            };
+            let turn = w.get(shared.turn);
+            let found = built.now(&shared, turn);
+            let s = state.borrow();
+            let session = shared.session.borrow();
+            let said = match scene_of(&session, &found, &s.travel) {
+                Ok(scene) => text(&s, &scene, &session, turn),
+                Err(why) => why,
+            };
+            Arc::from(said)
+        })
+    };
+    line(w, "Assembly status", |s, scene, _, _| status_text(s, scene));
+    line(w, "Picked faces", |s, _, _, _| picks_text(&s.picks));
+    line(w, "Mates", |s, scene, session, _| {
+        mates_text(session, scene, &s.travel)
+    });
+    line(w, "Joints", |s, scene, session, _| {
+        joints_text(session, scene, &s.travel, s.drag_joint)
+    });
+    line(w, "Removal steps", |s, _, _, _| steps_text(&s.steps));
+    line(w, "Removal", |s, _, _, turn| removal_status(s, turn));
+    line(w, "Saved removals", |_, scene, session, _| saved_text(session, scene));
+    line(w, "Assembly assumptions", |_, scene, _, _| assumptions_text(scene));
+}
+
+/// One press on the view: where, the camera then, whether it moved, and the joint it drags.
+struct Press {
+    at: [f64; 2],
+    camera: Camera,
+    moved: bool,
+    joint: Option<Result<(model::Joint, f64), String>>,
+    /// The limit that held the joint during the drag.
+    held: Option<&'static str>,
+}
+
+/// The joint the `Joint` field names, or why none can be dragged.
+fn joint_under(w: &mut World, view: &Rc<Castle>, field: NodeIdx) -> Result<model::Joint, String> {
+    let n = number("Joint", &look::field_text(w, field))?;
+    let shared = view.shared(w).ok_or("open a project first")?;
+    let session = shared.session.borrow();
+    let doc = session.scene();
+    let placement = model::assembly(doc)?.ok_or("the project has no assembly yet")?;
+    model::joint(doc, placement, n)
+}
+
+fn joint_said(j: &model::Joint, now: f64, held: Option<&'static str>) -> String {
+    let at = format!(
+        "Joint {} at {} {}",
+        j.number,
+        model::mm(model::shown_value(j.kind, now)),
+        model::shown_unit(j.kind)
+    );
+    match held {
+        Some(limit) => format!("{at}: held at its {limit} limit."),
+        None => format!("{at}."),
+    }
+}
+
+fn marks_of(s: &State, turn: u64) -> Marks {
+    let mut marks = Marks {
+        picked: s.picks.iter().map(|p| (p.number, p.block, p.face)).collect(),
+        ..Marks::default()
+    };
+    if let Some((r, at, travel, ghost)) = &s.removal
+        && *at == turn
+        && *travel == s.travel
+    {
+        marks.ghost = ghost.clone();
+        if let Some(c) = &r.first {
+            marks.witness = c.witness_mm.to_vec();
+        }
+    }
+    marks
+}
+
+fn designs_text(found: &[(String, Result<Design, String>)]) -> String {
+    found
+        .iter()
+        .map(|(key, d)| match d {
+            Ok(d) => format!("{key}: {} block(s)", d.blocks.len()),
+            Err(why) => format!("{key}: cannot be used: {why}"),
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn status_text(s: &State, scene: &Scene) -> String {
+    let c = s.camera();
+    let look = if c.overhead {
+        "Assembly overhead · looking straight down".to_owned()
+    } else {
+        format!(
+            "Assembly 3D · orbit yaw {}°, pitch {}°",
+            model::mm(c.yaw_deg),
+            model::mm(c.pitch_deg)
+        )
+    };
+    let occurrences = scene
+        .members
+        .iter()
+        .map(|m| format!("occurrence {} ({})", m.number, m.design))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "{look} · {:.2} px per mm at physical scale, scale bar {} mm · {occurrences} · drag \
+         joint {}",
+        c.px_per_mm,
+        model::mm(picture::scale_bar(c.px_per_mm)),
+        if s.drag_joint { "on" } else { "off" }
+    )
+}
+
+fn picks_text(picks: &[Pick]) -> String {
+    match picks {
+        [] => "No face picked: press a face in the Assembly view.".to_owned(),
+        [a] => format!("First face: {}. Press the second face.", a.text()),
+        [a, b, ..] => format!("First face: {} · second face: {}", a.text(), b.text()),
+    }
+}
+
+fn mates_text(session: &Session, scene: &Scene, travel: &Travel) -> String {
+    let doc = session.scene();
+    let numbers: BTreeMap<SlotId, usize> = scene.members.iter().map(|m| (m.slot, m.number)).collect();
+    let name = |path: &[SlotId]| match path {
+        [slot] => numbers
+            .get(slot)
+            .map_or_else(|| "?".to_owned(), |n| format!("occurrence {n}")),
+        _ => "?".to_owned(),
+    };
+    let mates = doc
+        .placements
+        .get(&scene.placement)
+        .map(|p| p.mates.clone())
+        .unwrap_or_default();
+    if mates.is_empty() {
+        return "No mates: pick two faces and press Mate.".to_owned();
+    }
+    mates
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let mut text = format!(
+                "mate {}: {} {} to {} {}, {}",
+                i + 1,
+                name(m.a.path.as_slice()),
+                m.a.frame.name,
+                name(m.b.path.as_slice()),
+                m.b.frame.name,
+                m.kind.word()
+            );
+            if m.kind.travels() {
+                let key = (m.a.path.clone(), m.b.path.clone());
+                let now = travel.get(&key).copied().unwrap_or(0.0);
+                text.push_str(&format!(
+                    " from {} to {} {}, at {}",
+                    model::mm(model::shown_value(m.kind, m.limits.lower.to_f64())),
+                    model::mm(model::shown_value(m.kind, m.limits.upper.to_f64())),
+                    model::shown_unit(m.kind),
+                    model::mm(model::shown_value(m.kind, now))
+                ));
+            }
+            text
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn joints_text(session: &Session, scene: &Scene, travel: &Travel, dragging: bool) -> String {
+    let doc = session.scene();
+    let count = doc
+        .placements
+        .get(&scene.placement)
+        .map_or(0, |p| p.mates.len());
+    let joints: Vec<String> = (1..=count)
+        .filter_map(|n| model::joint(doc, scene.placement, n).ok())
+        .map(|j| {
+            let now = travel.get(&j.key).copied().unwrap_or(0.0);
+            let at = joint_said(&j, now, None);
+            let at = at.trim_end_matches('.');
+            let edge = if now <= j.lower {
+                " (at its lower limit)"
+            } else if now >= j.upper {
+                " (at its upper limit)"
+            } else {
+                ""
+            };
+            format!("{at}{edge}")
+        })
+        .collect();
+    if joints.is_empty() {
+        return "No joint: a revolute, prismatic or cylindrical mate travels.".to_owned();
+    }
+    format!(
+        "{} · drag joint {}",
+        joints.join(" · "),
+        if dragging { "on" } else { "off" }
+    )
+}
+
+fn removal_status(s: &State, turn: u64) -> String {
+    match &s.removal {
+        None => "No removal checked: give the moving occurrence, a direction and a distance, then \
+                 press Check removal."
+            .to_owned(),
+        Some((r, at, travel, _)) if *at == turn && *travel == s.travel => model::removal_text(r),
+        Some((r, _, _, _)) => format!(
+            "{} · the assembly has changed since: press Check removal again",
+            model::removal_text(r)
+        ),
+    }
+}
+
+fn steps_text(steps: &[removals::Step]) -> String {
+    if steps.is_empty() {
+        return "No removal step added: Check removal takes the typed step alone.".to_owned();
+    }
+    steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            format!(
+                "step {}: along ({}, {}, {}) for {} mm",
+                i + 1,
+                s.along[0],
+                s.along[1],
+                s.along[2],
+                s.distance_mm
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn saved_text(session: &Session, scene: &Scene) -> String {
+    let all = match Removals::read_or_empty(session.bytes_of(removals::PATH)) {
+        Ok(all) => all,
+        Err(why) => return format!("{} cannot be read: {why}", removals::PATH),
+    };
+    if all.removals.is_empty() {
+        return format!("No removal saved in {}.", removals::PATH);
+    }
+    all.removals
+        .iter()
+        .map(|r| {
+            let who = scene
+                .members
+                .iter()
+                .find(|m| r.placement == scene.placement && r.moving == [m.slot])
+                .map_or_else(
+                    || "an occurrence no longer in the assembly".to_owned(),
+                    |m| format!("occurrence {} ({})", m.number, m.design),
+                );
+            format!("{}: {who}, {} step(s)", r.name, r.steps.len())
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn assumptions_text(scene: &Scene) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    for m in &scene.members {
+        if let Some(d) = scene.designs.get(&m.design)
+            && !seen.iter().any(|k| *k == d.key)
+        {
+            seen.push(d.key.clone());
+        }
+    }
+    let lines: Vec<String> = seen
+        .iter()
+        .filter_map(|k| scene.designs.get(k))
+        .flat_map(|d| d.assumed.iter().map(move |a| format!("{}: {a}", d.key)))
+        .collect();
+    if lines.is_empty() {
+        "Every dimension is read from a source.".to_owned()
+    } else {
+        lines.join(" · ")
+    }
+}
+
+#[cfg(test)]
+mod tests;

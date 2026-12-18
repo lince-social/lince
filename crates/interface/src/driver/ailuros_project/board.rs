@@ -11,7 +11,10 @@
 //! `Route net` lays one net from pad to pad: a track on the `First layer`, a through via at `Via
 //! X`, `Via Y` when the route changes layer, and a track on the `Last layer`. A pad that is not on
 //! the net, or a track on a layer its pad does not reach, is refused by name. `Flip part` turns a
-//! part over onto the other face through the KiCad writer's own flip.
+//! part over onto the other face through the KiCad writer's own flip. `Move part` moves the `Part`
+//! to `Move X`, `Move Y` millimetres on its face and turn, one guarded edit; an anchor off the
+//! board outline is refused. A move changes copper: the nets each pad carries stay, the tracks to
+//! it do not follow, and `Board` says which nets are then open.
 //!
 //! The `Board drawing` shows the board twice: on the left as seen from the front, on the right as
 //! seen from the back, mirrored as a person turning the board over sees it. A pad drawn filled is on
@@ -19,7 +22,7 @@
 //! is a line and a via a ring with a dot. The selected terminal is boxed on every face it is on:
 //! every pad of the function the one selection names, whether that is a pad of the board or a
 //! sheet pin of a part placed on it, so a repeated ground or an exposed thermal pad shows with its
-//! pin, and a flipped part's pads show on the back. `Selected terminal` names it. `Board` states
+//! pin, and a flipped part's pads show on the back. `Board terminal` names it. `Board` states
 //! the placements, their faces and whether each net is joined in copper, and `Cross-section` the
 //! stack from the front down with what lies on each copper layer.
 //!
@@ -28,7 +31,9 @@
 //! the project. `Jump to sheet pin` follows the selected pad's placement path to the sheet pin it
 //! answers to and selects that.
 //!
-//! Opening 05 beside the board to check fit waits for 05's assembly view.
+//! `Open 05 beside the board` places the project's board in the assembly (05) as one guarded edit,
+//! when it is not there yet, and says which occurrence it is, so fit is checked against the
+//! mechanical parts beside it ([`super::assembly::open_beside_board`]).
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -413,7 +418,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
-        look::status(w, section, "Selected terminal", move |w| {
+        look::status(w, section, "Board terminal", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("no project opened");
             };
@@ -597,6 +602,37 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        let row = look::wrap_row(w, section);
+        let move_x = field(w, row, "Move X", "", 50.);
+        let move_y = field(w, row, "Move Y", "", 50.);
+        let v = view.clone();
+        look::button(w, row, "Move part", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let reference = look::field_text(w, part).trim().to_owned();
+            let typed = [move_x, move_y].map(|f| look::field_text(w, f));
+            let moved = the_board(&shared).and_then(|(_, name, board)| {
+                let to = [length("move x", &typed[0])?, length("move y", &typed[1])?];
+                move_part(&board, &name, &reference, to).map(|edit| (edit, to))
+            });
+            match moved {
+                Err(why) => v.say(w, format!("Not moved: {why}")),
+                Ok((edit, to)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!(
+                        "Move {reference} to ({}, {}) mm",
+                        nm_to_mm(to[0]),
+                        nm_to_mm(to[1])
+                    ),
+                    Edit::Sheet(vec![edit]),
+                ),
+            }
+        });
+    }
+    {
         let v = view.clone();
         look::button(w, row, "Jump to sheet pin", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -642,6 +678,51 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    {
+        let v = view.clone();
+        look::button(w, row, "Open 05 beside the board", move |w| {
+            super::assembly::open_beside_board(w, &v);
+        });
+    }
+}
+
+/// The edit that moves part `reference` of `board` (the KiCad file `name`) to `to`, on the face
+/// and at the turn it already has. Refused when the board has no such part or `to` is off the
+/// board outline.
+pub(super) fn move_part(
+    board: &BoardFile,
+    name: &str,
+    reference: &str,
+    to: Point,
+) -> Result<kicad_edit::Edit, String> {
+    let placement = board
+        .placements()
+        .iter()
+        .find(|p| p.reference() == Some(reference))
+        .ok_or_else(|| format!("the board has no part {reference:?}"))?;
+    let outline = layout::design(board)?.design.board;
+    if (0..2).any(|k| to[k] < outline.min[k] || to[k] > outline.max[k]) {
+        return Err(format!(
+            "({}, {}) mm is off the board outline ({}, {})–({}, {}) mm",
+            nm_to_mm(to[0]),
+            nm_to_mm(to[1]),
+            nm_to_mm(outline.min[0]),
+            nm_to_mm(outline.min[1]),
+            nm_to_mm(outline.max[0]),
+            nm_to_mm(outline.max[1])
+        ));
+    }
+    Ok(kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Placement {
+            uuid: placement.uuid.clone(),
+        },
+        change: Change::MoveFootprint {
+            to,
+            rotation_mdeg: placement.rotation_mdeg,
+            side: placement.side,
+        },
+    })
 }
 
 /// The board seen from the front (left) and from the back (right, mirrored left to right), with
@@ -810,6 +891,30 @@ mod tests {
             selected_terminal(&sheet_files, Some(&by_pad), &path, &flipped),
             Ok(expected)
         );
+        // Move part: R2 to (30, 10) mm on the back it was flipped to; its pads keep their nets.
+        let to = [mm_to_nm("30", "x").expect("x"), mm_to_nm("10", "y").expect("y")];
+        let moved = move_part(&flipped, &new.file, "R2", to).expect("a move");
+        let mut files = BTreeMap::from([(
+            new.file.clone(),
+            lince_ecad::kicad::sexpr::Source::parse(&new.file, flipped.bytes()).expect("source"),
+        )]);
+        let staged = kicad_edit::apply(&mut files, &[moved]).expect("moved");
+        let after = BoardFile::parse(&new.file, &staged.bytes[&new.file]).expect("parsed");
+        let r2_after = after.placement(&picked.footprint).expect("R2");
+        let r2_before = flipped.placement(&picked.footprint).expect("R2");
+        assert_eq!(r2_after.at, to);
+        assert_eq!(r2_after.side, Side::Bottom);
+        assert_eq!(r2_after.nets, r2_before.nets);
+        assert!(board_text(&new.file, &after).contains("R2 back at (30, 10) mm"));
+        assert_eq!(
+            move_part(&flipped, &new.file, "R2", [to[0] * 2, to[1]]).map(|_| ()),
+            Err("(60, 10) mm is off the board outline (0, 0)–(40, 20) mm".to_owned())
+        );
+        assert_eq!(
+            move_part(&flipped, &new.file, "R9", to).map(|_| ()),
+            Err("the board has no part \"R9\"".to_owned())
+        );
+
         // A pad of another board names nothing here.
         let elsewhere = ObjectKey::BoardPad {
             board: "electronics/other.kicad_pcb".to_owned(),

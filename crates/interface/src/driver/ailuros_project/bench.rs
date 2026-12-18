@@ -52,8 +52,11 @@ use lince_controls::look;
 use super::project::Content;
 use super::{Castle, caption, group};
 
-mod assembly;
+pub(super) mod assembly;
+mod libraries;
+mod parts;
 mod protoboard;
+mod seat;
 
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
 /// last check and plan, and the state of the bench, sheet, library and detail editors.
@@ -375,9 +378,12 @@ pub(crate) fn sheet_file(shared: &Rc<super::Shared>) -> Option<String> {
         .cloned()
 }
 
-/// The Protoboard group, then the Bench group.
+/// The Protoboard group, the Parts group that stages a part on it, then the Bench group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
-    protoboard::controls(w, body, view);
+    // What the Parts group draws over the Protoboard view's holes, and the holes a drag drops on.
+    let overlay = parts::Overlay::new(w);
+    protoboard::controls(w, body, view, &overlay);
+    parts::controls(w, body, view, &overlay);
     let section = group(w, body, "Bench controls");
     assembly::controls(w, section, view);
     typed(w, section, view);

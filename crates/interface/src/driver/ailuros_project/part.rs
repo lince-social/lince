@@ -19,6 +19,13 @@
 //! bore, the same typed dimension fields and the same `Solid properties` line, now driven by the
 //! project's own feature history instead of the fixed bracket.
 //!
+//! **Removing a referenced edge.** `Add chamfer` breaks one vertical edge of the body, so the
+//! chamfer references it. `Remove reference` previews the removal of any reference the part shows
+//! (`3/edge:left-front`): the preview is not acceptable until every dependent feature has a repair,
+//! and `Repair choices` lists them. `Choose repair` (by number or as written) previews the removal
+//! again with that repair; `Accept change` saves it, and the project's `Undo` takes it back with
+//! every original feature identity, since nothing is renumbered.
+//!
 //! **Kernels qualified on the builder's own part.** `Compare kernels` reads the open part's
 //! features as a plain plate ([`cad::plain_plate`]), derives the kernel trial and its closed form
 //! from them ([`kernels::analytic_of`]) and runs the comparison over the STEP named in `Part STEP`,
@@ -50,7 +57,9 @@ use lince_controls::look;
 use lince_laboratory::bracket::Sketch;
 use lince_laboratory::bracket::kernels::{self, Analytic, Comparison, Shape, Verdict};
 use lince_worker::Cancel;
-use lince_world::cad::edit::{self as part_edit, Change, MountChange, Preview, number};
+use lince_world::cad::edit::{
+    self as part_edit, Change, MountChange, Preview, number, parse_reference, repair_text,
+};
 use lince_world::cad::history::{self as cad, Built, FeatureId, FeatureKind, History, Parameter};
 
 use super::{Castle, Shared, caption, group};
@@ -534,6 +543,89 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
+
+    // A chamfer on a vertical edge, and removing a referenced edge or face with a repair.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Chamfer edge");
+    let chamfer_field = field(w, row, "Chamfer edge", "left-front", 90.);
+    caption(w, row, "Chamfer distance");
+    let distance_field = field(w, row, "Chamfer distance", "2 mm", 70.);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Add chamfer", move |w| {
+            let (edge, distance) = (
+                look::field_text(w, chamfer_field),
+                look::field_text(w, distance_field),
+            );
+            propose(w, &v, &e, move |_| {
+                Ok(Change::Chamfer {
+                    edge,
+                    distance: length(&distance)?,
+                })
+            });
+        });
+    }
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Removed reference");
+    let removed_field = field(w, row, "Removed reference", "", 140.);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Remove reference", move |w| {
+            let text = look::field_text(w, removed_field);
+            propose(w, &v, &e, move |_| {
+                Ok(Change::Remove {
+                    reference: parse_reference(&text).map_err(|e| e.to_string())?,
+                    repairs: Vec::new(),
+                })
+            });
+        });
+    }
+    caption(w, row, "Repair choice");
+    let repair_field = field(w, row, "Repair choice", "", 220.);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Choose repair", move |w| {
+            let typed = look::field_text(w, repair_field);
+            let pending = e.proposal.borrow().clone();
+            let change = match pending.as_ref().map(|p| (&p.preview.change, &p.preview.repairs)) {
+                Some((Change::Remove { reference, repairs }, offered)) => {
+                    match chosen_repair(&typed, offered) {
+                        Ok(choice) => {
+                            let mut repairs = repairs.clone();
+                            repairs.push(choice);
+                            Change::Remove {
+                                reference: reference.clone(),
+                                repairs,
+                            }
+                        }
+                        Err(why) => {
+                            return v.say(w, format!("Refused: {why}. The part is unchanged."));
+                        }
+                    }
+                }
+                _ => {
+                    return v.say(
+                        w,
+                        "There is no removal waiting for a repair: press Remove reference first.",
+                    );
+                }
+            };
+            propose(w, &v, &e, move |_| Ok(change));
+        });
+    }
+    status(w, section, view, &editor, "Repair choices", |_, editor, _| {
+        match editor.proposal.borrow().as_ref() {
+            Some(p) if !p.preview.repairs.is_empty() => p
+                .preview
+                .repairs
+                .iter()
+                .enumerate()
+                .map(|(i, c)| format!("{} · {}", i + 1, repair_text(c)))
+                .collect::<Vec<_>>()
+                .join(" | "),
+            _ => "no repair needed".to_owned(),
+        }
+    });
 
     // The preview, and accepting or discarding it.
     status(w, section, view, &editor, "Part preview", |_, editor, _| {
@@ -1019,6 +1111,29 @@ fn coordinates(text: &str) -> Result<[f64; 3], String> {
     Ok(out)
 }
 
+/// The repair a builder chose among `offered`: its number in `Repair choices`, or its text.
+fn chosen_repair(
+    typed: &str,
+    offered: &[lince_world::cad::history::RepairChoice],
+) -> Result<lince_world::cad::history::RepairChoice, String> {
+    let typed = typed.trim();
+    if offered.is_empty() {
+        return Err("no repair is waiting to be chosen".into());
+    }
+    if let Ok(n) = typed.parse::<usize>() {
+        return n
+            .checked_sub(1)
+            .and_then(|i| offered.get(i))
+            .cloned()
+            .ok_or_else(|| format!("choose a repair numbered 1 to {}, not {n}", offered.len()));
+    }
+    offered
+        .iter()
+        .find(|c| repair_text(c) == typed)
+        .cloned()
+        .ok_or_else(|| format!("{typed:?} is not one of the repair choices listed"))
+}
+
 /// A feature number as typed: `4` or `feature 4`.
 fn feature_number(text: &str) -> Option<FeatureId> {
     let digits = text.trim().trim_start_matches("feature").trim();
@@ -1076,6 +1191,17 @@ fn features_text(history: &History) -> String {
             }
         })
         .collect();
+    if !history.removed.is_empty() {
+        lines.push(format!(
+            "removed: {}",
+            history
+                .removed
+                .iter()
+                .map(|r| r.to_string())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        ));
+    }
     if !history.parameters.is_empty() {
         lines.push(format!(
             "dimensions: {}",
@@ -1267,6 +1393,31 @@ mod tests {
             cad::from_json(&rewritten["mechanical/head.json"]).expect("read back"),
             based
         );
+    }
+
+    /// A repair is chosen by its number in `Repair choices` or by its text, never outside them.
+    #[test]
+    fn a_repair_is_chosen_among_those_offered() {
+        use lince_world::cad::history::{Reference, RepairChoice};
+        let suppress = RepairChoice::Suppress {
+            feature: FeatureId(5),
+        };
+        let retarget = RepairChoice::Retarget {
+            feature: FeatureId(5),
+            from: Reference::new(FeatureId(3), "edge", "left-front"),
+            to: Reference::new(FeatureId(3), "edge", "right-front"),
+        };
+        let offered = vec![retarget.clone(), suppress.clone()];
+        assert_eq!(chosen_repair("2", &offered), Ok(suppress.clone()));
+        assert_eq!(chosen_repair(" suppress feature 5 ", &offered), Ok(suppress));
+        assert_eq!(
+            chosen_repair("retarget feature 5 to 3/edge:right-front", &offered),
+            Ok(retarget)
+        );
+        assert!(chosen_repair("3", &offered).is_err());
+        assert!(chosen_repair("0", &offered).is_err());
+        assert!(chosen_repair("suppress feature 4", &offered).is_err());
+        assert!(chosen_repair("1", &[]).is_err());
     }
 
     #[test]

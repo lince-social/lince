@@ -16,6 +16,12 @@
 //! A preview with a failure is not acceptable ([`Preview::acceptable`]): the accepted history and
 //! its solid stay exactly as they were, and the copy is thrown away.
 //!
+//! **Removing a referenced edge or face** ([`Change::Remove`]) is never silent. Its preview lists
+//! the repair choices every dependent feature needs ([`Preview::repairs`]) and is not acceptable
+//! until each dependent has one: retarget it to another reference of the same role, or suppress
+//! it. Nothing is renumbered, so taking the accepted change back (the project's Undo) recovers
+//! every original feature identity.
+//!
 //! [`propose`] refuses a change the part cannot take at all — a plane that is not a plane, a
 //! parameter the feature never reads, a number in the wrong unit, a second body — by name, before
 //! any evaluation. A refusal changes nothing.
@@ -23,14 +29,17 @@
 use std::fmt;
 
 use super::history::{
-    Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Reference,
-    describe as describe_failures, evaluate,
+    Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Reference, Repair,
+    RepairChoice, apply as apply_repair, describe as describe_failures, evaluate,
+    remove_reference, role,
 };
 
 /// The faces of the body a hole may start on.
 pub const HOLE_FACES: [&str; 2] = ["top", "bottom"];
 /// The faces of the body that may be held in the assembly frame.
 pub const HELD_FACES: [&str; 6] = ["bottom", "top", "left", "right", "front", "back"];
+/// The vertical edges of the body a chamfer may break.
+pub const CHAMFER_EDGES: [&str; 4] = ["left-front", "left-back", "right-front", "right-back"];
 
 /// One operation of the part editor.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +76,14 @@ pub enum Change {
     /// A named dimension of the part set to a number with its unit, created when it is new. Every
     /// parameter that names it follows it.
     Dimension { name: String, value: Parameter },
+    /// A chamfer of `distance` on one vertical `edge` of the body (`left-front`, …).
+    Chamfer { edge: String, distance: Parameter },
+    /// `reference` removed from the part, with the repair chosen for each feature that depended
+    /// on it. Acceptable only once every dependent has one.
+    Remove {
+        reference: Reference,
+        repairs: Vec<RepairChoice>,
+    },
 }
 
 impl fmt::Display for Change {
@@ -114,8 +131,49 @@ impl fmt::Display for Change {
             Change::Dimension { name, value } => {
                 write!(f, "set dimension {name} to {}", shown(value))
             }
+            Change::Chamfer { edge, distance } => write!(
+                f,
+                "chamfer the {edge} edge {} {}",
+                distance.text, distance.unit
+            ),
+            Change::Remove { reference, repairs } if repairs.is_empty() => {
+                write!(f, "remove {reference}")
+            }
+            Change::Remove { reference, repairs } => write!(
+                f,
+                "remove {reference} · repair: {}",
+                repairs.iter().map(repair_text).collect::<Vec<_>>().join(" and ")
+            ),
         }
     }
+}
+
+/// A repair choice as a builder reads and types it: `suppress feature 5` or
+/// `retarget feature 5 to 3/edge:right-front`.
+pub fn repair_text(choice: &RepairChoice) -> String {
+    match choice {
+        RepairChoice::Suppress { feature } => format!("suppress {feature}"),
+        RepairChoice::Retarget { feature, to, .. } => format!("retarget {feature} to {to}"),
+    }
+}
+
+/// A reference as a builder types it, exactly as the editor shows it: `3/edge:left-front`.
+pub fn parse_reference(text: &str) -> Result<Reference, Error> {
+    let text = text.trim();
+    let refuse = || Error::Refused {
+        reason: format!(
+            "{text:?} is not a reference: type it as the part shows it, such as 3/edge:left-front"
+        ),
+    };
+    let (feature, rest) = text.split_once('/').ok_or_else(refuse)?;
+    let (kind, tag) = rest.split_once(':').ok_or_else(refuse)?;
+    let feature = feature.trim().parse::<u32>().map_err(|_| refuse())?;
+    let role = role(kind.trim()).ok_or_else(refuse)?;
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Err(refuse());
+    }
+    Ok(Reference::new(FeatureId(feature), role, tag))
 }
 
 /// A part history to start a new part from: a name and its base datum plane at z = 0, so a
@@ -307,8 +365,67 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
             }
             next.parameters.insert(name.to_owned(), value.clone());
         }
+        Change::Chamfer { edge, distance } => {
+            let body = body_of(history)?;
+            let edge = edge.trim();
+            if !CHAMFER_EDGES.contains(&edge) {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "a chamfer breaks one vertical edge, {}, not {edge}",
+                        CHAMFER_EDGES.join(", ")
+                    ),
+                });
+            }
+            unit_of(FeatureKind::Chamfer, "distance_mm", distance)?;
+            next.push(
+                FeatureKind::Chamfer,
+                vec![Reference::new(body, "edge", edge)],
+                [("distance_mm".to_owned(), distance.clone())]
+                    .into_iter()
+                    .collect(),
+            )?;
+        }
+        Change::Remove { reference, repairs } => {
+            let offered = match remove_reference(&mut next, reference) {
+                Repair::Choices(offered) => offered,
+                Repair::Impossible(reason) => return Err(Error::Refused { reason }),
+            };
+            let mut repaired = std::collections::BTreeSet::new();
+            for choice in repairs {
+                if !offered.contains(choice) {
+                    return Err(Error::Refused {
+                        reason: format!(
+                            "{} is not one of the repairs removing {reference} offers",
+                            repair_text(choice)
+                        ),
+                    });
+                }
+                if !repaired.insert(choice.feature()) {
+                    return Err(Error::Refused {
+                        reason: format!("{} has more than one repair chosen", choice.feature()),
+                    });
+                }
+                apply_repair(&mut next, choice)?;
+            }
+        }
     }
     Ok(next)
+}
+
+/// The repair choices `change` still needs before it can be accepted: for a removal, every
+/// choice offered for a dependent that has none chosen yet; for any other change, none.
+pub fn repairs_needed(history: &History, change: &Change) -> Vec<RepairChoice> {
+    let Change::Remove { reference, repairs } = change else {
+        return Vec::new();
+    };
+    let mut probe = history.clone();
+    match remove_reference(&mut probe, reference) {
+        Repair::Choices(offered) => offered
+            .into_iter()
+            .filter(|c| !repairs.iter().any(|r| r.feature() == c.feature()))
+            .collect(),
+        Repair::Impossible(_) => Vec::new(),
+    }
 }
 
 /// Where the part is fastened or held: a hole or the face held in the assembly frame.
@@ -418,6 +535,9 @@ pub struct Preview {
     pub after: Result<Built, Vec<Failure>>,
     /// What the change does to each mount.
     pub mounts: Vec<MountChange>,
+    /// The repair choices still to be made, one of them for each dependent of a removed
+    /// reference; empty for any other change.
+    pub repairs: Vec<RepairChoice>,
 }
 
 impl Preview {
@@ -475,13 +595,26 @@ impl fmt::Display for Preview {
                 volume(self.before.as_ref()),
                 volume(Some(after))
             ),
-            Err(failures) => write!(
-                f,
-                "Not acceptable · {} · failed constraints: {} · dependent mounts: {mounts} · the \
-                 accepted part is unchanged",
-                self.change,
-                describe_failures(failures)
-            ),
+            Err(failures) => {
+                write!(
+                    f,
+                    "Not acceptable · {} · failed constraints: {} · dependent mounts: {mounts}",
+                    self.change,
+                    describe_failures(failures)
+                )?;
+                if !self.repairs.is_empty() {
+                    write!(
+                        f,
+                        " · choose a repair: {}",
+                        self.repairs
+                            .iter()
+                            .map(repair_text)
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    )?;
+                }
+                f.write_str(" · the accepted part is unchanged")
+            }
         }
     }
 }
@@ -490,6 +623,7 @@ impl fmt::Display for Preview {
 /// accepted part's. Nothing is accepted here.
 pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
     let candidate = propose(accepted, change)?;
+    let repairs = repairs_needed(accepted, change);
     let before = evaluate(accepted).ok();
     let after = evaluate(&candidate);
     let was = before
@@ -548,6 +682,7 @@ pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
         before,
         after,
         mounts: changes,
+        repairs,
     })
 }
 
@@ -623,5 +758,35 @@ pub fn number(value: f64) -> String {
         "0".to_owned()
     } else {
         text.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reference is typed exactly as the editor shows it, and a repair is shown as it is typed.
+    #[test]
+    fn references_and_repairs_read_as_the_editor_writes_them() {
+        let edge = Reference::new(FeatureId(3), "edge", "left-front");
+        assert_eq!(parse_reference(&edge.to_string()), Ok(edge.clone()));
+        assert_eq!(parse_reference(" 3/edge:left-front "), Ok(edge.clone()));
+        for bad in ["", "3", "3/edge", "x/edge:left", "3/corner:left", "3/edge:"] {
+            assert!(parse_reference(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(
+            repair_text(&RepairChoice::Suppress {
+                feature: FeatureId(5)
+            }),
+            "suppress feature 5"
+        );
+        assert_eq!(
+            repair_text(&RepairChoice::Retarget {
+                feature: FeatureId(5),
+                from: edge,
+                to: Reference::new(FeatureId(3), "edge", "right-front"),
+            }),
+            "retarget feature 5 to 3/edge:right-front"
+        );
     }
 }

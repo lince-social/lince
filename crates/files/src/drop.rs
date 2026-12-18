@@ -212,6 +212,14 @@ pub enum Choice {
 /// The suffix of a portable engineering project, which offers the project opener.
 pub const PROJECT_SUFFIX: &str = ".ailuros";
 
+/// Whether a file named `name` is offered the project opener before any generic editor: its name
+/// ends in [`PROJECT_SUFFIX`], whatever case it is in. One rule for every route (the explorer's
+/// Open, an embedding Castle's explorer, a drop). It decides nothing about the bytes: the opener's
+/// bounded reader validates them, and the same file still opens as text.
+pub fn is_project(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(PROJECT_SUFFIX)
+}
+
 /// What the chooser says of a dropped project.
 pub const PROJECT_EXPLANATION: &str = "Ailuros project · a portable .ailuros archive. The bounded reader validates it before anything opens; saving needs a separate write grant.";
 
@@ -241,7 +249,7 @@ pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>)
         ),
         // The suffix offers the project opener first; it decides nothing, since the bytes are
         // validated only when the project opens, and the same file still opens as text.
-        Dropped::File { name, .. } if name.to_ascii_lowercase().ends_with(PROJECT_SUFFIX) => (
+        Dropped::File { name, .. } if is_project(name) => (
             PROJECT_EXPLANATION.into(),
             vec![
                 ("Open as Ailuros project".into(), Choice::Project),

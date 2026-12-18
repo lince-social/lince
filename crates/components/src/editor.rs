@@ -14,7 +14,7 @@ use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::text::{Spans, mono_byte, mono_col};
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{FileGrant, ItemId};
 use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
 use ropey::Rope;
 use rustc_hash::FxHashMap;
@@ -1119,6 +1119,26 @@ pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
     editor_with(doc, face, size, Some((def, docs)))
 }
 
+/// What opens a granted file as text, in the editor (or IDE) the grant came to.
+pub type AsText = Rc<dyn Fn(&mut World)>;
+
+/// The workspace's say over a file granted to an editor, before the editor reads it as text: a
+/// World extension the interface sets. It answers `true` when it took the file to another opener
+/// first (a `.ailuros` goes to the Ailuros Project opener, which offers the project before the
+/// text) and keeps `as_text` as the choice that still opens it here; `false` leaves it to the
+/// editor. Without it, the editor reads every file it is granted.
+pub struct GrantedFile(pub Rc<dyn Fn(&mut World, &FileGrant, AsText) -> bool>);
+
+/// Whether the workspace took `grant` to another opener before an editor reads it
+/// ([`GrantedFile`]); when it did, `as_text` is what opens it in that editor later. The code
+/// editor and the IDE both ask it for every file a grant brings them (a pick or a drop).
+pub fn taken_elsewhere(w: &mut World, grant: &FileGrant, as_text: AsText) -> bool {
+    match w.ext::<GrantedFile>() {
+        Some(hook) => (hook.0)(w, grant, as_text),
+        None => false,
+    }
+}
+
 /// The editor item shows the file the user picked: its document opened through the grant.
 fn open_picked(
     w: &mut World,
@@ -1330,7 +1350,17 @@ fn editor_with(
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
                 ShellEvent::FileGranted { item: i, grants } if *i == item => {
                     if let Some(g) = grants.first() {
-                        open_picked(w, item, &def, &docs, g);
+                        // A project file is offered its own opener first; reading it here is
+                        // the choice kept for later, and only while this editor still exists.
+                        let (def, docs, grant) = (def.clone(), docs.clone(), g.clone());
+                        let as_text: AsText = Rc::new(move |w: &mut World| {
+                            if w.items.contains_key(&item) {
+                                open_picked(w, item, &def, &docs, &grant);
+                            }
+                        });
+                        if !taken_elsewhere(w, g, as_text.clone()) {
+                            as_text(w);
+                        }
                     }
                 }
                 ShellEvent::FileRefused { item: i, reason }

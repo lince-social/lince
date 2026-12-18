@@ -690,7 +690,18 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
                 Err(why) => say(w, &k2, &format!("Not saved: {why}")),
             });
         } else {
-            open(w, k, source, name);
+            // A project file is offered its own opener first (the workspace's
+            // [`editor::GrantedFile`]); opening it in a tab here is the choice kept for later,
+            // and only while this IDE still exists.
+            let k2 = k.clone();
+            let as_text: editor::AsText = Rc::new(move |w: &mut World| {
+                if w.items.contains_key(&k2.item) {
+                    open(w, &k2, source.clone(), name.clone());
+                }
+            });
+            if !editor::taken_elsewhere(w, g, as_text.clone()) {
+                as_text(w);
+            }
         }
     }
 }

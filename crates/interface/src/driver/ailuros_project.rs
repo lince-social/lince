@@ -496,6 +496,10 @@ pub(crate) struct Sessions {
     interrupt: Cell<Option<Interrupt>>,
     /// Moves each time a session opens here, so every view's `Join` buttons list it.
     listed: Signal<u64>,
+    /// For a `.ailuros` granted to a code editor or an IDE and offered here first: what opens it
+    /// as text in that editor, by the granted place, until the view's choice is made
+    /// ([`keep_as_text`]).
+    as_text: RefCell<BTreeMap<String, lince_components::editor::AsText>>,
 }
 
 /// What a view asked the file picker for.
@@ -769,6 +773,7 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         listening: Cell::new(false),
         interrupt: Cell::new(None),
         listed,
+        as_text: RefCell::default(),
     });
     w.set_ext(sessions.clone());
     if !sessions.listening.replace(true) {
@@ -911,10 +916,7 @@ pub(crate) fn view_of(w: &World, item: ItemId) -> Option<Rc<Castle>> {
 
 /// Asks the picker for `ask` on behalf of `item`, and says why not when no picker can open.
 pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
-    let (mode, scope) = match ask {
-        Ask::OpenProject | Ask::Replay => (FileMode::Read, FileScope::File),
-        Ask::SaveRevision | Ask::SaveCopy => (FileMode::Create, FileScope::File),
-    };
+    let (mode, scope) = asked(ask);
     let sessions = sessions(w);
     sessions.asking.borrow_mut().retain(|(i, _)| *i != item);
     sessions.asking.borrow_mut().push((item, ask));
@@ -923,6 +925,16 @@ pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
         if let Some(view) = view_of(w, item) {
             view.say(w, lince_content::files::NO_PICKER);
         }
+    }
+}
+
+/// The grant the picker asks for `ask`. Opening reads one file and never writes it; saving asks
+/// for its own grant to make a new file, so the read grant a project was opened through (from
+/// **Open**, the explorer or a drop, which is read-only) never becomes a place to write.
+fn asked(ask: Ask) -> (FileMode, FileScope) {
+    match ask {
+        Ask::OpenProject | Ask::Replay => (FileMode::Read, FileScope::File),
+        Ask::SaveRevision | Ask::SaveCopy => (FileMode::Create, FileScope::File),
     }
 }
 
@@ -963,9 +975,33 @@ pub(crate) fn open_granted(w: &mut World, item: ItemId, source: &str, name: &str
                 Ok(message) => view.say(w, message),
                 Err(why) => view.say(w, why),
             },
-            Err(why) => view.say(w, format!("{label} could not be read: {why}")),
+            Err(why) => view.say(w, unreadable(&label, &why)),
         }
     });
+}
+
+/// Keeps what opens the `.ailuros` at `place` as text in the code editor or IDE it was granted
+/// to, for the Castle placed to offer it as a project first: that view's **Open as text** runs it
+/// rather than placing another editor ([`lince_components::editor::GrantedFile`]).
+pub(crate) fn keep_as_text(
+    w: &mut World,
+    place: &str,
+    as_text: lince_components::editor::AsText,
+) {
+    sessions(w)
+        .as_text
+        .borrow_mut()
+        .insert(place.to_owned(), as_text);
+}
+
+/// What a view says when the bytes of a granted place could not be read: a grant that was
+/// withdrawn (or not kept across a restart), a file gone or too large. Nothing is opened and the
+/// project already open here, if any, is untouched; the way back is a new grant through **Open**.
+fn unreadable(label: &str, why: &str) -> String {
+    format!(
+        "{label} could not be read: {why}. Nothing was opened. Press Open and choose the file \
+         again to grant it anew."
+    )
 }
 
 /// Reads the granted place `source` through its grant, bounded by [`MAX_ARCHIVE`], and hands the
@@ -1659,7 +1695,8 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
 /// The suffix offers the opener and nothing more. `Open as project` hands the bytes to the bounded
 /// reader, which validates them and reports a misleading extension with a readable reason; `Open as
 /// text` places the code editor over the very same grant, so the fallback needs no second grant and
-/// loses nothing.
+/// loses nothing. A file granted to a code editor or an IDE opens as text there instead
+/// ([`keep_as_text`]).
 fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let Some(place) = view.kept.borrow().pending.clone() else {
         return;
@@ -1694,6 +1731,7 @@ fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "This grant has already been opened.");
             }
             v.kept.borrow_mut().pending = None;
+            sessions(w).as_text.borrow_mut().remove(&*place);
             v.say(w, format!("Validating {name} through its grant…"));
             open_granted(w, v.item, &place, &name);
         });
@@ -1705,6 +1743,17 @@ fn offer(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "This grant has already been opened.");
             }
             v.kept.borrow_mut().pending = None;
+            // Granted to a code editor or an IDE: the text opens there, where it was dropped or
+            // picked, through the same grant.
+            let kept = sessions(w).as_text.borrow_mut().remove(&*place);
+            if let Some(as_text) = kept {
+                as_text(w);
+                return v.say(
+                    w,
+                    "Opened as text in the editor the file was granted to, through the same \
+                     grant. Saving it back needs that grant's write permission.",
+                );
+            }
             let placement = crate::adding::new_placement(
                 lince_scene::Content::Native {
                     kind: Text::from("editor"),
@@ -2544,5 +2593,108 @@ mod tests {
             .err()
             .expect("a damaged archive is refused");
         assert!(refused.starts_with("Head.ailuros "), "{refused}");
+    }
+
+    /// The drop route through the Program's own grants and the engine's bounded reader: a dropped
+    /// `.ailuros` is granted for reading only and offered the project first; the bytes read
+    /// through that grant open as the project, and a misleading file with the suffix is refused by
+    /// the reader. Writing through the drop grant is refused: saving takes the separate create
+    /// grant **Save revision** asks for. A withdrawn grant reads nothing, so nothing opens.
+    #[tokio::test]
+    async fn a_dropped_project_opens_through_its_read_grant_and_a_revoked_one_opens_nothing() {
+        use engine::file_grants::{SaveOutcome as Written, content_hash};
+        use lince_files::drop::{Choice, Dropped, offers};
+        use lince_stage::shell::files::{FileGesture, FileOrigin};
+
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let project = dir.path().join("Head.ailuros");
+        let archive = saved("Head");
+        std::fs::write(&project, &archive).expect("the project on disk");
+        let misleading = dir.path().join("notes.ailuros");
+        std::fs::write(&misleading, b"just some notes\n").expect("text with the suffix");
+        let engine = engine::Engine::open_memory().await.expect("an engine");
+        // What a drop on the canvas mints: asked for reading and writing, granted for reading.
+        let dropped = |path: &std::path::Path| {
+            crate::grants::mint(
+                &engine.file_grants,
+                &FileGesture {
+                    requester: crate::files::DROP_REQUESTER,
+                    name: "".into(),
+                    paths: vec![path.to_path_buf()],
+                    mode: FileMode::ReadWrite,
+                    scope: FileScope::File,
+                    origin: FileOrigin::Dropped,
+                    kept: false,
+                },
+            )
+            .expect("minted")
+            .remove(0)
+        };
+        let (token, grant) = dropped(&project);
+        assert_eq!((grant.mode, &*grant.name), (FileMode::Read, "Head.ailuros"));
+        let (_, chosen) = offers(
+            &Dropped::File {
+                place: Arc::from(&*grant.source),
+                name: Arc::from(&*grant.name),
+            },
+            true,
+            true,
+        );
+        assert_eq!(chosen[0].1, Choice::Project, "the project is offered first");
+
+        let bytes = engine
+            .fetch_bytes(None, &grant.source, MAX_ARCHIVE)
+            .await
+            .expect("read through the grant");
+        assert_eq!(&*bytes, &archive[..], "the bytes on disk, whole");
+        let opened = validated(bytes.to_vec(), &grant.name).expect("the project opens");
+        assert_eq!(opened.opened.display, "Head");
+
+        // The drop grant is no place to write: the file keeps its bytes.
+        let refused = engine
+            .save_file(
+                None,
+                &grant.source,
+                Arc::from(&b"x"[..]),
+                Some(content_hash(&archive)),
+            )
+            .await;
+        assert!(matches!(refused, Written::Refused(_)), "{refused:?}");
+        assert_eq!(std::fs::read(&project).expect("still there"), archive);
+        // Saving asks for a grant of its own, to make a new file; opening only reads.
+        assert_eq!(asked(Ask::SaveRevision), (FileMode::Create, FileScope::File));
+        assert_eq!(asked(Ask::SaveCopy), (FileMode::Create, FileScope::File));
+        assert_eq!(asked(Ask::OpenProject), (FileMode::Read, FileScope::File));
+
+        // A misleading extension: offered as a project by its suffix, refused by the reader.
+        let (_, wrong) = dropped(&misleading);
+        let bytes = engine
+            .fetch_bytes(None, &wrong.source, MAX_ARCHIVE)
+            .await
+            .expect("read through the grant");
+        let why = validated(bytes.to_vec(), &wrong.name)
+            .err()
+            .expect("text is not a project");
+        assert!(
+            why.starts_with("notes.ailuros is not a readable .ailuros container"),
+            "{why}"
+        );
+
+        // Withdrawn: the same source reads nothing, and the view says so and opens nothing.
+        assert!(engine.file_grants.revoke(token));
+        let gone = engine
+            .fetch_bytes(None, &grant.source, MAX_ARCHIVE)
+            .await
+            .err()
+            .expect("a withdrawn grant reads nothing")
+            .to_string();
+        assert!(gone.contains("withdrawn"), "{gone}");
+        let said = unreadable(&grant.name, &gone);
+        assert!(
+            said.starts_with("Head.ailuros could not be read: ")
+                && said.contains("withdrawn")
+                && said.contains("Nothing was opened"),
+            "{said}"
+        );
     }
 }

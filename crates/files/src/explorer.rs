@@ -615,9 +615,7 @@ fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
 /// opening a project from the IDE's embedded explorer is the same action as from the File
 /// Explorer, and never a text editor over the archive.
 fn goes_to_hook(name: &str) -> bool {
-    !name
-        .to_ascii_lowercase()
-        .ends_with(crate::drop::PROJECT_SUFFIX)
+    !crate::drop::is_project(name)
 }
 
 /// Return, or a double click (FE13): a folder opens or closes in the tree and is entered in the

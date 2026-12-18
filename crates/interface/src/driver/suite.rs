@@ -114,6 +114,14 @@ pub struct Options {
     /// `--instrumentation on|off`: whether the Ailuros owners count their events and jobs. Off is
     /// the cross-check: the same workload intervals, timed with no counter touched.
     pub instrumented: bool,
+    /// `--tests FILE`: a `cargo test` log whose first line is `revision ID`, counted with the
+    /// cases' results in the Ailuros verification tally ([`super::verification::tally`]).
+    pub tests: Option<PathBuf>,
+    /// `--revision ID`: the revision this run verifies; a test log for another one is stale.
+    pub revision: Option<String>,
+    /// `--needs a,b`: capabilities the selected design depends on, required even where the record
+    /// calls their items optional.
+    pub needs: Vec<String>,
 }
 
 /// The schema 1 design `schema1 "<file>"` places: B43, the fixture the retained reader is tested on.
@@ -324,6 +332,9 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         baseline: None,
         trials: super::trials::TRIALS,
         instrumented: true,
+        tests: None,
+        revision: None,
+        needs: Vec::new(),
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -360,6 +371,12 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                     _ => return Err("--instrumentation needs on or off".into()),
                 }
             }
+            "--tests" => {
+                let file = PathBuf::from(args.next().ok_or("--tests needs a cargo test log")?);
+                o.tests = Some(std::path::absolute(&file).map_err(|e| format!("--tests {}: {e}", file.display()))?);
+            }
+            "--revision" => o.revision = Some(args.next().filter(|r| !r.trim().is_empty()).ok_or("--revision needs the revision this run verifies")?),
+            "--needs" => o.needs = args.next().ok_or("--needs needs capabilities, separated by commas")?.split(',').map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect(),
             "--trials" => o.trials = args.next().and_then(|v| v.parse().ok()).filter(|n| (1..=50).contains(n)).ok_or("--trials needs a count from 1 to 50")?,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
@@ -822,17 +839,42 @@ pub fn select(
     Ok((chosen, rules))
 }
 
-/// The verification record's summary for the [`AILUROS`] selection, which has checked it already.
-fn verification_summary(suite: Option<&str>) -> Option<serde_json::Value> {
-    suite?
-        .split(',')
-        .any(|s| s.trim() == AILUROS)
-        .then_some(())?;
+/// The verification record for the [`AILUROS`] selection, which has checked it already: its
+/// summary, and its claims counted against this run's `results` and the `--tests` log.
+fn verification_report(
+    o: &Options,
+    results: &[serde_json::Value],
+) -> Result<Option<serde_json::Value>, String> {
+    if !o
+        .suite
+        .as_deref()
+        .is_some_and(|s| s.split(',').any(|s| s.trim() == AILUROS))
+    {
+        return Ok(None);
+    }
     let names: std::collections::BTreeSet<String> =
-        bundled().ok()?.into_iter().map(|c| c.name).collect();
-    super::verification::embedded(&names)
-        .ok()
-        .map(|record| super::verification::summary(&record))
+        bundled()?.into_iter().map(|c| c.name).collect();
+    let (record, _, unmapped) =
+        super::verification::embedded(&names).map_err(|problems| problems.join("\n"))?;
+    let log = match &o.tests {
+        Some(file) => Some(super::verification::tests(
+            &std::fs::read_to_string(file).map_err(|e| format!("--tests {}: {e}", file.display()))?,
+        )),
+        None => None,
+    };
+    let needs: std::collections::BTreeSet<String> = o.needs.iter().cloned().collect();
+    let mut report = super::verification::summary(&record);
+    report["tally"] = super::verification::tally(
+        &record,
+        &unmapped,
+        &super::verification::Evidence {
+            cases: results,
+            tests: log.as_ref(),
+            revision: o.revision.as_deref(),
+            needs: &needs,
+        },
+    );
+    Ok(Some(report))
 }
 
 /// What a reader of the report needs besides the cases: how to run the ones that need a build or a
@@ -1652,7 +1694,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
         return Ok((
-            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open, "verification": verification_summary(o.suite.as_deref()) }),
+            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open, "verification": verification_report(o, &[])? }),
             true,
         ));
     }
@@ -1875,7 +1917,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "instrumentation": if o.instrumented { "on" } else { "off" },
         // The Ailuros verification record: each checklist item's claims and how each is checked,
         // a planned test and a trial named as such.
-        "verification": verification_summary(o.suite.as_deref()),
+        "verification": verification_report(o, &results)?,
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,
@@ -1938,6 +1980,11 @@ mod tests {
             (Some("edit"), DriveHost::Headless, true, 1)
         );
         assert!(o.data_dir().starts_with(&tmp) && made_here(&o.data_dir().join("case-0")));
+        let o = args(&["--suite", "ailuros", "--tests", "t.log", "--revision", "r2", "--needs", "logic, fmi"])
+            .expect("verification options");
+        assert!(o.tests.as_deref().is_some_and(|t| t.is_absolute() && t.ends_with("t.log")));
+        assert_eq!((o.revision.as_deref(), o.needs.as_slice()), (Some("r2"), &["logic".to_owned(), "fmi".to_owned()][..]));
+        assert!(args(&["--revision", " ", "a.case"]).is_err() && args(&["--tests"]).is_err());
         let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
         assert_eq!(
             pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"),

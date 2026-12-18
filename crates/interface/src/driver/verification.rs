@@ -16,11 +16,29 @@
 //!   and unrun until it exists.
 //! - **An example is not authoring.** An item that asks for authoring, building or hardware and
 //!   whose claims are all calculations lists what stays `open`.
-//! - **In scope.** The record's `scope` names the pages it answers for. Every item of those pages
-//!   is mapped, and nothing outside them is. A page joins the scope when its owner maps it.
+//! - **In scope.** Every page of the trail that holds a checkbox ([`PAGES`]). An item with no entry
+//!   is unmapped; an entry whose item is gone is stale.
 //!
-//! [`check`] returns every problem. The test reads the real trail and the real record, so a
-//! missing field, an unknown test or an unmapped item fails it.
+//! [`check`] returns every problem, keeping unmapped items apart: the `ailuros` selection refuses a
+//! broken record (a stale entry, an empty field, an unknown case) and starts with unmapped items,
+//! which [`tally`] counts as missing mappings, so no milestone closes while one is left. The test
+//! `every_item_in_scope_is_mapped_with_its_claims` reads the real trail and fails on both.
+//! `skeletons_for_unmapped_and_stale_items` (ignored; run it by name) prints an entry to fill for
+//! each unmapped item and names each stale one.
+//!
+//! **Counting** (`Verification.lingua`, "Report required, passed, failed, inconclusive, blocked
+//! and unrun counts per operation and evidence type."). [`tally`] gives each claim one status from
+//! the evidence at hand ([`Evidence`]): this run's case results, which are current, and a Rust
+//! test log (`--tests FILE`, `cargo test` output under a first line `revision ID`), current only
+//! when its revision is the one the run states (`--revision ID`); any other is stale and counted
+//! outstanding. A refused case is blocked, a case that ended before any step decided is
+//! inconclusive, and a planned test not yet written is blocked. The operation is the page, the
+//! evidence type the claim's kind. A trial, and an entry marked `optional` with its reason, are
+//! listed apart; an optional entry becomes required when the selected design depends on its
+//! capability (`--needs`). A milestone (`release`, `unassigned` when none) closes only with every
+//! required claim current and passing, zero missing mappings and zero unexplained differences (one
+//! test with disagreeing outcomes, unless `explained` gives the reason). Moving an entry to a later
+//! release keeps it listed there.
 
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
@@ -51,8 +69,18 @@ pub struct Item {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
-    pub scope: Vec<String>,
     pub items: Vec<Entry>,
+    /// Differences between outcomes of one test that have a stated reason.
+    #[serde(default)]
+    pub explained: Vec<Explained>,
+}
+
+/// A difference with its reason.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Explained {
+    pub test: String,
+    pub reason: String,
 }
 
 /// One mapped item.
@@ -70,6 +98,12 @@ pub struct Entry {
     pub one_claim: Option<String>,
     #[serde(default)]
     pub open: Vec<String>,
+    /// Why this item is optional; required anyway when the design depends on its capability.
+    #[serde(default)]
+    pub optional: Option<String>,
+    /// The milestone that closes on it.
+    #[serde(default)]
+    pub release: Option<String>,
     pub claims: Vec<Claim>,
 }
 
@@ -152,20 +186,26 @@ pub struct Known<'a> {
     pub records: Option<&'a BTreeSet<String>>,
 }
 
+/// What [`check`] found: items with no entry, and every other problem.
+#[derive(Debug, Default)]
+pub struct Checked {
+    /// `page:line (key): text` of each item with no entry.
+    pub unmapped: Vec<String>,
+    pub problems: Vec<String>,
+}
+
 /// Every problem of `record` against the trail's `items`.
-pub fn check(record: &Record, items: &[Item], known: &Known) -> Vec<String> {
+pub fn check(record: &Record, items: &[Item], known: &Known) -> Checked {
+    let mut unmapped = Vec::new();
     let mut problems = Vec::new();
-    let scoped: Vec<&Item> = items
-        .iter()
-        .filter(|i| record.scope.contains(&i.page))
-        .collect();
+    let scoped: Vec<&Item> = items.iter().collect();
     let mut mapped: BTreeMap<&str, usize> = BTreeMap::new();
     for entry in &record.items {
         *mapped.entry(entry.item.as_str()).or_default() += 1;
     }
     for item in &scoped {
         match mapped.get(item.key.as_str()) {
-            None => problems.push(format!(
+            None => unmapped.push(format!(
                 "{}:{} is not mapped ({}): {}",
                 item.page,
                 item.line,
@@ -273,7 +313,7 @@ pub fn check(record: &Record, items: &[Item], known: &Known) -> Vec<String> {
             }
         }
     }
-    problems
+    Checked { unmapped, problems }
 }
 
 fn short(text: &str) -> String {
@@ -282,7 +322,7 @@ fn short(text: &str) -> String {
 
 /// The repository's trail, record and the names its tests resolve against.
 #[cfg(test)]
-pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Vec<String>), String> {
+pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Checked), String> {
     let record: Record = serde_json::from_str(
         &std::fs::read_to_string(root.join(RECORD)).map_err(|e| format!("{RECORD}: {e}"))?,
     )
@@ -323,7 +363,7 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Vec<String>), String> {
             .is_ok_and(|t| t.contains(&format!("fn {name}()")))
     };
     let modules = |module: &str| root.join(module).exists();
-    let problems = check(
+    let checked = check(
         &record,
         &items_all,
         &Known {
@@ -334,7 +374,7 @@ pub fn read(root: &Path) -> Result<(Record, Vec<Item>, Vec<String>), String> {
             records: Some(&records),
         },
     );
-    Ok((record, items_all, problems))
+    Ok((record, items_all, checked))
 }
 
 /// The record and the pages in its scope, built into the program, so the installed driver checks
@@ -343,13 +383,58 @@ const EMBEDDED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/verification/ailuros.json"
 ));
-const PAGES: &[(&str, &str)] = &[
-    ("Ailuros.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Ailuros.lingua"))),
-    ("Authoring.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Authoring.lingua"))),
-    ("Commodity.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Commodity.lingua"))),
-    ("Custom.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Custom.lingua"))),
-    ("Performance.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Performance.lingua"))),
-    ("Verification.lingua", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails/ailuros/Verification.lingua"))),
+macro_rules! page {
+    ($name:literal) => {
+        (
+            $name,
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../institute/trails/ailuros/",
+                $name
+            )),
+        )
+    };
+}
+
+/// Every page of the trail that holds a checkbox, built in.
+pub const PAGES: &[(&str, &str)] = &[
+    page!("01-project.lingua"),
+    page!("02-interfaces.lingua"),
+    page!("03-bench.lingua"),
+    page!("04-solids.lingua"),
+    page!("05-assembly.lingua"),
+    page!("06-materials.lingua"),
+    page!("07-structures.lingua"),
+    page!("08-dynamics.lingua"),
+    page!("09-components.lingua"),
+    page!("10-schematics.lingua"),
+    page!("11-boards.lingua"),
+    page!("12-power.lingua"),
+    page!("13-circuits.lingua"),
+    page!("14-firmware.lingua"),
+    page!("15-computing.lingua"),
+    page!("16-sensing.lingua"),
+    page!("17-simulation.lingua"),
+    page!("18-control.lingua"),
+    page!("19-manufacturing.lingua"),
+    page!("20-acceptance.lingua"),
+    page!("21-endurance.lingua"),
+    page!("22-logic.lingua"),
+    page!("23-silicon.lingua"),
+    page!("Ailuros.lingua"),
+    page!("Authoring.lingua"),
+    page!("Behavior.lingua"),
+    page!("Blink.lingua"),
+    page!("Commodity.lingua"),
+    page!("Custom.lingua"),
+    page!("Fidelity.lingua"),
+    page!("FMI.lingua"),
+    page!("Openness.lingua"),
+    page!("Package.lingua"),
+    page!("Performance.lingua"),
+    page!("Potentiometer.lingua"),
+    page!("Verification.lingua"),
+    page!("Workbench.lingua"),
 ];
 const TRIALS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -358,26 +443,18 @@ const TRIALS: &str = include_str!(concat!(
 
 /// The built-in record checked against the built-in pages and the bundled `cases`, before the
 /// `ailuros` selection starts. Rust test names, modules and `limits` Records are checked by
-/// [`read`] in the repository's test, where those files are at hand.
-pub fn embedded(cases: &BTreeSet<String>) -> Result<Record, Vec<String>> {
+/// [`read`] in the repository's test, where those files are at hand. Unmapped items do not refuse
+/// the selection; they come back to be counted.
+pub fn embedded(cases: &BTreeSet<String>) -> Result<(Record, Vec<Item>, Vec<String>), Vec<String>> {
     let record: Record =
         serde_json::from_str(EMBEDDED).map_err(|e| vec![format!("{RECORD}: {e}")])?;
     let items: Vec<Item> = PAGES
         .iter()
         .flat_map(|(page, source)| items(page, source))
         .collect();
-    let missing: Vec<String> = record
-        .scope
-        .iter()
-        .filter(|page| !PAGES.iter().any(|(p, _)| *p == page.as_str()))
-        .map(|page| format!("{page} is in the scope and not built into the driver"))
-        .collect();
-    if !missing.is_empty() {
-        return Err(missing);
-    }
     let anything = |_: &str, _: &str| true;
     let any_module = |_: &str| true;
-    let problems = check(
+    let checked = check(
         &record,
         &items,
         &Known {
@@ -388,10 +465,10 @@ pub fn embedded(cases: &BTreeSet<String>) -> Result<Record, Vec<String>> {
             records: None,
         },
     );
-    if problems.is_empty() {
-        Ok(record)
+    if checked.problems.is_empty() {
+        Ok((record, items, checked.unmapped))
     } else {
-        Err(problems)
+        Err(checked.problems)
     }
 }
 
@@ -404,12 +481,7 @@ pub fn summary(record: &Record) -> serde_json::Value {
     for entry in &record.items {
         for claim in &entry.claims {
             *kinds.entry(claim.kind.as_str()).or_default() += 1;
-            let (how, name) = match &claim.test {
-                Test::Case(n) => ("case", n.clone()),
-                Test::Rust { file, name } => ("rust", format!("{file}::{name}")),
-                Test::Trial(t) => ("trial", t.clone()),
-                Test::Planned(n) => ("planned", n.clone()),
-            };
+            let (how, name) = named(&claim.test);
             *tests.entry(how).or_default() += 1;
             claims.push(serde_json::json!({
                 "item": entry.item,
@@ -423,11 +495,309 @@ pub fn summary(record: &Record) -> serde_json::Value {
     }
     serde_json::json!({
         "source": RECORD,
-        "scope": record.scope,
+        "pages": PAGES.iter().map(|(page, _)| *page).collect::<Vec<_>>(),
         "items": record.items.len(),
         "kinds": kinds,
         "tests": tests,
         "claims": claims,
+    })
+}
+
+/// How a test is checked, and its name.
+fn named(test: &Test) -> (&'static str, String) {
+    match test {
+        Test::Case(n) => ("case", n.clone()),
+        Test::Rust { file, name } => ("rust", format!("{file}::{name}")),
+        Test::Trial(t) => ("trial", t.clone()),
+        Test::Planned(n) => ("planned", n.clone()),
+    }
+}
+
+/// The outcomes of a `cargo test` log, by test function name, with the revision it states.
+#[derive(Debug, Default, PartialEq)]
+pub struct Tests {
+    /// The first line's `revision ID`, if any.
+    pub revision: Option<String>,
+    /// `true` for `ok`, `false` for `FAILED`, by the last segment of the test's path. An ignored
+    /// test is not listed: it did not run.
+    pub outcomes: BTreeMap<String, Vec<bool>>,
+}
+
+/// Reads a `cargo test` log: `test a::b::name ... ok` and `... FAILED` lines.
+pub fn tests(log: &str) -> Tests {
+    let revision = log
+        .lines()
+        .next()
+        .and_then(|first| first.trim().strip_prefix("revision "))
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty());
+    let mut outcomes: BTreeMap<String, Vec<bool>> = BTreeMap::new();
+    for line in log.lines() {
+        let Some(rest) = line.trim().strip_prefix("test ") else {
+            continue;
+        };
+        let Some((path, outcome)) = rest.rsplit_once(" ... ") else {
+            continue;
+        };
+        let passed = match outcome.trim() {
+            "ok" => true,
+            "FAILED" => false,
+            _ => continue,
+        };
+        let name = path.trim().rsplit("::").next().unwrap_or_default().to_owned();
+        outcomes.entry(name).or_default().push(passed);
+    }
+    Tests { revision, outcomes }
+}
+
+/// What a run knows when it counts.
+pub struct Evidence<'a> {
+    /// This run's case results (`case`, `passed`, `refused`, `failure.line`): current.
+    pub cases: &'a [serde_json::Value],
+    /// A Rust test log, if one was given.
+    pub tests: Option<&'a Tests>,
+    /// The revision this run is for (`--revision`).
+    pub revision: Option<&'a str>,
+    /// The capabilities the selected design depends on (`--needs`).
+    pub needs: &'a BTreeSet<String>,
+}
+
+/// One claim's standing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Status {
+    Passed,
+    Failed,
+    Inconclusive(String),
+    Blocked(String),
+    Unrun,
+    /// A result for another revision: outstanding for this one.
+    Stale(String),
+    Optional(String),
+}
+
+impl Status {
+    fn word(&self) -> &'static str {
+        match self {
+            Status::Passed => "passed",
+            Status::Failed => "failed",
+            Status::Inconclusive(_) => "inconclusive",
+            Status::Blocked(_) => "blocked",
+            Status::Unrun => "unrun",
+            Status::Stale(_) => "stale",
+            Status::Optional(_) => "optional",
+        }
+    }
+
+    fn why(&self) -> Option<&str> {
+        match self {
+            Status::Inconclusive(w) | Status::Blocked(w) | Status::Stale(w) | Status::Optional(w) => {
+                Some(w)
+            }
+            _ => None,
+        }
+    }
+}
+
+const TRIAL: &str = "a trial in Trials.lingua: a person closes it, no agent can, and delivery never \
+                     counts it";
+
+/// One test's outcomes from every source that reported it, in order.
+fn outcomes(test: &Test, evidence: &Evidence) -> (String, Vec<bool>) {
+    match test {
+        Test::Case(name) => (
+            name.clone(),
+            evidence
+                .cases
+                .iter()
+                .filter(|r| r["case"].as_str() == Some(name.as_str()))
+                .filter(|r| r["refused"] != serde_json::json!(true))
+                // Only runs a step decided: a pass, or a failure at a line.
+                .filter_map(|r| match r["passed"].as_bool() {
+                    Some(true) => Some(true),
+                    Some(false) if r["failure"]["line"].is_number() => Some(false),
+                    _ => None,
+                })
+                .collect(),
+        ),
+        Test::Rust { name, .. } | Test::Planned(name) => (
+            name.clone(),
+            evidence
+                .tests
+                .and_then(|t| t.outcomes.get(name))
+                .cloned()
+                .unwrap_or_default(),
+        ),
+        Test::Trial(t) => (t.clone(), Vec::new()),
+    }
+}
+
+/// The status of one claim of `entry`.
+pub fn status(entry: &Entry, claim: &Claim, evidence: &Evidence) -> Status {
+    if let Some(reason) = &entry.optional
+        && !evidence.needs.contains(&entry.capability)
+    {
+        return Status::Optional(reason.clone());
+    }
+    let from_log = |name: &str, missing: Status| -> Status {
+        let Some(log) = evidence.tests else {
+            return missing;
+        };
+        let Some(seen) = log.outcomes.get(name) else {
+            return missing;
+        };
+        match (log.revision.as_deref(), evidence.revision) {
+            (Some(at), Some(now)) if at == now => {}
+            (at, now) => {
+                return Status::Stale(format!(
+                    "the test log is for revision {}, this run for {}",
+                    at.unwrap_or("(unstated)"),
+                    now.unwrap_or("(unstated)")
+                ));
+            }
+        }
+        if seen.iter().all(|p| *p) {
+            Status::Passed
+        } else {
+            Status::Failed
+        }
+    };
+    match &claim.test {
+        Test::Trial(_) => Status::Optional(TRIAL.to_owned()),
+        Test::Planned(name) => from_log(
+            name,
+            Status::Blocked(format!("the planned test {name} is not written yet")),
+        ),
+        Test::Rust { name, .. } => from_log(name, Status::Unrun),
+        Test::Case(name) => {
+            let Some(r) = evidence
+                .cases
+                .iter()
+                .rev()
+                .find(|r| r["case"].as_str() == Some(name.as_str()))
+            else {
+                return Status::Unrun;
+            };
+            let reason = r["failure"]["reason"].as_str().unwrap_or("").to_owned();
+            if r["refused"] == serde_json::json!(true) {
+                Status::Blocked(reason)
+            } else if r["passed"] == serde_json::json!(true) {
+                Status::Passed
+            } else if r["failure"]["line"].is_number() {
+                Status::Failed
+            } else {
+                Status::Inconclusive(reason)
+            }
+        }
+    }
+}
+
+/// The operation an item belongs to: its page without `.lingua`.
+fn operation(key: &str) -> &str {
+    key.split_once('#')
+        .map_or(key, |(page, _)| page)
+        .trim_end_matches(".lingua")
+}
+
+/// Counts per operation and evidence type, optional work apart, each milestone with whether it
+/// closes and why not, and the differences between outcomes of one test.
+pub fn tally(record: &Record, unmapped: &[String], evidence: &Evidence) -> serde_json::Value {
+    const COLUMNS: [&str; 7] = [
+        "required",
+        "passed",
+        "failed",
+        "inconclusive",
+        "blocked",
+        "unrun",
+        "stale",
+    ];
+    let zero = || COLUMNS.iter().map(|c| (*c, 0usize)).collect::<BTreeMap<_, _>>();
+    let mut counts: BTreeMap<&str, BTreeMap<&str, BTreeMap<&str, usize>>> = BTreeMap::new();
+    let mut optional = Vec::new();
+    let mut outstanding = Vec::new();
+    let mut milestones: BTreeMap<&str, (usize, usize, Vec<&str>)> = BTreeMap::new();
+    let mut differences = Vec::new();
+    let mut explained = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for entry in &record.items {
+        let release = entry.release.as_deref().unwrap_or("unassigned");
+        let milestone = milestones.entry(release).or_default();
+        milestone.2.push(entry.item.as_str());
+        for claim in &entry.claims {
+            let standing = status(entry, claim, evidence);
+            let (_, name) = named(&claim.test);
+            if let Status::Optional(reason) = &standing {
+                optional.push(serde_json::json!({
+                    "item": entry.item, "claim": claim.claim, "test": name, "reason": reason,
+                }));
+                continue;
+            }
+            let row = counts
+                .entry(operation(&entry.item))
+                .or_default()
+                .entry(claim.kind.as_str())
+                .or_insert_with(zero);
+            *row.entry("required").or_default() += 1;
+            *row.entry(standing.word()).or_default() += 1;
+            milestone.0 += 1;
+            if standing == Status::Passed {
+                milestone.1 += 1;
+            } else {
+                outstanding.push(serde_json::json!({
+                    "item": entry.item, "release": release, "claim": claim.claim, "test": name,
+                    "status": standing.word(), "why": standing.why(),
+                }));
+            }
+            let (test, results) = outcomes(&claim.test, evidence);
+            if results.iter().any(|p| *p) && results.iter().any(|p| !*p) && seen.insert(test.clone())
+            {
+                match record.explained.iter().find(|e| e.test == test) {
+                    Some(e) => explained
+                        .push(serde_json::json!({ "test": test, "outcomes": results, "reason": e.reason })),
+                    None => differences.push(serde_json::json!({ "test": test, "outcomes": results })),
+                }
+            }
+        }
+    }
+    let milestones: BTreeMap<&str, serde_json::Value> = milestones
+        .into_iter()
+        .map(|(release, (required, passed, items))| {
+            let mut why = Vec::new();
+            if required == 0 {
+                why.push("no required check is mapped to it".to_owned());
+            }
+            if passed < required {
+                why.push(format!("{} of {required} required checks are not current and passing", required - passed));
+            }
+            if !unmapped.is_empty() {
+                why.push(format!("{} items have no mapping", unmapped.len()));
+            }
+            if !differences.is_empty() {
+                why.push(format!("{} unexplained differences", differences.len()));
+            }
+            (
+                release,
+                serde_json::json!({
+                    "required": required,
+                    "passed": passed,
+                    "closes": why.is_empty(),
+                    "why_not": why,
+                    // Every item stays listed under its release, whichever release it moved to.
+                    "items": items,
+                }),
+            )
+        })
+        .collect();
+    serde_json::json!({
+        "revision": evidence.revision,
+        "tests_revision": evidence.tests.and_then(|t| t.revision.as_deref()),
+        "needs": evidence.needs,
+        "counts": counts,
+        "outstanding": outstanding,
+        "optional": optional,
+        "missing_mappings": unmapped,
+        "differences": differences,
+        "explained": explained,
+        "milestones": milestones,
     })
 }
 
@@ -439,17 +809,54 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// The real trail against the real record: every item of every page in scope mapped, every
-    /// field stated, every test found, and no stale mapping.
+    /// The real trail against the real record: every item of every page with a checkbox mapped,
+    /// every field stated, every test found, and no stale mapping. Until every owner's entries are
+    /// filled this fails, naming each unmapped item.
     #[test]
     fn every_item_in_scope_is_mapped_with_its_claims() {
-        let (record, items, problems) = read(&root()).expect("the trail and record read");
-        assert!(!record.scope.is_empty(), "a scope is named");
-        assert!(
-            items.iter().any(|i| record.scope.contains(&i.page)),
-            "the scope names pages that hold items"
-        );
-        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        let (_, items, checked) = read(&root()).expect("the trail and record read");
+        assert!(!items.is_empty(), "the trail holds items");
+        let mut all = checked.problems;
+        all.extend(checked.unmapped);
+        assert!(all.is_empty(), "{}", all.join("\n"));
+    }
+
+    /// The built-in pages are exactly the trail's pages that hold a checkbox, so no page escapes
+    /// the mapping.
+    #[test]
+    fn the_built_in_pages_are_every_page_with_a_checkbox() {
+        let (_, items, _) = read(&root()).expect("the trail and record read");
+        let with_items: BTreeSet<&str> = items.iter().map(|i| i.page.as_str()).collect();
+        let built: BTreeSet<&str> = PAGES.iter().map(|(p, _)| *p).collect();
+        assert_eq!(built, with_items);
+        assert!(!built.contains("Trials.lingua"), "Trials holds no checkbox");
+    }
+
+    /// Prints an entry to fill for each unmapped item, and names each stale entry. Run it by name:
+    /// `cargo test -p lince-interface skeletons_for_unmapped_and_stale_items -- --ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore = "prints skeleton entries for the record; run it by name"]
+    fn skeletons_for_unmapped_and_stale_items() {
+        let (record, items, _) = read(&root()).expect("the trail and record read");
+        let mapped: BTreeSet<&str> = record.items.iter().map(|e| e.item.as_str()).collect();
+        let keys: BTreeSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
+        let claim = serde_json::json!({
+            "claim": "", "kind": "", "test": { "planned": "" }, "positive": "", "failure": "",
+            "expected": "", "independent": "", "units": "", "tolerance": "", "evidence": "",
+        });
+        let mut skeletons = Vec::new();
+        for item in items.iter().filter(|i| !mapped.contains(i.key.as_str())) {
+            eprintln!("unmapped {}:{} {}", item.page, item.line, item.text);
+            skeletons.push(serde_json::json!({
+                "item": item.key, "record": item.record, "action": "", "module": "", "ui": "",
+                "capability": "", "fixture": "", "claims": [claim.clone(), claim.clone()],
+            }));
+        }
+        for entry in record.items.iter().filter(|e| !keys.contains(e.item.as_str())) {
+            eprintln!("stale {} ({}): its item was reworded or removed", entry.item, entry.action);
+        }
+        println!("{:#}", serde_json::Value::Array(skeletons));
     }
 
     /// The record built into the driver agrees with the bundled cases, and its summary names
@@ -461,15 +868,128 @@ mod tests {
             .into_iter()
             .map(|c| c.name)
             .collect();
-        let record = embedded(&cases).unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let (record, items, unmapped) =
+            embedded(&cases).unwrap_or_else(|p| panic!("{}", p.join("\n")));
         let summary = summary(&record);
         let claims: usize = record.items.iter().map(|e| e.claims.len()).sum();
         assert_eq!(summary["claims"].as_array().map(Vec::len), Some(claims));
         assert_eq!(summary["items"], serde_json::json!(record.items.len()));
+        assert_eq!(record.items.len() + unmapped.len(), items.len(), "every item mapped or listed");
         // Without its cases, every claim a case checks is refused by name.
         let none = BTreeSet::new();
         let refused = embedded(&none).expect_err("no case is bundled");
         assert!(refused.iter().any(|p| p.contains("no bundled case is named ailuros_commodity")));
+    }
+
+    /// A test log reads its revision and each outcome by the test's own name.
+    #[test]
+    fn a_test_log_reads_its_revision_and_each_outcome() {
+        let log = "revision abc123\n\nrunning 3 tests\ntest driver::x::tests::one ... ok\n\
+                   test driver::x::tests::two ... FAILED\ntest driver::x::tests::three ... \
+                   ignored\ntest driver::y::tests::one ... ok\n";
+        let read = tests(log);
+        assert_eq!(read.revision.as_deref(), Some("abc123"));
+        assert_eq!(read.outcomes["one"], vec![true, true]);
+        assert_eq!(read.outcomes["two"], vec![false]);
+        assert!(!read.outcomes.contains_key("three"), "an ignored test did not run");
+        assert_eq!(tests("test a ... ok\n").revision, None);
+    }
+
+    /// Each status from its own evidence, counted per operation and kind; optional work apart; a
+    /// milestone closes only when everything required is current and passing with nothing
+    /// unmapped and no unexplained difference.
+    #[test]
+    fn counts_per_operation_and_kind_and_a_milestone_closes_only_when_all_is_current() {
+        let claim = |kind: &str, test: &str| {
+            format!(
+                r#"{{"claim":"c","kind":"{kind}","test":{test},"positive":"p","failure":"f",
+                "expected":"e","independent":"i","units":"V","tolerance":"1 mV","evidence":"r"}}"#
+            )
+        };
+        let record: Record = serde_json::from_str(&format!(
+            r#"{{"items":[
+              {{"item":"13-circuits.lingua#a","record":"r","action":"a","module":"m","ui":"u",
+                "capability":"solve","fixture":"f","release":"commodity","claims":[{},{},{},{},{},{}]}},
+              {{"item":"22-logic.lingua#b","record":"r","action":"a","module":"m","ui":"u",
+                "capability":"logic","fixture":"f","optional":"logic is investigated later",
+                "release":"commodity","claims":[{}]}}
+            ]}}"#,
+            claim("calculation", r#"{"case":"good"}"#),
+            claim("calculation", r#"{"case":"broken"}"#),
+            claim("authoring", r#"{"case":"refused"}"#),
+            claim("authoring", r#"{"case":"crashed"}"#),
+            claim("process", r#"{"rust":{"file":"f.rs","name":"unit"}}"#),
+            claim("hardware", r#"{"trial":"on the bench"}"#),
+            claim("calculation", r#"{"planned":"logic_comparison"}"#),
+        ))
+        .expect("a record");
+        let results = [
+            serde_json::json!({ "case": "good", "passed": true }),
+            serde_json::json!({ "case": "broken", "passed": false, "failure": { "line": 4, "reason": "wrong" } }),
+            serde_json::json!({ "case": "refused", "passed": false, "refused": true, "failure": { "reason": "its producer failed" } }),
+            serde_json::json!({ "case": "crashed", "passed": false, "failure": { "reason": "the program did not run" } }),
+        ];
+        let current = tests("revision r2\ntest m::unit ... ok\n");
+        let old = tests("revision r1\ntest m::unit ... ok\n");
+        let none = BTreeSet::new();
+        let at = |log: Option<&Tests>, needs: &BTreeSet<String>| {
+            tally(
+                &record,
+                &[],
+                &Evidence { cases: &results, tests: log, revision: Some("r2"), needs },
+            )
+        };
+        let t = at(Some(&current), &none);
+        let row = |t: &serde_json::Value, kind: &str| t["counts"]["13-circuits"][kind].clone();
+        assert_eq!(row(&t, "calculation")["required"], 2);
+        assert_eq!(row(&t, "calculation")["passed"], 1);
+        assert_eq!(row(&t, "calculation")["failed"], 1);
+        assert_eq!(row(&t, "authoring")["blocked"], 1);
+        assert_eq!(row(&t, "authoring")["inconclusive"], 1);
+        assert_eq!(row(&t, "process")["passed"], 1);
+        assert!(t["counts"]["13-circuits"].get("hardware").is_none(), "a trial is apart");
+        assert!(t["counts"].get("22-logic").is_none(), "optional work is apart");
+        let reasons: Vec<&str> =
+            t["optional"].as_array().unwrap().iter().filter_map(|o| o["reason"].as_str()).collect();
+        assert!(reasons.contains(&TRIAL) && reasons.contains(&"logic is investigated later"));
+        assert_eq!(t["milestones"]["commodity"]["closes"], false);
+        // A log for another revision is stale: outstanding, never passed.
+        let t = at(Some(&old), &none);
+        assert_eq!(row(&t, "process")["stale"], 1);
+        assert_eq!(row(&t, "process")["passed"], 0);
+        // Without a log a Rust claim is unrun.
+        assert_eq!(row(&at(None, &none), "process")["unrun"], 1);
+        // A design that depends on logic makes the optional item required; its planned test is
+        // blocked until written.
+        let logic: BTreeSet<String> = ["logic".to_owned()].into();
+        let t = at(Some(&current), &logic);
+        assert_eq!(t["counts"]["22-logic"]["calculation"]["blocked"], 1);
+
+        // All current and passing closes; one unmapped item or one unexplained difference keeps
+        // it open.
+        let passing: Record = serde_json::from_str(&format!(
+            r#"{{"items":[{{"item":"13-circuits.lingua#a","record":"r","action":"a","module":"m",
+            "ui":"u","capability":"solve","fixture":"f","release":"commodity","claims":[{}]}}]}}"#,
+            claim("calculation", r#"{"case":"good"}"#),
+        ))
+        .expect("a record");
+        let ev = Evidence { cases: &results, tests: Some(&current), revision: Some("r2"), needs: &none };
+        assert_eq!(tally(&passing, &[], &ev)["milestones"]["commodity"]["closes"], true);
+        let open = tally(&passing, &["X.lingua:3 is not mapped".to_owned()], &ev);
+        assert_eq!(open["milestones"]["commodity"]["closes"], false);
+        let twice = [
+            serde_json::json!({ "case": "good", "passed": false, "failure": { "line": 2 } }),
+            serde_json::json!({ "case": "good", "passed": true }),
+        ];
+        let ev = Evidence { cases: &twice, tests: None, revision: Some("r2"), needs: &none };
+        let t = tally(&passing, &[], &ev);
+        assert_eq!(t["differences"][0]["test"], "good");
+        assert_eq!(t["milestones"]["commodity"]["closes"], false);
+        let mut reasoned = passing;
+        reasoned.explained.push(Explained { test: "good".into(), reason: "a flaky clock".into() });
+        let t = tally(&reasoned, &[], &ev);
+        assert_eq!(t["explained"][0]["reason"], "a flaky clock");
+        assert_eq!(t["milestones"]["commodity"]["closes"], true);
     }
 
     /// Each rule fails on its own: an unmapped item, a stale mapping, an empty field, an unknown
@@ -507,7 +1027,7 @@ mod tests {
         };
         let parse = |entries: Vec<String>| -> Record {
             serde_json::from_str(&format!(
-                r#"{{"scope":["{page}"],"items":[{}]}}"#,
+                r#"{{"items":[{}]}}"#,
                 entries.join(",")
             ))
             .expect("a record")
@@ -520,9 +1040,13 @@ mod tests {
             ], ""),
             entry(&k1, "r_PAGE", vec![claim("process", r#"{"rust":{"file":"f.rs","name":"good_fn"}}"#)], ""),
         ]);
-        assert_eq!(check(&good, &items, &known), Vec::<String>::new());
+        let checked = check(&good, &items, &known);
+        assert!(checked.problems.is_empty() && checked.unmapped.is_empty(), "{checked:?}");
 
-        let problems = |r: Record| check(&r, &items, &known).join("\n");
+        let problems = |r: Record| {
+            let c = check(&r, &items, &known);
+            [c.problems, c.unmapped].concat().join("\n")
+        };
         // Unmapped, and a stale key.
         let p = problems(parse(vec![entry("Page.lingua#000000000000", "r_PAGE", vec![
             claim("process", r#"{"case":"good_case"}"#)], "")]));

@@ -1,12 +1,4 @@
 {
- "scope": [
-  "Ailuros.lingua",
-  "Authoring.lingua",
-  "Commodity.lingua",
-  "Custom.lingua",
-  "Performance.lingua",
-  "Verification.lingua"
- ],
  "items": [
   {
    "item": "Ailuros.lingua#d256a2dbc7cf",

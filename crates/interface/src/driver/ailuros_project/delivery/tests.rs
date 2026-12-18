@@ -706,6 +706,13 @@ fn dimensioned_views_from_the_accepted_parts() {
     let notes = &sheet.drawing.notes;
     assert!(notes.contains(&"general tolerances ISO 2768-m unless stated".to_owned()));
     assert!(notes.contains(&"material: steel at revision 1 (06)".to_owned()), "{notes:#?}");
+    // steel@1 links no grade, so its finish is said to be unstated, not left out (06 line 12).
+    assert!(
+        notes.contains(
+            &"finish: not stated: the material's revision links no grade (06)".to_owned()
+        ),
+        "{notes:#?}"
+    );
     assert!(
         notes.contains(&"drill table: ⌀6 at (20, 10) on 3/face:top, through".to_owned()),
         "{notes:#?}"
@@ -918,4 +925,129 @@ fn a_sheet_part_is_drawn_flat_with_its_bend_lines() {
         drawn.cut,
         format!("{BRACKET} ×1: steel at revision 1 · stock 54.523893 × 20 × 2 mm (flat blank)")
     );
+}
+
+/// 19, "Reuse `crates/interface/src/driver/shop_drawing.rs` for the mechanical drawing view …
+/// stage one coherent set under `release/`." The carrier (80 × 40 × 8 mm, a 6 mm hole at
+/// (20, 10), steel@1) is drawn as `release/carrier.svg`, every length with endpoints in the
+/// canonical dimensioned line Manufacturing drawing exchanges, and the assembly's sheet draws the
+/// plug within the example's opening: centre 10 mm, plug 5 mm, opening 6 mm, so the edge runs
+/// (7.5, 0)–(12.5, 0), nominal 5 mm, −5 / +1 mm (limits 0 and 6). Both files are read back by
+/// shop_drawing's own reader and by the `release-drawing` family, and accepting the delivery
+/// stages them as derived members with their inputs and producer.
+#[test]
+fn the_delivery_drawings_are_staged_under_release() {
+    use super::super::super::shop_drawing;
+    use lince_world::cad::edit::{self as part_edit, Change};
+    use lince_world::cad::history::Parameter;
+
+    const CARRIER: &str = "mechanical/carrier.json";
+    let mm = |v: f64| Parameter::of(v, "mm").expect("a length");
+    let mut part = part_edit::new_part("carrier").expect("a new part");
+    let plane = part.features[0].id;
+    for change in [
+        Change::Sketch {
+            plane,
+            width: mm(80.),
+            depth: mm(40.),
+        },
+        Change::Extrude { height: mm(8.) },
+        Change::Hole {
+            face: "top".into(),
+            diameter: mm(6.),
+            x: mm(20.),
+            y: mm(10.),
+        },
+    ] {
+        part = part_edit::propose(&part, &change).expect("a change the part takes");
+    }
+    let revision = part.revision();
+    let rev = &revision[..12];
+    let mut session = example();
+    stage_part(&mut session, CARRIER, &part);
+    assign_steel(&mut session, CARRIER);
+
+    let mount = prepare(&session, "mount", None, "m").expect("the mount");
+    let preview = mount.delivery.preview();
+    let files: Vec<&str> = preview.files.iter().map(|(p, _, _)| p.as_str()).collect();
+    assert_eq!(files, vec!["release/assembly.sheet.svg", "release/carrier.svg"]);
+    assert!(preview.files.iter().all(|(_, role, producer)| {
+        *role == Role::Derived && producer == drawing::SVG_PRODUCER
+    }));
+
+    // Every drawn line is the canonical dimension of its own source, read back by shop_drawing.
+    let registry = lince_ailuros_project::sources::Registry::standard();
+    let read = |path: &str| -> Vec<(String, [f64; 4], f64, f64, f64)> {
+        let out = lince_ailuros_package::path::PackagePath::new(path).expect("a path");
+        let bytes = &mount.delivery.files[&out].bytes;
+        assert_eq!(registry.family_of(path), Some("release-drawing"));
+        registry
+            .validate(path, bytes)
+            .unwrap_or_else(|why| panic!("{path} reads as a drawing: {why}"));
+        let text = std::str::from_utf8(bytes).expect("text");
+        text.lines()
+            .filter_map(|line| {
+                let source = line.split_once("<metadata>")?.1.split_once("</metadata>")?.0;
+                assert_eq!(shop_drawing::exchange(source).as_deref(), Ok(line));
+                let d = shop_drawing::dimension(source).expect("a dimension");
+                Some((d.feature.to_owned(), d.endpoints, d.length, d.minus, d.plus))
+            })
+            .collect()
+    };
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let carrier = read("release/carrier.svg");
+    // Six lengths have endpoints on their views; none is drawn twice.
+    assert_eq!(carrier.len(), 6, "{carrier:?}");
+    let width = carrier
+        .iter()
+        .find(|(feature, ..)| *feature == format!("carrier.2.width_mm@{rev}"))
+        .expect("the width is drawn");
+    assert_eq!(width.1, [-40., -20., 40., -20.]);
+    assert!(close(width.2, 80.) && close(width.3, 0.3) && close(width.4, 0.3), "{width:?}");
+    let bore = carrier
+        .iter()
+        .find(|(feature, ..)| *feature == format!("carrier.4.diameter_mm@{rev}"))
+        .expect("the bore is drawn");
+    assert_eq!(bore.1, [17., 10., 23., 10.]);
+    assert!(close(bore.2, 6.) && close(bore.3, 0.1) && close(bore.4, 0.1), "{bore:?}");
+    let assembly = read("release/assembly.sheet.svg");
+    let [(feature, edge, length, minus, plus)] = assembly.as_slice() else {
+        panic!("the opening alone is drawn: {assembly:?}");
+    };
+    assert!(feature.starts_with("opening.plug_width_mm@"), "{feature}");
+    assert_eq!(*edge, [7.5, 0., 12.5, 0.]);
+    assert!(close(*length, 5.) && close(*minus, 5.) && close(*plus, 1.));
+    // The notes travel as text: the callouts and every inspection point.
+    let text = String::from_utf8(
+        mount.delivery.files[&lince_ailuros_package::path::PackagePath::new("release/carrier.svg")
+            .expect("a path")]
+            .bytes
+            .clone(),
+    )
+    .expect("text");
+    assert!(text.contains("<text data-note=\"2\">material: steel at revision 1 (06)</text>"));
+    assert!(text.contains(
+        "<text data-note=\"3\">finish: not stated: the material's revision links no grade (06)</text>"
+    ));
+    assert_eq!(text.matches(">inspection point ").count(), 6, "{text}");
+    assert!(text.contains("feature 3 extrude height 8 mm within 7.8 mm to 8.2 mm on front, by "));
+
+    // Accepting the delivery stages both beside their inputs, with the producer that made them.
+    let record = accepted::accept(&mut session, &mount, "2026-12-18T12:00:00Z")
+        .expect("the reviewed set is staged");
+    let staged = &session.sources()["release/carrier.svg"];
+    assert_eq!(staged.role, Role::Derived);
+    assert_eq!(staged.producer.as_deref(), Some(drawing::SVG_PRODUCER));
+    assert!(staged.inputs.contains(&CARRIER.to_owned()), "{:?}", staged.inputs);
+    assert!(
+        staged.inputs.contains(&"materials/library.json".to_owned()),
+        "{:?}",
+        staged.inputs
+    );
+    assert!(
+        session.sources()["release/assembly.sheet.svg"]
+            .inputs
+            .contains(&"mechanical/opening.json".to_owned())
+    );
+    assert!(record.files.iter().any(|f| f.path == "release/carrier.svg"));
 }

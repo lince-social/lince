@@ -303,6 +303,7 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 | "mechanical-solid-record"
                 | "release-ipc2581"
                 | "release-record"
+                | "release-drawing"
                 | "experiment-rating-checks" => assert!(
                     matches!(&refused, Error::Unsupported { reason, .. }
                         if reason.contains("derived") && reason.contains("stage_derived")),

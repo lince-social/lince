@@ -204,6 +204,9 @@ enum Kind {
 /// how it is inspected.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Length {
+    /// Its source feature as the canonical drawing names it, `<part>.<feature>.<what>@<part
+    /// revision>`: `carrier.2.width_mm@1f0c…`, the first twelve digits of the history's revision.
+    pub(crate) id: String,
     /// The view it is drawn on.
     pub(crate) view: String,
     /// What it measures, by feature: `feature 3 sketch width`.
@@ -500,6 +503,7 @@ fn method(feature: FeatureKind, name: &str, kind: Kind) -> &'static str {
 #[allow(clippy::too_many_arguments)]
 fn length(
     part: &ObjectRef,
+    id: String,
     class: Class,
     view: String,
     label: String,
@@ -528,6 +532,7 @@ fn length(
         unit == "mm" && ((x1 - x0).hypot(y1 - y0) - nominal).abs() <= 1e-6 && nominal > 0.
     });
     Ok(Length {
+        id,
         view,
         label,
         note,
@@ -563,6 +568,9 @@ fn sheet(
     let built = cad::rebuild(&history)
         .map_err(|failures| format!("it does not rebuild: {}", cad::describe(&failures)))?;
     let reference = ObjectRef::source(session.project(), part).map_err(|e| e.to_string())?;
+    let sheet = sheet_name(part);
+    let revision = history.revision();
+    let rev = revision.get(..12).unwrap_or(&revision);
     let mut lengths: Vec<Length> = Vec::new();
     let mut unresolved: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
@@ -613,6 +621,7 @@ fn sheet(
             push(
                 length(
                     &reference,
+                    format!("{sheet}.{}.{name}@{rev}", feature.id.0),
                     class,
                     view,
                     shown,
@@ -783,6 +792,7 @@ fn sheet(
                         push(
                             length(
                                 &reference,
+                                format!("{sheet}.{}.k{}@{rev}", feature.id.0, n + 1),
                                 class,
                                 view.clone(),
                                 tag,
@@ -806,6 +816,7 @@ fn sheet(
                         push(
                             length(
                                 &reference,
+                                format!("{sheet}.{}.extent-{axis}@{rev}", feature.id.0),
                                 class,
                                 "plan".to_owned(),
                                 format!("{label} {} extent along {axis}", imported.file),
@@ -831,19 +842,20 @@ fn sheet(
     }
 
     // Each sheet laid flat: its blank and its bend lines, from its own stock and flanges.
-    for (id, sheet) in &built.sheets {
+    for (id, strip) in &built.sheets {
         let label = history
             .features
             .iter()
             .find(|f| f.id == *id)
             .map_or_else(|| format!("feature {}", id.0), |f| feature_label(&history, f));
-        match sheet.flat() {
+        match strip.flat() {
             Ok(flat) => {
                 let (l, w, t) = (flat.length, flat.stock.width, flat.stock.thickness);
                 views.insert("flat pattern".to_owned());
                 push(
                     length(
                         &reference,
+                        format!("{sheet}.{}.flat-blank@{rev}", id.0),
                         class,
                         "flat pattern".to_owned(),
                         format!("{label} flat blank length"),
@@ -861,6 +873,7 @@ fn sheet(
                     push(
                         length(
                             &reference,
+                            format!("{sheet}.{}.bend-{}@{rev}", id.0, n + 1),
                             class,
                             "flat pattern".to_owned(),
                             format!("{label} bend line {}", n + 1),
@@ -946,6 +959,12 @@ fn sheet(
     let mut all_notes = vec![
         format!("general tolerances {} unless stated", class.name()),
         format!("material: {material_text} (06)"),
+        // The finish is the treatment of the lot the material's revision is linked to (06).
+        match material.map(|m| m.finish.as_deref()) {
+            Some(Some(finish)) => format!("finish: {finish} (06)"),
+            Some(None) => "finish: not stated: the material's revision links no grade (06)".to_owned(),
+            None => "finish: not stated: no material assigned (06)".to_owned(),
+        },
     ];
     all_notes.extend(notes);
     all_notes.extend(process);
@@ -1183,4 +1202,117 @@ pub(crate) fn text(drawings: &Drawings) -> String {
             .to_owned();
     }
     format!("general tolerances {} · {}", drawings.class.name(), parts.join(" | "))
+}
+
+/// The schema a delivery drawing declares (`release-drawing`, [`svg`]).
+pub(crate) const SVG_SCHEMA: &str = "ailuros.drawing/1";
+/// The tool every delivery drawing records.
+pub(crate) const SVG_PRODUCER: &str =
+    "lince-interface shop_drawing canonical SVG (ailuros.drawing/1)";
+/// Where the assembly's sheet is published. A part's name holds no dot, so no part's
+/// `release/<part>.svg` can take this path.
+pub(crate) const ASSEMBLY_SVG: &str = "release/assembly.sheet.svg";
+
+/// Text for an SVG attribute or element, on one line.
+fn escape(text: &str) -> String {
+    text.replace(['\n', '\r'], " ")
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// A sheet as the recipient opens it: an SVG of schema [`SVG_SCHEMA`], one line per element.
+///
+/// Each length with endpoints is drawn, grouped by its view (`<g data-view>`), as exactly the
+/// canonical dimensioned line Manufacturing drawing exchanges ([`super::super::super::shop_drawing::exchange`]):
+/// its source `<id> x1 y1 x2 y2 minus plus` in `<metadata>`, the edge, and its length with its
+/// deviations. Every other dimension (`listed`: a radius, an angle, a play whose nominal is 0) and
+/// every note follows as a numbered `<text data-note>` line.
+pub(crate) fn svg(
+    sheet: &str,
+    lengths: &[Length],
+    listed: &[ToleranceNote],
+    notes: &[String],
+) -> Result<Vec<u8>, String> {
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"{SVG_SCHEMA}\" \
+         data-sheet=\"{}\">\n",
+        escape(sheet)
+    );
+    let mut views: Vec<&str> = Vec::new();
+    for l in lengths.iter().filter(|l| l.endpoints.is_some()) {
+        if !views.contains(&l.view.as_str()) {
+            views.push(&l.view);
+        }
+    }
+    let mut drawn = 0;
+    for view in views {
+        out.push_str(&format!("<g data-view=\"{}\">\n", escape(view)));
+        for l in lengths.iter().filter(|l| l.view == view) {
+            let Some([a, b, c, d]) = l.endpoints else {
+                continue;
+            };
+            let minus = round(l.note.nominal.value - l.note.limits.0.value);
+            let plus = round(l.note.limits.1.value - l.note.nominal.value);
+            let line = super::super::super::shop_drawing::exchange(&format!(
+                "{} {a} {b} {c} {d} {minus} {plus}",
+                l.id
+            ))
+            .map_err(|why| format!("{} does not draw: {why}", l.label))?;
+            out.push_str(&line);
+            out.push('\n');
+            drawn += 1;
+        }
+        out.push_str("</g>\n");
+    }
+    let texts = listed
+        .iter()
+        .map(|t| {
+            format!(
+                "{} nominal {} within {} to {}",
+                t.feature, t.nominal.text, t.limits.0.text, t.limits.1.text
+            )
+        })
+        .chain(notes.iter().cloned());
+    let mut written = 0;
+    for (n, text) in texts.enumerate() {
+        out.push_str(&format!(
+            "<text data-note=\"{}\">{}</text>\n",
+            n + 1,
+            escape(&text)
+        ));
+        written += 1;
+    }
+    if drawn + written == 0 {
+        return Err(format!("the sheet {sheet} has nothing to draw"));
+    }
+    out.push_str("</svg>\n");
+    Ok(out.into_bytes())
+}
+
+/// The plug within the housing opening (05) as a drawn length: the plug's width centred on the
+/// opening, `(c − w/2, 0)–(c + w/2, 0)` mm, nominal the plug's width, limits 0 to the opening's
+/// width.
+pub(crate) fn opening(session: &Session, path: &str) -> Option<Length> {
+    let bytes = session.bytes_of(path)?;
+    let opening = lince_ailuros_project::opening::read(bytes).ok()?;
+    let half = opening.plug_width_mm / 2.;
+    let c = opening.opening_centre_x_mm;
+    let digest = lince_ailuros_project::release::digest(bytes);
+    let note = ToleranceNote::new(
+        ObjectRef::source(session.project(), path).ok()?,
+        Quantity::new(opening.plug_width_mm, "mm"),
+        Quantity::new(0.0, "mm"),
+        Quantity::new(opening.opening_width_mm, "mm"),
+    )
+    .ok()?;
+    Some(Length {
+        id: format!("opening.plug_width_mm@{}", digest.get(..12).unwrap_or(&digest)),
+        view: "opening".to_owned(),
+        label: format!("{} plug within the opening", opening.port),
+        note,
+        endpoints: Some([c - half, 0., c + half, 0.].map(round)),
+        method: "feeler gauge",
+    })
 }

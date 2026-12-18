@@ -4,7 +4,7 @@ Start with the project in 01. Use 04–07 for the mount and 09–13 for the boar
 ## Rust implementation in Lince
 
 - [/] Choose **Prepare handoff** on the selected board, assembly or kit. Start with 04–06 and 09–13. Include 14 when delivering a programmed unit. Present the parts list, materials, tolerances, inspection steps, readback and unresolved dependencies together. Offer a recipient preview before writing any delivery.
-- [ ] Extend `crates/ecad/src/fabrication.rs` beyond two layers and `crates/ecad/src/fabrication_review.rs` beyond circular lands. Add independent IPC-2581C readback using bounded XML input. Reuse `crates/interface/src/driver/shop_drawing.rs` for the mechanical drawing view. Resolve quantities from occurrences, keep planning separate from `crates/store/src/inventory.rs` postings and stage one coherent set under `release/`.
+- [/] Extend `crates/ecad/src/fabrication.rs` beyond two layers and `crates/ecad/src/fabrication_review.rs` beyond circular lands. Add independent IPC-2581C readback using bounded XML input. Reuse `crates/interface/src/driver/shop_drawing.rs` for the mechanical drawing view. Resolve quantities from occurrences, keep planning separate from `crates/store/src/inventory.rs` postings and stage one coherent set under `release/`.
 - [/] Test `workshop_delivery` with the example below. Require three placements, three plated component holes, one via and the three connected groups. Mirror the bottom placement or change the source after review and block publication. Restore the last accepted delivery.
 
 ## Plan the work

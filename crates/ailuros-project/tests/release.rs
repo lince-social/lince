@@ -1027,3 +1027,105 @@ fn a_drawing_carries_dimensions_and_notes_with_no_view() {
         drawing.notes
     );
 }
+
+/// 19, "keep planning separate from `crates/store/src/inventory.rs` postings", by construction:
+/// no crate this library is built from depends on `store`, the crate that owns the inventory
+/// postings, so no plan, preview or simulation here can reach one. Walks every normal and build
+/// dependency given by path, directly or through `[workspace.dependencies]`, from this crate's
+/// manifest down, and reads each manifest as written.
+#[test]
+fn no_crate_the_planning_is_built_from_depends_on_the_store() {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = here.join("../..");
+    let read = |manifest: &Path| {
+        std::fs::read_to_string(manifest)
+            .unwrap_or_else(|why| panic!("{} reads: {why}", manifest.display()))
+    };
+    // `name = { … path = "…" … }` in a table, the path as written.
+    let path_of = |value: &str| -> Option<String> {
+        let at = value.find("path")?;
+        let rest = value[at + 4..].trim_start().strip_prefix('=')?.trim_start();
+        let rest = rest.strip_prefix('"')?;
+        Some(rest[..rest.find('"')?].to_owned())
+    };
+    let workspace: Vec<(String, String)> = {
+        let mut out = Vec::new();
+        let mut inside = false;
+        for line in read(&root.join("Cargo.toml")).lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                inside = line == "[workspace.dependencies]";
+                continue;
+            }
+            if let (true, Some((name, value))) = (inside, line.split_once('='))
+                && let Some(path) = path_of(value)
+            {
+                out.push((name.trim().to_owned(), path));
+            }
+        }
+        out
+    };
+    assert!(
+        workspace.iter().any(|(name, _)| name == "store"),
+        "the workspace names the store crate, so the walk below would find it"
+    );
+
+    let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut walk = vec![here.to_path_buf()];
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    while let Some(dir) = walk.pop() {
+        let dir = dir
+            .canonicalize()
+            .unwrap_or_else(|why| panic!("{} exists: {why}", dir.display()));
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let mut section = String::new();
+        for line in read(&dir.join("Cargo.toml")).lines() {
+            let line = line.trim();
+            if line.starts_with('#') || line.is_empty() {
+                continue;
+            }
+            if let Some(header) = line.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+                section = header.trim().to_owned();
+                continue;
+            }
+            if section == "package" {
+                if let Some(("name", value)) = line.split_once('=').map(|(k, v)| (k.trim(), v)) {
+                    names.insert(value.trim().trim_matches('"').to_owned());
+                }
+                continue;
+            }
+            let built = ["dependencies", "build-dependencies"]
+                .iter()
+                .any(|kind| section == *kind || section.ends_with(&format!(".{kind}")));
+            if !built {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let name = key.trim().trim_end_matches(".workspace").to_owned();
+            let renamed = value.contains("package") && value.contains("\"store\"");
+            assert!(
+                name != "store" && !renamed,
+                "{} depends on store, which posts inventory: planning must stay apart from it",
+                dir.display()
+            );
+            if let Some(path) = path_of(value) {
+                walk.push(dir.join(path));
+            } else if (value.contains("workspace") || key.trim().ends_with(".workspace"))
+                && let Some((_, path)) = workspace.iter().find(|(n, _)| *n == name)
+            {
+                walk.push(root.join(path));
+            }
+        }
+    }
+    assert!(names.contains("lince-ailuros-project"), "{names:?}");
+    // The walk went past this crate: its own dependencies were read too.
+    assert!(names.contains("lince-ailuros-package") && names.contains("lince-kernel"), "{names:?}");
+    assert!(!names.contains("store"), "{names:?}");
+}

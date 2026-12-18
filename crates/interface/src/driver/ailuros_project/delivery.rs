@@ -29,7 +29,11 @@
 //! - **Dependencies.** The verified review's release blocks for the revision.
 //! - **Drawings.** Each part's dimensioned sheet from its accepted feature history, under the
 //!   ISO 2768-1 class typed in `Tolerance class`, and the assembly's ([`drawing`]). A part that
-//!   cannot be drawn, toleranced or measured for its stock blocks release by name.
+//!   cannot be drawn, toleranced or measured for its stock blocks release by name. Each sheet
+//!   travels as `release/<part>.svg`, and a mount, kit or unit's assembly as
+//!   [`drawing::ASSEMBLY_SVG`] with the plug drawn within its opening: every length with endpoints
+//!   in Manufacturing drawing's canonical dimensioned line, the rest as numbered notes. They are
+//!   derived members of the one set accepting stages (`release-drawing`).
 //!
 //! Preparing writes nothing: the prepared delivery is kept in this process ([`keep`]) and its
 //! status lines re-read the project each turn, so a source changed after preparation shows as
@@ -714,6 +718,77 @@ pub(crate) fn prepare(
         }
     }
 
+    // Each drawing as the recipient opens it, under release/ beside the sources it was drawn
+    // from: a part's sheet, and for a mount, kit or programmed unit the assembly's sheet with the
+    // plug drawn within its opening (19, line 7).
+    let library = lince_specimen::properties::library::PATH;
+    let present = |path: &str| session.bytes_of(path).is_some();
+    let mut drawn: Vec<(String, Vec<u8>, Vec<ObjectRef>)> = Vec::new();
+    let mut undrawn: Vec<String> = Vec::new();
+    for sheet in &drawings.sheets {
+        let mut inputs = vec![source(sheet.part.as_str())?];
+        if present(library) {
+            inputs.push(source(library)?);
+        }
+        if let Some(record) = lince_world::cad::exchange::part_of(&sheet.part)
+            .map(lince_world::cad::exchange::record_path)
+            .filter(|path| present(path))
+        {
+            inputs.push(source(&record)?);
+        }
+        let svg = drawing::svg(&sheet.drawing.sheet, &sheet.lengths, &[], &sheet.drawing.notes);
+        match svg {
+            Ok(bytes) => drawn.push((
+                format!("{}{}.svg", release::DIRECTORY, sheet.drawing.sheet),
+                bytes,
+                inputs,
+            )),
+            Err(why) => undrawn.push(format!("{}: {why}", sheet.part)),
+        }
+    }
+    drawings.unresolved.extend(undrawn);
+    if kind != DeliveryKind::Board {
+        let fit: Vec<drawing::Length> = drawing::opening(session, OPENING).into_iter().collect();
+        let (listed, notes) = match &drawings.assembly {
+            Some(sheet) => (
+                sheet
+                    .dimensions
+                    .iter()
+                    .filter(|t| fit.is_empty() || t.feature.path() != Some(OPENING))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                sheet.notes.clone(),
+            ),
+            None => (Vec::new(), Vec::new()),
+        };
+        if !fit.is_empty() || drawings.assembly.is_some() {
+            let mut inputs = Vec::new();
+            for path in [
+                OPENING,
+                lince_ailuros_project::scene::PATH,
+                lince_ailuros_project::connectors::PATH,
+                lince_ailuros_project::removals::PATH,
+            ] {
+                if present(path) {
+                    inputs.push(source(path)?);
+                }
+            }
+            match drawing::svg("assembly", &fit, &listed, &notes) {
+                Ok(bytes) if !inputs.is_empty() => {
+                    drawn.push((drawing::ASSEMBLY_SVG.to_owned(), bytes, inputs));
+                }
+                Ok(_) => {}
+                Err(why) => drawings.unresolved.push(format!("the assembly sheet: {why}")),
+            }
+        }
+    }
+    for (path, bytes, inputs) in drawn {
+        let out = lince_ailuros_package::path::PackagePath::new(&path).map_err(|e| e.to_string())?;
+        delivery
+            .files
+            .insert(out, Produced::new(bytes, inputs, drawing::SVG_PRODUCER, &at));
+    }
+
     // A programmed unit carries its firmware and the record of its installation (14).
     if kind == DeliveryKind::ProgrammedUnit {
         delivery.firmware = firmware(session, &project)?;
@@ -861,10 +936,9 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
     // before release, read from the board as the project holds it now.
     for check in &prepared.delivery.sources {
         let path = check.path.as_str();
-        if let Some(bytes) = path
-            .ends_with(".kicad_pcb")
-            .then(|| session.bytes_of(path))
-            .flatten()
+        if let Some(bytes) = session
+            .bytes_of(path)
+            .filter(|_| path.ends_with(".kicad_pcb"))
             && let Ok(board) = BoardFile::parse(path.rsplit('/').next().unwrap_or(path), bytes)
         {
             reasons.extend(super::board::release_blocks(session, &board, path));

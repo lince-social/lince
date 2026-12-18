@@ -64,6 +64,35 @@ ENDSEC;
 END-ISO-10303-21;
 ";
 
+/// A delivery drawing (19) as `ailuros.drawing/1` writes it: one view holding the canonical
+/// dimensioned line of an 80 mm edge with ±0.3 mm, and one note.
+const CARRIER_DRAWING: &str = concat!(
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"ailuros.drawing/1\" ",
+    "data-sheet=\"carrier\">\n",
+    "<g data-view=\"plan\">\n",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"92mm\" height=\"12mm\" ",
+    "viewBox=\"-46 -26 92 12\"><metadata>carrier.2.width_mm@0123456789ab -40 -20 40 -20 0.3 0.3",
+    "</metadata><line id=\"edge\" x1=\"-40\" y1=\"-20\" x2=\"40\" y2=\"-20\" ",
+    "stroke=\"black\"/><text x=\"-40\" y=\"-20\" font-size=\"3\">80 mm +0.3 / -0.3</text></svg>\n",
+    "</g>\n",
+    "<text data-note=\"1\">general tolerances ISO 2768-m unless stated</text>\n",
+    "</svg>\n",
+);
+
+/// [`CARRIER_DRAWING`] with its drawn length changed by hand.
+const CARRIER_DRAWING_EDITED: &str = concat!(
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"ailuros.drawing/1\" ",
+    "data-sheet=\"carrier\">\n",
+    "<g data-view=\"plan\">\n",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"92mm\" height=\"12mm\" ",
+    "viewBox=\"-46 -26 92 12\"><metadata>carrier.2.width_mm@0123456789ab -40 -20 40 -20 0.3 0.3",
+    "</metadata><line id=\"edge\" x1=\"-40\" y1=\"-20\" x2=\"40\" y2=\"-20\" ",
+    "stroke=\"black\"/><text x=\"-40\" y=\"-20\" font-size=\"3\">79 mm +0.3 / -0.3</text></svg>\n",
+    "</g>\n",
+    "<text data-note=\"1\">general tolerances ISO 2768-m unless stated</text>\n",
+    "</svg>\n",
+);
+
 /// A 3MF build: an OPC package with its content types, root relationship and one model part in
 /// millimetres.
 fn plate_3mf() -> Vec<u8> {
@@ -327,6 +356,9 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         "release/delivery.json".to_owned(),
         b"{\"schema\": \"ailuros.delivery/1\", \"history\": []}\n".to_vec(),
     );
+    // A drawing of the delivery: the carrier's 80 mm width in its canonical dimensioned line,
+    // worked by hand (the edge from (-40, -20) to (40, -20), its box 6 mm around it), and a note.
+    valid.insert("release/carrier.svg".to_owned(), CARRIER_DRAWING.as_bytes().to_vec());
     // A material's evidence (06): a coupon table, its metadata and an offline supplier pack.
     valid.insert(
         "evidence/materials/coupon-c1.csv".to_owned(),
@@ -480,7 +512,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 42] = [
+    let broken: [(&str, &[u8]); 43] = [
         // Material evidence: a table without its units, metadata with no bounds, and a file of
         // another kind under the evidence folder.
         (
@@ -495,6 +527,8 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             b"<?xml version=\"1.0\"?><Gerber/>",
         ),
         ("release/delivery.json", b"[]"),
+        // A drawing whose drawn length was edited by hand: 79 mm drawn over an 80 mm edge.
+        ("release/carrier.svg", CARRIER_DRAWING_EDITED.as_bytes()),
         // A rating-check record of another schema.
         (
             "experiments/compiled.rating-checks.json",

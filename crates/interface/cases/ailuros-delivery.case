@@ -122,8 +122,14 @@ wait for label "Delivery blocked" in "Ailuros Project" value "*mechanical/plate.
 # ±0.3 mm over 30–120 mm, ±0.2 mm over 6–30 mm. Each length is drawn between its endpoints; the
 # cut list carries its quantity, material and stock. The parametric plate is no feature history and
 # blocks release by name.
-wait for label "Delivery drawing" in "Ailuros Project" value "general tolerances ISO 2768-m · mechanical/carrier.json: views front, plan · 3 dimension(s): 1 feature 2 sketch depth 40 mm within 39.7 mm to 40.3 mm on plan (40, -20)–(40, 20); 2 feature 2 sketch width 80 mm within 79.7 mm to 80.3 mm on plan (-40, -20)–(40, -20); 3 feature 3 extrude height 8 mm within 7.8 mm to 8.2 mm on front (40, 0)–(40, 8) · general tolerances ISO 2768-m unless stated · material: steel at revision 1 (06)*cut list: mechanical/carrier.json ×1: steel at revision 1 · stock 80 × 40 × 8 mm (its extent)*not drawn: mechanical/plate.json: no drawing: it is not a part's feature history (04)*"
+wait for label "Delivery drawing" in "Ailuros Project" value "general tolerances ISO 2768-m · mechanical/carrier.json: views front, plan · 3 dimension(s): 1 feature 2 sketch depth 40 mm within 39.7 mm to 40.3 mm on plan (40, -20)–(40, 20); 2 feature 2 sketch width 80 mm within 79.7 mm to 80.3 mm on plan (-40, -20)–(40, -20); 3 feature 3 extrude height 8 mm within 7.8 mm to 8.2 mm on front (40, 0)–(40, 8) · general tolerances ISO 2768-m unless stated · material: steel at revision 1 (06) · finish: not stated: the material's revision links no grade (06)*cut list: mechanical/carrier.json ×1: steel at revision 1 · stock 80 × 40 × 8 mm (its extent)*not drawn: mechanical/plate.json: no drawing: it is not a part's feature history (04)*"
 wait for label "Delivery blocked" in "Ailuros Project" value "*drawing: mechanical/plate.json: no drawing: it is not a part's feature history (04)*"
+
+# 19, "Reuse shop_drawing.rs for the mechanical drawing view … stage one coherent set under
+# release/": the carrier's sheet and the assembly's, each length in shop_drawing's canonical
+# dimensioned line, are in the set a recipient receives. The assembly's sheet draws the 5 mm plug
+# centred at 10 mm within the 6 mm opening: (7.5, 0)–(12.5, 0), −5 / +1 mm.
+wait for label "Delivery preview" in "Ailuros Project" value "2 file(s): release/assembly.sheet.svg (derived, lince-interface shop_drawing canonical SVG (ailuros.drawing/1))*release/carrier.svg (derived, lince-interface shop_drawing canonical SVG (ailuros.drawing/1))*nothing is written until the delivery is generated"
 
 # Class c (ISO 2768-1 Table 1: ±0.8 mm over 30–120 mm) gives the 80 mm width other limits; a class
 # that is none is refused by name.

@@ -2204,6 +2204,285 @@
      "evidence": "the drive report and the case journal"
     }
    ]
+  },
+  {
+   "item": "Workbench.lingua#045a56f753ca",
+   "record": "r_X594MQHMQ68XCM1BF846C9BKA2",
+   "action": "Run bench controls on the common simulation clock: journal each input, record gestures, adopt a final setting as one undoable edit, keep momentary inputs out of the design, pause on a structural edit and resume only by state transfer or reset",
+   "module": "crates/interface/src/driver/experiment/view/clock.rs",
+   "ui": "Workspace → Ailuros Project Castle → Bench → As wired, Attach meter, Choose control, Adopt setting, Undo, Transfer state, Reset bench run; Bench run, Control journal, Last gesture, Wire preview, Meter reading",
+   "capability": "bench controls scheduled on the one simulation clock (17) with a journal, gestures, adoption, momentary input and pause on structural edits",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "claims": [
+    {
+     "claim": "Every control is stamped and delivered by the common clock, journalled, adopted only as one undoable edit, and the run pauses on a structural edit until a valid transfer or a reset",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/view/clock.rs",
+       "name": "bench_controls_run_on_the_common_clock_and_pause_on_structural_edits"
+      }
+     },
+     "positive": "5 × 1k / 2k = 2.5 V; R2 at 2 kΩ, 3.333 V; supply 3 V, 2 V; held at 0 V, 0 V; R2 back at 1 kΩ, 1.5 V; R1 moved onto RET, 0 V and 3 mA after transfer",
+     "failure": "a control during a pause is refused; a transfer onto a topology with a new net is refused and only a reset resumes",
+     "expected": "the divider rule SENSE = V × R2 / (R1 + R2) and Ohm's law, worked by hand",
+     "independent": "hand arithmetic, never the solver's own number",
+     "units": "V, mA, ns",
+     "tolerance": "1e-9 V",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The installed bench schedules the supply, a momentary press, a knob gesture, adoption with Undo, a structural pause with Transfer state and a Reset bench run through its own controls",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_bench_clock"
+     },
+     "positive": "3 V gives 1.5 V; a 300 ms press reads 0 V and its release 1.5 V; R2 dragged to 10 Ω reads 0.0297 V; Undo restores 1 kΩ and 1.5 V; after Transfer state SENSE reads 0 V and R1 draws 3 mA",
+     "failure": "with W2 removed Transfer state is refused, and Reset bench run starts from the design's 5 V",
+     "expected": "SENSE = V × R2 / (R1 + R2) by hand: 1.5 V, 0 V, 0.0297 V, 3 mA, 5 V",
+     "independent": "hand arithmetic in the case's header",
+     "units": "V, mA, ms",
+     "tolerance": "the case's displayed digits",
+     "evidence": "the driver's case log"
+    }
+   ]
+  },
+  {
+   "item": "Workbench.lingua#dffa8452f3d9",
+   "record": "r_X594MQHMQ68XCM1BF846C9BKA2",
+   "action": "Keep the bench responsive under costly solves: show actual speed and backlog, never skip an electrical event, and measure the 95th percentile input-to-presented-reading latency in a timing benchmark kept apart from the correctness tests",
+   "module": "crates/interface/src/driver/experiment/view/latency.rs",
+   "ui": "Workspace → Ailuros Project Castle → Bench → Choose control, Meter reading; Bench run, Bench timing, Bench latency",
+   "capability": "budgeted bench solves with wall time, simulation time, solver steps and stale sample age kept apart, and a measured input-to-presented-reading latency",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "open": [
+    "the 95th percentile on a recorded reference machine is a trial (Trials.lingua)"
+   ],
+   "claims": [
+    {
+     "claim": "A costly run falls behind its budget, states its actual speed and backlog, and still delivers every scheduled event at its own stamp",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/view/clock.rs",
+       "name": "a_costly_run_falls_behind_and_says_so_without_skipping_an_event"
+      }
+     },
+     "positive": "slices of 3 ms wall: 0.4375 ms of run in 12 ms of wall, 0.04×, 1.0070625 s behind",
+     "failure": "the momentary release stamped at 5.6 ms is not skipped: it lands at its own stamp once slices are cheap",
+     "expected": "the slice halving and budget arithmetic worked by hand in the test's doc",
+     "independent": "hand arithmetic over a wall clock the test moves",
+     "units": "ns, s",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The 95th percentile is the sorted latency at rank ceil(0.95 × n) from the accepted input to the vblank that presented its reading, and a figure at or above 100 ms is refused",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/experiment/view/latency.rs",
+       "name": "the_95th_percentile_is_taken_at_its_rank_and_refused_over_the_target"
+      }
+     },
+     "positive": "latencies 1 ms to 100 ms over 100 changes: rank 95, 95 ms, below the target; accepted at 0, written at 10 ms, presented at 21 ms",
+     "failure": "fewer than 100 changes leave the verdict open; a 95th percentile at or above 100 ms is refused",
+     "expected": "rank ceil(0.95 × 100) = 95 (Performance.lingua), by hand",
+     "independent": "Performance.lingua's percentile rule and hand arithmetic",
+     "units": "ms",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The timing benchmark runs the knob circuit through 100 typed changes under its own tag, apart from the correctness cases, and reports latency and timing with the installation it ran on",
+     "kind": "process",
+     "test": {
+      "case": "ailuros_bench_timing"
+     },
+     "positive": "R2 alternates 1500 Ω and 500 Ω: 5 × 1500 / 2500 = 3 V and 5 × 500 / 1500 = 1.667 V, each reading awaited",
+     "failure": "Bench latency refuses a 95th percentile at or above 100 ms; the case carries tag ailuros-timing so the Ailuros selection never runs it",
+     "expected": "the divider rule by hand, and a 95th percentile below 100 ms",
+     "independent": "hand arithmetic in the case's header and the rank rule of Performance.lingua",
+     "units": "V, ms",
+     "tolerance": "the case's displayed digits",
+     "evidence": "the driver's case log with its cost marks"
+    },
+    {
+     "claim": "The 95th percentile below 100 ms holds on a recorded reference machine",
+     "kind": "hardware",
+     "test": {
+      "trial": "Measure the 95th percentile from an accepted input to an updated reading on the knob circuit"
+     },
+     "positive": "a 95th percentile below 100 ms over 100 changes",
+     "failure": "a figure at or above 100 ms, or one from an unrecorded machine, does not count",
+     "expected": "below 100 ms",
+     "independent": "Trials.lingua, a page no agent closes",
+     "units": "ms",
+     "tolerance": "exact",
+     "evidence": "the trial record"
+    }
+   ]
+  },
+  {
+   "item": "19-manufacturing.lingua#4346afaca1b1",
+   "record": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76",
+   "action": "Export fabrication beyond two layers and circular lands, read IPC-2581C back through a bounded reader, draw each accepted part in shop_drawing's canonical SVG, resolve quantities from occurrences, keep planning out of the store, and stage one coherent set under release/",
+   "module": "crates/interface/src/driver/ailuros_project/delivery.rs",
+   "ui": "Workspace → Ailuros Project Castle → Project → Deliver, Tolerance class, Prepare handoff; Delivery → Delivery preview, Delivery drawing, Delivery readback, Publish delivery",
+   "capability": "one coherent manufacturing set under release/: IPC-2581C with independent readback and the delivery drawings in canonical SVG",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "claims": [
+    {
+     "claim": "The delivered files review on two layers and extend beyond them",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_fabrication.rs",
+       "name": "the_delivered_files_review_on_two_layers_and_extend_beyond_them"
+      }
+     },
+     "positive": "the divider's two copper layers and a stack with inner copper are written and reviewed",
+     "failure": "a file naming a layer the stack does not hold is refused",
+     "expected": "the board's own copper stack",
+     "independent": "the KiCad document's layer table",
+     "units": "layers",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Every land shape, not only a circle, is written and read back as the shape it is",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_fabrication.rs",
+       "name": "the_shaped_delivery_reads_back_and_reviews"
+      }
+     },
+     "positive": "rectangles, ovals, rounded rectangles and outlines read back with their sizes",
+     "failure": "a degenerate or non-convex macro is refused by name",
+     "expected": "the lands placed in the document",
+     "independent": "the document's land geometry, not the writer's output",
+     "units": "mm",
+     "tolerance": "the circle approximation's 0.5 µm",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The IPC-2581C readback is bounded and refuses what it does not implement",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ecad/tests/ailuros_fabrication.rs",
+       "name": "the_bounded_reader_refuses_what_it_will_not_implement"
+      }
+     },
+     "positive": "the divider's delivery reads back three placements, four plated holes and three groups",
+     "failure": "an oversized, nested-too-deep or unsupported input is refused with its own reason",
+     "expected": "the board as placed by hand in the fixture",
+     "independent": "the readback's own geometry, never the exporter's summary",
+     "units": "count",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Quantities resolve from the occurrences that exist",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/release.rs",
+       "name": "quantities_resolve_from_occurrences"
+      }
+     },
+     "positive": "R1 and R2 of one part fold to quantity 2; J1 is 1",
+     "failure": "an occurrence whose part cannot be resolved stays visible as unresolved",
+     "expected": "the occurrences counted by hand",
+     "independent": "the scene's occurrences",
+     "units": "count",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "No crate the planning library is built from depends on the store, so no plan can post inventory",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/release.rs",
+       "name": "no_crate_the_planning_is_built_from_depends_on_the_store"
+      }
+     },
+     "positive": "the walk reaches lince-ailuros-project, lince-ailuros-package and lince-kernel and never store",
+     "failure": "a dependency named store, or renamed from it, fails with the manifest that names it",
+     "expected": "no store anywhere in the build graph",
+     "independent": "the manifests as written, read without cargo",
+     "units": "crates",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Planning states intent only and a caller may post confirmed movements alone",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/release.rs",
+       "name": "planning_stays_out_of_stock_postings"
+      }
+     },
+     "positive": "two planned lines of quantities 1 and 2",
+     "failure": "an unconfirmed movement is never passed on",
+     "expected": "1 and 2 by hand; one confirmed movement of −2",
+     "independent": "the delivery's occurrences",
+     "units": "count",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Each accepted part and the assembly are drawn in shop_drawing's canonical dimensioned SVG and staged with their inputs under release/",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "the_delivery_drawings_are_staged_under_release"
+      }
+     },
+     "positive": "the carrier's 80 mm width at (−40, −20)–(40, −20) ±0.3 mm and ⌀6 at (17, 10)–(23, 10) ±0.1 mm; the plug at (7.5, 0)–(12.5, 0), 5 mm −5 / +1",
+     "failure": "each drawn line is re-read by shop_drawing and by the release-drawing family; a mismatch would refuse staging",
+     "expected": "ISO 2768-m by hand; the opening's 10 mm centre, 5 mm plug, 6 mm width",
+     "independent": "ISO 2768-1 Table 1 and the example's opening.json",
+     "units": "mm",
+     "tolerance": "1e-9 mm",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "A delivery drawing whose drawn edge, length or deviation was edited by hand is no longer a drawing",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/ailuros-project/tests/sources.rs",
+       "name": "every_supported_family_reads_validates_and_resolves_its_own_files"
+      }
+     },
+     "positive": "the hand-worked 80 mm canonical line reads",
+     "failure": "the same line drawn as 79 mm is refused",
+     "expected": "92 × 12 mm box at (−46, −26), worked by hand",
+     "independent": "shop_drawing's canonical format",
+     "units": "mm",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The installed panel previews the two drawings as derived files of the mount",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_delivery"
+     },
+     "positive": "2 file(s): release/assembly.sheet.svg and release/carrier.svg, each derived by the canonical SVG producer",
+     "failure": "a board delivery keeps its one IPC-2581 file",
+     "expected": "the set listed in the case",
+     "independent": "the case's hand-written expected text",
+     "units": "files",
+     "tolerance": "exact",
+     "evidence": "the driver's case log"
+    }
+   ]
   }
  ]
 }

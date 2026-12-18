@@ -188,9 +188,9 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
         // an edit ([`crate::exchange`]).
         "mechanical-step-export" | "mechanical-3mf-build" | "mechanical-solid-record" => None,
-        // Derived: the accepted manufacturing delivery and its record, staged together by the
-        // delivery's publication (19), never written by an edit.
-        "release-ipc2581" | "release-record" => None,
+        // Derived: the accepted manufacturing delivery, its drawings and its record, staged
+        // together by the delivery's publication (19), never written by an edit.
+        "release-ipc2581" | "release-record" | "release-drawing" => None,
         // Derived: kept by a run of the compiled circuit with its limits, never written by an
         // edit.
         "experiment-rating-checks" => None,
@@ -264,6 +264,7 @@ impl Registry {
             &["ailuros.features/1"],
         )));
         registry.register(Box::new(ReleaseIpc2581));
+        registry.register(Box::new(ReleaseDrawing));
         registry.register(Box::new(Json(&RELEASE_RECORD, &["ailuros.delivery/1"])));
         registry
     }
@@ -745,6 +746,202 @@ impl SourceHandler for ReleaseIpc2581 {
     /// A delivery that reads back may be regenerated; one this build cannot read is kept as is.
     fn support(&self, bytes: &[u8]) -> Support {
         match ReleaseIpc2581::read("release/*.xml", bytes) {
+            Ok(()) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A drawing of the accepted delivery (19): one part's sheet, or the assembly's, as
+/// `release/<sheet>.svg`. Derived from the part it draws, and readable by [`ReleaseDrawing`] or not
+/// a drawing.
+pub static RELEASE_DRAWING: Family = Family {
+    id: "release-drawing",
+    directory: "release/",
+    extensions: &[".svg"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// The schema every delivery drawing declares on its root.
+pub const RELEASE_DRAWING_SCHEMA: &str = "ailuros.drawing/1";
+/// The largest delivery drawing read, in bytes.
+const MAX_DRAWING_BYTES: usize = 4 << 20;
+
+/// `release/<sheet>.svg`, one element per line: the root naming its schema and sheet; views
+/// (`<g data-view="…">` … `</g>`), each holding dimensions; numbered notes
+/// (`<text data-note="n">…</text>`, from 1); `</svg>`. A dimension is exactly the canonical
+/// dimensioned line of Manufacturing drawing: its source `feature@revision x1 y1 x2 y2 minus plus`
+/// in `<metadata>`, the edge between those endpoints and the length they span with its
+/// deviations. Each dimension is drawn again from its own source here, so a drawn edge, length or
+/// deviation edited by hand no longer matches and the file is refused.
+struct ReleaseDrawing;
+
+impl ReleaseDrawing {
+    /// The canonical dimensioned line of `source`, or why `source` states no dimension.
+    fn dimension(source: &str) -> Result<String, String> {
+        let mut words = source.split_whitespace();
+        let feature = words.next().ok_or("it names no source feature")?;
+        if !feature.contains('@')
+            || !feature
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+        {
+            return Err(format!("{feature} is no feature@revision"));
+        }
+        let values: Vec<f64> = words
+            .map(|v| v.parse::<f64>().map_err(|_| format!("{v} is not millimetres")))
+            .collect::<Result<_, _>>()?;
+        let &[x, y, u, v, minus, plus] = values.as_slice() else {
+            return Err("a dimension states four endpoint coordinates and two deviations".into());
+        };
+        let length = (u - x).hypot(v - y);
+        if !values.iter().all(|n| n.is_finite() && n.abs() <= 1e8)
+            || length <= 0.
+            || minus < 0.
+            || plus < 0.
+            || minus > length
+        {
+            return Err("its edge or its tolerance interval is not valid".into());
+        }
+        let w = (u - x).abs() + 12.;
+        let h = (y - v).abs() + 12.;
+        let left = x.min(u) - 6.;
+        let top = y.min(v) - 6.;
+        Ok(format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="{left} {top} {w} {h}"><metadata>{source}</metadata><line id="edge" x1="{x}" y1="{y}" x2="{u}" y2="{v}" stroke="black"/><text x="{x}" y="{y}" font-size="3">{length} mm +{plus} / -{minus}</text></svg>"#
+        ))
+    }
+
+    fn read(path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let refused = |reason: String| {
+            Error::Refused(format!(
+                "{path} is not an {RELEASE_DRAWING_SCHEMA} drawing: {reason}"
+            ))
+        };
+        if bytes.len() > MAX_DRAWING_BYTES {
+            return Err(refused(format!(
+                "it holds {} bytes, more than the {MAX_DRAWING_BYTES} read",
+                bytes.len()
+            )));
+        }
+        let text = std::str::from_utf8(bytes).map_err(|error| refused(error.to_string()))?;
+        let mut lines = text.lines();
+        let root = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" data-schema=\"{RELEASE_DRAWING_SCHEMA}\" \
+             data-sheet=\""
+        );
+        let sheet = lines
+            .next()
+            .and_then(|head| head.strip_prefix(root.as_str()))
+            .and_then(|rest| rest.strip_suffix("\">"))
+            .ok_or_else(|| refused("its first line is not the drawing's root".into()))?;
+        if sheet.is_empty() || sheet.contains(['"', '<', '>']) {
+            return Err(refused("its root names no sheet".into()));
+        }
+        let body: Vec<&str> = lines.collect();
+        let Some((last, body)) = body.split_last() else {
+            return Err(refused("it does not close".into()));
+        };
+        if *last != "</svg>" {
+            return Err(refused("its last line is not </svg>".into()));
+        }
+        let (mut open, mut drawn, mut notes) = (false, 0usize, 0usize);
+        for (n, line) in body.iter().enumerate() {
+            let at = n + 2;
+            if let Some(view) = line
+                .strip_prefix("<g data-view=\"")
+                .and_then(|rest| rest.strip_suffix("\">"))
+            {
+                if open || view.is_empty() || view.contains(['"', '<', '>']) {
+                    return Err(refused(format!(
+                        "line {at} opens a view inside another or names none"
+                    )));
+                }
+                open = true;
+            } else if *line == "</g>" {
+                if !open {
+                    return Err(refused(format!("line {at} closes no view")));
+                }
+                open = false;
+            } else if let Some(source) = line
+                .split_once("<metadata>")
+                .and_then(|(_, rest)| rest.split_once("</metadata>"))
+                .map(|(source, _)| source)
+            {
+                if !open {
+                    return Err(refused(format!("line {at} is a dimension outside a view")));
+                }
+                let canonical = Self::dimension(source)
+                    .map_err(|why| refused(format!("line {at}: {why}")))?;
+                if canonical != *line {
+                    return Err(refused(format!(
+                        "line {at} is not the dimension its own source states: its drawn edge, \
+                         length or deviations were changed"
+                    )));
+                }
+                drawn += 1;
+            } else if let Some(rest) = line.strip_prefix("<text data-note=\"") {
+                notes += 1;
+                let note = rest
+                    .split_once("\">")
+                    .filter(|(number, _)| *number == notes.to_string())
+                    .and_then(|(_, note)| note.strip_suffix("</text>"))
+                    .filter(|note| !note.contains('<'));
+                if note.is_none() {
+                    return Err(refused(format!(
+                        "line {at} is not note {notes} in order, or holds markup"
+                    )));
+                }
+            } else {
+                return Err(refused(format!("line {at} is no view, dimension or note")));
+            }
+        }
+        if open {
+            return Err(refused("a view is left open".into()));
+        }
+        if drawn + notes == 0 {
+            return Err(refused("it draws nothing".into()));
+        }
+        Ok(())
+    }
+}
+
+impl SourceHandler for ReleaseDrawing {
+    fn family(&self) -> &'static Family {
+        &RELEASE_DRAWING
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        ReleaseDrawing::read(path, bytes)
+    }
+
+    /// The drawing as a whole; a dimension in it is read back, never selected into.
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let ObjectKey::Source { path } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "a release-drawing file resolves as the file itself only".to_owned(),
+            });
+        };
+        ReleaseDrawing::read(path, bytes)?;
+        Ok(Resolved {
+            object: ObjectRef::new(project.clone(), Vec::new(), Discipline::Release, key.clone())?,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    /// A drawing that reads may be regenerated; one this build cannot read is kept as is.
+    fn support(&self, bytes: &[u8]) -> Support {
+        match ReleaseDrawing::read("release/*.svg", bytes) {
             Ok(()) => Support::Writable,
             Err(error) => Support::read_only(error.to_string()),
         }

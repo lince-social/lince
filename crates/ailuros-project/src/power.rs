@@ -36,9 +36,17 @@
 //! removable battery through converters, connectors and conductors to each load, with usable
 //! energy, conversion losses, idle draw, startup peaks, temperature dependence and limits, each
 //! with its evidence, and every unknown limit kept visible.
+//!
+//! **A board's copper is a path calculation** ([`copper`]): its nets extracted into elements,
+//! branches split before solving, on the board's copper thickness, material and temperature; a
+//! path between two pads selected and solved; an estimated path standing for its net until it is
+//! replaced with the extracted elements. The account keeps its network ([`network`]): each loss
+//! where it is for 07, each element between its nodes for 13.
 
 pub mod account;
 pub mod board;
+pub mod copper;
+pub mod network;
 pub mod record;
 pub mod route;
 pub mod saved;

@@ -5,9 +5,16 @@
 //! `bench/power.json` with its leads, its voltage, the most current it may deliver and a
 //! battery's usable energy. **Converters** stand between it and a load: a converter whose input
 //! is fed by a live rail makes its output a live rail of its own, so power is followed through any
-//! chain of them ([`account`]). Which rail feeds a consumer is decided by the bench: its supply pin
-//! and its return pin must reach that rail's two leads through strips, solder bridges, jumpers and
-//! cables. Nothing is read from the sheet.
+//! chain of them ([`account`]). Which rail feeds a consumer is decided by the bench and the
+//! boards: its supply pin and its return pin must reach that rail's two leads through strips,
+//! solder bridges, jumpers, cables and routed copper. Nothing is read from the sheet.
+//!
+//! **A part a board places is followed through the board's copper** ([`super::copper`]), never
+//! through bench contacts: each net that carries one of its pins becomes elements, every branch
+//! split at its junctions before solving, each track piece and via barrel one resistance on the
+//! board's physical copper at the ambient (copper thickness, material and temperature), or the
+//! net's estimated paths while one is stated. A stated contact on a pad joins the lead to the pad;
+//! with none, a cable is taken as soldered there, and the account says so.
 //!
 //! **The whole bench is one network** solved by `lince-network-solver`: every contact a current
 //! passes, every jumper's wire and every cable is one resistance at its own revision; the source
@@ -15,7 +22,9 @@
 //! input draws what its output delivers — the same current for a linear one, its output power
 //! over its efficiency for a switching one — plus its idle draw, settled by repeated solves. A
 //! branch is solved as a branch and a shared return as shared, so the losses of each connector
-//! and conductor are exact for the stated values.
+//! and conductor are exact for the stated values. Each conductor says which loads' supply and
+//! return it carries, the revision it rests on and where it is ([`Account::elements_line`],
+//! [`Account::losses`]), so its loss reaches 07 at its place and its element reaches 13.
 //!
 //! **Every figure carries its evidence**, and with an ambient temperature each is read through
 //! its temperature table ([`Figure::at`]). The account states usable energy, conversion losses,
@@ -23,10 +32,12 @@
 //! is listed as unknown, never as met, and a figure nobody stated is never read as zero — a
 //! total that needs it is withheld and says which figures it waits for.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use lince_network_solver::{Element, ElementId, Group, Model, Node};
 
+use super::board::{self, BoardInput};
+use super::copper::{self, Place};
 use super::record::{Converter, ConverterKind, Figure, Load, Pin, PowerRecord, SourceKind, Stated};
 use super::route::{conductor, conductor_revision, contact, revision};
 use crate::bench::{Contacts, LayoutDoc};
@@ -49,6 +60,21 @@ enum At {
     /// A terminal's own end, beyond the cables carrying it. A terminal no cable carries has none:
     /// its lead is its own end.
     Device(Pin),
+    /// A node of a board net's copper: `board#net#index`.
+    Copper(String),
+}
+
+impl At {
+    /// It in words, as a node of the network.
+    fn text(&self) -> String {
+        match self {
+            At::Strip(group) => format!("strip {group}"),
+            At::Lead(pin) => format!("lead {}", pin.label()),
+            At::Joint(part) => format!("joint after {part}"),
+            At::Device(pin) => format!("terminal {}", pin.label()),
+            At::Copper(key) => key.clone(),
+        }
+    }
 }
 
 /// One resistance of the network: a contact, a jumper's wire or a cable.
@@ -60,6 +86,8 @@ struct Wire {
     what: String,
     /// Its stated resistance, basis, source and revision; `None` when nobody stated it.
     stated: Option<(f64, Stated, String, RevisionId)>,
+    /// Where it is; `None` for a cable, which runs off the bench and the boards.
+    place: Option<Place>,
 }
 
 /// Disjoint sets, without path compression: a bench has tens of nodes.
@@ -116,6 +144,10 @@ pub struct Piece {
     pub amps: f64,
     /// Its loss, watts.
     pub watts: f64,
+    /// Where it is: a bench hole or jumper, a board's track piece, via or pad; `None` for a cable.
+    pub place: Option<Place>,
+    /// The two nodes it joins, in words: what 13 places it between.
+    pub nodes: (String, String),
 }
 
 /// One load, followed from its source.
@@ -273,92 +305,245 @@ fn refuse(why: String) -> Error {
     Error::Refused(why)
 }
 
-/// Every resistance of the bench that touches a terminal of `terminals` or a jumper: each lead's
-/// contact, each jumper's wire, and the cables carrying each terminal.
-fn wires(
+/// The boards' part of the network: the elements of every net that carries a terminal a board
+/// places, and the node each such terminal's lead meets.
+struct Medium {
+    /// Where a terminal's lead meets its board: the pad's node, or the lead before a stated pad
+    /// contact.
+    lead: BTreeMap<Pin, At>,
+    wires: Vec<Wire>,
+    /// The parts the boards place: none of them is followed through bench contacts.
+    parts: BTreeSet<String>,
+    /// What the boards' copper is taken with for want of a statement, in words.
+    assumed: Vec<String>,
+}
+
+impl Medium {
+    /// The node `pin`'s lead is: on its board where one places it, its own lead otherwise.
+    fn lead(&self, pin: &Pin) -> At {
+        self.lead
+            .get(pin)
+            .cloned()
+            .unwrap_or_else(|| At::Lead(pin.clone()))
+    }
+}
+
+/// The revision a pad contact's stated resistance is taken at.
+fn pad_contact_revision(board: &str, pin: &Pin, n: u32) -> RevisionId {
+    RevisionId(format!(
+        "{} pad contact {board} {} revision {n}",
+        super::record::PATH,
+        pin.label()
+    ))
+}
+
+/// Every board's copper that carries a terminal of `terminals` the board places, as elements on
+/// its physical copper at `ambient_c`. Refused when two boards place one part, or when a net's
+/// copper cannot be extracted (naming it).
+fn medium(
     project: &ProjectId,
-    layout: &LayoutDoc,
-    contacts: &Contacts,
+    boards: &[BoardInput<'_>],
     record: &PowerRecord,
     terminals: &BTreeSet<Pin>,
-) -> Result<Vec<Wire>, Error> {
-    // The layout's groups, joined where a solder bridge joins two of their holes.
-    let mut groups: Sets<String> = Sets::new();
-    for hole in layout.holes.values() {
-        groups.add(&hole.group);
-    }
-    for [a, b] in &layout.bridges {
-        if let (Some(a), Some(b)) = (layout.holes.get(a), layout.holes.get(b)) {
-            groups.join(&a.group, &b.group);
+    ambient_c: Option<f64>,
+) -> Result<Medium, Error> {
+    let mut m = Medium {
+        lead: BTreeMap::new(),
+        wires: Vec::new(),
+        parts: BTreeSet::new(),
+        assumed: Vec::new(),
+    };
+    for input in boards {
+        let placed: Vec<&Pin> = terminals
+            .iter()
+            .filter(|p| board::places(input.file, &p.part))
+            .collect();
+        if placed.is_empty() {
+            continue;
+        }
+        let here: BTreeSet<String> = placed.iter().map(|p| p.part.clone()).collect();
+        if let Some(part) = here.iter().find(|p| m.parts.contains(*p)) {
+            return Err(refuse(format!(
+                "{part} is placed on two boards; power is followed through one of them"
+            )));
+        }
+        m.parts.extend(here);
+        let layout = lince_ecad::kicad::layout::copper(input.file)
+            .map_err(|why| refuse(format!("{}: {why}", input.path)))?;
+        let physical = copper::physical(input, &layout, record, ambient_c)?;
+        m.assumed.extend(physical.assumed.iter().cloned());
+        let nets: BTreeSet<String> = placed
+            .iter()
+            .filter_map(|p| copper::net_name(&layout, p).and_then(|(_, net)| net))
+            .collect();
+        let mut pads: BTreeMap<Pin, (At, lince_ecad::Point)> = BTreeMap::new();
+        for net in &nets {
+            let found = copper::net_copper(input, &layout, &physical, record, project, net)?;
+            let key = |k: usize| At::Copper(format!("{}#{net}#{k}", input.path));
+            for (k, (at, on)) in found.nodes.iter().enumerate() {
+                for pad in on {
+                    pads.insert(pad.clone(), (key(k), *at));
+                }
+            }
+            for e in found.elements {
+                m.wires.push(Wire {
+                    a: key(e.a),
+                    b: key(e.b),
+                    at: e.at,
+                    what: e.what,
+                    stated: Some((e.ohms, e.basis, e.source, e.revision)),
+                    place: Some(e.place),
+                });
+            }
+        }
+        for pin in placed {
+            let Some((node, point)) = pads.get(pin).cloned() else {
+                continue;
+            };
+            match record.pad_contact(input.path, pin) {
+                Some(c) => {
+                    m.wires.push(Wire {
+                        a: At::Lead(pin.clone()),
+                        b: node,
+                        at: board::pad_ref(project, input, pin)?,
+                        what: format!("contact on pad {} of {}", pin.label(), input.path),
+                        stated: Some((
+                            c.ohms,
+                            c.basis,
+                            c.source.clone(),
+                            pad_contact_revision(input.path, pin, c.revision),
+                        )),
+                        place: Some(Place {
+                            board: input.path.to_owned(),
+                            from: point,
+                            to: point,
+                            layers: (String::new(), String::new()),
+                        }),
+                    });
+                    m.lead.insert(pin.clone(), At::Lead(pin.clone()));
+                }
+                None => {
+                    if !record.cables_of(pin).is_empty() {
+                        m.assumed.push(format!(
+                            "no contact is stated where a cable lands on pad {} of {}: the cable \
+                             is taken as soldered to it",
+                            pin.label(),
+                            input.path
+                        ));
+                    }
+                    m.lead.insert(pin.clone(), node);
+                }
+            }
         }
     }
-    let strip = |hole: &str| -> Option<At> {
-        layout
-            .holes
-            .get(hole)
-            .map(|h| At::Strip(groups.find(&h.group)))
-    };
-    let mut leads: BTreeSet<Pin> = terminals.clone();
+    Ok(m)
+}
+
+/// Every resistance of the network that touches a terminal of `terminals` or a jumper: on the
+/// bench, each lead's contact and each jumper's wire, for the parts no board places; the cables
+/// carrying each terminal; and the boards' copper.
+fn wires(
+    project: &ProjectId,
+    bench: Option<(&LayoutDoc, &Contacts)>,
+    record: &PowerRecord,
+    terminals: &BTreeSet<Pin>,
+    medium: &Medium,
+) -> Result<Vec<Wire>, Error> {
     let mut out = Vec::new();
-    for part in layout.jumper_parts() {
-        // A jumper with one end or three carries nothing the bench can state.
-        let mut ends: Vec<_> = contacts.rows().iter().filter(|r| r.part == part).collect();
-        ends.sort_by(|a, b| a.pin.cmp(&b.pin));
-        let [first, second] = ends.as_slice() else {
-            continue;
+    if let Some((layout, contacts)) = bench {
+        // The layout's groups, joined where a solder bridge joins two of their holes.
+        let mut groups: Sets<String> = Sets::new();
+        for hole in layout.holes.values() {
+            groups.add(&hole.group);
+        }
+        for [a, b] in &layout.bridges {
+            if let (Some(a), Some(b)) = (layout.holes.get(a), layout.holes.get(b)) {
+                groups.join(&a.group, &b.group);
+            }
+        }
+        let strip = |hole: &str| -> Option<At> {
+            layout
+                .holes
+                .get(hole)
+                .map(|h| At::Strip(groups.find(&h.group)))
         };
-        let pin = |r: &crate::bench::Contact| Pin {
-            part: r.part.clone(),
-            pin: r.pin.clone(),
+        let place = |from: Option<&str>, to: Option<&str>| -> Option<Place> {
+            let at = |h: Option<&str>| h.and_then(|h| layout.holes.get(h)).map(|h| h.at);
+            Some(Place {
+                board: "bench/layout.json".to_owned(),
+                from: at(from)?,
+                to: at(to)?,
+                layers: (String::new(), String::new()),
+            })
         };
-        let (first, second) = (pin(first), pin(second));
-        leads.insert(first.clone());
-        leads.insert(second.clone());
-        let stated = record.conductor(part).map(|c| {
-            (
-                c.ohms,
-                c.basis,
-                c.source.clone(),
-                conductor_revision(part, c.revision),
-            )
-        });
-        out.push(Wire {
-            a: At::Lead(first),
-            b: At::Lead(second),
-            at: conductor(project, part)?,
-            what: format!("jumper {part}"),
-            stated,
-        });
-    }
-    for pin in &leads {
-        let Some(hole) = contacts.socket_of(&pin.part, &pin.pin) else {
-            continue;
-        };
-        let Some(strip) = strip(hole) else {
-            continue;
-        };
-        let stated = record.contact(hole).map(|c| {
-            (
-                c.ohms,
-                c.basis,
-                c.source.clone(),
-                revision(hole, c.revision),
-            )
-        });
-        out.push(Wire {
-            a: At::Lead(pin.clone()),
-            b: strip,
-            at: contact(project, hole)?,
-            what: format!("contact {hole} ({})", pin.label()),
-            stated,
-        });
+        let mut leads: BTreeSet<Pin> = terminals
+            .iter()
+            .filter(|p| !medium.parts.contains(&p.part))
+            .cloned()
+            .collect();
+        for part in layout.jumper_parts() {
+            // A jumper with one end or three carries nothing the bench can state.
+            let mut ends: Vec<_> = contacts.rows().iter().filter(|r| r.part == part).collect();
+            ends.sort_by(|a, b| a.pin.cmp(&b.pin));
+            let [first, second] = ends.as_slice() else {
+                continue;
+            };
+            let holes = (first.socket.clone(), second.socket.clone());
+            let pin = |r: &crate::bench::Contact| Pin {
+                part: r.part.clone(),
+                pin: r.pin.clone(),
+            };
+            let (first, second) = (pin(first), pin(second));
+            leads.insert(first.clone());
+            leads.insert(second.clone());
+            let stated = record.conductor(part).map(|c| {
+                (
+                    c.ohms,
+                    c.basis,
+                    c.source.clone(),
+                    conductor_revision(part, c.revision),
+                )
+            });
+            out.push(Wire {
+                a: At::Lead(first),
+                b: At::Lead(second),
+                at: conductor(project, part)?,
+                what: format!("jumper {part}"),
+                stated,
+                place: place(Some(holes.0.as_str()), Some(holes.1.as_str())),
+            });
+        }
+        for pin in &leads {
+            let Some(hole) = contacts.socket_of(&pin.part, &pin.pin) else {
+                continue;
+            };
+            let Some(strip) = strip(hole) else {
+                continue;
+            };
+            let stated = record.contact(hole).map(|c| {
+                (
+                    c.ohms,
+                    c.basis,
+                    c.source.clone(),
+                    revision(hole, c.revision),
+                )
+            });
+            out.push(Wire {
+                a: At::Lead(pin.clone()),
+                b: strip,
+                at: contact(project, hole)?,
+                what: format!("contact {hole} ({})", pin.label()),
+                stated,
+                place: place(Some(hole), Some(hole)),
+            });
+        }
     }
     for pin in terminals {
         let cables = record.cables_of(pin);
         let mut from = At::Device(pin.clone());
         for (index, cable) in cables.iter().enumerate() {
             let to = if index + 1 == cables.len() {
-                At::Lead(pin.clone())
+                medium.lead(pin)
             } else {
                 At::Joint(cable.part.clone())
             };
@@ -373,10 +558,12 @@ fn wires(
                     cable.source.clone(),
                     conductor_revision(&cable.part, cable.revision),
                 )),
+                place: None,
             });
             from = to;
         }
     }
+    out.extend(medium.wires.iter().cloned());
     Ok(out)
 }
 
@@ -398,37 +585,81 @@ fn prune(mut wires: Vec<Wire>, anchors: &BTreeSet<At>) -> Vec<Wire> {
     }
 }
 
-/// The shortest run of wires from `from` to `to`, by index; empty when they do not meet.
+/// The wires that carry current from `from` to `to`, by index, nearest `from` first: with one
+/// ampere put in at `from` and taken out at `to` through `wires` alone, every wire the solver
+/// finds a current in. On a branch every route is named and a dead end is not; empty when they
+/// do not meet.
 fn run(wires: &[Wire], from: &At, to: &At) -> Vec<usize> {
-    let mut came: BTreeMap<At, Option<(At, usize)>> = BTreeMap::new();
-    came.insert(from.clone(), None);
-    let mut queue = VecDeque::from([from.clone()]);
-    while let Some(at) = queue.pop_front() {
-        if &at == to {
-            let mut out = Vec::new();
-            let mut here = at;
-            while let Some(Some((back, index))) = came.get(&here) {
-                out.push(*index);
-                here = back.clone();
-            }
-            out.reverse();
-            return out;
-        }
-        for (index, w) in wires.iter().enumerate() {
-            let next = if w.a == at {
-                &w.b
-            } else if w.b == at {
-                &w.a
-            } else {
-                continue;
-            };
-            if !came.contains_key(next) {
-                came.insert(next.clone(), Some((at.clone(), index)));
-                queue.push_back(next.clone());
-            }
+    if from == to {
+        return Vec::new();
+    }
+    let mut nodes: BTreeMap<&At, Node> = BTreeMap::new();
+    for w in wires {
+        for at in [&w.a, &w.b] {
+            let next = nodes.len() as Node;
+            nodes.entry(at).or_insert(next);
         }
     }
-    Vec::new()
+    let (Some(&start), Some(&end)) = (nodes.get(from), nodes.get(to)) else {
+        return Vec::new();
+    };
+    // Only the wires joined to `from`: each group the solver takes needs its own reference.
+    let mut joined: BTreeSet<Node> = BTreeSet::from([start]);
+    loop {
+        let before = joined.len();
+        for w in wires {
+            let (a, b) = (nodes[&w.a], nodes[&w.b]);
+            if joined.contains(&a) || joined.contains(&b) {
+                joined.insert(a);
+                joined.insert(b);
+            }
+        }
+        if joined.len() == before {
+            break;
+        }
+    }
+    if !joined.contains(&end) {
+        return Vec::new();
+    }
+    let mut elements = vec![Element {
+        id: 1,
+        a: end,
+        b: start,
+        model: Model::Current { amps: 1.0 },
+    }];
+    let mut ids: Vec<(usize, ElementId, Node, Node)> = Vec::new();
+    for (index, w) in wires.iter().enumerate() {
+        let (a, b) = (nodes[&w.a], nodes[&w.b]);
+        if !joined.contains(&a) {
+            continue;
+        }
+        let id = elements.len() as ElementId + 1;
+        ids.push((index, id, a, b));
+        elements.push(Element {
+            id,
+            a,
+            b,
+            model: Model::Resistor {
+                ohms: w.stated.as_ref().map_or(f64::NAN, |s| s.0),
+            },
+        });
+    }
+    let Ok(groups) = lince_network_solver::groups(1, 1, &elements, &[end]) else {
+        return Vec::new();
+    };
+    let [group] = groups.as_slice() else {
+        return Vec::new();
+    };
+    let mut carrying: Vec<(f64, usize)> = ids
+        .into_iter()
+        .filter_map(|(index, id, a, b)| {
+            let amps = group.amps(id).ok()?;
+            let high = group.volts(a).ok()?.max(group.volts(b).ok()?);
+            (amps.abs() > 1e-9).then_some((high, index))
+        })
+        .collect();
+    carrying.sort_by(|x, y| y.0.total_cmp(&x.0));
+    carrying.into_iter().map(|(_, index)| index).collect()
 }
 
 /// A figure at the ambient, noting an unknown temperature dependence; `None` (with why, in
@@ -451,20 +682,27 @@ fn read(
     }
 }
 
-/// Follow power from the bench's source through its converters, connectors, conductors and
-/// return paths to each load, with every figure read at `ambient_c` °C when one is given.
+/// Follow power from the source through its converters, connectors, conductors and return paths
+/// to each load, on the bench and through the copper of every board in `boards` that places a
+/// part, with every figure, and the boards' copper, read at `ambient_c` °C when one is given.
 ///
-/// Refused when no source is stated, when a rail's two leads are joined (a short), when two
-/// sources drive one rail, when a conductor a current passes has no stated resistance (naming
-/// each), or when a converter's input cannot be settled. A consumer no live rail reaches is
-/// listed in [`Account::unfed`] with why, and draws nothing in the network.
+/// Refused when no source is stated, when there is neither a bench nor a board, when a rail's
+/// two leads are joined (a short), when two sources drive one rail, when a conductor a current
+/// passes has no stated resistance (naming each), when a board net's copper cannot be extracted,
+/// or when a converter's input cannot be settled. A consumer no live rail reaches is listed in
+/// [`Account::unfed`] with why, and draws nothing in the network.
 pub fn account(
     project: &ProjectId,
-    layout: &LayoutDoc,
-    contacts: &Contacts,
+    bench: Option<(&LayoutDoc, &Contacts)>,
+    boards: &[BoardInput<'_>],
     record: &PowerRecord,
     ambient_c: Option<f64>,
 ) -> Result<Account, Error> {
+    if bench.is_none() && boards.is_empty() {
+        return Err(refuse(
+            "the project has neither a bench nor a board to follow power through".to_owned(),
+        ));
+    }
     if ambient_c.is_some_and(|t| !(t.is_finite() && (-273.15..=1000.0).contains(&t))) {
         return Err(refuse(format!(
             "{} °C is not an ambient temperature",
@@ -478,13 +716,6 @@ pub fn account(
                 .to_owned(),
         )
     })?;
-    let device = |pin: &Pin| -> At {
-        if record.cables_of(pin).is_empty() {
-            At::Lead(pin.clone())
-        } else {
-            At::Device(pin.clone())
-        }
-    };
     let mut terminals: BTreeSet<Pin> = BTreeSet::new();
     terminals.insert(supply.plus.clone());
     terminals.insert(supply.minus.clone());
@@ -497,8 +728,19 @@ pub fn account(
             terminals.insert(pin.clone());
         }
     }
+    let boarded = medium(project, boards, record, &terminals, ambient_c)?;
+    let device = |pin: &Pin| -> At {
+        if record.cables_of(pin).is_empty() {
+            boarded.lead(pin)
+        } else {
+            At::Device(pin.clone())
+        }
+    };
     let anchors: BTreeSet<At> = terminals.iter().map(device).collect();
-    let wires = prune(wires(project, layout, contacts, record, &terminals)?, &anchors);
+    let wires = prune(
+        wires(project, bench, record, &terminals, &boarded)?,
+        &anchors,
+    );
     let mut sets: Sets<At> = Sets::new();
     for a in &anchors {
         sets.add(a);
@@ -705,7 +947,7 @@ pub fn account(
     }
 
     let ambient = ambient_c;
-    let mut unknown: Vec<String> = Vec::new();
+    let mut unknown: Vec<String> = boarded.assumed.clone();
     // Each live converter's efficiency and idle draw at the ambient.
     let mut efficiency: BTreeMap<String, f64> = BTreeMap::new();
     let mut converter_idle: BTreeMap<String, Option<f64>> = BTreeMap::new();
@@ -902,6 +1144,8 @@ pub fn account(
                 revision,
                 amps: amps.abs(),
                 watts: *watts,
+                place: w.place.clone(),
+                nodes: (w.a.text(), w.b.text()),
             }
         })
         .collect();
@@ -1282,6 +1526,85 @@ impl Account {
         }
         self.unknown.join(" · ")
     }
+
+    /// The loads and converters whose supply, and whose return, the conductor at `index` of
+    /// [`Account::pieces`] carries: the routes and returns it covers.
+    pub fn covers(&self, index: usize) -> (Vec<String>, Vec<String>) {
+        let mut supply = Vec::new();
+        let mut returns = Vec::new();
+        let flows = self
+            .loads
+            .iter()
+            .map(|l| (&l.part, &l.supply, &l.returns))
+            .chain(self.converters.iter().map(|c| (&c.part, &c.supply, &c.returns)));
+        for (part, s, r) in flows {
+            if s.contains(&index) {
+                supply.push(part.clone());
+            }
+            if r.contains(&index) {
+                returns.push(part.clone());
+            }
+        }
+        (supply, returns)
+    }
+
+    /// The `Elements` line: every conductor with its resistance and how it was obtained, the
+    /// current and loss the active state puts through it, the routes and returns it covers, the
+    /// revision it rests on and where it is.
+    pub fn elements_line(&self) -> String {
+        self.pieces
+            .iter()
+            .enumerate()
+            .map(|(index, p)| {
+                let (supply, returns) = self.covers(index);
+                let side = |what: &str, parts: &[String]| {
+                    if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {what} of {}", parts.join(", "))
+                    }
+                };
+                format!(
+                    "{} {:.6} Ω ({}) {:.4} A {:.6} W{}{} · {} · {}",
+                    p.what,
+                    p.ohms,
+                    p.basis.estimate().label(),
+                    p.amps,
+                    p.watts,
+                    side("supply", &supply),
+                    side("return", &returns),
+                    p.revision.0,
+                    p.place
+                        .as_ref()
+                        .map_or_else(|| "off the bench and boards".to_owned(), Place::text)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }
+
+    /// Each conductor's loss where it is, watts: the heat sources 07 places on its surfaces. A
+    /// cable runs off the bench and the boards and has no place.
+    pub fn losses(&self) -> Vec<(Option<&Place>, &str, f64)> {
+        self.pieces
+            .iter()
+            .map(|p| (p.place.as_ref(), p.what.as_str(), p.watts))
+            .collect()
+    }
+
+    /// The `Losses by location` line.
+    pub fn losses_line(&self) -> String {
+        self.losses()
+            .into_iter()
+            .map(|(place, what, watts)| {
+                format!(
+                    "{watts:.6} W at {} ({what})",
+                    place.map_or_else(|| "no place: off the bench and boards".to_owned(), Place::text)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }
 }
 
 #[cfg(test)]
@@ -1396,7 +1719,7 @@ mod tests {
         let project = ProjectId("power-account".to_owned());
         let (layout, contacts) = bench();
         let mut power = record();
-        let a = account(&project, &layout, &contacts, &power, Some(0.0)).unwrap();
+        let a = account(&project, Some((&layout, &contacts)), &[], &power, Some(0.0)).unwrap();
         assert!(close(a.source_amps, 0.705));
         assert!(close(a.source_watts, 3.525));
         let u1 = a.loads.iter().find(|l| l.part == "U1").unwrap();
@@ -1458,20 +1781,207 @@ mod tests {
         power
             .set_load_draws("U3", Some(figure(0.002, "meter, idle")), None)
             .unwrap();
-        let a = account(&project, &layout, &contacts, &power, Some(0.0)).unwrap();
+        let a = account(&project, Some((&layout, &contacts)), &[], &power, Some(0.0)).unwrap();
         let (amps, watts) = a.idle.clone().unwrap();
         assert!(close(amps, 0.017) && close(watts, 0.085));
         assert!(close(a.idle_runtime_s.unwrap(), 28_800.0 / 0.085));
         // Beyond the pack's temperature table its usable energy is unknown, never assumed.
-        let hot = account(&project, &layout, &contacts, &power, Some(60.0)).unwrap();
+        let hot = account(&project, Some((&layout, &contacts)), &[], &power, Some(60.0)).unwrap();
         assert_eq!(hot.usable_j, None);
         assert!(hot.unknown_line().contains("usable energy is unknown at 60 °C"));
 
         // A contact a current passes with no stated resistance is named, not assumed.
         power.contacts.retain(|c| c.hole != "E4");
-        let Err(Error::Refused(why)) = account(&project, &layout, &contacts, &power, None) else {
+        let Err(Error::Refused(why)) = account(&project, Some((&layout, &contacts)), &[], &power, None) else {
             panic!("refused");
         };
         assert!(why.contains("contact E4 (U3.1)"), "{why}");
+    }
+
+    /// The test board of `lince-ecad`: J1 feeds U1 and U2 through a branched VIN and returns
+    /// through a GND with two vias and a T on the bottom face (70 µm foil, 1.6 mm board).
+    const TEE: &[u8] = include_bytes!("../../../ecad/tests/fixtures/power-tee.kicad_pcb");
+    const TEE_BOARD: &str = "electronics/tee.kicad_pcb";
+
+    /// The tee board's resistances by hand at resistivity `rho` and foil `um`: the VIN trunk's
+    /// two halves and branch, the GND tracks and a via barrel, in
+    /// `[t1a, t1b, t2, t3, t4a, t4b, t5, t6, via]`.
+    fn tee_ohms(rho: f64, um: f64) -> [f64; 9] {
+        let track = |mm: f64, w: f64| rho * mm * 1e-3 / (w * 1e-3 * um * 1e-6);
+        let via = rho * 1.6e-3 / (std::f64::consts::PI * 25e-6 * (0.4e-3 - 25e-6));
+        [
+            track(20.0, 0.5),
+            track(20.0, 0.5),
+            track(10.0, 0.3),
+            track(10.0, 0.5),
+            track(20.0, 0.5),
+            track(10.0, 0.5),
+            track(4.0, 0.25),
+            track(2.0, 0.25),
+            via,
+        ]
+    }
+
+    /// 12, "Follow power from an external supply … through converters, connectors, conductors and
+    /// return paths to each load" on a routed board, and "Turn the estimates in
+    /// `ecad::routing::inspect` into selectable path calculations. Include cable and contact
+    /// resistance, vias, copper thickness, material and temperature. Identify the route, return
+    /// and revision each estimate covers. Split branches into separate elements before solving.
+    /// Deliver losses by location to 07 and the matching elements to 13. Replacing an estimated
+    /// path with extracted elements must remove its old resistance."
+    ///
+    /// Worked by hand with Kirchhoff's laws on the tee board, U1 drawing 0.5 A and U2 1.0 A from
+    /// 5 V. The VIN trunk's first half carries 1.5 A, its second half U2's 1.0 A, the branch U1's
+    /// 0.5 A; the GND track's half next to J1.2 carries 1.5 A, U2's return (10 mm top track, via,
+    /// 10 mm bottom half) 1.0 A, U1's (4 mm, via, 2 mm) 0.5 A. Each track is `ρ L / (w t)`, each
+    /// via `ρ · 1.6 mm / (π · 25 µm · (0.4 mm − 25 µm))`, ρ = 1.724e-8 · (1 + 0.00393 (T − 20)).
+    #[test]
+    fn power_is_followed_through_a_boards_copper_branch_by_branch() {
+        use lince_ecad::kicad::board::BoardFile;
+        use super::super::network::Network;
+        let file = BoardFile::parse("tee.kicad_pcb", TEE).unwrap();
+        let input = BoardInput {
+            path: TEE_BOARD,
+            file: &file,
+            revision: RevisionId("tee revision".to_owned()),
+        };
+        let boards = std::slice::from_ref(&input);
+        let project = ProjectId("power-board".to_owned());
+        let mut power = PowerRecord::default();
+        power
+            .set_supply(pin("J1.1"), pin("J1.2"), 5.0, "bench supply display")
+            .unwrap();
+        power
+            .declare_load(pin("U1.1"), pin("U1.2"), 0.5, Some(4.95), "trial limit")
+            .unwrap();
+        power
+            .declare_load(pin("U2.1"), pin("U2.2"), 1.0, Some(4.95), "trial limit")
+            .unwrap();
+
+        let a = account(&project, None, boards, &power, Some(20.0)).unwrap();
+        let [t1a, t1b, t2, t3, t4a, t4b, t5, t6, via] = tee_ohms(1.724e-8, 70.0);
+        let u1_volts = 5.0 - 1.5 * t1a - 0.5 * t2 - 0.5 * (t5 + via + t6) - 1.5 * t4a;
+        let u2_volts = 5.0 - 1.5 * t1a - t1b - (t3 + via + t4b) - 1.5 * t4a;
+        let conduction = 2.25 * (t1a + t4a) + 0.25 * (t2 + t5 + via + t6) + (t1b + t3 + via + t4b);
+        assert!(close(a.source_amps, 1.5));
+        let volts = |a: &Account, part: &str| a.loads.iter().find(|l| l.part == part).unwrap().volts;
+        assert!(close(volts(&a, "U1"), u1_volts), "{} against {u1_volts}", volts(&a, "U1"));
+        assert!(close(volts(&a, "U2"), u2_volts));
+        assert!(close(a.conduction_w, conduction));
+        assert_eq!(a.pieces.len(), 10, "three VIN branches, five GND track pieces, two barrels");
+
+        // Each element names the routes and returns it covers and the revision it rests on.
+        let index = |from: [i64; 2], to: [i64; 2]| {
+            a.pieces
+                .iter()
+                .position(|p| p.place.as_ref().is_some_and(|q| q.from == from && q.to == to))
+                .unwrap()
+        };
+        let trunk = index([5_000_000, 5_000_000], [25_000_000, 5_000_000]);
+        assert_eq!(a.covers(trunk), (vec!["U1".to_owned(), "U2".to_owned()], Vec::new()));
+        assert!(close(a.pieces[trunk].amps, 1.5));
+        assert!(a.pieces[trunk].what.contains("piece 1 of 2 (net VIN)"));
+        assert_eq!(a.pieces[trunk].revision.0, "tee revision");
+        let branch = index([25_000_000, 5_000_000], [25_000_000, 15_000_000]);
+        assert_eq!(a.covers(branch), (vec!["U1".to_owned()], Vec::new()));
+        let shared = index([25_000_000, 25_000_000], [5_000_000, 25_000_000]);
+        assert_eq!(a.covers(shared), (Vec::new(), vec!["U1".to_owned(), "U2".to_owned()]));
+        assert!(close(a.pieces[shared].watts, 2.25 * t4a));
+        let line = a.elements_line();
+        assert!(line.contains("supply of U1, U2") && line.contains("return of U1, U2"), "{line}");
+        assert!(line.contains("B.Cu"), "{line}");
+        // The nominal plating and material are kept visible.
+        let unknown = a.unknown_line();
+        assert!(unknown.contains("plating is taken as 25 µm"), "{unknown}");
+        assert!(unknown.contains("annealed copper (IEC 60028)"), "{unknown}");
+
+        // 07's heat sources and 13's elements, kept and read back.
+        let kept = Network::read(&Network::of(&a).bytes().unwrap()).unwrap();
+        let losses = kept.losses();
+        assert_eq!(losses.len(), 10);
+        let (place, _, watts) = losses
+            .iter()
+            .find(|(p, _, _)| p.from == [5_000_000, 5_000_000] && p.to == [25_000_000, 5_000_000])
+            .unwrap();
+        assert_eq!(place.layers, ("F.Cu".to_owned(), "F.Cu".to_owned()));
+        assert!(close(*watts, 2.25 * t1a));
+        let elements = kept.elements();
+        assert!(elements.iter().all(|(a, b, ohms, _)| a != b && *ohms > 0.0));
+        assert!(elements.iter().any(|(a, _, _, _)| a.starts_with("electronics/tee.kicad_pcb#VIN#")));
+
+        // Temperature: at 70 °C every element follows ρ(T).
+        let hot = account(&project, None, boards, &power, Some(70.0)).unwrap();
+        let [t1a, t1b, _, t3, t4a, t4b, _, _, via] = tee_ohms(1.724e-8 * 1.1965, 70.0);
+        let u2_hot = 5.0 - 1.5 * t1a - t1b - (t3 + via + t4b) - 1.5 * t4a;
+        assert!(close(volts(&hot, "U2"), u2_hot));
+
+        // Copper thickness stated: 35 µm doubles every track, the barrels keep their plating.
+        let mut thin = power.clone();
+        thin.set_board_copper(super::super::record::BoardCopper {
+            board: TEE_BOARD.to_owned(),
+            copper_um: 35.0,
+            plating_um: 25.0,
+            material: "annealed copper".to_owned(),
+            resistivity_ohm_m: 1.724e-8,
+            reference_c: 20.0,
+            alpha_per_k: 0.00393,
+            basis: Stated::Measured,
+            source: "cross-section".to_owned(),
+            revision: 0,
+        })
+        .unwrap();
+        let t = account(&project, None, boards, &thin, Some(20.0)).unwrap();
+        let [t1a, t1b, _, t3, t4a, t4b, _, _, via] = tee_ohms(1.724e-8, 35.0);
+        assert!(close(volts(&t, "U2"), 5.0 - 1.5 * t1a - t1b - (t3 + via + t4b) - 1.5 * t4a));
+        assert!(t.pieces[0].revision.0.contains("board copper electronics/tee.kicad_pcb revision 1"));
+        assert!(!t.unknown_line().contains("plating is taken"));
+
+        // A contact on J1.1's pad joins the supply's lead to the board.
+        let mut plugged = power.clone();
+        plugged
+            .set_pad_contact(TEE_BOARD, pin("J1.1"), 0.01, (Stated::Measured, "four-wire meter"))
+            .unwrap();
+        let p = account(&project, None, boards, &plugged, Some(20.0)).unwrap();
+        assert!(close(volts(&p, "U1"), u1_volts_at(20.0) - 1.5 * 0.01));
+        assert!(p.pieces.iter().any(|q| q.what == "contact on pad J1.1 of electronics/tee.kicad_pcb"));
+
+        // An estimated path stands for VIN: its two estimates and nothing of its copper.
+        let mut estimated = power.clone();
+        let stated = (Stated::Estimated, "50 mm of 0.5 mm track, typical");
+        estimated
+            .set_path((TEE_BOARD, "VIN"), pin("J1.1"), pin("U1.1"), 0.05, stated)
+            .unwrap();
+        estimated
+            .set_path((TEE_BOARD, "VIN"), pin("J1.1"), pin("U2.1"), 0.03, stated)
+            .unwrap();
+        let e = account(&project, None, boards, &estimated, Some(20.0)).unwrap();
+        let [_, _, _, t3, t4a, t4b, t5, t6, via] = tee_ohms(1.724e-8, 70.0);
+        assert!(close(volts(&e, "U1"), 5.0 - 0.5 * 0.05 - 0.5 * (t5 + via + t6) - 1.5 * t4a));
+        assert!(close(volts(&e, "U2"), 5.0 - 0.03 - (t3 + via + t4b) - 1.5 * t4a));
+        assert_eq!(e.pieces.len(), 2 + 7);
+        let mut gone: Vec<f64> = e
+            .pieces
+            .iter()
+            .filter(|p| p.what.starts_with("estimated path"))
+            .map(|p| p.ohms)
+            .collect();
+        gone.sort_by(f64::total_cmp);
+        assert_eq!(gone, [0.03, 0.05]);
+        // Replaced with the extracted elements: the estimates leave the voltage drop and the
+        // heat, and the account is the copper's again.
+        let removed = estimated.replace_paths(TEE_BOARD, "VIN").unwrap();
+        assert_eq!(removed.len(), 2);
+        let r = account(&project, None, boards, &estimated, Some(20.0)).unwrap();
+        assert!(r.pieces.iter().all(|p| !p.what.starts_with("estimated path")));
+        assert!(close(volts(&r, "U1"), u1_volts) && close(volts(&r, "U2"), u2_volts));
+        assert!(close(r.conduction_w, conduction));
+        assert!(estimated.replace_paths(TEE_BOARD, "VIN").is_err(), "nothing left to replace");
+    }
+
+    /// U1's rail on the tee board at `celsius`, with no contact on the supply's pad.
+    fn u1_volts_at(celsius: f64) -> f64 {
+        let rho = 1.724e-8 * (1.0 + 0.00393 * (celsius - 20.0));
+        let [t1a, _, t2, _, t4a, _, t5, t6, via] = tee_ohms(rho, 70.0);
+        5.0 - 1.5 * t1a - 0.5 * t2 - 0.5 * (t5 + via + t6) - 1.5 * t4a
     }
 }

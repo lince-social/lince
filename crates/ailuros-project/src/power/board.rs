@@ -1,28 +1,34 @@
 //! A load's supply and return on a routed board (Ailuros 12, **compile measured jumper and cable
-//! paths first, then use layer and via data from 11**).
+//! paths first, then use layer and via data from 11**, and **turn the estimates in
+//! `ecad::routing::inspect` into selectable path calculations**).
 //!
 //! **The board decides the path.** The supply's positive lead and the load's supply pin must be
-//! pads of one net, and so must the load's return pin and the supply's return lead; each net must
-//! be routed as one series path from pad to pad ([`lince_ecad::routing::validate_series_path`]). A
-//! net routed in pieces is **open**, so the round trip does not close and no fresh verdict is
-//! given; a branched or looped net is refused by name, because summing its copper in series would
-//! be wrong.
+//! pads of one net, and so must the load's return pin and the supply's return lead. Each net is
+//! taken as its path calculation ([`super::copper`]): its copper extracted into elements, every
+//! branch split at its junctions, on the board's physical copper; or, while one is stated, its
+//! estimated paths. A net whose copper does not join the two pads is **open**, so the round trip
+//! does not close and no fresh verdict is given. A net that divides the load's current among its
+//! branches is refused by name: a trace is one route, and the account
+//! ([`super::account`]) solves such a net branch by branch.
 //!
 //! **Measured first, then copper.** Each side goes to [`lince_ecad::routing::compile_paths`]: the
-//! cables `bench/power.json` states for that supply lead first, each at its own revision, then
-//! every track and via of the net from the board's layer and via data, each at the board's
-//! revision and named by the identity the board stores for it. Every element supplies one
-//! resistance to the solver.
+//! cables `bench/power.json` states for that supply lead first, each at its own revision; then
+//! every element of the net that carries the load's current, in the order it meets it, each at the
+//! board's revision and named by the identity the board stores for its track or via. Every
+//! element supplies one resistance to the solver.
 //!
 //! **Replacing an estimate.** A track or via whose resistance is stated in the record (measured,
 //! or extracted) takes that value in place of its geometry's estimate through
 //! [`lince_ecad::routing::replace_estimate`]: the path holds one element there, so the old value
 //! is gone from both the voltage drop and the `I²R` heat sum.
 
+use std::collections::BTreeSet;
+
 use lince_ecad::kicad::board::{BoardFile, Placement};
 use lince_ecad::kicad::layout::{self, Layout};
-use lince_ecad::routing::{self, Measured, PathSegment, Stackup};
+use lince_ecad::routing::{self, Measured, PathSegment, ROUTED_BASE, Stackup};
 
+use super::copper::{self, Copper};
 use super::record::{Pin, PowerRecord, Stated};
 use super::route::{Compiled, Element, conductor};
 use super::{Consumer, Estimate, PathGraph};
@@ -50,7 +56,7 @@ pub fn copper(project: &ProjectId, board: &str, uuid: &str) -> Result<ObjectRef,
 }
 
 /// The revision a replaced track's or via's stated resistance is taken at.
-fn copper_revision(uuid: &str, n: u32) -> RevisionId {
+pub(crate) fn copper_revision(uuid: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} copper {uuid} revision {n}", super::record::PATH))
 }
 
@@ -65,8 +71,28 @@ pub fn places(file: &BoardFile, part: &str) -> bool {
     placement(file, part).is_some()
 }
 
+/// Pad `pin` of `input`'s board, as a path names it.
+pub(crate) fn pad_ref(
+    project: &ProjectId,
+    input: &BoardInput<'_>,
+    pin: &Pin,
+) -> Result<ObjectRef, Error> {
+    let placed = placement(input.file, &pin.part)
+        .ok_or_else(|| Error::Refused(format!("{} is not placed on the board", pin.part)))?;
+    ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Electronics,
+        ObjectKey::BoardPad {
+            board: input.path.to_owned(),
+            footprint: placed.uuid.clone(),
+            pad: pin.pin.clone(),
+        },
+    )
+}
+
 /// The net `pin`'s pad is on, or why it has none.
-fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
+pub(crate) fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
     let placed = placement(file, &pin.part)
         .ok_or_else(|| format!("{} is not placed on the board", pin.part))?;
     placed
@@ -81,7 +107,7 @@ fn net_of(file: &BoardFile, pin: &Pin) -> Result<String, String> {
 fn side(
     project: &ProjectId,
     input: &BoardInput<'_>,
-    copper_of: &Layout,
+    (layout, physical): (&Layout, &Copper),
     record: &PowerRecord,
     (from, to, lead, supply): (&Pin, &Pin, &Pin, bool),
 ) -> Result<Result<Vec<Element>, String>, Error> {
@@ -96,8 +122,8 @@ fn side(
             to.label()
         )));
     }
-    let design = &copper_of.design;
-    let Some(net) = design
+    let Some(net) = layout
+        .design
         .nets
         .iter()
         .find(|(_, n)| n.name == name)
@@ -105,22 +131,45 @@ fn side(
     else {
         return Ok(Err(format!("net {name} has no copper on the board")));
     };
-    let joined = routing::connectivity_on(design, net, &copper_of.layers)
-        .map_err(|why| Error::Refused(format!("net {name}: {why}")))?;
-    if !joined.connected() {
+    let net_copper = copper::net_copper(input, layout, physical, record, project, &name)?;
+    let (Some(start), Some(end)) = (net_copper.node_of(from), net_copper.node_of(to)) else {
         return Ok(Err(format!(
-            "net {name} is open in {} pieces between {} and {}",
-            joined.pins_by_island().len(),
+            "net {name} has no copper at {} or {}",
+            from.label(),
+            to.label()
+        )));
+    };
+    // Which nodes the net's elements join to the first pad.
+    let mut joined = BTreeSet::from([start]);
+    loop {
+        let before = joined.len();
+        for e in &net_copper.elements {
+            if joined.contains(&e.a) || joined.contains(&e.b) {
+                joined.insert(e.a);
+                joined.insert(e.b);
+            }
+        }
+        if joined.len() == before {
+            break;
+        }
+    }
+    if !joined.contains(&end) {
+        return Ok(Err(format!(
+            "net {name} is open between {} and {}: its copper does not join them",
             from.label(),
             to.label()
         )));
     }
-    routing::validate_series_path(design, net).map_err(|why| {
-        Error::Refused(format!(
-            "net {name}: {why}; a branched or looped net divides its current and is split into \
-             elements by 12's path calculations, not traced as one route"
-        ))
-    })?;
+    let solved = copper::solve(&net_copper, from, to, 1.0)?;
+    if !solved.series {
+        return Err(Error::Refused(format!(
+            "net {name} divides the current between {} and {} among its branches; a trace is \
+             one route, so follow it with Account for every supply and return, which solves \
+             each branch as its own element",
+            from.label(),
+            to.label()
+        )));
+    }
     let cables = record.cables_of(lead);
     let anchor = placement(input.file, &lead.part).map_or([0, 0], |p| p.at);
     let measured: Vec<Measured> = cables
@@ -135,7 +184,7 @@ fn side(
             revision: u64::from(c.revision),
         })
         .collect();
-    let mut compiled = routing::compile_paths(Some((design, net)), &Stackup::FR4, &measured)
+    let compiled = routing::compile_paths(None, &Stackup::FR4, &measured)
         .map_err(|why| Error::Refused(format!("net {name}: {why}")))?;
     let mut elements = Vec::new();
     for (index, cable) in cables.iter().enumerate() {
@@ -152,42 +201,59 @@ fn side(
             compiled: compiled[index].clone(),
         });
     }
-    let routed_copper: Vec<PathSegment> = compiled[cables.len()..].to_vec();
-    for routed in routed_copper {
-        let uuid = routed.uuid.clone().ok_or_else(|| {
-            Error::Refused(format!(
-                "copper item {} of net {name} has no stored identity: save the board first",
-                routed.id
-            ))
-        })?;
-        let (source, revision) = match record.copper_of(input.path, &uuid) {
+    for flow in &solved.flows {
+        let e = net_copper
+            .elements
+            .get(flow.branch)
+            .ok_or_else(|| Error::Refused(format!("net {name}: a solved element is missing")))?;
+        let (length_m, uuid) = e
+            .branch
+            .as_ref()
+            .map_or((0.0, None), |b| (b.length_m, b.uuid.clone()));
+        let segment = PathSegment {
+            id: ROUTED_BASE + flow.branch as u64,
+            at: e.place.from,
+            revision: 0,
+            ohms: e.branch.as_ref().map_or(e.ohms, |b| b.ohms),
+            source: if e.branch.is_some() {
+                routing::Estimate::Routed { net }
+            } else {
+                routing::Estimate::Stated
+            },
+            length_m,
+            uuid: uuid.clone(),
+        };
+        let stated = uuid
+            .as_deref()
+            .and_then(|u| record.copper_of(input.path, u));
+        let (source, now) = match stated {
             Some(stated) => {
+                // The geometry's estimate, replaced by the stated value for this piece: the path
+                // holds one element here, and the estimate left both sums.
+                let mut path = vec![segment.clone()];
                 let with = PathSegment {
-                    ohms: stated.ohms,
+                    ohms: e.ohms,
                     source: routing::Estimate::Extracted,
                     revision: u64::from(stated.revision),
-                    ..routed.clone()
+                    ..segment.clone()
                 };
-                let removed = routing::replace_estimate(&mut compiled, routed.id, with);
-                if removed.from_voltage != routed.ohms || removed.from_heat != routed.ohms {
+                let removed = routing::replace_estimate(&mut path, segment.id, with);
+                if removed.from_voltage != segment.ohms || removed.from_heat != segment.ohms {
                     return Err(Error::Refused(format!(
-                        "copper {uuid}: its estimate was not removed from both calculations"
+                        "copper {}: its estimate was not removed from both calculations",
+                        stated.uuid
                     )));
                 }
-                (stated.basis.estimate(), copper_revision(&uuid, stated.revision))
+                (stated.basis.estimate(), path.remove(0))
             }
-            None => (Estimate::Routed, input.revision.clone()),
+            None if e.branch.is_some() => (Estimate::Routed, segment),
+            None => (e.basis.estimate(), segment),
         };
-        let now = compiled
-            .iter()
-            .find(|s| s.id == routed.id)
-            .cloned()
-            .ok_or_else(|| Error::Refused(format!("copper {uuid} left the path")))?;
         elements.push(Element {
-            at: copper(project, input.path, &uuid)?,
+            at: e.at.clone(),
             supply,
             source,
-            revision,
+            revision: e.revision.clone(),
             compiled: now,
         });
     }
@@ -195,7 +261,7 @@ fn side(
 }
 
 /// The round trip of the load `part` on the board, compiled: each side's cables, then its
-/// routed copper, as elements; and every stated load whose two pads are on the traced load's two
+/// path's copper elements; and every stated load whose two pads are on the traced load's two
 /// nets, standing at the pad its current enters by.
 pub fn compile(
     project: &ProjectId,
@@ -215,19 +281,20 @@ pub fn compile(
              it draws"
         ))
     })?;
-    let copper_of = layout::copper(input.file)
+    let layout = layout::copper(input.file)
         .map_err(|why| Error::Refused(format!("{}: {why}", input.path)))?;
+    let physical = copper::physical(input, &layout, record, None)?;
     let out = side(
         project,
         input,
-        &copper_of,
+        (&layout, &physical),
         record,
         (&supply.plus, &load.supply, &supply.plus, true),
     )?;
     let back = side(
         project,
         input,
-        &copper_of,
+        (&layout, &physical),
         record,
         (&load.ret, &supply.minus, &supply.minus, false),
     )?;
@@ -250,21 +317,6 @@ pub fn compile(
             open.extend(back.err());
         }
     }
-    let pad = |pin: &Pin| -> Result<ObjectRef, Error> {
-        let placed = placement(input.file, &pin.part).ok_or_else(|| {
-            Error::Refused(format!("{} is not placed on the board", pin.part))
-        })?;
-        ObjectRef::new(
-            project.clone(),
-            Vec::new(),
-            Discipline::Electronics,
-            ObjectKey::BoardPad {
-                board: input.path.to_owned(),
-                footprint: placed.uuid.clone(),
-                pad: pin.pin.clone(),
-            },
-        )
-    };
     let nets = |l: &super::record::Load| {
         (
             net_of(input.file, &l.supply).ok(),
@@ -279,7 +331,7 @@ pub fn compile(
         if at.0.is_some() && at.1.is_some() && at == here {
             simultaneous.push(other.supply.part.clone());
             graph.push_consumer(Consumer {
-                at: pad(&other.supply)?,
+                at: pad_ref(project, input, &other.supply)?,
                 amps: other.amps,
                 min_volts: other.min_volts,
             });
@@ -293,7 +345,7 @@ pub fn compile(
         open,
         simultaneous,
         elsewhere,
-        load_at: pad(&load.supply)?,
+        load_at: pad_ref(project, input, &load.supply)?,
         graph,
         elements,
         inputs: vec![super::record::PATH.to_owned(), input.path.to_owned()],

@@ -16,7 +16,13 @@
 //!   battery, the most current it may deliver and a battery's usable energy;
 //! - **each converter** ([`Converter`]) between the source and a load: its input and output pins,
 //!   the voltage it holds, its efficiency, idle draw, startup peak and output limit;
-//! - **each load's idle draw and startup peak** beside its active demand.
+//! - **each load's idle draw and startup peak** beside its active demand;
+//! - **a board's physical copper** ([`BoardCopper`]): the foil thickness, via plating and
+//!   conductor material its path calculations take, where the board file does not say;
+//! - **an estimated path** ([`PathEstimate`]): one resistance stated for the copper between two
+//!   pads of a board's net, standing for that net's copper until it is replaced with the
+//!   elements extracted from it;
+//! - **a contact on a board pad** ([`PadContact`]): where a lead, a plug or a cable meets a pad.
 //!
 //! A figure that is not a resistance ([`Figure`]) carries its evidence — measured or estimated,
 //! and where it came from — and, when stated, how it changes with temperature ([`Thermal`]),
@@ -436,6 +442,73 @@ pub struct CopperOhms {
     pub revision: u32,
 }
 
+/// The physical copper of one board, as the builder states it: what its path calculations take
+/// where the board file says nothing, and what overrides the file where it does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardCopper {
+    /// The board member path.
+    pub board: String,
+    /// The foil thickness on every copper layer, µm.
+    pub copper_um: f64,
+    /// A via barrel's plating, µm.
+    pub plating_um: f64,
+    /// The conductor's name, `annealed copper`.
+    pub material: String,
+    /// Its resistivity at `reference_c`, Ω·m.
+    pub resistivity_ohm_m: f64,
+    /// The temperature its resistivity is stated at, °C.
+    pub reference_c: f64,
+    /// Its temperature coefficient of resistance at `reference_c`, per kelvin.
+    pub alpha_per_k: f64,
+    pub basis: Stated,
+    pub source: String,
+    pub revision: u32,
+}
+
+/// One resistance stated for the copper between two pads of a board's net: an estimate of a
+/// route that stands for the net's copper until it is replaced with extracted elements.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PathEstimate {
+    /// The board member path.
+    pub board: String,
+    /// The net both pads are on.
+    pub net: String,
+    pub from: Pin,
+    pub to: Pin,
+    pub ohms: f64,
+    pub basis: Stated,
+    pub source: String,
+    pub revision: u32,
+}
+
+impl PathEstimate {
+    /// It in a builder's words: `estimated path J1.1 → U1.1 (net VIN)`.
+    pub fn what(&self) -> String {
+        format!(
+            "estimated path {} → {} (net {})",
+            self.from.label(),
+            self.to.label(),
+            self.net
+        )
+    }
+}
+
+/// The resistance of the contact a lead, plug or cable makes with one pad of a board.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PadContact {
+    /// The board member path.
+    pub board: String,
+    /// The pad, as its part and pad number.
+    pub pin: Pin,
+    pub ohms: f64,
+    pub basis: Stated,
+    pub source: String,
+    pub revision: u32,
+}
+
 /// One load: a part, the pins its current enters and leaves by, what it draws and the least rail
 /// voltage it accepts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -481,6 +554,15 @@ pub struct PowerRecord {
     /// In part order.
     #[serde(default)]
     pub converters: Vec<Converter>,
+    /// In board order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boards: Vec<BoardCopper>,
+    /// In board, net and pad order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<PathEstimate>,
+    /// In board and pad order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pad_contacts: Vec<PadContact>,
 }
 
 impl Default for PowerRecord {
@@ -493,6 +575,9 @@ impl Default for PowerRecord {
             conductors: Vec::new(),
             copper: Vec::new(),
             converters: Vec::new(),
+            boards: Vec::new(),
+            paths: Vec::new(),
+            pad_contacts: Vec::new(),
         }
     }
 }
@@ -558,6 +643,9 @@ impl PowerRecord {
             self.conductors.len(),
             self.copper.len(),
             self.converters.len(),
+            self.boards.len(),
+            self.paths.len(),
+            self.pad_contacts.len(),
         ]
         .into_iter()
             .any(|n| n > MAX_ROWS)
@@ -757,7 +845,194 @@ impl PowerRecord {
             }
             source_text(&c.source)?;
         }
+        let named = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
+        let mut boards = std::collections::BTreeSet::new();
+        for b in &self.boards {
+            if !named(&b.board) || !named(&b.material) || !boards.insert(b.board.as_str()) {
+                return Err(refuse(format!(
+                    "the copper of board {:?} is stated twice, or names no board or material",
+                    b.board
+                )));
+            }
+            let positive = |v: f64| v.is_finite() && v > 0.0;
+            if !positive(b.copper_um)
+                || !positive(b.plating_um)
+                || !positive(b.resistivity_ohm_m)
+                || !b.reference_c.is_finite()
+                || !b.alpha_per_k.is_finite()
+            {
+                return Err(refuse(format!(
+                    "the copper of {}: its thickness, plating and resistivity are positive and \
+                     its reference temperature and coefficient are numbers",
+                    b.board
+                )));
+            }
+            source_text(&b.source)?;
+        }
+        let mut paths = std::collections::BTreeSet::new();
+        for p in &self.paths {
+            if !named(&p.board)
+                || !named(&p.net)
+                || !pin_ok(&p.from)
+                || !pin_ok(&p.to)
+                || p.from == p.to
+                || !paths.insert((&p.board, &p.from, &p.to))
+            {
+                return Err(refuse(format!(
+                    "{} on {} is stated twice, or does not join two pads of a net",
+                    p.what(),
+                    p.board
+                )));
+            }
+            if !(p.ohms.is_finite() && p.ohms > 0.0) {
+                return Err(refuse(format!(
+                    "{}: {} Ω is not a resistance",
+                    p.what(),
+                    p.ohms
+                )));
+            }
+            source_text(&p.source)?;
+        }
+        let mut pads = std::collections::BTreeSet::new();
+        for c in &self.pad_contacts {
+            if !named(&c.board) || !pin_ok(&c.pin) || !pads.insert((&c.board, &c.pin)) {
+                return Err(refuse(format!(
+                    "the contact on pad {} of {} is stated twice or not named",
+                    c.pin.label(),
+                    c.board
+                )));
+            }
+            if !(c.ohms.is_finite() && c.ohms > 0.0) {
+                return Err(refuse(format!(
+                    "the contact on pad {}: {} Ω is not a contact resistance",
+                    c.pin.label(),
+                    c.ohms
+                )));
+            }
+            source_text(&c.source)?;
+        }
         Ok(())
+    }
+
+    /// The physical copper stated for `board`.
+    pub fn board_copper(&self, board: &str) -> Option<&BoardCopper> {
+        self.boards.iter().find(|b| b.board == board)
+    }
+
+    /// States `board`'s physical copper, a new revision of it. Answers the statement it replaces.
+    pub fn set_board_copper(&mut self, copper: BoardCopper) -> Result<Option<BoardCopper>, Error> {
+        let board = copper.board.trim().to_owned();
+        let before = self.board_copper(&board).cloned();
+        let mut next = self.clone();
+        next.boards.retain(|b| b.board != board);
+        next.boards.push(BoardCopper {
+            board: board.clone(),
+            material: copper.material.trim().to_owned(),
+            source: source_text(&copper.source)?,
+            revision: before.as_ref().map_or(1, |b| b.revision.saturating_add(1)),
+            ..copper
+        });
+        next.boards.sort_by(|a, b| a.board.cmp(&b.board));
+        next.validate()?;
+        *self = next;
+        Ok(before)
+    }
+
+    /// The estimated paths stated on `net` of `board`.
+    pub fn paths_of(&self, board: &str, net: &str) -> Vec<&PathEstimate> {
+        self.paths
+            .iter()
+            .filter(|p| p.board == board && p.net == net)
+            .collect()
+    }
+
+    /// States an estimated path between pads `from` and `to` of `net` on `board`, a new revision
+    /// of the one between the same pads. Answers the resistance it replaces.
+    pub fn set_path(
+        &mut self,
+        (board, net): (&str, &str),
+        from: Pin,
+        to: Pin,
+        ohms: f64,
+        stated: (Stated, &str),
+    ) -> Result<Option<f64>, Error> {
+        let same = |p: &PathEstimate| {
+            p.board == board
+                && ((p.from == from && p.to == to) || (p.from == to && p.to == from))
+        };
+        let before = self.paths.iter().find(|p| same(p)).map(|p| (p.ohms, p.revision));
+        let row = PathEstimate {
+            board: board.to_owned(),
+            net: net.trim().to_owned(),
+            from: from.clone(),
+            to: to.clone(),
+            ohms,
+            basis: stated.0,
+            source: source_text(stated.1)?,
+            revision: before.map_or(1, |(_, r)| r.saturating_add(1)),
+        };
+        let mut next = self.clone();
+        next.paths.retain(|p| !same(p));
+        next.paths.push(row);
+        next.paths.sort_by(|a, b| {
+            (&a.board, &a.net, &a.from, &a.to).cmp(&(&b.board, &b.net, &b.from, &b.to))
+        });
+        next.validate()?;
+        *self = next;
+        Ok(before.map(|(ohms, _)| ohms))
+    }
+
+    /// Removes every estimated path stated on `net` of `board`, so the net's extracted copper
+    /// carries it from now on. Answers what was removed; refused when none is stated.
+    pub fn replace_paths(&mut self, board: &str, net: &str) -> Result<Vec<PathEstimate>, Error> {
+        let (gone, kept): (Vec<PathEstimate>, Vec<PathEstimate>) = self
+            .paths
+            .iter()
+            .cloned()
+            .partition(|p| p.board == board && p.net == net);
+        if gone.is_empty() {
+            return Err(refuse(format!(
+                "net {net} of {board} has no estimated path to replace"
+            )));
+        }
+        self.paths = kept;
+        Ok(gone)
+    }
+
+    /// The contact stated on pad `pin` of `board`.
+    pub fn pad_contact(&self, board: &str, pin: &Pin) -> Option<&PadContact> {
+        self.pad_contacts
+            .iter()
+            .find(|c| c.board == board && &c.pin == pin)
+    }
+
+    /// States the resistance of the contact on pad `pin` of `board`, a new revision of it.
+    /// Answers the resistance it replaces.
+    pub fn set_pad_contact(
+        &mut self,
+        board: &str,
+        pin: Pin,
+        ohms: f64,
+        stated: (Stated, &str),
+    ) -> Result<Option<f64>, Error> {
+        let before = self.pad_contact(board, &pin).map(|c| (c.ohms, c.revision));
+        let row = PadContact {
+            board: board.to_owned(),
+            pin: pin.clone(),
+            ohms,
+            basis: stated.0,
+            source: source_text(stated.1)?,
+            revision: before.map_or(1, |(_, r)| r.saturating_add(1)),
+        };
+        let mut next = self.clone();
+        next.pad_contacts
+            .retain(|c| !(c.board == board && c.pin == pin));
+        next.pad_contacts.push(row);
+        next.pad_contacts
+            .sort_by(|a, b| (&a.board, &a.pin).cmp(&(&b.board, &b.pin)));
+        next.validate()?;
+        *self = next;
+        Ok(before.map(|(ohms, _)| ohms))
     }
 
     /// The converter stated for `part`.
@@ -1053,6 +1328,10 @@ pub static BENCH_POWER: Family = Family {
         "set-source-limits",
         "state-converter",
         "set-load-draws",
+        "set-board-copper",
+        "state-estimated-path",
+        "replace-estimated-path",
+        "set-pad-contact",
     ],
 };
 

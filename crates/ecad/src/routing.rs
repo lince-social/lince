@@ -24,6 +24,10 @@
 //!   and cables first and from routed copper second, each segment carrying where it is, which
 //!   revision it came from and how its resistance was obtained ([`compile_paths`]). Replacing an
 //!   estimate reports its removal from the voltage and the heat calculation ([`replace_estimate`]).
+//! - **Path calculations** (stage 12): the closed forms of a net turned into a network, branches
+//!   split at every junction, each layer's copper thickness, the material's resistivity at a
+//!   temperature, and a path between two pads solved ([`extract`]).
+pub mod extract;
 pub(crate) mod physical;
 
 use crate::geometry::Sets;

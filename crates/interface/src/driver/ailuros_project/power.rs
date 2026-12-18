@@ -38,6 +38,13 @@
 //! `Account for every supply and return`, at the typed ambient, follows power from the source
 //! through every converter, connector and conductor to each load; `Power tree`, `Energy and
 //! losses`, `Limits` and `Unknown` show the result, an unknown limit said as unknown.
+//!
+//! **A board's copper is a path calculation** ([`paths`]). The account follows power through the
+//! copper of every board that places a part, each net split at its junctions into one element
+//! per track piece and via barrel, at the board's copper thickness and material and the typed
+//! ambient; `Account elements` names each with the routes and returns it covers and its revision,
+//! and `Losses by location` says where each loss is. The account is kept as a derived member for
+//! 07 and 13 ([`lince_ailuros_project::power::network`]).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -48,6 +55,7 @@ use lince_ailuros_project::check::Status;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use lince_ailuros_project::power::account::{self, Account};
 use lince_ailuros_project::power::board::{self, BoardInput};
+use lince_ailuros_project::power::network;
 use lince_ailuros_project::power::record::{
     self, ConductorKind, Converter, ConverterKind, Figure, Pin, PowerRecord, SourceKind, Stated,
     Thermal,
@@ -68,6 +76,8 @@ use lince_ecad::kicad::circuit::ProjectSheet;
 
 use super::circuit::{self, kicad_files};
 use super::{Castle, Shared, caption};
+
+mod paths;
 
 /// One traced load of one project, with the prediction it keeps.
 pub(crate) struct Traced {
@@ -247,7 +257,30 @@ fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
                 _ => Err(format!("symbol {symbol} is placed more than once")),
             }
         }
-        _ => Err("Select a load's pin on the sheet, or the contact its lead is in.".to_owned()),
+        ObjectKey::BoardPad {
+            board,
+            footprint,
+            pad,
+        } => {
+            let bytes = session
+                .bytes_of(board)
+                .ok_or_else(|| format!("the project holds no {board}"))?;
+            let file = BoardFile::parse(board.rsplit('/').next().unwrap_or(board), bytes)?;
+            let part = file
+                .placements()
+                .iter()
+                .find(|p| p.uuid == *footprint)
+                .and_then(|p| p.reference())
+                .ok_or_else(|| format!("{board} places no footprint {footprint} with a reference"))?;
+            Ok(Pin {
+                part: part.to_owned(),
+                pin: pad.clone(),
+            })
+        }
+        _ => Err(
+            "Select a load's pin on the sheet, its pad on the board, or the contact its lead is in."
+                .to_owned(),
+        ),
     }
 }
 
@@ -415,14 +448,41 @@ pub(crate) fn set_load_draws_in(
     Ok(said)
 }
 
-/// Every supply and return of `session`'s bench, followed from its source, with each figure read
-/// at `ambient_c` °C when one is given.
+/// Every supply and return of `session`, followed from its source over its bench and through the
+/// copper of each board placing a part, with each figure read at `ambient_c` °C when one is given.
 pub(crate) fn account_in(session: &Session, ambient_c: Option<f64>) -> Result<Account, String> {
     let power = power_of(session)?;
-    let (layout, contacts) =
-        circuit::bench(session)?.ok_or("the project has no bench to follow power through")?;
-    account::account(session.project(), &layout, &contacts, &power, ambient_c)
-        .map_err(|e| e.to_string())
+    let bench = circuit::bench(session)?;
+    let boards = paths::boards_of(session)?;
+    let inputs = paths::inputs(&boards);
+    account::account(
+        session.project(),
+        bench.as_ref().map(|(layout, contacts)| (layout, contacts)),
+        &inputs,
+        &power,
+        ambient_c,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// [`account_in`], kept in `session` as the derived network 07 and 13 read
+/// ([`lince_ailuros_project::power::network`]), made from the power record, the bench and the
+/// boards it followed.
+pub(crate) fn account_kept_in(
+    session: &mut Session,
+    ambient_c: Option<f64>,
+) -> Result<Account, String> {
+    let a = account_in(session, ambient_c)?;
+    let mut inputs = vec![record::PATH.to_owned()];
+    for path in ["bench/layout.json", "bench/contacts.csv"] {
+        if session.bytes_of(path).is_some() {
+            inputs.push(path.to_owned());
+        }
+    }
+    inputs.extend(paths::boards_of(session)?.into_iter().map(|(path, _, _)| path));
+    network::keep(session, &a, inputs)
+        .map_err(|e| super::refusal("Account for every supply and return", &e))?;
+    Ok(a)
 }
 
 /// A temperature table typed beside a figure, or none when its factors are left empty.
@@ -1230,8 +1290,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let said = ambient_of(&look::field_text(w, ambient))
-                .and_then(|t| account_in(&shared.session.borrow(), t))
-                .map(|a| format!("Accounted: {}", a.energy_line()));
+                .and_then(|t| account_kept_in(&mut shared.session.borrow_mut(), t))
+                .map(|a| format!("Accounted and kept for 07 and 13: {}", a.energy_line()));
             done(w, &v, &shared, said);
         });
     }
@@ -1254,6 +1314,12 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     accounted(w, "Energy and losses", Account::energy_line);
     accounted(w, "Limits", Account::limits_line);
     accounted(w, "Unknown", Account::unknown_line);
+    accounted(w, "Account elements", Account::elements_line);
+    accounted(w, "Losses by location", Account::losses_line);
+
+    // A board's copper: its thickness and material, an estimated path and its replacement, a
+    // pad's contact, and a path between two pads calculated.
+    paths::controls(w, section, view, ambient);
 }
 
 /// `Set … source limits` from the typed current limit, usable energy, source and temperature

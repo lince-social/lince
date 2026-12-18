@@ -200,6 +200,9 @@ impl PublisherSession {
                 if metadata.content_type == "text/decimal" {
                     super::validate_scalar_endpoint(&current, bytes)?;
                 }
+                if metadata.content_type == super::INERTIAL {
+                    super::validate_inertial_endpoint(&current, bytes)?;
+                }
                 if self.producer.snapshot().consumers == 0 {
                     return Ok(false);
                 }

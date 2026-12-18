@@ -11,9 +11,21 @@
 //!   cameras are not allowed, and its frames are painted into the same live viewer a camera
 //!   board's are.
 //!
+//! - **An inertial head** ([`inertial`]): six axes are no single Signal quantity, so they arrive
+//!   on the device's authenticated stream as `text/inertial` samples, each timed by the Cell's
+//!   receiver as a camera frame is, and are read through the same binding, resolution and source
+//!   checks.
+//!
 //! Each session posts its newest observation ([`Observed`]) and its connection state beside the
 //! viewer, and ends on `Stop live view` (its `stop` channel), on a refusal or when the unit stops
 //! answering, with the reason in the viewer's status.
+//!
+//! **A head's decimal is an observation of the placement's quantity** (Ailuros 16): it is read
+//! as the counts, temperature, airflow or inertial reading the placement measures, through the
+//! unit's correction curve when it has one, and taken as an observation naming the placement,
+//! the installation, the calibration revision, the sequence, its capture on the Cell receiver's
+//! clock with its bound and its validity window ([`observed::scalar`]). A decimal that is no
+//! reading of that quantity is refused by name and never held for `Keep sample`.
 //!
 //! Each also holds its newest observation in its [`Slot`], whole, for `Keep sample`: the scalar
 //! head's signed reading, or the USB camera's newest frame at the size the camera is asked to
@@ -25,7 +37,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use lince_ailuros::bench::{Binding, Enrolled, Interface};
+use lince_ailuros::bench::{self as file, Binding, Enrolled, Interface, Measured};
 use lince_av::camera::{Camera, CameraState, Frame, WANT_SIZE};
 use lince_av::feed::observation::Capture;
 use lince_content::image::ImageKey;
@@ -39,7 +51,7 @@ use lince_media_components::{Request, request};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TryRecvError;
 
-use super::observed::{self, Observed};
+use super::observed::{self, Observed, Occurrence};
 use crate::driver::camera_feeds::live::{PREVIEW, Panel};
 use crate::driver::furnish_room::live::Setup;
 
@@ -61,6 +73,12 @@ pub(crate) enum Held {
         received_at_ms: i64,
         age_ns: u64,
         verdict: String,
+        /// `text/decimal` for a reading, [`file::INERTIAL`] for an inertial head's sample.
+        content_type: &'static str,
+        /// Where the Cell's receiver placed its capture, when it did (Ailuros 16).
+        timing: Option<file::Timing>,
+        /// The decimal read as the placement's quantity: what a kept reading's raw block keeps.
+        measured: Measured,
     },
     /// A frame of the bound USB camera, numbered on from the session's kept samples.
     Frame {
@@ -130,6 +148,64 @@ impl Post {
     }
 }
 
+/// The receiver's timing in the form a kept sample's record keeps it.
+fn kept_timing(t: &engine::ailuros::receiver::Timing) -> file::Timing {
+    file::Timing {
+        device_ns: t.device_ns,
+        monotonic_ns: t.monotonic_ns,
+        offset_ns: t.offset_ns,
+        drift_ppm: t.drift_ppm,
+        error_ns: t.error_ns,
+    }
+}
+
+/// One decimal the Cell accepted from the bound head, shown as `seen`: read as the placement's
+/// quantity and taken as an observation at `at` when the receiver timed it, then held for `Keep
+/// sample`. A decimal that is no reading of the placement's quantity is shown refused and is not
+/// held.
+#[allow(clippy::too_many_arguments)]
+fn take(
+    seen: Observed,
+    reading: &engine::ailuros::LatestReading,
+    content_type: &'static str,
+    at: &Occurrence,
+    binding: &Binding,
+    interface: &Interface,
+    age_ns: u64,
+    held: &Slot,
+) -> Observed {
+    let sequence = u64::try_from(reading.sequence).unwrap_or(0);
+    let measured = match &reading.timing {
+        Some(timing) => observed::scalar(at, binding, interface, sequence, &reading.value, timing)
+            .map(|(measured, observation)| (measured.clone(), Some((measured, observation)))),
+        None => file::measured(interface, binding, &reading.value).map(|m| (m, None)),
+    };
+    let (measured, taken) = match measured {
+        Ok(found) => found,
+        Err(why) => return seen.refused(&why),
+    };
+    let seen = match &taken {
+        Some((measured, observation)) => seen.taken(measured, observation),
+        None => seen,
+    };
+    hold(
+        held,
+        Held::Reading {
+            device: reading.device.clone(),
+            key_epoch: reading.key_epoch,
+            sequence,
+            value: reading.value.clone(),
+            received_at_ms: reading.received_at_ms,
+            age_ns,
+            verdict: seen.verdict.clone(),
+            content_type,
+            timing: reading.timing.as_ref().map(kept_timing),
+            measured,
+        },
+    );
+    seen
+}
+
 /// Runs the scalar head bound by `binding` and answers its stop.
 pub(super) fn readings(
     w: &mut World,
@@ -138,6 +214,7 @@ pub(super) fn readings(
     held: Slot,
     binding: Binding,
     interface: Interface,
+    at: Occurrence,
 ) -> Result<mpsc::Sender<()>, String> {
     let setup = w
         .ext::<Setup>()
@@ -198,19 +275,15 @@ pub(super) fn readings(
                                      itself",
                                 );
                                 let age_ms = now.saturating_sub(reading.received_at_ms);
-                                hold(
+                                let seen = take(
+                                    seen,
+                                    &reading,
+                                    "text/decimal",
+                                    &at,
+                                    &binding,
+                                    &interface,
+                                    u64::try_from(age_ms).unwrap_or(0).saturating_mul(1_000_000),
                                     &held,
-                                    Held::Reading {
-                                        device: reading.device.clone(),
-                                        key_epoch: reading.key_epoch,
-                                        sequence: u64::try_from(reading.sequence).unwrap_or(0),
-                                        value: reading.value.clone(),
-                                        received_at_ms: reading.received_at_ms,
-                                        age_ns: u64::try_from(age_ms)
-                                            .unwrap_or(0)
-                                            .saturating_mul(1_000_000),
-                                        verdict: seen.verdict.clone(),
-                                    },
                                 );
                                 post.say(
                                     format!(
@@ -245,6 +318,176 @@ pub(super) fn readings(
             post.say(ended, None);
         })
         .map_err(|e| format!("The reading session could not start: {e}"))?;
+    Ok(tx)
+}
+
+/// Runs the inertial head bound by `binding` and answers its stop: its samples arrive on the
+/// Signal it is enrolled for, as the Cell's authenticated stream ingress admits them
+/// (`text/inertial`, six decimals each within the endpoint's range), each with the device that
+/// signed the stream and its capture placed on the receiver's clock.
+pub(super) fn inertial(
+    w: &mut World,
+    panel: &Panel,
+    observed: Signal<Option<Observed>>,
+    held: Slot,
+    binding: Binding,
+    interface: Interface,
+    at: Occurrence,
+) -> Result<mpsc::Sender<()>, String> {
+    let setup = w
+        .ext::<Setup>()
+        .ok_or("No Cell is open in this window, so no sample can be reached")?;
+    let (Some(handle), Some(engine)) = (setup.0.runtime(), setup.0.engine()) else {
+        return Err("Waiting for the Cell to open; try again once it has".into());
+    };
+    let (Some(device), Some(signal)) = (binding.device.clone(), binding.signal.clone()) else {
+        return Err(format!("{} is no Karma device, so it streams no sample", binding.unit));
+    };
+    let post = Post {
+        poster: w.poster(),
+        status: panel.status,
+        observed,
+    };
+    let (tx, mut rx) = mpsc::channel(1);
+    w.set(panel.status, Arc::from("Attaching the bound inertial head…"));
+    w.set(observed, None);
+    std::thread::Builder::new()
+        .name("bench-inertial".into())
+        .spawn(move || {
+            let channel = match handle.block_on(engine.stream_channel(&signal, None)) {
+                Ok(channel) => channel,
+                Err(e) => {
+                    return post.say(
+                        format!(
+                            "{} streams no samples here: {e}. An inertial head streams its six \
+                             axes on a memory-only Signal; give the device one in Karma Castle",
+                            binding.unit
+                        ),
+                        None,
+                    );
+                }
+            };
+            // Held for the session: a stream keeps its newest sample only while it has demand.
+            let _demand = match channel.subscribe() {
+                Ok(subscription) => subscription,
+                Err(e) => return post.say(format!("The stream refused this view: {e}"), None),
+            };
+            let ended = loop {
+                if stopped(&mut rx) {
+                    break "Capture stopped".to_owned();
+                }
+                if channel.is_closed() {
+                    break "The Signal's stream configuration changed; watch the placement again"
+                        .to_owned();
+                }
+                let found = match handle.block_on(engine.ailuros_enrolled(&device)) {
+                    Ok(found) => found.map(|e| Enrolled {
+                        device: e.device,
+                        signal: e.signal,
+                        key_epoch: e.key_epoch,
+                        enabled: e.enabled,
+                        expired: e.expired,
+                    }),
+                    Err(e) => break format!("The Cell could not read the enrolment: {e}"),
+                };
+                let epoch = match binding.resolve(found.as_ref()) {
+                    Ok(epoch) => epoch,
+                    Err(why) => break why,
+                };
+                match channel.snapshot().value {
+                    None => post.say(
+                        format!("Attached · {} has streamed no sample yet", binding.unit),
+                        None,
+                    ),
+                    Some(value) => {
+                        let source = value.source.as_ref();
+                        let signed = binding.source(
+                            source.map(|s| s.device.as_str()),
+                            source.map_or(0, |s| s.key_epoch),
+                            epoch,
+                        );
+                        let text = std::str::from_utf8(&value.bytes).ok();
+                        match (signed, source, text) {
+                            (Err(why), ..) => post.say(
+                                format!(
+                                    "Attached · the newest sample is not an observation of {}: \
+                                     {why}",
+                                    binding.unit
+                                ),
+                                None,
+                            ),
+                            (Ok(()), Some(source), Some(text))
+                                if value.metadata.content_type == file::INERTIAL =>
+                            {
+                                let now = wall_ms();
+                                let age_ms = i64::try_from(value.received.elapsed().as_millis())
+                                    .unwrap_or(i64::MAX);
+                                let reading = engine::ailuros::LatestReading {
+                                    device: source.device.clone(),
+                                    signal: signal.clone(),
+                                    key_epoch: source.key_epoch,
+                                    sequence: i64::try_from(value.metadata.sequence)
+                                        .unwrap_or(i64::MAX),
+                                    value: text.trim().to_owned(),
+                                    issued_at: None,
+                                    received_at_ms: now.saturating_sub(age_ms),
+                                    timing: Some(source.received.timing),
+                                    unusable: source
+                                        .received
+                                        .unusable_for_control()
+                                        .map(str::to_owned),
+                                };
+                                let mut seen = observed::from_reading(
+                                    &reading,
+                                    &binding,
+                                    &interface,
+                                    now,
+                                    "attached to the device's authenticated stream through the \
+                                     Cell's receiver",
+                                );
+                                seen.time = format!(
+                                    "captured {} on the device's clock · accepted {} on the \
+                                     Cell's clock",
+                                    observed::stamp(value.metadata.captured_at),
+                                    observed::stamp(reading.received_at_ms)
+                                );
+                                let seen = take(
+                                    seen,
+                                    &reading,
+                                    file::INERTIAL,
+                                    &at,
+                                    &binding,
+                                    &interface,
+                                    u64::try_from(age_ms).unwrap_or(0).saturating_mul(1_000_000),
+                                    &held,
+                                );
+                                post.say(
+                                    format!(
+                                        "Watching {} · sequence {} · {}",
+                                        binding.unit,
+                                        value.metadata.sequence,
+                                        seen.freshness()
+                                    ),
+                                    Some(seen),
+                                );
+                            }
+                            (Ok(()), ..) => post.say(
+                                format!(
+                                    "Attached · the newest sample is {}, and an inertial \
+                                     placement takes {} samples timed by the Cell's receiver",
+                                    value.metadata.content_type,
+                                    file::INERTIAL
+                                ),
+                                None,
+                            ),
+                        }
+                    }
+                }
+                std::thread::sleep(READING_TURN);
+            };
+            post.say(ended, None);
+        })
+        .map_err(|e| format!("The inertial session could not start: {e}"))?;
     Ok(tx)
 }
 

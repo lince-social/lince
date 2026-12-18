@@ -53,6 +53,16 @@
 //! **A consented sample is evidence** ([`Bindings::evidence`]): the observation's bytes and a
 //! timing record under `evidence/bench/`, written only while the session's retention is
 //! [`Retention::Consented`] and only for a sample of the bound unit.
+//!
+//! **A placement states what it measures** (Ailuros 16, [`Bindings::measure`]): a camera's frames,
+//! or a sensor head's counts, temperature, airflow or inertial readings, in a stated unit. That
+//! is design data on the [`Interface`]. The unit standing there may send its decimal in another
+//! unit, with the [`Correction`] curve that turns it into the placement's: that curve belongs to
+//! the unit, so a rebinding starts without one. [`measured`] reads a head's decimal into the
+//! placement's quantity, converted to the unit the observation is kept in (kelvin, cubic metres
+//! a second, m/s² and rad/s), and refuses one of the wrong quantity by name. Where retention is
+//! authorized a kept reading carries its [`Raw`] block: the decimals as sent, the correction
+//! curve applied, the unit they came in and their standard uncertainty.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -274,9 +284,24 @@ pub struct Interface {
     /// The largest frame a camera may deliver, width and height in pixels; `None` for a scalar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_frame: Option<[u32; 2]>,
+    /// What the placement's observations measure (Ailuros 16); `None` until a builder states it,
+    /// read as [`Interface::measure`]: a camera's frames, or a head's plain counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<Measure>,
 }
 
 impl Interface {
+    /// What the placement measures: the stated measure, or what its kind measures unstated.
+    pub fn measure(&self) -> Measure {
+        self.measure.clone().unwrap_or(Measure {
+            quantity: match self.kind {
+                Kind::Camera => Quantity::Frames,
+                Kind::Scalar => Quantity::Counts,
+            },
+            unit: None,
+        })
+    }
+
     /// 03's bench consumer: "samples at most 100 ms old".
     pub const CAMERA_MAX_AGE_MS: u64 = 100;
     /// The largest frame the Cell's receiver decodes.
@@ -294,6 +319,7 @@ impl Interface {
                 content_type: "image/jpeg".into(),
                 max_age_ms: Interface::CAMERA_MAX_AGE_MS,
                 max_frame: Some(Interface::CAMERA_MAX_FRAME),
+                measure: None,
             },
             // The content type the Signal streams of scalar values carry.
             Kind::Scalar => Interface {
@@ -302,6 +328,7 @@ impl Interface {
                 content_type: "text/decimal".into(),
                 max_age_ms: Interface::SCALAR_MAX_AGE_MS,
                 max_frame: None,
+                measure: None,
             },
         }
     }
@@ -354,6 +381,9 @@ pub struct Sample<'a> {
     /// The calibration revision the unit was observed under (Ailuros 16): its installation and
     /// the pose calibration recorded for it then, as [`crate::sensing::revision`] names them.
     pub calibration: Option<&'a str>,
+    /// A head's reading as it was sent, with its correction, unit and uncertainty (Ailuros 16),
+    /// where retention authorized keeping it; `None` for a frame.
+    pub raw: Option<&'a Raw>,
 }
 
 /// The window, on the receiver's monotonic clock, in which an observation captured as `timing`
@@ -401,6 +431,8 @@ struct Record<'a> {
     calibration: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     validity_ns: Option<[u64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    raw: Option<&'a Raw>,
 }
 
 /// The schema of a sample's timing record this build writes.
@@ -447,6 +479,10 @@ pub struct KeptSample {
     /// absent when the receiver placed no capture time.
     #[serde(default)]
     pub validity_ns: Option<[u64; 2]>,
+    /// A head's reading as it was sent, its correction curve, unit and uncertainty; absent for a
+    /// frame and from records kept before Ailuros 16 preserved them.
+    #[serde(default)]
+    pub raw: Option<Raw>,
 }
 
 impl KeptSample {
@@ -647,6 +683,10 @@ pub struct Binding {
     pub session: u32,
     #[serde(default)]
     pub retention: Retention,
+    /// The curve that turns this unit's decimal into the placement's unit (Ailuros 16); `None`
+    /// when the unit sends in that unit already. It is the unit's, so a rebinding has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction: Option<Correction>,
 }
 
 /// A binding as either schema stores it: schema 1 names no profile.
@@ -667,6 +707,8 @@ struct Stored {
     session: u32,
     #[serde(default)]
     retention: Retention,
+    #[serde(default)]
+    correction: Option<Correction>,
 }
 
 impl Stored {
@@ -696,6 +738,7 @@ impl Stored {
             kind: self.kind,
             session: self.session,
             retention: self.retention,
+            correction: self.correction,
         };
         binding.check()?;
         Ok(binding)
@@ -723,6 +766,18 @@ impl Binding {
                 self.kind.name(),
                 self.profile.kind().name()
             ));
+        }
+        if let Some(correction) = &self.correction {
+            if self.kind == Kind::Camera {
+                return Err(format!(
+                    "placement {} corrects a camera's frames; a correction curve is a sensor \
+                     head's",
+                    self.placement
+                ));
+            }
+            correction
+                .check()
+                .map_err(|why| format!("placement {}: {why}", self.placement))?;
         }
         match (self.profile.host(), &self.camera, &self.device, &self.signal) {
             (Host::Workspace, Some(camera), None, None) => named("camera name", camera),
@@ -947,7 +1002,24 @@ impl Bindings {
             }
             interfaces.push(interface);
         }
+        for interface in &interfaces {
+            if let Some(measure) = &interface.measure {
+                measure
+                    .check(interface.kind)
+                    .map_err(|why| format!("{PATH}: placement {}: {why}", interface.placement))?;
+            }
+        }
         for binding in &list {
+            if binding.correction.is_some()
+                && let Some(i) = interfaces.iter().find(|i| i.placement == binding.placement)
+                && !i.measure().quantity.corrected()
+            {
+                return Err(format!(
+                    "{PATH}: placement {} corrects {} readings, which take no correction curve",
+                    binding.placement,
+                    i.measure().quantity.name()
+                ));
+            }
             match interfaces.iter().find(|i| i.placement == binding.placement) {
                 Some(i) if i.kind == binding.kind => {}
                 Some(i) => {
@@ -1055,7 +1127,7 @@ impl Bindings {
         }
         let extension = match sample.content_type {
             "image/jpeg" => "jpg",
-            "text/decimal" => "txt",
+            "text/decimal" | INERTIAL => "txt",
             _ => "bin",
         };
         let folder = KeptSample::folder(placement, binding.session);
@@ -1085,6 +1157,7 @@ impl Bindings {
             retention: binding.retention,
             calibration: sample.calibration,
             validity_ns: sample.timing.map(|t| validity(&t, interface.max_age_ms)),
+            raw: sample.raw,
         };
         let mut json = serde_json::to_vec_pretty(&record)
             .map_err(|e| format!("The sample's timing record could not be written: {e}"))?;
@@ -1176,6 +1249,8 @@ impl Bindings {
             kind,
             session,
             retention: Retention::Nothing,
+            // The new unit inherits no correction: its own is measured for it.
+            correction: None,
         };
         binding.check()?;
         self.list.retain(|b| b.placement != placement);
@@ -1205,6 +1280,480 @@ impl Bindings {
         binding.retention = retention;
         Ok(binding)
     }
+
+    /// States what `placement` measures, from the builder's `line` ([`Measure::parse`]): the
+    /// quantity and unit go to the placement's interface, as design data, and a correction curve
+    /// to the unit bound there now.
+    ///
+    /// Refused, by the quantity's name, when the placement observes another kind: a camera
+    /// placement measures frames and a sensor head's measures counts, temperature, airflow or
+    /// inertial readings. Refused, too, before a unit is bound, since the interface and the
+    /// correction are stated for the unit standing there.
+    pub fn measure(
+        &mut self,
+        placement: &str,
+        line: &str,
+    ) -> Result<(Measure, Option<Correction>)> {
+        let (measure, correction) = Measure::parse(line)?;
+        let Some(at) = self.list.iter().position(|b| b.placement == placement) else {
+            return Err(
+                "Bind a device to this placement before stating what it measures".to_owned(),
+            );
+        };
+        let interface = self
+            .interfaces
+            .iter_mut()
+            .find(|i| i.placement == placement)
+            .ok_or_else(|| format!("{PATH} states no interface for placement {placement}"))?;
+        measure.check(interface.kind).map_err(|why| {
+            format!(
+                "Placement {placement} expects {}: {why}",
+                match interface.kind {
+                    Kind::Camera => "a camera's frames",
+                    Kind::Scalar => "a sensor head's readings",
+                }
+            )
+        })?;
+        if interface.kind == Kind::Scalar {
+            interface.content_type = match measure.quantity {
+                Quantity::Inertial => INERTIAL.to_owned(),
+                _ => "text/decimal".to_owned(),
+            };
+        }
+        interface.measure = Some(measure.clone());
+        self.list[at].correction = correction.clone();
+        Ok((measure, correction))
+    }
+}
+
+/// The content type an inertial head's samples arrive as: six comma-separated decimals, three
+/// accelerations then three angular rates (the Cell's stream ingress checks the same).
+pub const INERTIAL: &str = "text/inertial";
+
+/// What a placement's observations measure (Ailuros 16): a camera alongside temperature, airflow
+/// and inertial readings, or a head's plain counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Quantity {
+    /// A camera's frames.
+    Frames,
+    /// A decimal with no physical unit, such as the ESP32-C3 head's raw ADC counts.
+    Counts,
+    /// A temperature, kept in kelvin.
+    Temperature,
+    /// A volume flow of air, kept in cubic metres a second.
+    Airflow,
+    /// Three accelerations then three angular rates, in the sensor's frame.
+    Inertial,
+}
+
+impl Quantity {
+    /// Every quantity, in the order a choice offers them.
+    pub const ALL: [Quantity; 5] = [
+        Quantity::Frames,
+        Quantity::Counts,
+        Quantity::Temperature,
+        Quantity::Airflow,
+        Quantity::Inertial,
+    ];
+
+    /// The quantity's name, as a builder types it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Quantity::Frames => "frames",
+            Quantity::Counts => "counts",
+            Quantity::Temperature => "temperature",
+            Quantity::Airflow => "airflow",
+            Quantity::Inertial => "inertial",
+        }
+    }
+
+    /// The kind of unit that observes it.
+    pub fn kind(self) -> Kind {
+        match self {
+            Quantity::Frames => Kind::Camera,
+            _ => Kind::Scalar,
+        }
+    }
+
+    /// How many decimals one reading of it carries; none for frames.
+    pub fn values(self) -> usize {
+        match self {
+            Quantity::Frames => 0,
+            Quantity::Inertial => 6,
+            Quantity::Counts | Quantity::Temperature | Quantity::Airflow => 1,
+        }
+    }
+
+    /// The unit an observation of it is kept in, as `lince_av::feed::observation::Reading`
+    /// states it.
+    pub fn kept_unit(self) -> &'static str {
+        match self {
+            Quantity::Frames => "frame",
+            Quantity::Counts => "counts",
+            Quantity::Temperature => "K",
+            Quantity::Airflow => "m³/s",
+            Quantity::Inertial => "m/s², rad/s",
+        }
+    }
+
+    /// The units a reading of it may be stated in, each with the scale and the offset that carry
+    /// a value in it to [`Quantity::kept_unit`]: kept = value × scale + offset. Counts take any
+    /// unit and keep the value as it is; frames take none.
+    pub fn units(self) -> &'static [(&'static str, f64, f64)] {
+        match self {
+            Quantity::Temperature => &[("K", 1.0, 0.0), ("°C", 1.0, 273.15)],
+            // One litre a minute is 10⁻³ m³ in 60 s.
+            Quantity::Airflow => &[("m³/s", 1.0, 0.0), ("L/min", 1.0 / 60_000.0, 0.0)],
+            Quantity::Inertial => &[("m/s², rad/s", 1.0, 0.0)],
+            Quantity::Counts | Quantity::Frames => &[],
+        }
+    }
+
+    /// Whether a unit's correction curve may turn its decimal into this quantity: one curve maps
+    /// one decimal, so neither frames nor six inertial axes take one.
+    pub fn corrected(self) -> bool {
+        matches!(self, Quantity::Counts | Quantity::Temperature | Quantity::Airflow)
+    }
+
+    /// The quantity `name` names.
+    pub fn parse(name: &str) -> Result<Quantity> {
+        Quantity::ALL
+            .into_iter()
+            .find(|q| q.name() == name.trim())
+            .ok_or_else(|| {
+                format!(
+                    "{name:?} is no measured quantity; choose one of {}",
+                    Quantity::ALL.map(Quantity::name).join(", ")
+                )
+            })
+    }
+}
+
+/// The unit a builder typed, in the spelling a [`Quantity::units`] entry uses: `C` and `degC` are
+/// °C, `m3/s` is m³/s and `l/min` is L/min.
+fn spelled(unit: &str) -> &str {
+    match unit {
+        "C" | "degC" | "°C" => "°C",
+        "m3/s" | "m³/s" => "m³/s",
+        "L/min" | "l/min" => "L/min",
+        other => other,
+    }
+}
+
+/// What a placement measures: the quantity and the unit its readings are stated in once any
+/// correction is applied. Design data on the [`Interface`], kept when the unit changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Measure {
+    pub quantity: Quantity,
+    /// One of [`Quantity::units`]; for counts any plain unit, or none; for frames none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+}
+
+impl Measure {
+    /// Reads a builder's line: the quantity, its unit, and optionally `from` the unit the head
+    /// sends with at least two `sent=value` pairs of its correction curve.
+    ///
+    /// `frames` · `counts` · `temperature °C` · `airflow L/min` · `inertial` ·
+    /// `temperature °C from counts 0=-40 4095=125`
+    pub fn parse(line: &str) -> Result<(Measure, Option<Correction>)> {
+        let mut words = line.split_whitespace();
+        let quantity = Quantity::parse(words.next().ok_or("State what the placement measures")?)?;
+        let rest: Vec<&str> = words.collect();
+        let (unit, from) = match rest.iter().position(|w| *w == "from") {
+            Some(at) => (&rest[..at], Some(&rest[at + 1..])),
+            None => (&rest[..], None),
+        };
+        let unit = match (quantity, unit) {
+            (Quantity::Frames | Quantity::Inertial, []) => None,
+            (Quantity::Frames | Quantity::Inertial, extra) => {
+                return Err(format!(
+                    "{} takes no unit of its own; {:?} was given",
+                    quantity.name(),
+                    extra.join(" ")
+                ));
+            }
+            (Quantity::Counts | Quantity::Temperature | Quantity::Airflow, []) => None,
+            (_, words) => Some(spelled(&words.join(" ")).to_owned()),
+        };
+        let measure = Measure { quantity, unit };
+        let correction = match from {
+            None => None,
+            Some([]) => {
+                return Err("Name the unit the head sends after from".to_owned());
+            }
+            Some([sent, pairs @ ..]) => {
+                let curve = pairs
+                    .iter()
+                    .map(|pair| {
+                        let (raw, value) = pair.split_once('=').ok_or_else(|| {
+                            format!("{pair:?} is no point of a curve; write sent=value")
+                        })?;
+                        let number = |text: &str| {
+                            text.parse::<f64>()
+                                .ok()
+                                .filter(|v| v.is_finite())
+                                .ok_or_else(|| format!("{text:?} is no finite decimal"))
+                        };
+                        Ok([number(raw)?, number(value)?])
+                    })
+                    .collect::<Result<Vec<[f64; 2]>>>()?;
+                Some(Correction {
+                    sent: (*sent).to_owned(),
+                    curve,
+                })
+            }
+        };
+        if let Some(correction) = &correction {
+            if !quantity.corrected() {
+                return Err(format!(
+                    "{} readings take no correction curve: one curve maps one decimal",
+                    quantity.name()
+                ));
+            }
+            correction.check()?;
+        }
+        Ok((measure, correction))
+    }
+
+    /// Whether a placement of `kind` can measure this, in a stated unit of its quantity.
+    pub fn check(&self, kind: Kind) -> Result<()> {
+        let quantity = self.quantity;
+        if quantity.kind() != kind {
+            return Err(match kind {
+                Kind::Camera => format!(
+                    "{} is read from a sensor head, and a camera measures frames",
+                    quantity.name()
+                ),
+                Kind::Scalar => format!(
+                    "{} come from a camera, and a sensor head measures counts, temperature, \
+                     airflow or inertial readings",
+                    quantity.name()
+                ),
+            });
+        }
+        match (quantity, &self.unit) {
+            (Quantity::Frames | Quantity::Inertial, None) | (Quantity::Counts, None) => Ok(()),
+            (Quantity::Counts, Some(unit)) => named("unit", unit),
+            (Quantity::Temperature | Quantity::Airflow, Some(unit))
+                if quantity.units().iter().any(|(u, ..)| u == unit) =>
+            {
+                Ok(())
+            }
+            (Quantity::Frames | Quantity::Inertial, Some(unit)) => Err(format!(
+                "{} takes no unit of its own; {unit:?} was given",
+                quantity.name()
+            )),
+            (_, unit) => Err(format!(
+                "{} is stated in {}; {} is not one of them",
+                quantity.name(),
+                quantity
+                    .units()
+                    .iter()
+                    .map(|(u, ..)| *u)
+                    .collect::<Vec<_>>()
+                    .join(" or "),
+                unit.as_deref().map_or("no unit".to_owned(), |u| format!("{u:?}"))
+            )),
+        }
+    }
+
+    /// The measure in a builder's words.
+    pub fn line(&self) -> String {
+        match (&self.unit, self.quantity) {
+            (Some(unit), q) => format!("{} in {unit}, kept in {}", q.name(), q.kept_unit()),
+            (None, Quantity::Counts) => "counts, in the unit the head states".to_owned(),
+            (None, q) => format!("{} in {}", q.name(), q.kept_unit()),
+        }
+    }
+}
+
+/// The curve that turns a unit's decimal, sent in `sent`, into the placement's unit: straight
+/// lines between `(sent, corrected)` points, the sent values strictly increasing. A value outside
+/// the curve is refused rather than extrapolated.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    pub sent: String,
+    pub curve: Vec<[f64; 2]>,
+}
+
+// Every point is checked finite before a curve is kept ([`Correction::check`]), so equality on
+// one is reflexive.
+impl Eq for Correction {}
+
+impl Correction {
+    /// Whether the curve can correct anything: a plain unit, at least two finite points, the
+    /// sent values strictly increasing.
+    pub fn check(&self) -> Result<()> {
+        named("sent unit", &self.sent)?;
+        if self.curve.len() < 2 {
+            return Err("A correction curve needs at least two sent=value points".to_owned());
+        }
+        if self.curve.iter().flatten().any(|v| !v.is_finite()) {
+            return Err("A correction curve holds only finite decimals".to_owned());
+        }
+        if self.curve.windows(2).any(|w| w[1][0] <= w[0][0]) {
+            return Err(
+                "A correction curve's sent values must strictly increase, so each maps once"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    /// The corrected value of `sent`, on the straight line between the two points around it.
+    pub fn apply(&self, sent: f64) -> Result<f64> {
+        let (Some(first), Some(last)) = (self.curve.first(), self.curve.last()) else {
+            return Err("The correction curve is empty".to_owned());
+        };
+        if sent < first[0] || sent > last[0] {
+            return Err(format!(
+                "{sent} {} lies outside the correction curve, {} to {}; extend the curve rather \
+                 than guess",
+                self.sent, first[0], last[0]
+            ));
+        }
+        let at = self
+            .curve
+            .windows(2)
+            .find(|w| sent <= w[1][0])
+            .ok_or_else(|| format!("{sent} {} lies outside the correction curve", self.sent))?;
+        let ([x0, y0], [x1, y1]) = (at[0], at[1]);
+        Ok(y0 + (sent - x0) * (y1 - y0) / (x1 - x0))
+    }
+}
+
+/// What is kept beside a reading where retention is authorized (Ailuros 16): the decimals as the
+/// head sent them, the correction curve applied, the unit they came in and one standard
+/// uncertainty in that unit. The shape of `lince_av::feed::observation::Raw`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Raw {
+    pub samples: Vec<f64>,
+    pub correction: Vec<[f64; 2]>,
+    pub unit: String,
+    pub uncertainty: f64,
+}
+
+/// A head's decimal read as the placement's quantity ([`measured`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Measured {
+    pub quantity: Quantity,
+    /// The decimals as sent, in [`Measured::sent`].
+    pub raw: Vec<f64>,
+    pub sent: String,
+    /// The correction applied; empty when the head sends in the placement's unit.
+    pub correction: Vec<[f64; 2]>,
+    /// One standard uncertainty of each sent decimal from its own resolution, in `sent`.
+    pub uncertainty: f64,
+    /// The values in [`Quantity::kept_unit`].
+    pub values: Vec<f64>,
+}
+
+impl Measured {
+    /// The raw block a kept reading carries.
+    pub fn raw(&self) -> Raw {
+        Raw {
+            samples: self.raw.clone(),
+            correction: self.correction.clone(),
+            unit: self.sent.clone(),
+            uncertainty: self.uncertainty,
+        }
+    }
+}
+
+/// One decimal as sent, and the step of its last digit: `21.50` is 21.5 to 0.01, `2048` is
+/// 2048 to 1 and `1.5e2` is 150 to 10.
+fn decimal(text: &str) -> Result<(f64, f64)> {
+    let value = text
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or_else(|| format!("{text:?} is no finite decimal"))?;
+    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
+        Some((m, e)) => (m, e.parse::<i32>().map_err(|_| format!("{text:?} has no exponent"))?),
+        None => (text, 0),
+    };
+    let places = mantissa
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len());
+    let places = i32::try_from(places).map_err(|_| format!("{text:?} has too many digits"))?;
+    Ok((value, 10f64.powi(exponent.saturating_sub(places))))
+}
+
+/// Reads `decimal`, as `binding`'s unit sent it, as the quantity `interface` measures.
+///
+/// The decimal holds as many comma-separated values as the quantity has ([`Quantity::values`]);
+/// each is corrected by the unit's curve when it has one, then carried from the placement's unit
+/// to the kept unit. Its uncertainty is the resolution the head sent it at: a value known to its
+/// last digit `q` is uniform within ± q/2, so one standard uncertainty is q/√12. A reading of the
+/// wrong count, of a placement that measures frames, or outside the correction curve is refused
+/// by name.
+pub fn measured(interface: &Interface, binding: &Binding, decimal_text: &str) -> Result<Measured> {
+    let measure = interface.measure();
+    let quantity = measure.quantity;
+    if quantity == Quantity::Frames {
+        return Err(format!(
+            "placement {} measures frames, and a decimal reading is none",
+            interface.placement
+        ));
+    }
+    let parts: Vec<&str> = decimal_text.trim().split(',').map(str::trim).collect();
+    if parts.len() != quantity.values() {
+        return Err(format!(
+            "{} sent {} value(s), and placement {} measures {}, which takes {}",
+            binding.unit,
+            parts.len(),
+            interface.placement,
+            quantity.name(),
+            quantity.values()
+        ));
+    }
+    let read = parts
+        .iter()
+        .map(|part| decimal(part))
+        .collect::<Result<Vec<(f64, f64)>>>()?;
+    let raw: Vec<f64> = read.iter().map(|(v, _)| *v).collect();
+    let step = read.iter().map(|(_, q)| *q).fold(0.0, f64::max);
+    let sent = match (&binding.correction, &measure.unit) {
+        (Some(correction), _) => correction.sent.clone(),
+        (None, Some(unit)) => unit.clone(),
+        (None, None) => binding
+            .profile
+            .reading_unit()
+            .unwrap_or(quantity.kept_unit())
+            .to_owned(),
+    };
+    let corrected = match &binding.correction {
+        Some(correction) => raw
+            .iter()
+            .map(|v| correction.apply(*v))
+            .collect::<Result<Vec<f64>>>()?,
+        None => raw.clone(),
+    };
+    let (scale, offset) = match (&measure.unit, quantity.units()) {
+        (_, []) => (1.0, 0.0),
+        (Some(unit), units) => units
+            .iter()
+            .find(|(u, ..)| u == unit)
+            .map(|(_, scale, offset)| (*scale, *offset))
+            .ok_or_else(|| format!("{} is not stated in {unit}", quantity.name()))?,
+        (None, [(_, scale, offset), ..]) => (*scale, *offset),
+    };
+    Ok(Measured {
+        quantity,
+        raw,
+        sent,
+        correction: binding
+            .correction
+            .as_ref()
+            .map_or_else(Vec::new, |c| c.curve.clone()),
+        uncertainty: step / 12f64.sqrt(),
+        values: corrected.iter().map(|v| v * scale + offset).collect(),
+    })
 }
 
 #[cfg(test)]
@@ -1304,6 +1853,7 @@ mod tests {
             age_ns: 40_000_000,
             verdict: "admitted",
             calibration: Some("U installed from 1 · no pose calibration"),
+            raw: None,
         };
         assert!(bindings.evidence("p1", &sample).unwrap_err().contains("retains nothing"));
         bindings.retain("p1", Retention::Consented).unwrap();
@@ -1485,6 +2035,7 @@ mod tests {
             age_ns: 1_500_000_000,
             verdict: "fresh",
             calibration: None,
+            raw: None,
         };
         let [(value, bytes), (record, json)] = bindings.evidence("head", &reading).unwrap();
         assert_eq!(value, "evidence/bench/head/session-1/sequence-41.txt");
@@ -1509,6 +2060,7 @@ mod tests {
             age_ns: 40_000_000,
             verdict: "fresh",
             calibration: None,
+            raw: None,
         };
         assert!(bindings.evidence("cam", &frame).unwrap_err().contains("retains nothing"));
         bindings.retain("cam", Retention::Consented).unwrap();

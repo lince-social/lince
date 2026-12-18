@@ -70,6 +70,16 @@
 //! ([`lince_av::feed::recording::rehearse`]); every row is handed to the replay consumer, whose
 //! action type is uninhabited. A replay is never saved and never shown as a measurement.
 //!
+//! **A placement states what it measures** (Ailuros 16). `Set measure` reads a line such as
+//! `temperature °C from counts 0=-40 4095=125` ([`lince_ailuros::bench::Measure::parse`]): the
+//! quantity and unit become the placement's expected interface, and the curve after `from`
+//! becomes the bound unit's correction, which a rebinding never inherits. A camera placement
+//! measures frames; a scalar head's measures counts, temperature, airflow or inertial readings,
+//! and a quantity of the other kind is refused by name. Each head's decimal is then observed as
+//! that quantity ([`heads`]), and `Keep sample` keeps a reading's raw block — the decimals as
+//! sent, the correction curve, the unit and the uncertainty — only where the session's retention
+//! authorizes it ([`retained`]).
+//!
 //! **Calibrate sensor** (Ailuros 16, [`calibrate`]) stands under the live preview: on a camera
 //! bound here it takes the placement's mounting frame from the assembly scene, captures reference
 //! points from the feed and shows the clock uncertainty, freshness and pose error next to it, with
@@ -80,11 +90,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros::bench::{
-    self as file, Binding, Bindings, Candidate, Device, Host, Kind, Profile, Retention, Stream,
+    self as file, Binding, Bindings, Candidate, Device, Host, Kind, Profile, Quantity, Retention,
+    Stream,
 };
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Session;
+use lince_av::feed::observation;
 use lince_av::feed::recording::{self, Rehearsal};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -625,14 +637,38 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     };
                     live::start(w, &shown, target)
                 }
-                (Host::Controller, Kind::Scalar) => heads::readings(
-                    w,
-                    &shown,
-                    observation,
-                    held.clone(),
-                    binding.clone(),
-                    interface.clone(),
-                ),
+                (Host::Controller, Kind::Scalar) => {
+                    // A head's observations are taken as a camera board's are: the placement as
+                    // the occurrence, the placement under its session as the installation.
+                    let at = observed::Occurrence {
+                        occurrence: describe(&object),
+                        installation: recording::installation(&id, binding.session),
+                        calibration: calibration.clone(),
+                    };
+                    // Six inertial axes arrive on the device's stream; every other quantity
+                    // as a signed reading.
+                    if interface.measure().quantity == Quantity::Inertial {
+                        heads::inertial(
+                            w,
+                            &shown,
+                            observation,
+                            held.clone(),
+                            binding.clone(),
+                            interface.clone(),
+                            at,
+                        )
+                    } else {
+                        heads::readings(
+                            w,
+                            &shown,
+                            observation,
+                            held.clone(),
+                            binding.clone(),
+                            interface.clone(),
+                            at,
+                        )
+                    }
+                }
                 (Host::Workspace, _) => {
                     // Frames are numbered on past the session's kept samples.
                     let first = newest_kept(&shared.session.borrow(), &id, binding.session)
@@ -840,6 +876,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             );
         });
     }
+    measure_control(w, section, view);
     devices_list(w, section, view);
     answers(w, section, view, &panel, observation);
     *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
@@ -860,6 +897,97 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             bench.profiles.borrow_mut().retain(|(view, _)| *view != item);
         }
     });
+}
+
+/// `Set measure` (Ailuros 16): states what the selected placement measures and, after `from`, the
+/// bound unit's correction curve, from the line typed beside it ([`Bindings::measure`]). A live
+/// session of the placement ends, since it reads its decimals as the measure it started with.
+fn measure_control(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    let field = look::input(
+        w,
+        row,
+        lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.)),
+        "Measures: frames · counts · temperature °C · airflow L/min · inertial · … from counts \
+         0=-40 4095=125",
+        "",
+        160,
+    );
+    let v = view.clone();
+    look::button(w, row, "Set measure", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return v.say(w, "Open or start a project first.");
+        };
+        let (id, object) = match placement(&shared) {
+            Ok(found) => found,
+            Err(why) => return v.say(w, why),
+        };
+        let line = look::field_text(w, field);
+        let said = match set_measure(&shared, &id, &line) {
+            Ok(said) => said,
+            Err(why) => return v.say(w, format!("The measure was not set: {why}")),
+        };
+        stop_placement(&bench(w), &shared.project, &id);
+        shared.changed(w);
+        v.say(
+            w,
+            format!(
+                "{} {said}. Its live view, if any, ended: Watch live again to observe it.",
+                describe(&object)
+            ),
+        );
+    });
+}
+
+/// States what `placement` measures from `line` and stages `bench/devices.json`, answering what
+/// was stated.
+fn set_measure(shared: &Shared, placement: &str, line: &str) -> Result<String, String> {
+    let mut all = bindings(shared)?;
+    let (measure, correction) = all.measure(placement, line)?;
+    restage(shared, &all, "Set measure")?;
+    Ok(format!(
+        "measures {}{}",
+        measure.line(),
+        correction.map_or_else(String::new, |c| format!(
+            ", its unit sending {} corrected through {} points",
+            c.sent,
+            c.curve.len()
+        ))
+    ))
+}
+
+/// The raw block of a head's reading — the decimals as sent, the correction curve applied, the
+/// unit they came in and their standard uncertainty — kept only where `binding`'s session
+/// retention authorizes it (`lince_av::feed::observation::preserve`); otherwise withheld, with
+/// the retention's own words as the reason.
+fn retained(
+    binding: &Binding,
+    measured: &file::Measured,
+) -> Result<file::Raw, observation::Withheld> {
+    let raw = measured.raw();
+    let retention = match binding.retention {
+        Retention::Consented => observation::Retention::authorized(binding.retention.describe()),
+        Retention::Nothing => observation::Retention::refused(binding.retention.describe()),
+    };
+    let kept = observation::preserve(
+        observation::Raw {
+            samples: raw.samples,
+            correction: raw.correction.iter().map(|[sent, value]| (*sent, *value)).collect(),
+            unit: raw.unit,
+            uncertainty: raw.uncertainty,
+        },
+        &retention,
+    )?;
+    Ok(file::Raw {
+        samples: kept.samples,
+        correction: kept
+            .correction
+            .into_iter()
+            .map(|(sent, value)| [sent, value])
+            .collect(),
+        unit: kept.unit,
+        uncertainty: kept.uncertainty,
+    })
 }
 
 /// The device profile view `item` chose, if any.
@@ -1000,6 +1128,7 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
             .as_ref()
             .map(|o| o.calibration.as_str())
             .or(calibration.as_deref()),
+        raw: None,
     };
     let members = match bindings(shared).and_then(|all| all.evidence(&id, &sample)) {
         Ok(members) => members,
@@ -1032,6 +1161,7 @@ fn keep_held(
 ) -> Result<(u64, String), String> {
     let all = Bindings::read(session.bytes_of(file::PATH))?;
     let encoded;
+    let raw;
     let sample = match held {
         heads::Held::Reading {
             device,
@@ -1041,17 +1171,28 @@ fn keep_held(
             received_at_ms,
             age_ns,
             verdict,
-        } => file::Sample {
-            signer: Some((device.as_str(), *key_epoch)),
-            sequence: *sequence,
-            captured_at_ms: *received_at_ms,
-            content_type: "text/decimal",
-            bytes: value.as_bytes(),
-            timing: None,
-            age_ns: *age_ns,
-            verdict: verdict.as_str(),
-            calibration,
-        },
+            content_type,
+            timing,
+            measured,
+        } => {
+            // Withheld unless the session retains consented samples; `evidence` then refuses
+            // the whole sample with the same reason.
+            raw = all
+                .of(placement)
+                .and_then(|binding| retained(binding, measured).ok());
+            file::Sample {
+                signer: Some((device.as_str(), *key_epoch)),
+                sequence: *sequence,
+                captured_at_ms: *received_at_ms,
+                content_type,
+                bytes: value.as_bytes(),
+                timing: *timing,
+                age_ns: *age_ns,
+                verdict: verdict.as_str(),
+                calibration,
+                raw: raw.as_ref(),
+            }
+        }
         heads::Held::Frame {
             frame,
             sequence,
@@ -1070,6 +1211,7 @@ fn keep_held(
                 age_ns: *age_ns,
                 verdict: verdict.as_str(),
                 calibration,
+                raw: None,
             }
         }
     };
@@ -1419,10 +1561,12 @@ fn answers(
                 Ok(found) => found,
                 Err(why) => return Arc::from(why),
             };
-            match bindings(&shared).map(|all| all.interface(&id).cloned()) {
-                Ok(Some(i)) => Arc::from(format!(
-                    "{} · {} · at most {} ms old · {} · design data of {}, kept when the unit \
-                     changes",
+            let found = bindings(&shared)
+                .map(|all| (all.interface(&id).cloned(), all.of(&id).cloned()));
+            match found {
+                Ok((Some(i), bound)) => Arc::from(format!(
+                    "{} · {} · at most {} ms old · {} · measures {} · design data of {}, kept \
+                     when the unit changes{}",
                     i.kind.name(),
                     i.content_type,
                     i.max_age_ms,
@@ -1430,9 +1574,16 @@ fn answers(
                         Some([width, height]) => format!("frames up to {width}×{height}"),
                         None => "one decimal reading per observation".to_owned(),
                     },
-                    describe(&object)
+                    i.measure().line(),
+                    describe(&object),
+                    bound
+                        .and_then(|b| b.correction.map(|c| (b.unit, c)))
+                        .map_or_else(String::new, |(unit, c)| format!(
+                            " · unit {unit} sends {} and is corrected through {:?}",
+                            c.sent, c.curve
+                        ))
                 )),
-                Ok(None) => Arc::from(format!(
+                Ok((None, _)) => Arc::from(format!(
                     "none · binding a unit to {} states it",
                     describe(&object)
                 )),
@@ -2297,6 +2448,7 @@ mod tests {
             age_ns: 42_000_000,
             verdict: "admitted",
             calibration: None,
+            raw: None,
         };
         let refused = all.evidence(&placement, &sample).expect_err("no consent yet");
         assert!(refused.contains("retains nothing"), "{refused}");
@@ -2568,6 +2720,7 @@ mod tests {
                     age_ns: 40_000_000,
                     verdict: "fresh",
                     calibration: None,
+                    raw: None,
                 },
             )
             .expect("a consented sample of the bound unit");
@@ -2616,6 +2769,11 @@ mod tests {
         bind_in(&mut session, &head, Profile::Esp32C3, &t).expect("the head binds");
         bind_in(&mut session, &camera, Profile::UsbCamera, &usb).expect("the camera binds");
         let (h, c) = (named(&head), named(&camera));
+        let all = Bindings::read(session.bytes_of(file::PATH)).expect("the record");
+        let (head_binding, head_interface) = (
+            all.of(&h).cloned().expect("the head is bound"),
+            all.interface(&h).cloned().expect("the head's interface"),
+        );
         let retain = |session: &mut Session, placement: &str| {
             let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record");
             all.retain(placement, Retention::Consented).expect("bound");
@@ -2630,6 +2788,10 @@ mod tests {
                 received_at_ms,
                 age_ns: age_ms * 1_000_000,
                 verdict: if age_ms <= 2_000 { "fresh" } else { "stale" }.into(),
+                content_type: "text/decimal",
+                timing: None,
+                measured: file::measured(&head_interface, &head_binding, value)
+                    .expect("a count is a reading of a counts placement"),
             }
         };
         let frame = |index: u64, captured_ms: i64, age_ms: u64| heads::Held::Frame {
@@ -2729,6 +2891,375 @@ mod tests {
         assert_eq!(
             decided(&rebound),
             [(41, 1, "unbound_session"), (42, 1, "unbound_session"), (43, 2, "accept")]
+        );
+    }
+
+    /// Ailuros 16, "Extend Camera feeds and the Ailuros Signal receiver to associate observations
+    /// with an actual sensor occurrence, calibration, capture time, clock uncertainty, sequence
+    /// and validity interval. Support a camera alongside temperature, airflow and inertial
+    /// readings. Preserve raw readings, correction curves, units and uncertainty where retention
+    /// is authorized."
+    ///
+    /// One Cell receiver, on a deterministic clock, times a camera board's frame and three heads'
+    /// samples: a C3 sending ADC counts at a temperature placement, corrected through
+    /// 0 → −40 °C and 4095 → 125 °C; an airflow head in litres a minute; and an inertial head's
+    /// six axes on its stream. Each observation names its placement, unit, installation,
+    /// calibration revision, sequence, capture ± bound and validity window. Every expected number
+    /// is worked by hand: the receiver places a capture at the least observed delay, its bound is
+    /// half the stamp's quantum (½ ms for a millisecond frame stamp, ½ s for a reading's
+    /// seconds), its window opens at the earliest capture for twice the bound plus the
+    /// placement's limit (100 ms for a camera, 2000 ms for a head); 2048 counts on that curve are
+    /// −40 + 2048 × 165 / 4095 = 42.520146… °C = 315.670146… K; 12.0 L/min is 12 / 60 000 =
+    /// 0.0002 m³/s; a decimal known to its last digit q has a standard uncertainty of q / √12.
+    /// The raw block is kept with the reading under consent and withheld under Retain nothing;
+    /// a quantity of the wrong kind, a reading of the wrong count and one outside the curve are
+    /// refused by name.
+    #[test]
+    fn sensing_observations_name_their_sensor_calibration_timing_and_raw_reading() {
+        const MS: u64 = 1_000_000;
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [camera, thermo, flow, imu] =
+            <[ObjectRef; 4]>::try_from(place(&mut session, 4)).expect("four placements");
+        for (object, serial, at) in [
+            (&camera, "U-CAM", 1),
+            (&thermo, "U-T", 2),
+            (&flow, "U-F", 3),
+            (&imu, "U-I", 4),
+        ] {
+            install(&mut session, object, serial, at);
+        }
+        let device = |uid: &str, stream: Option<&str>| {
+            Candidate::Karma(Device {
+                uid: uid.into(),
+                name: uid.into(),
+                signal: format!("r_{uid}"),
+                stream: stream.map(|value_type| Stream {
+                    value_type: value_type.into(),
+                    upstream: false,
+                }),
+            })
+        };
+        bind_in(&mut session, &camera, CAM, &device("e_cam", Some("jpeg"))).expect("camera");
+        for (object, uid) in [(&thermo, "e_t"), (&flow, "e_f"), (&imu, "e_i")] {
+            bind_in(&mut session, object, Profile::Esp32C3, &device(uid, None)).expect("a head");
+        }
+        let [cam, t, f, i] = [&camera, &thermo, &flow, &imu].map(named);
+
+        // Set measure: a quantity of the other kind is refused by its name.
+        let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record");
+        let wrong = all.measure(&cam, "temperature °C").expect_err("a camera measures frames");
+        assert!(
+            wrong.contains("temperature") && wrong.contains("expects a camera's frames"),
+            "{wrong}"
+        );
+        let wrong = all.measure(&t, "frames").expect_err("a head measures no frames");
+        assert!(wrong.contains("frames come from a camera"), "{wrong}");
+        let wrong = all
+            .measure(&i, "inertial from counts 0=0 1=1")
+            .expect_err("six axes take no one curve");
+        assert!(wrong.contains("take no correction curve"), "{wrong}");
+        all.measure(&t, "temperature C from counts 0=-40 4095=125")
+            .expect("a corrected temperature");
+        all.measure(&f, "airflow l/min").expect("an airflow");
+        all.measure(&i, "inertial").expect("an inertial head");
+        stage(&mut session, &all, "Set measure").expect("the measures stage");
+
+        // Saved in bench/devices.json and read back from the reopened archive.
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let path = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&path, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+        let mut archive = Archive::open_path(&path).expect("the archive opens");
+        let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        let all = Bindings::read(reopened.bytes_of(file::PATH)).expect("the record reads");
+        let interface = |id: &str| all.interface(id).cloned().expect("an interface");
+        let binding = |id: &str| all.of(id).cloned().expect("a binding");
+        assert_eq!(
+            interface(&t).measure(),
+            file::Measure {
+                quantity: Quantity::Temperature,
+                unit: Some("°C".into()),
+            }
+        );
+        assert_eq!(
+            binding(&t).correction,
+            Some(file::Correction {
+                sent: "counts".into(),
+                curve: vec![[0.0, -40.0], [4095.0, 125.0]],
+            })
+        );
+        assert_eq!(interface(&f).measure().unit.as_deref(), Some("L/min"));
+        assert_eq!(interface(&i).content_type, file::INERTIAL);
+        assert_eq!(interface(&cam).measure().quantity, Quantity::Frames);
+
+        // The Cell's receiver times each arrival at 1 900 000 000 250 ms on its clock.
+        let clock =
+            nucleus::execution::Execution::new([16; 32], 1_900_000_000_250).expect("a clock");
+        let receiver = engine::ailuros::receiver::Receiver::default();
+        let (frame, temperature, airflow, inertial) = clock.with(|| {
+            (
+                receiver.receive_picture("e_cam", 1, 7, 1_900_000_000_210),
+                receiver.receive("e_t", 1, 41, 1_900_000_000),
+                receiver.receive("e_f", 1, 12, 1_900_000_000),
+                receiver.receive_picture("e_i", 1, 3, 1_900_000_000_240),
+            )
+        });
+        // A reading's timing travels in its fact payload and reads back whole.
+        let stored = |r: &engine::ailuros::receiver::Received| {
+            engine::ailuros::receiver::Received::timing_of(&r.json()).expect("the timing")
+        };
+        assert_eq!(stored(&temperature), temperature.timing);
+        let arrived = 1_900_000_000_250 * MS;
+
+        let revision = |object: &ObjectRef| calibrate::revision_of(reopened.scene(), object);
+        let revisions = [&camera, &thermo, &flow, &imu].map(revision);
+        assert_eq!(
+            revisions,
+            [
+                "U-CAM installed from 1 · no pose calibration",
+                "U-T installed from 2 · no pose calibration",
+                "U-F installed from 3 · no pose calibration",
+                "U-I installed from 4 · no pose calibration",
+            ]
+        );
+        let at = |object: &ObjectRef, id: &str, calibration: &str| observed::Occurrence {
+            occurrence: describe(object),
+            installation: recording::installation(id, 1),
+            calibration: calibration.to_owned(),
+        };
+
+        // The camera board's frame: captured 40 ms before it arrived, stamped in milliseconds.
+        let seen = live::observation(
+            observation::SensorRef::occurrence(&describe(&camera)).with_unit("U-CAM"),
+            &recording::installation(&cam, 1),
+            &live::Bound {
+                binding: binding(&cam),
+                content_type: "image/jpeg".into(),
+                limit_ns: 100 * MS,
+                calibration: revisions[0].to_owned(),
+            },
+            7,
+            &frame.timing,
+        );
+        // The three heads' samples, read as their placements' quantities.
+        let (t_measured, t_seen) = observed::scalar(
+            &at(&thermo, &t, &revisions[1]),
+            &binding(&t),
+            &interface(&t),
+            41,
+            "2048",
+            &stored(&temperature),
+        )
+        .expect("a corrected temperature");
+        let (f_measured, f_seen) = observed::scalar(
+            &at(&flow, &f, &revisions[2]),
+            &binding(&f),
+            &interface(&f),
+            12,
+            "12.0",
+            &stored(&airflow),
+        )
+        .expect("an airflow");
+        let (i_measured, i_seen) = observed::scalar(
+            &at(&imu, &i, &revisions[3]),
+            &binding(&i),
+            &interface(&i),
+            3,
+            "0.00,0.00,9.81,0.000,0.000,0.500",
+            &inertial.timing,
+        )
+        .expect("six axes");
+
+        // Occurrence, unit, installation, calibration, sequence, capture ± bound, validity.
+        let identity = |o: &observation::Observation<observation::Reading>| {
+            (
+                o.sensor.occurrence.clone(),
+                o.sensor.unit.clone(),
+                o.installation.clone(),
+                o.calibration.clone(),
+                o.sequence,
+                o.origin.clone(),
+            )
+        };
+        let timed = |c: &observation::Capture, v: &observation::Validity| {
+            (c.device_ns, c.monotonic_ns, c.offset_ns, c.error_ns, v.from_ns, v.to_ns)
+        };
+        assert_eq!(
+            (
+                seen.sensor.occurrence.clone(),
+                seen.sensor.unit.clone(),
+                seen.installation.clone(),
+                seen.calibration.clone(),
+                seen.sequence
+            ),
+            (
+                describe(&camera),
+                Some("U-CAM".to_owned()),
+                format!("{cam}/1"),
+                revisions[0].to_owned(),
+                7
+            )
+        );
+        assert_eq!(
+            timed(&seen.captured, &seen.validity),
+            (
+                1_900_000_000_210 * MS,
+                arrived,
+                40_000_000,
+                500_000,
+                arrived - 500_000,
+                arrived - 500_000 + 1_000_000 + 100 * MS
+            )
+        );
+        for (o, object, id, unit, sequence, calibration) in [
+            (&t_seen, &thermo, &t, "U-T", 41, &revisions[1]),
+            (&f_seen, &flow, &f, "U-F", 12, &revisions[2]),
+            (&i_seen, &imu, &i, "U-I", 3, &revisions[3]),
+        ] {
+            assert_eq!(
+                identity(o),
+                (
+                    describe(object),
+                    Some(unit.to_owned()),
+                    format!("{id}/1"),
+                    calibration.to_owned(),
+                    sequence,
+                    observation::Origin::Live
+                )
+            );
+        }
+        // A reading stamped in whole seconds, 250 ms before its arrival: bound ½ s.
+        for o in [&t_seen, &f_seen] {
+            assert_eq!(
+                timed(&o.captured, &o.validity),
+                (
+                    1_900_000_000 * 1_000 * MS,
+                    arrived,
+                    250_000_000,
+                    500 * MS,
+                    arrived - 500 * MS,
+                    arrived - 500 * MS + 1_000 * MS + 2_000 * MS
+                )
+            );
+        }
+        // The inertial head's stream is stamped in milliseconds, 10 ms before arrival.
+        assert_eq!(
+            timed(&i_seen.captured, &i_seen.validity),
+            (
+                1_900_000_000_240 * MS,
+                arrived,
+                10_000_000,
+                500_000,
+                arrived - 500_000,
+                arrived - 500_000 + 1_000_000 + 2_000 * MS
+            )
+        );
+        // The whole age interval decides: 90 + ½ ms fits 100 ms; a reading 1600 + 500 ms old
+        // does not fit 2000 ms.
+        assert_eq!(seen.usable(arrived + 90 * MS, 100 * MS), observation::Usable::Yes);
+        assert_eq!(t_seen.usable(arrived + 90 * MS, 2_000 * MS), observation::Usable::Yes);
+        assert_eq!(
+            t_seen.usable(arrived + 1_600 * MS, 2_000 * MS),
+            observation::Usable::Stale {
+                age_ns: 2_100 * MS,
+                limit_ns: 2_000 * MS
+            }
+        );
+
+        // The values, in the units the observations keep them in.
+        let observation::Reading::Temperature(kelvin) = t_seen.value else {
+            panic!("a temperature: {:?}", t_seen.value)
+        };
+        assert!((kelvin - 315.670_146_520_146_5).abs() < 1e-9, "{kelvin}");
+        let observation::Reading::Airflow(flow_m3s) = f_seen.value else {
+            panic!("an airflow: {:?}", f_seen.value)
+        };
+        assert!((flow_m3s - 0.000_2).abs() < 1e-15, "{flow_m3s}");
+        assert_eq!(
+            i_seen.value,
+            observation::Reading::Inertial([0.0, 0.0, 9.81, 0.0, 0.0, 0.5])
+        );
+        for (measured, uncertainty) in [
+            (&t_measured, 0.288_675_134_594_812_9),
+            (&f_measured, 0.028_867_513_459_481_29),
+            (&i_measured, 0.002_886_751_345_948_129),
+        ] {
+            assert!(
+                (measured.uncertainty - uncertainty).abs() < 1e-12,
+                "{} against {uncertainty}",
+                measured.uncertainty
+            );
+        }
+        assert_eq!((t_measured.raw.clone(), t_measured.sent.as_str()), (vec![2048.0], "counts"));
+        assert_eq!(f_measured.sent, "L/min");
+
+        // Refused by name: one value where six are measured, and a count outside the curve.
+        let short = observed::scalar(
+            &at(&imu, &i, &revisions[3]),
+            &binding(&i),
+            &interface(&i),
+            4,
+            "9.81",
+            &inertial.timing,
+        )
+        .expect_err("one value is no inertial reading");
+        assert!(short.contains("inertial, which takes 6"), "{short}");
+        let beyond = observed::scalar(
+            &at(&thermo, &t, &revisions[1]),
+            &binding(&t),
+            &interface(&t),
+            42,
+            "5000",
+            &stored(&temperature),
+        )
+        .expect_err("past the curve");
+        assert!(beyond.contains("outside the correction curve"), "{beyond}");
+
+        // Keep sample: the raw block is withheld until the session retains consented samples.
+        let held = heads::Held::Reading {
+            device: "e_t".into(),
+            key_epoch: 1,
+            sequence: 41,
+            value: "2048".into(),
+            received_at_ms: 1_900_000_000_250,
+            age_ns: 90 * MS,
+            verdict: "fresh".into(),
+            content_type: "text/decimal",
+            timing: Some(file::Timing {
+                device_ns: temperature.timing.device_ns,
+                monotonic_ns: temperature.timing.monotonic_ns,
+                offset_ns: temperature.timing.offset_ns,
+                drift_ppm: temperature.timing.drift_ppm,
+                error_ns: temperature.timing.error_ns,
+            }),
+            measured: t_measured.clone(),
+        };
+        let withheld = retained(&binding(&t), &t_measured).expect_err("nothing is retained");
+        assert_eq!(withheld.reason, Retention::Nothing.describe());
+        let refused = keep_held(&mut reopened, &t, &held, Some(revisions[1].as_str()))
+            .expect_err("nothing is kept without consent");
+        assert!(refused.contains("retains nothing"), "{refused}");
+        let mut consented = Bindings::read(reopened.bytes_of(file::PATH)).expect("the record");
+        consented.retain(&t, Retention::Consented).expect("bound");
+        stage(&mut reopened, &consented, "Retain consented samples").expect("the choice");
+        let (_, body) = keep_held(&mut reopened, &t, &held, Some(revisions[1].as_str()))
+            .expect("kept under consent");
+        assert_eq!(reopened.bytes_of(&body), Some(&b"2048"[..]));
+        let (_, kept, _) = newest_kept(&reopened, &t, 1).expect("the timing record");
+        let raw = kept.raw.clone().expect("the raw block is kept under consent");
+        assert_eq!(raw.samples, vec![2048.0]);
+        assert_eq!(raw.correction, vec![[0.0, -40.0], [4095.0, 125.0]]);
+        assert_eq!(raw.unit, "counts");
+        assert!((raw.uncertainty - 0.288_675_134_594_812_9).abs() < 1e-12);
+        assert_eq!(kept.calibration.as_deref(), Some(revisions[1].as_str()));
+        assert_eq!(kept.receiver.map(|r| r.error_ns), Some(500 * MS));
+        assert_eq!(
+            kept.validity_ns,
+            Some([arrived - 500 * MS, arrived - 500 * MS + 3_000 * MS])
         );
     }
 }

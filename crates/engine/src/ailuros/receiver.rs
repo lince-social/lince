@@ -345,6 +345,18 @@ impl Received {
         Ok(())
     }
 
+    /// The timing [`Received::json`] keeps in a reading's fact payload, read back; `None` when
+    /// the record holds no whole timing (a reading accepted before the receiver timed readings).
+    pub fn timing_of(record: &serde_json::Value) -> Option<Timing> {
+        Some(Timing {
+            device_ns: record.get("device_ns")?.as_u64()?,
+            monotonic_ns: record.get("captured_ns")?.as_u64()?,
+            offset_ns: record.get("offset_ns")?.as_i64()?,
+            drift_ppm: record.get("drift_ppm")?.as_f64()?,
+            error_ns: record.get("error_ns")?.as_u64()?,
+        })
+    }
+
     /// The receiver's record of the reading, kept beside it in the fact payload.
     pub fn json(&self) -> serde_json::Value {
         serde_json::json!({
@@ -422,6 +434,22 @@ impl Receiver {
             i64::try_from(sequence).unwrap_or(i64::MAX),
             device_ns,
         )
+    }
+
+    /// The capture already recorded for `device`'s camera frame `sequence` under key epoch
+    /// `epoch`, as [`Receiver::receive_picture`] placed it on arrival, or `None` when this
+    /// receiver has not timed it (or no longer remembers it, past [`REMEMBERED`]). Asking leaves
+    /// the mapping as it is: a frame read again keeps the capture time it arrived with.
+    pub fn picture_timing(&self, device: &str, epoch: i64, sequence: u64) -> Option<Timing> {
+        let endpoints = self
+            .endpoints
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (fitted, mapping) = endpoints.get(&format!("picture:{device}"))?;
+        if *fitted != epoch {
+            return None;
+        }
+        mapping.recorded(i64::try_from(sequence).ok()?)
     }
 
     fn arrive(

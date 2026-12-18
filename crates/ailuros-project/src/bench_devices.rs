@@ -23,7 +23,13 @@
 //! - each interface names a placement and a content type of plain text, a kind and an age bound
 //!   above zero, once per placement; a camera states its largest frame, of some size, and a
 //!   scalar states none;
-//! - every bound placement states the interface it expects, of the bound kind.
+//! - every bound placement states the interface it expects, of the bound kind;
+//! - an interface may state what it measures (Ailuros 16): `frames` for a camera; `counts`,
+//!   `temperature`, `airflow` or `inertial` for a scalar head; temperature in `K` or `°C`, airflow
+//!   in `m³/s` or `L/min`, counts in any plain unit or none, frames and inertial in none;
+//! - a binding may carry the correction curve of its unit: a plain sent unit and at least two
+//!   finite `[sent, corrected]` points, the sent values strictly increasing, and only where the
+//!   placement measures counts, temperature or airflow.
 //!
 //! It names a unit and a Karma device, never a key, token or grant: access is decided locally.
 
@@ -111,6 +117,49 @@ pub enum Retention {
     Consented,
 }
 
+/// What a placement's observations measure (Ailuros 16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Quantity {
+    Frames,
+    Counts,
+    Temperature,
+    Airflow,
+    Inertial,
+}
+
+impl Quantity {
+    fn name(self) -> &'static str {
+        match self {
+            Quantity::Frames => "frames",
+            Quantity::Counts => "counts",
+            Quantity::Temperature => "temperature",
+            Quantity::Airflow => "airflow",
+            Quantity::Inertial => "inertial",
+        }
+    }
+}
+
+/// The quantity a placement measures and the unit its readings are stated in.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Measure {
+    pub quantity: Quantity,
+    #[serde(default)]
+    pub unit: Option<String>,
+}
+
+/// The curve that turns a unit's decimal, sent in `sent`, into the placement's unit.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Correction {
+    pub sent: String,
+    pub curve: Vec<[f64; 2]>,
+}
+
+// Every point is checked finite before a curve is returned, so equality on one is reflexive.
+impl Eq for Correction {}
+
 /// One placement and the unit standing in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
@@ -127,6 +176,8 @@ pub struct Binding {
     pub kind: Kind,
     pub session: u32,
     pub retention: Retention,
+    /// The unit's correction curve, when it sends in another unit than the placement's.
+    pub correction: Option<Correction>,
 }
 
 /// A binding as either schema stores it: schema 1 names no profile.
@@ -147,6 +198,8 @@ struct Stored {
     session: u32,
     #[serde(default)]
     retention: Retention,
+    #[serde(default)]
+    correction: Option<Correction>,
 }
 
 /// What a placement expects of whatever unit stands in it.
@@ -160,6 +213,9 @@ pub struct Interface {
     /// The largest frame a camera may deliver, width and height in pixels; `None` for a scalar.
     #[serde(default)]
     pub max_frame: Option<[u32; 2]>,
+    /// What the placement measures, once stated.
+    #[serde(default)]
+    pub measure: Option<Measure>,
 }
 
 #[derive(Deserialize)]
@@ -251,9 +307,30 @@ fn check(bytes: &[u8]) -> Result<Devices, String> {
                 interface.placement
             ));
         }
+        if let Some(measure) = &interface.measure {
+            measured(interface.kind, measure)
+                .map_err(|why| format!("placement {}: {why}", interface.placement))?;
+        }
         interfaces.push(interface);
     }
     for binding in &bindings {
+        let measured = interfaces
+            .iter()
+            .find(|i| i.placement == binding.placement)
+            .and_then(|i| i.measure.as_ref())
+            .map_or(Quantity::Counts, |m| m.quantity);
+        if binding.correction.is_some()
+            && !matches!(
+                measured,
+                Quantity::Counts | Quantity::Temperature | Quantity::Airflow
+            )
+        {
+            return Err(format!(
+                "placement {} corrects {} readings, which take no correction curve",
+                binding.placement,
+                measured.name()
+            ));
+        }
         match interfaces.iter().find(|i| i.placement == binding.placement) {
             Some(i) if i.kind == binding.kind => {}
             Some(_) => {
@@ -276,6 +353,48 @@ fn check(bytes: &[u8]) -> Result<Devices, String> {
         bindings,
         interfaces,
     })
+}
+
+/// Whether a placement of `kind` can measure `measure`, in a unit of its quantity.
+fn measured(kind: Kind, measure: &Measure) -> Result<(), String> {
+    let camera = measure.quantity == Quantity::Frames;
+    if camera != (kind == Kind::Camera) {
+        return Err(format!(
+            "a {} placement cannot measure {}",
+            kind.name(),
+            measure.quantity.name()
+        ));
+    }
+    let units: &[&str] = match measure.quantity {
+        Quantity::Temperature => &["K", "°C"],
+        Quantity::Airflow => &["m³/s", "L/min"],
+        Quantity::Frames | Quantity::Inertial | Quantity::Counts => &[],
+    };
+    match (measure.quantity, measure.unit.as_deref()) {
+        (Quantity::Counts, Some(unit)) => plain("unit", unit),
+        (Quantity::Counts | Quantity::Frames | Quantity::Inertial, None) => Ok(()),
+        (_, Some(unit)) if units.contains(&unit) => Ok(()),
+        (quantity, unit) => Err(format!(
+            "{} cannot be stated in {}",
+            quantity.name(),
+            unit.unwrap_or("no unit")
+        )),
+    }
+}
+
+/// Whether a unit's correction curve can correct anything.
+fn curve(correction: &Correction) -> Result<(), String> {
+    plain("sent unit", &correction.sent)?;
+    if correction.curve.len() < 2
+        || correction.curve.iter().flatten().any(|v| !v.is_finite())
+        || correction.curve.windows(2).any(|w| w[1][0] <= w[0][0])
+    {
+        return Err(
+            "a correction curve needs at least two finite points, sent values strictly increasing"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 /// The stored binding checked against its profile: a profile is required from schema 2 and absent
@@ -333,6 +452,9 @@ fn checked(stored: Stored, schema_1: bool) -> Result<Binding, String> {
             ));
         }
     }
+    if let Some(correction) = &stored.correction {
+        curve(correction).map_err(|why| format!("placement {placement}: {why}"))?;
+    }
     Ok(Binding {
         placement,
         profile,
@@ -343,5 +465,6 @@ fn checked(stored: Stored, schema_1: bool) -> Result<Binding, String> {
         kind: stored.kind,
         session: stored.session,
         retention: stored.retention,
+        correction: stored.correction,
     })
 }

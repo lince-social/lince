@@ -11,12 +11,116 @@
 //! scalar head's signed reading ([`from_reading`]), a frame of a USB camera of the computer
 //! running the Workspace ([`from_frame`]), a replayed row ([`from_row`]) and a kept sample read
 //! back ([`from_kept`]).
+//!
+//! **Every live observation through the Cell's receiver names what it is** (Ailuros 16): a camera
+//! board's frame and a head's counts, temperature, airflow or inertial reading alike carry the
+//! sensor occurrence and unit, the installation, the calibration revision, the sequence, the
+//! capture on the receiver's clock with its bound, and the window it is valid in
+//! ([`observation_words`]). A head's decimal becomes a `Reading` of the placement's quantity
+//! through [`scalar`], on the same rule a camera frame's observation is built by
+//! ([`live::observation`]).
 
-use lince_ailuros::bench::{Binding, Interface, KeptSample};
+use lince_ailuros::bench::{self as file, Binding, Interface, KeptSample, Measured, Quantity};
+use lince_av::feed::observation::{Observation, Reading, SensorRef};
 use lince_av::feed::recording::{Rehearsal, Row};
 use lince_life::karma::ailuros::rfc3339_utc;
 
-use crate::driver::camera_feeds::live::Seen;
+use crate::driver::camera_feeds::live::{self, Seen};
+
+/// Where a head's observations are taken, as a camera board's are: the placement as the sensor
+/// occurrence, the placement under its session as the installation, and the calibration revision
+/// the session observes the unit under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Occurrence {
+    pub(crate) occurrence: String,
+    pub(crate) installation: String,
+    pub(crate) calibration: String,
+}
+
+/// A head's decimal `value`, sequence `sequence`, as a live observation of `binding`'s unit at
+/// `at`: the decimal read as the quantity `interface` measures ([`file::measured`]), and its
+/// capture where the Cell's receiver placed it (`timing`), valid from the earliest it can have
+/// been captured for the whole bound on either side and the placement's limit after it. Refused,
+/// with the reason, when the decimal is not a reading of that quantity.
+pub(crate) fn scalar(
+    at: &Occurrence,
+    binding: &Binding,
+    interface: &Interface,
+    sequence: u64,
+    value: &str,
+    timing: &engine::ailuros::receiver::Timing,
+) -> Result<(Measured, Observation<Reading>), String> {
+    let measured = file::measured(interface, binding, value)?;
+    let reading = reading(&measured)?;
+    let bound = live::Bound {
+        binding: binding.clone(),
+        content_type: interface.content_type.clone(),
+        limit_ns: interface.max_age_ms.saturating_mul(1_000_000),
+        calibration: at.calibration.clone(),
+    };
+    let observation = live::observation(
+        SensorRef::occurrence(&at.occurrence).with_unit(&binding.unit),
+        &at.installation,
+        &bound,
+        sequence,
+        timing,
+    )
+    .map(reading);
+    Ok((measured, observation))
+}
+
+/// The reading a measured decimal is, in the unit `lince_av` keeps it in.
+pub(crate) fn reading(measured: &Measured) -> Result<Reading, String> {
+    match (measured.quantity, measured.values.as_slice()) {
+        (Quantity::Counts, [value]) => Ok(Reading::Counts(*value)),
+        (Quantity::Temperature, [kelvin]) => Ok(Reading::Temperature(*kelvin)),
+        (Quantity::Airflow, [flow]) => Ok(Reading::Airflow(*flow)),
+        (Quantity::Inertial, [ax, ay, az, gx, gy, gz]) => {
+            Ok(Reading::Inertial([*ax, *ay, *az, *gx, *gy, *gz]))
+        }
+        (quantity, values) => Err(format!(
+            "{} value(s) are no {} reading",
+            values.len(),
+            quantity.name()
+        )),
+    }
+}
+
+/// A reading's value in its unit, in a builder's words.
+pub(crate) fn reading_words(reading: &Reading) -> String {
+    match reading {
+        Reading::Frame(_) => "a frame".to_owned(),
+        Reading::Counts(v) => format!("counts {v}"),
+        Reading::Temperature(k) => format!("temperature {k:.3} K"),
+        Reading::Airflow(q) => format!("airflow {q:.6} m³/s"),
+        Reading::Inertial([ax, ay, az, gx, gy, gz]) => format!(
+            "inertial ({ax:.3}, {ay:.3}, {az:.3}) m/s² · ({gx:.4}, {gy:.4}, {gz:.4}) rad/s"
+        ),
+    }
+}
+
+/// What an observation is, in a builder's words: its sensor occurrence and unit, installation,
+/// calibration revision, sequence, capture on the receiver's clock with the clock mapping's
+/// offset, drift and bound, and its validity window, seconds on that clock.
+pub(crate) fn observation_words<T>(o: &Observation<T>) -> String {
+    let c = &o.captured;
+    format!(
+        "occurrence {} · unit {} · installation {} · calibration {} · sequence {} · captured \
+         {:.3} s ± {:.3} ms on the receiver's clock (offset {} ns, drift {} ppm) · valid {:.3} s \
+         to {:.3} s",
+        o.sensor.occurrence,
+        o.sensor.unit.as_deref().unwrap_or("none"),
+        o.installation,
+        o.calibration,
+        o.sequence,
+        c.monotonic_ns as f64 / 1e9,
+        c.error_ns as f64 / 1e6,
+        c.offset_ns,
+        c.drift_ppm,
+        o.validity.from_ns as f64 / 1e9,
+        o.validity.to_ns as f64 / 1e9
+    )
+}
 
 /// Where an observation came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,12 +180,16 @@ pub(crate) struct Observed {
     /// Whether a consumer of the placement would take it, in words.
     pub(crate) verdict: String,
     pub(crate) connection: String,
+    /// What a live observation through the Cell's receiver is (Ailuros 16): its sensor,
+    /// installation, calibration, sequence, capture ± bound, validity and value
+    /// ([`observation_words`]); `None` where no receiver timed it.
+    pub(crate) observation: Option<String>,
 }
 
 impl Observed {
     /// The line shown beside the observation.
     pub(crate) fn line(&self) -> String {
-        format!(
+        let mut line = format!(
             "{} · source: {} · {} · sequence {} · {} · {} · connection: {}",
             self.origin.words(),
             self.source,
@@ -91,7 +199,12 @@ impl Observed {
             self.time,
             self.freshness(),
             self.connection
-        )
+        );
+        if let Some(observation) = &self.observation {
+            line.push_str(" · ");
+            line.push_str(observation);
+        }
+        line
     }
 
     /// Its age against the placement's limit.
@@ -197,6 +310,10 @@ pub(crate) fn from_seen(
         limit_ms: interface.max_age_ms,
         verdict,
         connection: connection.to_owned(),
+        observation: seen
+            .observation
+            .as_ref()
+            .map(|o| format!("{} · a frame", observation_words(o))),
     }
 }
 
@@ -238,10 +355,37 @@ pub(crate) fn from_reading(
             "{issued} · accepted {} on the Cell's clock",
             stamp(reading.received_at_ms)
         ),
-        age_ms: Some((age, reading.error_ns.map(|e| e.div_ceil(1_000_000)))),
+        age_ms: Some((age, reading.timing.map(|t| t.error_ns.div_ceil(1_000_000)))),
         limit_ms: interface.max_age_ms,
         verdict,
         connection: connection.to_owned(),
+        observation: None,
+    }
+}
+
+impl Observed {
+    /// This line with the observation the head's decimal became ([`scalar`]): the decimal and
+    /// the unit it was sent in, then what it is and its value in the unit it is kept in.
+    pub(crate) fn taken(
+        mut self,
+        measured: &Measured,
+        observation: &Observation<Reading>,
+    ) -> Observed {
+        if let Measure::Reading { unit, .. } = &mut self.measure {
+            unit.clone_from(&measured.sent);
+        }
+        self.observation = Some(format!(
+            "{} · {}",
+            observation_words(observation),
+            reading_words(&observation.value)
+        ));
+        self
+    }
+
+    /// This line, refused as an observation of the placement's quantity, with why.
+    pub(crate) fn refused(mut self, why: &str) -> Observed {
+        self.verdict = format!("refused: {why}");
+        self
     }
 }
 
@@ -277,6 +421,7 @@ pub(crate) fn from_frame(
             "stale".to_owned()
         },
         connection: connection.to_owned(),
+        observation: None,
     }
 }
 
@@ -302,6 +447,7 @@ pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
         limit_ms: rehearsal.bound.limit_ms,
         verdict,
         connection: "none · read from a recording; nothing is connected".to_owned(),
+        observation: None,
     }
 }
 
@@ -324,9 +470,12 @@ pub(crate) fn from_kept(
         _ => "no source stated".to_owned(),
     };
     let unstated = || Measure::Unstated(format!("{} bytes of {}", kept.bytes, kept.content_type));
+    // A reading kept with its raw block names the unit it was sent in; an older one, the unit
+    // its profile sends.
+    let unit = kept.raw.as_ref().map(|r| r.unit.as_str()).or(unit);
     let measure = match (kept.content_type.as_str(), body) {
         ("image/jpeg", Some(body)) => jpeg_size(body).map_or_else(unstated, Measure::Frame),
-        ("text/decimal", Some(body)) => match std::str::from_utf8(body) {
+        ("text/decimal" | file::INERTIAL, Some(body)) => match std::str::from_utf8(body) {
             Ok(value) => Measure::Reading {
                 value: value.trim().to_owned(),
                 unit: unit.unwrap_or("not stated").to_owned(),
@@ -357,6 +506,20 @@ pub(crate) fn from_kept(
         limit_ms: kept.max_age_ms,
         verdict: format!("{} when kept", kept.verdict),
         connection: "none · read back from the project; nothing is connected".to_owned(),
+        observation: kept.raw.as_ref().map(|r| {
+            format!(
+                "kept raw: samples {:?} {} · standard uncertainty {} {} · correction {}",
+                r.samples,
+                r.unit,
+                r.uncertainty,
+                r.unit,
+                if r.correction.is_empty() {
+                    "none".to_owned()
+                } else {
+                    format!("{:?}", r.correction)
+                }
+            )
+        }),
     }
 }
 
@@ -418,8 +581,13 @@ mod tests {
             value: "2048".into(),
             issued_at: Some(9),
             received_at_ms: 10_000,
-            captured_ns: None,
-            error_ns: Some(500_000_000),
+            timing: Some(engine::ailuros::receiver::Timing {
+                device_ns: 9_000_000_000,
+                monotonic_ns: 5_000_000_000,
+                offset_ns: -4_000_000_000,
+                drift_ppm: 0.0,
+                error_ns: 500_000_000,
+            }),
             unusable: None,
         };
         let live = from_reading(&reading, &head, &head_interface, 11_500, "watching");

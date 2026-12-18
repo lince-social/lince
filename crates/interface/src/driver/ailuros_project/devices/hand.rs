@@ -309,7 +309,7 @@ mod tests {
     use super::*;
     use crate::driver::camera_feeds::live;
     use engine::ailuros::receiver::Timing;
-    use lince_ailuros::bench::{Bindings, Candidate, Device, PATH, Profile};
+    use lince_ailuros::bench::{Bindings, Candidate, Device, PATH, Profile, Stream};
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_package::write::Expectation;
@@ -350,7 +350,11 @@ mod tests {
             uid: "e_a".into(),
             name: "A".into(),
             signal: "r_e_a".into(),
-            stream: None,
+            // A camera board streams its frames on a memory-only JPEG Signal.
+            stream: Some(Stream {
+                value_type: "jpeg".into(),
+                upstream: false,
+            }),
         });
         bind_in(&mut session, &camera, Profile::GoouuuEsp32S3Cam, &board).expect("bound");
         let dir = tempfile::tempdir().expect("a scratch directory");

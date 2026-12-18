@@ -546,6 +546,29 @@ impl Engine {
     }
 }
 
+/// The content type an inertial head streams (Ailuros 16): three accelerations then three
+/// angular rates as six comma-separated decimals, `ax,ay,az,gx,gy,gz`. Six axes are no single
+/// Signal quantity, so they travel on the device's authenticated stream, timed by the receiver
+/// like a camera frame, rather than as a reading.
+pub const INERTIAL: &str = "text/inertial";
+
+/// Whether `bytes` is one inertial sample of `endpoint`: six decimals, each within the endpoint's
+/// range, as [`validate_scalar_endpoint`] holds one.
+pub fn validate_inertial_endpoint(
+    endpoint: &store::signal_endpoints::Endpoint,
+    bytes: &[u8],
+) -> Result<(), EngineError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| invalid("Invalid inertial sample"))?;
+    let axes: Vec<&str> = text.split(',').map(str::trim).collect();
+    if axes.len() != 6 {
+        return Err(invalid("An inertial sample holds six decimals"));
+    }
+    for axis in axes {
+        validate_scalar_endpoint(endpoint, axis.as_bytes())?;
+    }
+    Ok(())
+}
+
 pub fn validate_scalar_endpoint(
     endpoint: &store::signal_endpoints::Endpoint,
     bytes: &[u8],

@@ -92,7 +92,7 @@ pub struct Enrolled {
 }
 
 /// The newest reading a scalar head sent, as [`Engine::ailuros_latest_reading`] reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LatestReading {
     pub device: String,
     pub signal: String,
@@ -104,10 +104,9 @@ pub struct LatestReading {
     pub issued_at: Option<i64>,
     /// When this Cell accepted it, Unix milliseconds on this Cell's clock.
     pub received_at_ms: i64,
-    /// Its capture on the receiver's monotonic clock and the bound on it, when the receiver
-    /// placed it.
-    pub captured_ns: Option<u64>,
-    pub error_ns: Option<u64>,
+    /// Its capture on the receiver's monotonic clock, with the clock mapping's offset, drift and
+    /// bound, when the receiver placed it (Ailuros 16).
+    pub timing: Option<receiver::Timing>,
     /// Why the receiver holds it unusable for control, if it does.
     pub unusable: Option<String>,
 }
@@ -191,8 +190,7 @@ impl Engine {
             value: payload["sample"].as_str().unwrap_or_default().to_owned(),
             issued_at: payload["issued_at"].as_i64(),
             received_at_ms,
-            captured_ns: receiver.and_then(|r| r["captured_ns"].as_u64()),
-            error_ns: receiver.and_then(|r| r["error_ns"].as_u64()),
+            timing: receiver.and_then(receiver::Received::timing_of),
             unusable: receiver
                 .and_then(|r| r["control"].as_str())
                 .map(str::to_owned),

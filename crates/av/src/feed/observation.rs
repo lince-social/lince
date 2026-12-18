@@ -313,6 +313,9 @@ pub enum Reading {
     Airflow(f64),
     /// Three accelerations (m/s²) then three rates (rad/s), in the sensor's frame.
     Inertial([f64; 6]),
+    /// A decimal with no physical unit, as a head sends it before any correction gives it one:
+    /// the ESP32-C3 head's raw ADC counts.
+    Counts(f64),
 }
 
 impl Reading {
@@ -323,6 +326,7 @@ impl Reading {
             Reading::Temperature(_) => "K",
             Reading::Airflow(_) => "m³/s",
             Reading::Inertial(_) => "m/s², rad/s",
+            Reading::Counts(_) => "counts",
         }
     }
 

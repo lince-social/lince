@@ -3,10 +3,12 @@
 //! the newest encoded picture. Reframe those bytes for the ESP wire parser.
 //!
 //! Each turn also takes one leased observation of the head (Ailuros 16): its sensor occurrence,
-//! installation, calibration revision, sequence, and the capture mapped into this process's
-//! clock with its bound. The verdict shown beside the feed is the whole-interval one — the age
-//! plus its bound against the freshness limit, never the midpoint — so a camera that declares no
-//! clock uncertainty reads as unusable for control instead of fresh.
+//! installation, calibration revision, sequence, and the capture the Cell's receiver placed on
+//! its own monotonic clock when the frame arrived, with the clock mapping's offset, drift and
+//! bound ([`engine::ailuros::receiver::Receiver::picture_timing`]). The verdict shown beside the
+//! feed is the whole-interval one — the age on the receiver's clock plus its bound against the
+//! freshness limit, never the midpoint — so a frame the receiver did not time, from a camera
+//! that declares no clock uncertainty, reads as unusable for control instead of fresh.
 //!
 //! The stop control is a button of this ordinary panel and the `stop` channel it writes to
 //! ([`local_stop`]): it needs no projected view, so losing the projection does not take the stop
@@ -143,13 +145,7 @@ pub(crate) fn observation(
     sequence: u64,
     timing: &engine::ailuros::receiver::Timing,
 ) -> Observation<()> {
-    let captured = Capture {
-        device_ns: timing.device_ns,
-        monotonic_ns: timing.monotonic_ns,
-        offset_ns: timing.offset_ns,
-        drift_ppm: timing.drift_ppm,
-        error_ns: timing.error_ns,
-    };
+    let captured = capture(timing);
     Observation {
         sensor,
         installation: installation.to_owned(),
@@ -159,6 +155,17 @@ pub(crate) fn observation(
         validity: Validity::for_capture(&captured, bound.limit_ns),
         origin: Origin::Live,
         value: (),
+    }
+}
+
+/// The receiver's placement of a capture, as an observation carries it.
+pub(crate) fn capture(timing: &engine::ailuros::receiver::Timing) -> Capture {
+    Capture {
+        device_ns: timing.device_ns,
+        monotonic_ns: timing.monotonic_ns,
+        offset_ns: timing.offset_ns,
+        drift_ppm: timing.drift_ppm,
+        error_ns: timing.error_ns,
     }
 }
 
@@ -402,22 +409,42 @@ impl Camera {
                     self.place, stats.decoded, stats.malformed, stats.unsupported, stats.dropped
                 );
                 // One leased observation of the head: identity, calibration revision, sequence,
-                // and the capture mapped into this process's clock with its bound. The reference
-                // goes straight back: the verdict needs its metadata, not its pixels.
-                if let Ok(seen) = feeds.observe(
+                // and the capture the Cell's receiver placed on its own clock when the frame
+                // arrived, found by the frame's sequence under the device and key epoch that
+                // signed the stream. The reference goes straight back: the verdict needs its
+                // metadata, not its pixels.
+                let signer = channel
+                    .snapshot()
+                    .value
+                    .and_then(|v| v.source.as_ref().map(|s| (s.device.clone(), s.key_epoch)));
+                let receiver = &self.engine.ailuros_receiver;
+                if let Ok(seen) = feeds.observe_timed(
                     DOORWAY,
                     VIEWERS[0],
                     now,
                     SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
                     &self.installation,
                     FRESH_NS,
+                    |sequence| {
+                        let (device, epoch) = signer.as_ref()?;
+                        receiver
+                            .picture_timing(device, *epoch, sequence)
+                            .map(|t| capture(&t))
+                    },
                 ) {
-                    let usable = seen.usable(now, FRESH_NS);
+                    // A capture the receiver placed is judged on the receiver's clock.
+                    let usable = seen.usable(receiver.now_ns(), FRESH_NS);
                     report.push_str(&format!(
-                        "\nObservation · {} · calibration {} · sequence {} · {}",
+                        "\nObservation · {} · calibration {} · sequence {} · captured {:.3} s ± \
+                         {} · {}",
                         seen.sensor.occurrence,
                         seen.calibration,
                         seen.sequence,
+                        seen.captured.monotonic_ns as f64 / 1e9,
+                        match seen.captured.error_ns {
+                            Capture::UNBOUNDED => "unbounded".to_owned(),
+                            error => format!("{:.3} ms", error as f64 / 1e6),
+                        },
                         usable.reason()
                     ));
                     if let Reading::Frame(reference) = &seen.value {

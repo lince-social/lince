@@ -11,7 +11,10 @@
 //! - **Outputs** add a path from their node to the supply and one to the reference, as
 //!   [`Driver`](crate::Driver) does. Push-pull drives both ways; open-drain releases on High;
 //!   Z releases both paths, leaving pull-ups and loads to set the level. Two outputs on one node
-//!   contend through their own resistances, and the receiver reads what the network gives.
+//!   contend through their own resistances, and the receiver reads what the network gives;
+//!   [`Mapped::contention`] names every pair driving one node to opposite rails.
+//! - **Pull-ups** and every other load are elements of the network itself, a sheet's resistors
+//!   among them: a released open-drain line rises only as fast as its pull-up charges it.
 //! - **Clocks** are a schedule of timed inputs on an output terminal.
 //! - **Converters** sample their node's voltage at the instant a conversion starts and deliver
 //!   the code `delay_ns` later. What the node does in between does not reach the code.
@@ -19,11 +22,21 @@
 //! Timed inputs ([`Mapped::drive`], [`Mapped::clock`], [`Mapped::convert`]) and the sampled
 //! outputs ([`Mapped::run_to`]) are what firmware and coupled simulations exchange with it. An
 //! input change is applied at its own instant, as one revision of the network.
-use crate::{Logic, OutputStage};
+//!
+//! A bus transaction is decoded from what the receivers read, never from what was commanded:
+//! [`i2c_samples`] turns the readings of a clock and a data input into the samples
+//! [`crate::i2c::decode`] reads.
+//!
+//! The part is also a [`lince_kernel::Stepping`] domain (`stepping`), so a coupled simulation
+//! (17) binds the same timed inputs and sampled outputs to its ports.
+use crate::{Logic, OutputStage, i2c};
+use lince_kernel::Port;
 use lince_network_solver::{
     Crossing, Element, ElementId, Error as NumericError, Group, Model, Monitor, Node, State, groups,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+mod stepping;
 
 /// Pins one part may map.
 pub const MAX_TERMINALS: usize = 64;
@@ -94,6 +107,16 @@ impl From<NumericError> for Refusal {
     }
 }
 
+/// Two outputs on one node driving it towards opposite rails.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Contention {
+    pub node: Node,
+    /// The terminal driving towards the supply.
+    pub high: String,
+    /// The terminal driving towards the reference.
+    pub low: String,
+}
+
 /// What a terminal reported, and when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
@@ -131,8 +154,11 @@ pub struct Checkpoint {
     state: State,
     levels: Vec<Logic>,
     commands: Vec<Logic>,
+    codes: Vec<Option<u32>>,
     queue: BTreeMap<(u64, u64), Event>,
     sequence: u64,
+    forecast: Option<u64>,
+    fault: Option<Refusal>,
 }
 
 pub struct Mapped {
@@ -149,6 +175,15 @@ pub struct Mapped {
     /// Timed inputs, by instant and then by the order they were given.
     queue: BTreeMap<(u64, u64), Event>,
     sequence: u64,
+    /// Converters: the last code delivered. Others: unused.
+    codes: Vec<Option<u32>>,
+    /// The domain's ports and what each one is ([`stepping`]).
+    ports: Vec<Port>,
+    bindings: Vec<stepping::Binding>,
+    /// The next input crossing a coupled master must stop at, located ahead of time.
+    forecast: Option<u64>,
+    /// What stopped the part as a coupled domain.
+    fault: Option<Refusal>,
 }
 
 fn positive(value: f64) -> bool {
@@ -254,19 +289,26 @@ impl Mapped {
             return Err(Refusal::NotOneGroup(built.len()));
         }
         let group = built.remove(0);
+        let (ports, bindings) = stepping::layout(&terminals);
         let mut mapped = Self {
             group,
             reference,
             supply,
+            codes: vec![None; terminals.len()],
             terminals,
             paths,
             levels: Vec::new(),
             commands,
             queue: BTreeMap::new(),
             sequence: 0,
+            ports,
+            bindings,
+            forecast: None,
+            fault: None,
         };
         mapped.levels = vec![Logic::X; mapped.terminals.len()];
         mapped.read_levels(None)?;
+        mapped.predict();
         Ok(mapped)
     }
 
@@ -322,6 +364,35 @@ impl Mapped {
     /// The network, for inspection.
     pub fn group(&self) -> &Group {
         &self.group
+    }
+
+    /// Every pair of outputs on one node commanded towards opposite rails as they now stand: a
+    /// push-pull High against any Low. A released open-drain or a Z drives nothing, so it never
+    /// contends. The network still resolves the level; this names who is fighting over it.
+    pub fn contention(&self) -> Vec<Contention> {
+        let driving = |i: usize| match self.terminals[i].pin {
+            Pin::Output { stage, .. } => match (stage, self.commands[i]) {
+                (OutputStage::OpenDrain, Logic::High) | (_, Logic::Z | Logic::X) => None,
+                (_, level) => Some(level),
+            },
+            _ => None,
+        };
+        let mut out = Vec::new();
+        for (h, high) in self.terminals.iter().enumerate() {
+            if driving(h) != Some(Logic::High) {
+                continue;
+            }
+            for (l, low) in self.terminals.iter().enumerate() {
+                if low.node == high.node && driving(l) == Some(Logic::Low) {
+                    out.push(Contention {
+                        node: high.node,
+                        high: high.name.clone(),
+                        low: low.name.clone(),
+                    });
+                }
+            }
+        }
+        out
     }
 
     fn kind(&self, name: &str, needs: &'static str) -> Result<usize, Refusal> {
@@ -584,11 +655,14 @@ impl Mapped {
                     terminal,
                     code,
                     sampled_ns,
-                } => log.push(Sampled {
-                    at_ns: now,
-                    terminal,
-                    reading: Reading::Code { code, sampled_ns },
-                }),
+                } => {
+                    self.codes[terminal] = Some(code);
+                    log.push(Sampled {
+                        at_ns: now,
+                        terminal,
+                        reading: Reading::Code { code, sampled_ns },
+                    });
+                }
             }
         }
         Ok(())
@@ -599,8 +673,11 @@ impl Mapped {
             state: self.group.get_state(),
             levels: self.levels.clone(),
             commands: self.commands.clone(),
+            codes: self.codes.clone(),
             queue: self.queue.clone(),
             sequence: self.sequence,
+            forecast: self.forecast,
+            fault: self.fault.clone(),
         }
     }
     /// Return to a checkpoint of this part; one of another network is refused.
@@ -611,8 +688,52 @@ impl Mapped {
         self.group.set_state(&checkpoint.state)?;
         self.levels.clone_from(&checkpoint.levels);
         self.commands.clone_from(&checkpoint.commands);
+        self.codes.clone_from(&checkpoint.codes);
         self.queue.clone_from(&checkpoint.queue);
         self.sequence = checkpoint.sequence;
+        self.forecast = checkpoint.forecast;
+        self.fault.clone_from(&checkpoint.fault);
         Ok(())
     }
+}
+
+/// The I²C samples the receivers `scl` and `sda` read: one at `start_ns` with their levels then
+/// (`start`, as [`Mapped::level`] gave them before the run), then one at every instant either
+/// reading changed in `log`. Changes at one instant are one sample, so a single revision that
+/// moves both lines is never read as an edge of one before the other.
+pub fn i2c_samples(
+    start_ns: u64,
+    start: (Logic, Logic),
+    log: &[Sampled],
+    scl: usize,
+    sda: usize,
+) -> Vec<i2c::Sample> {
+    let mut samples = vec![i2c::Sample {
+        ns: start_ns,
+        scl: start.0,
+        sda: start.1,
+    }];
+    for entry in log {
+        let Reading::Level(level) = entry.reading else {
+            continue;
+        };
+        if entry.terminal != scl && entry.terminal != sda {
+            continue;
+        }
+        let last = *samples.last().expect("the first sample is always there");
+        // The starting sample is kept as it was: a change at its own instant is still an edge.
+        let mut next = if samples.len() > 1 && last.ns == entry.at_ns {
+            samples.pop().expect("the sample just read")
+        } else {
+            last
+        };
+        next.ns = entry.at_ns;
+        if entry.terminal == scl {
+            next.scl = level;
+        } else {
+            next.sda = level;
+        }
+        samples.push(next);
+    }
+    samples
 }

@@ -3,8 +3,10 @@
 //! from the part.
 use lince_mixed_signal::{
     Logic, OutputStage,
-    mapped::{Mapped, Pin, Reading, Refusal, Sampled, Terminal},
+    i2c::{self, Event},
+    mapped::{Contention, Mapped, Pin, Reading, Refusal, Sampled, Terminal, i2c_samples},
 };
+use lince_kernel::{PortId, StepError, Stepping, Value};
 use lince_network_solver::{Element, Model, Node};
 
 const RET: Node = 900;
@@ -404,4 +406,256 @@ fn a_mapping_names_what_it_refuses() {
             now_ns: 500
         })
     );
+}
+
+#[test]
+fn contention_is_named_at_its_node() {
+    let mut part = bus();
+    assert!(part.contention().is_empty(), "everything starts released");
+    part.drive(1_000, "sda_out", Logic::Low).unwrap();
+    part.drive(2_000, "other", Logic::High).unwrap();
+    part.drive(3_000, "other", Logic::Z).unwrap();
+    part.run_to(1_500).unwrap();
+    assert!(
+        part.contention().is_empty(),
+        "one output low against a released one is no contention"
+    );
+    part.run_to(2_500).unwrap();
+    assert_eq!(
+        part.contention(),
+        [Contention {
+            node: LINE,
+            high: String::from("other"),
+            low: String::from("sda_out"),
+        }]
+    );
+    part.run_to(3_500).unwrap();
+    assert!(part.contention().is_empty(), "Z drives nothing");
+}
+
+const SCL: Node = 2001;
+const SDA: Node = 2002;
+const BUS_VOLTS: f64 = 3.3;
+const LINE_FARADS: f64 = 100e-12;
+/// Receiver thresholds at 30 % and 70 % of the supply.
+const I2C_LOW: f64 = 0.3 * BUS_VOLTS;
+const I2C_HIGH: f64 = 0.7 * BUS_VOLTS;
+
+/// A controller and a sensor on SCL and SDA: 3.3 V, a `pull_ohms` pull-up and 100 pF on each
+/// line, the controller's open-drain clock and data, the sensor's open-drain data, and the
+/// controller's two receivers reading the lines.
+fn i2c_bus(pull_ohms: f64) -> Mapped {
+    let open_drain = Pin::Output {
+        stage: OutputStage::OpenDrain,
+        on_ohms: ON,
+        off_ohms: OFF,
+        initial: Logic::High,
+    };
+    let receiver = Pin::Input {
+        low_volts: I2C_LOW,
+        high_volts: I2C_HIGH,
+    };
+    let line = |id, node| {
+        element(
+            id,
+            node,
+            RET,
+            Model::Capacitor {
+                farads: LINE_FARADS,
+                initial_volts: BUS_VOLTS,
+            },
+        )
+    };
+    Mapped::new(
+        11,
+        1,
+        &[
+            element(40, SUPPLY, RET, Model::Voltage { volts: BUS_VOLTS }),
+            element(41, SUPPLY, SCL, Model::Resistor { ohms: pull_ohms }),
+            element(42, SUPPLY, SDA, Model::Resistor { ohms: pull_ohms }),
+            line(43, SCL),
+            line(44, SDA),
+        ],
+        RET,
+        SUPPLY,
+        vec![
+            terminal("scl_out", SCL, open_drain),
+            terminal("sda_out", SDA, open_drain),
+            terminal("sensor_sda", SDA, open_drain),
+            terminal("scl_in", SCL, receiver),
+            terminal("sda_in", SDA, receiver),
+        ],
+    )
+    .unwrap()
+}
+
+/// The controller addresses `address` for a write at 100 kHz (10 µs a bit, SCL high for 5 µs,
+/// data set 2 µs before each rise), the sensor acknowledging when `ack`, then a stop. Every
+/// instant is a command; what the lines do is the network's.
+fn address_for_write(part: &mut Mapped, address: u8, ack: bool) {
+    let mut at = |ns: u64, name: &str, level: Logic| part.drive(ns, name, level).unwrap();
+    at(10_000, "sda_out", Logic::Low);
+    at(15_000, "scl_out", Logic::Low);
+    let byte = address << 1;
+    for i in 0..8_u8 {
+        let base = 20_000 + u64::from(i) * 10_000;
+        let bit = (byte >> (7 - i)) & 1 == 1;
+        at(base, "sda_out", if bit { Logic::High } else { Logic::Low });
+        at(base + 2_000, "scl_out", Logic::High);
+        at(base + 7_000, "scl_out", Logic::Low);
+    }
+    at(100_000, "sda_out", Logic::High);
+    if ack {
+        at(100_000, "sensor_sda", Logic::Low);
+    }
+    at(102_000, "scl_out", Logic::High);
+    at(107_000, "scl_out", Logic::Low);
+    if ack {
+        at(108_000, "sensor_sda", Logic::High);
+    }
+    at(108_000, "sda_out", Logic::Low);
+    at(110_000, "scl_out", Logic::High);
+    at(115_000, "sda_out", Logic::High);
+}
+
+/// Run the transaction and decode what the controller's receivers read.
+fn decoded(pull_ohms: f64, ack: bool) -> Vec<(u64, Event)> {
+    let mut part = i2c_bus(pull_ohms);
+    let start = (part.level("scl_in").unwrap(), part.level("sda_in").unwrap());
+    assert_eq!(start, (Logic::High, Logic::High), "both lines start pulled up");
+    address_for_write(&mut part, 0x48, ack);
+    let log = part.run_to(130_000).unwrap();
+    let (scl, sda) = (
+        part.terminal("scl_in").unwrap(),
+        part.terminal("sda_in").unwrap(),
+    );
+    i2c::decode(i2c_samples(0, start, &log, scl, sda))
+}
+
+#[test]
+fn a_sensor_transaction_decodes_from_the_actual_line_levels() {
+    // 4.7 kΩ and 100 pF: τ = 470 ns, well inside each 5 µs half bit.
+    let events = decoded(4700., true);
+    let kinds: Vec<&Event> = events.iter().map(|(_, e)| e).collect();
+    assert_eq!(
+        kinds,
+        [
+            &Event::Start,
+            &Event::Address {
+                address: 0x48,
+                read: false,
+                ack: true
+            },
+            &Event::Stop
+        ],
+        "{events:?}"
+    );
+    // The start is read when SDA falls through 30 %: 10 Ω on 100 pF, about a nanosecond.
+    assert!((10_000..=10_010).contains(&events[0].0), "{events:?}");
+    // The stop is read when SDA rises through 70 % from the 10 Ω / 4.7 kΩ divider level, by hand
+    // τ·ln((3.3 − v0) / (3.3 − 2.31)) after the release at 115 µs, not at the command itself.
+    let tau = 4700. * LINE_FARADS;
+    let held = BUS_VOLTS * ON / (ON + 4700.);
+    let rise_ns = tau * ((BUS_VOLTS - held) / (BUS_VOLTS - I2C_HIGH)).ln() * 1e9;
+    let stop = events[2].0 as f64 - 115_000.;
+    assert!((stop - rise_ns).abs() < 5., "stop {stop} ns after release, by hand {rise_ns} ns");
+
+    // With no sensor answering, the ninth clock reads the released line: no acknowledgement.
+    let unanswered = decoded(4700., false);
+    assert_eq!(
+        unanswered[1].1,
+        Event::Address {
+            address: 0x48,
+            read: false,
+            ack: false
+        }
+    );
+
+    // The same commands behind a 470 kΩ pull-up: τ = 47 µs, so a released SCL never reaches 70 %
+    // within its 5 µs high time and the receivers never see a clock. The decoder reads the lines,
+    // not the commands, so it finds a start and nothing complete after it.
+    let slow = decoded(470e3, true);
+    assert_eq!(slow.first().map(|(_, e)| e), Some(&Event::Start), "{slow:?}");
+    assert!(
+        !slow.iter().any(|(_, e)| matches!(e, Event::Address { .. } | Event::Stop)),
+        "{slow:?}"
+    );
+}
+
+fn port(part: &Mapped, name: &str) -> PortId {
+    let at = part
+        .ports()
+        .iter()
+        .position(|p| p.name == name)
+        .unwrap_or_else(|| panic!("no port {name}"));
+    PortId::try_from(at).unwrap()
+}
+
+/// The RC part as a coupled domain: a master that only advances to each due time sees both
+/// receiver edges at their analytic instants, a snapshot replays them, and the ports refuse what
+/// they do not take.
+#[test]
+fn the_part_is_a_coupled_domain_with_its_edges_at_their_instants() {
+    const FALL_AT: u64 = 5_000_000;
+    const END: u64 = 20_000_000;
+    let mut part = rc_part(Vec::new());
+    let (clk, input, volts) = (port(&part, "clk"), port(&part, "in"), port(&part, "in volts"));
+    assert_eq!(part.output(input), Some(Logic::Low.value()));
+    assert_eq!(
+        part.set_input(input, Logic::High.value()),
+        Err(StepError::NotAnInput(input))
+    );
+    assert!(matches!(
+        part.set_input(clk, Value::Bool(true)),
+        Err(StepError::WrongType { .. })
+    ));
+
+    let run = |part: &mut Mapped| {
+        part.set_input(clk, Logic::High.value()).unwrap();
+        let mut seen = Vec::new();
+        let mut last = part.output(input);
+        let mut fallen = false;
+        while let Some(due) = part.next_due() {
+            if due > END {
+                break;
+            }
+            if !fallen && due >= FALL_AT {
+                part.advance_to(FALL_AT);
+                part.set_input(clk, Logic::Low.value()).unwrap();
+                fallen = true;
+                continue;
+            }
+            assert_eq!(part.advance_to(due).reached, due);
+            let now = part.output(input);
+            if now != last {
+                seen.push((part.now(), now));
+                last = now;
+            }
+        }
+        seen
+    };
+    let start = part.get_state();
+    let seen = run(&mut part);
+
+    let (high, low, tau) = thevenin();
+    let rise = reach(0., high, 3.0, tau);
+    let at_fall = relax(0., high, FALL_AT as f64 * 1e-9, tau);
+    let fall = FALL_AT as f64 * 1e-9 + reach(at_fall, low, 1.5, tau);
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    for ((at, level), (seconds, expected)) in seen.iter().zip([(rise, Logic::High), (fall, Logic::Low)]) {
+        assert_eq!(*level, Some(expected.value()));
+        let error = (*at as f64 * 1e-9 - seconds).abs();
+        assert!(error < 2e-6, "{at} ns against {seconds} s");
+    }
+    let Some(Value::Real(v)) = part.output(volts) else {
+        panic!("the input's voltage is an output");
+    };
+    assert!(v < 1.5, "{v} V after the fall");
+
+    // A snapshot from before the run replays the same edges.
+    let after = part.state_hash();
+    part.set_state(&start).unwrap();
+    assert_eq!(part.now(), 0);
+    assert_eq!(run(&mut part), seen);
+    assert_eq!(part.state_hash(), after);
 }

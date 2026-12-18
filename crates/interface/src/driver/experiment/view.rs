@@ -959,18 +959,35 @@ impl Bench {
     /// Commit the meter's sample and say it: the value first, where it is, and what it is of. A
     /// reading that fails keeps the last valid one, marked stale.
     fn commit_meter(&self, read: Result<f64, String>, live: &Live, choice: Which) -> String {
-        match self.kept.borrow_mut().meter(read) {
-            Ok(v) => format!(
-                "{v:.6} V · {} · {choice} · revision {} · probe {}",
-                live.observed().unwrap_or_default(),
-                live.revision,
-                match self.load_ohms.get() {
-                    Some(ohms) => format!("{ohms} Ω input resistance"),
-                    None => "ideal".to_owned(),
-                }
-            ),
+        let inputs = format!(
+            "{} · {choice} · revision {} · probe {}",
+            live.observed().unwrap_or_default(),
+            live.revision,
+            match self.load_ohms.get() {
+                Some(ohms) => format!("{ohms} Ω input resistance"),
+                None => "ideal".to_owned(),
+            }
+        );
+        let mut kept = self.kept.borrow_mut();
+        match kept.meter(read) {
+            Ok(v) => {
+                kept.inputs = Some(inputs.clone());
+                format!("{v:.6} V · {inputs}")
+            }
             Err(text) => text,
         }
+    }
+
+    /// The Castle's `Shaft angle`, the knob body's own: through the bound shaft when there is
+    /// one, and otherwise nothing electrical changes.
+    pub(crate) fn knob_body(&self, w: &mut World, degrees: f64) -> String {
+        if self.shaft.borrow().is_none() {
+            return format!(
+                "the knob body turned to {degrees}°: no shaft is bound, so nothing electrical \
+                 changes"
+            );
+        }
+        self.turn_shaft(w, &format!("{degrees}°"))
     }
 
     /// Commit the supply current's sample and say it.
@@ -1136,6 +1153,9 @@ struct Kept {
     which: Option<Which>,
     /// The terminal and load the meter's sample answers.
     asked: Option<Observed>,
+    /// The inputs the last valid meter sample answered: where, which implementation, the
+    /// circuit's revision and the probe. A stale value is said with them.
+    inputs: Option<String>,
 }
 
 impl Kept {
@@ -1145,6 +1165,7 @@ impl Kept {
             supply: Reading::Unavailable,
             which: None,
             asked: None,
+            inputs: None,
         }
     }
 
@@ -1163,13 +1184,21 @@ impl Kept {
     fn ask(&mut self, question: &Observed) {
         if self.asked.as_ref() != Some(question) {
             self.meter = Reading::Unavailable;
+            self.inputs = None;
             self.asked = Some(question.clone());
         }
     }
 
-    /// Commit the meter's reading: its value, or why not with the last valid value stale.
+    /// Commit the meter's reading: its value, or why not with the last valid value stale and
+    /// the inputs it answered.
     fn meter(&mut self, read: Result<f64, String>) -> Result<f64, String> {
-        commit(&mut self.meter, read, "V")
+        let committed = commit(&mut self.meter, read, "V");
+        if let (Err(text), Some(inputs), Reading::Stale { .. }) =
+            (&committed, &self.inputs, self.meter)
+        {
+            return Err(format!("{text}, answering {inputs}"));
+        }
+        committed
     }
 
     /// Commit the supply current's reading, as [`Kept::meter`].
@@ -1888,4 +1917,31 @@ fn applied(control: &clock::Control, accepted: &lince_kernel::master::Accepted) 
         accepted.stamp.micro,
         accepted.source
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Potentiometer line 70: a reversed port map, an unknown primitive or a refused setting
+    /// leaves no fresh result. The last valid value stays, marked stale, with why and with the
+    /// inputs it answered; a fresh valid value replaces both.
+    #[test]
+    fn a_failed_solve_keeps_the_last_result_with_its_inputs() {
+        let mut kept = Kept::new();
+        assert_eq!(
+            kept.meter(Err("RV1 has no model".to_owned())),
+            Err("RV1 has no model".to_owned()),
+            "never a value before the first one"
+        );
+        assert_eq!(kept.meter(Ok(2.5)), Ok(2.5));
+        kept.inputs = Some("J1.2 · as wired · revision r1 · probe ideal".to_owned());
+        assert_eq!(
+            kept.meter(Err("RV1 against Ailuros Model Pins 1=VIN,2=RET,3=SENSE: port 2".to_owned())),
+            Err("RV1 against Ailuros Model Pins 1=VIN,2=RET,3=SENSE: port 2 · last valid \
+                 2.500000 V, stale, answering J1.2 · as wired · revision r1 · probe ideal"
+                .to_owned())
+        );
+        assert_eq!(kept.meter(Ok(2.0)), Ok(2.0));
+    }
 }

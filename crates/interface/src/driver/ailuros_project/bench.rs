@@ -329,6 +329,13 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 shown.borrow_mut().insert(name, text);
             }
             if let Some(shared) = v.shared(w) {
+                // The knob body's angle reaches the circuit only through a bound shaft.
+                if let Some(degrees) = committed.get("angle_deg").copied() {
+                    lines.push(format!(
+                        "Shaft angle: {}",
+                        shared.work.experiment.knob_body(w, degrees)
+                    ));
+                }
                 // Only what parsed and was shown is committed. A field that did not parse leaves
                 // its previous value in place rather than becoming a default.
                 shared.work.values.borrow_mut().extend(committed);

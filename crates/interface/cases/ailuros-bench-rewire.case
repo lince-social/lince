@@ -99,7 +99,7 @@ wait for label "Meter reading" in "Ailuros Project" value "*J1.3 (RET) against J
 wait for label "Supply current" in "Ailuros Project" number -0.0025 within 0.00001
 click button "Lift lead" in "Ailuros Project"
 wait for label "Circuit update" in "Ailuros Project" value "not solvable · *J1.3*cannot be the reference* · each reading keeps its last valid value, stale, until the circuit is solvable again"
-wait for label "Meter reading" in "Ailuros Project" value "*J1.3*cannot be the reference* · last valid 0.000000 V, stale"
+wait for label "Meter reading" in "Ailuros Project" value "*J1.3*cannot be the reference* · last valid 0.000000 V, stale, answering * revision *"
 wait for label "Supply current" in "Ailuros Project" value "*J1.3*cannot be the reference* · last valid -0.002500 A, stale"
 
 # Undo seats J1.3 again: solvable, the readings are live again.

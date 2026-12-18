@@ -124,6 +124,8 @@ pub struct LoadFlow {
     pub part: String,
     /// The rails that feed it, nearest first, ending at the source.
     pub chain: Vec<String>,
+    /// The converters it is fed through, by part, nearest first.
+    pub via: Vec<String>,
     /// The voltage across its two pins, volts.
     pub volts: f64,
     pub amps: f64,
@@ -869,6 +871,18 @@ pub fn account(
         }
         out
     };
+    let via = |part: &str| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut at = feeder.get(part).copied();
+        while let Some(index) = at {
+            let Some(converter) = rails[index].converter.as_ref() else {
+                break;
+            };
+            out.push(converter.clone());
+            at = feeder.get(converter).copied();
+        }
+        out
+    };
     let pieces: Vec<Piece> = active
         .iter()
         .zip(&on.wires)
@@ -905,6 +919,7 @@ pub fn account(
             LoadFlow {
                 part: l.supply.part.clone(),
                 chain: chain(&l.supply.part),
+                via: via(&l.supply.part),
                 volts,
                 amps: l.amps,
                 watts: volts * l.amps,

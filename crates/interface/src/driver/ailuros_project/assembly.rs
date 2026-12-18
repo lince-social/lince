@@ -1121,6 +1121,8 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     explode(w, section, view, state.clone(), bump);
 
     clearance::controls(w, column, view);
+    // 15: the computer this assembly is, and a planned exchange of one of its modules.
+    super::system::controls(w, column, view);
 }
 
 /// `Make subassembly`: the typed occurrences become one rigid subassembly, as one guarded edit.

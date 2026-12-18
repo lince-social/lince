@@ -172,7 +172,12 @@ pub(crate) fn overlay_of(project: &ProjectId, t: &Traced) -> BTreeMap<String, (S
 }
 
 /// Writes `bytes` to `path` as one guarded, undoable edit.
-fn stage(session: &mut Session, path: &str, bytes: Vec<u8>, what: &str) -> Result<(), String> {
+pub(crate) fn stage(
+    session: &mut Session,
+    path: &str,
+    bytes: Vec<u8>,
+    what: &str,
+) -> Result<(), String> {
     if session.bytes_of(path) == Some(bytes.as_slice()) {
         return Ok(());
     }

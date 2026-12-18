@@ -296,8 +296,13 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
             let refused = session.writer_of(family.id).unwrap_err();
             match family.id {
                 "kicad-project" => {}
-                // The two exports are regenerated from their inputs, and say so.
-                "mechanical-step-export" | "mechanical-3mf-build" => assert!(
+                // The two exports and the accepted delivery (19) are regenerated from their
+                // inputs, and say so.
+                "mechanical-step-export"
+                | "mechanical-3mf-build"
+                | "mechanical-solid-record"
+                | "release-ipc2581"
+                | "release-record" => assert!(
                     matches!(&refused, Error::Unsupported { reason, .. }
                         if reason.contains("derived") && reason.contains("stage_derived")),
                     "{refused:?}"
@@ -417,6 +422,7 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     gender: connectors::Gender::Plug,
                     keyed: true,
                     mechanics: Default::default(),
+                    terms: Default::default(),
                     frame: connectors::Frame {
                         origin: [zero; 3],
                         turn: [zero; 3],
@@ -571,6 +577,13 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 bytes: lince_ailuros_project::power::record::PowerRecord::default()
                     .bytes()
                     .expect("an empty power record writes"),
+            },
+            // The system record (15), an empty one written whole through `Edit::Source`.
+            ("system", FamilyWriter::Native("source")) => Edit::Source {
+                path: lince_ailuros_project::system::PATH.to_owned(),
+                bytes: lince_ailuros_project::system::SystemRecord::default()
+                    .bytes()
+                    .expect("an empty system record writes"),
             },
             ("firmware-installation", FamilyWriter::Native("source")) => Edit::Source {
                 path: "firmware/head/installation.json".to_owned(),
@@ -1009,6 +1022,72 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     assert_eq!(export.role, Role::Derived);
     assert_eq!(export.inputs, vec![IMPORT.to_owned()]);
 
+    // The solid record ends in `.json` like a feature history, and is derived all the same: it
+    // needs its mechanical source, its own schema and its own part, and is never typed.
+    const RECORD: &str = "mechanical/bracket.solid.json";
+    let record = |part: &str, schema: &str| {
+        format!(
+            "{{\n  \"schema\": \"{schema}\",\n  \"part\": \"{part}\",\n  \"revision\": \"1\",\n  \
+             \"kernel\": \"brepkit\",\n  \"version\": \"4.12.9\",\n  \
+             \"model_precision_mm\": 0.0001,\n  \"offset_mm\": [0.0, 0.0, 0.0],\n  \
+             \"frames\": {{}},\n  \"bodies\": []\n}}\n"
+        )
+        .into_bytes()
+    };
+    assert_eq!(registry.role_of(RECORD), Role::Derived);
+    assert_eq!(
+        registry.family_of(RECORD),
+        Some("mechanical-solid-record")
+    );
+    let refused = session.stage_derived(
+        RECORD,
+        record("bracket", "ailuros.solid-record/1"),
+        vec!["electronics/divider.kicad_sch".to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    );
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("mechanical source")),
+        "{refused:?}"
+    );
+    let refused = session.stage_derived(
+        RECORD,
+        record("bracket", "ailuros.features/1"),
+        vec![IMPORT.to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    );
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("ailuros.solid-record/1")),
+        "{refused:?}"
+    );
+    let refused = session.stage_derived(
+        RECORD,
+        record("lid", "ailuros.solid-record/1"),
+        vec![IMPORT.to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    );
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("names part \"bracket\"")),
+        "{refused:?}"
+    );
+    assert!(session.bytes_of(RECORD).is_none(), "a refused record stages nothing");
+    session
+        .stage_derived(
+            RECORD,
+            record("bracket", "ailuros.solid-record/1"),
+            vec![IMPORT.to_owned()],
+            "lince-mechanics 0.1".to_owned(),
+        )
+        .expect("the record stages from its import");
+    assert_eq!(session.sources()[RECORD].role, Role::Derived);
+    let refused = session.preview(&Edit::Source {
+        path: RECORD.to_owned(),
+        bytes: record("bracket", "ailuros.solid-record/1"),
+    });
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("derived")),
+        "a record is never typed: {refused:?}"
+    );
+
     // An export is never typed.
     let refused = session.preview(&Edit::Source {
         path: EXPORT.to_owned(),
@@ -1050,4 +1129,5 @@ fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
     assert_eq!(reopened.bytes_of(EXPORT), Some(PLATE_AP242.as_bytes()));
     assert_eq!(reopened.sources()[EXPORT].role, Role::Derived);
     assert_eq!(reopened.sources()[EXPORT].inputs, vec![IMPORT.to_owned()]);
+    assert_eq!(reopened.sources()[RECORD].role, Role::Derived, "reopened, still derived");
 }

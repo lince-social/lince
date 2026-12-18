@@ -167,6 +167,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         | "kept-part-file"
         | "bench-devices"
         | "bench-power"
+        | "system"
         | "firmware-installation"
         | "firmware-enrollment" => Some(FamilyWriter::Native("source")),
         "requirement-set" => Some(FamilyWriter::Native("requirement")),
@@ -183,7 +184,10 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         }
         // Derived: regenerated from their inputs with `Session::stage_derived`, never written by
         // an edit ([`crate::exchange`]).
-        "mechanical-step-export" | "mechanical-3mf-build" => None,
+        "mechanical-step-export" | "mechanical-3mf-build" | "mechanical-solid-record" => None,
+        // Derived: the accepted manufacturing delivery and its record, staged together by the
+        // delivery's publication (19), never written by an edit.
+        "release-ipc2581" | "release-record" => None,
         _ => None,
     }
 }
@@ -217,6 +221,7 @@ impl Registry {
         registry.register(Box::new(Contacts));
         registry.register(Box::new(BenchDevices));
         registry.register(Box::new(crate::power::record::BenchPower));
+        registry.register(Box::new(crate::system::SystemSource));
         registry.register(Box::new(FirmwareInstallation));
         registry.register(Box::new(FirmwareEnrollment));
         registry.register(Box::new(Json(
@@ -231,6 +236,7 @@ impl Registry {
         registry.register(Box::new(crate::exchange::ImportSource));
         registry.register(Box::new(crate::exchange::ExportSource));
         registry.register(Box::new(crate::exchange::BuildSource));
+        registry.register(Box::new(crate::exchange::RecordSource));
         registry.register(Box::new(ConnectorSource));
         registry.register(Box::new(KeptPart));
         registry.register(Box::new(KeptPartFile));
@@ -249,6 +255,8 @@ impl Registry {
             &MECHANICAL_FEATURES,
             &["ailuros.features/1"],
         )));
+        registry.register(Box::new(ReleaseIpc2581));
+        registry.register(Box::new(Json(&RELEASE_RECORD, &["ailuros.delivery/1"])));
         registry
     }
 
@@ -585,6 +593,87 @@ pub static MECHANICAL_FEATURES: Family = Family {
     role: Role::Source,
     operations: &["read", "set-dimension", "reorder-operations", "set-anchor"],
 };
+
+/// The IPC-2581 revision C file of an accepted manufacturing delivery (19): derived from the
+/// board it was exported from, and readable by the bounded independent reader or not a delivery.
+pub static RELEASE_IPC2581: Family = Family {
+    id: "release-ipc2581",
+    directory: "release/",
+    extensions: &[".xml"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// The record of the accepted delivery beside its files (19): what was accepted, at which
+/// revision, from which sources, and every delivery accepted before it.
+pub static RELEASE_RECORD: Family = Family {
+    id: "release-record",
+    directory: "release/",
+    extensions: &["delivery.json"],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// `release/<board>.xml`, validated by the bounded IPC-2581 revision C reader of `lince-ecad`.
+struct ReleaseIpc2581;
+
+impl ReleaseIpc2581 {
+    fn read(path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let xml = std::str::from_utf8(bytes)
+            .map_err(|error| Error::Refused(format!("{path} is not UTF-8 text: {error}")))?;
+        lince_ecad::fabrication_review::readback_ipc2581(
+            xml,
+            lince_ecad::fabrication_review::ReadLimits::default(),
+        )
+        .map(|_| ())
+        .map_err(|why| {
+            Error::Refused(format!(
+                "{path} does not read back as an IPC-2581 revision C delivery: {why}"
+            ))
+        })
+    }
+}
+
+impl SourceHandler for ReleaseIpc2581 {
+    fn family(&self) -> &'static Family {
+        &RELEASE_IPC2581
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        ReleaseIpc2581::read(path, bytes)
+    }
+
+    /// The delivery file as a whole; its contents are read back, never selected into.
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let ObjectKey::Source { path } = key else {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "a release-ipc2581 file resolves as the file itself only".to_owned(),
+            });
+        };
+        ReleaseIpc2581::read(path, bytes)?;
+        Ok(Resolved {
+            object: ObjectRef::new(project.clone(), Vec::new(), Discipline::Release, key.clone())?,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    /// A delivery that reads back may be regenerated; one this build cannot read is kept as is.
+    fn support(&self, bytes: &[u8]) -> Support {
+        match ReleaseIpc2581::read("release/*.xml", bytes) {
+            Ok(()) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
 
 /// The KiCad families, validated through `lince_ecad::kicad`.
 struct Kicad(&'static Family);
@@ -1257,7 +1346,9 @@ impl SourceHandler for ConnectorSource {
         let found = match key {
             ObjectKey::Source { .. } => true,
             ObjectKey::Definition(design) => {
-                !set.of(*design).is_empty() || set.envelope(*design).is_some()
+                !set.of(*design).is_empty()
+                    || set.envelope(*design).is_some()
+                    || !set.budgets_of(*design).is_empty()
             }
             _ => {
                 return Err(Error::Unsupported {

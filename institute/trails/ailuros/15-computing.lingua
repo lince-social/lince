@@ -3,7 +3,7 @@ Begin with purchased modules on a desk. In Custom move the computer to the wheel
 
 ## Rust implementation in Lince
 
-- [ ] Join the inventory from 03 to the power limits in 12 and device identities in 14. Add **System** and **Plan exchange** to the assembly. Show the current host, installed modules, service assignments and proposed replacement. Preview unavailable functions before taking a unit offline.
+- [/] Join the inventory from 03 to the power limits in 12 and device identities in 14. Add **System** and **Plan exchange** to the assembly. Show the current host, installed modules, service assignments and proposed replacement. Preview unavailable functions before taking a unit offline.
 - [ ] Extend the device and service owners in `crates/engine` and `crates/cell`. Coordinate a consistent backup with `crates/store` and `crates/journal`. Persist the transfer ID, writer generation, verified snapshot and retirement state independently of the portable design. Put desired capabilities and permitted observations in the project. Keep personal data, live credentials and recovery media outside it.
 - [ ] Test `module_transfer` with two scratch Cells. Interrupt before and after retiring the writer. Show which copy may accept edits, recover the last acknowledged save and reject a late write from the retired host.
 

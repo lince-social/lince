@@ -9,6 +9,13 @@
 //! | [`IMPORT`] `mechanical-step-import` | `mechanical/imports/<name>.step` | source | `Edit::Source`, whole |
 //! | [`EXPORT`] `mechanical-step-export` | `mechanical/<part>.step` | derived | `Session::stage_derived` |
 //! | [`BUILD`] `mechanical-3mf-build` | `mechanical/<part>.3mf` | derived | `Session::stage_derived` |
+//! | [`RECORD`] `mechanical-solid-record` | `mechanical/<part>.solid.json` | derived | `Session::stage_derived` |
+//!
+//! **A solid record is derived, not a part.** `mechanical/<part>.solid.json` is the measured
+//! record of a part's accepted solid that 05 and 07 read ([`RECORD_SCHEMA`]). It ends in `.json`
+//! like a feature history, so its family claims the longer `.solid.json`, which wins: the registry
+//! gives it the derived role, an edit cannot type it and a recovered draft never brings it back
+//! as a source. Its `part` must be the part its path names.
 //!
 //! **An import is kept byte for byte and versioned by its SHA-256.** A foreign solid is never
 //! rewritten: the bytes that arrived are the bytes saved, and the revision a selection of it
@@ -54,6 +61,20 @@ pub static BUILD: Family = Family {
     role: Role::Derived,
     operations: &["read", "regenerate"],
 };
+
+/// The measured record of one part's accepted solid.
+pub static RECORD: Family = Family {
+    id: "mechanical-solid-record",
+    directory: "mechanical/",
+    extensions: &[RECORD_SUFFIX],
+    role: Role::Derived,
+    operations: &["read", "regenerate"],
+};
+
+/// What every solid record's path ends with.
+pub const RECORD_SUFFIX: &str = ".solid.json";
+/// The schema a solid record declares (`lince_world::cad::exchange::RECORD_SCHEMA`).
+pub const RECORD_SCHEMA: &str = "ailuros.solid-record/1";
 
 /// The folder imported solids live in.
 pub const IMPORTS: &str = "mechanical/imports/";
@@ -176,6 +197,8 @@ pub fn check_inputs(path: &str, inputs: &[(&str, Role)]) -> Result<(), Error> {
         &EXPORT
     } else if BUILD.claims(path).is_some() {
         &BUILD
+    } else if RECORD.claims(path).is_some() {
+        &RECORD
     } else {
         return Ok(());
     };
@@ -262,6 +285,69 @@ impl SourceHandler for ImportSource {
     fn support(&self, bytes: &[u8]) -> Support {
         match step_text(IMPORTS, bytes) {
             Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// `mechanical/<part>.solid.json`, the measured record of a part's accepted solid.
+pub struct RecordSource;
+
+impl RecordSource {
+    /// A JSON object of [`RECORD_SCHEMA`] whose `part` is `named`, the part its path names,
+    /// when there is a path to name one.
+    fn read(path: &str, named: Option<&str>, bytes: &[u8]) -> Result<(), Error> {
+        let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
+        let value: serde_json::Value = serde_json::from_slice(bytes)
+            .map_err(|why| refuse(format!("not a solid record: not JSON: {why}")))?;
+        match value.get("schema").and_then(serde_json::Value::as_str) {
+            Some(RECORD_SCHEMA) => {}
+            Some(other) => {
+                return Err(refuse(format!(
+                    "a solid record declares {RECORD_SCHEMA}, and this one declares {other:?}"
+                )));
+            }
+            None => return Err(refuse(format!("a solid record declares {RECORD_SCHEMA}"))),
+        }
+        let part = value
+            .get("part")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| refuse("a solid record names its part".to_owned()))?;
+        if let Some(named) = named
+            && named != part
+        {
+            return Err(refuse(format!(
+                "it is the record of part {part:?}, and its path names part {named:?}"
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl SourceHandler for RecordSource {
+    fn family(&self) -> &'static Family {
+        &RECORD
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        let mechanical = crate::objects::directory(Discipline::Mechanical);
+        let named = name_in(path, mechanical, RECORD_SUFFIX)?;
+        RecordSource::read(path, Some(named), bytes)
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        RecordSource::read(key_path(key, "mechanical/*.solid.json"), None, bytes)?;
+        resolve_file(&RECORD, project, key, None)
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match RecordSource::read("mechanical/*.solid.json", None, bytes) {
+            Ok(()) => Support::Writable,
             Err(error) => Support::read_only(error.to_string()),
         }
     }

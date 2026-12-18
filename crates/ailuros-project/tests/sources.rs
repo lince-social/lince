@@ -38,6 +38,20 @@ END-ISO-10303-21;
 ";
 
 /// An accepted solid's export: STEP AP242 text (04).
+/// The measured record of the plate's solid, as `lince_world::cad::exchange::Record` writes it.
+const PLATE_RECORD: &str = r#"{
+  "schema": "ailuros.solid-record/1",
+  "part": "plate",
+  "revision": "3",
+  "kernel": "brepkit",
+  "version": "4.12.9",
+  "model_precision_mm": 0.0001,
+  "offset_mm": [0.0, 0.0, 0.0],
+  "frames": {},
+  "bodies": []
+}
+"#;
+
 const PLATE_AP242: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('the divider plate'),'2;1');
@@ -263,12 +277,55 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     );
     valid.insert("mechanical/plate.step".to_owned(), PLATE_AP242.as_bytes().to_vec());
     valid.insert("mechanical/plate.3mf".to_owned(), plate_3mf());
+    // The measured record of the plate's accepted solid (04): derived, though it ends in `.json`.
+    valid.insert(
+        "mechanical/plate.solid.json".to_owned(),
+        PLATE_RECORD.as_bytes().to_vec(),
+    );
+    assert_eq!(
+        registry.family_of("mechanical/plate.solid.json"),
+        Some("mechanical-solid-record"),
+        "the longer .solid.json wins over the feature history's .json"
+    );
+    assert_eq!(
+        registry.role_of("mechanical/plate.solid.json"),
+        lince_ailuros_package::manifest::Role::Derived
+    );
+    assert_eq!(
+        registry.role_of("mechanical/plate.json"),
+        lince_ailuros_package::manifest::Role::Source
+    );
     // The bench power record (12), as its own writer leaves an empty one.
     valid.insert(
         lince_ailuros_project::power::record::PATH.to_owned(),
         lince_ailuros_project::power::record::PowerRecord::default()
             .bytes()
             .expect("an empty power record writes"),
+    );
+    // The system record (15), as its own writer leaves an empty one.
+    valid.insert(
+        lince_ailuros_project::system::PATH.to_owned(),
+        lince_ailuros_project::system::SystemRecord::default()
+            .bytes()
+            .expect("an empty system record writes"),
+    );
+
+    // The accepted manufacturing delivery (19): the IPC-2581 revision C export of the published
+    // card, and the record of its acceptance.
+    let card_board = lince_ecad::prototype::divider_board().expect("the accepted card");
+    valid.insert(
+        "release/divider.xml".to_owned(),
+        lince_ecad::fabrication::export_ipc2581(
+            &card_board,
+            card_board.revision(),
+            &lince_ecad::routing::Layers::two_sided(),
+        )
+        .expect("the card exports as IPC-2581 revision C")
+        .into_bytes(),
+    );
+    valid.insert(
+        "release/delivery.json".to_owned(),
+        b"{\"schema\": \"ailuros.delivery/1\", \"history\": []}\n".to_vec(),
     );
 
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
@@ -388,8 +445,15 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
     // Broken samples: each family refuses one, naming the file.
     let build = plate_3mf();
-    let broken: [(&str, &[u8]); 33] = [
+    let broken: [(&str, &[u8]); 36] = [
         ("bench/power.json", b"{\"schema\": \"lince.bench-power/9\"}"),
+        ("system/system.json", b"{\"schema\": \"lince.system/9\"}"),
+        // A solid record of another schema, and one whose part is not the part its path names.
+        (
+            "mechanical/plate.solid.json",
+            b"{\"schema\": \"ailuros.features/1\", \"part\": \"plate\"}",
+        ),
+        ("mechanical/lid.solid.json", PLATE_RECORD.as_bytes()),
         // Not ISO 10303-21 text: an STL kept under the import folder is refused, not imported.
         ("mechanical/imports/bracket.step", b"solid bracket\nendsolid bracket\n"),
         ("mechanical/imports/bracket.json", BRACKET_STEP.as_bytes()),

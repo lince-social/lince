@@ -786,6 +786,67 @@ impl Bench {
         }
     }
 
+    /// `Use measured taper`: the identified part's measured travel and taper replace the bound
+    /// shaft's virtual control (Potentiometer, Custom).
+    fn measure_shaft(&self, part: &str, travel: &str, taper: &str) -> String {
+        let mut shaft = self.shaft.borrow_mut();
+        let Some(bound) = shaft.as_mut() else {
+            return "Use measured taper · no shaft is bound: press Bind shaft first".to_owned();
+        };
+        let measured = shaft::angle(travel)
+            .and_then(|travel_deg| shaft::Taper::parse(part, travel_deg, taper));
+        match measured {
+            Ok(taper) => {
+                bound.measure(taper);
+                format!("Shaft {}", bound.text())
+            }
+            Err(why) => format!("Use measured taper refused · {why}"),
+        }
+    }
+
+    /// `Compare held-out`: the held-out readings against the measured taper's predictions, the
+    /// track and supply typed as `10000 Ω, 5 V`, within 1 mV.
+    fn compare_shaft(&self, observed: &str, track_and_supply: &str) -> String {
+        let parsed = (|| -> Result<(Vec<shaft::Observation>, f64, f64), String> {
+            let observations = shaft::observations(observed)?;
+            let (track, supply) = track_and_supply
+                .split_once(',')
+                .ok_or("write the track and the supply, such as 10000 Ω, 5 V")?;
+            let number = |t: &str, unit: &str| {
+                t.trim()
+                    .trim_end_matches(unit)
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .ok_or_else(|| format!("{t:?} is no positive value in {unit}"))
+            };
+            Ok((observations, number(track, "Ω")?, number(supply, "V")?))
+        })();
+        let (observations, track, supply) = match parsed {
+            Ok(p) => p,
+            Err(why) => return format!("Compare held-out refused · {why}"),
+        };
+        let shaft = self.shaft.borrow();
+        let Some(bound) = shaft.as_ref() else {
+            return "Compare held-out · no shaft is bound: press Bind shaft first".to_owned();
+        };
+        match bound.compare(&observations, track, supply, 1e-3) {
+            Ok(held) => format!(
+                "Compare held-out · {} observation(s), worst {:.3} mV · {} · {}",
+                held.count,
+                held.worst_v * 1e3,
+                if held.passed {
+                    "within 1 mV"
+                } else {
+                    "beyond 1 mV: the measured taper does not hold"
+                },
+                shaft::UNVERIFIED
+            ),
+            Err(why) => format!("Compare held-out refused · {why}"),
+        }
+    }
+
     /// `Reverse mating` and `Review direction` on the bound shaft.
     fn shaft_mating(&self, review: bool) -> String {
         match self.shaft.borrow_mut().as_mut() {
@@ -1690,6 +1751,43 @@ fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>)
             let said_now = turning.turn_shaft(w, &text);
             w.set(said, Arc::from(said_now));
             retouch(w, which);
+        });
+    }
+
+    // Custom: the measured part replaces the virtual control, checked on held-out readings.
+    let measured_row = look::wrap_row(w, body);
+    let field = |w: &mut World, name: &str, initial: &str, width: f32| {
+        look::input(
+            w,
+            measured_row,
+            LayoutStyle::default().w(Sizing::Fixed(width)),
+            name,
+            initial,
+            200,
+        )
+    };
+    let part = field(w, "Identified part", "", 120.);
+    let travel = field(w, "Measured travel", "270°", 70.);
+    let taper = field(w, "Measured taper", "", 200.);
+    {
+        let measuring = bench.clone();
+        look::button(w, measured_row, "Use measured taper", move |w| {
+            let text = measuring.measure_shaft(
+                &look::field_text(w, part),
+                &look::field_text(w, travel),
+                &look::field_text(w, taper),
+            );
+            w.set(said, Arc::from(text));
+        });
+    }
+    let held = field(w, "Held-out observations", "", 220.);
+    let track = field(w, "Track and supply", "10000 Ω, 5 V", 110.);
+    {
+        let comparing = bench.clone();
+        look::button(w, measured_row, "Compare held-out", move |w| {
+            let text =
+                comparing.compare_shaft(&look::field_text(w, held), &look::field_text(w, track));
+            w.set(said, Arc::from(text));
         });
     }
 

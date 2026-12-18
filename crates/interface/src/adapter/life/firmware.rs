@@ -231,10 +231,144 @@ fn profile_pins(profile: &lince_ailuros::profile::BoardProfile) -> String {
         .unwrap_or_default()
 }
 
+/// The firmware project that encloses the document at `source` (`file:<token>/<path>`): the
+/// nearest folder holding `board.json`, from the document up to the granted folder and never
+/// above it. The grant must be a folder's and writable, since a build writes `build/`, `target/`
+/// and `vendor/` into the project; a link that leads out of the grant is refused.
+fn project_of(
+    grants: &engine::file_grants::FileGrants,
+    source: &str,
+    name: &str,
+) -> Result<PathBuf, String> {
+    use engine::file_grants::{GrantToken, Mode, Scope};
+    use lince_files::runs::place;
+    let shown = if name.is_empty() { "this document" } else { name };
+    let token = place::root_of(source)
+        .strip_prefix("file:")
+        .and_then(GrantToken::parse)
+        .ok_or_else(|| format!("{shown} is not inside a granted folder"))?;
+    let grant = grants
+        .grant(token)
+        .ok_or_else(|| format!("The grant holding {shown} was withdrawn"))?;
+    if grant.scope != Scope::Folder {
+        return Err(format!(
+            "{shown} was opened on its own; open the firmware project's folder to build it"
+        ));
+    }
+    if grant.mode != Mode::ReadWrite {
+        return Err(format!(
+            "The folder holding {shown} was granted for reading only; a build writes into it"
+        ));
+    }
+    let base = std::fs::canonicalize(&grant.path).map_err(|e| e.to_string())?;
+    if base != grant.path {
+        return Err("The granted folder moved since it was granted".into());
+    }
+    let rel = place::rel_of(source);
+    if !rel.is_empty() && !place::valid_rel(rel) {
+        return Err(format!("{shown} is not a path inside its folder"));
+    }
+    let at = std::fs::canonicalize(base.join(rel)).map_err(|e| e.to_string())?;
+    if !at.starts_with(&base) {
+        return Err(format!("{shown} leads out of its granted folder"));
+    }
+    let mut dir = if at.is_dir() {
+        at.as_path()
+    } else {
+        at.parent().ok_or("The document has no folder")?
+    };
+    loop {
+        let board = std::fs::symlink_metadata(dir.join("board.json"));
+        if board.is_ok_and(|meta| meta.is_file()) {
+            return Ok(dir.to_path_buf());
+        }
+        if dir == base {
+            return Err(format!(
+                "No firmware project (board.json) encloses {shown} inside its granted folder"
+            ));
+        }
+        dir = dir.parent().ok_or("The document has no folder")?;
+    }
+}
+
+/// The program a Tools selection names: its grant must be one file's, and still held.
+fn granted_program(
+    grants: &engine::file_grants::FileGrants,
+    source: &str,
+) -> Result<PathBuf, String> {
+    let token = source
+        .strip_prefix("file:")
+        .and_then(engine::file_grants::GrantToken::parse)
+        .ok_or("the selection is not a file grant; select the installation again")?;
+    let grant = grants
+        .grant(token)
+        .ok_or("its grant was withdrawn; select the installation again")?;
+    if grant.scope != engine::file_grants::Scope::File {
+        return Err("its grant is a folder; select the program file itself".into());
+    }
+    Ok(grant.path)
+}
+
+/// Runs the C3 chain of `root` with `tools`, each step its own confined job started through this
+/// program's own `bounded-tool` shim, and ends it when the question is stopped.
+fn c3_chain(
+    root: &std::path::Path,
+    tools: &lince_worker::tool::profile::Profile,
+    cancellation: &Cancellation,
+) -> Result<(project::Artifact, Vec<project::c3::chain::Ran>), String> {
+    let shim = std::env::current_exe().map_err(|e| e.to_string())?;
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = lince_worker::ContentDir::new(scratch.path().join("store"))
+        .map_err(|e| e.to_string())?;
+    let jobs = scratch.path().join("jobs");
+    std::fs::create_dir_all(&jobs).map_err(|e| e.to_string())?;
+    let limits = lince_worker::Limits::FIRMWARE_BUILD;
+    let budget = lince_worker::Budget::new(limits.memory, limits.cores);
+    let cancel = lince_worker::Cancel::new().map_err(|e| e.to_string())?;
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        // The question's stop reaches the running job: its cancellation is watched and passed on.
+        let _watch = scope.spawn(|| {
+            while !finished.load(std::sync::atomic::Ordering::Acquire) {
+                if cancellation.check().is_err() {
+                    cancel.cancel();
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let built = project::c3::chain::build(
+            root,
+            project::c3::chain::Jobs {
+                tools,
+                shim: &shim,
+                scratch: &jobs,
+                budget: &budget,
+                cancel: &cancel,
+                store: &mut store,
+            },
+        );
+        finished.store(true, std::sync::atomic::Ordering::Release);
+        built
+    })
+}
+
 /// One step of the firmware setup: what the form learns, or why the step was refused.
 pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
     let port = text(form, "port").to_string();
-    let project = PathBuf::from(text(form, "project"));
+    // A component that holds a document (the IDE) names it by its grant, never by a path: the
+    // project is resolved inside that grant. The setup form's own folder field keeps `project`.
+    let project = match text(form, "source") {
+        "" => PathBuf::from(text(form, "project")),
+        source => {
+            let (grants, source, name) = (
+                engine.file_grants.clone(),
+                source.to_owned(),
+                text(form, "name").to_owned(),
+            );
+            local(move |_| project_of(&grants, &source, &name)).await?
+        }
+    };
     let values = form.get("values").cloned().unwrap_or(J::Null);
     match text(form, "op") {
         "boards" => Ok(
@@ -298,6 +432,34 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             )
         }
         "compile" => {
+            // The C3 is the Rust project of Ailuros 14: its Cargo and image steps run as explicit
+            // isolated jobs with the tools admitted in Tools, never through the S3's ESP-IDF
+            // worker, which refuses it by name.
+            let root = project.clone();
+            let chip = local(move |_| project::board(&root)?.chip()).await?;
+            if chip == lince_ailuros::profile::Chip::Esp32C3 {
+                let tools = crate::firmware_tools::profile(|source| {
+                    granted_program(&engine.file_grants, source)
+                })?;
+                let (artifact, ran) = local(move |cancel| c3_chain(&project, &tools, cancel)).await?;
+                return Ok(json!({
+                    "status": format!(
+                        "Firmware built by {} isolated job(s): {}. Artifact {}. Check the selected \
+                         serial device before Install.",
+                        ran.iter().filter(|r| r.skipped.is_none()).count(),
+                        ran.iter()
+                            .map(|r| match (&r.skipped, &r.version) {
+                                (Some(why), _) => format!("{} skipped ({why})", r.capability),
+                                (None, Some(version)) => format!("{} {version}", r.capability),
+                                (None, None) => r.capability.clone(),
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                        artifact.fingerprint().unwrap_or_default()
+                    ),
+                    "artifact": artifact
+                }));
+            }
             let artifact =
                 local(move |cancel| project::compile(&project, Toolchain::Nix, cancel)).await?;
             Ok(
@@ -445,6 +607,46 @@ pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The IDE names a document by its grant: the project is the nearest `board.json` folder above
+    /// it inside that grant, and a single-file or read-only grant is refused before any build.
+    #[test]
+    fn a_document_grant_resolves_its_enclosing_firmware_project() {
+        use engine::file_grants::{FileGrants, Mode, Origin, Scope};
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("firmware/head");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("board.json"), b"{}").unwrap();
+        std::fs::write(root.join("src/main.rs"), b"fn main() {}").unwrap();
+        let grants = FileGrants::default();
+        let writable = grants
+            .mint(folder.path(), Mode::ReadWrite, Scope::Folder, Origin::Picked, false)
+            .unwrap();
+        let found = project_of(&grants, &writable.source("firmware/head/src/main.rs"), "main.rs")
+            .unwrap();
+        assert_eq!(found, root.canonicalize().unwrap());
+        assert!(
+            project_of(&grants, &writable.source(""), "")
+                .unwrap_err()
+                .contains("No firmware project")
+        );
+        let read_only = grants
+            .mint(folder.path(), Mode::Read, Scope::Folder, Origin::Picked, false)
+            .unwrap();
+        assert!(
+            project_of(&grants, &read_only.source("firmware/head/src/main.rs"), "main.rs")
+                .unwrap_err()
+                .contains("reading only")
+        );
+        let one_file = grants
+            .mint(&root.join("src/main.rs"), Mode::ReadWrite, Scope::File, Origin::Picked, false)
+            .unwrap();
+        assert!(
+            project_of(&grants, &one_file.source(""), "main.rs")
+                .unwrap_err()
+                .contains("opened on its own")
+        );
+    }
 
     #[test]
     fn a_step_needs_what_the_steps_before_it_found() {

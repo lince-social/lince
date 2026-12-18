@@ -38,6 +38,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+pub mod chain;
+
 use crate::{
     Result,
     profile::{BoardProfile, Chip, architecture},
@@ -256,11 +258,29 @@ impl TargetDescriptor {
 
 /// Read `target.json` from a Rust firmware project root.
 pub fn descriptor(root: &Path) -> Result<TargetDescriptor> {
-    let document: TargetDescriptor =
-        serde_json::from_slice(&regular_bytes(&root.join("target.json"), 16384)?)
-            .map_err(|_| "Invalid firmware target document")?;
-    document.validate()?;
-    Ok(document)
+    TargetDescriptor::read(&regular_bytes(&root.join("target.json"), 16384)?)
+}
+
+impl TargetDescriptor {
+    /// Reads and validates the bytes of a `target.json`, wherever they are kept: a project folder
+    /// on disk or a member of an `.ailuros` session.
+    pub fn read(bytes: &[u8]) -> Result<TargetDescriptor> {
+        if bytes.len() > 16384 {
+            return Err("Firmware target document exceeds 16 KiB".into());
+        }
+        let document: TargetDescriptor =
+            serde_json::from_slice(bytes).map_err(|_| "Invalid firmware target document")?;
+        document.validate()?;
+        Ok(document)
+    }
+
+    /// The document's bytes, pretty-printed with a final newline.
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        self.validate()?;
+        let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
 }
 
 /// How a mapped signal reaches the board.
@@ -383,6 +403,64 @@ impl PinBindings {
         Ok(())
     }
 
+    /// Reads and validates the bytes of a `pins.json` for `chip`, wherever they are kept.
+    pub fn read(bytes: &[u8], chip: Chip) -> Result<PinBindings> {
+        if bytes.len() > 65536 {
+            return Err("Pin binding document exceeds 64 KiB".into());
+        }
+        let document: PinDocument =
+            serde_json::from_slice(bytes).map_err(|_| "Invalid pin binding document")?;
+        if document.schema != PIN_BINDINGS_SCHEMA {
+            return Err(format!(
+                "Pin binding document must declare `{PIN_BINDINGS_SCHEMA}`"
+            ));
+        }
+        let bindings = PinBindings {
+            by_signal: document.by_signal,
+        };
+        bindings.validate(chip)?;
+        Ok(bindings)
+    }
+
+    /// The document's bytes for `chip`. Validation happens first, so an unusable map is never
+    /// written.
+    pub fn bytes(&self, chip: Chip) -> Result<Vec<u8>> {
+        self.validate(chip)?;
+        let document = PinDocument {
+            schema: PIN_BINDINGS_SCHEMA.into(),
+            by_signal: self.by_signal.clone(),
+        };
+        serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())
+    }
+
+    /// Whether this map can drive a wired build over `nets`, the actual nets of the project's
+    /// sheet (10): every signal must name one of them. Each signal without a net, and each net
+    /// the sheet does not have, is named.
+    pub fn wired(&self, nets: &BTreeSet<String>) -> Result<()> {
+        if self.by_signal.is_empty() {
+            return Err("A wired build needs at least one mapped pin".into());
+        }
+        let mut problems = Vec::new();
+        for (signal, pin) in &self.by_signal {
+            match &pin.net {
+                None => problems.push(format!("`{signal}` (GPIO{}) names no net", pin.gpio)),
+                Some(net) if !nets.contains(net) => problems.push(format!(
+                    "`{signal}` (GPIO{}) names `{net}`, which the sheet does not have",
+                    pin.gpio
+                )),
+                Some(_) => {}
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "A wired build needs every pin on an actual net: {}",
+                problems.join("; ")
+            ))
+        }
+    }
+
     /// The nets referenced from 10, for the wired-build cross-check.
     pub fn nets(&self) -> BTreeSet<&str> {
         self.by_signal
@@ -414,32 +492,13 @@ pub fn bindings(root: &Path) -> Result<PinBindings> {
     if !path.exists() {
         return Ok(PinBindings::default());
     }
-    let document: PinDocument = serde_json::from_slice(&regular_bytes(&path, 65536)?)
-        .map_err(|_| "Invalid pin binding document")?;
-    if document.schema != PIN_BINDINGS_SCHEMA {
-        return Err(format!(
-            "Pin binding document must declare `{PIN_BINDINGS_SCHEMA}`"
-        ));
-    }
-    let bindings = PinBindings {
-        by_signal: document.by_signal,
-    };
-    bindings.validate(super::board(root)?.chip()?)?;
-    Ok(bindings)
+    PinBindings::read(&regular_bytes(&path, 65536)?, super::board(root)?.chip()?)
 }
 
 /// Save `pins.json`. Validation happens first so an unusable map never lands.
 pub fn write_bindings(root: &Path, bindings: &PinBindings) -> Result<()> {
-    bindings.validate(super::board(root)?.chip()?)?;
-    let document = PinDocument {
-        schema: PIN_BINDINGS_SCHEMA.into(),
-        by_signal: bindings.by_signal.clone(),
-    };
-    fs::write(
-        root.join("pins.json"),
-        serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())
+    let bytes = bindings.bytes(super::board(root)?.chip()?)?;
+    fs::write(root.join("pins.json"), bytes).map_err(|e| e.to_string())
 }
 
 /// The locked Cargo inputs the project carries: the pinned toolchain, the
@@ -1974,9 +2033,12 @@ pub fn starter_bindings() -> PinBindings {
     }
 }
 
-/// Create the editable Rust firmware project. It never overwrites existing
-/// work and contains no credentials, keys or enrollment state.
-pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
+/// Every file of the editable Rust firmware project for `board_id`, by its path inside the
+/// project, without touching a disk: the generated sources, `target.json`, the board profile as
+/// `board.json` and the starter pin map as `pins.json`. It carries no credentials, keys or
+/// enrollment state. [`export`] writes exactly these; an `.ailuros` session stages them under
+/// `firmware/<name>/`.
+pub fn starter(board_id: &str) -> Result<(BoardProfile, Vec<(String, Vec<u8>)>)> {
     let profile = crate::profile::builtin(board_id)?;
     if profile.chip()? != Chip::Esp32C3 {
         return Err(
@@ -1984,6 +2046,23 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
                 .into(),
         );
     }
+    let mut files: Vec<(String, Vec<u8>)> = source_files()
+        .into_iter()
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .collect();
+    files.push(("target.json".into(), target_json()?.into_bytes()));
+    files.push((
+        "board.json".into(),
+        serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
+    ));
+    files.push(("pins.json".into(), starter_bindings().bytes(Chip::Esp32C3)?));
+    Ok((profile, files))
+}
+
+/// Create the editable Rust firmware project. It never overwrites existing
+/// work and contains no credentials, keys or enrollment state.
+pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
+    let (profile, files) = starter(board_id)?;
     if destination.exists()
         && fs::read_dir(destination)
             .map_err(|e| e.to_string())?
@@ -2000,11 +2079,8 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
     {
         return Err("Firmware export folder cannot be a symlink".into());
     }
-    let descriptor = target_json()?;
-    let mut files: Vec<(&str, &str)> = source_files();
-    files.push(("target.json", descriptor.as_str()));
-    for (name, text) in files {
-        let path = destination.join(name);
+    for (name, bytes) in files {
+        let path = destination.join(&name);
         fs::create_dir_all(path.parent().ok_or("Invalid firmware path")?)
             .map_err(|e| e.to_string())?;
         use std::io::Write;
@@ -2012,15 +2088,9 @@ pub fn export(destination: &Path, board_id: &str) -> Result<BoardProfile> {
             .write(true)
             .create_new(true)
             .open(path)
-            .and_then(|mut file| file.write_all(text.as_bytes()))
+            .and_then(|mut file| file.write_all(&bytes))
             .map_err(|e| e.to_string())?;
     }
-    fs::write(
-        destination.join("board.json"),
-        serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    write_bindings(destination, &starter_bindings())?;
     Ok(profile)
 }
 

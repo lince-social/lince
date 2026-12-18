@@ -2,7 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bench;
 pub mod configuration;
+pub mod firmware;
 pub mod profile;
 pub mod project;
 pub mod serial;

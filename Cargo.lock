@@ -7006,6 +7006,7 @@ dependencies = [
  "lince-firmware-build",
  "lince-mixed-signal",
  "lince-network-solver",
+ "lince-worker",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -7463,6 +7464,7 @@ dependencies = [
  "lince-controls",
  "lince-files",
  "lince-firmware-build",
+ "lince-life",
  "rustc-hash 2.1.3",
  "serde_json",
 ]
@@ -8059,7 +8061,6 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "libc",
- "lince-ailuros",
  "postcard",
  "quick-xml 0.42.0",
  "rustix 1.1.6",

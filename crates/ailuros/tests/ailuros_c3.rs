@@ -11,9 +11,10 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use lince_ailuros::{
+    firmware::{self, Outcome, Record, Stage},
     profile::{self, Chip},
     project::{
-        self, Artifact, FirmwareMode, Outcome, PinBindings, PinRole, RecoveryMode, Results, Stale,
+        self, Artifact, FirmwareMode, PinBindings, PinRole, RecoveryMode, Stale,
         c3, counter,
         revision::{self, Pad, Revision},
     },
@@ -139,24 +140,33 @@ fn firmware_target_separates_three_results_and_rejects_a_stale_image() {
     // The host test, the RISC-V library build and the separately linked board
     // image are three results, never one. A missing device leaves the first
     // two intact.
-    let results = Results {
-        host_tests: Outcome::Passed,
-        target_build: Outcome::Passed,
-        simulation: Outcome::Unavailable("No emulator admits a C3 image".into()),
-        installation: Outcome::Unavailable("No identified board is connected".into()),
-        enrollment: Outcome::Unrun,
+    let sources = artifact.source_sha384.clone();
+    let ran = |outcome: Outcome| Record {
+        outcome,
+        sources: sources.clone(),
     };
-    assert_eq!(results.rows().len(), 5);
+    let mut results = firmware::Results::default();
+    results.record(Stage::HostTests, ran(Outcome::Passed("host tests".into())));
+    results.record(Stage::TargetBuild, ran(Outcome::Passed("target build".into())));
+    results.record(
+        Stage::Simulation,
+        ran(Outcome::Unavailable("No emulator admits a C3 image".into())),
+    );
+    results.record(
+        Stage::Installation,
+        ran(Outcome::Unavailable("No identified board is connected".into())),
+    );
+    assert_eq!(Stage::ALL.len(), 5);
     assert_eq!(
-        results
-            .rows()
+        Stage::ALL
             .iter()
-            .filter(|(_, outcome)| outcome.passed())
+            .filter(|stage| results.of(**stage).is_some_and(|r| r.outcome.passed()))
             .count(),
         2
     );
-    assert_ne!(results.simulation, results.installation);
-    assert!(!results.enrollment.passed());
+    assert_ne!(results.of(Stage::Simulation), results.of(Stage::Installation));
+    assert!(results.line(Stage::Simulation, &sources).starts_with("unavailable · "));
+    assert!(results.line(Stage::Enrollment, &sources).starts_with("not run · "));
 
     let profile = project::board(folder.path()).unwrap();
     let bindings = c3::bindings(folder.path()).unwrap();

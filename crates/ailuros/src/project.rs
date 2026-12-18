@@ -857,49 +857,8 @@ pub fn recovery(profile: &BoardProfile) -> Recovery {
     }
 }
 
-/// One result. `Unavailable` is not a failure: it records a provider or a
-/// device that was absent, which leaves the question open.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Outcome {
-    Passed,
-    Failed(String),
-    Unavailable(String),
-    #[default]
-    Unrun,
-}
-
-impl Outcome {
-    pub fn passed(&self) -> bool {
-        matches!(self, Self::Passed)
-    }
-}
-
-/// The five results a firmware project displays. They are never collapsed
-/// into one: a passing host test says nothing about an installation, and a
-/// missing emulator leaves source editing and host tests available.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Results {
-    pub host_tests: Outcome,
-    pub target_build: Outcome,
-    pub simulation: Outcome,
-    pub installation: Outcome,
-    pub enrollment: Outcome,
-}
-
-impl Results {
-    /// Every result with its label, in display order.
-    pub fn rows(&self) -> [(&'static str, &Outcome); 5] {
-        [
-            ("Host tests", &self.host_tests),
-            ("Target build", &self.target_build),
-            ("Simulation", &self.simulation),
-            ("Installation", &self.installation),
-            ("Enrollment", &self.enrollment),
-        ]
-    }
-}
+// The five results a firmware project displays live in `crate::firmware` ([`crate::firmware::Stage`],
+// [`crate::firmware::Results`]): one model, kept with the sources each result ran over.
 
 /// Permission to write an image to one device.
 ///

@@ -17,6 +17,10 @@ tempfile = "=3.27.0"
 lince-firmware-build = { path = "../firmware-build" }
 lince-mixed-signal = { path = "../mixed-signal" }
 lince-network-solver = { path = "../network-solver" }
+# Ailuros 14: the C3 chain's Cargo and espflash steps, each run as its own confined job through
+# the worker's reviewed adapters (`project::c3::chain`). The worker does not name this crate at
+# all; the chain's end-to-end test is `tests/firmware_chain.rs` here.
+lince-worker = { path = "../worker" }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }

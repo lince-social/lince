@@ -4,7 +4,7 @@ Follow a scalar observation from a purchased sensor through a Rust driver to a S
 ## Rust implementation in Lince
 
 - [ ] After 02 and 09, choose **Add Rust firmware** on the controller. Create a Cargo project under `firmware/` and edit it in IDE. Select a target and map pins in the Inspector. Reference actual nets from 10 for a wired build. Display separate results for host tests, target build, simulation, installation and enrollment.
-- [ ] Extend `crates/ailuros/src/profile.rs` and `crates/ailuros/src/project.rs` with a distinct C3 profile, locked Cargo build, artifact validation and recovery provider. Integrate `crates/ide/src/firmware.rs` and `crates/life/src/karma/firmware.rs` through Program requests. Keep the in-process assembler in `crates/firmware-build` limited to its RV32I role. Run Cargo and build scripts as explicit isolated jobs. Enable installation only through the authorized device adapter.
+- [/] Extend `crates/ailuros/src/profile.rs` and `crates/ailuros/src/project.rs` with a distinct C3 profile, locked Cargo build, artifact validation and recovery provider. Integrate `crates/ide/src/firmware.rs` and `crates/life/src/karma/firmware.rs` through Program requests. Keep the in-process assembler in `crates/firmware-build` limited to its RV32I role. Run Cargo and build scripts as explicit isolated jobs. Enable installation only through the authorized device adapter.
 - [ ] Test `firmware_target` with the host test below, a RISC-V library build and a separately linked board image. Change a pin after compilation and reject the stale image. Feed an S3 artifact to the C3 selection and require refusal before any device write.
 
 ## The first development board

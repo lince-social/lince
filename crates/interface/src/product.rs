@@ -300,6 +300,14 @@ pub fn bounded_worker() -> ExitCode {
     lince_worker::child::main_with(&methods)
 }
 
+/// The confining shim of one reviewed external tool (`lince bounded-tool`, Ailuros 14): a
+/// tool job — the C3 firmware chain's Cargo and espflash steps — starts the calling program again
+/// with this first argument; it confines itself and lets the tool replace it. The product routes
+/// it here first thing in `main`, while it has one thread.
+pub fn bounded_tool() -> ExitCode {
+    lince_worker::child::exec_tool()
+}
+
 /// Starts Lince again from `program` with this run's arguments, in this process's place (after
 /// an update, or an owner backup), without the Stage's driver settings: the new process sets
 /// them itself. Returns only when the program could not be started, with why.

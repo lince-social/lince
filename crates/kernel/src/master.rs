@@ -16,6 +16,12 @@
 //! - **Recording** (M5.R8): [`Master::snapshots`] and [`Master::restore`] are the periodic state
 //!   snapshots beside a command log.
 //!
+//! # One clock authority (Ailuros 17)
+//!
+//! [`Authority`] owns one master for a coupled run: inputs are scheduled at stamped instants
+//! (nanosecond, microstep, source) and journalled as delivered, and a checkpoint carries the
+//! model and assembly digests it was taken on, so a changed one refuses it (`clock.rs`).
+//!
 //! # Bounded batches and an honest clock (Fidelity, `detail_binding`)
 //!
 //! [`Master::advance_batched`] goes to an instant in batches of at most [`Batch::budget`] events.
@@ -48,7 +54,11 @@ use lince_wire::stepping::{
 use crate::activity::{compatible, cycle_through, strongly_connected};
 use crate::refusal::Refusal;
 
+mod clock;
 mod transaction;
+pub use clock::{
+    Accepted, Authority, ClockCheckpoint, ClockError, Reached, Scheduled, settle_reason,
+};
 pub use transaction::{
     Checkpoint, Handover, Input, MAX_TRANSACTION_INPUTS, PreparedBoundary, SettleError, StateMap,
     Transaction,

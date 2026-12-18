@@ -26,6 +26,18 @@
 //! solver, model and input compatibility, and when it cannot be used a fresh run from the recipe
 //! is offered instead of a silent reuse.
 //!
+//! **The one clock is the kernel's master.** [`Compiled::launch`] puts every device's solver
+//! adapter (its [`Stepping`] implementation, kept beside its solver) on one
+//! [`lince_kernel::master::Authority`], which owns the one [`lince_kernel::Master`] of the run.
+//! Each signal end resolves by its port's name to the adapter's local port index, with the
+//! causality the interface declares, and each direct signal edge becomes one master wire, checked
+//! again by the master. The authority stamps every scheduled input with its nanosecond,
+//! microstep and source, journals it as delivered, and refuses a checkpoint whose model or
+//! assembly digest is no longer the run's. The assembly digest ([`Graph::assembly`] with every
+//! device and every edge as connected) changes whenever the wiring does. What the master cannot
+//! carry yet is refused at launch by name rather than approximated: terminals of two separate
+//! solvers, a negated edge, an exchange interval and a stream.
+//!
 //! **Prescribed is not powered.** [`NodeSpec::prescribed`] marks an imposed motion — a wheel
 //! turned at a stated speed on a test stand — and such a study is never reported as powered
 //! travel. The work the stand absorbs is accounted for separately.
@@ -42,7 +54,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use lince_kernel::ports::{Bench, DeviceId, End, Interface, Kind, Port, Refused};
+use lince_kernel::master::{Authority, ClockError, DomainId};
+use lince_kernel::ports::{Bench, DeviceId, Direction, End, Interface, Kind, Port, Refused};
+use lince_kernel::{Causality, PortId, Stamp, Stepping, Value};
 use lince_network_solver::domains::Domain;
 
 use crate::Error;
@@ -179,6 +193,9 @@ impl Edge {
 pub struct Graph {
     pub nodes: Vec<NodeSpec>,
     pub edges: Vec<Edge>,
+    /// The digest of the assembly revision the experiment was built on. With every device and
+    /// edge it makes [`Compiled::assembly_hash`].
+    pub assembly: String,
 }
 
 /// One edge as it reads before it is connected: units, sign, frame and sampling interval.
@@ -278,6 +295,9 @@ pub enum Refusal {
     },
     /// A signal edge with no exchange interval, or a terminal edge given one.
     Sampling { edge: String, why: String },
+    /// The compiled graph cannot stand on the master as it is: a missing or mismatched solver
+    /// adapter, or a connection the master does not carry. Names the ends at fault.
+    Launch { ends: Vec<String>, why: String },
 }
 
 impl Refusal {
@@ -299,6 +319,7 @@ impl Refusal {
             Refusal::Cycle { path } | Refusal::OpenReturn { node: path, .. } => path.clone(),
             Refusal::Clock { authorities } => authorities.clone(),
             Refusal::StaleCheckpoint { .. } => Vec::new(),
+            Refusal::Launch { ends, .. } => ends.clone(),
         }
     }
 }
@@ -609,8 +630,8 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         writers,
         inertia_owners,
         clock,
-        model_hash: digest(graph.nodes.iter().map(|n| n.model_hash.as_str())),
-        assembly_hash: digest(graph.nodes.iter().map(|n| n.name.as_str())),
+        model_hash: model_digest(graph),
+        assembly_hash: assembly_digest(graph),
         edges: graph.edges.len(),
         journal: Vec::new(),
         prescribed: graph
@@ -656,6 +677,228 @@ fn causal_order(graph: &Graph, names: &BTreeMap<DeviceId, &NodeSpec>) -> Vec<Dev
         }
     }
     order
+}
+
+/// The digest over every device's model hash, in device order.
+fn model_digest(graph: &Graph) -> String {
+    digest(graph.nodes.iter().map(|n| n.model_hash.as_str()))
+}
+
+/// The digest over the assembly revision, every device by name and interface, and every edge as
+/// connected: rewiring, renaming or re-timing any of them changes it.
+fn assembly_digest(graph: &Graph) -> String {
+    let names: BTreeMap<DeviceId, &NodeSpec> =
+        graph.nodes.iter().map(|n| (n.device, n)).collect();
+    let mut parts = vec![graph.assembly.clone()];
+    for node in &graph.nodes {
+        parts.push(format!("{}={}", node.name, node.interface.name));
+    }
+    for edge in &graph.edges {
+        parts.push(format!(
+            "{} > {} | {} | {:?} | {} | {} | {:?}",
+            end_name(&names, edge.from),
+            end_name(&names, edge.to),
+            edge.units,
+            edge.sign,
+            edge.frame,
+            edge.sample_ns,
+            edge.marked
+        ));
+    }
+    digest(parts.iter().map(String::as_str))
+}
+
+/// A compiled experiment standing on the one clock authority: every device one domain of its
+/// master, every direct signal edge one master wire.
+pub struct Launched {
+    pub authority: Authority,
+    /// Each device's domain on the master.
+    pub domains: BTreeMap<DeviceId, DomainId>,
+    /// Each signal end's local port index on its device's adapter.
+    pub ports: BTreeMap<End, (DomainId, PortId)>,
+}
+
+impl std::fmt::Debug for Launched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Launched")
+            .field("authority", &self.authority)
+            .field("domains", &self.domains)
+            .field("ports", &self.ports)
+            .finish()
+    }
+}
+
+impl Launched {
+    /// Schedules `value` at `at_ns` for the input `to` of the graph, from the source called
+    /// `source`, through the one clock authority.
+    pub fn schedule(
+        &mut self,
+        at_ns: u64,
+        source: &str,
+        to: End,
+        value: Value,
+        occurrence: &str,
+    ) -> Result<Stamp, Error> {
+        let &(domain, port) = self.ports.get(&to).ok_or_else(|| {
+            Error::Refused(format!(
+                "device {} port {} is not a signal port of this run",
+                to.device.0, to.port
+            ))
+        })?;
+        let source = self.authority.source(source);
+        self.authority
+            .schedule(at_ns, source, domain, port, value, occurrence)
+            .map_err(|e| Error::Refused(e.to_string()))
+    }
+
+    /// The current value of the output `from` of the graph.
+    pub fn output(&self, from: End) -> Option<Value> {
+        let &(domain, port) = self.ports.get(&from)?;
+        self.authority.master().domain(domain)?.output(port)
+    }
+}
+
+impl Compiled {
+    /// Stands the compiled graph on one clock authority. `adapters` holds each device's solver
+    /// adapter by the graph's device identity; the graph must be the one compiled, unchanged.
+    ///
+    /// Every refusal is collected: a missing or unused adapter, a signal port the adapter lacks
+    /// or declares the other way, terminals of two separate solvers (one connected circuit is one
+    /// solver group), and what the master does not carry yet — a negated edge, an exchange
+    /// interval, a stream — each named at both ends. A wire the master's own check refuses is
+    /// named the same way.
+    pub fn launch(
+        &self,
+        graph: &Graph,
+        mut adapters: BTreeMap<DeviceId, Box<dyn Stepping + Send>>,
+    ) -> Result<Launched, Vec<Refusal>> {
+        let names: BTreeMap<DeviceId, &NodeSpec> =
+            graph.nodes.iter().map(|n| (n.device, n)).collect();
+        for (what, expected, found) in [
+            ("model", &self.model_hash, model_digest(graph)),
+            ("assembly", &self.assembly_hash, assembly_digest(graph)),
+        ] {
+            if *expected != found {
+                return Err(vec![Refusal::StaleCheckpoint {
+                    what,
+                    expected: expected.clone(),
+                    found,
+                }]);
+            }
+        }
+        let mut refusals = Vec::new();
+        let mut authority = Authority::new(&self.assembly_hash);
+        let mut domains = BTreeMap::new();
+        let mut ports = BTreeMap::new();
+        for device in &self.order {
+            let Some(node) = names.get(device) else {
+                continue;
+            };
+            let Some(adapter) = adapters.remove(device) else {
+                refusals.push(Refusal::Launch {
+                    ends: vec![node.name.clone()],
+                    why: "no solver adapter was given for this device".to_string(),
+                });
+                continue;
+            };
+            let mut resolved = Vec::new();
+            for port in &node.interface.ports {
+                let causality = match (&port.kind, port.direction) {
+                    (Kind::Signal(_), Direction::In) => Causality::Input,
+                    (Kind::Signal(_), Direction::Out) => Causality::Output,
+                    _ => continue,
+                };
+                let end = End {
+                    device: *device,
+                    port: port.id,
+                };
+                match adapter.ports().iter().position(|p| p.name == port.name) {
+                    Some(index) if adapter.ports()[index].causality == causality => {
+                        resolved.push((end, index as PortId));
+                    }
+                    Some(index) => refusals.push(Refusal::Launch {
+                        ends: vec![end_name(&names, end), adapter.name().to_string()],
+                        why: format!(
+                            "the interface declares an {causality:?} port; the adapter's port {index} is an {:?}",
+                            adapter.ports()[index].causality
+                        ),
+                    }),
+                    None => refusals.push(Refusal::Launch {
+                        ends: vec![end_name(&names, end), adapter.name().to_string()],
+                        why: "the solver adapter has no port of this name".to_string(),
+                    }),
+                }
+            }
+            let domain = authority.add(adapter, &node.model_hash);
+            domains.insert(*device, domain);
+            for (end, index) in resolved {
+                ports.insert(end, (domain, index));
+            }
+        }
+        for (device, adapter) in &adapters {
+            refusals.push(Refusal::Launch {
+                ends: vec![format!("device {}", device.0), adapter.name().to_string()],
+                why: "a solver adapter for a device the graph does not hold".to_string(),
+            });
+        }
+        for edge in &graph.edges {
+            let ends = vec![end_name(&names, edge.from), end_name(&names, edge.to)];
+            let kind = names
+                .get(&edge.from.device)
+                .and_then(|n| n.interface.port(edge.from.port))
+                .map(|p| p.kind.clone());
+            let why = match kind {
+                Some(Kind::Terminal(_)) => {
+                    if edge.from.device != edge.to.device {
+                        Some(
+                            "terminals of two separate solvers: a connected circuit is one \
+                             solver group, so these devices need one adapter"
+                                .to_string(),
+                        )
+                    } else {
+                        // Inside one solver: the solver closes the node itself.
+                        None
+                    }
+                }
+                Some(Kind::Stream(_)) => Some(
+                    "a stream's bytes stay in the media service; the master carries only its \
+                     timestamps"
+                        .to_string(),
+                ),
+                Some(Kind::Signal(_)) if edge.sign == Sign::Negated => Some(
+                    "the master carries a value as written; a negated edge needs a sign adapter"
+                        .to_string(),
+                ),
+                Some(Kind::Signal(_)) if edge.sample_ns != 0 => Some(format!(
+                    "an exchange every {} ns needs a sampled exchange; a master wire is direct",
+                    edge.sample_ns
+                )),
+                Some(Kind::Signal(_)) => {
+                    match (ports.get(&edge.from), ports.get(&edge.to)) {
+                        (Some(&from), Some(&to)) => match authority.connect(from, to) {
+                            Ok(()) => None,
+                            Err(ClockError::Connect(refusal)) => Some(refusal.to_string()),
+                            Err(other) => Some(other.to_string()),
+                        },
+                        // Already refused above, at the adapter that lacks the port.
+                        _ => None,
+                    }
+                }
+                None => Some("the graph names a port its interface does not have".to_string()),
+            };
+            if let Some(why) = why {
+                refusals.push(Refusal::Launch { ends, why });
+            }
+        }
+        if !refusals.is_empty() {
+            return Err(refusals);
+        }
+        Ok(Launched {
+            authority,
+            domains,
+            ports,
+        })
+    }
 }
 
 fn digest<'a>(parts: impl Iterator<Item = &'a str>) -> String {

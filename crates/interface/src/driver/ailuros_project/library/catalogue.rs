@@ -1065,9 +1065,67 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             lines.extend(review.removed.iter().map(|r| format!("removed: {r}")));
             lines.extend(review.notices.iter().map(|n| format!("notice: {n}")));
             lines.extend(review.problems().into_iter().map(|p| format!("problem: {p}")));
+            lines.push(affected_text(&shared, &pending.path, pending.fork.pinned()));
             Arc::from(lines.join(" · "))
         });
     }
+}
+
+/// What adopting an update of the kept part at `path` would reach, named before adoption
+/// (Behavior, "An update to a shared family must list every affected placement and verdict
+/// before adoption"): every sheet placement of its `Ailuros:<key>` symbol, and every result or
+/// delivery that read the fork, the project's symbol library or the part's footprint, with
+/// their consumers.
+fn affected_text(shared: &Shared, path: &str, pinned: &Package) -> String {
+    let session = shared.session.borrow();
+    let symbol = format!("Ailuros:{}", pinned.entry.key);
+    let mut placements: Vec<String> = Vec::new();
+    for (member, staged) in session.sources() {
+        if !(member.starts_with(super::ELECTRONICS) && member.ends_with(".kicad_sch")) {
+            continue;
+        }
+        let Ok(sheet) = lince_ecad::kicad::sheet::SheetFile::parse(member, &staged.bytes) else {
+            continue;
+        };
+        placements.extend(
+            sheet
+                .symbols()
+                .iter()
+                .filter(|s| s.lib_id == symbol)
+                .map(|s| s.reference.clone()),
+        );
+    }
+    placements.sort();
+    placements.dedup();
+    let mut paths = vec![path.to_owned()];
+    if let Ok(files) = super::library_files(shared) {
+        paths.push(format!("{}{}", super::ELECTRONICS, files.symbols));
+        if let Some((_, footprint)) = pinned.entry.footprint.split_once(':') {
+            paths.push(format!(
+                "{}{}",
+                super::ELECTRONICS,
+                files.footprint_file(footprint)
+            ));
+        }
+    }
+    let verdicts: Vec<String> = session
+        .affected_by(&paths)
+        .iter()
+        .map(|target| target.label())
+        .collect();
+    format!(
+        "adopting reaches placement(s) {} and verdict(s) {}",
+        if placements.is_empty() {
+            "none".to_owned()
+        } else {
+            placements.join(", ")
+        },
+        if verdicts.is_empty() {
+            "none".to_owned()
+        } else {
+            verdicts.join(", ")
+        }
+    )
 }
 
 /// The KiCad edits that carry kept part `old` to `newer` in the project's own library

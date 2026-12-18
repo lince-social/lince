@@ -662,3 +662,33 @@ fn the_work_at_a_selection_moves_through_pending_stopped_failed_current_and_stal
     assert_eq!(work.current, Some(result));
     assert_eq!(state(&session, &board), None, "a selection it never read is unaffected");
 }
+
+/// Behavior line 21: before a shared family's update is adopted, every verdict that read what
+/// it would rewrite is named, with its consumers, and a verdict that read nothing of it is not.
+#[test]
+fn an_update_names_the_verdicts_it_would_reach_before_adoption() {
+    let mut session = study();
+    let ideal = session
+        .track_result("ideal-sheet", read_of(&session, SHEET_PATH))
+        .expect("tracked");
+    let copper = session
+        .track_result("copper-check", read_of(&session, BOARD_PATH))
+        .expect("tracked");
+    let interpretation = experiment(&session, "interpretation");
+    session
+        .track_consumer(
+            &interpretation,
+            "interpretation",
+            &Reads {
+                results: vec![ideal.clone()],
+                ..Reads::default()
+            },
+        )
+        .expect("tracked");
+    let before = session.sources().clone();
+    let reached = session.affected_by(&[SHEET_PATH.to_owned()]);
+    assert!(reached.contains(&ideal) && reached.contains(&interpretation), "{reached:?}");
+    assert!(!reached.contains(&copper), "the board check read nothing of it");
+    assert!(session.affected_by(&["electronics/absent.kicad_sym".to_owned()]).is_empty());
+    assert_eq!(session.sources(), &before, "naming them stages nothing");
+}

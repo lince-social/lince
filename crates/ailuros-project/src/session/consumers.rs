@@ -355,6 +355,17 @@ impl Session {
         })
     }
 
+    /// Every tracked result and delivery that a change to any of `paths` would make stale,
+    /// transitively, named before the change is adopted (Behavior, "An update to a shared family
+    /// must list every affected placement and verdict before adoption"). Nothing is staged.
+    pub fn affected_by(&self, paths: &[String]) -> Vec<ObjectRef> {
+        let touched: BTreeMap<String, Staged> = paths
+            .iter()
+            .filter_map(|path| Some((path.clone(), self.staged.get(path)?.clone())))
+            .collect();
+        self.stale_after(&touched, &[])
+    }
+
     /// The results a change to `bytes` and `ops` makes stale, transitively: every target that
     /// read a restaged file or a field whose value the change moves, then their consumers.
     pub(super) fn stale_after(

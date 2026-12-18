@@ -16,6 +16,12 @@
 //! host the project runs on, which power part each placement is, the services and where each
 //! runs, and a proposed exchange. It names no key, token, grant or credential.
 //!
+//! **Each module is an independently replaceable part** ([`Part`]): a host, removable storage, a
+//! display, a sensor head, a network adapter or a drive controller, described by its processor
+//! architecture, usable memory, what it boots from, its storage capacity, its drivers, its link
+//! capabilities and whether it keeps running when the host stops. A fact nobody stated is shown
+//! as unknown, never assumed.
+//!
 //! **Nothing goes offline unannounced** ([`offline`]). Before a unit is taken offline its loss is
 //! previewed: its own observations; every module the power network feeds through it, found from
 //! the 12 account's converters and source; and every service that runs on, or needs, any of them.
@@ -40,6 +46,8 @@ use crate::{Error, ProjectId};
 pub const PATH: &str = "system/system.json";
 /// The schema this build reads and writes.
 pub const SCHEMA: &str = "lince.system/1";
+/// What a part boots from when it needs no other part: the firmware it holds itself.
+pub const OWN_FIRMWARE: &str = "own firmware";
 /// Where a service runs when it runs on the host rather than on a module.
 pub const HOST: &str = "host";
 
@@ -94,6 +102,131 @@ pub struct Service {
     pub needs: Vec<String>,
 }
 
+/// What kind of replaceable part a module is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PartKind {
+    Host,
+    RemovableStorage,
+    Display,
+    SensorHead,
+    NetworkAdapter,
+    DriveController,
+}
+
+impl PartKind {
+    pub const ALL: [PartKind; 6] = [
+        PartKind::Host,
+        PartKind::RemovableStorage,
+        PartKind::Display,
+        PartKind::SensorHead,
+        PartKind::NetworkAdapter,
+        PartKind::DriveController,
+    ];
+
+    /// Its name, as the record and the controls write it.
+    pub fn id(self) -> &'static str {
+        match self {
+            PartKind::Host => "host",
+            PartKind::RemovableStorage => "removable-storage",
+            PartKind::Display => "display",
+            PartKind::SensorHead => "sensor-head",
+            PartKind::NetworkAdapter => "network-adapter",
+            PartKind::DriveController => "drive-controller",
+        }
+    }
+
+    /// The kind named `id`.
+    pub fn parse(id: &str) -> Result<PartKind, Error> {
+        PartKind::ALL
+            .into_iter()
+            .find(|k| k.id() == id.trim())
+            .ok_or_else(|| {
+                let ids: Vec<&str> = PartKind::ALL.iter().map(|k| k.id()).collect();
+                refuse(format!("{id:?} is no kind of part: {}", ids.join(", ")))
+            })
+    }
+}
+
+/// One module described as an independently replaceable part. `None` and an empty list are
+/// unknown, and are shown as unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub placement: String,
+    pub kind: PartKind,
+    /// Its processor architecture, as Rust names it; a part with no processor states `none`.
+    #[serde(default)]
+    pub architecture: Option<String>,
+    /// Its usable memory, bytes.
+    #[serde(default)]
+    pub memory_bytes: Option<u64>,
+    /// What it needs to boot: the placements of other parts, or [`OWN_FIRMWARE`].
+    #[serde(default)]
+    pub boot: Vec<String>,
+    /// Its storage capacity, bytes.
+    #[serde(default)]
+    pub storage_bytes: Option<u64>,
+    /// The drivers it needs on the host, by name.
+    #[serde(default)]
+    pub drivers: Vec<String>,
+    /// Its link capabilities: `USB 2.0 480 Mbit/s`, `Wi-Fi 802.11n`, `UART 115200`.
+    #[serde(default)]
+    pub links: Vec<String>,
+    /// Whether it keeps running when the host stops; `None` is unknown.
+    #[serde(default)]
+    pub keeps_running: Option<bool>,
+    /// Where the description came from.
+    pub source: String,
+}
+
+impl Part {
+    /// The description in words, each unknown fact said as unknown.
+    pub fn text(&self) -> String {
+        let or = |v: Option<String>| v.unwrap_or_else(|| "unknown".to_owned());
+        let list = |l: &[String]| {
+            if l.is_empty() {
+                "unknown".to_owned()
+            } else {
+                l.join(", ")
+            }
+        };
+        format!(
+            "{} · architecture {} · memory {} · boots from {} · storage {} · drivers {} · links              {} · {} · ({})",
+            self.kind.id(),
+            or(self.architecture.clone()),
+            or(self.memory_bytes.map(bytes)),
+            list(&self.boot),
+            or(self.storage_bytes.map(bytes)),
+            list(&self.drivers),
+            list(&self.links),
+            match self.keeps_running {
+                Some(true) => "keeps running when the host stops",
+                Some(false) => "stops when the host stops",
+                None => "whether it keeps running without the host is unknown",
+            },
+            self.source
+        )
+    }
+}
+
+/// A byte count in words: `8 GiB`, `512 KiB`, `300 B`.
+fn bytes(n: u64) -> String {
+    const UNITS: [(&str, u64); 4] = [
+        ("TiB", 1 << 40),
+        ("GiB", 1 << 30),
+        ("MiB", 1 << 20),
+        ("KiB", 1 << 10),
+    ];
+    for (unit, size) in UNITS {
+        if n >= size {
+            let value = n as f64 / size as f64;
+            return format!("{} {unit}", (value * 100.0).round() / 100.0);
+        }
+    }
+    format!("{n} B")
+}
+
 /// A proposed replacement, planned with the power off.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -122,6 +255,9 @@ pub struct SystemRecord {
     pub services: Vec<Service>,
     #[serde(default)]
     pub exchange: Option<Exchange>,
+    /// In placement order.
+    #[serde(default)]
+    pub parts: Vec<Part>,
 }
 
 impl Default for SystemRecord {
@@ -132,6 +268,7 @@ impl Default for SystemRecord {
             power: Vec::new(),
             services: Vec::new(),
             exchange: None,
+            parts: Vec::new(),
         }
     }
 }
@@ -174,7 +311,33 @@ impl SystemRecord {
     /// Every name is plain text, each placement linked to one power part, each service stated
     /// once, and an exchange names a known profile.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.power.len() > MAX_ROWS || self.services.len() > MAX_ROWS {
+        let mut described = BTreeSet::new();
+        for part in &self.parts {
+            name("a part's placement", &part.placement)?;
+            if part.placement == HOST || !described.insert(part.placement.as_str()) {
+                return Err(refuse(format!(
+                    "placement {} is described twice, or is the word host",
+                    part.placement
+                )));
+            }
+            if let Some(a) = &part.architecture {
+                name("an architecture", a)?;
+            }
+            for text in part.boot.iter().chain(&part.drivers).chain(&part.links) {
+                name("a boot dependency, driver or link", text)?;
+            }
+            if part.memory_bytes == Some(0) || part.storage_bytes == Some(0) {
+                return Err(refuse(format!(
+                    "{}: a stated memory or storage is more than nothing; leave it unknown instead",
+                    part.placement
+                )));
+            }
+            name("where the description came from", &part.source)?;
+        }
+        if self.power.len() > MAX_ROWS
+            || self.services.len() > MAX_ROWS
+            || self.parts.len() > MAX_ROWS
+        {
             return Err(refuse(format!(
                 "states more than {MAX_ROWS} services or power links"
             )));
@@ -287,6 +450,35 @@ impl SystemRecord {
         Ok(())
     }
 
+    /// Describes the module at `part.placement` as a replaceable part, replacing an earlier
+    /// description of it.
+    pub fn describe(&mut self, part: Part) -> Result<(), Error> {
+        let clean = |l: Vec<String>| -> Vec<String> {
+            l.into_iter()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
+        let part = Part {
+            placement: part.placement.trim().to_owned(),
+            architecture: part
+                .architecture
+                .map(|a| a.trim().to_owned())
+                .filter(|a| !a.is_empty()),
+            boot: clean(part.boot),
+            drivers: clean(part.drivers),
+            links: clean(part.links),
+            source: part.source.trim().to_owned(),
+            ..part
+        };
+        *self = self.with(|r| {
+            r.parts.retain(|p| p.placement != part.placement);
+            r.parts.push(part);
+            r.parts.sort_by(|a, b| a.placement.cmp(&b.placement));
+        })?;
+        Ok(())
+    }
+
     /// Withdraws the proposal.
     pub fn withdraw(&mut self) {
         self.exchange = None;
@@ -307,6 +499,8 @@ pub struct Module {
     pub enrollments: Vec<(String, Enrollment)>,
     /// The power part it is (12) and its limits in words, unknown ones said as unknown.
     pub power: Option<(String, Vec<String>)>,
+    /// It as a replaceable part: host, storage, display, sensor head, adapter or controller.
+    pub part: Option<Part>,
     /// What does not fit together: a power part the record does not state, firmware with no
     /// bound device.
     pub findings: Vec<String>,
@@ -316,6 +510,10 @@ impl Module {
     /// The module in one line.
     pub fn line(&self) -> String {
         let mut parts = vec![self.placement.clone()];
+        parts.push(self.part.as_ref().map_or_else(
+            || "not described as a replaceable part".to_owned(),
+            Part::text,
+        ));
         match &self.binding {
             Some(b) => parts.push(format!(
                 "unit {} ({}, {}{}, session {})",
@@ -458,6 +656,7 @@ pub fn inventory(session: &Session, system: &SystemRecord) -> Result<Inventory, 
     placements.extend(installations.keys().cloned());
     placements.extend(enrollments.keys().cloned());
     placements.extend(system.power.iter().map(|l| l.placement.clone()));
+    placements.extend(system.parts.iter().map(|p| p.placement.clone()));
     let modules = placements
         .into_iter()
         .map(|placement| {
@@ -492,8 +691,21 @@ pub fn inventory(session: &Session, system: &SystemRecord) -> Result<Inventory, 
             if binding.is_none() && !(installations.is_empty() && enrollments.is_empty()) {
                 findings.push("firmware is recorded here but no device is bound".to_owned());
             }
+            let part = system
+                .parts
+                .iter()
+                .find(|p| p.placement == placement)
+                .cloned();
+            for boot in part.iter().flat_map(|p| &p.boot) {
+                if boot != OWN_FIRMWARE && !system.parts.iter().any(|p| &p.placement == boot) {
+                    findings.push(format!(
+                        "it boots from {boot}, which is no described part"
+                    ));
+                }
+            }
             Module {
                 placement,
+                part,
                 binding,
                 interface,
                 installations,
@@ -596,6 +808,34 @@ pub fn offline(
     }
     let mut lost: Vec<String> = Vec::new();
     let mut down: BTreeSet<String> = BTreeSet::from([placement.to_owned()]);
+    let host_down = placement == HOST
+        || system
+            .parts
+            .iter()
+            .any(|p| p.placement == placement && p.kind == PartKind::Host);
+    if host_down {
+        down.insert(HOST.to_owned());
+        // A part that keeps running when the host stops stays up; one that stops, or of which
+        // nobody knows, is taken down with it and said so.
+        for part in system
+            .parts
+            .iter()
+            .filter(|p| p.placement != placement && p.kind != PartKind::Host)
+        {
+            match part.keeps_running {
+                Some(true) => (),
+                Some(false) => {
+                    if down.insert(part.placement.clone()) {
+                        lost.push(format!("{}: stops when the host stops", part.placement));
+                    }
+                }
+                None => lost.push(format!(
+                    "{}: whether it keeps running without the host is unknown",
+                    part.placement
+                )),
+            }
+        }
+    }
     let part_of = |p: &str| {
         system
             .power
@@ -613,7 +853,7 @@ pub fn offline(
     match account {
         Ok(account) => {
             // Each module down takes with it every load fed through its part.
-            let mut queue: Vec<String> = vec![placement.to_owned()];
+            let mut queue: Vec<String> = down.iter().cloned().collect();
             while let Some(p) = queue.pop() {
                 let Some(part) = part_of(&p) else { continue };
                 let source = power.supply.as_ref().is_some_and(|s| s.plus.part == part);

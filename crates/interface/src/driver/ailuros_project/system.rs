@@ -8,6 +8,13 @@
 //! service` and `Remove service` say where each service runs and which modules it needs. All of it
 //! is kept in `system/system.json`, one guarded, undoable edit each.
 //!
+//! `Describe part` describes a module as an independently replaceable part — a host, removable
+//! storage, a display, a sensor head, a network adapter or a drive controller — with its
+//! processor architecture, usable memory, boot dependencies, storage capacity, drivers, link
+//! capabilities and whether it keeps running when the host stops; a field left empty stays
+//! unknown and is shown so. With the host offline, `Unavailable while offline` takes down every
+//! part that stops with it and says which parts nobody knows about.
+//!
 //! **Plan exchange** proposes a replacement: the outgoing placement, the incoming unit and its
 //! profile, and why. `Unavailable while offline` previews, for the typed placement and before
 //! anything is taken offline, what stops: its observations, every module the power network feeds
@@ -19,7 +26,7 @@ use std::sync::Arc;
 
 use lince_ailuros_project::session::Session;
 use lince_ailuros_project::system::{
-    self, Exchange, HOST, Host, Inventory, Service, SystemRecord,
+    self, Exchange, HOST, Host, Inventory, Part, PartKind, Service, SystemRecord,
 };
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -194,6 +201,58 @@ pub(crate) fn plan_in(
     ))
 }
 
+/// Describes a module as a replaceable part, from the typed fields: `kind` as [`PartKind::id`]
+/// names it, memory in MiB, storage in GiB, boot dependencies, drivers and links separated by
+/// `;`, `keeps_running` as `yes`, `no` or empty for unknown. An empty field stays unknown.
+pub(crate) fn describe_in(
+    session: &mut Session,
+    [placement, kind, architecture, memory_mib, boot, storage_gib, drivers, links, keeps, source]: &[String; 10],
+) -> Result<String, String> {
+    let size = |text: &str, name: &str, unit: f64| -> Result<Option<u64>, String> {
+        if text.trim().is_empty() {
+            return Ok(None);
+        }
+        match text.trim().parse::<f64>() {
+            Ok(v) if v.is_finite() && v > 0.0 && v * unit < 1.8e19 => Ok(Some((v * unit).round() as u64)),
+            _ => Err(format!("{name}: {text:?} is not a positive size")),
+        }
+    };
+    let list = |text: &str| -> Vec<String> {
+        text.split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let keeps_running = match keeps.trim() {
+        "" => None,
+        "yes" => Some(true),
+        "no" => Some(false),
+        other => return Err(format!("Keeps running: {other:?} is not yes, no or empty")),
+    };
+    let part = Part {
+        placement: placement.trim().to_owned(),
+        kind: PartKind::parse(kind).map_err(|e| e.to_string())?,
+        architecture: Some(architecture.trim().to_owned()).filter(|a| !a.is_empty()),
+        memory_bytes: size(memory_mib, "Memory (MiB)", 1_048_576.0)?,
+        boot: list(boot),
+        storage_bytes: size(storage_gib, "Storage (GiB)", 1_073_741_824.0)?,
+        drivers: list(drivers),
+        links: list(links),
+        keeps_running,
+        source: source.clone(),
+    };
+    let mut record = system_of(session)?;
+    record.describe(part.clone()).map_err(|e| e.to_string())?;
+    keep(session, &record, "Describe part")?;
+    let described = record
+        .parts
+        .iter()
+        .find(|p| p.placement == part.placement)
+        .map_or_else(String::new, Part::text);
+    Ok(format!("{}: {described}", part.placement))
+}
+
 /// Withdraws the proposal.
 pub(crate) fn withdraw_in(session: &mut Session) -> Result<String, String> {
     let mut record = system_of(session)?;
@@ -306,6 +365,24 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     });
     act(w, row, view, "Remove service", move |w, s| {
         unassign_in(s, &look::field_text(w, service))
+    });
+    let row = look::wrap_row(w, section);
+    let described = [
+        ("Part placement", 100.),
+        ("Kind", 120.),
+        ("Architecture", 80.),
+        ("Memory (MiB)", 70.),
+        ("Boots from", 120.),
+        ("Storage (GiB)", 70.),
+        ("Drivers", 140.),
+        ("Links", 160.),
+        ("Keeps running (yes/no)", 60.),
+        ("Description source", 160.),
+    ]
+    .map(|(name, width)| field(w, row, name, "", width));
+    act(w, row, view, "Describe part", move |w, s| {
+        let typed = described.map(|f| look::field_text(w, f));
+        describe_in(s, &typed)
     });
     line(w, section, view, "Current host", |_, session| {
         system_of(session).map_or_else(|why| why, |r| system::host_line(&r))
@@ -582,5 +659,83 @@ mod tests {
         assert_eq!(kept.host.as_ref().unwrap().architecture, "riscv64");
         withdraw_in(&mut session).unwrap();
         assert!(system_of(&session).unwrap().exchange.is_none());
+    }
+
+    fn typed(fields: [&str; 10]) -> [String; 10] {
+        fields.map(str::to_owned)
+    }
+
+    /// 15, "Describe a host, removable storage, display, sensor head, network adapter and drive
+    /// controllers as independently replaceable parts. Record processor architecture, usable
+    /// memory, boot dependencies, storage capacity, drivers, link capabilities and which parts
+    /// can keep running when the host stops."
+    ///
+    /// The builder's route: Describe part for each of the six, then the preview with the host
+    /// offline. Worked by hand: 8192 MiB is 8 GiB and 64 GiB is 64 GiB; the head and the drive
+    /// controller hold their own firmware and keep running, the display and the storage stop
+    /// with the host, the adapter's behaviour is unstated and so said as unknown. The head's
+    /// "readings" service runs on the host and stops; its "loop" runs on the head and continues.
+    #[test]
+    fn describe_replaceable_parts_and_what_keeps_running_without_the_host() {
+        let mut session = computer();
+        for (placement, part) in [("head", "U3"), ("reg", "U2")] {
+            link_power_in(&mut session, placement, part).unwrap();
+        }
+        let rows = [
+            ["desk", "host", "riscv64", "8192", "sd", "", "", "USB 2.0 480 Mbit/s", "", "board manual"],
+            ["sd", "removable-storage", "none", "", "", "64", "", "SDIO", "no", "card label"],
+            ["screen", "display", "none", "", "desk", "", "drm-panel", "HDMI 1.4", "no", "manual"],
+            ["head", "sensor-head", "riscv32", "0.390625", "own firmware", "4", "", "UART 115200; Wi-Fi 802.11n", "yes", "datasheet"],
+            ["nic", "network-adapter", "", "", "desk", "", "r8152", "USB 2.0; Ethernet 100 Mbit/s", "", "box"],
+            ["drives", "drive-controller", "riscv32", "", "own firmware", "", "", "CAN 500 kbit/s", "yes", "datasheet"],
+        ];
+        for row in rows {
+            describe_in(&mut session, &typed(row)).unwrap();
+        }
+        let line = module_in(&session, "desk").unwrap().line();
+        for said in [
+            "host · architecture riscv64 · memory 8 GiB · boots from sd · storage unknown",
+            "links USB 2.0 480 Mbit/s",
+            "whether it keeps running without the host is unknown",
+        ] {
+            assert!(line.contains(said), "{said} in {line}");
+        }
+        let head = module_in(&session, "head").unwrap().line();
+        assert!(head.contains("memory 400 KiB · boots from own firmware · storage 4 GiB"), "{head}");
+        assert!(head.contains("links UART 115200, Wi-Fi 802.11n · keeps running"), "{head}");
+        assert!(head.contains("unit T (esp32c3"), "joined with 03: {head}");
+        let nic = module_in(&session, "nic").unwrap().line();
+        assert!(nic.contains("network-adapter · architecture unknown · memory unknown"), "{nic}");
+        assert_eq!(inventory_in(&session).unwrap().1.modules.len(), 8, "cam and reg too");
+
+        // Refusals: an unknown kind, a size of nothing, a yes-or-no that is neither.
+        let mut bad = rows[0];
+        bad[1] = "toaster";
+        assert!(describe_in(&mut session, &typed(bad)).is_err());
+        let mut bad = rows[0];
+        bad[3] = "0";
+        assert!(describe_in(&mut session, &typed(bad)).is_err());
+        let mut bad = rows[0];
+        bad[8] = "maybe";
+        assert!(describe_in(&mut session, &typed(bad)).is_err());
+
+        assign_in(&mut session, "readings", HOST, "head").unwrap();
+        assign_in(&mut session, "loop", "head", "").unwrap();
+        let lost = offline_in(&session, HOST).unwrap();
+        assert_eq!(
+            lost,
+            [
+                "nic: whether it keeps running without the host is unknown",
+                "screen: stops when the host stops",
+                "sd: stops when the host stops",
+                "service readings: runs on host",
+            ]
+        );
+        // Taking the described host part offline is the same as the host.
+        let by_part = offline_in(&session, "desk").unwrap();
+        assert!(by_part.contains(&"screen: stops when the host stops".to_owned()));
+        let kept = SystemRecord::read(session.bytes_of(system::PATH)).unwrap();
+        assert_eq!(kept.parts.len(), 6);
+        assert_eq!(kept.parts.iter().find(|p| p.placement == "sd").unwrap().storage_bytes, Some(64 << 30));
     }
 }

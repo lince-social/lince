@@ -1089,6 +1089,22 @@ impl<'a> FrameEncoder<'a> {
         self.bindings.atlas_layers()
     }
 
+    /// The bytes of the GPU buffer behind table `id`.
+    pub fn table_bytes(&self, id: TableId) -> u64 {
+        self.bindings.table_bytes(id)
+    }
+
+    /// Whether table `id`'s buffer has never been written since the bindings made it: its first
+    /// flush writes all of it, then [`FrameEncoder::table_filled`].
+    pub fn table_unfilled(&self, id: TableId) -> bool {
+        self.bindings.unfilled(id)
+    }
+
+    /// Table `id`'s buffer has been written whole.
+    pub fn table_filled(&mut self, id: TableId) {
+        self.bindings.filled(id);
+    }
+
     /// Size of the GPU buffer behind a table, growing it first if `bytes` no longer fit.
     /// Returns `true` when the buffer was replaced and needs a full copy.
     pub fn ensure_table_bytes(&mut self, id: TableId, bytes: u64) -> GpuResult<bool> {

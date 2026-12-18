@@ -103,7 +103,7 @@ impl Scripted {
     pub fn fill(&self, case: &mut Case) {
         for line in &mut case.steps {
             if let Step::Type(text) = &mut line.step {
-                *text = text.replace(PLACEHOLDER, &self.url);
+                *text = text.replace(PLACEHOLDER, self.url());
             }
         }
     }

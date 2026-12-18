@@ -152,6 +152,9 @@ pub struct SceneBindings {
     retired: Vec<(u64, Retired)>,
     blocks: Vec<ArenaBlock>,
     tables: [Buffer; TABLE_COUNT],
+    /// A table's buffer made with these bindings that no frame has written yet: it holds whatever
+    /// its memory held, so its first flush writes every byte of it ([`SceneBindings::unfilled`]).
+    unfilled: [bool; TABLE_COUNT],
     mapped: MappedTables,
     atlas: Image,
     /// Sampled textures other than the atlas (C7).
@@ -386,6 +389,7 @@ impl SceneBindings {
             retired: Vec::with_capacity(16),
             blocks: vec![first_block],
             tables,
+            unfilled: [true; TABLE_COUNT],
             mapped,
             atlas,
             textures,
@@ -448,9 +452,21 @@ impl SceneBindings {
         self.tables[id as usize].size()
     }
 
+    /// Whether table `id`'s buffer, made with these bindings or grown, has not been written whole
+    /// yet: its next flush writes all of it, then [`SceneBindings::filled`].
+    pub(crate) fn unfilled(&self, id: TableId) -> bool {
+        self.unfilled[id as usize]
+    }
+
+    /// Table `id`'s buffer has been written whole.
+    pub(crate) fn filled(&mut self, id: TableId) {
+        self.unfilled[id as usize] = false;
+    }
+
     /// Makes the GPU buffer of table `id` at least `bytes` large. Returns `true` when the buffer
-    /// was replaced: the caller must then copy the whole shadow into it (C2.3: "A table that
-    /// fills up is doubled: new buffer, one full copy from the shadow, one descriptor write").
+    /// was replaced: the caller must then write all of it, the whole shadow and the fill value
+    /// past it (C2.3: "A table that fills up is doubled: new buffer, one full copy from the
+    /// shadow, one descriptor write"; the new memory is not cleared).
     /// `last_submitted` is the serial of the newest frame that may still read the old buffer.
     pub fn ensure_table_bytes(
         &mut self,
@@ -466,6 +482,8 @@ impl SceneBindings {
         let new_size = bytes.max(self.tables[i].size() * 2);
         let new = table_buffer(gpu, new_size)?;
         let old = std::mem::replace(&mut self.tables[i], new);
+        // Until a flush has written it whole (a failed one leaves it so for the next frame).
+        self.unfilled[i] = true;
         self.retired.push((last_submitted, Retired::Buffer(old)));
         self.stale = true;
         Ok(true)

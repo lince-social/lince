@@ -144,36 +144,49 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str,
                 Err(e) => w.set(note, e.into()),
             }
         });
-        let record = record.to_owned();
-        p.button(w, row, "Save agent", move |p, w| match config(p, w, &Value::Null) {
-            Ok(cfg) => {
-                let name = std::path::Path::new(text(&cfg, "command"))
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or("Agent program")
-                    .to_owned();
-                settings::profile(
-                    p,
-                    w,
-                    &record,
-                    json!({"id":"agent-program","name":name,"connection":{"route":"harness","config":cfg}}),
-                );
+        let (panel, record) = (p.clone(), record.to_owned());
+        // The form's one main action (Fiote.md, Look): the others have no edge.
+        main_button(w, row, "Save agent", move |w| {
+            let p = &panel;
+            match config(p, w, &Value::Null) {
+                Ok(cfg) => {
+                    let name = std::path::Path::new(text(&cfg, "command"))
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or("Agent program")
+                        .to_owned();
+                    settings::profile(
+                        p,
+                        w,
+                        &record,
+                        json!({"id":"agent-program","name":name,"connection":{"route":"harness","config":cfg}}),
+                    );
+                }
+                Err(e) => w.set(note, e.into()),
             }
-            Err(e) => w.set(note, e.into()),
         });
         return;
     }
-    for (label, cmd) in [
-        ("Check agent", "AgentCheck"),
-        ("Save agent", "AgentConfigure"),
-    ] {
-        let (prior, record) = (current.clone(), record.to_owned());
-        p.button(w, row, label, move |p, w| match config(p, w, &prior) {
-            Ok(cfg) => send(p, w, cmd, json!({"record":record,"config":cfg})),
+    let (prior, record) = (current.clone(), record.to_owned());
+    p.button(w, row, "Check agent", move |p, w| {
+        match config(p, w, &prior) {
+            Ok(cfg) => send(p, w, "AgentCheck", json!({"record":record,"config":cfg})),
             Err(e) => w.set(note, e.into()),
-        });
-    }
+        }
+    });
+    let (panel, prior, record) = (p.clone(), current.clone(), record.to_owned());
+    main_button(w, row, "Save agent", move |w| {
+        match config(&panel, w, &prior) {
+            Ok(cfg) => send(
+                &panel,
+                w,
+                "AgentConfigure",
+                json!({"record":record,"config":cfg}),
+            ),
+            Err(e) => w.set(note, e.into()),
+        }
+    });
     let (prior, record) = (current.clone(), record.to_owned());
     p.button(
         w,

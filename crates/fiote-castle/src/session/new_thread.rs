@@ -154,6 +154,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),
         Visual::NONE,
     );
+    // The + panel above To, as in a conversation's composer.
+    let adding = w.signal(false);
+    add_panel(p, w, composer, adding);
     to_line(p, w, composer, changed);
     let rest = look::stack(w, composer);
     let panel = p.clone();
@@ -175,7 +178,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 let private = operator_group(w, rest);
                 assistant::mount(&panel, w, private);
             } else {
-                message(&panel, w, rest);
+                message(&panel, w, rest, adding);
             }
         });
     });
@@ -798,7 +801,7 @@ fn cannot_answer(
 
 /// The message, as in a conversation's composer: "Message…" until something is typed, then +
 /// and Send under it. Enter starts the thread and sends it; Shift+Enter is a new line.
-fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
+fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
     let holder = holder(w, parent);
     let style = look::text(look::INPUT, look::INK);
     let pad = [6.; 4];
@@ -853,7 +856,7 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
-    plus(p, w, row);
+    plus(w, row, adding);
     w.node(
         row,
         NodeKind::Box,
@@ -875,45 +878,88 @@ fn message(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     }
 }
 
-/// **+** under the message, as in a thread's composer: what can go with a message before its
-/// thread exists. Files, steps and questions join the thread's own composer once it starts.
-fn plus(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
-    let anchor = Rc::new(Cell::new(lince_content::rows::NIL));
-    let expanded = move |w: &mut World, n: NodeIdx, open: bool| {
-        if w.rows.is_live(n) {
+/// **+** under the message, as in a thread's composer: it opens and closes the panel of what can
+/// go with the message ([`add_panel`]).
+fn plus(w: &mut World, row: NodeIdx, adding: Signal<bool>) {
+    let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {
+        let open = w.peek(adding).unwrap_or(false);
+        w.set(adding, !open);
+    });
+    w.effect(move |w| {
+        let open = w.get(adding);
+        w.semantics(
+            plus,
+            Semantics {
+                role: Role::Button,
+                name: Some(ADD.into()),
+                expanded: Some(open),
+                ..Default::default()
+            },
+        );
+    });
+    // Leaving the message closes the panel.
+    w.on_cleanup(move |w| {
+        if w.rt.signal_alive(adding.id) {
+            w.set(adding, false);
+        }
+    });
+}
+
+/// The + panel, "Add to message", above To while + is open: what can go with the first message
+/// before its thread exists, as in a conversation's + panel: dictation into the message and a
+/// voice conversation. Files, steps and questions join the thread's own + once it starts.
+fn add_panel(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, adding: Signal<bool>) {
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)),
+        Visual::NONE,
+    );
+    let panel = p.clone();
+    w.effect(move |w| {
+        if !w.get(adding) {
+            return;
+        }
+        let p = panel.clone();
+        w.untrack(|w| {
+            let col = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.)).pad(8.).gap(8.),
+                popover_look(),
+            );
             w.semantics(
-                n,
+                col,
                 Semantics {
-                    role: Role::Button,
+                    role: Role::Group,
                     name: Some(ADD.into()),
-                    expanded: Some(open),
                     ..Default::default()
                 },
             );
-        }
-    };
-    let (panel, at) = (p.clone(), anchor.clone());
-    let plus = icon_plain(w, row, Icon::Plus, ADD, move |w| {
-        let n = at.get();
-        let p = panel.clone();
-        let build = move |w: &mut World, root: NodeIdx, close: &Rc<dyn Fn(&mut World)>| {
-            let col = w.node(
-                root,
-                NodeKind::Box,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .pad(8.)
-                    .gap(8.)
-                    .clip(),
-                Visual::NONE,
-            );
-            // The microphone is the person's own.
-            let c = close.clone();
-            p.operator_button(w, col, "Voice conversation", move |p, w| {
-                c(w);
-                p.start_conversation(w);
-            });
+            if let Some(host) = w.ext::<lince_component_hosts::Dictation>() {
+                let q = p.clone();
+                (host.0)(
+                    w,
+                    p.item,
+                    col,
+                    Rc::new(
+                        move |w: &mut World, transcript: &str| -> Result<(), Arc<str>> {
+                            let field = q.message.get();
+                            let original =
+                                w.field_text(field).ok_or("The draft is closed")?.to_owned();
+                            let separator =
+                                if original.is_empty() || original.ends_with(char::is_whitespace) {
+                                    ""
+                                } else {
+                                    " "
+                                };
+                            w.set_field_text(field, &format!("{original}{separator}{transcript}"));
+                            Ok(())
+                        },
+                    ),
+                );
+            }
+            p.message_tools(w, col);
             look::paragraph(
                 w,
                 col,
@@ -921,20 +967,8 @@ fn plus(p: &Rc<Panel>, w: &mut World, row: NodeIdx) {
                 SECONDARY,
                 "Files, steps and questions go in once the thread starts.",
             );
-            col
-        };
-        let popup = popover(
-            w,
-            n,
-            ADD,
-            [280., 120.],
-            build,
-            Some(Rc::new(move |w: &mut World| expanded(w, n, false))),
-        );
-        expanded(w, n, popup.is_some());
+        });
     });
-    anchor.set(plus);
-    expanded(w, plus, false);
 }
 
 /// The name of **+** under a message.

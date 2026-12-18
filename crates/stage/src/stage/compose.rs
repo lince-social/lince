@@ -417,20 +417,54 @@ fn flush_table<T: Pod>(
     table: &mut Table<T>,
     n: &mut FrameCounts,
 ) -> GpuResult<u64> {
-    if table.dirty().is_empty() {
+    // The base tables are read past their last written cell (an exact cell of a context that has
+    // not prepared that font instance yet), so a buffer of theirs that nothing has written whole
+    // yet, new or grown, is written whole: the fill value (NONE) past the shadow. Its memory holds
+    // whatever it held, and stale bases there drew glyphs from a set of another size. Only after
+    // creation or growth, never per frame; the base tables are small.
+    let id = table.id();
+    let read_past = {
+        use crate::gpu::bindings::TableId as Id;
+        matches!(id, Id::ExactBase | Id::LadderBase | Id::CurveBase)
+    };
+    let unfilled = enc.table_unfilled(id);
+    if table.dirty().is_empty() && !(read_past && unfilled) {
         return Ok(0);
     }
-    let fresh = enc.ensure_table_bytes(table.id(), table.required_bytes())?;
+    let fresh = enc.ensure_table_bytes(id, table.required_bytes())?;
     if fresh {
         table.mark_all_dirty();
     }
     #[cfg(feature = "measure")]
     {
         n.nodes_written += table.dirty().slots();
-        n.single_table = (n.nodes_written == 1).then_some(table.id() as u8);
+        n.single_table = (n.nodes_written == 1).then_some(id as u8);
     }
     #[cfg(not(feature = "measure"))]
     let _ = n;
+    if read_past && (fresh || unfilled) {
+        let bytes = enc.table_bytes(id);
+        let written = if let Some(dst) = enc.table_mapping(id, fresh)
+            && let Some(slots) = table.flush_whole_into(dst)
+        {
+            u64::from(slots) * size_of::<T>() as u64
+        } else {
+            let regions = table.flush_whole(&mut enc.staging(), bytes)?;
+            #[cfg(feature = "measure")]
+            {
+                n.table_regions += regions.as_slice().len() as u32;
+            }
+            enc.copy_table(id, regions.as_slice())?;
+            regions.bytes()
+        };
+        enc.table_filled(id);
+        return Ok(written);
+    }
+    // Every other table is read only where it was written; its new buffer takes the whole
+    // shadow (above), as before.
+    if unfilled {
+        enc.table_filled(id);
+    }
     if let Some(dst) = enc.table_mapping(table.id(), fresh)
         && let Some(slots) = table.flush_into(dst)
     {

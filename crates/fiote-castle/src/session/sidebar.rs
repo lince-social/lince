@@ -954,27 +954,47 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     };
     let mut buttons = vec![back];
     for (section, name) in settings::SECTIONS {
-        let line = w.node(
+        // The whole line is the target (Fiote.md, Look): the button, its hover and its name are
+        // the line's, the selected bar inside it.
+        let n = w.node(
             nav,
             NodeKind::Box,
             LayoutStyle::row()
                 .w(Sizing::Fill(1.))
-                .gap(6.)
+                .min_h(32.)
+                .pad_xy(0., 2.)
+                .gap(8.)
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
         let bar = w.node(
-            line,
+            n,
             NodeKind::Box,
             LayoutStyle::default()
                 .w(Sizing::Fixed(2.))
                 .h(Sizing::Fixed(24.)),
             Visual::NONE,
         );
+        w.label(
+            n,
+            LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+            look::text(look::BODY, look::INK),
+            name,
+        );
         let panel = p.clone();
-        let n = plain(w, line, name, move |w| {
+        look::make_button(w, n, Some(name.into()), move |w| {
             panel.open_page(w, Page::Settings(section))
         });
+        look::hover_visual(
+            w,
+            n,
+            Visual::NONE,
+            Visual {
+                fill: HOVER,
+                radius: look::RADIUS,
+                ..Visual::NONE
+            },
+        );
         let page = p.page;
         w.effect(move |w| {
             let open = w.get(page) == Page::Settings(section);

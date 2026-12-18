@@ -44,6 +44,7 @@ case "${1:-}" in
         run cargo test --locked -p protein --lib
         # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
         run cargo test --locked -p lince-content --lib
+        run cargo test --locked -p lince-stage --lib scene::table::tests::a_whole_flush_fills_the_buffer_past_the_shadow
         ;;
     interface)
         run cargo test --locked -p lince-interface --lib -- \

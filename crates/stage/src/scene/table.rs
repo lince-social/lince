@@ -391,6 +391,51 @@ impl<T: Pod> Table<T> {
         Some(slots)
     }
 
+    /// Writes the whole table into its own memory `dst` (its whole buffer, just made or never
+    /// written): the shadow, then the fill value in every slot past it. A buffer's new memory
+    /// holds whatever it held before, and the shaders read slots past the last one written (a
+    /// font instance's exact cell in a context that has not prepared it yet), so they must read
+    /// the fill value there, never stale bytes. Returns the slots written; `None`, with nothing
+    /// written, when `dst` is shorter than the shadow.
+    pub fn flush_whole_into(&mut self, dst: &mut [u8]) -> Option<u32> {
+        let size = size_of::<T>();
+        let len = self.shadow.len() * size;
+        if dst.len() < len {
+            return None;
+        }
+        dst[..len].copy_from_slice(bytemuck::cast_slice::<T, u8>(&self.shadow));
+        let slots = dst.len() / size;
+        for slot in dst[len..slots * size].chunks_exact_mut(size) {
+            slot.copy_from_slice(bytemuck::bytes_of(&self.fill));
+        }
+        self.dirty.clear();
+        Some(slots as u32)
+    }
+
+    /// [`Table::flush_whole_into`] by a staged copy: the shadow and the fill value up to `bytes`,
+    /// the size of the table's buffer, as one region.
+    pub fn flush_whole(&mut self, sink: &mut impl StagingSink, bytes: u64) -> GpuResult<Regions> {
+        let size = size_of::<T>();
+        let slots = (bytes as usize / size).max(self.shadow.len());
+        let mut out = Regions::default();
+        if slots > 0 {
+            let (src, dst) = sink.alloc_bytes((slots * size) as u32, 16)?;
+            let len = self.shadow.len() * size;
+            dst[..len].copy_from_slice(bytemuck::cast_slice::<T, u8>(&self.shadow));
+            for slot in dst[len..].chunks_exact_mut(size) {
+                slot.copy_from_slice(bytemuck::bytes_of(&self.fill));
+            }
+            out.r[0] = CopyRegion {
+                src,
+                dst: 0,
+                len: (slots * size) as u32,
+            };
+            out.n = 1;
+        }
+        self.dirty.clear();
+        Ok(out)
+    }
+
     /// Stages every dirty range and returns the copy regions for this frame. O(changed bytes).
     pub fn flush(&mut self, sink: &mut impl StagingSink) -> GpuResult<Regions> {
         let mut out = Regions::default();
@@ -624,6 +669,52 @@ mod tests {
             12,
             "the fill values of slots 0 and 1 must reach the GPU"
         );
+    }
+
+    #[test]
+    fn a_whole_flush_fills_the_buffer_past_the_shadow() {
+        // A buffer just made holds stale bytes; after its first flush every slot past the last
+        // one written reads the fill value (NONE for the exact cells), staged or written in place.
+        fn words(b: &[u8]) -> Vec<u32> {
+            b.chunks_exact(4)
+                .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
+                .collect()
+        }
+        let mut t: Table<u32> = Table::new(TableId::ExactBase, u32::MAX, 0, 1024);
+        t.write(1, 7);
+        let mut sink = VecSink::default();
+        let regions = t.flush_whole(&mut sink, 64).unwrap();
+        let r = regions.as_slice();
+        assert_eq!(r.len(), 1);
+        assert_eq!((r[0].dst, r[0].len), (0, 64));
+        let staged = words(&sink.0[r[0].src as usize..][..64]);
+        assert_eq!(&staged[..2], &[u32::MAX, 7]);
+        assert!(staged[2..].iter().all(|&v| v == u32::MAX));
+        assert!(t.dirty().is_empty());
+
+        let mut buffer = vec![0xAB_u8; 64];
+        t.write(3, 9);
+        assert_eq!(t.flush_whole_into(&mut buffer), Some(16));
+        let cells = words(&buffer);
+        assert_eq!(&cells[..4], &[u32::MAX, 7, u32::MAX, 9]);
+        assert!(
+            cells[4..].iter().all(|&v| v == u32::MAX),
+            "stale bytes left: {cells:x?}"
+        );
+        assert!(t.dirty().is_empty());
+        assert_eq!(
+            t.flush_whole_into(&mut [0_u8; 8]),
+            None,
+            "a buffer shorter than the shadow"
+        );
+
+        // A never-written table still fills its whole buffer.
+        let mut empty: Table<u32> = Table::new(TableId::ExactBase, u32::MAX, 0, 1024);
+        let mut sink = VecSink::default();
+        let regions = empty.flush_whole(&mut sink, 1024).unwrap();
+        assert_eq!(regions.bytes(), 1024);
+        let staged = words(&sink.0[regions.as_slice()[0].src as usize..][..1024]);
+        assert!(staged.iter().all(|&v| v == u32::MAX));
     }
 
     #[test]

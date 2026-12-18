@@ -36,6 +36,18 @@
 //! The bench envelope comes first; a board joins once 11 has made one, and the Board editor opens
 //! it here with [`open_beside_board`].
 //!
+//! **The definition.** Occurrences, mates and limits are journalled in `assembly/scene.json` as
+//! the assembly definition; everything else is derived from it. `Make subassembly` makes the
+//! `Subassembly occurrences` one rigid design `subassembly:<Subassembly name>` without moving
+//! them ([`model::make_subassembly`]); `Add occurrence` places it again, and one nests inside
+//! another. `Pick as` takes a face, an axis (the picked face's nearest edge) or a frame (the
+//! occurrence's origin), so a `fixed`, `hinge` (revolute) or `sliding` (prismatic) mate joins
+//! faces, edges or origins. `Freedoms` says what the mates leave each occurrence and the Kutzbach
+//! count; a loop that does not close is refused naming every mate around it. `Solved poses` are
+//! where the definition places each occurrence, every joint at zero, and `Export assembly STEP`
+//! derives them as STEP AP242 placements in `assembly/assembly.stp` ([`step`]). `Explode view`
+//! draws the occurrences carried apart; the definition, its solve and the STEP never see it.
+//!
 //! Below it, **Connector clearance** ([`clearance`]) measures the board's plug against the housing
 //! opening in `mechanical/opening.json`, reading the plug's x from the PCB each time.
 
@@ -837,7 +849,6 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         let st = state.clone();
         let built = built.clone();
-        let pick_as = pick_as;
         let start: Rc<RefCell<Option<Press>>> = Rc::default();
         let dragged: ValueHandler = Rc::new(
             move |w: &mut World, _: NodeIdx, at: [f32; 2], phase: lince_wire::ValuePhase| {
@@ -1101,7 +1112,7 @@ fn nesting(
             return v.say(w, "Open a project first.");
         };
         let typed = [name, numbers].map(|f| look::field_text(w, f));
-        let made = (|| {
+        let made = (|| -> Result<(Vec<lince_scene::doc::DocOp>, Vec<usize>), String> {
             let chosen = typed[1]
                 .split(',')
                 .filter(|t| !t.trim().is_empty())
@@ -1182,7 +1193,7 @@ fn export(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         let Some(shared) = v.shared(w) else {
             return v.say(w, "Open a project first.");
         };
-        let staged = (|| {
+        let staged = (|| -> Result<step::Written, String> {
             let mut session = shared.session.borrow_mut();
             let placement = model::assembly(session.scene())?
                 .ok_or("the project has no assembly yet")?;
@@ -1239,7 +1250,11 @@ fn explode(
                 if mm > 0.0 && mm <= 10_000.0 {
                     Ok(mm)
                 } else {
-                    Err(format!("an exploded view carries each occurrence above 0 and at most 10000 mm, not {}", typed.trim()))
+                    Err(format!(
+                        "an exploded view carries each occurrence above 0 and at most 10000 mm, \
+                         not {}",
+                        typed.trim()
+                    ))
                 }
             });
             match set {
@@ -1346,10 +1361,7 @@ fn status_text(s: &State, scene: &Scene) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     let exploded = if s.explode_mm > 0.0 {
-        format!(
-            " · exploded {} mm, the view only",
-            model::mm(s.explode_mm)
-        )
+        format!(" · exploded {} mm, the view only", model::mm(s.explode_mm))
     } else {
         String::new()
     };

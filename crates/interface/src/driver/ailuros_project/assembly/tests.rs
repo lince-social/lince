@@ -20,7 +20,7 @@ use lince_scene::doc::{Decimal, DocOp, Document, Occurrence};
 use lince_scene::ids::SlotId;
 use lince_world::cad::history::plate;
 
-use super::model::{self, Block, Design, Face, MateSpec, Travel, V3};
+use super::model::{self, Block, Design, Face, MateSpec, PickMode, Travel, V3};
 use super::picture::{self, Camera, H, Marks, W};
 
 const A: &str = "mechanical/a.json";
@@ -36,12 +36,7 @@ fn near(a: f64, b: f64, within: f64) -> bool {
 }
 
 fn block(size: V3) -> Block {
-    Block {
-        name: "body".to_owned(),
-        centre: [0.0, 0.0, size[2] / 2.0],
-        half: size.map(|s| s / 2.0),
-        yaw: 0.0,
-    }
+    Block::upright("body", [0.0, 0.0, size[2] / 2.0], size.map(|s| s / 2.0), 0.0)
 }
 
 fn designs() -> BTreeMap<String, Design> {
@@ -100,8 +95,8 @@ fn mated(kind: MateKind, limits: Option<(&str, &str)>) -> (Document, SlotId) {
     add(&mut doc, A, ["0", "0", "0"], "0");
     let b = add(&mut doc, B, ["100", "50", "0"], "30");
     let all = boxes(&doc, &Travel::new());
-    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0]).expect("A's top");
-    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0]).expect("B's bottom");
+    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face).expect("A's top");
+    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Face).expect("B's bottom");
     let spec = MateSpec {
         kind,
         limits: limits.map(|(lo, hi)| (d(lo), d(hi))),
@@ -210,16 +205,16 @@ fn a_ray_picks_the_nearest_face_where_it_meets_it() {
     add(&mut doc, A, ["0", "0", "0"], "0");
     add(&mut doc, B, ["100", "50", "0"], "30");
     let all = boxes(&doc, &Travel::new());
-    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0]).expect("a face");
+    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face).expect("a face");
     assert_eq!((top.number, top.face), (1, Face { axis: 2, positive: true }));
     assert!(near(top.point_mm[2], 8.0, 1e-9));
-    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0]).expect("a face");
+    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Face).expect("a face");
     assert_eq!((bottom.number, bottom.face), (2, Face { axis: 2, positive: false }));
     // From the side, along +x at A's height: A's −x face at x = −40.
-    let side = model::pick(&all, [-1000.0, 0.0, 4.0], [1.0, 0.0, 0.0]).expect("a face");
+    let side = model::pick(&all, [-1000.0, 0.0, 4.0], [1.0, 0.0, 0.0], PickMode::Face).expect("a face");
     assert_eq!((side.number, side.face), (1, Face { axis: 0, positive: false }));
     assert!(near(side.point_mm[0], -40.0, 1e-9));
-    assert!(model::pick(&all, [500.0, 500.0, 1000.0], [0.0, 0.0, -1.0]).is_none());
+    assert!(model::pick(&all, [500.0, 500.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face).is_none());
 }
 
 /// The point under the 3D camera's pixel is where its ray meets: A's top centre projected and
@@ -232,7 +227,7 @@ fn the_3d_view_picks_the_face_under_the_pixel_it_drew() {
     let camera = Camera::spatial();
     let (x, y, _) = camera.project([0.0, 0.0, 8.0]);
     let (from, dir) = camera.ray([x, y]);
-    let pick = model::pick(&all, from, dir).expect("a face");
+    let pick = model::pick(&all, from, dir, PickMode::Face).expect("a face");
     assert_eq!(pick.face, Face { axis: 2, positive: true });
     assert!((0..3).all(|k| near(pick.point_mm[k], [0.0, 0.0, 8.0][k], 1e-6)), "{pick:?}");
     let drawn = picture::render(&all, &camera, &Marks::default());
@@ -285,9 +280,9 @@ fn a_mate_that_cannot_be_is_refused() {
     add(&mut doc, A, ["0", "0", "0"], "0");
     add(&mut doc, B, ["100", "50", "0"], "0");
     let all = boxes(&doc, &Travel::new());
-    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0]).expect("A's top");
-    let side = model::pick(&all, [-1000.0, 0.0, 4.0], [1.0, 0.0, 0.0]).expect("A's side");
-    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0]).expect("B's bottom");
+    let top = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face).expect("A's top");
+    let side = model::pick(&all, [-1000.0, 0.0, 4.0], [1.0, 0.0, 0.0], PickMode::Face).expect("A's side");
+    let bottom = model::pick(&all, [100.0, 50.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Face).expect("B's bottom");
     let p = placement(&doc);
     let (ba, bb) = (block([80.0, 40.0, 8.0]), block([20.0, 10.0, 5.0]));
     let spec = |kind, limits: Option<(&str, &str)>| MateSpec {
@@ -378,4 +373,432 @@ fn removal_steps_are_taken_in_order() {
     assert!((0..3).all(|k| near(shift[k], [20.0, 0.0, 5.0][k], 1e-3)), "{shift:?}");
     assert!(model::removal(&all, 2, &[]).is_err());
     assert!(model::removal(&all, 2, &[([0.0, 0.0, 0.0], 5.0)]).is_err());
+}
+
+// ---- 05 "Build the assembly", first checkbox: nesting, picks, freedoms, conflicts, STEP. ----
+
+/// Every design of `doc`: the three parts and each subassembly expanded from them.
+fn with_subassemblies(doc: &Document) -> BTreeMap<String, Design> {
+    let mut all = designs();
+    let keys: Vec<String> = doc
+        .definitions
+        .values()
+        .filter(|d| d.name.starts_with(model::SUBASSEMBLY))
+        .map(|d| d.name.to_string())
+        .collect();
+    for key in keys {
+        let leaves = designs();
+        let mut leaf = |k: &str| leaves.get(k).cloned().ok_or_else(|| format!("no {k}"));
+        let made =
+            model::subassembly_design(doc, &key, &mut leaf, 0).expect("the subassembly expands");
+        all.insert(key, made);
+    }
+    all
+}
+
+fn nested_boxes(doc: &Document, travel: &Travel) -> Vec<model::WorldBox> {
+    let p = placement(doc);
+    let poses = model::poses(doc, p, travel).expect("the assembly is placed");
+    model::world_boxes(&model::members(doc, p), &poses, &with_subassemblies(doc))
+}
+
+fn named<'a>(all: &'a [model::WorldBox], number: usize, name: &str) -> &'a model::WorldBox {
+    all.iter()
+        .find(|b| b.number == number && b.name == name)
+        .unwrap_or_else(|| panic!("occurrence {number} has no block {name}: {all:?}"))
+}
+
+fn close(a: V3, b: V3, within: f64) -> bool {
+    (0..3).all(|k| near(a[k], b[k], within))
+}
+
+fn group(doc: &mut Document, name: &str, numbers: &[usize]) -> SlotId {
+    let (ops, slot) = model::make_subassembly(doc, placement(doc), name, numbers)
+        .expect("the subassembly is made");
+    apply(doc, &ops);
+    slot
+}
+
+/// Making a subassembly moves nothing: B and C stand where they stood, now inside occurrence 2,
+/// and a second occurrence of it at (0, −100, 0) holds them 100 mm down y. B keeps its 30° turn.
+/// A repeated name, a missing occurrence and an empty list are refused.
+#[test]
+fn a_subassembly_holds_its_occurrences_where_they_stood_and_is_placed_again() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "30");
+    add(&mut doc, C, ["35", "0", "8"], "0");
+    group(&mut doc, "pair", &[2, 3]);
+    let members = model::members(&doc, placement(&doc));
+    assert_eq!(
+        members.iter().map(|m| (m.number, m.design.as_str())).collect::<Vec<_>>(),
+        vec![(1, A), (2, "subassembly:pair")]
+    );
+    let all = nested_boxes(&doc, &Travel::new());
+    let b = named(&all, 2, "mechanical/b.json body");
+    assert!(close(b.centre, [100.0, 50.0, 2.5], 1e-9), "{b:?}");
+    let (s30, c30) = 30f64.to_radians().sin_cos();
+    assert!(close(b.axes[0], [c30, s30, 0.0], 1e-9), "{b:?}");
+    assert!(close(named(&all, 2, "mechanical/c.json body").centre, [35.0, 0.0, 13.0], 1e-9));
+    assert!(close(named(&all, 1, "body").centre, [0.0, 0.0, 4.0], 1e-9));
+
+    add(&mut doc, "subassembly:pair", ["0", "-100", "0"], "0");
+    let all = nested_boxes(&doc, &Travel::new());
+    assert!(close(named(&all, 3, "mechanical/b.json body").centre, [100.0, -50.0, 2.5], 1e-9));
+    assert!(close(named(&all, 3, "mechanical/c.json body").centre, [35.0, -100.0, 13.0], 1e-9));
+    // One design for the subassembly, placed twice.
+    assert_eq!(
+        doc.definitions
+            .values()
+            .filter(|d| &*d.name == "subassembly:pair")
+            .count(),
+        1
+    );
+
+    let p = placement(&doc);
+    assert!(model::make_subassembly(&doc, p, "pair", &[1]).is_err());
+    assert!(model::make_subassembly(&doc, p, "other", &[9]).is_err());
+    assert!(model::make_subassembly(&doc, p, "other", &[]).is_err());
+    assert!(model::make_subassembly(&doc, p, "", &[1]).is_err());
+    assert!(model::add_occurrence(&doc, "subassembly:none", ["0", "0", "0"].map(d), d("0")).is_err());
+    // A subassembly inside a subassembly: occurrences 1 and 2 (A and the pair) as "all".
+    group(&mut doc, "all", &[1, 2]);
+    let all = nested_boxes(&doc, &Travel::new());
+    let numbers: Vec<usize> = model::members(&doc, placement(&doc)).iter().map(|m| m.number).collect();
+    assert_eq!(numbers, vec![1, 2], "the second pair, then the new subassembly");
+    assert!(close(
+        named(&all, 2, "subassembly:pair mechanical/b.json body").centre,
+        [100.0, 50.0, 2.5],
+        1e-9
+    ));
+}
+
+/// A mate from an occurrence to one outside is carried into the subassembly: the pair still
+/// stands where the mate put B (on A's top, z 8 to 13), and its prismatic joint still pulls it
+/// up, 30 mm to z 38. A joint between two occurrences inside is refused: a subassembly is rigid.
+#[test]
+fn a_mate_is_carried_into_the_subassembly_and_a_joint_inside_is_refused() {
+    let (mut doc, _) = mated(MateKind::Prismatic, Some(("0", "30")));
+    add(&mut doc, C, ["35", "0", "8"], "0");
+    let refused = model::make_subassembly(&doc, placement(&doc), "ab", &[1, 2]).unwrap_err();
+    assert!(refused.contains("prismatic joint") && refused.contains("rigid"), "{refused}");
+    group(&mut doc, "bc", &[2, 3]);
+    let p = placement(&doc);
+    let all = nested_boxes(&doc, &Travel::new());
+    assert!(close(named(&all, 2, "mechanical/b.json body").centre, [0.0, 0.0, 10.5], 1e-9));
+    assert!(close(named(&all, 2, "mechanical/c.json body").centre, [35.0, 0.0, 13.0], 1e-9));
+    let joint = model::joint(&doc, p, 1).expect("the joint, now to the subassembly");
+    let travel = Travel::from([(joint.key, 0.030)]);
+    let all = nested_boxes(&doc, &travel);
+    assert!(close(named(&all, 2, "mechanical/b.json body").centre, [0.0, 0.0, 40.5], 1e-9));
+    assert_eq!(
+        model::freedoms(&doc, p).expect("solved"),
+        "occurrence 1: ground of its group · occurrence 2: 1 freedom(s) from occurrence 1 · the \
+         mated occurrences keep 1 freedom(s)"
+    );
+}
+
+/// A hinge on two picked edges. A's top-left edge (x −40, z 8, along y) and B's bottom-right edge
+/// (B's own x 10, z 0, along y) meet with B's bottom against the plane of A's top: B lies out to
+/// the left, x −60 to −40, z 8 to 13, centre (−50, 0, 10.5). Turned 90° about the hinge, B stands
+/// up over the edge: centre (−40 + 2.5, 0, 8 + 10) = (−37.5, 0, 18).
+#[test]
+fn a_hinge_on_two_picked_edges_turns_about_them() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "0");
+    add(&mut doc, C, ["0", "200", "0"], "0");
+    let all = boxes(&doc, &Travel::new());
+    let edge_a = model::pick(&all, [-39.0, 0.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Axis)
+        .expect("A's top");
+    assert_eq!(
+        edge_a.kind,
+        model::PickKind::Axis {
+            along: 1,
+            side: 0,
+            positive: false
+        }
+    );
+    assert!(edge_a.text().contains("top edge along y at -x"), "{}", edge_a.text());
+    let edge_b = model::pick(&all, [109.0, 50.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Axis)
+        .expect("B's bottom");
+    assert_eq!(
+        edge_b.kind,
+        model::PickKind::Axis {
+            along: 1,
+            side: 0,
+            positive: true
+        }
+    );
+    let spec = MateSpec {
+        kind: model::kind("hinge").expect("a hinge is revolute"),
+        limits: Some((d("0"), d("180"))),
+        play_mm: d("0"),
+    };
+    assert_eq!(spec.kind, MateKind::Revolute);
+    let ops = model::mate(
+        &doc,
+        placement(&doc),
+        &edge_a,
+        &block([80.0, 40.0, 8.0]),
+        &edge_b,
+        &block([20.0, 10.0, 5.0]),
+        &spec,
+    )
+    .expect("hinged");
+    apply(&mut doc, &ops);
+    let flat = boxes(&doc, &Travel::new());
+    assert!(close(flat[1].centre, [-50.0, 0.0, 10.5], 1e-9), "{:?}", flat[1]);
+    let p = placement(&doc);
+    let joint = model::joint(&doc, p, 1).expect("the hinge");
+    let up = boxes(&doc, &Travel::from([(joint.key, 90.0)]));
+    assert!(close(up[1].centre, [-37.5, 0.0, 18.0], 1e-9), "{:?}", up[1]);
+    assert_eq!(
+        model::freedoms(&doc, p).expect("solved"),
+        "occurrence 1: ground of its group · occurrence 2: 1 freedom(s) from occurrence 1 · \
+         occurrence 3: unmated, held where it was placed · the mated occurrences keep 1 \
+         freedom(s)"
+    );
+    assert!(model::kind("slide").is_ok_and(|k| k == MateKind::Prismatic));
+}
+
+/// Two picked frames, fixed: B's origin and axes on A's, so B turned 30° at (100, 50, 0) stands
+/// unturned at the origin, its box centred on (0, 0, 2.5).
+#[test]
+fn two_picked_frames_fix_the_origins_together() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "30");
+    let all = boxes(&doc, &Travel::new());
+    let a = model::pick(&all, [10.0, 5.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Frame).expect("A");
+    let b = model::pick(&all, [100.0, 50.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Frame).expect("B");
+    assert_eq!(a.kind, model::PickKind::Frame);
+    assert!(b.text().contains("origin frame"), "{}", b.text());
+    let spec = MateSpec {
+        kind: MateKind::Fixed,
+        limits: None,
+        play_mm: d("0"),
+    };
+    let ops = model::mate(
+        &doc,
+        placement(&doc),
+        &a,
+        &block([80.0, 40.0, 8.0]),
+        &b,
+        &block([20.0, 10.0, 5.0]),
+        &spec,
+    )
+    .expect("fixed");
+    apply(&mut doc, &ops);
+    let after = boxes(&doc, &Travel::new());
+    assert!(close(after[1].centre, [0.0, 0.0, 2.5], 1e-9), "{:?}", after[1]);
+    assert!(close(after[1].axes[0], [1.0, 0.0, 0.0], 1e-9), "{:?}", after[1]);
+    assert!(model::PickMode::of("edge").is_ok_and(|m| m == PickMode::Axis));
+    assert!(model::PickMode::of("vertex").is_err());
+}
+
+/// A conflict is traced to its mates. B and C are both fixed at A's origin by their frames
+/// (mates 1 and 2); seating C's bottom on B's top (z 5) would put C 5 mm from where mate 2 holds
+/// it, so the new mate is refused, naming all three.
+#[test]
+fn a_conflict_is_traced_to_every_mate_of_its_loop() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "0");
+    add(&mut doc, C, ["0", "200", "0"], "0");
+    let fixed = MateSpec {
+        kind: MateKind::Fixed,
+        limits: None,
+        play_mm: d("0"),
+    };
+    let sizes = [[80.0, 40.0, 8.0], [20.0, 10.0, 5.0], [10.0, 10.0, 10.0]];
+    let only = |doc: &Document, number: usize| {
+        boxes(doc, &Travel::new())
+            .into_iter()
+            .filter(|b| b.number == number)
+            .collect::<Vec<_>>()
+    };
+    for other in [2, 3] {
+        let a = model::pick(&only(&doc, 1), [0.0, 0.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Frame)
+            .expect("A");
+        let at = only(&doc, other)[0].centre;
+        let b = model::pick(
+            &only(&doc, other),
+            [at[0], at[1], 1000.0],
+            [0.0, 0.0, -1.0],
+            PickMode::Frame,
+        )
+        .expect("the other");
+        let ops = model::mate(
+            &doc,
+            placement(&doc),
+            &a,
+            &block(sizes[0]),
+            &b,
+            &block(sizes[other - 1]),
+            &fixed,
+        )
+        .expect("fixed at the origin");
+        apply(&mut doc, &ops);
+    }
+    let top = model::pick(&only(&doc, 2), [0.0, 0.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face)
+        .expect("B's top");
+    let bottom = model::pick(&only(&doc, 3), [0.0, 0.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Face)
+        .expect("C's bottom");
+    let refused = model::mate(
+        &doc,
+        placement(&doc),
+        &top,
+        &block(sizes[1]),
+        &bottom,
+        &block(sizes[2]),
+        &fixed,
+    )
+    .unwrap_err();
+    for named in [
+        "conflict:",
+        "mate 1 (occurrence 1–occurrence 2)",
+        "mate 2 (occurrence 1–occurrence 3)",
+        "the new mate (occurrence 2–occurrence 3)",
+        " 5 mm and 0.0000° apart",
+    ] {
+        assert!(refused.contains(named), "{named}: {refused}");
+    }
+}
+
+/// The solved poses as shown, and an exploded view that leaves them alone. A at the origin and
+/// C at (35, 0, 8): their middles (0, 0, 4) and (35, 0, 13) average (17.5, 0, 8.5), so exploded
+/// 10 mm A goes (−17.5, 0, −4.5) / 18.0693 × 10 = (−9.68493, 0, −2.49041) from where it was.
+#[test]
+fn solved_poses_are_shown_and_an_exploded_view_leaves_them_alone() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "30");
+    let p = placement(&doc);
+    assert_eq!(
+        model::solved_text(&doc, p).expect("solved"),
+        "occurrence 1 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1) · occurrence 2 at (100, 50, 0) \
+         mm, x (0.866, 0.5, 0), z (0, 0, 1)"
+    );
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, C, ["35", "0", "8"], "0");
+    let before = doc.clone();
+    let all = boxes(&doc, &Travel::new());
+    let apart = model::exploded(&all, 10.0);
+    assert!(close(apart[0].centre, [-9.68493, 0.0, 4.0 - 2.49041], 1e-4), "{:?}", apart[0]);
+    assert!(close(all[0].centre, [0.0, 0.0, 4.0], 1e-9));
+    assert_eq!(doc, before);
+}
+
+/// The STEP AP242 placements, read back by following the file's own references from each
+/// usage to its placement: A at the origin, the pair at the origin and at (0, −100, 0), and
+/// inside the pair B at (100, 50, 0) turned 30° and C at (35, 0, 8). Five products (the
+/// assembly, A, the pair, B, C) and five usages, every reference resolving, the same bytes twice.
+#[test]
+fn the_step_placements_are_the_definitions() {
+    let mut doc = Document::new();
+    add(&mut doc, A, ["0", "0", "0"], "0");
+    add(&mut doc, B, ["100", "50", "0"], "30");
+    add(&mut doc, C, ["35", "0", "8"], "0");
+    group(&mut doc, "pair", &[2, 3]);
+    add(&mut doc, "subassembly:pair", ["0", "-100", "0"], "0");
+    let p = placement(&doc);
+    let written = super::step::write(&doc, p, "Fit").expect("written");
+    assert_eq!((written.products, written.occurrences), (5, 5));
+    assert_eq!(super::step::write(&doc, p, "Fit").expect("again").bytes, written.bytes);
+    let text = String::from_utf8(written.bytes).expect("ASCII");
+    assert!(text.starts_with("ISO-10303-21;\nHEADER;\n"));
+    assert!(text.contains("FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF"));
+    assert!(text.ends_with("ENDSEC;\nEND-ISO-10303-21;\n"));
+
+    // The data section as id -> body.
+    let entities: BTreeMap<usize, String> = text
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix('#')?;
+            let (id, body) = rest.split_once('=')?;
+            Some((id.parse().ok()?, body.strip_suffix(';')?.to_owned()))
+        })
+        .collect();
+    let refs = |body: &str| -> Vec<usize> {
+        let mut out = Vec::new();
+        let b = body.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'#' {
+                let start = i + 1;
+                let mut end = start;
+                while end < b.len() && b[end].is_ascii_digit() {
+                    end += 1;
+                }
+                out.push(body[start..end].parse().expect("a reference"));
+                i = end;
+            } else {
+                i += 1;
+            }
+        }
+        out
+    };
+    for body in entities.values() {
+        for r in refs(body) {
+            assert!(entities.contains_key(&r), "#{r} in {body}");
+        }
+    }
+    let numbers = |body: &str| -> V3 {
+        let inner = &body[body.find(",(").expect("a list") + 2..body.rfind("))").expect("end")];
+        let v: Vec<f64> = inner.split(',').map(|t| t.parse().expect("a real")).collect();
+        [v[0], v[1], v[2]]
+    };
+    let placement_of = |name: &str| -> Vec<(V3, V3, V3)> {
+        let mut found = Vec::new();
+        for (id, body) in &entities {
+            if !body.starts_with("NEXT_ASSEMBLY_USAGE_OCCURRENCE(")
+                || !body.contains(&format!(",'{name}',"))
+            {
+                continue;
+            }
+            let shape = entities
+                .iter()
+                .find(|(_, b)| *b == &format!("PRODUCT_DEFINITION_SHAPE('','',#{id})"))
+                .map(|(k, _)| *k)
+                .expect("its shape");
+            let cdsr = entities
+                .values()
+                .find(|b| {
+                    b.starts_with("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(")
+                        && refs(b).get(1) == Some(&shape)
+                })
+                .expect("its representation");
+            let relation = &entities[&refs(cdsr)[0]];
+            let idt = refs(relation)[2];
+            let at = &entities[&refs(&entities[&idt])[1]];
+            assert!(at.starts_with("AXIS2_PLACEMENT_3D("), "{at}");
+            let [point, z, x] = refs(at)[..] else {
+                panic!("{at}");
+            };
+            found.push((
+                numbers(&entities[&point]),
+                numbers(&entities[&z]),
+                numbers(&entities[&x]),
+            ));
+        }
+        found
+    };
+    let up = [0.0, 0.0, 1.0];
+    let (s30, c30) = 30f64.to_radians().sin_cos();
+    let expect = |name: &str, wanted: &[(V3, V3)]| {
+        let got = placement_of(name);
+        assert_eq!(got.len(), wanted.len(), "{name}: {got:?}");
+        for (g, (at, x)) in got.iter().zip(wanted) {
+            assert!(close(g.0, *at, 1e-6) && close(g.1, up, 1e-9) && close(g.2, *x, 1e-8), "{name}: {g:?}");
+        }
+    };
+    expect("occurrence 1", &[([0.0; 3], [1.0, 0.0, 0.0])]);
+    expect("occurrence 2", &[([0.0; 3], [1.0, 0.0, 0.0])]);
+    expect("occurrence 3", &[([0.0, -100.0, 0.0], [1.0, 0.0, 0.0])]);
+    expect("slot 1", &[([100.0, 50.0, 0.0], [c30, s30, 0.0])]);
+    expect("slot 2", &[([35.0, 0.0, 8.0], [1.0, 0.0, 0.0])]);
+    assert_eq!(text.matches("NEXT_ASSEMBLY_USAGE_OCCURRENCE(").count(), 5);
+    assert_eq!(text.matches("=PRODUCT(").count(), 5);
 }

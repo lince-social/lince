@@ -1,0 +1,218 @@
+# Ailuros 05 · the assembly definition (`05-assembly.lingua`: "Journal native Lince occurrences,
+# mates and limits as the assembly definition. Nest assemblies and pick faces, axes and frames for
+# fixed, hinge and sliding connections. Show remaining freedoms and trace a conflict to its mates.
+# Derive solved poses and STEP AP242 placements from this definition. Keep exploded views
+# separate."), through the installed controls alone.
+#
+# Two parts drawn in the Part editor, each centred on its own origin, millimetres:
+#   - base 80 × 40 × 8: x −40 to 40, y −20 to 20, z 0 to 8, occurrence 1 at the origin;
+#   - cap 20 × 10 × 5: occurrences 2 and 3 at (100, 0, 0) and (100, 40, 0).
+# Every number below is worked by hand from those, not read back from the view:
+#   - Make subassembly "pair" of 2 and 3 leaves both caps where they stood, inside occurrence 2
+#     at the origin. The pair again at (0, −100, 0) is occurrence 3.
+#   - Framing all spans (−40, −105, 0) to (110, 45, 8): half diagonal √(150² + 150² + 8²) / 2 =
+#     106.1414 mm, 128 / 106.1414 = 1.20594 px per mm, centre (35, −30) at pixel (240, 160).
+#     World (x, y) is pixel (240 + (x − 35) · 1.20594, 160 − (y + 30) · 1.20594).
+#   - Axis picks: the base's top near its +x edge, (38.3, −0.1) at pixel (244, 124): 1.7 mm
+#     from x = 40, 19.9 mm from y = ±20, so the edge along y at +x, (40, 0, 8). The pair's first
+#     cap near its −x edge, (92.2, −0.1) at (309, 124): the edge along y at −x, (90, 0, 5) in
+#     the pair.
+#   - A hinge on them closes the pair over onto the base: turned 180° about y, the pair's
+#     origin at (40, 0, 8) − (−90, 0, −5) = (130, 0, 13), its x along −x and z along −z. The
+#     first cap now lies on the base at x 20 to 40, z 8 to 13; the second at y 35 to 45.
+#   - Frame picks: the base at (0.2, −0.1), pixel (198, 124), and the third occurrence's first
+#     cap at (99.7, −99.7), pixel (318, 244), fixed: occurrence 3 at the origin.
+#   - 6 (3 − 1) − (6 − 1) − (6 − 0) = 1 freedom: the hinge's.
+#   - Frame picks on occurrence 2's second cap, (30.0, 39.7) at pixel (234, 76), and occurrence
+#     3's first cap where it now stands, (99.7, −0.1) at pixel (318, 124), fixed: occurrence 3 would stand on occurrence 2's frame, √(130² + 13²) = 130.648 mm
+#     and 180° from where mate 2 holds it: the loop of mates 1, 2 and the new one.
+#   - The STEP holds 4 products (the assembly, base, pair, cap) and 5 placed occurrences (3 in
+#     the assembly, 2 in the pair).
+case ailuros_assembly_nested
+tags interface ailuros
+timeout 180
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Nested"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Nested*"
+wait for group "Assembly" in "Ailuros Project"
+
+# The two parts.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "base"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "base · mechanical/base.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "cap"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "cap · mechanical/cap.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "20 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 1000 within 0.01
+
+# Three occurrences.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/base.json"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (mechanical/base.json)*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/cap.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "100, 0, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 2 (mechanical/cap.json)*"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "100, 40, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 3 (mechanical/cap.json)*"
+wait for label "Freedoms" in "Ailuros Project" value "occurrence 1: unmated, held where it was placed · occurrence 2: unmated, held where it was placed · occurrence 3: unmated, held where it was placed"
+
+# Nest: the two caps become one subassembly, journalled in the definition; nothing moves.
+click field "Subassembly name" in "Ailuros Project"
+key Ctrl+A
+type "pair"
+click field "Subassembly occurrences" in "Ailuros Project"
+key Ctrl+A
+type "2, 3"
+click button "Make subassembly" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Made subassembly:pair of occurrence(s) 2, 3, as one guarded edit; place it again with Add occurrence subassembly:pair."
+wait for label "Assembly designs" in "Ailuros Project" value "*subassembly:pair: 2 block(s)*"
+wait for label "Solved poses" in "Ailuros Project" value "occurrence 1 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1) · occurrence 2 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1)"
+click button "Make subassembly" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Make subassembly: the assembly already has subassembly:pair: choose another name"
+
+# The subassembly placed again.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "subassembly:pair"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, -100, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 3 (subassembly:pair)*"
+wait for label "Solved poses" in "Ailuros Project" value "* · occurrence 3 at (0, -100, 0) mm, x (1, 0, 0), z (0, 0, 1)"
+
+click button "Assembly overhead" in "Ailuros Project"
+wait for image "Assembly view" in "Ailuros Project"
+wait for label "Assembly status" in "Ailuros Project" value "Assembly overhead · looking straight down · 1.21 px per mm at physical scale*occurrence 3 (subassembly:pair)*"
+
+# A hinge on two picked edges.
+click field "Pick as" in "Ailuros Project"
+key Ctrl+A
+type "axis"
+drag image "Assembly view" in "Ailuros Project" from 244 124 to 245 124
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 1 (mechanical/base.json) body top edge along y at +x at *. Press the second face."
+drag image "Assembly view" in "Ailuros Project" from 309 124 to 310 124
+wait for label "Picked faces" in "Ailuros Project" value "* · second face: occurrence 2 (subassembly:pair) mechanical/cap.json body top edge along y at -x at *"
+click field "Mate kind" in "Ailuros Project"
+key Ctrl+A
+type "hinge"
+click field "Joint lower" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click field "Joint upper" in "Ailuros Project"
+key Ctrl+A
+type "180"
+click button "Mate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mated occurrence 1 * to occurrence 2 * as revolute*"
+wait for label "Mates" in "Ailuros Project" value "mate 1: occurrence 1 body top edge along y at +x to occurrence 2 mechanical/cap.json body top edge along y at -x, revolute from 0 to 180*"
+wait for label "Solved poses" in "Ailuros Project" value "occurrence 1 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1) · occurrence 2 at (130, 0, 13) mm, x (-1, 0, 0), z (0, 0, -1) · occurrence 3 at (0, -100, 0) mm, x (1, 0, 0), z (0, 0, 1)"
+wait for label "Freedoms" in "Ailuros Project" value "occurrence 1: ground of its group · occurrence 2: 1 freedom(s) from occurrence 1 · occurrence 3: unmated, held where it was placed · the mated occurrences keep 1 freedom(s)"
+
+# A fixed connection on two picked frames.
+click field "Pick as" in "Ailuros Project"
+key Ctrl+A
+type "frame"
+drag image "Assembly view" in "Ailuros Project" from 198 124 to 199 124
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 1 (mechanical/base.json) origin frame at *. Press the second face."
+drag image "Assembly view" in "Ailuros Project" from 318 244 to 319 244
+wait for label "Picked faces" in "Ailuros Project" value "* · second face: occurrence 3 (subassembly:pair) origin frame at *"
+click field "Mate kind" in "Ailuros Project"
+key Ctrl+A
+type "fixed"
+click field "Joint lower" in "Ailuros Project"
+key Ctrl+A
+key Delete
+click field "Joint upper" in "Ailuros Project"
+key Ctrl+A
+key Delete
+click button "Mate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mated occurrence 1 * to occurrence 3 * as fixed*"
+wait for label "Solved poses" in "Ailuros Project" value "* · occurrence 3 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1)"
+wait for label "Freedoms" in "Ailuros Project" value "occurrence 1: ground of its group · occurrence 2: 1 freedom(s) from occurrence 1 · occurrence 3: 0 freedom(s) from occurrence 1 · the mated occurrences keep 1 freedom(s)"
+
+# A conflict, traced to every mate of its loop; nothing is written.
+drag image "Assembly view" in "Ailuros Project" from 234 76 to 235 76
+wait for label "Picked faces" in "Ailuros Project" value "First face: occurrence 2 (subassembly:pair) origin frame at *. Press the second face."
+drag image "Assembly view" in "Ailuros Project" from 318 124 to 319 124
+wait for label "Picked faces" in "Ailuros Project" value "* · second face: occurrence 3 (subassembly:pair) origin frame at *"
+click button "Mate" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Mate: *conflict: mate 1 (occurrence 1–occurrence 2), mate 2 (occurrence 1–occurrence 3), the new mate (occurrence 2–occurrence 3) place occurrence 3 130.648 mm and 180.0000° apart"
+wait for label "Mates" in "Ailuros Project" value "mate 1: * · mate 2: occurrence 1 origin to occurrence 3 origin, fixed"
+click button "Clear picks" in "Ailuros Project"
+
+# STEP AP242 placements derived from the definition.
+wait for label "Assembly STEP" in "Ailuros Project" value "assembly/assembly.stp is not derived yet: press Export assembly STEP."
+click button "Export assembly STEP" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Derived assembly/assembly.stp from assembly/scene.json: 4 product(s), 5 placed occurrence(s), as STEP AP242."
+wait for label "Assembly STEP" in "Ailuros Project" value "assembly/assembly.stp · 4 product(s), 5 placed occurrence(s) · derived from assembly/scene.json · current"
+click button "Export assembly STEP" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Export assembly STEP: assembly/assembly.stp is already the assembly's as it stands"
+
+# The exploded view is the view's alone: the definition, its solve and the STEP stay.
+click field "Explode" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click button "Explode view" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Exploded the view 20 mm. The view only: the design, its solved poses and the STEP export are unchanged."
+wait for label "Assembly status" in "Ailuros Project" value "* · exploded 20 mm, the view only"
+wait for label "Assembly STEP" in "Ailuros Project" value "* · current"
+wait for label "Solved poses" in "Ailuros Project" value "occurrence 1 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1) · occurrence 2 at (130, 0, 13) mm, x (-1, 0, 0), z (0, 0, -1) · occurrence 3 at (0, 0, 0) mm, x (1, 0, 0), z (0, 0, 1)"
+click button "Collapse view" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The view is assembled again. The design is unchanged."
+
+# A change to the definition leaves the derived STEP stale.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/cap.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 100, 0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 4 (mechanical/cap.json)*"
+wait for label "Assembly STEP" in "Ailuros Project" value "* · stale: the assembly changed since; press Export assembly STEP"

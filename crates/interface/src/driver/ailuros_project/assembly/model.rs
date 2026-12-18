@@ -43,6 +43,12 @@ pub(crate) type V3 = [f64; 3];
 pub(crate) const ASSEMBLY: &str = "assembly";
 /// The design that is the workbench's envelope: its board and the bodies seated on it.
 pub(crate) const BENCH: &str = "bench";
+/// What a subassembly's design is named: this prefix and the name it was given.
+pub(crate) const SUBASSEMBLY: &str = "subassembly:";
+/// How deep subassemblies nest inside one another.
+pub(crate) const MAX_NESTING: usize = 8;
+/// The longest subassembly name, characters.
+const MAX_NAME: usize = 64;
 const MECHANICAL: &str = "mechanical/";
 const ELECTRONICS: &str = "electronics/";
 /// A board's thickness, assumed: a board file states its outline, not its laminate.
@@ -59,19 +65,31 @@ pub(crate) const OVERLAP_MM: f64 = 1e-6;
 /// One box of a design, in the occurrence's own frame, millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Block {
-    /// What it is: `board`, a part reference, `body`.
+    /// What it is: `board`, a part reference, `body`; inside a subassembly, prefixed with the
+    /// design it comes from.
     pub(crate) name: String,
     pub(crate) centre: V3,
     pub(crate) half: V3,
-    /// Its turn about the occurrence's z axis, radians.
-    pub(crate) yaw: f64,
+    /// How it is turned in the occurrence's frame: about z for a design's own block, any way for
+    /// one a subassembly holds turned over.
+    pub(crate) rotation: Rotation,
 }
 
 impl Block {
+    /// A block turned `yaw` radians about the occurrence's z axis.
+    pub(crate) fn upright(name: &str, centre: V3, half: V3, yaw: f64) -> Block {
+        let half_turn = yaw / 2.0;
+        Block {
+            name: name.to_owned(),
+            centre,
+            half,
+            rotation: [0.0, 0.0, half_turn.sin(), half_turn.cos()],
+        }
+    }
+
     /// Its three axes in the occurrence's frame.
-    fn axes(&self) -> [V3; 3] {
-        let (s, c) = self.yaw.sin_cos();
-        [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]
+    pub(crate) fn axes(&self) -> [V3; 3] {
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|a| rotate(self.rotation, a))
     }
 }
 
@@ -95,10 +113,15 @@ pub(crate) fn design(
     if key == BENCH {
         return bench_design(project, turn, session);
     }
+    if key.starts_with(SUBASSEMBLY) {
+        let mut leaf = |inner: &str| design(project, turn, session, inner);
+        return subassembly_design(session.scene(), key, &mut leaf, 0);
+    }
     let what = || {
         format!(
             "{key:?} is no design: a design is {BENCH} (the workbench's envelope), a part \
-             mechanical/<name>.json or a board electronics/<name>.kicad_pcb"
+             mechanical/<name>.json, a board electronics/<name>.kicad_pcb or a \
+             {SUBASSEMBLY}<name>"
         )
     };
     let part = key.starts_with(MECHANICAL) && key.ends_with(".json");
@@ -135,6 +158,14 @@ pub(crate) fn designs(
             })
             .cloned(),
     );
+    let subassemblies: BTreeSet<String> = session
+        .scene()
+        .definitions
+        .values()
+        .filter(|d| d.name.starts_with(SUBASSEMBLY))
+        .map(|d| d.name.to_string())
+        .collect();
+    keys.extend(subassemblies);
     keys.into_iter()
         .map(|key| {
             let found = design(project, turn, session, &key);
@@ -149,21 +180,21 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
     let mut blocks = Vec::new();
     let mut assumed = Vec::new();
     if let Some(slab) = &bench.slab {
-        blocks.push(Block {
-            name: "board".to_owned(),
-            centre: slab.cuboid.center,
-            half: slab.cuboid.half,
-            yaw: slab.cuboid.yaw,
-        });
+        blocks.push(Block::upright(
+            "board",
+            slab.cuboid.center,
+            slab.cuboid.half,
+            slab.cuboid.yaw,
+        ));
         assumed.push(format!("board: {}", slab.assumed));
     }
     for body in &bench.bodies {
-        blocks.push(Block {
-            name: body.part.clone(),
-            centre: body.cuboid.center,
-            half: body.cuboid.half,
-            yaw: body.cuboid.yaw,
-        });
+        blocks.push(Block::upright(
+            &body.part,
+            body.cuboid.center,
+            body.cuboid.half,
+            body.cuboid.yaw,
+        ));
         assumed.extend(body.assumed.iter().map(|a| format!("{}: {a}", body.part)));
     }
     if blocks.is_empty() {
@@ -213,12 +244,7 @@ pub(crate) fn part_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     }
     Ok(Design {
         key: key.to_owned(),
-        blocks: vec![Block {
-            name: "body".to_owned(),
-            centre,
-            half,
-            yaw: 0.0,
-        }],
+        blocks: vec![Block::upright("body", centre, half, 0.0)],
         assumed,
     })
 }
@@ -238,12 +264,12 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     let Some((lo, hi)) = extent(&outline) else {
         return Err(format!("{key} has no outline on Edge.Cuts"));
     };
-    let mut blocks = vec![Block {
-        name: "board".to_owned(),
-        centre: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, -BOARD_MM / 2.0],
-        half: [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BOARD_MM / 2.0],
-        yaw: 0.0,
-    }];
+    let mut blocks = vec![Block::upright(
+        "board",
+        [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, -BOARD_MM / 2.0],
+        [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BOARD_MM / 2.0],
+        0.0,
+    )];
     let mut assumed = vec![format!(
         "board: {BOARD_MM} mm thick; its outline is boxed over its Edge.Cuts points"
     )];
@@ -265,12 +291,12 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
             Side::Back => -BOARD_MM - BODY_MM / 2.0,
             Side::Front => BODY_MM / 2.0,
         };
-        blocks.push(Block {
-            name: label.clone(),
-            centre: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, z],
-            half: [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BODY_MM / 2.0],
-            yaw: 0.0,
-        });
+        blocks.push(Block::upright(
+            &label,
+            [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, z],
+            [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BODY_MM / 2.0],
+            0.0,
+        ));
         assumed.push(format!("{label}: {BODY_MM} mm high, sized over its pads"));
     }
     Ok(Design {
@@ -370,6 +396,258 @@ fn about_z(degrees: f64) -> Rotation {
     [0.0, 0.0, half.sin(), half.cos()]
 }
 
+/// The one definition of the subassembly `key`, or why there is none.
+pub(crate) fn sub_definition<'a>(
+    doc: &'a Document,
+    key: &str,
+) -> Result<(RevisionId, &'a Definition), String> {
+    let found: Vec<(RevisionId, &Definition)> = doc
+        .definitions
+        .iter()
+        .filter(|(_, d)| &*d.name == key && !d.slots.is_empty())
+        .map(|(k, d)| (*k, d))
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(format!("the assembly has no {key}: press Make subassembly first")),
+        many => Err(format!("{} designs are named {key}; a subassembly is one", many.len())),
+    }
+}
+
+/// A subassembly as one design: the blocks of every occurrence it holds, where it holds them in
+/// its own frame, each named after the design it comes from. `leaf` builds a design that is not
+/// a subassembly; one inside is expanded the same way, at most [`MAX_NESTING`] deep.
+pub(crate) fn subassembly_design(
+    doc: &Document,
+    key: &str,
+    leaf: &mut dyn FnMut(&str) -> Result<Design, String>,
+    depth: usize,
+) -> Result<Design, String> {
+    if depth >= MAX_NESTING {
+        return Err(format!("subassemblies nest at most {MAX_NESTING} deep"));
+    }
+    let (_, definition) = sub_definition(doc, key)?;
+    let mut blocks = Vec::new();
+    let mut assumed: Vec<String> = Vec::new();
+    for slot in definition.slots.values() {
+        let inner = doc
+            .definitions
+            .get(&slot.definition)
+            .map(|d| d.name.to_string())
+            .ok_or_else(|| format!("{key} holds a design that is gone"))?;
+        if (slot.pose.scale - 1.0).abs() > 1e-12 {
+            return Err(format!("{key} holds {inner} scaled: a subassembly is rigid"));
+        }
+        let made = if inner.starts_with(SUBASSEMBLY) {
+            subassembly_design(doc, &inner, leaf, depth + 1)?
+        } else {
+            leaf(&inner).map_err(|why| format!("{key} holds {inner}: {why}"))?
+        };
+        let pose = slot.pose;
+        for b in made.blocks {
+            blocks.push(Block {
+                name: format!("{inner} {}", b.name),
+                centre: scale(pose.apply(scale(b.centre, 1e-3)), 1e3),
+                half: b.half,
+                rotation: normalized(multiply(pose.rotation, b.rotation)),
+            });
+        }
+        for a in made.assumed {
+            if !assumed.contains(&a) {
+                assumed.push(a);
+            }
+        }
+    }
+    Ok(Design {
+        key: key.to_owned(),
+        blocks,
+        assumed,
+    })
+}
+
+/// `Make subassembly`: the occurrences numbered `numbers` become one subassembly named `name`,
+/// as the ops of one guarded scene edit, and the slot of its occurrence. Nothing moves: each
+/// keeps the pose it stands at (its mate's override included) inside the subassembly, which
+/// stands at the assembly's origin. A subassembly is rigid. A fixed or keyed mate between two
+/// of its occurrences is absorbed, since it holds them where they stand; a joint between them is
+/// refused. A mate from one of them to an occurrence outside is kept, its frame carried into
+/// the subassembly's frame, so the solve places the assembly as before.
+pub(crate) fn make_subassembly(
+    doc: &Document,
+    placement: SlotId,
+    name: &str,
+    numbers: &[usize],
+) -> Result<(Vec<DocOp>, SlotId), String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+        return Err(format!("a subassembly is named with 1 to {MAX_NAME} characters"));
+    }
+    let key = format!("{SUBASSEMBLY}{name}");
+    if doc.definitions.values().any(|d| *d.name == *key) {
+        return Err(format!("the assembly already has {key}: choose another name"));
+    }
+    let all = members(doc, placement);
+    let mut chosen: Vec<&Member> = Vec::new();
+    for n in numbers {
+        let m = all
+            .iter()
+            .find(|m| m.number == *n)
+            .ok_or_else(|| format!("the assembly has no occurrence {n}"))?;
+        if chosen.iter().any(|c| c.number == *n) {
+            return Err(format!("occurrence {n} is named twice"));
+        }
+        chosen.push(m);
+    }
+    if chosen.is_empty() {
+        return Err("name the occurrences it holds, such as 2, 3".to_owned());
+    }
+    let inside = |path: &[SlotId]| path.first().is_some_and(|s| chosen.iter().any(|c| c.slot == *s));
+    let placed = doc
+        .placements
+        .get(&placement)
+        .ok_or("the assembly's placement is gone")?;
+    let old = doc
+        .definitions
+        .get(&placed.definition)
+        .ok_or("the assembly's design is gone")?;
+    if old.slots.values().any(|s| s.parent.is_some()) {
+        return Err("an occurrence of the assembly is posed in another's frame".to_owned());
+    }
+    if placed.hidden.iter().any(|p| inside(p)) || placed.behaviors.iter().any(|b| inside(&b.path)) {
+        return Err(
+            "an occurrence chosen is hidden or selects a behavior model here; clear that first"
+                .to_owned(),
+        );
+    }
+    let sub_slot = SlotId::generate();
+    // Each chosen occurrence inside the subassembly, where it stands in the assembly's frame.
+    let mut slots = BTreeMap::new();
+    let mut inner_pose: BTreeMap<SlotId, Pose> = BTreeMap::new();
+    for c in &chosen {
+        let resolved = doc
+            .resolve(&Occurrence {
+                placement,
+                path: vec![c.slot],
+            })
+            .map_err(|e| format!("occurrence {} does not resolve: {e}", c.number))?;
+        inner_pose.insert(c.slot, resolved.own);
+        slots.insert(
+            SlotId::generate(),
+            Slot {
+                definition: resolved.definition,
+                pose: resolved.own,
+                parent: None,
+            },
+        );
+    }
+    let numbered: BTreeMap<SlotId, usize> = all.iter().map(|m| (m.slot, m.number)).collect();
+    let mut mates = Vec::new();
+    for (i, m) in placed.mates.iter().enumerate() {
+        let number = i + 1;
+        if m.a.path.len() != 1 || m.b.path.len() != 1 {
+            return Err(format!("mate {number} joins occurrences below the assembly's own"));
+        }
+        let (a_in, b_in) = (inside(&m.a.path), inside(&m.b.path));
+        match (a_in, b_in) {
+            (true, true) if m.kind.travels() => {
+                return Err(format!(
+                    "mate {number} is a {} joint between occurrences {} and {}: a subassembly is \
+                     rigid, so leave one of them out or remove the joint",
+                    m.kind.word(),
+                    numbered.get(&m.a.path[0]).copied().unwrap_or(0),
+                    numbered.get(&m.b.path[0]).copied().unwrap_or(0)
+                ));
+            }
+            (true, true) => {}
+            (false, false) => mates.push(m.clone()),
+            _ => {
+                let mut kept = m.clone();
+                let side = if a_in { &mut kept.a } else { &mut kept.b };
+                let own = inner_pose[&side.path[0]];
+                side.path = vec![sub_slot];
+                side.frame.pose = own.compose(&side.frame.pose);
+                mates.push(kept);
+            }
+        }
+    }
+    mates.sort_by(|x, y| (&x.a.path, &x.b.path).cmp(&(&y.a.path, &y.b.path)));
+    if let Some(pair) = mates
+        .windows(2)
+        .find(|w| (&w[0].a.path, &w[0].b.path) == (&w[1].a.path, &w[1].b.path))
+    {
+        let other = if inside(&pair[0].a.path) || pair[0].a.path == [sub_slot] {
+            &pair[0].b.path
+        } else {
+            &pair[0].a.path
+        };
+        return Err(format!(
+            "two of its occurrences are mated to occurrence {}: the subassembly keeps one mate \
+             to it, so remove one of them first",
+            numbered.get(&other[0]).copied().unwrap_or(0)
+        ));
+    }
+    let sub_key = RevisionId::generate();
+    let mut ops = vec![DocOp::Define {
+        key: sub_key,
+        definition: part_definition(&key, slots),
+    }];
+    let mut kept: BTreeMap<SlotId, Slot> = old
+        .slots
+        .iter()
+        .filter(|(s, _)| !chosen.iter().any(|c| c.slot == **s))
+        .map(|(s, slot)| (*s, slot.clone()))
+        .collect();
+    kept.insert(
+        sub_slot,
+        Slot {
+            definition: sub_key,
+            pose: Pose::IDENTITY,
+            parent: None,
+        },
+    );
+    let revision = RevisionId::generate();
+    ops.push(DocOp::Define {
+        key: revision,
+        definition: Definition {
+            slots: kept,
+            ..old.clone()
+        },
+    });
+    let mut moved = placed.clone();
+    moved.definition = revision;
+    moved.mates = mates;
+    moved.overrides.retain(|o| !inside(&o.path));
+    ops.push(DocOp::Remove {
+        slot: placement,
+        was: placed.clone(),
+    });
+    ops.push(DocOp::Place {
+        slot: placement,
+        placement: moved,
+    });
+    let shared = doc
+        .placements
+        .iter()
+        .any(|(s, p)| *s != placement && p.definition == placed.definition)
+        || doc
+            .definitions
+            .values()
+            .any(|d| d.slots.values().any(|s| s.definition == placed.definition));
+    if !shared {
+        ops.push(DocOp::Undefine {
+            key: placed.definition,
+            was: old.clone(),
+        });
+    }
+    // Refused here exactly as the journal would refuse it, and placed as before.
+    let mut probe = doc.clone();
+    for op in &ops {
+        op.apply(&mut probe).map_err(|e| e.to_string())?;
+    }
+    poses(&probe, placement, &Travel::new())?;
+    Ok((ops, sub_slot))
+}
+
 fn part_definition(name: &str, slots: BTreeMap<SlotId, Slot>) -> Definition {
     Definition {
         part: ObjectId::generate(),
@@ -402,11 +680,17 @@ pub(crate) fn add_occurrence(
         return Err("an occurrence turns at most 360° about z".to_owned());
     }
     let mut ops = Vec::new();
-    let existing = doc
-        .definitions
-        .iter()
-        .find(|(_, d)| &*d.name == design && d.slots.is_empty() && d.kind == DefinitionKind::Part)
-        .map(|(key, _)| *key);
+    let existing = if design.starts_with(SUBASSEMBLY) {
+        // A subassembly is placed as it was made: its design is never defined here.
+        Some(sub_definition(doc, design)?.0)
+    } else {
+        doc.definitions
+            .iter()
+            .find(|(_, d)| {
+                &*d.name == design && d.slots.is_empty() && d.kind == DefinitionKind::Part
+            })
+            .map(|(key, _)| *key)
+    };
     let design_key = match existing {
         Some(key) => key,
         None => {
@@ -539,7 +823,42 @@ impl Face {
     }
 }
 
-/// A face picked in the view: the occurrence, the block, the face and where the ray met it.
+/// What a press in the view picks: the face under it, an edge of that face as an axis, or the
+/// occurrence's own frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PickMode {
+    Face,
+    Axis,
+    Frame,
+}
+
+impl PickMode {
+    /// The mode by its word, as `Pick as` takes it.
+    pub(crate) fn of(word: &str) -> Result<PickMode, String> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "face" => Ok(PickMode::Face),
+            "axis" | "edge" => Ok(PickMode::Axis),
+            "frame" | "origin" => Ok(PickMode::Frame),
+            other => Err(format!("{other:?} is no pick: pick a face, an axis or a frame")),
+        }
+    }
+}
+
+/// What a pick is: a face; the edge of that face running along block axis `along`, on the
+/// `positive` or negative side of block axis `side`; or the occurrence's own frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PickKind {
+    Face,
+    Axis {
+        along: usize,
+        side: usize,
+        positive: bool,
+    },
+    Frame,
+}
+
+/// A face picked in the view: the occurrence, the block, the face, where the ray met it and what
+/// the pick takes from it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pick {
     pub(crate) slot: SlotId,
@@ -549,16 +868,35 @@ pub(crate) struct Pick {
     pub(crate) block_name: String,
     pub(crate) face: Face,
     pub(crate) point_mm: V3,
+    pub(crate) kind: PickKind,
+}
+
+fn axis_word(k: usize) -> &'static str {
+    ["x", "y", "z"][k.min(2)]
 }
 
 impl Pick {
     pub(crate) fn text(&self) -> String {
+        let what = match self.kind {
+            PickKind::Face => format!("{} {}", self.block_name, self.face.word()),
+            PickKind::Axis {
+                along,
+                side,
+                positive,
+            } => format!(
+                "{} {} edge along {} at {}{}",
+                self.block_name,
+                self.face.word(),
+                axis_word(along),
+                if positive { "+" } else { "-" },
+                axis_word(side)
+            ),
+            PickKind::Frame => "origin frame".to_owned(),
+        };
         format!(
-            "occurrence {} ({}) {} {} at ({}, {}, {}) mm",
+            "occurrence {} ({}) {what} at ({}, {}, {}) mm",
             self.number,
             self.design,
-            self.block_name,
-            self.face.word(),
             mm(self.point_mm[0]),
             mm(self.point_mm[1]),
             mm(self.point_mm[2])
@@ -631,6 +969,53 @@ pub(crate) fn face_frame(pick: &Pick, block: &Block, outward: bool) -> Frame {
     }
 }
 
+/// The frame a pick gives its side of a mate, in the occurrence's own frame (metres). A face is
+/// [`face_frame`]. An axis is the picked edge: at its midpoint, its z axis along the edge (the
+/// block's + direction, the same for both sides, so a hinge or a slide runs along the two edges
+/// together) and its x axis the face's outward normal on the `first` side and inward on the
+/// other, so the two faces close face to face about the hinge. A frame is the occurrence's own
+/// origin and axes.
+pub(crate) fn pick_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
+    match pick.kind {
+        PickKind::Face => face_frame(pick, block, first),
+        PickKind::Axis {
+            along,
+            side,
+            positive,
+        } => {
+            let axes = block.axes();
+            let normal = scale(axes[pick.face.axis], pick.face.sign());
+            let z = axes[along];
+            let x = if first { normal } else { scale(normal, -1.0) };
+            let y = cross(z, x);
+            let sign = if positive { 1.0 } else { -1.0 };
+            let middle = add(
+                add(block.centre, scale(normal, block.half[pick.face.axis])),
+                scale(axes[side], sign * block.half[side]),
+            );
+            Frame {
+                name: Text::from(
+                    format!(
+                        "{} {} edge along {} at {}{}",
+                        pick.block_name,
+                        pick.face.word(),
+                        axis_word(along),
+                        if positive { "+" } else { "-" },
+                        axis_word(side)
+                    )
+                    .as_str(),
+                ),
+                pose: Pose::at(middle.map(|v| Coordinate::binary(v / 1e3)))
+                    .turned_to(rotation_of(x, y, z)),
+            }
+        }
+        PickKind::Frame => Frame {
+            name: Text::from("origin"),
+            pose: Pose::IDENTITY,
+        },
+    }
+}
+
 /// What `Mate` makes of the two picks: its kind, the joint's limits as typed (millimetres or
 /// degrees) and the play across it (millimetres).
 #[derive(Clone, Debug, PartialEq)]
@@ -640,9 +1025,13 @@ pub(crate) struct MateSpec {
     pub(crate) play_mm: Decimal,
 }
 
-/// A kind by its word.
+/// A kind by its word: a hinge is revolute and a slide prismatic.
 pub(crate) fn kind(word: &str) -> Result<MateKind, String> {
-    let word = word.trim().to_ascii_lowercase();
+    let word = match word.trim().to_ascii_lowercase().as_str() {
+        "hinge" => "revolute".to_owned(),
+        "slide" | "sliding" => "prismatic".to_owned(),
+        other => other.to_owned(),
+    };
     MateKind::ALL
         .into_iter()
         .find(|k| k.word() == word)
@@ -718,12 +1107,12 @@ pub(crate) fn mate(
     let made = Mate {
         a: Attachment {
             path: vec![a.slot],
-            frame: face_frame(a, a_block, true),
+            frame: pick_frame(a, a_block, true),
             envelope: None,
         },
         b: Attachment {
             path: vec![b.slot],
-            frame: face_frame(b, b_block, false),
+            frame: pick_frame(b, b_block, false),
             envelope: None,
         },
         kind: spec.kind,
@@ -767,8 +1156,9 @@ pub(crate) fn mate(
         op.apply(&mut probe).map_err(|e| e.to_string())?;
     }
     // The poses the mates solve to, written beside them so every view and a reopen place the
-    // occurrences there.
-    let solved = poses(&probe, placement, &Travel::new())?;
+    // occurrences there. A loop that does not close is traced to its mates, this one named new.
+    let key: MateKey = (vec![a.slot], vec![b.slot]);
+    let solved = poses_tracing(&probe, placement, &Travel::new(), doc, Some(&key))?;
     let frame = probe
         .resolve(&Occurrence {
             placement,
@@ -838,6 +1228,18 @@ pub(crate) fn poses(
     placement: SlotId,
     travel: &Travel,
 ) -> Result<BTreeMap<SlotId, Pose>, String> {
+    poses_tracing(doc, placement, travel, doc, None)
+}
+
+/// [`poses`], a conflict traced to the mates as `numbers_from` numbers them, `new` being the mate
+/// a pending edit adds.
+fn poses_tracing(
+    doc: &Document,
+    placement: SlotId,
+    travel: &Travel,
+    numbers_from: &Document,
+    new: Option<&MateKey>,
+) -> Result<BTreeMap<SlotId, Pose>, String> {
     let all = members(doc, placement);
     let mut out = BTreeMap::new();
     for m in &all {
@@ -864,7 +1266,10 @@ pub(crate) fn poses(
             continue;
         }
         let found = solve::solve(doc, placement, &vec![m.slot], travel).map_err(|e| {
-            format!("the mates do not place the assembly: {}", described(doc, placement, &e))
+            format!(
+                "the mates do not place the assembly: {}",
+                described(numbers_from, placement, &e, new)
+            )
         })?;
         for (path, pose) in found.poses {
             if let [slot] = path.as_slice()
@@ -877,8 +1282,14 @@ pub(crate) fn poses(
     Ok(out)
 }
 
-/// A solve's refusal, its occurrences by number.
-fn described(doc: &Document, placement: SlotId, e: &solve::SolveError) -> String {
+/// A solve's refusal, its occurrences and mates by number as `doc` numbers them; `new` is the
+/// mate a pending edit adds, named as such. A conflict is traced to every mate of its loop.
+fn described(
+    doc: &Document,
+    placement: SlotId,
+    e: &solve::SolveError,
+    new: Option<&MateKey>,
+) -> String {
     let numbers: BTreeMap<SlotId, usize> = members(doc, placement)
         .into_iter()
         .map(|m| (m.slot, m.number))
@@ -889,14 +1300,26 @@ fn described(doc: &Document, placement: SlotId, e: &solve::SolveError) -> String
             .map_or_else(|| format!("{slot:?}"), |n| format!("occurrence {n}")),
         _ => format!("{path:?}"),
     };
+    let held: Vec<MateKey> = doc
+        .placements
+        .get(&placement)
+        .map(|p| p.mates.iter().map(|m| (m.a.path.clone(), m.b.path.clone())).collect())
+        .unwrap_or_default();
+    let mate = |key: &MateKey| {
+        let pair = format!("{}–{}", name(key.0.as_slice()), name(key.1.as_slice()));
+        if new == Some(key) {
+            format!("the new mate ({pair})")
+        } else {
+            match held.iter().position(|k| k == key) {
+                Some(i) => format!("mate {} ({pair})", i + 1),
+                None => format!("the mate {pair}"),
+            }
+        }
+    };
     match e {
         solve::SolveError::Conflict(c) => format!(
-            "the mates {} place {} {} mm and {:.4}° apart",
-            c.mates
-                .iter()
-                .map(|(a, b)| format!("{}–{}", name(a.as_slice()), name(b.as_slice())))
-                .collect::<Vec<_>>()
-                .join(", "),
+            "conflict: {} place {} {} mm and {:.4}° apart",
+            c.mates.iter().map(&mate).collect::<Vec<_>>().join(", "),
             name(c.occurrence.as_slice()),
             mm(c.distance_m * 1e3),
             c.angle_deg
@@ -908,6 +1331,135 @@ fn described(doc: &Document, placement: SlotId, e: &solve::SolveError) -> String
         ),
         other => other.to_string(),
     }
+}
+
+/// The freedoms the mates leave, by occurrence: the ground of each mated group, how many
+/// freedoms the mates on an occurrence's chain from that ground leave it, and the Kutzbach count
+/// `6 (n − 1) − Σ (6 − f)` the mated occurrences keep together (negative: over-constrained). An
+/// occurrence no mate names is held where it was placed. Solved with every joint at zero.
+pub(crate) fn freedoms(doc: &Document, placement: SlotId) -> Result<String, String> {
+    let all = members(doc, placement);
+    if all.is_empty() {
+        return Ok("The assembly has no occurrence yet.".to_owned());
+    }
+    let mates = doc
+        .placements
+        .get(&placement)
+        .map(|p| p.mates.clone())
+        .unwrap_or_default();
+    let mut chain: BTreeMap<SlotId, (u32, usize)> = BTreeMap::new();
+    let mut mobility = None;
+    for m in &all {
+        let named = mates
+            .iter()
+            .any(|x| x.a.path == [m.slot] || x.b.path == [m.slot]);
+        if !named || chain.contains_key(&m.slot) {
+            continue;
+        }
+        let found = solve::solve(doc, placement, &vec![m.slot], &Travel::new()).map_err(|e| {
+            format!(
+                "the mates do not place the assembly: {}",
+                described(doc, placement, &e, None)
+            )
+        })?;
+        chain.insert(m.slot, (0, m.number));
+        for (path, f) in &found.chain_freedoms {
+            if let [slot] = path.as_slice()
+                && *slot != m.slot
+            {
+                chain.insert(*slot, (*f, m.number));
+            }
+        }
+        mobility = Some(found.mobility);
+    }
+    let mut out: Vec<String> = all
+        .iter()
+        .map(|m| match chain.get(&m.slot) {
+            None => format!("occurrence {}: unmated, held where it was placed", m.number),
+            Some((_, ground)) if *ground == m.number => {
+                format!("occurrence {}: ground of its group", m.number)
+            }
+            Some((f, ground)) => format!(
+                "occurrence {}: {f} freedom(s) from occurrence {ground}",
+                m.number
+            ),
+        })
+        .collect();
+    match mobility {
+        Some(m) if m < 0 => out.push(format!("the mated occurrences are over-constrained by {}", -m)),
+        Some(m) => out.push(format!("the mated occurrences keep {m} freedom(s)")),
+        None => {}
+    }
+    Ok(out.join(" · "))
+}
+
+/// Where the definition places each occurrence, every joint at zero: its origin in the
+/// assembly's frame (millimetres) and where its x and z axes point.
+pub(crate) fn solved_text(doc: &Document, placement: SlotId) -> Result<String, String> {
+    let frame = doc
+        .resolve(&Occurrence {
+            placement,
+            path: Vec::new(),
+        })
+        .map_err(|e| e.to_string())?
+        .pose;
+    let solved = poses(doc, placement, &Travel::new())?;
+    let back = inverse(&frame);
+    let three = |v: V3| format!("({}, {}, {})", mm(v[0]), mm(v[1]), mm(v[2]));
+    Ok(members(doc, placement)
+        .iter()
+        .filter_map(|m| {
+            let pose = back.compose(solved.get(&m.slot)?);
+            let at = pose.metres().map(|v| v * 1e3);
+            Some(format!(
+                "occurrence {} at {} mm, x {}, z {}",
+                m.number,
+                three(at),
+                three(rotate(pose.rotation, [1.0, 0.0, 0.0])),
+                three(rotate(pose.rotation, [0.0, 0.0, 1.0]))
+            ))
+        })
+        .collect::<Vec<_>>()
+        .join(" · "))
+}
+
+/// An exploded view of `boxes`: each occurrence carried `by_mm` straight out from the middle of
+/// the assembly, along the line from that middle to its own. A view only: the design, its solve
+/// and what is derived from it never see it.
+pub(crate) fn exploded(boxes: &[WorldBox], by_mm: f64) -> Vec<WorldBox> {
+    let mut middles: BTreeMap<SlotId, (V3, usize)> = BTreeMap::new();
+    for b in boxes {
+        let e = middles.entry(b.slot).or_insert(([0.0; 3], 0));
+        e.0 = add(e.0, b.centre);
+        e.1 += 1;
+    }
+    let middles: BTreeMap<SlotId, V3> = middles
+        .into_iter()
+        .map(|(slot, (sum, n))| (slot, scale(sum, 1.0 / n as f64)))
+        .collect();
+    if middles.is_empty() {
+        return Vec::new();
+    }
+    let whole = scale(
+        middles.values().fold([0.0; 3], |a, b| add(a, *b)),
+        1.0 / middles.len() as f64,
+    );
+    boxes
+        .iter()
+        .map(|b| {
+            let out = sub(middles[&b.slot], whole);
+            let length = dot(out, out).sqrt();
+            let dir = if length > 1e-9 {
+                scale(out, 1.0 / length)
+            } else {
+                [0.0, 0.0, 1.0]
+            };
+            WorldBox {
+                centre: add(b.centre, scale(dir, by_mm)),
+                ..b.clone()
+            }
+        })
+        .collect()
 }
 
 /// A travelling mate: its number among the assembly's mates, its key, kind and limits in the
@@ -1063,12 +1615,36 @@ pub(crate) fn world_boxes(
     out
 }
 
-/// The face the ray from `from` along `dir` meets first.
-pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3) -> Option<Pick> {
+/// What the ray from `from` along `dir` meets first, taken as `mode` says: the face, the edge of
+/// that face nearest the point it met, or the occurrence's frame.
+pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Option<Pick> {
     let (t, face, b) = boxes
         .iter()
         .filter_map(|b| b.entered_by(from, dir).map(|(t, face)| (t, face, b)))
         .min_by(|x, y| x.0.total_cmp(&y.0))?;
+    let point_mm = add(from, scale(dir, t));
+    let kind = match mode {
+        PickMode::Face => PickKind::Face,
+        PickMode::Frame => PickKind::Frame,
+        PickMode::Axis => {
+            let local = [0, 1, 2].map(|k| dot(sub(point_mm, b.centre), b.axes[k]));
+            let (i, j) = ((face.axis + 1) % 3, (face.axis + 2) % 3);
+            // The edges along i stand at ±half_j, those along j at ±half_i: the nearer wins.
+            if b.half[j] - local[j].abs() <= b.half[i] - local[i].abs() {
+                PickKind::Axis {
+                    along: i,
+                    side: j,
+                    positive: local[j] >= 0.0,
+                }
+            } else {
+                PickKind::Axis {
+                    along: j,
+                    side: i,
+                    positive: local[i] >= 0.0,
+                }
+            }
+        }
+    };
     Some(Pick {
         slot: b.slot,
         number: b.number,
@@ -1076,7 +1652,8 @@ pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3) -> Option<Pick> {
         block: b.block,
         block_name: b.name.clone(),
         face,
-        point_mm: add(from, scale(dir, t)),
+        point_mm,
+        kind,
     })
 }
 

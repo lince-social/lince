@@ -30,7 +30,10 @@
 //! **`--suite ailuros-provider`** configures external tools the machine has installed outside
 //! Lince (ngspice and Icarus Verilog) through the Tools view: its case's `provider` lines copy them
 //! into the run's HOME and it stops by name where one is missing, so it is never part of `ailuros`
-//! or `all`. `.github/ailuros-installed.sh` runs it in its `provided` mode.
+//! or `all`. `.github/ailuros-installed.sh` runs it in its `provided` mode. **`--suite
+//! ailuros-kicad`** does the same for the builder's own `kicad-cli` and then runs the independent
+//! KiCad check on the published Divider; it needs a reviewed KiCad 10 on PATH (the
+//! `ailuros-tools` nix shell has one).
 //!
 //! Every selection's report carries that invocation, and what the run does not measure, as
 //! `notes` ([`notes`]): a passing case never has to be read as more than it checked.
@@ -408,8 +411,24 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-protoboard.case"),
     ),
     (
+        "ailuros-access.case",
+        include_str!("../../cases/ailuros-access.case"),
+    ),
+    (
+        "ailuros-bench-views.case",
+        include_str!("../../cases/ailuros-bench-views.case"),
+    ),
+    (
+        "ailuros-requirements.case",
+        include_str!("../../cases/ailuros-requirements.case"),
+    ),
+    (
         "ailuros-tools-provider.case",
         include_str!("../../cases/ailuros-tools-provider.case"),
+    ),
+    (
+        "ailuros-kicad-check.case",
+        include_str!("../../cases/ailuros-kicad-check.case"),
     ),
     (
         "ailuros-commodity.case",
@@ -1416,6 +1435,7 @@ mod tests {
             "fiote",
             "ailuros-scale",
             "ailuros-provider",
+            "ailuros-kicad",
         ] {
             assert!(
                 select(&all, tag)
@@ -1435,6 +1455,7 @@ mod tests {
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
         // A case that needs separately installed tools runs only where they were installed.
         assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
+        assert!(!names.contains(&"ailuros_kicad_check"), "{names:?}");
         let (whole, _) = select(&all, "all").expect("the whole suite");
         assert!(whole.iter().all(|c| c.providers.is_empty()), "no provider case in all");
         assert_eq!(
@@ -1470,6 +1491,9 @@ mod tests {
             "ailuros_blank_project_reopen",
             "ailuros_blank_project_recovered",
             "ailuros_protoboard",
+            "ailuros_access",
+            "ailuros_bench_views",
+            "ailuros_requirements",
         ];
         assert_eq!(
             &names[1..=fast.len()],

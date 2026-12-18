@@ -454,8 +454,8 @@ fn handoff(shared: &Rc<Shared>) -> String {
         Ok(handoff) => format!(
             "Handoff for project {} at revision {} · {} path(s) travel · {} payload(s) \
                  withheld: {} · {} notice(s) must travel · {} blocked operation(s): {} · \
-                 operations checked: {} · no device is activated by any of it; the editable \
-                 project stays here.",
+                 operations checked: {} · Requirements: {}{} · no device is activated by any of \
+                 it; the editable project stays here.",
             handoff.project,
             handoff.revision,
             handoff.include.len(),
@@ -482,7 +482,13 @@ fn handoff(shared: &Rc<Shared>) -> String {
                 .iter()
                 .map(|check| format!("{} {}", check.operation, check.status))
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
+            handoff.requirements,
+            if handoff.requirements.accepts() {
+                ""
+            } else {
+                " · not acceptable: a requirement is contradicted"
+            }
         ),
         // No delivery can be prepared yet; the review says what the recipient would still need,
         // which is the thing a builder has to act on.
@@ -841,21 +847,38 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
             *shared.accepted.borrow_mut() = accepted;
             said
         }
-        Written::Changed(why) => format!(
-            "Not written: the destination changed since it was read ({why}). Reopen it, compare \
-             both alternatives and save again. The draft is intact."
-        ),
-        Written::Refused(why) => format!(
-            "Not written: the write grant does not cover it ({why}). Press Choose destination to \
-             grant another place, which saves there. The draft is intact."
-        ),
-        Written::Failed(why) => {
-            format!("Not written ({why}). The destination is as it was and the draft is intact.")
-        }
+        other => not_written(&other),
     };
     *shared.work.receipt.borrow_mut() = Some(said.clone());
     shared.changed(w);
     view.say(w, said);
+}
+
+/// The way on from every save the destination did not accept.
+const ELSEWHERE: &str = "Press Choose destination to save the draft to another place.";
+
+/// What a save the destination did not accept says: why, that nothing there was overwritten and
+/// the draft is intact, and the way on ([`ELSEWHERE`]). Access is rechecked here, at publication:
+/// a grant withdrawn, a place gone with its device, or a file another program saved since it was
+/// read each refuses this write rather than overwriting or losing anything.
+fn not_written(written: &Written) -> String {
+    match written {
+        Written::Accepted { .. } => {
+            "The revision was written and flushed through its grant.".to_owned()
+        }
+        Written::Changed(why) => format!(
+            "Not written: the destination is not as it was read ({why}). Nothing there was \
+             overwritten and the draft is intact. {ELSEWHERE} Open both to compare them."
+        ),
+        Written::Refused(why) => format!(
+            "Not written: the destination cannot be written through its grant ({why}). The \
+             draft is intact. {ELSEWHERE} The new grant is used from then on."
+        ),
+        Written::Failed(why) => format!(
+            "Not written ({why}). The destination is as it was and the draft is intact. \
+             {ELSEWHERE} Or press Save revision again once the place is back and writable."
+        ),
+    }
 }
 
 /// What adopting the accepted revision did, after `written` (what the destination accepted).
@@ -1145,4 +1168,32 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
         ))
     });
     section
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_save_not_accepted_keeps_the_draft_and_names_the_way_on() {
+        let refused = [
+            Written::Changed(Arc::from("The file changed on disk since it was opened")),
+            Written::Changed(Arc::from("The file was removed from disk since it was opened")),
+            Written::Refused(Arc::from("The grant was withdrawn")),
+            Written::Failed(Arc::from("No such file or directory (os error 2)")),
+        ];
+        for written in &refused {
+            let said = not_written(written);
+            assert!(said.starts_with("Not written"), "{said}");
+            assert!(said.contains("draft is intact. Press Choose destination"), "{said}");
+        }
+        // Each says why, in the destination's own words.
+        let changed = not_written(&refused[0]);
+        assert!(changed.contains("(The file changed on disk since it was opened)"), "{changed}");
+        let failed = not_written(&refused[3]);
+        assert!(failed.contains("(No such file or directory (os error 2))"), "{failed}");
+        // An external edit is never called overwritten, and an accepted save is no refusal.
+        assert!(changed.contains("Nothing there was overwritten"), "{changed}");
+        assert!(!not_written(&Written::Accepted { hash: 1 }).starts_with("Not written"));
+    }
 }

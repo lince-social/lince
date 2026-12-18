@@ -40,6 +40,7 @@ wait for label "Ailuros Project notice" in "Ailuros Project" value "Focused elec
 key Down
 key Escape
 expect button "Go to selection" in "Ailuros Project" focused
+expect button "Go to selection" in "Ailuros Project" ringed
 
 # A measured value is selectable text: it takes the focus like a control.
 click label "Meter reading" in "Ailuros Project"

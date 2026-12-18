@@ -298,6 +298,8 @@ struct Run<'a> {
     recipient: bool,
     /// The places `revoke` withdrew write permission from, with what they had.
     revoked: Revoked,
+    /// The places `detach` moved out of reach, to be put back.
+    detached: Detached,
     /// The paths the case's grants name, resolved inside the run's scratch HOME.
     grants: Vec<(super::case::GrantMode, PathBuf)>,
 }
@@ -328,6 +330,77 @@ impl Drop for Revoked {
     fn drop(&mut self) {
         self.restore();
     }
+}
+
+/// Places a case's `detach` steps moved out of reach, each with where it went: put back when the
+/// case ends ([`Detached::restore`], and on drop), last detached first.
+#[derive(Default)]
+struct Detached(Vec<(PathBuf, PathBuf)>);
+
+impl Detached {
+    fn restore(&mut self) {
+        while let Some((place, away)) = self.0.pop() {
+            let _ = std::fs::rename(&away, &place);
+        }
+    }
+}
+
+impl Drop for Detached {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Moves `path` out of reach, as an unplugged device takes its files: renamed to a hidden sibling
+/// on the same file system, so nothing is copied or lost. The place must be there, must not be a
+/// link, and its hidden sibling must not exist yet. Where it went.
+fn detach_at(path: &Path, detached: &mut Detached) -> Result<PathBuf, String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to detach ({e})", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link; detach names the place itself",
+            path.display()
+        ));
+    }
+    let name = path
+        .file_name()
+        .ok_or_else(|| format!("{} names no place", path.display()))?;
+    let mut hidden = std::ffi::OsString::from(".");
+    hidden.push(name);
+    hidden.push(".detached");
+    let away = path.with_file_name(hidden);
+    if std::fs::symlink_metadata(&away).is_ok() {
+        return Err(format!("{} is already there", away.display()));
+    }
+    std::fs::rename(path, &away).map_err(|e| format!("{}: {e}", path.display()))?;
+    detached.0.push((path.to_path_buf(), away.clone()));
+    Ok(away)
+}
+
+/// Appends one line to the file `path`, as another program saving there would. The file must be
+/// there, must be a file and must not be a link. Its size before and after.
+fn alter_at(path: &Path) -> Result<(u64, u64), String> {
+    use std::io::Write;
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to alter ({e})", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "{} is not a file; alter names one file",
+            path.display()
+        ));
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    file.write_all(b"\nedited by another program\n")
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let after = std::fs::metadata(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .len();
+    Ok((meta.len(), after))
 }
 
 /// Withdraws write permission from `path`: a folder becomes `0o555`, a file `0o444`. The place
@@ -1343,6 +1416,14 @@ impl Run<'_> {
                     )),
                 },
                 State::Focused => is(s.found.focused, format!("{t} does not have the keyboard")),
+                State::Ringed => is(
+                    s.found.ringed,
+                    if s.found.focused {
+                        format!("{t} has the keyboard but no visible focus ring")
+                    } else {
+                        format!("{t} does not have the keyboard")
+                    },
+                ),
                 State::Checked(on) => is(
                     s.found.checked == Some(*on),
                     format!("{t} is {}", if *on { "not checked" } else { "checked" }),
@@ -1536,6 +1617,28 @@ impl Run<'_> {
         let mode = revoke_at(&home.join(place), &mut self.revoked)
             .map_err(|why| format!("revoke \"{place}\": {why}"))?;
         Ok(Some(json!({ "place": place, "mode": format!("{mode:o}") })))
+    }
+
+    /// `alter "file"`: a concurrent external edit of one file of the run's scratch HOME
+    /// ([`alter_at`]). It stays: another program's save is not undone.
+    fn alter(&mut self, file: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("alter: the case has no HOME")?;
+        let (before, after) =
+            alter_at(&home.join(file)).map_err(|why| format!("alter \"{file}\": {why}"))?;
+        Ok(Some(json!({ "file": file, "bytes_before": before, "bytes_after": after })))
+    }
+
+    /// `detach "place"`: one place of the run's scratch HOME moved out of reach ([`detach_at`]);
+    /// put back when the case ends.
+    fn detach(&mut self, place: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("detach: the case has no HOME")?;
+        detach_at(&home.join(place), &mut self.detached)
+            .map_err(|why| format!("detach \"{place}\": {why}"))?;
+        Ok(Some(json!({ "place": place, "detached": true })))
     }
 
     /// `digest "path"`: the BLAKE3 digest of a file of the run's scratch HOME, typed into the
@@ -1974,6 +2077,8 @@ impl Run<'_> {
             Step::Relaunch => self.relaunch(),
             Step::Digest(file) => self.digest(file),
             Step::Revoke(place) => self.revoke(place),
+            Step::Alter(file) => self.alter(file),
+            Step::Detach(place) => self.detach(place),
         }
     }
 }
@@ -2253,11 +2358,14 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         origin: read_origin(case),
         recipient: case.recipient,
         revoked: Revoked::default(),
+        detached: Detached::default(),
         grants: granted(case),
     };
     let record = carry_out(case, deadline, &mut run);
     // Every place a `revoke` step made read-only gets its own permissions back.
     run.revoked.restore();
+    // Every place a `detach` step took away is put back where it was.
+    run.detached.restore();
     record
 }
 
@@ -2716,6 +2824,39 @@ mod tests {
             assert_eq!(mode(&site), 0o555);
         }
         assert_eq!(mode(&site), folder_was);
+    }
+
+    #[test]
+    fn an_alter_edits_a_file_from_outside_and_a_detach_comes_back_when_the_case_ends() {
+        let home = tempfile::tempdir().expect("a HOME");
+        let site = home.path().join("other");
+        std::fs::create_dir(&site).expect("a folder");
+        let file = site.join("Head.ailuros");
+        std::fs::write(&file, b"bytes").expect("a file");
+
+        // Another program's save: the file grows and is not the bytes it was.
+        assert_eq!(alter_at(&file), Ok((5, 32)));
+        assert_ne!(std::fs::read(&file).expect("there"), b"bytes");
+        assert!(alter_at(&site).expect_err("a folder").contains("not a file"));
+        assert!(alter_at(&home.path().join("absent")).is_err());
+
+        // The device is gone: nothing at the place, nothing copied, the bytes kept aside.
+        let mut detached = Detached::default();
+        let away = detach_at(&site, &mut detached).expect("detached");
+        assert!(std::fs::symlink_metadata(&site).is_err());
+        assert_eq!(away, home.path().join(".other.detached"));
+        assert!(away.join("Head.ailuros").is_file());
+        let twice = detach_at(&site, &mut detached).expect_err("gone already");
+        assert!(twice.contains("not there to detach"), "{twice}");
+        detached.restore();
+        assert!(file.is_file() && std::fs::symlink_metadata(&away).is_err());
+        // Dropped unrestored, it comes back too.
+        {
+            let mut dropped = Detached::default();
+            detach_at(&site, &mut dropped).expect("detached");
+            assert!(!site.exists());
+        }
+        assert!(file.is_file());
     }
 
     #[test]

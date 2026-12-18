@@ -1,0 +1,66 @@
+# Ailuros · access rechecked at publication (`Authoring.lingua`, "Recheck access at execution and
+# publication. Handle a revoked grant, lost device, closed view and concurrent external edit with a
+# recoverable explanation."). A concurrent external edit and a lost storage device, each refused
+# at the destination with nothing overwritten, the draft intact and the way on named, and that way
+# taken. A revoked grant is `ailuros-blank-project-reopen.case`; a view closed during a run is
+# `ailuros-castle-views.case`; keys, focus, the Edit panel bounds and the narrow switch are
+# `ailuros-narrow.case`.
+#
+# `alter` and `detach` act outside the edit path, as another program and an unplugged drive would:
+# the program is told nothing. The detached place comes back when the case ends.
+case ailuros_access
+tags interface ailuros
+timeout 60
+data "ailuros-access"
+grant create "ailuros-access/Head.ailuros"
+grant create "ailuros-access-other/Head.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+
+# The first save: the picker grants exactly the one new file.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-access"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-access"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+
+# Another program saves the same file. The next save is refused at publication: nothing there is
+# overwritten, the draft is intact, and the explanation names the way on.
+alter "ailuros-access/Head.ailuros"
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Not written: the destination is not as it was read (The file changed on disk since it was opened). Nothing there was overwritten and the draft is intact. Press Choose destination to save the draft to another place.*"
+# Refused again, not retried over it: the external edit still stands.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" value "Not written: the destination is not as it was read (*). *Press Choose destination*"
+
+# The way on: another place, granted here, holds the draft.
+click button "Choose destination" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-access-other"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-access-other"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+
+# The device holding that place is unplugged. The save is refused with the draft intact and the
+# same way on.
+detach "ailuros-access-other"
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Not written*draft is intact. Press Choose destination to save the draft to another place.*"

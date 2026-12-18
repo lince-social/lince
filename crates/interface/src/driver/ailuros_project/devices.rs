@@ -240,6 +240,41 @@ fn current(shared: &Shared) -> Result<(String, ObjectRef, Binding), String> {
 }
 
 /// The live session this view runs for `placement` under `session`, if it is still running.
+/// How this view's live session of `placement` under `session` stands, in the words `Bound unit`
+/// shows: watching; ended without Stop live view (by a refusal, a lost device or a change of
+/// access), with the reason the session reported last (`reason`, the live view's status); or
+/// present and inactive when this view never watched it or stopped it.
+fn live_state(
+    bench: &Bench,
+    item: ItemId,
+    project: &ProjectId,
+    placement: &str,
+    session: u32,
+    reason: Option<&str>,
+) -> String {
+    let mine = bench.live.borrow().iter().rev().find_map(|l| {
+        let same = l.item == item
+            && &l.project == project
+            && l.placement == placement
+            && l.session == session;
+        same.then(|| l.running())
+    });
+    match mine {
+        Some(true) => "watching live in this view".to_owned(),
+        Some(false) => {
+            let reason = reason
+                .map(|r| r.trim().trim_end_matches('.'))
+                .filter(|r| !r.is_empty())
+                .unwrap_or("no reason was reported");
+            format!(
+                "the live session ended: {reason}. Press Watch live to attach again once the \
+                 device is reachable; the binding is kept"
+            )
+        }
+        None => "present and inactive · binding and reopening enable nothing".to_owned(),
+    }
+}
+
 fn watching(
     bench: &Bench,
     item: ItemId,
@@ -708,17 +743,20 @@ fn answers(
                 return Arc::from("none");
             };
             let _ = w.get(shared.turn);
-            let _ = follow(w, &p);
+            let reason = follow(w, &p).map(|(_, status)| status);
             let (id, _, binding) = match current(&shared) {
                 Ok(found) => found,
                 Err(why) => return Arc::from(why),
             };
             let bench = bench(w);
-            let state = if watching(&bench, v.item, &shared.project, &id, binding.session) {
-                "watching live in this view"
-            } else {
-                "present and inactive · binding and reopening enable nothing"
-            };
+            let state = live_state(
+                &bench,
+                v.item,
+                &shared.project,
+                &id,
+                binding.session,
+                reason.as_deref(),
+            );
             Arc::from(format!(
                 "{} · Karma device {} · {} on Signal {} · {state} · a second unit inherits neither \
                  this one's access nor its calibration",
@@ -1124,6 +1162,49 @@ mod tests {
     use lince_ailuros_project::session::{SaveOutcome, Seed};
     use lince_av::feed::observation::Verdict;
     use serde_json::{Value as J, json};
+
+    /// Authoring 50, a lost device: a live session of this view, placement and session that
+    /// closed without Stop live view says it ended, with the reason the session reported, and
+    /// how to attach again; a running one is watching; another view, another session or a
+    /// stopped one (its entry removed) is present and inactive.
+    #[test]
+    fn bench_live_session_lost_without_stop_names_its_reason() {
+        let project = ProjectId("p".to_owned());
+        let bench = Bench::default();
+        let (running, _held) = mpsc::channel::<()>(1);
+        let (lost, gone) = mpsc::channel::<()>(1);
+        drop(gone);
+        let live = |item, session, stop| Live {
+            item,
+            project: project.clone(),
+            placement: "slot-1".to_owned(),
+            session,
+            stop,
+        };
+        bench.live.borrow_mut().push(live(1, 3, running));
+        bench.live.borrow_mut().push(live(2, 3, lost));
+        let reason = Some("The device stopped answering: connection reset.");
+        assert_eq!(
+            live_state(&bench, 1, &project, "slot-1", 3, reason),
+            "watching live in this view"
+        );
+        assert_eq!(
+            live_state(&bench, 2, &project, "slot-1", 3, reason),
+            "the live session ended: The device stopped answering: connection reset. Press \
+             Watch live to attach again once the device is reachable; the binding is kept"
+        );
+        assert_eq!(
+            live_state(&bench, 2, &project, "slot-1", 3, None),
+            "the live session ended: no reason was reported. Press Watch live to attach again \
+             once the device is reachable; the binding is kept"
+        );
+        for (item, session) in [(3, 3), (2, 4)] {
+            assert_eq!(
+                live_state(&bench, item, &project, "slot-1", session, reason),
+                "present and inactive · binding and reopening enable nothing"
+            );
+        }
+    }
 
     /// A row of Karma's live device list, as `form::rows` hands it to the device choice.
     fn row(id: u64, data: J) -> form::Row {

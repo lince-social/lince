@@ -139,6 +139,8 @@ pub enum State {
     /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
     Other(String),
     Focused,
+    /// `ringed`: it has the keyboard and its focus is visible, the ring drawn around it.
+    Ringed,
     Checked(bool),
     Expanded(bool),
     Selected(bool),
@@ -274,6 +276,14 @@ pub enum Step {
     /// a write would. A fault injected outside the edit path: the program is told nothing, and
     /// the place's own permissions come back when the case ends.
     Revoke(String),
+    /// `alter "file"`: one line is appended to a file of the run's scratch HOME, as another
+    /// program saving there while the case has it open would: a concurrent external edit. A fault
+    /// injected outside the edit path: the program is told nothing, and the change stays.
+    Alter(String),
+    /// `detach "place"`: one place of the run's scratch HOME is moved out of reach, as a storage
+    /// device unplugged would take it. A fault injected outside the edit path: the program is told
+    /// nothing, and the place comes back where it was when the case ends.
+    Detach(String),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
@@ -557,6 +567,7 @@ impl Reader {
             "value" => State::Value(self.text("the value")?),
             "other" => State::Other(self.text("the text it must no longer show")?),
             "focused" => State::Focused,
+            "ringed" => State::Ringed,
             "checked" => State::Checked(true),
             "unchecked" => State::Checked(false),
             "expanded" => State::Expanded(true),
@@ -626,7 +637,7 @@ impl Reader {
             }
             other => {
                 return Err(format!(
-                    "{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                    "{other} is not a state: use shown, absent, value \"…\", focused, ringed, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, number N within T, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
                 ));
             }
         })
@@ -984,6 +995,24 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 Some(Step::Revoke(place))
+            }
+            "alter" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "alter names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Alter(file))
+            }
+            "detach" => {
+                let place = r.text("the place, relative to HOME").map_err(at)?;
+                if !inside_home(&place) {
+                    return Err(at(
+                        "detach names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Detach(place))
             }
             "digest" => {
                 let file = r.text("the file, relative to HOME").map_err(at)?;
@@ -1400,6 +1429,21 @@ mod tests {
         assert_eq!(revoked.steps[0].step, Step::Revoke("ailuros-blank-site".into()));
         assert!(parse("r.case", "revoke \"/etc\"\n").is_err());
         assert!(parse("r.case", "revoke \"../x\"\n").is_err());
+        // Visible focus is its own state: the keyboard is there and its ring is drawn.
+        let ringed = parse("f.case", "expect button \"Inspector\" ringed\n").expect("ringed");
+        assert!(
+            matches!(&ringed.steps[0].step, Step::Expect(_, State::Ringed)),
+            "{:?}",
+            ringed.steps[0].step
+        );
+        // `alter` and `detach` name places inside HOME too.
+        let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
+        assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));
+        let detached = parse("d.case", "detach \"other\"\n").expect("a detach");
+        assert_eq!(detached.steps[0].step, Step::Detach("other".into()));
+        for bad in ["alter \"/etc/passwd\"\n", "alter \"../x\"\n", "detach \"/mnt\"\n"] {
+            assert!(parse("x.case", bad).is_err(), "{bad}");
+        }
         // A provider is a head line: it comes before the steps.
         assert!(parse("l.case", "key Tab\nprovider \"ngspice\"\n").is_err());
     }

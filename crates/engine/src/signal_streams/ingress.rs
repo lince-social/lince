@@ -176,6 +176,21 @@ impl PublisherSession {
         }
         let epoch = metadata.epoch.clone();
         let sequence = metadata.sequence;
+        // An authenticated device's frame carries who signed it and where its capture lies on
+        // the receiver's clock, so the session showing it never takes either from the frame.
+        let source = match &self.credential {
+            Credential::Device(identity) => Some(ailuros::receiver::Sourced {
+                device: identity.device().to_owned(),
+                key_epoch: identity.key_epoch(),
+                received: engine.ailuros_receiver.receive_picture(
+                    identity.device(),
+                    identity.key_epoch(),
+                    sequence,
+                    metadata.captured_at,
+                ),
+            }),
+            Credential::Token { .. } => None,
+        };
         let maximum_capture_age = (matches!(&self.credential, Credential::Device(_))
             && metadata.content_type == "image/jpeg")
             .then_some(Duration::from_secs(5));
@@ -194,6 +209,7 @@ impl PublisherSession {
                         bytes.to_vec(),
                         maximum_capture_age,
                         authenticated_iroh,
+                        source,
                     )
                     .await
             })

@@ -56,6 +56,7 @@ fn snapshot(sequence: u64, [w, h]: [u32; 2]) -> Snapshot {
         status: "Live".into(),
         value: Some(Arc::new(Value {
             authenticated_iroh: true,
+            source: None,
             metadata: Metadata {
                 epoch: "offline".into(),
                 sequence,

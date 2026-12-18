@@ -395,19 +395,51 @@ impl Receiver {
     /// Map one arrival of `endpoint`'s reading `sequence`, stamped `issued_at` Unix seconds,
     /// into the receiver's clock now.
     pub fn receive(&self, endpoint: &str, epoch: i64, sequence: i64, issued_at: i64) -> Received {
-        let arrival_ns = self.now_ns();
         let device_ns = u64::try_from(issued_at)
             .unwrap_or(0)
             .saturating_mul(Mapping::READINGS_QUANTUM_NS);
+        self.arrive(endpoint.to_owned(), Mapping::readings, epoch, sequence, device_ns)
+    }
+
+    /// Map one arrival of `device`'s camera frame `sequence`, stamped `captured_at` Unix
+    /// milliseconds on the device, into the receiver's clock now (Ailuros 03: the receiver
+    /// supplies the session with the frame's timing). Pictures keep a mapping of their own,
+    /// because their stamps are a thousand times finer than a reading's.
+    pub fn receive_picture(
+        &self,
+        device: &str,
+        epoch: i64,
+        sequence: u64,
+        captured_at: i64,
+    ) -> Received {
+        let device_ns = u64::try_from(captured_at)
+            .unwrap_or(0)
+            .saturating_mul(Mapping::PICTURE_QUANTUM_NS);
+        self.arrive(
+            format!("picture:{device}"),
+            Mapping::pictures,
+            epoch,
+            i64::try_from(sequence).unwrap_or(i64::MAX),
+            device_ns,
+        )
+    }
+
+    fn arrive(
+        &self,
+        key: String,
+        fresh: fn() -> Mapping,
+        epoch: i64,
+        sequence: i64,
+        device_ns: u64,
+    ) -> Received {
+        let arrival_ns = self.now_ns();
         let mut endpoints = self
             .endpoints
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let entry = endpoints
-            .entry(endpoint.to_owned())
-            .or_insert_with(|| (epoch, Mapping::readings()));
+        let entry = endpoints.entry(key).or_insert_with(|| (epoch, fresh()));
         if entry.0 != epoch {
-            *entry = (epoch, Mapping::readings());
+            *entry = (epoch, fresh());
         }
         let before = entry.1.resets();
         let (order, timing) = entry.1.capture(sequence, device_ns, arrival_ns);
@@ -417,6 +449,18 @@ impl Receiver {
             clock_reset: entry.1.resets() > before,
         }
     }
+}
+
+/// Who sent one camera frame and where its capture lies on the receiver's clock: what the
+/// authenticated Ailuros ingress puts beside the frame for the session that shows it (Ailuros
+/// 03). Set by the receiver alone, never read from the frame's own metadata.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sourced {
+    /// The enrolled device whose key signed the stream.
+    pub device: String,
+    /// The key epoch it signed under.
+    pub key_epoch: i64,
+    pub received: Received,
 }
 
 #[cfg(test)]
@@ -549,5 +593,34 @@ mod tests {
         assert!(!mapping.reset_seen());
         mapping.observe(5_000 * MS, 10_020 * MS);
         assert!(mapping.reset_seen());
+    }
+
+    /// Ailuros 03: a camera frame's capture is mapped at millisecond resolution, so its bound is
+    /// half a millisecond on a quiet link rather than the half second of a reading, and pictures
+    /// keep their own mapping beside the same device's readings.
+    #[test]
+    fn a_picture_is_placed_to_half_a_millisecond_and_keeps_its_own_mapping() {
+        let clock = nucleus::execution::Execution::new([4; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            // Captured 40 ms before it arrived.
+            let first = receiver.receive_picture("r_cam", 1, 1, 1_900_000_000_210);
+            assert_eq!(first.order, Order::Advanced);
+            assert_eq!(first.timing.offset_ns, 40_000_000);
+            assert_eq!(first.timing.error_ns, 500_000, "half of one millisecond");
+            assert!(first.fresh_for(receiver.now_ns(), 100_000_000).is_ok());
+            // The same device's reading is fitted apart, at its own one-second quantum.
+            let reading = receiver.receive("r_cam", 1, 1, 1_900_000_000);
+            assert_eq!(reading.timing.error_ns, 500_000_000);
+            // 60 ms later the next frame, captured 30 ms after the first and 70 ms before it
+            // arrived: the least delay is still 40 ms, so it is placed 30 ms after the first.
+            clock.set_time(1_900_000_000_310).unwrap();
+            let second = receiver.receive_picture("r_cam", 1, 2, 1_900_000_000_240);
+            assert_eq!(second.order, Order::Advanced);
+            assert_eq!(
+                second.timing.monotonic_ns - first.timing.monotonic_ns,
+                30_000_000
+            );
+        });
     }
 }

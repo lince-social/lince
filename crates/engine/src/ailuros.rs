@@ -68,6 +68,27 @@ impl StreamIdentity {
     pub(crate) fn signal(&self) -> &str {
         &self.signal
     }
+
+    /// The enrolled device whose key signed the stream.
+    pub(crate) fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The key epoch the stream was signed under.
+    pub(crate) fn key_epoch(&self) -> i64 {
+        self.key_epoch
+    }
+}
+
+/// An enrolled device as this Cell knows it now, for resolving a project's binding locally
+/// (Ailuros 03 "Resolve a live binding locally"). No key, token or grant is part of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Enrolled {
+    pub device: String,
+    pub signal: String,
+    pub key_epoch: i64,
+    pub enabled: bool,
+    pub expired: bool,
 }
 
 fn hexadecimal(value: &str) -> bool {
@@ -96,6 +117,22 @@ impl StreamProof {
 }
 
 impl Engine {
+    /// The enrolled device `device` as this Cell holds it now, or `None` when this Cell never
+    /// enrolled it: a binding saved elsewhere resolves here only against a local enrolment.
+    pub async fn ailuros_enrolled(&self, device: &str) -> Result<Option<Enrolled>, EngineError> {
+        let mut connection = self.store.pool.acquire().await?;
+        let now = nucleus::execution::now().timestamp();
+        Ok(store::signal_endpoints::get_on(&mut connection, device)
+            .await?
+            .map(|endpoint| Enrolled {
+                device: endpoint.uid,
+                signal: endpoint.signal_uid,
+                key_epoch: endpoint.credential_epoch,
+                enabled: endpoint.enabled,
+                expired: endpoint.expires_at <= now,
+            }))
+    }
+
     pub async fn ailuros_stream_challenge(&self) -> Result<(String, String), EngineError> {
         let mut nonce = [0_u8; 32];
         getrandom::fill(&mut nonce).map_err(|_| invalid("Secure randomness unavailable"))?;

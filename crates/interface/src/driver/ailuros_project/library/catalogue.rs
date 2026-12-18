@@ -11,9 +11,19 @@
 //! Laboratory's catalogue showcases ([`crate::driver::parts::opened`]).
 //!
 //! **Search and inspection** are the catalogue's own ([`lince_ecad::catalogue`]): text, a typed
-//! parameter range in the unit the library's profile gives it, and a package; each hit says its
-//! revision and whether it imports. `Inspect library part` (`Library/Key`) lists its pins, pads,
-//! roles, model pins, the rights of each file and what is missing.
+//! parameter range, and a package; each hit says its revision and whether it imports.
+//! `Inspect library part` (`Library/Key`) lists its pins, pads, roles, model pins, the rights of
+//! each file and what is missing.
+//!
+//! **A range end is typed with its unit, and shown before it is searched with.** `Parameter from`
+//! and `Parameter to` are Lince value fields: `4.7 kΩ`, SI prefixes, case-sensitive, the unit
+//! required ([`parse_quantity`]). Enter in either, or the first `Search library` after either
+//! changed, shows the parsed range under `Parameter range` and searches nothing; a search applies
+//! only the range shown for the text the fields hold now. The end must be in the unit the
+//! library's profile gives the parameter, and is refused, not converted, otherwise. The
+//! catalogue's own dialect (`4k7`, `10K`, `4R7`, no unit) reads only the library's values
+//! ([`catalogue::Quantity::parse`]); it never reads typed text, and where a refused end is one that
+//! dialect would read, both readings are named.
 //!
 //! **Keeping is the offline copy.** `Keep part` writes the inspected part's fork
 //! (`electronics/parts/<library>/<key>/fork.json`, [`lince_ailuros_project::parts`]): its pinned
@@ -38,6 +48,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::bench::parse_quantity;
 use lince_ailuros_project::parts as kept;
 use lince_ailuros_project::session::Edit;
 use lince_content::reactive::RtExt;
@@ -71,6 +82,9 @@ pub(crate) struct Parts {
     copy: RefCell<Option<LibraryCopy>>,
     /// The last search's lines, or why it was refused.
     found: RefCell<Option<Result<Vec<String>, String>>>,
+    /// The `Parameter from` and `Parameter to` texts last shown, trimmed, and the line they were
+    /// shown as: a search applies a range only when the fields still hold these texts.
+    range: RefCell<Option<((String, String), String)>>,
     /// The part last inspected: its lines and its closure.
     inspected: RefCell<Option<(Vec<String>, Package)>>,
     /// The update under review.
@@ -374,6 +388,64 @@ fn finish(w: &mut World, view: &Rc<Castle>, making: Rc<Making>) {
     );
 }
 
+/// One end of the parameter range as a Lince value field reads it: its value and unit symbol, or
+/// `None` when it is left empty.
+fn typed_end(label: &str, text: &str) -> Result<Option<(f64, String)>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let q =
+        parse_quantity(text).map_err(|why| format!("{label}: {text} was not accepted · {why}"))?;
+    Ok(Some((q.value, q.unit)))
+}
+
+/// One typed end of the range on parameter `name`, whose profile gives it `unit`. Typed text is
+/// read as a Lince value field and must already be in `unit`: it is refused, not converted,
+/// otherwise. The catalogue's dialect is consulted only to name what it would have read.
+fn range_end(
+    label: &str,
+    text: &str,
+    name: &str,
+    unit: catalogue::Unit,
+) -> Result<Option<catalogue::Quantity>, String> {
+    match typed_end(label, text) {
+        Ok(None) => Ok(None),
+        Ok(Some((value, typed))) if typed == unit.symbol() => {
+            Ok(Some(catalogue::Quantity::new(value, unit)))
+        }
+        Ok(Some((_, typed))) => Err(format!(
+            "{label}: {} is in {typed}, but {name} is in {}; a range is not converted",
+            text.trim(),
+            unit.symbol()
+        )),
+        Err(why) => Err(match catalogue::Quantity::parse(text, unit) {
+            Ok(dialect) => format!(
+                "{why} · the library's own values would read {} as {dialect}; a typed value \
+                 states its unit",
+                text.trim()
+            ),
+            Err(_) => why,
+        }),
+    }
+}
+
+/// The line the typed range is shown as before a search applies it.
+fn range_line(from: &str, to: &str) -> String {
+    let end = |label: &str, text: &str| match typed_end(label, text) {
+        Ok(None) => format!("{label}: open"),
+        Ok(Some((value, unit))) => format!("{label}: {} is {value} {unit}", text.trim()),
+        Err(why) => why,
+    };
+    format!("{} · {}", end("Parameter from", from), end("Parameter to", to))
+}
+
+/// Shows the range `from` and `to` give under `Parameter range`, and remembers the texts shown.
+fn show_range(parts: &Parts, from: &str, to: &str) {
+    let texts = (from.trim().to_owned(), to.trim().to_owned());
+    *parts.range.borrow_mut() = Some((texts, range_line(from, to)));
+}
+
 /// The search the fields describe, read against `cat`'s profile.
 fn query(cat: &catalogue::Catalogue, texts: &[String; 5]) -> Result<Query, String> {
     let [text, parameter, from, to, package] = texts;
@@ -393,16 +465,9 @@ fn query(cat: &catalogue::Catalogue, texts: &[String; 5]) -> Result<Query, Strin
                 .find(|p| p.field == name)
                 .map(|p| p.unit)
                 .ok_or_else(|| format!("the library types no parameter named {name}"))?;
-            let end = |t: &String| {
-                given(t)
-                    .map(|t| catalogue::Quantity::parse(&t, unit))
-                    .transpose()
-            };
-            Some(Range {
-                name,
-                min: end(from)?,
-                max: end(to)?,
-            })
+            let min = range_end("Parameter from", from, &name, unit)?;
+            let max = range_end("Parameter to", to, &name, unit)?;
+            Some(Range { name, min, max })
         }
     };
     Ok(Query {
@@ -464,6 +529,18 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         field(w, row, "Parameter to", "", 70.),
         field(w, row, "Catalogue package", "", 110.),
     ];
+    // Enter in a range end shows the range both ends give.
+    for end in [fields[2], fields[3]] {
+        let v = view.clone();
+        look::on_submit(w, end, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return;
+            };
+            let [from, to] = [fields[2], fields[3]].map(|f| look::field_text(w, f));
+            show_range(&shared.work.library.parts, &from, &to);
+            shared.changed(w);
+        });
+    }
     {
         let v = view.clone();
         look::button(w, row, "Search library", move |w| {
@@ -474,6 +551,19 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open a parts library first.");
             };
             let texts = fields.map(|f| look::field_text(w, f));
+            // A range is searched with only once it has been shown for the text typed now.
+            let ends = (texts[2].trim().to_owned(), texts[3].trim().to_owned());
+            let parts = &shared.work.library.parts;
+            let seen = parts.range.borrow().as_ref().map(|(shown, _)| shown) == Some(&ends);
+            if !(ends.0.is_empty() && ends.1.is_empty()) && !seen {
+                show_range(parts, &texts[2], &texts[3]);
+                shared.changed(w);
+                return v.say(
+                    w,
+                    "The typed range is shown under Parameter range; nothing was searched. Press \
+                     Search library again to search with it.",
+                );
+            }
             background(
                 w,
                 &v,
@@ -524,6 +614,19 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     view.say(w, said);
                 },
             );
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Parameter range", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match shared.work.library.parts.range.borrow().as_ref() {
+                None => "no range typed · type each end with its unit, such as 4.7 kΩ".to_owned(),
+                Some((_, line)) => line.clone(),
+            })
         });
     }
     {
@@ -1118,6 +1221,43 @@ fn kept_parts(shared: &Shared) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A range end is read as a Lince value field, shown before any search, and checked against
+    /// the profile's unit at the search: `4 kΩ` is 4000 Ω; `1 V` is refused for a resistance and
+    /// not converted; `4k`, which the library's own dialect reads as 4 kΩ, is refused and both
+    /// readings are named.
+    #[test]
+    fn a_range_end_states_its_unit_and_is_shown_before_it_is_searched_with() {
+        assert_eq!(
+            range_line("4 kΩ", " 20 kΩ "),
+            "Parameter from: 4 kΩ is 4000 Ω · Parameter to: 20 kΩ is 20000 Ω"
+        );
+        assert_eq!(range_line("1 V", ""), "Parameter from: 1 V is 1 V · Parameter to: open");
+        let ohm = catalogue::Unit::Ohm;
+        assert_eq!(
+            range_end("Parameter from", "4.7 kΩ", "Resistance", ohm),
+            Ok(Some(catalogue::Quantity::new(4700.0, ohm)))
+        );
+        assert_eq!(range_end("Parameter to", " ", "Resistance", ohm), Ok(None));
+        assert_eq!(
+            range_end("Parameter from", "1 V", "Resistance", ohm),
+            Err(
+                "Parameter from: 1 V is in V, but Resistance is in Ω; a range is not converted"
+                    .to_owned()
+            )
+        );
+        let bare = range_end("Parameter from", "4k", "Resistance", ohm).expect_err("no unit");
+        assert!(bare.starts_with("Parameter from: 4k was not accepted · "), "{bare}");
+        assert!(bare.contains("explicit unit"), "{bare}");
+        assert!(
+            bare.ends_with("the library's own values would read 4k as 4 kΩ; a typed value states \
+                 its unit"),
+            "{bare}"
+        );
+        // The dialect still reads the library's own values, untouched by the typed convention.
+        let dialect = catalogue::Quantity::parse("4k7", ohm).expect("the dialect reads 4k7");
+        assert!((dialect.value - 4700.0).abs() < 1e-9, "{}", dialect.value);
+    }
 
     #[test]
     fn a_part_is_named_as_library_and_key() {

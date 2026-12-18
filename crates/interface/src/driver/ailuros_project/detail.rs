@@ -20,6 +20,15 @@
 //! **A pin is never silently lowered.** Asking for an internal probe on a pinned timer shows the
 //! conflict and offers `Run in detail` as a temporary explicit override; `Return` restores the pin
 //! when its conditions still hold.
+//!
+//! **Requests are not probes and not loads** (Fidelity, "A visible probe, an attached electrical
+//! load and a request for measurement are distinct"). Accepting the override records the copy's
+//! internal current request as a consumer ([`fidelity::Consumer`]); `Close probe display` ends its
+//! subscription while the meter the experiment attached stays in the circuit until `Detach
+//! meter`; `Add hidden assertion` keeps a requested current that no display shows. `Return`
+//! removes the inspection's own request and goes back to the timed light only when that
+//! substitute still supplies everything requested across its boundary ([`fidelity::replaceable`]);
+//! otherwise the copy stays in detail and says which consumer holds it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,7 +39,66 @@ use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 
+use lince_ailuros_project::fidelity::{self, Consumer};
+
 use super::{Castle, describe, group};
+
+/// The timed light the room is pinned to, as `Blink.lingua`'s policy states it: what it supplies
+/// across the lamp's boundary is the light, and nothing electrical.
+const TIMED_LIGHT: &str = r#"{
+  "schema": "ailuros.fidelity/1",
+  "scope": ["home", "hall", "lamp-01"],
+  "domain": "electrical",
+  "selection": "pin",
+  "alternative": "timed-light",
+  "basis": "assumed",
+  "source_study": "blink-circuit",
+  "required_outputs": ["light"],
+  "inputs": {"enabled": "hall-power"},
+  "outputs": {"light": "lens-emission"},
+  "settings": {
+    "on_ns": 500000000,
+    "off_ns": 500000000,
+    "starts_on": true,
+    "power_loss": "off-and-reset"
+  },
+  "state_map": "schmitt-rc-phase/1"
+}
+"#;
+
+/// The id of copy `index`'s internal current request.
+fn request_id(index: usize) -> String {
+    format!("copy {} internal current", index + 1)
+}
+
+/// The id of copy `index`'s hidden assertion.
+fn assertion_id(index: usize) -> String {
+    format!("copy {} hidden assertion", index + 1)
+}
+
+/// Whether copy `index` may go back to the timed light: everything its active consumers still
+/// request crosses the substitute's boundary. Refused naming each missing output and who asks.
+fn may_return(consumers: &[Consumer], index: usize) -> Result<(), String> {
+    let prefix = format!("copy {} ", index + 1);
+    let own: Vec<Consumer> = consumers
+        .iter()
+        .filter(|c| c.id().starts_with(&prefix))
+        .cloned()
+        .collect();
+    let (timed, _) = fidelity::Policy::read(TIMED_LIGHT.as_bytes()).map_err(|e| e.to_string())?;
+    fidelity::replaceable(&timed, &fidelity::demand(&own)).map_err(|missing| {
+        let askers: Vec<&str> = own
+            .iter()
+            .filter(|c| c.active() && c.outputs().iter().any(|o| missing.contains(o)))
+            .map(Consumer::id)
+            .collect();
+        format!(
+            "the timed light does not supply {} across its boundary, still requested by {}",
+            missing.join(", "),
+            askers.join(", ")
+        )
+    })
+}
 
 /// The five controls, in the order the Inspector shows them.
 pub(crate) const CONTROLS: [&str; 5] = [
@@ -87,6 +155,8 @@ pub(crate) struct Detail {
     requested: Cell<bool>,
     /// The copy whose internals are open for inspection.
     entered: Cell<Option<usize>>,
+    /// Who requests what of each copy now: internal requests, open displays, hidden assertions.
+    consumers: RefCell<Vec<Consumer>>,
 }
 
 impl Detail {
@@ -100,6 +170,7 @@ impl Detail {
             temporary: RefCell::default(),
             requested: Cell::new(false),
             entered: Cell::new(None),
+            consumers: RefCell::default(),
         }
     }
 
@@ -119,6 +190,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     policies(w, section, view);
     simplify(w, section, view);
     navigation(w, section, view);
+    requests(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Simulation detail", move |w| detail_text(w, &v));
@@ -306,6 +378,15 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 && let Some(index) = detail.entered.get()
             {
                 *detail.temporary.borrow_mut() = Some((BEHAVIOR, Policy::Pin));
+                // The probe's request, apart from any load the experiment attaches.
+                let mut consumers = detail.consumers.borrow_mut();
+                consumers.retain(|c| c.id() != request_id(index));
+                consumers.push(Consumer::Meter {
+                    id: request_id(index),
+                    closed: false,
+                    outputs: vec!["light".to_owned(), "current".to_owned()],
+                });
+                drop(consumers);
                 let said = match super::lamps::detail(w, &shared, index) {
                     Ok(volts) => format!(
                         "Accepted the temporary override for copy {}: its circuit is solved in \
@@ -506,6 +587,31 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let detail = &shared.work.detail;
             let entered = detail.entered.take();
             detail.requested.set(false);
+            // The inspection's own request ends with it; what others request stays.
+            if let Some(index) = entered {
+                detail
+                    .consumers
+                    .borrow_mut()
+                    .retain(|c| c.id() != request_id(index));
+            }
+            let held = entered.and_then(|index| {
+                may_return(&detail.consumers.borrow(), index)
+                    .err()
+                    .map(|why| (index, why))
+            });
+            if let Some((index, why)) = held {
+                // The copy cannot go back to the substitute: it stays in detail, entered, under
+                // its override.
+                detail.entered.set(Some(index));
+                shared.changed(w);
+                return v.say(
+                    w,
+                    format!(
+                        "Copy {} stays in detail: {why}. Remove that request, then Return.",
+                        index + 1
+                    ),
+                );
+            }
             let restored = detail.temporary.borrow_mut().take();
             let said = match restored {
                 Some((at, policy)) => {
@@ -550,6 +656,66 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
 }
 
+/// `Close probe display`, `Add hidden assertion` and `Remove hidden assertion` on the entered
+/// copy: requests, not loads.
+fn requests(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    for label in ["Close probe display", "Add hidden assertion", "Remove hidden assertion"] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let detail = &shared.work.detail;
+            let Some(index) = detail.entered.get() else {
+                return v.say(w, format!("Enter a copy first: {label} acts on the copy entered."));
+            };
+            let said = {
+                let mut consumers = detail.consumers.borrow_mut();
+                match label {
+                    "Close probe display" => {
+                        match consumers.iter_mut().find(|c| c.id() == request_id(index)) {
+                            Some(Consumer::Meter { closed, .. }) => {
+                                *closed = true;
+                                format!(
+                                    "Closed the probe display of copy {}: its subscription ended. \
+                                     A meter attached in the experiment stays in the circuit \
+                                     until Detach meter.",
+                                    index + 1
+                                )
+                            }
+                            _ => format!("Copy {} has no probe display open.", index + 1),
+                        }
+                    }
+                    "Add hidden assertion" => {
+                        consumers.retain(|c| c.id() != assertion_id(index));
+                        consumers.push(Consumer::Assertion {
+                            id: assertion_id(index),
+                            outputs: vec!["current".to_owned()],
+                        });
+                        format!(
+                            "A hidden assertion now requests copy {}'s current; no display \
+                             shows it, and it keeps its output requested.",
+                            index + 1
+                        )
+                    }
+                    _ => {
+                        let before = consumers.len();
+                        consumers.retain(|c| c.id() != assertion_id(index));
+                        if consumers.len() < before {
+                            format!("Removed copy {}'s hidden assertion.", index + 1)
+                        } else {
+                            format!("Copy {} has no hidden assertion.", index + 1)
+                        }
+                    }
+                }
+            };
+            shared.changed(w);
+            v.say(w, said);
+        });
+    }
+}
+
 /// What is running, who consumes it, what is inherited and why.
 fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
@@ -569,6 +735,15 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         if detail.policies.borrow().iter().any(|p| *p == Policy::Pin) {
             each.push("a pinned study");
         }
+        let requests: Vec<String> = detail
+            .consumers
+            .borrow()
+            .iter()
+            .filter(|c| c.active())
+            .map(|c| format!("{} ({})", c.id(), c.outputs().join(", ")))
+            .collect();
+        let mut each: Vec<String> = each.into_iter().map(str::to_owned).collect();
+        each.extend(requests);
         if each.is_empty() {
             "nobody".to_owned()
         } else {
@@ -626,4 +801,41 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
             ""
         }
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fidelity line 48: an open current request holds a copy in detail; closing its display
+    /// ends that subscription; a hidden assertion keeps the current requested and holds the copy
+    /// alone; with only light requested the timed light's boundary matches again.
+    #[test]
+    fn a_copy_returns_to_the_timed_light_only_when_its_boundary_still_matches() {
+        let mut consumers = vec![Consumer::Meter {
+            id: request_id(0),
+            closed: false,
+            outputs: vec!["light".to_owned(), "current".to_owned()],
+        }];
+        let held = may_return(&consumers, 0).unwrap_err();
+        assert!(held.contains("does not supply current"), "{held}");
+        assert!(held.contains("copy 1 internal current"), "{held}");
+        assert_eq!(may_return(&consumers, 1), Ok(()), "another copy is not held");
+        if let Consumer::Meter { closed, .. } = &mut consumers[0] {
+            *closed = true;
+        }
+        assert_eq!(may_return(&consumers, 0), Ok(()), "a closed display requests nothing");
+        consumers.push(Consumer::Assertion {
+            id: assertion_id(0),
+            outputs: vec!["current".to_owned()],
+        });
+        let hidden = may_return(&consumers, 0).unwrap_err();
+        assert!(hidden.contains("copy 1 hidden assertion"), "{hidden}");
+        consumers.retain(|c| c.id() != assertion_id(0));
+        consumers.push(Consumer::Assertion {
+            id: assertion_id(0),
+            outputs: vec!["light".to_owned()],
+        });
+        assert_eq!(may_return(&consumers, 0), Ok(()), "light crosses the boundary");
+    }
 }

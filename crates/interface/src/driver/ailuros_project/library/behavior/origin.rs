@@ -640,10 +640,12 @@ mod tests {
         assert!(Family::parse("Transistor").is_err());
     }
 
-    /// A local copy of J1_Test, read from the Divider package's own library: every pin, pad and
-    /// the measured outline come back, the copy carries its own name, and written under J1's
-    /// name it is J1 byte for byte. A copy under the original name, and of a part the library
-    /// lacks, are refused.
+    /// The Divider package's J1_Test was not drawn in New component, and is refused, not copied
+    /// in part. Its footprint is the very text New component writes (the footprint writer follows
+    /// that Record's layout), so the footprint check passes; its symbol is not: its pins are
+    /// 5.08 mm long with their ends at x = 7.62 mm, where New component draws 2.54 mm pins ending
+    /// at 5.08 mm on that body, and it names no footprint. The refusal names pin 1, the first
+    /// difference. A copy under the original name, and of a part the library lacks, are refused.
     #[test]
     fn a_local_copy_of_a_library_part_writes_back_the_original() {
         let files = divider_files();
@@ -653,23 +655,15 @@ mod tests {
         )
         .expect("the tables resolve");
         let none = |_: &str| -> Result<Option<[[i64; 2]; 3]>, String> { Ok(None) };
-        let copy = local_copy(&files, &library, "J1_Test", "J1_Copy", &none);
-        // The Divider's J1 was written by New component's own writer, or it is refused by name.
-        match copy {
-            Ok(copy) => {
-                assert_eq!(copy.name, "J1_Copy");
-                assert_eq!(copy.pins.len(), 3);
-                assert_eq!(copy.pads.len(), 3);
-                let mut back = copy.clone();
-                back.name = "J1_Test".to_owned();
-                let held = String::from_utf8(
-                    files[&library.footprint_file("J1_Test")].clone(),
-                )
-                .expect("UTF-8");
-                assert_eq!(back.footprint_text(), held);
-            }
-            Err(why) => assert!(why.contains("drawn elsewhere or edited since"), "{why}"),
-        }
+        let why = local_copy(&files, &library, "J1_Test", "J1_Copy", &none)
+            .expect_err("J1_Test was drawn elsewhere");
+        assert!(
+            why.starts_with(
+                "J1_Test's symbol differs from what New component writes for it (pin 1): it was \
+                 drawn elsewhere or edited since"
+            ),
+            "{why}"
+        );
         let same = local_copy(&files, &library, "J1_Test", "J1_Test", &none)
             .expect_err("a copy needs its own name");
         assert!(same.contains("needs a name of its own"), "{same}");

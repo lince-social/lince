@@ -1859,7 +1859,7 @@ pub(in crate::session) fn download_titled(
         whole,
         "Import a folder instead",
         &format!("Import {name} from a folder"),
-        look::SMALL,
+        true,
         |_| "".into(),
         move |w, body| {
             let row = buttons(w, body);

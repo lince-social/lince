@@ -12,7 +12,7 @@
 //!   is, stated in this record ([`PowerLink`]) and read with its demand, idle draw, startup peak,
 //!   least rail and current limits, an unstated one said as unknown.
 //!
-//! **This record keeps what no other owner does** ([`SystemRecord`], `system/system.json`): the
+//! **This record keeps what no other owner does** ([`SystemRecord`], `assembly/system.json`): the
 //! host the project runs on, which power part each placement is, the services and where each
 //! runs, and a proposed exchange. It names no key, token, grant or credential.
 //!
@@ -43,7 +43,7 @@ use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
 
 /// The record's package path.
-pub const PATH: &str = "system/system.json";
+pub const PATH: &str = "assembly/system.json";
 /// The schema this build reads and writes.
 pub const SCHEMA: &str = "lince.system/1";
 /// What a part boots from when it needs no other part: the firmware it holds itself.
@@ -240,7 +240,7 @@ pub struct Exchange {
     pub reason: String,
 }
 
-/// `system/system.json`.
+/// `assembly/system.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SystemRecord {
@@ -908,10 +908,10 @@ pub fn offline(
     Ok(lost)
 }
 
-/// The family `system/system.json` belongs to, written whole through `Edit::Source`.
+/// The family `assembly/system.json` belongs to, written whole through `Edit::Source`.
 pub static SYSTEM: Family = Family {
     id: "system",
-    directory: "system/",
+    directory: "assembly/",
     extensions: &["system.json"],
     role: Role::Source,
     operations: &[

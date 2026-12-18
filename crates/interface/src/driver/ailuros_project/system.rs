@@ -6,7 +6,7 @@
 //! modules and the service assignments. `State host` names the computer the project runs on;
 //! `Link power part` says which part of `bench/power.json` a placement's module is; `Assign
 //! service` and `Remove service` say where each service runs and which modules it needs. All of it
-//! is kept in `system/system.json`, one guarded, undoable edit each.
+//! is kept in `assembly/system.json`, one guarded, undoable edit each.
 //!
 //! `Describe part` describes a module as an independently replaceable part — a host, removable
 //! storage, a display, a sensor head, a network adapter or a drive controller — with its

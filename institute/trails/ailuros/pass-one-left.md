@@ -48,7 +48,7 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 
 ## Reopened by the manager
 
-- **15 lines 6 and 18** (24b024943): interface `system.rs` `keep()` stages `Edit::Source` at `system/system.json`. `Edit::Source` accepts only the eleven version 1 directories, so every System change is refused. Fix: move `system::PATH` and the family to `assembly/system.json`, move its samples in `tests/sources.rs` / `tests/writers.rs`, make the tests stage through `keep`.
+- **15 lines 6 and 18**: fixed in the next commit; the record moved to `assembly/system.json`.
 
 ## Plans handed back for the next open box of each owner (no code written)
 

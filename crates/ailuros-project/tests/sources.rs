@@ -536,7 +536,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             b"{\"schema\": \"ailuros.recipe/1\", \"checks\": []}",
         ),
         ("bench/power.json", b"{\"schema\": \"lince.bench-power/9\"}"),
-        ("system/system.json", b"{\"schema\": \"lince.system/9\"}"),
+        ("assembly/system.json", b"{\"schema\": \"lince.system/9\"}"),
         // A solid record of another schema, and one whose part is not the part its path names.
         (
             "mechanical/plate.solid.json",

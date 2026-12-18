@@ -379,6 +379,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-sketch.case"),
     ),
     (
+        "ailuros-solids.case",
+        include_str!("../../cases/ailuros-solids.case"),
+    ),
+    (
         "ailuros-open-example.case",
         include_str!("../../cases/ailuros-open-example.case"),
     ),
@@ -1486,6 +1490,7 @@ mod tests {
             "ailuros_edit_in_ide",
             "ailuros_bracket_part",
             "ailuros_sketch",
+            "ailuros_solids",
             "ailuros_open_example",
             "ailuros_connectors",
             "ailuros_loaded_probe",
@@ -1527,9 +1532,29 @@ mod tests {
         for case in fast {
             assert!(run.contains(&case), "{case} is in the fast interface run");
         }
-        for apart in ["ailuros_commodity", "ailuros_custom", "blink_room"] {
+        for apart in [
+            "ailuros_commodity",
+            "ailuros_commodity_reopen",
+            "ailuros_custom",
+            "blink_room",
+        ] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
         }
+        // `all` is unchanged for every other case: the Protein case first, then every bundled
+        // interface case once, in bundled order, whether or not it belongs to Ailuros.
+        let interface: Vec<&str> = all
+            .iter()
+            .filter(|c| c.tags.iter().any(|t| t == "interface"))
+            .map(|c| c.name.as_str())
+            .filter(|n| *n != requirements::MANDATORY)
+            .collect();
+        assert_eq!(run[0], requirements::MANDATORY);
+        assert_eq!(&run[1..], &interface[..], "all runs the interface cases in order");
+        // A free-form tag runs its cases but ties nothing, which is why `ailuros` is a selection:
+        // the journeys' own tag starts no tie and no Protein case.
+        let (journeys, untied) = select(&all, AILUROS_JOURNEY).expect("the journeys' tag");
+        assert!(untied.is_empty(), "a tag ties nothing");
+        assert_ne!(journeys[0].name, requirements::MANDATORY);
         // The Ailuros Record has its UID, so its five ties landed together with their `covers`
         // lines (`Authoring.lingua`): each of the five cases claims exactly its own requirement,
         // every other Ailuros case claims none, and nothing is left proposed.

@@ -1,0 +1,95 @@
+# Ailuros 04 · solids, datums and sheet metal (`04-solids.lingua`: "Build solids by extrusion,
+# revolution, Boolean operations, drilling, rounding, shelling and patterns. Support several
+# bodies, named datums and sections. Extend the sheet metal tools to relate a folded carrier and
+# its flat drawing to the same bends and stock."), through the installed controls alone: the
+# Part group's `Solid command` field and `Add solid feature` button.
+#
+# Every expected value is a hand calculation, not one the editor reported earlier. For 2 mm stock
+# 40 mm wide, K = 0.5, flanges of 60 and 30 mm about one 90° bend of inside radius 3 mm:
+# - the bend allowance is (3 + 0.5 × 2) × π/2 = 6.2832 mm, so the flat blank is
+#   60 + 6.2832 + 30 = 96.2832 mm long and its bend line lies half way through the allowance, at
+#   60 + 3.1416 = 63.1416 mm;
+# - the folded section is 2 × (60 + 30 + (3 + 2/2) × π/2) = 192.5664 mm²;
+# - with 3 mm stock both follow: (3 + 1.5) × π/2 = 7.0686, a blank of 97.0686 mm with its bend line
+#   at 63.5343 mm, and a section of 3 × (90 + 4.5 × π/2) = 291.2058 mm².
+case ailuros_solids
+tags interface ailuros
+timeout 180
+recipient
+data "ailuros-solids"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Solids"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Solids · unsaved draft"
+wait for group "Part" in "Ailuros Project"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "bracket"
+click button "New part" in "Ailuros Project"
+wait for label "Sheet metal" in "Ailuros Project" value "no sheet: type sheet PLANE thickness MM width MM length MM k K"
+wait for label "Bodies" in "Ailuros Project" value "no body yet"
+
+# A named upright datum through the origin: feature 2.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "datum plane side tilt 90"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · add a datum-plane named side*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# The strip on it, named, and its one flange: features 3 and 4.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "sheet side thickness 2 width 40 length 60 k 0.5 as strip"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · add a sheet named strip on 2/plane:base*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "flange strip length 30 radius 3 angle 90"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · add a flange on 3/edge:end*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# The folded carrier and its flat blank, from the one statement of stock and bend.
+wait for label "Sheet metal" in "Ailuros Project" value "strip (3): stock 2 mm × 40 mm wide, K 0.5 · flat blank 96.2832 × 40 mm · bend lines at 63.1416 mm (R 3, 90°) · folded section 192.5664 mm² · the blank refolds to the same flanges"
+wait for label "Bodies" in "Ailuros Project" value "1 body(ies): strip (3) sheet · 1 step(s) for the kernel"
+
+# Thicker stock moves both views at once.
+click field "Feature" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "thickness_mm"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Edit dimension" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · set thickness_mm of feature 3 to 3 mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Sheet metal" in "Ailuros Project" value "strip (3): stock 3 mm × 40 mm wide, K 0.5 · flat blank 97.0686 × 40 mm · bend lines at 63.5343 mm (R 3, 90°) · folded section 291.2058 mm² · the blank refolds to the same flanges"
+
+# A flange states its bend in full, and the part is unchanged when it does not.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "flange strip length 20 radius 2"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: *a flange needs angle_deg*The part is unchanged."
+
+# A new name keeps every reference.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "name 3 carrier"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · name feature 3 carrier*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Sheet metal" in "Ailuros Project" value "carrier (3): stock 3 mm*"
+wait for label "Bodies" in "Ailuros Project" value "1 body(ies): carrier (3) sheet*"

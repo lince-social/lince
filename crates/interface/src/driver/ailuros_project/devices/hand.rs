@@ -20,7 +20,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use lince_av::feed::observation::{Lease, Scope, SensorRef};
+use lince_av::feed::observation::{Capture, Lease, Scope, SensorRef};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_hand_input::PointerGesture;
@@ -33,41 +33,89 @@ pub(crate) const GRANT_NS: u64 = 10 * 60 * 1_000_000_000;
 /// The gate of one view, shared with its USB camera session's thread.
 pub(crate) type Gate = Arc<Mutex<InputGate>>;
 
-/// The views' gates and the control-scope leases their grants took.
+/// The views' input paths.
 #[derive(Default)]
-struct Hands(std::cell::RefCell<Vec<Held>>);
+struct Hands(std::cell::RefCell<Vec<(ItemId, Path)>>);
 
-struct Held {
-    item: ItemId,
+/// One view's input path: its gate and the control-scope leases its grants took, each under the
+/// token the gate names it by.
+#[derive(Default)]
+pub(crate) struct Path {
     gate: Gate,
     leases: Vec<(LeaseToken, Lease)>,
     next: u64,
 }
 
-fn hands(w: &mut World) -> std::rc::Rc<Hands> {
-    if let Some(found) = w.ext::<Hands>() {
-        return found;
+impl Path {
+    /// Puts `registration` in place and takes the control-scope lease the grant holds for
+    /// `sensor`. Answers how many leases the path holds.
+    pub(crate) fn grant(
+        &mut self,
+        registration: Registration,
+        sensor: SensorRef,
+        now_ns: u64,
+    ) -> Result<usize, String> {
+        let mut g = self
+            .gate
+            .lock()
+            .map_err(|_| "Grant hand input: the input gate failed")?;
+        // The lease first: a grant whose use cannot be authorized puts nothing in place.
+        let lease = Lease::take(Scope::Control, sensor, None)
+            .ok_or("Grant hand input: the control scope is revoked")?;
+        if !g.register(now_ns, registration) {
+            return Err("Grant hand input: the registration is not current".into());
+        }
+        self.next += 1;
+        let token = LeaseToken(self.next);
+        g.hold(token);
+        self.leases.push((token, lease));
+        Ok(g.leases())
     }
-    let made = std::rc::Rc::new(Hands::default());
-    w.set_ext(made.clone());
-    made
+
+    /// Ends input by `end` (a revocation or the local stop): what the gate cancelled, with the
+    /// leases it gave back released here, exactly those.
+    pub(crate) fn end(&mut self, end: impl FnOnce(&mut InputGate) -> Cancelled) -> Cancelled {
+        let (cancelled, released) = match self.gate.lock() {
+            Ok(mut g) => {
+                let cancelled = end(&mut *g);
+                (cancelled, g.drain_released())
+            }
+            Err(_) => (Cancelled::default(), Vec::new()),
+        };
+        self.leases.retain(|(token, _)| !released.contains(token));
+        cancelled
+    }
+
+    /// How many control-scope leases this path holds.
+    #[cfg(test)]
+    pub(crate) fn leases(&self) -> usize {
+        self.leases.len()
+    }
+}
+
+fn path<T>(w: &mut World, item: ItemId, with: impl FnOnce(&mut Path) -> T) -> T {
+    let all = match w.ext::<Hands>() {
+        Some(found) => found,
+        None => {
+            let made = std::rc::Rc::new(Hands::default());
+            w.set_ext(made.clone());
+            made
+        }
+    };
+    let mut paths = all.0.borrow_mut();
+    let at = match paths.iter().position(|(i, _)| *i == item) {
+        Some(at) => at,
+        None => {
+            paths.push((item, Path::default()));
+            paths.len() - 1
+        }
+    };
+    with(&mut paths[at].1)
 }
 
 /// The gate of view `item`, made the first time it is asked for.
 pub(crate) fn gate(w: &mut World, item: ItemId) -> Gate {
-    let all = hands(w);
-    let mut held = all.0.borrow_mut();
-    if let Some(found) = held.iter().find(|h| h.item == item) {
-        return found.gate.clone();
-    }
-    let gate = Gate::default();
-    held.push(Held {
-        item,
-        gate: gate.clone(),
-        leases: Vec::new(),
-        next: 1,
-    });
-    gate
+    path(w, item, |p| p.gate.clone())
 }
 
 /// The registration `Grant hand input` puts in place for the unit bound under `installation`,
@@ -94,8 +142,7 @@ pub(crate) fn registration(
     Ok(registration)
 }
 
-/// Puts `registration` in place for view `item` and takes the control-scope lease its grant
-/// holds. Answers how many leases the input path holds.
+/// Puts `registration` in place for view `item` ([`Path::grant`]).
 pub(crate) fn grant(
     w: &mut World,
     item: ItemId,
@@ -103,43 +150,12 @@ pub(crate) fn grant(
     sensor: SensorRef,
     now_ns: u64,
 ) -> Result<usize, String> {
-    let gate = gate(w, item);
-    let all = hands(w);
-    let mut held = all.0.borrow_mut();
-    let Some(mine) = held.iter_mut().find(|h| h.item == item) else {
-        return Err("Grant hand input: this view has no input gate".into());
-    };
-    let mut g = gate.lock().map_err(|_| "Grant hand input: the input gate failed")?;
-    // The lease first: a grant whose use cannot be authorized puts nothing in place.
-    let lease = Lease::take(Scope::Control, sensor, None)
-        .ok_or("Grant hand input: the control scope is revoked")?;
-    if !g.register(now_ns, registration) {
-        return Err("Grant hand input: the registration is not current".into());
-    }
-    let token = LeaseToken(mine.next);
-    mine.next += 1;
-    g.hold(token);
-    mine.leases.push((token, lease));
-    Ok(g.leases())
+    path(w, item, |p| p.grant(registration, sensor, now_ns))
 }
 
-/// How an end of input went: what the gate cancelled and how many leases went back.
+/// Ends view `item`'s input by `end`, and cancels a drag in progress in the Workspace.
 fn ended(w: &mut World, item: ItemId, end: impl FnOnce(&mut InputGate) -> Cancelled) -> Cancelled {
-    let all = hands(w);
-    let mut held = all.0.borrow_mut();
-    let Some(mine) = held.iter_mut().find(|h| h.item == item) else {
-        return Cancelled::default();
-    };
-    let (cancelled, released) = match mine.gate.lock() {
-        Ok(mut g) => {
-            let cancelled = end(&mut *g);
-            (cancelled, g.drain_released())
-        }
-        Err(_) => (Cancelled::default(), Vec::new()),
-    };
-    // The host releases exactly the tokens the gate gave back.
-    mine.leases.retain(|(token, _)| !released.contains(token));
-    drop(held);
+    let cancelled = path(w, item, |p| p.end(end));
     if cancelled.drag_cancelled {
         send(w, item, HandMotion::Cancel);
     }
@@ -165,6 +181,32 @@ fn send(w: &mut World, item: ItemId, motion: HandMotion) {
             motion,
             time: std::time::Instant::now(),
         });
+    }
+}
+
+/// The Workspace motion the gate answers for hands seen in a frame captured at `captured`, now
+/// on this process's monotonic clock (`lince_wire::time::now_ns`, a test's virtual clock under
+/// test). The gate is given the **earliest** the frame can have been captured, so the whole
+/// estimated age interval must lie within its limit: 90 ± 5 ms reads as up to 95 ms and is
+/// admitted, 98 ± 5 ms as up to 103 ms and is refused as stale. A capture with no bound reads as
+/// infinitely old.
+pub(crate) fn gesture(
+    gate: &Gate,
+    captured: &Capture,
+    hands: &[lince_hand_input::HandObservation],
+) -> Option<HandMotion> {
+    let now_ns = lince_wire::time::now_ns();
+    let observed = captured.unbounded_because().is_none().then(|| captured.earliest_ns());
+    let gesture = match gate.lock() {
+        Ok(mut g) => g.update(now_ns, observed, hands),
+        Err(_) => Some(PointerGesture::Cancel),
+    };
+    match gesture {
+        Some(PointerGesture::Begin(p)) => Some(HandMotion::Begin(p)),
+        Some(PointerGesture::Update(p)) => Some(HandMotion::Move(p)),
+        Some(PointerGesture::End(p)) => Some(HandMotion::End(p)),
+        Some(PointerGesture::Cancel) => Some(HandMotion::Cancel),
+        Some(PointerGesture::Hover(_)) | None => None,
     }
 }
 
@@ -195,31 +237,17 @@ impl Input {
             .is_ok_and(|g| g.registration().is_some() && !g.stopped())
     }
 
-    /// Offers hands seen in a frame captured at `observed_ns` to the gate at `now_ns`, and sends
-    /// the Workspace whatever gesture it answers.
-    pub(crate) fn offer(
-        &self,
-        now_ns: u64,
-        observed_ns: u64,
-        hands: &[lince_hand_input::HandObservation],
-    ) {
-        let gesture = match self.gate.lock() {
-            Ok(mut g) => g.update(now_ns, Some(observed_ns), hands),
-            Err(_) => Some(PointerGesture::Cancel),
-        };
-        let motion = match gesture {
-            Some(PointerGesture::Begin(p)) => HandMotion::Begin(p),
-            Some(PointerGesture::Update(p)) => HandMotion::Move(p),
-            Some(PointerGesture::End(p)) => HandMotion::End(p),
-            Some(PointerGesture::Cancel) => HandMotion::Cancel,
-            Some(PointerGesture::Hover(_)) | None => return,
-        };
-        self.adder.hand(crate::media::hand::Job::Motion {
-            item: self.item,
-            output: 0,
-            motion,
-            time: std::time::Instant::now(),
-        });
+    /// Offers hands seen in a frame captured at `captured` to the gate ([`gesture`]), and sends
+    /// the Workspace whatever motion it answers.
+    pub(crate) fn offer(&self, captured: &Capture, hands: &[lince_hand_input::HandObservation]) {
+        if let Some(motion) = gesture(&self.gate, captured, hands) {
+            self.adder.hand(crate::media::hand::Job::Motion {
+                item: self.item,
+                output: 0,
+                motion,
+                time: std::time::Instant::now(),
+            });
+        }
     }
 }
 
@@ -276,16 +304,195 @@ pub(crate) fn step_words(step: &Step, now_ns: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::{install, place};
+    use super::super::{Bench, bind_in, live_state};
     use super::*;
+    use crate::driver::camera_feeds::live;
+    use engine::ailuros::receiver::Timing;
+    use lince_ailuros::bench::{Bindings, Candidate, Device, PATH, Profile};
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_package::write::Expectation;
+    use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
+    use lince_ailuros_project::session::{SaveOutcome, Seed, Session};
+    use lince_av::feed::observation::{Usable, outstanding_in};
     use lince_hand_input::HandObservation;
+    use lince_wire::time::test_clock::{self, VirtualClock};
 
     const MS: u64 = 1_000_000;
+
+    /// The control-scope lease counters are the process's: the tests that read them take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    fn turn() -> std::sync::MutexGuard<'static, ()> {
+        TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Ailuros 16 `sensor_validity`, on a virtual clock that moves only when the test moves it.
+    ///
+    /// The numbers are 16's: at a 100 ms limit, a frame 90 ± 5 ms old is up to 95 ms old and is
+    /// admitted, and one 98 ± 5 ms old is up to 103 ms old and is refused, both as a live
+    /// observation of a bound camera board and as hand input. A registration revoked mid-drag
+    /// cancels the drag and gives back the control lease its grant took. The project reopened
+    /// from its saved archive enables nothing: no live session, no grant, no lease.
+    #[test]
+    fn sensor_validity() {
+        let _turn = turn();
+        let clock = VirtualClock::new();
+        test_clock::install(Some(clock.clone()));
+        clock.advance(1_000 * MS);
+
+        // A camera board bound at a placement, saved and reopened from the archive alone.
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [camera] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("a placement");
+        install(&mut session, &camera, "U-1", 1);
+        let board = Candidate::Karma(Device {
+            uid: "e_a".into(),
+            name: "A".into(),
+            signal: "r_e_a".into(),
+            stream: None,
+        });
+        bind_in(&mut session, &camera, Profile::GoouuuEsp32S3Cam, &board).expect("bound");
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let saved = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&saved, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+        let mut archive = Archive::open_path(&saved).expect("the archive opens");
+        let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        let ObjectKey::Placement(slot) = &camera.key else {
+            panic!("not a placement")
+        };
+        let id = slot.to_string();
+        let binding = Bindings::read(reopened.bytes_of(PATH))
+            .expect("the record reads")
+            .of(&id)
+            .cloned()
+            .expect("the binding is kept");
+        assert_eq!(binding.unit, "U-1");
+
+        // Reopening enables nothing: no live session in a fresh window, no grant, no lease.
+        let before = outstanding_in(Scope::Control);
+        let bench = Bench::default();
+        assert_eq!(
+            live_state(&bench, 1, reopened.project(), &id, binding.session, None),
+            "present and inactive · binding and reopening enable nothing"
+        );
+        let fresh_window = Path::default();
+        assert!(fresh_window.gate.lock().expect("the gate").registration().is_none());
+        let record = String::from_utf8_lossy(reopened.bytes_of(PATH).expect("the record"));
+        assert!(!record.contains("\"granted\"") && !record.contains("lease"), "{record}");
+
+        // The live observation, on the virtual clock: the clock this process reads is the test's.
+        let now = lince_wire::time::now_ns();
+        assert_eq!(now, clock.now());
+        let bound = live::Bound {
+            binding,
+            content_type: "image/jpeg".into(),
+            limit_ns: 100 * MS,
+            calibration: "U-1 installed from 1 · no pose calibration".into(),
+        };
+        let timing = |age_ms: u64, error_ms: u64| Timing {
+            device_ns: now - age_ms * MS - 250 * MS,
+            monotonic_ns: now - age_ms * MS,
+            offset_ns: 250_000_000,
+            drift_ppm: 0.0,
+            error_ns: error_ms * MS,
+        };
+        let sensor = || SensorRef::occurrence("Bench ▸ Camera pod 1").with_unit("U-1");
+        let admitted = live::observation(sensor(), "slot/session-1", &bound, 41, &timing(90, 5));
+        assert_eq!(admitted.usable(now, 100 * MS), Usable::Yes);
+        assert_eq!(admitted.calibration, "U-1 installed from 1 · no pose calibration");
+        // Valid from the earliest capture (95 ms ago) for 5 + 5 + 100 ms.
+        assert_eq!(
+            (admitted.validity.from_ns, admitted.validity.to_ns),
+            (now - 95 * MS, now + 15 * MS)
+        );
+        let refused = live::observation(sensor(), "slot/session-1", &bound, 42, &timing(98, 5));
+        assert_eq!(
+            refused.usable(now, 100 * MS),
+            Usable::Stale {
+                age_ns: 103 * MS,
+                limit_ns: 100 * MS
+            }
+        );
+
+        // Hand input on the same clock. Nothing reaches the Workspace before the grant.
+        let pinch = [HandObservation {
+            center: [0.5, 0.5],
+            pointer: [0.5, 0.45],
+            pinched: true,
+        }];
+        let aged = |age_ms: u64| Capture::local(lince_wire::time::now_ns() - age_ms * MS, 5 * MS);
+        let mut path = Path::default();
+        assert!(gesture(&path.gate, &aged(90), &pinch).is_none());
+        let registration = registration(
+            "slot/session-1",
+            "U-1 installed from 1 · pose calibration 0a1b2c3d4e5f",
+            true,
+            clock.now(),
+        )
+        .expect("a registration");
+        assert_eq!(
+            path.grant(registration, sensor(), clock.now()),
+            Ok(1),
+            "the grant holds one control lease"
+        );
+        assert_eq!(outstanding_in(Scope::Control), before + 1);
+        // 98 ± 5 ms is refused as stale, by its whole interval.
+        clock.advance(10 * MS);
+        assert!(gesture(&path.gate, &aged(98), &pinch).is_none());
+        let step = *path.gate.lock().expect("the gate").trace().last().expect("a step");
+        assert_eq!(
+            step.cause,
+            Some(lince_hand_input::registration::Cause::Stale {
+                age_ns: 103 * MS,
+                limit_ns: 100 * MS
+            })
+        );
+        // 90 ± 5 ms is admitted: a held pinch hovers once, then begins and moves a drag.
+        let mut motions = Vec::new();
+        for _ in 0..3 {
+            clock.advance(10 * MS);
+            motions.push(gesture(&path.gate, &aged(90), &pinch));
+        }
+        assert!(
+            matches!(
+                motions.as_slice(),
+                [None, Some(HandMotion::Begin(_)), Some(HandMotion::Move(_))]
+            ),
+            "{motions:?}"
+        );
+
+        // Revoked mid-drag: the drag is cancelled, the lease goes back, the next pinch does
+        // nothing.
+        let cancelled = path.end(InputGate::revoke);
+        assert!(cancelled.drag_cancelled, "{cancelled:?}");
+        assert_eq!(cancelled.leases_released, 1);
+        assert_eq!(path.leases(), 0);
+        assert_eq!(outstanding_in(Scope::Control), before);
+        clock.advance(10 * MS);
+        assert!(gesture(&path.gate, &aged(90), &pinch).is_none());
+        let step = *path.gate.lock().expect("the gate").trace().last().expect("a step");
+        assert_eq!(
+            step.cause,
+            Some(lince_hand_input::registration::Cause::Registration)
+        );
+
+        // A fresh window on the reopened project has no grant either.
+        assert!(gesture(&fresh_window.gate, &aged(90), &pinch).is_none());
+        test_clock::install(None);
+    }
 
     /// Ailuros 16: hands reach Workspace input only with a current registration and grant. No
     /// transform selected: no registration. Granted: a pinch begins a drag. Revoked mid-drag:
     /// the drag is cancelled, the control lease goes back and the next pinch does nothing.
     #[test]
     fn hand_input_needs_a_current_registration_and_grant() {
+        let _turn = turn();
         let refused = registration("p/session-1", "U installed from 1 · no pose calibration", false, 0)
             .unwrap_err();
         assert!(refused.contains("no transform is selected"), "{refused}");

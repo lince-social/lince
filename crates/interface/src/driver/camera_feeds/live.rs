@@ -131,6 +131,37 @@ pub(crate) struct Seen {
     pub(crate) observation: Option<Observation<()>>,
 }
 
+/// A frame of the unit `bound` at `sensor` as a live observation: its installation, the
+/// calibration revision it is observed under, its sequence, its capture where the Cell's
+/// receiver placed it on this process's monotonic clock (`timing`: the clock mapping's offset,
+/// drift and bound), and the window it is valid for: from the earliest it can have been
+/// captured, for the whole bound on either side and the placement's limit after it.
+pub(crate) fn observation(
+    sensor: SensorRef,
+    installation: &str,
+    bound: &Bound,
+    sequence: u64,
+    timing: &engine::ailuros::receiver::Timing,
+) -> Observation<()> {
+    let captured = Capture {
+        device_ns: timing.device_ns,
+        monotonic_ns: timing.monotonic_ns,
+        offset_ns: timing.offset_ns,
+        drift_ppm: timing.drift_ppm,
+        error_ns: timing.error_ns,
+    };
+    Observation {
+        sensor,
+        installation: installation.to_owned(),
+        calibration: bound.calibration.clone(),
+        sequence,
+        captured,
+        validity: Validity::for_capture(&captured, bound.limit_ns),
+        origin: Origin::Live,
+        value: (),
+    }
+}
+
 /// What a bound placement's session admits: its binding, resolved on this Cell before the first
 /// frame and every second after, and the interface it expects.
 #[derive(Clone)]
@@ -259,24 +290,13 @@ impl Camera {
             ),
         };
         let observation = source.as_ref().map(|s| {
-            let t = s.received.timing;
-            let captured = Capture {
-                device_ns: t.device_ns,
-                monotonic_ns: t.monotonic_ns,
-                offset_ns: t.offset_ns,
-                drift_ppm: t.drift_ppm,
-                error_ns: t.error_ns,
-            };
-            Observation {
-                sensor: SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
-                installation: self.installation.clone(),
-                calibration: bound.calibration.clone(),
-                sequence: value.metadata.sequence,
-                captured,
-                validity: Validity::for_capture(&captured, bound.limit_ns),
-                origin: Origin::Live,
-                value: (),
-            }
+            observation(
+                SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
+                &self.installation,
+                bound,
+                value.metadata.sequence,
+                &s.received.timing,
+            )
         });
         Some(Seen {
             sequence: value.metadata.sequence,

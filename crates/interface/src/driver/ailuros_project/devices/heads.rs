@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lince_ailuros::bench::{Binding, Enrolled, Interface};
 use lince_av::camera::{Camera, CameraState, Frame, WANT_SIZE};
+use lince_av::feed::observation::Capture;
 use lince_content::image::ImageKey;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
@@ -367,6 +368,8 @@ struct HandReader {
     tap: Option<lince_av::camera::Frames>,
     tracker: Option<HandTracker>,
     unavailable: Option<String>,
+    /// When the tap's previous frame was stamped.
+    previous: Option<u64>,
 }
 
 impl HandReader {
@@ -374,6 +377,7 @@ impl HandReader {
     fn turn(&mut self, camera: &Camera, input: &super::hand::Input) {
         if !input.registered() {
             self.tap = None;
+            self.previous = None;
             return;
         }
         if self.tap.is_none() {
@@ -397,13 +401,21 @@ impl HandReader {
         let Some(mut frame) = tap.take() else {
             return;
         };
-        let observed = frame.at;
+        // The camera stamps a frame when it has decoded it, and the tap keeps only the newest,
+        // so the frame was captured after the previous one was stamped: that interval bounds its
+        // capture time. The first frame has no such bound, and no hand is read from it.
+        let captured = match self.previous.replace(frame.at) {
+            Some(before) if before <= frame.at => {
+                Capture::local(frame.at, frame.at - before)
+            }
+            _ => Capture::unbounded(frame.at, frame.at),
+        };
         let pixels = std::mem::take(&mut frame.rgb);
         if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
             // A frame the model cannot read shows no usable hand: the gate cancels on it.
             let hands = tracker.observe_hands(&rgb).unwrap_or_default();
             frame.rgb = rgb.into_raw();
-            input.offer(lince_wire::time::now_ns(), observed, &hands);
+            input.offer(&captured, &hands);
         }
         tap.give_back(frame);
     }

@@ -231,7 +231,7 @@ pub(super) fn escape(p: &Rc<Panel>, w: &mut World, section: Section) -> bool {
             }
         }
         Section::Fiotes if w.peek(st.open).flatten().is_some() => {
-            fiote::back(p, w);
+            fiote::escape(p, w);
             return true;
         }
         _ => (),

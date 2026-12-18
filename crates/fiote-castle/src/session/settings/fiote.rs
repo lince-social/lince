@@ -234,7 +234,7 @@ fn leave(p: &Rc<Panel>, w: &mut World, to: Leave) {
 }
 
 /// Back to the list of Fiotes (Escape), asking first when something is unsaved.
-pub(super) fn back(p: &Rc<Panel>, w: &mut World) {
+pub(super) fn escape(p: &Rc<Panel>, w: &mut World) {
     leave(p, w, Leave::Back);
 }
 

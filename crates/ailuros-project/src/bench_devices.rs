@@ -29,7 +29,14 @@
 //!   in `m³/s` or `L/min`, counts in any plain unit or none, frames and inertial in none;
 //! - a binding may carry the correction curve of its unit: a plain sent unit and at least two
 //!   finite `[sent, corrected]` points, the sent values strictly increasing, and only where the
-//!   placement measures counts, temperature or airflow.
+//!   placement measures counts, temperature or airflow;
+//! - a lens may be kept with a camera unit (Ailuros 16), once per unit: a revision from 1,
+//!   positive finite focal lengths, a finite principal point and distortion, a frame of some
+//!   size;
+//! - a camera-to-base pose may be selected for an installation, once per placement: its unit,
+//!   the installation's first instant and the lens revision, each from 1, the mounting frame and
+//!   the pose as finite rigid poses and, when verified, at least three finite points within a
+//!   positive tolerance.
 //!
 //! It names a unit and a Karma device, never a key, token or grant: access is decided locally.
 
@@ -225,6 +232,110 @@ struct File {
     bindings: Vec<Stored>,
     #[serde(default)]
     interfaces: Vec<Interface>,
+    #[serde(default)]
+    lenses: Vec<KeptLens>,
+    #[serde(default)]
+    poses: Vec<SelectedPose>,
+}
+
+/// The lens kept with a camera unit (Ailuros 16).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeptLens {
+    unit: String,
+    revision: u32,
+    lens: Lens,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Lens {
+    focal: [f64; 2],
+    centre: [f64; 2],
+    at: [u32; 2],
+    distortion: [f64; 2],
+}
+
+/// The camera-to-base pose selected for one installation (Ailuros 16).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SelectedPose {
+    placement: String,
+    unit: String,
+    installed_from: u64,
+    lens_revision: u32,
+    mount: Rigid,
+    camera: Rigid,
+    #[serde(default)]
+    verified: Option<Verified>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rigid {
+    at_m: [f64; 3],
+    rotation: [f64; 4],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Verified {
+    points_m: Vec<[f64; 3]>,
+    worst_px: f64,
+    worst_mm: f64,
+    tolerance_mm: f64,
+}
+
+/// Whether the kept lenses and selected poses are whole, each named once.
+fn sensing(lenses: &[KeptLens], poses: &[SelectedPose]) -> Result<(), String> {
+    for (i, kept) in lenses.iter().enumerate() {
+        plain("lens unit", &kept.unit)?;
+        let l = &kept.lens;
+        if kept.revision == 0
+            || l.focal.iter().any(|f| !f.is_finite() || *f <= 0.0)
+            || l.centre.iter().chain(&l.distortion).any(|v| !v.is_finite())
+            || l.at.contains(&0)
+        {
+            return Err(format!("the lens kept with {} is no usable lens", kept.unit));
+        }
+        if lenses[..i].iter().any(|o| o.unit == kept.unit) {
+            return Err(format!("two lenses are kept with {}", kept.unit));
+        }
+    }
+    for (i, pose) in poses.iter().enumerate() {
+        plain("pose placement", &pose.placement)?;
+        plain("pose unit", &pose.unit)?;
+        let rigid = |r: &Rigid| {
+            r.at_m.iter().chain(&r.rotation).all(|v| v.is_finite())
+                && (r.rotation.iter().map(|q| q * q).sum::<f64>().sqrt() - 1.0).abs() <= 1e-6
+        };
+        let verified = pose.verified.as_ref().is_none_or(|v| {
+            v.points_m.len() >= 3
+                && v.points_m
+                    .iter()
+                    .flatten()
+                    .chain([&v.worst_px, &v.worst_mm])
+                    .all(|x| x.is_finite())
+                && v.tolerance_mm.is_finite()
+                && v.tolerance_mm > 0.0
+                && v.worst_mm <= v.tolerance_mm
+        });
+        if pose.installed_from == 0
+            || pose.lens_revision == 0
+            || !rigid(&pose.mount)
+            || !rigid(&pose.camera)
+            || !verified
+        {
+            return Err(format!(
+                "the camera-to-base pose selected at {} is incomplete",
+                pose.placement
+            ));
+        }
+        if poses[..i].iter().any(|o| o.placement == pose.placement) {
+            return Err(format!("two poses are selected at {}", pose.placement));
+        }
+    }
+    Ok(())
 }
 
 /// A valid `bench/devices.json`.
@@ -349,6 +460,7 @@ fn check(bytes: &[u8]) -> Result<Devices, String> {
     }
     bindings.sort_by(|a, b| a.placement.cmp(&b.placement));
     interfaces.sort_by(|a, b| a.placement.cmp(&b.placement));
+    sensing(&file.lenses, &file.poses)?;
     Ok(Devices {
         bindings,
         interfaces,

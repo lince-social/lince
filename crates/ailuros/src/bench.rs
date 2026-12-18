@@ -68,6 +68,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::Result;
+use crate::sensing::{KeptLens, Lens, SelectedPose, Verified};
 
 /// Where a project keeps its bound devices.
 pub const PATH: &str = "bench/devices.json";
@@ -906,6 +907,10 @@ struct File {
     bindings: Vec<Stored>,
     #[serde(default)]
     interfaces: Vec<Interface>,
+    #[serde(default)]
+    lenses: Vec<KeptLens>,
+    #[serde(default)]
+    poses: Vec<SelectedPose>,
 }
 
 /// The file as this build writes it.
@@ -914,14 +919,28 @@ struct Written<'a> {
     schema: &'static str,
     bindings: &'a [Binding],
     interfaces: &'a [Interface],
+    #[serde(skip_serializing_if = "nothing")]
+    lenses: &'a [KeptLens],
+    #[serde(skip_serializing_if = "nothing")]
+    poses: &'a [SelectedPose],
+}
+
+/// Whether a written list is empty, so an older record's bytes stay as they were.
+fn nothing<T>(list: &&[T]) -> bool {
+    list.is_empty()
 }
 
 /// Every bound placement of one project, in placement order, and the interface each placement
-/// expects.
+/// expects; with the lens kept with each camera unit and the camera-to-base pose selected for
+/// each camera's installation (Ailuros 16, [`crate::sensing`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Bindings {
     list: Vec<Binding>,
     interfaces: Vec<Interface>,
+    /// In unit order.
+    lenses: Vec<KeptLens>,
+    /// In placement order.
+    poses: Vec<SelectedPose>,
 }
 
 fn named(what: &str, value: &str) -> Result<()> {
@@ -1039,7 +1058,28 @@ impl Bindings {
             }
         }
         interfaces.sort_by(|a, b| a.placement.cmp(&b.placement));
-        Ok(Bindings { list, interfaces })
+        let mut lenses = file.lenses;
+        for lens in &lenses {
+            lens.check().map_err(|e| format!("{PATH}: {e}"))?;
+        }
+        lenses.sort_by(|a, b| a.unit.cmp(&b.unit));
+        if let Some(twice) = lenses.windows(2).find(|w| w[0].unit == w[1].unit) {
+            return Err(format!("{PATH} keeps two lenses for {}", twice[0].unit));
+        }
+        let mut poses = file.poses;
+        for pose in &poses {
+            pose.check().map_err(|e| format!("{PATH}: {e}"))?;
+        }
+        poses.sort_by(|a, b| a.placement.cmp(&b.placement));
+        if let Some(twice) = poses.windows(2).find(|w| w[0].placement == w[1].placement) {
+            return Err(format!("{PATH} selects two poses for placement {}", twice[0].placement));
+        }
+        Ok(Bindings {
+            list,
+            interfaces,
+            lenses,
+            poses,
+        })
     }
 
     /// The bytes of `bench/devices.json`: the same bindings always give the same bytes.
@@ -1048,6 +1088,8 @@ impl Bindings {
             schema: SCHEMA,
             bindings: &self.list,
             interfaces: &self.interfaces,
+            lenses: &self.lenses,
+            poses: &self.poses,
         })
         .map_err(|e| format!("{PATH} could not be written: {e}"))?;
         bytes.push(b'\n');
@@ -1323,6 +1365,99 @@ impl Bindings {
         interface.measure = Some(measure.clone());
         self.list[at].correction = correction.clone();
         Ok((measure, correction))
+    }
+}
+
+impl Bindings {
+    /// The lens kept with camera `unit`, wherever it stands.
+    pub fn lens_of(&self, unit: &str) -> Option<&KeptLens> {
+        self.lenses.iter().find(|l| l.unit == unit)
+    }
+
+    /// `Keep lens` (Ailuros 16): keeps `lens` with camera `unit`. The same lens again changes
+    /// nothing; another lens is the unit's next revision, and every pose selected with an
+    /// earlier one stops holding. Refused unless `unit` is bound as a camera now: a lens belongs
+    /// to a camera. Answers the kept lens and whether it changed.
+    pub fn keep_lens(&mut self, unit: &str, lens: Lens) -> Result<(KeptLens, bool)> {
+        if !self
+            .list
+            .iter()
+            .any(|b| b.unit == unit && b.kind == Kind::Camera)
+        {
+            return Err(format!(
+                "{unit} is bound as no camera here, so no lens can be kept with it. Bind the \
+                 camera first"
+            ));
+        }
+        let revision = match self.lens_of(unit) {
+            Some(kept) if kept.lens == lens => return Ok((kept.clone(), false)),
+            Some(kept) => kept.revision.saturating_add(1),
+            None => 1,
+        };
+        let kept = KeptLens {
+            unit: unit.to_owned(),
+            revision,
+            lens,
+        };
+        kept.check()?;
+        self.lenses.retain(|l| l.unit != unit);
+        self.lenses.push(kept.clone());
+        self.lenses.sort_by(|a, b| a.unit.cmp(&b.unit));
+        Ok((kept, true))
+    }
+
+    /// The camera-to-base pose selected at `placement`, whichever installation it was for.
+    pub fn pose_of(&self, placement: &str) -> Option<&SelectedPose> {
+        self.poses.iter().find(|p| p.placement == placement)
+    }
+
+    /// `Select fitted transform` (Ailuros 16): records `pose`, unverified, as the pose selected
+    /// at its placement, in place of any earlier one. Refused unless that placement's camera is
+    /// the pose's unit and the pose was fitted with the lens kept with it now.
+    pub fn select_pose(&mut self, pose: SelectedPose) -> Result<()> {
+        let bound = self.of(&pose.placement).ok_or_else(|| {
+            "Bind a camera to this placement before selecting its pose".to_owned()
+        })?;
+        if bound.kind != Kind::Camera || bound.unit != pose.unit {
+            return Err(format!(
+                "{} is bound at {}, not the camera {} the pose was fitted for",
+                bound.unit, pose.placement, pose.unit
+            ));
+        }
+        let kept = self.lens_of(&pose.unit).map(|l| l.revision);
+        if kept != Some(pose.lens_revision) {
+            return Err(format!(
+                "The pose was fitted with lens revision {} of {}, and the lens kept with it is \
+                 {}. Fit transform again",
+                pose.lens_revision,
+                pose.unit,
+                kept.map_or("none".to_owned(), |r| format!("revision {r}"))
+            ));
+        }
+        let pose = SelectedPose {
+            verified: None,
+            ..pose
+        };
+        pose.check()?;
+        self.poses.retain(|p| p.placement != pose.placement);
+        self.poses.push(pose);
+        self.poses.sort_by(|a, b| a.placement.cmp(&b.placement));
+        Ok(())
+    }
+
+    /// `Verify pose` (Ailuros 16): records how the pose selected at `placement` was verified at
+    /// independent reference points. The caller has checked that the pose still holds.
+    pub fn verify_pose(&mut self, placement: &str, verified: Verified) -> Result<&SelectedPose> {
+        let at = self
+            .poses
+            .iter()
+            .position(|p| p.placement == placement)
+            .ok_or_else(|| format!("No camera-to-base pose is selected at {placement}"))?;
+        let mut pose = self.poses[at].clone();
+        pose.verified = Some(verified);
+        pose.check()?;
+        self.poses[at] = pose;
+        Ok(&self.poses[at])
     }
 }
 

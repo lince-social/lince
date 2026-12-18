@@ -10,7 +10,9 @@
 //!
 //! - **Current**: `Grant hand input` registers the installation the unit is bound under (the
 //!   placement and its session) and the calibration revision of the transform selected for it.
-//!   Without a selected transform there is no measured registration, and the grant is refused.
+//!   Without a selected transform there is no measured registration, and the grant is refused;
+//!   so it is while that camera-to-base pose no longer holds or is not verified at independent
+//!   reference points (`calibrate::camera_to_base`): hands are spatial observations.
 //! - **Granted**: the press is the grant, for [`GRANT_NS`]; it ends exclusive.
 //!
 //! `Revoke hand input` withdraws it, a new `Watch live` or a new transform needs a new grant,

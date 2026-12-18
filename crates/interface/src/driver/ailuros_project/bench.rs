@@ -20,9 +20,11 @@
 //! on it, sized from the sheet's packages, in a flat overhead view and a 3D view at physical
 //! scale.
 //!
-//! **Typed values show their parsed quantity before committing.** `1 MΩ` in a Lince value field is
-//! one megohm; the existing passive SPICE reader reads `1M` as one milliohm, so the import preview
-//! shows both interpretations where that matters. Parsing is
+//! **Typed values show their parsed quantity before committing** ([`values`]). Each typed field
+//! states its unit; Enter shows the quantity, and `Apply typed entry` commits only a quantity that
+//! was shown for the text the field holds. `1 MΩ` in a Lince value field is one megohm; the
+//! existing passive SPICE reader reads `1M` as one milliohm, so `Preview SPICE import` and a value
+//! typed without its unit show both interpretations where they differ. Parsing is
 //! [`lince_ailuros_project::bench::parse_quantity`], so every editor agrees about what a builder
 //! typed, and only what parses is committed.
 //!
@@ -58,6 +60,7 @@ mod marks;
 mod parts;
 mod protoboard;
 mod seat;
+pub(super) mod values;
 pub(super) mod wires;
 
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
@@ -186,20 +189,6 @@ pub(crate) fn parse(text: &str) -> Result<Quantity, String> {
     lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())
 }
 
-/// Both readings of a value whose two dialects disagree, for the import preview.
-///
-/// `1M` is one milliohm to the existing passive SPICE reader and one megohm to a builder writing
-/// SI, so an import that carries such a value shows both rather than choosing one silently.
-pub(crate) fn interpretations(text: &str) -> Option<String> {
-    let trimmed = text.trim();
-    let bare = trimmed.strip_suffix('M')?;
-    let value: f64 = bare.trim().parse().ok()?;
-    Some(format!(
-        "{trimmed} reads as {value} MΩ in a Lince value field and as {value} mΩ in the passive \
-         SPICE reader. Choose which before committing."
-    ))
-}
-
 /// What a run is staged with before a builder has typed anything: the divider of the Record's own
 /// case, 5 V across two 1 kΩ legs with an ideal probe.
 pub(crate) const DEFAULTS: [(&str, f64); 6] = [
@@ -305,6 +294,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Bench controls");
     assembly::controls(w, section, view);
     typed(w, section, view);
+    import_preview(w, section, view);
     instruments(w, section, view);
     readings(w, section, view);
     to_sheet(w, section, view);
@@ -333,16 +323,18 @@ pub(crate) fn contact(shared: &super::Shared) -> String {
 /// The typed equivalents of this Castle's own drags.
 ///
 /// `Component value` and `Probe load` are the mounted experiment view's, and `Contact` the mounted
-/// named-nets view's; these three are the Castle's own. Every one of them shows its parsed quantity
-/// before it is committed, and only what parses is committed.
+/// named-nets view's; these three are the Castle's own. Each states its unit ([`values::reading`]).
+/// **A value is shown before it is committed:** Enter in a field shows its parsed quantity, and
+/// `Apply typed entry` commits a field only when the quantity shown is the one its text gives now;
+/// a field changed since it was shown is shown, not committed, until Apply is pressed again.
 fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    const FIELDS: [(&str, &str, usize); 3] = [
+        ("Control position", "0.50", 16),
+        ("Track resistance", "10 kΩ", 32),
+        ("Shaft angle", "180°", 16),
+    ];
     let row = look::wrap_row(w, section);
-    let fields = [
-        ("Control position", "0.50", 16usize),
-        ("Track resistance", "10000", 32),
-        ("Shaft angle", "180", 16),
-    ]
-    .map(|(name, initial, max)| {
+    let fields = FIELDS.map(|(name, initial, max)| {
         let column = look::column(w, row, 2.);
         caption(w, column, name);
         look::input(
@@ -355,52 +347,53 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         )
     });
     let parsed = w.signal(Arc::<str>::from(
-        "Type a value with its unit and press Apply typed entry to see the parsed quantity before \
-         it is committed.",
+        "Type a value with its unit and press Enter to see its parsed quantity; Apply typed entry \
+         commits what is shown.",
     ));
+    // The text each field's quantity was last shown for: only that text is ever committed.
+    let shown: Rc<RefCell<BTreeMap<&'static str, String>>> = Rc::default();
+    for ((name, _, _), field) in FIELDS.into_iter().zip(fields) {
+        let shown = shown.clone();
+        look::on_submit(w, field, move |w| {
+            let text = look::field_text(w, field);
+            let line = match values::reading(name, &text) {
+                Ok((_, _, line)) => {
+                    format!("{line} · shown, not committed: press Apply typed entry")
+                }
+                Err(why) => why,
+            };
+            shown.borrow_mut().insert(name, text);
+            w.set(parsed, Arc::from(line));
+        });
+    }
     {
         let v = view.clone();
         look::button(w, row, "Apply typed entry", move |w| {
             let mut lines: Vec<String> = Vec::new();
             let mut committed: BTreeMap<String, f64> = BTreeMap::new();
-            // The track is one resistance with its own unit, so it is parsed by the session crate
-            // and shown both ways where the two dialects disagree.
-            let text = look::field_text(w, fields[1]);
-            match parse(&text) {
-                Ok(q) => {
-                    lines.push(format!(
-                        "Track resistance: {} ({} {})",
-                        q.text, q.value, q.unit
-                    ));
-                    committed.insert("track_ohm".to_owned(), q.value);
-                    if let Some(both) = interpretations(&text) {
-                        lines.push(both);
+            let mut held = false;
+            for ((name, _, _), field) in FIELDS.into_iter().zip(fields) {
+                let text = look::field_text(w, field);
+                let seen = shown.borrow().get(name) == Some(&text);
+                match values::reading(name, &text) {
+                    Ok((key, value, line)) if seen => {
+                        lines.push(format!("{line} · committed"));
+                        committed.insert(key.to_owned(), value);
                     }
+                    Ok((_, _, line)) => {
+                        held = true;
+                        lines.push(format!(
+                            "{line} · shown, not committed: press Apply typed entry again to \
+                             commit it"
+                        ));
+                    }
+                    Err(why) => lines.push(format!("{why} · nothing committed")),
                 }
-                Err(why) => {
-                    lines.push(format!("Track resistance: {text} was not accepted · {why}"))
-                }
-            }
-            match look::field_text(w, fields[0]).parse::<f64>() {
-                Ok(fraction) if (0.01..=0.99).contains(&fraction) => {
-                    lines.push(format!("Control position: {fraction} of travel"));
-                    committed.insert("position".to_owned(), fraction);
-                }
-                Ok(other) => lines.push(format!(
-                    "Control position: {other} is outside 0.01–0.99 and was not committed"
-                )),
-                Err(_) => lines.push("Control position: expected a fraction of travel".to_owned()),
-            }
-            match look::field_text(w, fields[2]).parse::<f64>() {
-                Ok(angle) => {
-                    lines.push(format!("Shaft angle: {angle}°"));
-                    committed.insert("angle_deg".to_owned(), angle);
-                }
-                Err(_) => lines.push("Shaft angle: expected degrees".to_owned()),
+                shown.borrow_mut().insert(name, text);
             }
             if let Some(shared) = v.shared(w) {
-                // Only what parsed is committed. A field that did not parse leaves its previous
-                // value in place rather than becoming a default.
+                // Only what parsed and was shown is committed. A field that did not parse leaves
+                // its previous value in place rather than becoming a default.
                 shared.work.values.borrow_mut().extend(committed);
                 // The contact a lead or a probe acts on is the one selection this session shares,
                 // set by the mounted named-nets view; this Castle exposes no second `Contact`.
@@ -428,7 +421,12 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             w.set(parsed, Arc::from(lines.join("\n")));
             v.say(
                 w,
-                "Typed entry parsed. Nothing is committed until it parses.",
+                if held {
+                    "Typed entry shown. A value is committed once its parsed quantity has been \
+                     shown: press Apply typed entry again."
+                } else {
+                    "Typed entry applied: only what parsed and was shown is committed."
+                },
             );
         });
     }
@@ -447,6 +445,48 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             .join(", ");
         Arc::from(format!("{shown}\ncommitted: {committed}"))
     });
+}
+
+/// The import preview of a passive SPICE subcircuit the project holds ([`values::spice_preview`]):
+/// whether the existing reader admits it, the value it takes for each element, and both readings
+/// where a Lince value field would read the same text otherwise. It reads the member and writes
+/// nothing.
+fn import_preview(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    let column = look::column(w, row, 2.);
+    caption(w, column, "SPICE source");
+    let source = look::input(
+        w,
+        column,
+        LayoutStyle::default().w(Sizing::Fixed(260.)),
+        "SPICE source",
+        "",
+        256,
+    );
+    let previewed = w.signal(Arc::<str>::from(
+        "Name a SPICE file the project holds, or a kept part's fork.json for the SPICE model it \
+         packs, and press Preview SPICE import.",
+    ));
+    let preview: Rc<dyn Fn(&mut World)> = {
+        let v = view.clone();
+        Rc::new(move |w: &mut World| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let path = look::field_text(w, source);
+            let said = match shared.session.borrow().bytes_of(&path) {
+                None => format!("The project holds no {path:?}."),
+                Some(bytes) => values::member_preview(&path, bytes),
+            };
+            w.set(previewed, Arc::from(said));
+        })
+    };
+    {
+        let preview = preview.clone();
+        look::on_submit(w, source, move |w| preview(w));
+    }
+    look::button(w, row, "Preview SPICE import", move |w| preview(w));
+    super::value(w, section, "Import preview", move |w| w.get(previewed));
 }
 
 /// The unit a committed bench value is read in, by its key, so every committed number shows one.

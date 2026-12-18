@@ -41,6 +41,7 @@ wait for label "Placement status" in "Ailuros Project" value "placement cancelle
 click field "Control position" in "Ailuros Project"
 key Ctrl+A
 type "0.5"
+key Enter
 click button "Apply typed entry" in "Ailuros Project"
 click button "As wired" in "Ailuros Project"
 click button "Attach meter" in "Ailuros Project"
@@ -50,6 +51,8 @@ type "A11"
 click button "Compare wiring" in "Ailuros Project"
 click field "Probe load" in "Ailuros Project"
 type "10 kΩ"
+key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 10 kΩ is 10000 Ω · shown, not attached*"
 key Enter
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001

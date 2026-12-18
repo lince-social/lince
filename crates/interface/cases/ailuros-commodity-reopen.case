@@ -41,6 +41,8 @@ wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 click field "Probe load" in "Ailuros Project"
 type "1 kΩ"
 key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
+key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 click button "Detach meter" in "Ailuros Project"
@@ -69,6 +71,7 @@ wait for label "Placement status" in "Ailuros Project" value "inserted RV_10k as
 click field "Control position" in "Ailuros Project"
 key Ctrl+A
 type "0.5"
+key Enter
 click button "Apply typed entry" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
 key Ctrl+A

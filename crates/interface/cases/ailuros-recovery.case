@@ -269,7 +269,8 @@ click button "Start run" #2 in "Ailuros Project"
 wait for label "Run status" #1 in "Ailuros Project" value "running"
 click field "Component value" #1 in "Ailuros Project"
 key Ctrl+A
-type "2k"
+type "2 kΩ"
+key Enter
 key Enter
 wait for label "Run status" #1 in "Ailuros Project" value "R2 is now 2k · revision *"
 emit "ailuros-release-run"

@@ -245,6 +245,14 @@ impl Live {
             .map(|o| o.reference.clone())
     }
 
+    /// The symbol a terminal's part is drawn as, by its library name (`Device:R`).
+    pub fn symbol_of(&self, terminal: &Terminal) -> Option<String> {
+        self.drawn
+            .hierarchy
+            .symbol(&terminal.path, &terminal.symbol)
+            .map(|s| s.lib_id.clone())
+    }
+
     /// Attach the meter on `observed` against `RET`, ideal or with `ohms` of input resistance.
     /// The meter attached before is detached first, so its loading leaves its group before the
     /// new one enters: however often this is called, one meter loads the circuit at most once.

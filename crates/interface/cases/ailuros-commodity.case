@@ -310,6 +310,8 @@ wait for label "Selected object" in "Ailuros Project" value "*A2*"
 click field "Probe load" in "Ailuros Project"
 type "1 kΩ"
 key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 1 kΩ is 1000 Ω · shown, not attached*"
+key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
 click button "Detach meter" in "Ailuros Project"
@@ -341,7 +343,8 @@ click button "Compare wiring" in "Ailuros Project"
 wait for label "Selected object" in "Ailuros Project" value "*D2*"
 click field "Component value" in "Ailuros Project"
 key Ctrl+A
-type "2k"
+type "2 kΩ"
+key Enter
 key Enter
 wait committed "Meter reading"
 wait for label "Meter reading" in "Ailuros Project" number 3.333 within 0.001

@@ -78,6 +78,13 @@ click button "Keep part" in "Ailuros Project"
 wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · *Resistors/R-10K-0805 revision *"
 wait for label "Project library" in "Ailuros Project" value "*symbol LED-RED-0603 (2 pins)*footprint LED_0603_Round (2 pad*)*"
 
+# The LED's kept SPICE model is a diode `.model` card, outside the passive subcircuit subset the
+# existing reader admits: the import preview names the line it stops at and reads no value from it.
+click field "SPICE source" in "Ailuros Project"
+type "electronics/parts/Diodes/LED-RED-0603/fork.json"
+click button "Preview SPICE import" in "Ailuros Project"
+wait for label "Import preview" in "Ailuros Project" value "electronics/parts/Diodes/LED-RED-0603/fork.json · packed *LED_Red.lib · the passive SPICE reader refuses it: line 3: invalid subcircuit header or terminal count*no resistor, capacitor or inductor line to read"
+
 # Save. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"

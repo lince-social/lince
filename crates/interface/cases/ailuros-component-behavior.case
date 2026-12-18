@@ -124,7 +124,10 @@ wait for label "Placement status" in "Ailuros Project" value "inserted RV_10k as
 click field "Control position" in "Ailuros Project"
 key Ctrl+A
 type "0.5"
+key Enter
+wait for label "Parsed quantity" in "Ailuros Project" value "Control position: 0.5 is 0.5 of travel · shown, not committed*"
 click button "Apply typed entry" in "Ailuros Project"
+wait for label "Parsed quantity" in "Ailuros Project" value "Control position: 0.5 is 0.5 of travel · committed*position=0.5 of travel*"
 click button "As wired" in "Ailuros Project"
 click button "Attach meter" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
@@ -134,9 +137,25 @@ click button "Compare wiring" in "Ailuros Project"
 click field "Probe load" in "Ailuros Project"
 type "10 kΩ"
 key Enter
+wait for label "Run status" in "Ailuros Project" value "Probe load: 10 kΩ is 10000 Ω · shown, not attached*"
+key Enter
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
 wait for label "Supply current" in "Ailuros Project" other ""
+
+# A typed value states its unit, and its quantity is shown before anything is committed. `1M` is a
+# megohm to a Lince field and a milliohm to the passive SPICE reader, so it is refused and both
+# readings are named; `1 MΩ` is shown as one megohm and the committed track is still 10 kΩ.
+click field "Track resistance" in "Ailuros Project"
+key Ctrl+A
+type "1M"
+key Enter
+wait for label "Parsed quantity" in "Ailuros Project" value "Track resistance: 1M was not accepted*needs an explicit unit*1M: a Lince value field reads it as 1000000 Ω; the passive SPICE reader (spice-passive/1) reads it as 0.001 Ω*track_ohm=10000 Ω*"
+key Ctrl+A
+type "1 MΩ"
+key Enter
+wait for label "Parsed quantity" in "Ailuros Project" value "Track resistance: 1 MΩ is 1000000 Ω · shown, not committed*track_ohm=10000 Ω*"
+wait for label "Meter reading" in "Ailuros Project" number 2.0 within 0.001
 
 # An unsupported model is refused by name, and the placement it was bound to stays usable: the
 # previous model revision and its link are kept, and the last valid result keeps its own inputs.

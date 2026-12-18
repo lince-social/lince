@@ -55,7 +55,7 @@ use lince_controls::look;
 use lince_network_instruments::Reading;
 use lince_network_instruments::experiment::RevisionId;
 
-use super::circuit::Which;
+use super::circuit::{self, Device, Which};
 use super::editable::{Landed, Started};
 use super::recipe::{Recipe, Study, Trace};
 use super::selected::{Terminal, part_value_edit};
@@ -505,8 +505,10 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             "1 kΩ",
             32,
         );
-        // Attaching reads the typed load: empty is an ideal meter. Submitting the load attaches
-        // the meter with it too.
+        // Attaching reads the typed load: empty is an ideal meter. A typed load is shown first,
+        // as the quantity it parses to, and attached only once that text has been shown:
+        // submitting the load shows it, and submitting it again (or Attach meter) attaches it.
+        let shown_load: Rc<RefCell<Option<String>>> = Rc::default();
         let attach = {
             let bench = bench.clone();
             move |w: &mut World| {
@@ -515,8 +517,22 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
                     None
                 } else {
                     match input_resistance(&text) {
-                        Ok(ohms) => Some(ohms),
+                        Ok(ohms) if shown_load.borrow().as_deref() == Some(text.as_str()) => {
+                            Some(ohms)
+                        }
+                        Ok(ohms) => {
+                            w.set(
+                                status,
+                                Arc::from(format!(
+                                    "Probe load: {text} is {ohms} Ω · shown, not attached: press \
+                                     Enter again or Attach meter to attach it"
+                                )),
+                            );
+                            shown_load.replace(Some(text));
+                            return;
+                        }
                         Err(why) => {
+                            shown_load.replace(None);
                             w.set(status, Arc::from(why));
                             return;
                         }
@@ -556,13 +572,15 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             edits,
             LayoutStyle::default().w(Sizing::Fixed(110.)),
             "Component value",
-            "1k",
+            "1 kΩ",
             32,
         );
         let edited = bench.clone();
+        // The value last shown for a part: Enter commits only what the previous Enter showed.
+        let shown: Rc<RefCell<Option<Shown>>> = Rc::default();
         look::on_submit(w, component, move |w| {
             let text = look::field_text(w, component);
-            component_value(w, item, &edited, &text);
+            component_value(w, item, &edited, &shown, &text);
         });
 
         let runs = look::wrap_row(w, body);
@@ -704,9 +722,117 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     body
 }
 
+/// A component value shown before it is committed: the part, the text typed and the draft it was
+/// read against. Enter commits it only while all three are still the same.
+type Shown = (String, String, lince_ailuros_project::Generation);
+
+/// The unit a device's value is stated in, `None` for terminals alone.
+fn unit_of(device: Device) -> Option<&'static str> {
+    match device {
+        Device::Resistor => Some("Ω"),
+        Device::Capacitor => Some("F"),
+        Device::Inductor => Some("H"),
+        Device::Voltage => Some("V"),
+        Device::Terminals => None,
+    }
+}
+
+/// A value typed in the Lince value field, with its unit, and the sheet `Value` text it is written
+/// as.
+///
+/// The field's convention is SI: `1 MΩ` is one megohm, `1 mΩ` one milliohm, and the unit is
+/// required. The sheet's `Value` is a different dialect, the one [`circuit::value`] reads (`2k`,
+/// `4.7u`, no unit), so the written text is chosen and then read back with that reader: it is kept
+/// only when it reads as the same number, and otherwise the plain decimal is written. Neither
+/// convention is ever read as the other.
+fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), String> {
+    let q = lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())?;
+    if q.unit != unit {
+        return Err(format!("{text} is in {}, not {unit}", q.unit));
+    }
+    if !q.value.is_finite() || (unit != "V" && q.value <= 0.) {
+        return Err(format!("{text} is not a positive value in {unit}"));
+    }
+    let reads_back = |written: &str| {
+        circuit::value(written)
+            .is_some_and(|v| (v - q.value).abs() <= 4. * f64::EPSILON * v.abs().max(q.value.abs()))
+    };
+    let scaled = engineering(q.value);
+    let written = if reads_back(&scaled) {
+        scaled
+    } else {
+        format!("{}", q.value)
+    };
+    if !reads_back(&written) {
+        return Err(format!(
+            "{text} has no sheet Value that reads back as {}",
+            q.value
+        ));
+    }
+    Ok((q.value, written))
+}
+
+/// `value` with the scale letter of [`circuit::value`]: `2000` is `2k`, `4.7e-6` is `4.7u`.
+///
+/// The digits are moved as text, from the shortest decimal that reads back as `value`, so no
+/// division adds a rounding of its own.
+fn engineering(value: f64) -> String {
+    if value == 0. {
+        return "0".to_owned();
+    }
+    let sci = format!("{:e}", value.abs());
+    let Some((digits, exponent)) = sci.split_once('e') else {
+        return format!("{value}");
+    };
+    let Ok(exponent) = exponent.parse::<i32>() else {
+        return format!("{value}");
+    };
+    let scaled = (exponent.div_euclid(3) * 3).clamp(-12, 12);
+    let letter = match scaled {
+        12 => "T",
+        9 => "G",
+        6 => "M",
+        3 => "k",
+        0 => "",
+        -3 => "m",
+        -6 => "u",
+        -9 => "n",
+        _ => "p",
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let all = format!("{whole}{fraction}");
+    // Where the decimal point falls in `all` once the exponent is the scaled one.
+    let point = whole.len() as i32 + exponent - scaled;
+    let mantissa = if point <= 0 {
+        format!("0.{}{all}", "0".repeat(point.unsigned_abs() as usize))
+    } else {
+        let point = point as usize;
+        let padded = format!("{all:0<point$}");
+        let (int, frac) = padded.split_at(point);
+        let frac = frac.trim_end_matches('0');
+        if frac.is_empty() {
+            int.to_owned()
+        } else {
+            format!("{int}.{frac}")
+        }
+    };
+    let sign = if value < 0. { "-" } else { "" };
+    format!("{sign}{mantissa}{letter}")
+}
+
 /// Set the value of the part the selection names, through the session's guarded edit: a design
 /// edit, which takes the next draft generation and leaves every earlier trace readable and stale.
-fn component_value(w: &mut World, item: ItemId, bench: &Rc<Bench>, text: &str) {
+///
+/// **The parsed quantity is shown before it is committed.** The first Enter reads the typed value
+/// against the part's unit and shows the quantity and the sheet `Value` it would write; a second
+/// Enter with the same text, the same part and the same draft commits it.
+fn component_value(
+    w: &mut World,
+    item: ItemId,
+    bench: &Rc<Bench>,
+    shown: &RefCell<Option<Shown>>,
+    text: &str,
+) {
     let status = bench.status;
     let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
         return;
@@ -718,7 +844,8 @@ fn component_value(w: &mut World, item: ItemId, bench: &Rc<Bench>, text: &str) {
         );
         return;
     };
-    let part = {
+    let generation = shared.session.borrow().generation();
+    let ready = {
         let session = shared.session.borrow();
         let selection = shared.selected();
         match &*bench.live.borrow() {
@@ -738,20 +865,44 @@ fn component_value(w: &mut World, item: ItemId, bench: &Rc<Bench>, text: &str) {
                 })
                 .and_then(|object| live.terminal(&session, Some(object)))
                 .and_then(|terminal| {
-                    live.reference_of(&terminal)
-                        .ok_or_else(|| "the selection names no placed part".to_owned())
-                })
-                .and_then(|part| part_value_edit(&session, &part, text).map(|edit| (part, edit))),
+                    let part = live
+                        .reference_of(&terminal)
+                        .ok_or_else(|| "the selection names no placed part".to_owned())?;
+                    let symbol = live.symbol_of(&terminal).unwrap_or_default();
+                    let unit = circuit::device(&symbol).and_then(unit_of).ok_or_else(|| {
+                        format!("{part} ({symbol}) states no value the experiment reads")
+                    })?;
+                    let (quantity, written) =
+                        sheet_value(text, unit).map_err(|why| format!("{part}: {why}"))?;
+                    let edit = part_value_edit(&session, &part, &written)?;
+                    Ok((part, unit, quantity, written, edit))
+                }),
             Err(why) => Err(why.clone()),
         }
     };
-    let (part, edit) = match part {
+    let typed = text.trim().to_owned();
+    // From here `text` is what the sheet's Value becomes, in the sheet's own dialect.
+    let (part, unit, quantity, text, edit) = match ready {
         Ok(ready) => ready,
         Err(why) => {
+            shown.replace(None);
             w.set(status, Arc::from(format!("Component value · {why}")));
             return;
         }
     };
+    let now = (part.clone(), typed.clone(), generation);
+    if shown.borrow().as_ref() != Some(&now) {
+        w.set(
+            status,
+            Arc::from(format!(
+                "Component value · {part}: {typed} is {quantity} {unit}, written to the sheet as \
+                 Value {text} · shown, not committed: press Enter again to commit"
+            )),
+        );
+        shown.replace(Some(now));
+        return;
+    }
+    shown.replace(None);
     let before = shared.session.borrow().generation();
     crate::driver::ailuros_project::apply_edit(w, &castle, &shared, "Component value", edit);
     if shared.session.borrow().generation() == before {
@@ -792,4 +943,37 @@ fn component_value(w: &mut World, item: ItemId, bench: &Rc<Bench>, text: &str) {
 fn retouch(w: &mut World, which: Signal<Which>) {
     let choice = w.peek(which).unwrap_or_default();
     w.set_always(which, choice);
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::{engineering, sheet_value};
+
+    /// The field reads SI with its unit; the sheet's Value is written in the sheet's own dialect
+    /// and read back by the experiment's reader as the same number. `1 MΩ` is a megohm both
+    /// ways and `1 mΩ` a milliohm; never the SPICE `1M`.
+    #[test]
+    fn a_typed_component_value_is_written_in_the_sheet_dialect() {
+        assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));
+        assert_eq!(sheet_value("1 MΩ", "Ω"), Ok((1e6, "1M".to_owned())));
+        assert_eq!(sheet_value("1 mΩ", "Ω"), Ok((1e-3, "1m".to_owned())));
+        assert_eq!(sheet_value("4.7 µF", "F"), Ok((4.7e-6, "4.7u".to_owned())));
+        assert_eq!(sheet_value("100 nH", "H"), Ok((1e-7, "100n".to_owned())));
+        // Every digit typed is kept: the scaled form carries them all.
+        assert_eq!(
+            sheet_value("1.0000000001 kΩ", "Ω"),
+            Ok((1000.0000001, "1.0000000001k".to_owned()))
+        );
+        let bare = sheet_value("2k", "Ω").expect_err("no unit");
+        assert!(bare.contains("needs an explicit unit"), "{bare}");
+        assert_eq!(
+            sheet_value("5 V", "Ω"),
+            Err("5 V is in V, not Ω".to_owned())
+        );
+        assert_eq!(engineering(330.), "330");
+        assert_eq!(engineering(2.2e-12), "2.2p");
+        assert_eq!(engineering(1e-15), "0.001p");
+        assert_eq!(engineering(-5.), "-5");
+        assert_eq!(engineering(47e3), "47k");
+    }
 }

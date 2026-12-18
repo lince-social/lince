@@ -437,6 +437,7 @@ mod tests {
                 name: name.to_owned(),
                 gender,
                 keyed: true,
+                mechanics: Default::default(),
                 frame: Frame {
                     origin: [zero; 3],
                     turn: [zero; 3],

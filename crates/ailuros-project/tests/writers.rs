@@ -416,12 +416,13 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     name: "P1".to_owned(),
                     gender: connectors::Gender::Plug,
                     keyed: true,
+                    mechanics: Default::default(),
                     frame: connectors::Frame {
                         origin: [zero; 3],
                         turn: [zero; 3],
                     },
                     contacts: connectors::parse_contacts(
-                        "1 V5 supply current=0.80 A; 2 GND return",
+                        "1 V5 supply current=0.80 A range=0..0.80; 2 GND return",
                         &evidence,
                     )
                     .expect("the contacts read"),

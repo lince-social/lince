@@ -20,12 +20,28 @@
 //! contact ([`Role::Gpio`]) is a controller ([`is_controller`]); one with only fixed signals,
 //! supplies and terminals is not.
 //!
+//! **The boundary of a module** (02, "Describe the boundary of a module"). Beside its frame, key
+//! and contacts a connector describes, in its own mating frame, the points that fasten the mated
+//! pair, the volume the pair occupies and the volume it sweeps when removed, the loads it carries
+//! along each direction and the motion it permits about its mated position ([`Mechanics`]). Each
+//! contact may state when it makes on mating ([`Contact::order`]: 1 makes first and breaks last).
+//! Every limit, of a contact or of a load, states its unit, the range its source gives it over,
+//! the source and the source's revision. A design may expose a measured envelope while its
+//! interior stays unknown ([`Envelope`], [`Interior::Unknown`]): what is inside is never
+//! assumed.
+//!
 //! | Member | Contents |
 //! | --- | --- |
-//! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts }` |
-//! | `contacts[]` | `{ number, port, role, limits: [{ quantity, value, unit, evidence: { source, revision } }] }` |
+//! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics? }` |
+//! | `contacts[]` | `{ number, port, role, order?, limits: [{ quantity, value, unit, range?: { min, max }, evidence: { source, revision } }] }` |
+//! | `mechanics` | `{ fastenings?: [{ name, at, axis }], occupied?: [{ min, max }], removal?: [{ min, max }], loads?: [{ along, limit }], motion?: [{ freedom, axis, range }] }`, metres and degrees in the mating frame |
 //! | `matings` | `{ occurrence, connector, host, host_connector }`: placement slots and connector names |
 //! | `proposals` | `{ replaces, candidate, candidate_design, conditions }`: a kept trial |
+//! | `envelopes?` | `{ design, min: [3 metres], max: [3 metres], interior, evidence }`: by design |
+//!
+//! A member marked `?` is left out when it is absent or empty, so a file written before it was
+//! described reads and writes back byte for byte. A limit read without a range stays as it was
+//! read; a connector defined or redefined now states a range for every limit.
 //!
 //! Every decimal is exact text; every id is the scene's `8-4-4-4-12` form. Unknown members are
 //! refused, and a file of a newer schema stays read-only, kept as it arrived.
@@ -51,6 +67,8 @@ pub const MAX_CONTACTS: usize = 256;
 pub const MAX_LIMITS: usize = 8;
 /// The longest name, port, quantity, unit or source, in bytes.
 pub const MAX_TEXT: usize = 128;
+/// The most fastening points, occupied or removal blocks, loads or motions one connector states.
+pub const MAX_MECHANICS: usize = 16;
 
 /// Which half of a mating pair a connector is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,7 +243,38 @@ pub struct Evidence {
     pub revision: u32,
 }
 
-/// One limit of a contact: a quantity, its exact value and unit, and its evidence.
+/// The range a source states a limit over, in the limit's unit: `min` to `max`, both included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Range {
+    pub min: Exact,
+    pub max: Exact,
+}
+
+impl Range {
+    /// `min..max` as typed: `0..2.00`, `-5..5`. Either bound may be negative.
+    pub fn parse(text: &str) -> Option<Range> {
+        let (min, max) = text.split_once("..")?;
+        Some(Range {
+            min: Exact(parse_decimal(min)?),
+            max: Exact(parse_decimal(max)?),
+        })
+    }
+
+    /// Whether `value` lies within it, bounds included.
+    pub fn holds(&self, value: Decimal) -> bool {
+        compare(self.min.0, value) != Ordering::Greater
+            && compare(value, self.max.0) != Ordering::Greater
+    }
+
+    /// Whether it runs upwards: `min` at most `max`.
+    pub fn ordered(&self) -> bool {
+        compare(self.min.0, self.max.0) != Ordering::Greater
+    }
+}
+
+/// One limit of a contact or a load: a quantity, its exact value and unit, the range its source
+/// states it over, and its evidence.
 ///
 /// On a host contact it is what the host offers (the current a supply can deliver, the level a
 /// signal is driven at); on a candidate it is what the candidate needs or tolerates (the current
@@ -233,20 +282,33 @@ pub struct Evidence {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limit {
-    /// "current", "voltage".
+    /// "current", "voltage", "force".
     pub quantity: String,
     pub value: Exact,
-    /// "A", "V".
+    /// "A", "V", "N".
     pub unit: String,
+    /// The range the source states, in `unit`, holding `value`. Absent only in a limit written
+    /// before ranges were described; [`Change::Define`] refuses a limit without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Range>,
     pub evidence: Evidence,
 }
 
 impl fmt::Display for Limit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {} {}", self.quantity, self.value.0, self.unit)?;
+        match &self.range {
+            Some(range) => write!(
+                f,
+                ", range {} to {} {}",
+                range.min.0, range.max.0, self.unit
+            )?,
+            None => write!(f, ", range not stated")?,
+        }
         write!(
             f,
-            "{} {} {} ({}, revision {})",
-            self.quantity, self.value.0, self.unit, self.evidence.source, self.evidence.revision
+            " ({}, revision {})",
+            self.evidence.source, self.evidence.revision
         )
     }
 }
@@ -260,8 +322,247 @@ pub struct Contact {
     /// The stable port name the contact carries: "V5", "GND", "SENSE".
     pub port: String,
     pub role: Role,
+    /// When it makes on mating, from 1: contacts of order 1 make first and break last. Either
+    /// every contact of a connector states it or none does; absent, the order is not described.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
     #[serde(default)]
     pub limits: Vec<Limit>,
+}
+
+/// A point that holds the mated pair together: a screw, a latch, a clip.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fastening {
+    /// "M2 screw", "latch".
+    pub name: String,
+    /// Where it stands, metres in the mating frame.
+    pub at: [Exact; 3],
+    /// The direction it holds along in the mating frame: a screw's axis, a latch's pull. Any
+    /// length but zero.
+    pub axis: [Exact; 3],
+}
+
+/// A box with its faces on the axes of the mating frame, metres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Block {
+    pub min: [Exact; 3],
+    pub max: [Exact; 3],
+}
+
+impl Block {
+    /// Whether it grows along every axis: `min` below `max`, so it holds a volume.
+    pub fn solid(&self) -> bool {
+        (0..3).all(|i| compare(self.min[i].0, self.max[i].0) == Ordering::Less)
+    }
+
+    /// The block in words: `(x, y, z) to (x, y, z) m`.
+    pub fn describe(&self) -> String {
+        format!("{} to {} m", point(&self.min), point(&self.max))
+    }
+}
+
+/// A load the mating carries along one direction, with the limit its source states.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Load {
+    /// The direction the load acts along, in the mating frame. Any length but zero.
+    pub along: [Exact; 3],
+    /// "force 20 N, range 0 to 20 N", "moment 0.05 N·m, range 0 to 0.05 N·m".
+    pub limit: Limit,
+}
+
+/// How a mated pair may move about its mated position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Freedom {
+    /// Along an axis, metres.
+    Slide,
+    /// About an axis, degrees.
+    Turn,
+}
+
+impl Freedom {
+    /// Its name, as typed and stored.
+    pub fn word(self) -> &'static str {
+        match self {
+            Freedom::Slide => "slide",
+            Freedom::Turn => "turn",
+        }
+    }
+
+    /// `slide` or `turn`.
+    pub fn parse(text: &str) -> Option<Freedom> {
+        match text {
+            "slide" => Some(Freedom::Slide),
+            "turn" => Some(Freedom::Turn),
+            _ => None,
+        }
+    }
+
+    /// The unit its range is in.
+    pub fn unit(self) -> &'static str {
+        match self {
+            Freedom::Slide => "m",
+            Freedom::Turn => "°",
+        }
+    }
+}
+
+/// A motion the mated pair permits: a slide along or a turn about `axis`, over `range` (metres or
+/// degrees from the mated position, which is 0 and lies within it).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Motion {
+    pub freedom: Freedom,
+    /// In the mating frame. Any length but zero.
+    pub axis: [Exact; 3],
+    pub range: Range,
+}
+
+/// The mechanical boundary of a connector, in its mating frame. An empty list is not described,
+/// never "none": a connector whose motion is not described is not thereby rigid.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mechanics {
+    /// The points that fasten the mated pair.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fastenings: Vec<Fastening>,
+    /// The volume the mated pair occupies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub occupied: Vec<Block>,
+    /// The volume that must stay clear for the pair to be unmated and taken out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removal: Vec<Block>,
+    /// The loads the mating carries, each along its direction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loads: Vec<Load>,
+    /// The motion it permits about its mated position.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub motion: Vec<Motion>,
+}
+
+impl Mechanics {
+    /// Whether nothing of it is described.
+    pub fn is_empty(&self) -> bool {
+        self.fastenings.is_empty()
+            && self.occupied.is_empty()
+            && self.removal.is_empty()
+            && self.loads.is_empty()
+            && self.motion.is_empty()
+    }
+
+    /// Each of its five parts in words, or that it is not described.
+    pub fn describe(&self) -> String {
+        let list = |items: Vec<String>| -> String {
+            if items.is_empty() {
+                "not described".to_owned()
+            } else {
+                items.join("; ")
+            }
+        };
+        let fastened = self
+            .fastenings
+            .iter()
+            .map(|f| format!("{} at {} m along {}", f.name, point(&f.at), point(&f.axis)))
+            .collect();
+        let occupied = self.occupied.iter().map(Block::describe).collect();
+        let removal = self.removal.iter().map(Block::describe).collect();
+        let loads = self
+            .loads
+            .iter()
+            .map(|l| format!("{} along {}", l.limit, point(&l.along)))
+            .collect();
+        let motion = self
+            .motion
+            .iter()
+            .map(|m| {
+                let (way, unit) = match m.freedom {
+                    Freedom::Slide => ("along", " m"),
+                    Freedom::Turn => ("about", "°"),
+                };
+                format!(
+                    "{} {way} {} from {} to {}{unit}",
+                    m.freedom.word(),
+                    point(&m.axis),
+                    m.range.min.0,
+                    m.range.max.0,
+                )
+            })
+            .collect();
+        format!(
+            "fastening points: {} · occupied volume: {} · removal volume: {} · loads: {} · \
+             permitted motion: {}",
+            list(fastened),
+            list(occupied),
+            list(removal),
+            list(loads),
+            list(motion),
+        )
+    }
+}
+
+/// What is known of a module's inside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Interior {
+    /// Only the outside was measured: nothing inside the envelope is assumed.
+    Unknown,
+    /// The design's own solids describe its inside; the envelope bounds them.
+    Modelled,
+}
+
+impl Interior {
+    /// Its name, as typed and stored.
+    pub fn word(self) -> &'static str {
+        match self {
+            Interior::Unknown => "unknown",
+            Interior::Modelled => "modelled",
+        }
+    }
+
+    /// `unknown` or `modelled`.
+    pub fn parse(text: &str) -> Option<Interior> {
+        match text {
+            "unknown" => Some(Interior::Unknown),
+            "modelled" => Some(Interior::Modelled),
+            _ => None,
+        }
+    }
+}
+
+/// The outside of a design: the box it fits in, metres in its own frame, as its evidence
+/// measured it, and whether its inside is known.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Envelope {
+    #[serde(with = "revision_text")]
+    pub design: RevisionId,
+    pub min: [Exact; 3],
+    pub max: [Exact; 3],
+    pub interior: Interior,
+    /// The measurement or drawing that gives it.
+    pub evidence: Evidence,
+}
+
+impl Envelope {
+    /// The envelope as a builder reads it.
+    pub fn describe(&self) -> String {
+        format!(
+            "envelope {} to {} m ({}, revision {}) · interior {}",
+            point(&self.min),
+            point(&self.max),
+            self.evidence.source,
+            self.evidence.revision,
+            self.interior.word()
+        )
+    }
+}
+
+/// `(x, y, z)`, as typed.
+fn point(v: &[Exact; 3]) -> String {
+    format!("({}, {}, {})", v[0].0, v[1].0, v[2].0)
 }
 
 /// The mating frame: where the connector's mating face stands in the occurrence's own frame, as
@@ -290,6 +591,9 @@ pub struct Connector {
     pub frame: Frame,
     /// Numbered 1 to n, in order.
     pub contacts: Vec<Contact>,
+    /// Its fastening points, occupied and removal volumes, loads and permitted motion.
+    #[serde(default, skip_serializing_if = "Mechanics::is_empty")]
+    pub mechanics: Mechanics,
 }
 
 impl Connector {
@@ -308,11 +612,19 @@ impl Connector {
             .iter()
             .map(|contact| {
                 let limits: Vec<String> = contact.limits.iter().map(ToString::to_string).collect();
+                let order = contact
+                    .order
+                    .map_or_else(String::new, |order| format!(" order {order}"));
                 if limits.is_empty() {
-                    format!("{} {} {}", contact.number, contact.port, contact.role.word())
+                    format!(
+                        "{} {} {}{order}",
+                        contact.number,
+                        contact.port,
+                        contact.role.word()
+                    )
                 } else {
                     format!(
-                        "{} {} {} [{}]",
+                        "{} {} {}{order} [{}]",
                         contact.number,
                         contact.port,
                         contact.role.word(),
@@ -322,11 +634,12 @@ impl Connector {
             })
             .collect();
         format!(
-            "{} {}{} · frame at ({x}, {y}, {z}) m turned ({a}, {b}, {c})° · {}",
+            "{} {}{} · frame at ({x}, {y}, {z}) m turned ({a}, {b}, {c})° · {} · {}",
             self.name,
             self.gender.word(),
             if self.keyed { " keyed" } else { "" },
-            contacts.join("; ")
+            contacts.join("; "),
+            self.mechanics.describe()
         )
     }
 }
@@ -496,6 +809,8 @@ pub struct Connectors {
     pub matings: Vec<Mating>,
     /// By replaced occurrence, then candidate.
     pub proposals: Vec<Proposal>,
+    /// By design, one each.
+    pub envelopes: Vec<Envelope>,
 }
 
 /// The file as stored.
@@ -506,6 +821,8 @@ struct File {
     connectors: Vec<Connector>,
     matings: Vec<Mating>,
     proposals: Vec<Proposal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    envelopes: Vec<Envelope>,
 }
 
 /// A change to the connectors, published as one guarded edit
@@ -523,6 +840,10 @@ pub enum Change {
     Unmate { occurrence: SlotId, connector: String },
     /// Keep a trial without fitting it, replacing an earlier one for the same pair.
     Propose(Proposal),
+    /// Describe a design's envelope, replacing the one it had.
+    Envelope(Envelope),
+    /// Remove a design's envelope.
+    ClearEnvelope { design: RevisionId },
 }
 
 impl Connectors {
@@ -553,6 +874,7 @@ impl Connectors {
             connectors: file.connectors,
             matings: file.matings,
             proposals: file.proposals,
+            envelopes: file.envelopes,
         };
         set.validate()?;
         Ok(set)
@@ -566,6 +888,7 @@ impl Connectors {
             connectors: self.connectors.clone(),
             matings: self.matings.clone(),
             proposals: self.proposals.clone(),
+            envelopes: self.envelopes.clone(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file).map_err(|why| bad(why.to_string()))?;
         bytes.push(b'\n');
@@ -587,6 +910,11 @@ impl Connectors {
             .find(|c| c.design == design && c.name == name)
     }
 
+    /// Design `design`'s envelope, if it has one.
+    pub fn envelope(&self, design: RevisionId) -> Option<&Envelope> {
+        self.envelopes.iter().find(|e| e.design == design)
+    }
+
     /// The matings of `occurrence`'s connectors.
     pub fn matings_of(&self, occurrence: SlotId) -> Vec<&Mating> {
         self.matings
@@ -596,8 +924,22 @@ impl Connectors {
     }
 
     /// Checks the whole set: well formed, contacts numbered 1 to n, one connector per design and
-    /// name, one mating per occurrence connector, one proposal per pair.
+    /// name, one mating per occurrence connector, one proposal per pair, one envelope per design.
     pub fn validate(&self) -> Result<(), Error> {
+        for (i, envelope) in self.envelopes.iter().enumerate() {
+            if let Some(why) = envelope_problem(envelope) {
+                return Err(bad(format!("the envelope of design {}: {why}", envelope.design)));
+            }
+            if self.envelopes[..i]
+                .iter()
+                .any(|e| e.design == envelope.design)
+            {
+                return Err(bad(format!(
+                    "describes the envelope of design {} twice",
+                    envelope.design
+                )));
+            }
+        }
         for (i, connector) in self.connectors.iter().enumerate() {
             check_connector(connector)?;
             if self.connectors[..i]
@@ -657,6 +999,13 @@ impl Connectors {
                     )));
                 }
                 check_connector(connector).map_err(refusal)?;
+                if let Some(what) = unranged(connector) {
+                    return Err(Error::Refused(format!(
+                        "connector {}: {what} states no range; every limit states the range its \
+                         source gives it over, as range=min..max after its unit",
+                        connector.name
+                    )));
+                }
                 next.connectors
                     .retain(|c| !(c.design == connector.design && c.name == connector.name));
                 next.connectors.push(connector.clone());
@@ -732,7 +1081,29 @@ impl Connectors {
                 });
                 next.proposals.push(proposal.clone());
             }
+            Change::Envelope(envelope) => {
+                if !doc.definitions.contains_key(&envelope.design) {
+                    return Err(Error::Refused(format!(
+                        "design {} is not in the scene, so no envelope can be described on it",
+                        envelope.design
+                    )));
+                }
+                if let Some(why) = envelope_problem(envelope) {
+                    return Err(Error::Refused(format!("the envelope: {why}")));
+                }
+                next.envelopes.retain(|e| e.design != envelope.design);
+                next.envelopes.push(envelope.clone());
+            }
+            Change::ClearEnvelope { design } => {
+                if self.envelope(*design).is_none() {
+                    return Err(Error::Refused(format!(
+                        "design {design} has no envelope described"
+                    )));
+                }
+                next.envelopes.retain(|e| e.design != *design);
+            }
         }
+        next.envelopes.sort_by_key(|e| e.design);
         next.connectors
             .sort_by(|a, b| (a.design, &a.name).cmp(&(b.design, &b.name)));
         next.matings
@@ -1119,15 +1490,75 @@ fn minus(a: Decimal, b: Decimal) -> Option<Decimal> {
     })
 }
 
+/// The entries of a typed list: separated by `;`, blank ones skipped.
+fn entries(text: &str) -> impl Iterator<Item = &str> {
+    text.split(';').map(str::trim).filter(|e| !e.is_empty())
+}
+
+/// Three exact numbers, as typed.
+fn triple(tokens: &[&str]) -> Option<[Exact; 3]> {
+    let [x, y, z] = tokens else {
+        return None;
+    };
+    Some([
+        Exact(parse_decimal(x)?),
+        Exact(parse_decimal(y)?),
+        Exact(parse_decimal(z)?),
+    ])
+}
+
+/// One typed limit, `<quantity>=<value> <unit> range=<min>..<max>`, starting at `stated` and
+/// taking its unit and range from `tokens`; stated by `evidence`.
+fn parse_limit<'a, I: Iterator<Item = &'a str>>(
+    stated: &str,
+    tokens: &mut std::iter::Peekable<I>,
+    evidence: &Evidence,
+) -> Result<Limit, String> {
+    if stated.starts_with("range=") {
+        return Err(format!(
+            "{stated:?} follows no limit; write quantity=value unit range=min..max"
+        ));
+    }
+    let Some((quantity, value)) = stated.split_once('=') else {
+        return Err(format!(
+            "{stated:?} is not a limit; write quantity=value unit range=min..max"
+        ));
+    };
+    let value = parse_decimal(value).ok_or_else(|| format!("{value:?} is not an exact value"))?;
+    let unit = tokens
+        .next()
+        .filter(|unit| !unit.contains('='))
+        .ok_or_else(|| format!("{stated} has no unit"))?;
+    let range = match tokens.peek() {
+        Some(next) if next.starts_with("range=") => tokens.next().unwrap_or_default(),
+        _ => {
+            return Err(format!(
+                "{stated} {unit} states no range; write range=min..max after its unit"
+            ));
+        }
+    };
+    let typed = &range["range=".len()..];
+    let range = Range::parse(typed)
+        .ok_or_else(|| format!("{typed:?} is not a range; write min..max, as 0..2.00"))?;
+    Ok(Limit {
+        quantity: quantity.to_owned(),
+        value: Exact(value),
+        unit: unit.to_owned(),
+        range: Some(range),
+        evidence: evidence.clone(),
+    })
+}
+
 /// Reads the contacts a builder types: entries separated by `;`, each
-/// `<number> <port> <role> [<quantity>=<value> <unit>]…`, every limit stated by `evidence`.
+/// `<number> <port> <role> [order=<n>] [<quantity>=<value> <unit> range=<min>..<max>]…`, every
+/// limit stated by `evidence`. `order` is when the contact makes on mating, from 1.
 ///
-/// `1 V5 supply current=2.00 A; 2 GND return; 3 SENSE signal-out`
+/// `1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1; 3 SENSE signal-out order=3`
 pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, Error> {
     let mut contacts = Vec::new();
-    for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+    for entry in entries(text) {
         let refuse = |why: String| Error::Refused(format!("contact {entry:?}: {why}"));
-        let mut tokens = entry.split_whitespace();
+        let mut tokens = entry.split_whitespace().peekable();
         let (Some(number), Some(port), Some(role)) = (tokens.next(), tokens.next(), tokens.next())
         else {
             return Err(refuse("expected a number, a port and a role".to_owned()));
@@ -1139,34 +1570,311 @@ pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, E
             let words: Vec<&str> = Role::ALL.iter().map(|r| r.word()).collect();
             refuse(format!("{role:?} is not a role; one of {}", words.join(", ")))
         })?;
+        let mut order = None;
         let mut limits = Vec::new();
         while let Some(stated) = tokens.next() {
-            let Some((quantity, value)) = stated.split_once('=') else {
-                return Err(refuse(format!(
-                    "{stated:?} is not a limit; write quantity=value unit"
-                )));
-            };
-            let value = parse_decimal(value)
-                .ok_or_else(|| refuse(format!("{value:?} is not an exact value")))?;
-            let unit = tokens
-                .next()
-                .ok_or_else(|| refuse(format!("{stated} has no unit")))?;
-            limits.push(Limit {
-                quantity: quantity.to_owned(),
-                value: Exact(value),
-                unit: unit.to_owned(),
-                evidence: evidence.clone(),
-            });
+            if let Some(stage) = stated.strip_prefix("order=") {
+                if order.is_some() {
+                    return Err(refuse("states its mating order twice".to_owned()));
+                }
+                order = Some(
+                    stage
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|n| *n >= 1)
+                        .ok_or_else(|| refuse(format!("{stage:?} is not a mating order from 1")))?,
+                );
+                continue;
+            }
+            limits.push(parse_limit(stated, &mut tokens, evidence).map_err(refuse)?);
         }
         contacts.push(Contact {
             number,
             port: port.to_owned(),
             role,
+            order,
             limits,
         });
     }
     contacts.sort_by_key(|c| c.number);
     Ok(contacts)
+}
+
+/// Reads typed fastening points: entries separated by `;`, each
+/// `<name> at <x> <y> <z> along <dx> <dy> <dz>`, metres in the mating frame.
+///
+/// `M2 screw at 0.004 0 0 along 0 0 1; latch at -0.004 0 0 along 0 0 -1`
+pub fn parse_fastenings(text: &str) -> Result<Vec<Fastening>, Error> {
+    entries(text)
+        .map(|entry| {
+            let refuse = || {
+                Error::Refused(format!(
+                    "fastening {entry:?}: write <name> at x y z along dx dy dz, in metres"
+                ))
+            };
+            let tokens: Vec<&str> = entry.split_whitespace().collect();
+            let at = tokens.iter().position(|t| *t == "at").ok_or_else(refuse)?;
+            if at == 0 || tokens.len() != at + 8 || tokens[at + 4] != "along" {
+                return Err(refuse());
+            }
+            Ok(Fastening {
+                name: tokens[..at].join(" "),
+                at: triple(&tokens[at + 1..at + 4]).ok_or_else(refuse)?,
+                axis: triple(&tokens[at + 5..]).ok_or_else(refuse)?,
+            })
+        })
+        .collect()
+}
+
+/// Reads typed boxes: entries separated by `;`, each `<x> <y> <z> to <x> <y> <z>`, the lowest
+/// corner then the highest, metres.
+///
+/// `-0.005 -0.002 0 to 0.005 0.002 0.008`
+pub fn parse_blocks(text: &str) -> Result<Vec<Block>, Error> {
+    entries(text)
+        .map(|entry| {
+            let refuse = || {
+                Error::Refused(format!(
+                    "volume {entry:?}: write x y z to x y z, the lowest corner then the highest, \
+                     in metres"
+                ))
+            };
+            let tokens: Vec<&str> = entry.split_whitespace().collect();
+            if tokens.len() != 7 || tokens[3] != "to" {
+                return Err(refuse());
+            }
+            Ok(Block {
+                min: triple(&tokens[..3]).ok_or_else(refuse)?,
+                max: triple(&tokens[4..]).ok_or_else(refuse)?,
+            })
+        })
+        .collect()
+}
+
+/// Reads typed loads: entries separated by `;`, each
+/// `<dx> <dy> <dz> <quantity>=<value> <unit> range=<min>..<max>`, a direction in the mating frame
+/// and the limit along it, stated by `evidence`.
+///
+/// `0 0 -1 force=20 N range=0..20; 1 0 0 force=5 N range=0..5`
+pub fn parse_loads(text: &str, evidence: &Evidence) -> Result<Vec<Load>, Error> {
+    entries(text)
+        .map(|entry| {
+            let refuse = |why: String| Error::Refused(format!("load {entry:?}: {why}"));
+            let words: Vec<&str> = entry.split_whitespace().collect();
+            if words.len() < 4 {
+                return Err(refuse(
+                    "write dx dy dz quantity=value unit range=min..max".to_owned(),
+                ));
+            }
+            let along = triple(&words[..3])
+                .ok_or_else(|| refuse("its direction is three exact numbers".to_owned()))?;
+            let mut tokens = words[3..].iter().copied().peekable();
+            let stated = tokens.next().unwrap_or_default();
+            let limit = parse_limit(stated, &mut tokens, evidence).map_err(refuse)?;
+            if let Some(extra) = tokens.next() {
+                return Err(refuse(format!("{extra:?} follows its limit; one limit per load")));
+            }
+            Ok(Load { along, limit })
+        })
+        .collect()
+}
+
+/// Reads typed permitted motion: entries separated by `;`, each
+/// `<slide|turn> <dx> <dy> <dz> <min>..<max>`, metres for a slide and degrees for a turn, from the
+/// mated position.
+///
+/// `slide 0 0 1 0..0.006; turn 0 0 1 -5..5`
+pub fn parse_motion(text: &str) -> Result<Vec<Motion>, Error> {
+    entries(text)
+        .map(|entry| {
+            let refuse = || {
+                Error::Refused(format!(
+                    "motion {entry:?}: write slide or turn, an axis dx dy dz and min..max, metres \
+                     for a slide and degrees for a turn"
+                ))
+            };
+            let tokens: Vec<&str> = entry.split_whitespace().collect();
+            let [freedom, x, y, z, range] = tokens[..] else {
+                return Err(refuse());
+            };
+            Ok(Motion {
+                freedom: Freedom::parse(freedom).ok_or_else(refuse)?,
+                axis: triple(&[x, y, z]).ok_or_else(refuse)?,
+                range: Range::parse(range).ok_or_else(refuse)?,
+            })
+        })
+        .collect()
+}
+
+/// The first limit of `connector` that states no range, in words.
+fn unranged(connector: &Connector) -> Option<String> {
+    for contact in &connector.contacts {
+        if let Some(limit) = contact.limits.iter().find(|l| l.range.is_none()) {
+            return Some(format!("contact {}'s {}", contact.number, limit.quantity));
+        }
+    }
+    connector
+        .mechanics
+        .loads
+        .iter()
+        .find(|l| l.limit.range.is_none())
+        .map(|l| format!("the {} load along {}", l.limit.quantity, point(&l.along)))
+}
+
+/// Whether a direction has a length.
+fn nonzero(v: &[Exact; 3]) -> bool {
+    v.iter().any(|e| e.0.mantissa != 0)
+}
+
+/// What is wrong with `limit`, if anything.
+fn limit_problem(limit: &Limit) -> Option<String> {
+    if !valid_text(&limit.quantity)
+        || !valid_text(&limit.unit)
+        || !valid_text(&limit.evidence.source)
+        || limit.evidence.revision == 0
+    {
+        return Some(
+            "every limit names its quantity, its unit and its evidence, the source and its \
+             revision from 1"
+                .to_owned(),
+        );
+    }
+    if matches!(limit.quantity.as_str(), "order" | "range") {
+        return Some(format!(
+            "{} names a part of the description, not a limit",
+            limit.quantity
+        ));
+    }
+    let range = limit.range?;
+    if !range.ordered() {
+        return Some(format!(
+            "the range of {} runs from {} down to {}",
+            limit.quantity, range.min.0, range.max.0
+        ));
+    }
+    if !range.holds(limit.value.0) {
+        return Some(format!(
+            "{} {} {} lies outside its range {} to {} {}",
+            limit.quantity, limit.value.0, limit.unit, range.min.0, range.max.0, limit.unit
+        ));
+    }
+    None
+}
+
+/// What is wrong with a connector's mechanical boundary, if anything.
+fn mechanics_problem(m: &Mechanics) -> Option<String> {
+    for (what, len) in [
+        ("fastening points", m.fastenings.len()),
+        ("occupied blocks", m.occupied.len()),
+        ("removal blocks", m.removal.len()),
+        ("loads", m.loads.len()),
+        ("motions", m.motion.len()),
+    ] {
+        if len > MAX_MECHANICS {
+            return Some(format!("it states more than {MAX_MECHANICS} {what}"));
+        }
+    }
+    for (i, f) in m.fastenings.iter().enumerate() {
+        if !valid_text(&f.name) {
+            return Some("every fastening point is named".to_owned());
+        }
+        if m.fastenings[..i].iter().any(|g| g.name == f.name) {
+            return Some(format!("fastening {} is named twice", f.name));
+        }
+        if !nonzero(&f.axis) {
+            return Some(format!("fastening {} holds along no direction", f.name));
+        }
+    }
+    for (what, blocks) in [("occupied", &m.occupied), ("removal", &m.removal)] {
+        if let Some((i, block)) = blocks.iter().enumerate().find(|(_, b)| !b.solid()) {
+            return Some(format!(
+                "{what} block {} runs from {} to {}: its lowest corner is below its highest on \
+                 every axis",
+                i + 1,
+                point(&block.min),
+                point(&block.max)
+            ));
+        }
+    }
+    for (i, load) in m.loads.iter().enumerate() {
+        if !nonzero(&load.along) {
+            return Some(format!("the {} load acts along no direction", load.limit.quantity));
+        }
+        if let Some(why) = limit_problem(&load.limit) {
+            return Some(format!("the load along {}: {why}", point(&load.along)));
+        }
+        if m.loads[..i]
+            .iter()
+            .any(|l| l.along == load.along && l.limit.quantity == load.limit.quantity)
+        {
+            return Some(format!(
+                "{} along {} is stated twice",
+                load.limit.quantity,
+                point(&load.along)
+            ));
+        }
+    }
+    let zero = Decimal {
+        mantissa: 0,
+        scale: 0,
+    };
+    for (i, motion) in m.motion.iter().enumerate() {
+        let what = format!(
+            "the {} {} {}",
+            motion.freedom.word(),
+            if motion.freedom == Freedom::Slide {
+                "along"
+            } else {
+                "about"
+            },
+            point(&motion.axis)
+        );
+        if !nonzero(&motion.axis) {
+            return Some(format!("a {} has no axis", motion.freedom.word()));
+        }
+        if compare(motion.range.min.0, motion.range.max.0) != Ordering::Less {
+            return Some(format!(
+                "{what} runs from {} to {}, which permits no motion",
+                motion.range.min.0, motion.range.max.0
+            ));
+        }
+        if !motion.range.holds(zero) {
+            return Some(format!(
+                "{what} runs from {} to {} {} and leaves out the mated position, 0",
+                motion.range.min.0,
+                motion.range.max.0,
+                motion.freedom.unit()
+            ));
+        }
+        if m.motion[..i]
+            .iter()
+            .any(|n| n.freedom == motion.freedom && n.axis == motion.axis)
+        {
+            return Some(format!("{what} is stated twice"));
+        }
+    }
+    None
+}
+
+/// What is wrong with `envelope`, if anything.
+fn envelope_problem(envelope: &Envelope) -> Option<String> {
+    let block = Block {
+        min: envelope.min,
+        max: envelope.max,
+    };
+    if !block.solid() {
+        return Some(format!(
+            "it runs from {} to {}: its lowest corner is below its highest on every axis",
+            point(&envelope.min),
+            point(&envelope.max)
+        ));
+    }
+    if !valid_text(&envelope.evidence.source) || envelope.evidence.revision == 0 {
+        return Some(
+            "it names its evidence, the measurement or drawing and its revision from 1".to_owned(),
+        );
+    }
+    None
 }
 
 fn check_connector(connector: &Connector) -> Result<(), Error> {
@@ -1196,16 +1904,8 @@ fn check_connector(connector: &Connector) -> Result<(), Error> {
             return Err(named("a contact states at most eight limits"));
         }
         for (j, limit) in contact.limits.iter().enumerate() {
-            if !valid_text(&limit.quantity)
-                || !valid_text(&limit.unit)
-                || !valid_text(&limit.evidence.source)
-                || limit.evidence.revision == 0
-            {
-                return Err(named(&format!(
-                    "contact {}: every limit names its quantity, its unit and its evidence, the \
-                     source and its revision from 1",
-                    contact.number
-                )));
+            if let Some(why) = limit_problem(limit) {
+                return Err(named(&format!("contact {}: {why}", contact.number)));
             }
             if contact.limits[..j]
                 .iter()
@@ -1217,6 +1917,34 @@ fn check_connector(connector: &Connector) -> Result<(), Error> {
                 )));
             }
         }
+    }
+    // The mating order: every contact or none, from 1 without a gap.
+    let stated = connector.contacts.iter().filter(|c| c.order.is_some()).count();
+    if stated > 0 {
+        if stated < connector.contacts.len() {
+            return Err(named(
+                "either every contact states when it mates or none does",
+            ));
+        }
+        let last = connector
+            .contacts
+            .iter()
+            .filter_map(|c| c.order)
+            .max()
+            .unwrap_or(0);
+        if let Some(stage) =
+            (1..=last).find(|stage| !connector.contacts.iter().any(|c| c.order == Some(*stage)))
+        {
+            return Err(named(&format!(
+                "its mating orders run from 1 without a gap, and no contact mates at {stage}"
+            )));
+        }
+        if connector.contacts.iter().any(|c| c.order == Some(0)) {
+            return Err(named("its mating orders count from 1"));
+        }
+    }
+    if let Some(why) = mechanics_problem(&connector.mechanics) {
+        return Err(named(&why));
     }
     Ok(())
 }

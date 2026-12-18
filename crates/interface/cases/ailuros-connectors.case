@@ -1,9 +1,13 @@
 # Ailuros 02 · Define connector and Try replacement at the selected occurrence
-# (`02-interfaces.lingua`, the first checkbox), through the installed controls alone.
+# (`02-interfaces.lingua`, the first checkbox), and Describe the boundary of a module (the
+# fifteenth line), through the installed controls alone.
 #
 # A host and two head designs are placed, each a design of its own. The host's socket and each
 # head's plug are defined with their mating frame, numbered contacts, roles, limits and evidence
-# in one edit; the sense head is plugged into the host. A head drawing 2.10 A is then tried in
+# in one edit; the host's socket also states its contact order, fastening points, occupied and
+# removal volumes, load directions and permitted motion, every limit with its range, and the
+# host's design gets an envelope whose interior stays unknown. The sense head is plugged into
+# the host. A head drawing 2.10 A is then tried in
 # its place against the host's 2.00 A supply: the one failed condition names both endpoints, is
 # selected in every view, and is kept as a proposal without fitting it. The draft is saved.
 #
@@ -47,13 +51,41 @@ type "0"
 click field "Frame turn z (°)" in "Ailuros Project"
 type "90"
 click field "Contacts" in "Ailuros Project"
-type "1 V5 supply current=2.00 A; 2 GND return; 3 SENSE signal-in; 4 IO gpio"
+type "1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1; 3 SENSE signal-in order=3; 4 IO gpio order=3"
+click field "Fastening points" in "Ailuros Project"
+type "screw left at -0.004 0 0 along 0 0 1; screw right at 0.004 0 0 along 0 0 1"
+click field "Occupied volume (m)" in "Ailuros Project"
+type "-0.005 -0.002 0 to 0.005 0.002 0.008"
+click field "Removal volume (m)" in "Ailuros Project"
+type "-0.005 -0.002 0 to 0.005 0.002 0.014"
+click field "Load directions" in "Ailuros Project"
+type "0 0 -1 force=20 N range=0..20"
+click field "Permitted motion" in "Ailuros Project"
+type "slide 0 0 1 0..0.006"
 click field "Evidence source" in "Ailuros Project"
 type "supplier datasheet 7a"
 click field "Evidence revision" in "Ailuros Project"
 type "1"
 click button "Define connector" in "Ailuros Project"
-wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed · frame at (0.012, 0, 0.004) m turned (0, 0, 90)* · 1 V5 supply [current 2.00 A (supplier datasheet 7a, revision 1)]; 2 GND return; 3 SENSE signal-in; 4 IO gpio"
+wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed · frame at (0.012, 0, 0.004) m turned (0, 0, 90)* · 1 V5 supply order 2 [current 2.00 A, range 0 to 2.00 A (supplier datasheet 7a, revision 1)]; 2 GND return order 1; 3 SENSE signal-in order 3; 4 IO gpio order 3 · fastening points: screw left at (-0.004, 0, 0) m along (0, 0, 1); screw right at (0.004, 0, 0) m along (0, 0, 1) · occupied volume: (-0.005, -0.002, 0) to (0.005, 0.002, 0.008) m · removal volume: (-0.005, -0.002, 0) to (0.005, 0.002, 0.014) m · loads: force 20 N, range 0 to 20 N (supplier datasheet 7a, revision 1) along (0, 0, -1) · permitted motion: slide along (0, 0, 1) from 0 to 0.006 m"
+
+# A limit typed without its range is refused by name, and nothing changes.
+click field "Load directions" in "Ailuros Project"
+key Ctrl+A
+type "0 0 -1 force=20 N"
+click button "Define connector" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Define connector was refused: *force=20 N states no range*"
+click field "Load directions" in "Ailuros Project"
+key Ctrl+A
+type "0 0 -1 force=20 N range=0..20"
+
+# The host's measured envelope; what is inside it stays unknown.
+click field "Envelope (m)" in "Ailuros Project"
+type "-0.030 -0.020 0 to 0.030 0.020 0.012"
+click field "Interior" in "Ailuros Project"
+type "unknown"
+click button "Describe envelope" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed * · envelope (-0.030, -0.020, 0) to (0.030, 0.020, 0.012) m (supplier datasheet 7a, revision 1) · interior unknown"
 
 # A candidate head that draws 2.10 A, plugged into nothing.
 click field "Design name" in "Ailuros Project"
@@ -69,9 +101,9 @@ key Ctrl+A
 type "plug"
 click field "Contacts" in "Ailuros Project"
 key Ctrl+A
-type "1 V5 supply current=2.10 A; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+type "1 V5 supply current=2.10 A range=0..2.10; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
 click button "Define connector" in "Ailuros Project"
-wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * 1 V5 supply [current 2.10 A (supplier datasheet 7a, revision 1)]*"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * 1 V5 supply [current 2.10 A, range 0 to 2.10 A (supplier datasheet 7a, revision 1)]*"
 
 # The sense head, its plug and its host in one edit.
 click field "Design name" in "Ailuros Project"
@@ -80,7 +112,7 @@ type "Sense head"
 click button "Place new design" in "Ailuros Project"
 click field "Contacts" in "Ailuros Project"
 key Ctrl+A
-type "1 V5 supply current=0.80 A; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+type "1 V5 supply current=0.80 A range=0..0.80; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
 click field "Mates with" in "Ailuros Project"
 type "Bench host"
 click field "Mates with connector" in "Ailuros Project"
@@ -94,7 +126,7 @@ type "Hungry head"
 click button "Try replacement" in "Ailuros Project"
 wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 7 met · 1 violated · 0 unverified · *"
 wait for label "Failed endpoints" in "Ailuros Project" value "current on contact 1: host placement * (Bench host) J1 contact 1 (V5, supply) * candidate placement * (Hungry head) P1 contact 1 (V5, supply)"
-wait for label "Replacement conditions" in "Ailuros Project" value "*the candidate draws current 2.10 A (supplier datasheet 7a, revision 1), 0.10 A more than the host supplies*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*the candidate draws current 2.10 A, range 0 to 2.10 A (supplier datasheet 7a, revision 1), 0.10 A more than the host supplies*"
 
 # Keep it without fitting it: only the connectors source changes.
 click button "Save proposal" in "Ailuros Project"

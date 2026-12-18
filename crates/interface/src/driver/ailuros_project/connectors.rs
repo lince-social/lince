@@ -4,7 +4,18 @@
 //! numbered contacts with their roles, every contact's limits and the evidence that states them,
 //! and, when a host is named, the host connector it plugs into: all of it one guarded edit of
 //! `assembly/connectors.json` through [`apply_edit`](super::apply_edit). Contacts are typed as
-//! `1 V5 supply current=2.00 A; 2 GND return; 3 SENSE signal-out`.
+//! `1 V5 supply order=2 current=2.00 A range=0..2.00; 2 GND return order=1`: `order` is when the
+//! contact makes on mating, and every limit states its unit and the range its source gives.
+//!
+//! The same edit describes the connector's boundary in its mating frame, metres and degrees:
+//! `Fastening points` (`M2 screw at 0.004 0 0 along 0 0 1`), `Occupied volume` and
+//! `Removal volume` (`-0.005 -0.002 0 to 0.005 0.002 0.008`), `Load directions`
+//! (`0 0 -1 force=20 N range=0..20`) and `Permitted motion` (`slide 0 0 1 0..0.006`). Every
+//! limit, of a contact or a load, is stated by the evidence source and revision typed beside it.
+//!
+//! `Describe envelope` gives the selected placement's design the box it fits in, as measured
+//! (`Envelope (m)`, the evidence beside it) and whether its `Interior` is `unknown` or
+//! `modelled`; a purchased module keeps its inside unknown. `Clear envelope` removes it.
 //!
 //! `Mates with` and `Candidate` name a placement by its number, or by the name of a design
 //! placed once.
@@ -27,7 +38,8 @@ use std::sync::Arc;
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::connectors::{
-    self, Change, Connector, Connectors, Evidence, Exact, Frame, Gender, Mating, Trial,
+    self, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Gender, Interior,
+    Mating, Mechanics, Trial,
 };
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::scene::parse_decimal;
@@ -65,6 +77,11 @@ struct Form {
     origin: [NodeIdx; 3],
     turn: [NodeIdx; 3],
     contacts: NodeIdx,
+    fastenings: NodeIdx,
+    occupied: NodeIdx,
+    removal: NodeIdx,
+    loads: NodeIdx,
+    motion: NodeIdx,
     source: NodeIdx,
     revision: NodeIdx,
     host: NodeIdx,
@@ -117,6 +134,16 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         .map(|n| field(w, row, n, 80., 24));
     let row = look::wrap_row(w, section);
     let contacts = field(w, row, "Contacts", 420., 2048);
+    // The boundary in the mating frame: fastening, volumes, loads and motion.
+    let row = look::wrap_row(w, section);
+    let fastenings = field(w, row, "Fastening points", 420., 1024);
+    let row = look::wrap_row(w, section);
+    let occupied = field(w, row, "Occupied volume (m)", 260., 1024);
+    let removal = field(w, row, "Removal volume (m)", 260., 1024);
+    let row = look::wrap_row(w, section);
+    let loads = field(w, row, "Load directions", 420., 1024);
+    let row = look::wrap_row(w, section);
+    let motion = field(w, row, "Permitted motion", 420., 1024);
     let row = look::wrap_row(w, section);
     let source = field(w, row, "Evidence source", 200., 128);
     let revision = field(w, row, "Evidence revision", 60., 6);
@@ -129,6 +156,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         origin,
         turn,
         contacts,
+        fastenings,
+        occupied,
+        removal,
+        loads,
+        motion,
         source,
         revision,
         host,
@@ -145,6 +177,56 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             match built {
                 Ok(edit) => apply_edit(w, &v, &shared, "Define connector", edit),
                 Err(why) => v.say(w, format!("Define connector was refused: {why}")),
+            }
+        });
+    }
+    // The design's envelope, stated by the same evidence.
+    let row = look::wrap_row(w, section);
+    let envelope = field(w, row, "Envelope (m)", 260., 256);
+    let interior = field(w, row, "Interior", 80., 16);
+    {
+        let v = view.clone();
+        look::button(w, row, "Describe envelope", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |n: NodeIdx| look::field_text(w, n).trim().to_owned();
+            let typed = (
+                text(envelope),
+                text(interior),
+                text(form.source),
+                text(form.revision),
+            );
+            let built = describe_envelope(&shared.session.borrow(), selected(&shared), &typed);
+            match built {
+                Ok(edit) => apply_edit(w, &v, &shared, "Describe envelope", edit),
+                Err(why) => v.say(w, format!("Describe envelope was refused: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Clear envelope", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let design = {
+                let session = shared.session.borrow();
+                selected(&shared)
+                    .and_then(|slot| session.scene().placements.get(&slot).map(|p| p.definition))
+            };
+            match design {
+                Some(design) => apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    "Clear envelope",
+                    Edit::Connector(Change::ClearEnvelope { design }),
+                ),
+                None => v.say(
+                    w,
+                    "Clear envelope was refused: select the placement whose design has it",
+                ),
             }
         });
     }
@@ -255,6 +337,11 @@ struct Typed {
     origin: [String; 3],
     turn: [String; 3],
     contacts: String,
+    fastenings: String,
+    occupied: String,
+    removal: String,
+    loads: String,
+    motion: String,
     source: String,
     revision: String,
     host: String,
@@ -270,6 +357,11 @@ fn read_form(w: &World, form: &Form) -> Typed {
         origin: form.origin.map(text),
         turn: form.turn.map(text),
         contacts: text(form.contacts),
+        fastenings: text(form.fastenings),
+        occupied: text(form.occupied),
+        removal: text(form.removal),
+        loads: text(form.loads),
+        motion: text(form.motion),
         source: text(form.source),
         revision: text(form.revision),
         host: text(form.host),
@@ -334,6 +426,13 @@ fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, 
         }
     };
     let contacts = connectors::parse_contacts(&typed.contacts, &evidence).map_err(words)?;
+    let mechanics = Mechanics {
+        fastenings: connectors::parse_fastenings(&typed.fastenings).map_err(words)?,
+        occupied: connectors::parse_blocks(&typed.occupied).map_err(words)?,
+        removal: connectors::parse_blocks(&typed.removal).map_err(words)?,
+        loads: connectors::parse_loads(&typed.loads, &evidence).map_err(words)?,
+        motion: connectors::parse_motion(&typed.motion).map_err(words)?,
+    };
     let mut edits = vec![Edit::Connector(Change::Define(Connector {
         design,
         name: typed.name.clone(),
@@ -341,6 +440,7 @@ fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, 
         keyed,
         frame: Frame { origin, turn },
         contacts,
+        mechanics,
     }))];
     if !typed.host.is_empty() {
         let host = placements::find(doc, &typed.host)?;
@@ -356,6 +456,47 @@ fn define(session: &Session, at: Option<SlotId>, typed: &Typed) -> Result<Edit, 
     } else {
         Edit::Batch(edits)
     })
+}
+
+/// The edit `Describe envelope` sends for the selected placement's design, from the typed box,
+/// interior, evidence source and revision.
+fn describe_envelope(
+    session: &Session,
+    at: Option<SlotId>,
+    (envelope, interior, source, revision): &(String, String, String, String),
+) -> Result<Edit, String> {
+    let slot = at.ok_or("select the placement whose design the envelope bounds")?;
+    let design = session
+        .scene()
+        .placements
+        .get(&slot)
+        .map(|p| p.definition)
+        .ok_or("the selected placement is not in the design")?;
+    let mut blocks = connectors::parse_blocks(envelope).map_err(words)?;
+    if blocks.len() != 1 {
+        return Err("type one box, x y z to x y z, in metres".to_owned());
+    }
+    let block = blocks.remove(0);
+    let interior = Interior::parse(interior)
+        .ok_or_else(|| format!("Interior is {interior:?}; write unknown or modelled"))?;
+    if source.is_empty() {
+        return Err("name the measurement or drawing that gives it as the evidence source".into());
+    }
+    let revision = revision
+        .parse::<u32>()
+        .ok()
+        .filter(|r| *r >= 1)
+        .ok_or_else(|| format!("evidence revision {revision:?} is not from 1"))?;
+    Ok(Edit::Connector(Change::Envelope(Envelope {
+        design,
+        min: block.min,
+        max: block.max,
+        interior,
+        evidence: Evidence {
+            source: source.clone(),
+            revision,
+        },
+    })))
 }
 
 /// The trial of `candidate` in place of the selected placement, against the session as it is.
@@ -400,6 +541,7 @@ fn connectors_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         .iter()
         .map(|c| c.describe())
         .collect();
+    lines.extend(set.envelope(placement.definition).map(|e| e.describe()));
     lines.extend(set.matings_of(slot).iter().map(|m| {
         format!(
             "{} plugged into {} {}",

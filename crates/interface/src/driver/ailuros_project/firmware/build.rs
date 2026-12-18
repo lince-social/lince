@@ -1020,6 +1020,7 @@ mod tests {
             name: "J1".to_owned(),
             gender: Gender::Plug,
             keyed: true,
+            mechanics: Default::default(),
             frame: Frame {
                 origin: [zero; 3],
                 turn: [zero; 3],

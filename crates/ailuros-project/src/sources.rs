@@ -1256,7 +1256,9 @@ impl SourceHandler for ConnectorSource {
         let set = crate::connectors::Connectors::read(bytes)?;
         let found = match key {
             ObjectKey::Source { .. } => true,
-            ObjectKey::Definition(design) => !set.of(*design).is_empty(),
+            ObjectKey::Definition(design) => {
+                !set.of(*design).is_empty() || set.envelope(*design).is_some()
+            }
             _ => {
                 return Err(Error::Unsupported {
                     what: key.kind().to_owned(),

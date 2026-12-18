@@ -1213,6 +1213,8 @@ impl Session {
                     ],
                     Change::Unmate { occurrence, .. } => vec![ObjectKey::Placement(*occurrence)],
                     Change::Propose(proposal) => vec![ObjectKey::Placement(proposal.replaces)],
+                    Change::Envelope(envelope) => vec![ObjectKey::Definition(envelope.design)],
+                    Change::ClearEnvelope { design } => vec![ObjectKey::Definition(*design)],
                 };
                 for key in keys {
                     out.insert(ObjectRef::new(

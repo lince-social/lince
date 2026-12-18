@@ -45,6 +45,7 @@ pub const J1_1: Pin = Pin {
     terminal: 1,
 };
 /// J1.2, the observed terminal.
+#[cfg(test)]
 pub const J1_2: Pin = Pin {
     instance: 1,
     terminal: 2,
@@ -65,6 +66,7 @@ pub const R1_2: Pin = Pin {
     terminal: 2,
 };
 /// R2.1, on `SENSE`.
+#[cfg(test)]
 pub const R2_1: Pin = Pin {
     instance: 3,
     terminal: 1,

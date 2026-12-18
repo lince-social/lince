@@ -18,6 +18,14 @@
 //! [`net_names`] is the accessor other editors read the sheet's actual net names through (the
 //! firmware's wired build checks every pin against them).
 //!
+//! **Three graphs, read apart** (10, "After acceptance, move W1 only on the bench …"). [`inputs`]
+//! compiles the bench's two simulation inputs, As drawn and As wired, with the bench's own
+//! compiler, and As routed from [`copper`] when the project has a board; `Simulation inputs` says
+//! where they differ. [`trace`] follows the selected terminal's discrepancy to its socket, the
+//! sockets of the terminals it differs from, and the jumpers that join their strips (`Selected
+//! discrepancy`). [`copper`] reads the board's physical islands alone, so `Copper comparison` is
+//! a third graph independent of the sheet's wires and of the bench. None of them edits anything.
+//!
 //! [`Edit::Sheet`]: lince_ailuros_project::session::Edit::Sheet
 //! [`Edit::Bench`]: lince_ailuros_project::session::Edit::Bench
 
@@ -33,6 +41,7 @@ use lince_content::world::World;
 use lince_controls::look;
 use std::cell::RefCell;
 
+use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::{Divergence, ProjectSheet, Projection, Realized, compare};
 use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::prototype::{self, Command, Prototype, Seat};
@@ -457,6 +466,298 @@ fn highlight_in(
     Ok(Highlight { strip, net })
 }
 
+/// The groups the project's routed copper joins, by sheet terminal (10, "In Custom compare a third
+/// independent graph extracted from copper"): every physical island of the board named after the
+/// root sheet, each pad answered to its sheet terminal through its placement's `(path ...)`. Read
+/// from copper contact alone, never from the sheet's wires or the bench. `None` when the project
+/// has no board.
+pub(crate) fn copper(
+    session: &Session,
+    sheet: &ProjectSheet,
+) -> Result<Option<Vec<BTreeSet<PinId>>>, String> {
+    let Some(name) = sheet
+        .root()
+        .strip_suffix(".kicad_sch")
+        .map(|stem| format!("{stem}.kicad_pcb"))
+    else {
+        return Ok(None);
+    };
+    let Some(bytes) = session.bytes_of(&format!("{ELECTRONICS}{name}")) else {
+        return Ok(None);
+    };
+    let board = BoardFile::parse(&name, bytes)?;
+    let mut groups: Vec<BTreeSet<PinId>> = board
+        .islands()?
+        .into_iter()
+        .map(|island| {
+            island
+                .pads
+                .into_iter()
+                .filter_map(|pad| board.cross_probe(pad))
+                .collect::<BTreeSet<PinId>>()
+        })
+        .filter(|group| !group.is_empty())
+        .collect();
+    groups.sort_by(|a, b| a.iter().next().cmp(&b.iter().next()));
+    Ok(Some(groups))
+}
+
+/// Every terminal whose company differs between two partitions of `REF.PIN` labels, sorted: a
+/// terminal in no group of one keeps no company there.
+fn differing(a: &[BTreeSet<String>], b: &[BTreeSet<String>]) -> Vec<String> {
+    let company = |groups: &[BTreeSet<String>], terminal: &String| -> BTreeSet<String> {
+        groups
+            .iter()
+            .find(|g| g.contains(terminal))
+            .cloned()
+            .unwrap_or_else(|| BTreeSet::from([terminal.clone()]))
+    };
+    let every: BTreeSet<&String> = a.iter().chain(b).flatten().collect();
+    every
+        .into_iter()
+        .filter(|t| company(a, t) != company(b, t))
+        .cloned()
+        .collect()
+}
+
+/// The bench's simulation inputs for this session (13, "Select **As drawn** from the sheet or
+/// **As wired** from the bench"), each compiled by the bench's own compiler,
+/// [`lince_ailuros_project::bench::compile`]: As drawn from the sheet's groups, As wired from the
+/// layout and the contact table, mistakes included, and As routed from the copper when the
+/// project has a board.
+pub(crate) struct Inputs {
+    pub(crate) drawn: lince_ailuros_project::bench::Compiled,
+    pub(crate) wired: lince_ailuros_project::bench::Compiled,
+    pub(crate) routed: Option<lince_ailuros_project::bench::Compiled>,
+}
+
+/// [`Inputs`] of `session`, whose bound circuit is `circuit`.
+///
+/// Each resistor's value is read from its symbol's `Value` by
+/// [`crate::driver::experiment::circuit::declared`], the reader the experiment's own compilation
+/// uses; a part it gives no resistance stays unmodelled and is listed by the compiler at its
+/// terminals. No reference is named: the inputs are compared by their groups, and a run names its
+/// reference itself.
+pub(crate) fn inputs(session: &Session, circuit: &Circuit) -> Result<Inputs, String> {
+    use crate::driver::experiment::circuit::{Declared, declared};
+    use lince_ailuros_project::bench::{Partitions, Selected, Which, compile};
+
+    let (layout, contacts) =
+        bench(session)?.ok_or("the project has no bench, so there is no As wired input")?;
+    let revision = lince_ailuros_project::RevisionId(format!("draft {}", session.generation()));
+    let labelled = |groups: &[BTreeSet<PinId>]| -> Vec<BTreeSet<String>> {
+        groups
+            .iter()
+            .map(|g| circuit.names(g).into_iter().collect())
+            .collect()
+    };
+    let drawn = Partitions {
+        revision: revision.clone(),
+        groups: labelled(&circuit.sheet.intended()),
+    };
+    let routed = copper(session, &circuit.sheet)?.map(|groups| Partitions {
+        revision: revision.clone(),
+        groups: labelled(&groups),
+    });
+    let mut values = BTreeMap::new();
+    if let Ok(projected) = &circuit.projection {
+        let design = projected.document.design();
+        for placed in design.instances.values() {
+            let Some(part) = design.parts.get(&placed.part) else {
+                continue;
+            };
+            if let Declared::Native(lince_network_solver::Model::Resistor { ohms, .. }) =
+                declared(&part.symbol, placed.value())
+            {
+                values.insert(
+                    placed.label.clone(),
+                    lince_ailuros_project::objects::Quantity {
+                        value: ohms,
+                        unit: "Ω".to_owned(),
+                        text: placed.value().unwrap_or_default().to_owned(),
+                    },
+                );
+            }
+        }
+    }
+    let run = |which: Which, routed: Option<&Partitions>| {
+        let selected = Selected {
+            which,
+            revision: revision.clone(),
+            probe_loading: None,
+            assumptions: Vec::new(),
+        };
+        compile(which, &layout, &contacts, &drawn, routed, &values, None, selected)
+            .map_err(|e| format!("{which}: {e}"))
+    };
+    Ok(Inputs {
+        drawn: run(Which::AsDrawn, None)?,
+        wired: run(Which::AsWired, None)?,
+        routed: routed
+            .as_ref()
+            .map(|r| run(Which::AsRouted, Some(r)))
+            .transpose()?,
+    })
+}
+
+impl Inputs {
+    /// The inputs side by side, and where they differ, as a builder reads them.
+    pub(crate) fn text(&self) -> String {
+        let one = |c: &lince_ailuros_project::bench::Compiled| {
+            let unmodelled: Vec<&str> = c.unresolved.iter().map(|f| f.text.as_str()).collect();
+            format!(
+                "{} · {} group(s) · {} element(s){}",
+                c.selected.which,
+                c.groups.len(),
+                c.elements.len(),
+                if unmodelled.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · unmodelled: {}", unmodelled.join("; "))
+                }
+            )
+        };
+        let against = |a: &lince_ailuros_project::bench::Compiled,
+                       b: &lince_ailuros_project::bench::Compiled| {
+            let at = differing(&a.groups, &b.groups);
+            format!(
+                "{} against {}: {}",
+                b.selected.which,
+                a.selected.which,
+                if at.is_empty() {
+                    "the same groups".to_owned()
+                } else {
+                    format!("differ at {}", at.join(", "))
+                }
+            )
+        };
+        let mut out = vec![
+            one(&self.drawn),
+            one(&self.wired),
+            against(&self.drawn, &self.wired),
+        ];
+        match &self.routed {
+            Some(routed) => {
+                out.push(one(routed));
+                out.push(against(&self.drawn, routed));
+                out.push(against(&self.wired, routed));
+            }
+            None => out.push("As routed: the project has no board".to_owned()),
+        }
+        out.join(" · ")
+    }
+}
+
+/// A discrepancy at `pin` traced to the bench (10, "trace a selected discrepancy to both
+/// sockets"): the socket of the selected terminal's lead, the socket of every terminal the bench
+/// joins it to and the sheet does not, the socket of every terminal the sheet joins it to and the
+/// bench does not, and the jumpers that join its strips. Read only: nothing is repaired.
+pub(crate) fn trace(session: &Session, circuit: &Circuit, pin: &PinId) -> Result<String, String> {
+    let (layout, contacts) =
+        bench(session)?.ok_or("the project has no bench, so no lead sits in a socket")?;
+    let name = |p: &PinId| {
+        circuit
+            .sheet
+            .label(p)
+            .unwrap_or_else(|| format!("port {}", p.number))
+    };
+    let socket = |label: &str| -> Option<String> {
+        let (part, number) = label.split_once('.')?;
+        contacts.socket_of(part, number).map(str::to_owned)
+    };
+    let at = |p: &PinId| {
+        let label = name(p);
+        match socket(&label) {
+            Some(hole) => format!("{label} at {hole}"),
+            None => format!("{label} in no hole"),
+        }
+    };
+    let Some(found) = circuit.divergences.iter().find(|d| &d.pin == pin) else {
+        return Ok(format!(
+            "{} · no discrepancy: the bench joins it as the sheet does",
+            at(pin)
+        ));
+    };
+    // In reading order, as a builder reads the terminals.
+    let list = |pins: &BTreeSet<PinId>| {
+        let mut each: Vec<String> = pins.iter().map(at).collect();
+        each.sort();
+        each.join(", ")
+    };
+    let mut out = vec![at(pin)];
+    if !found.joined.is_empty() {
+        out.push(format!("joined on the bench to {}", list(&found.joined)));
+    }
+    if !found.left.is_empty() {
+        out.push(format!("apart on the bench from {}", list(&found.left)));
+    }
+    // The strips the selected lead and the terminals it is wrongly joined to sit on, and every
+    // jumper with both ends on two of them: the path the short takes.
+    let strip = |label: &str| {
+        socket(label).and_then(|hole| layout.holes.get(&hole).map(|h| h.group.clone()))
+    };
+    let strips: BTreeSet<String> = std::iter::once(pin)
+        .chain(&found.joined)
+        .filter_map(|p| strip(&name(p)))
+        .collect();
+    let mut through = Vec::new();
+    for part in layout.jumper_parts() {
+        let Ok([a, b]) = contacts.ends_of(part) else {
+            continue;
+        };
+        let ends = (
+            layout.holes.get(&a).map(|h| &h.group),
+            layout.holes.get(&b).map(|h| &h.group),
+        );
+        if let (Some(x), Some(y)) = ends
+            && x != y
+            && strips.contains(x)
+            && strips.contains(y)
+        {
+            through.push(format!("{part} {a}–{b}"));
+        }
+    }
+    if !through.is_empty() {
+        out.push(format!("through {}", through.join(", ")));
+    }
+    Ok(out.join(" · "))
+}
+
+/// The copper's groups against the sheet's and the bench's, by terminal identity.
+pub(crate) fn copper_text(session: &Session, circuit: &Circuit) -> String {
+    let groups = match copper(session, &circuit.sheet) {
+        Ok(Some(groups)) => groups,
+        Ok(None) => return "no board: the project has no copper to extract".to_owned(),
+        Err(why) => return format!("the copper does not read: {why}"),
+    };
+    let differs = |other: &[BTreeSet<PinId>]| {
+        let found = compare(other, &groups);
+        if found.is_empty() {
+            "agrees".to_owned()
+        } else {
+            let mut at: Vec<String> = found
+                .iter()
+                .map(|d| {
+                    circuit
+                        .sheet
+                        .label(&d.pin)
+                        .unwrap_or_else(|| format!("port {}", d.pin.number))
+                })
+                .collect();
+            at.sort();
+            format!("differs at {}", at.join(", "))
+        }
+    };
+    let mut out = vec![
+        format!("{} copper island(s) reach a terminal", groups.len()),
+        format!("against the sheet: {}", differs(&circuit.sheet.intended())),
+    ];
+    if let Some(realized) = &circuit.realized {
+        out.push(format!("against the bench: {}", differs(&realized.groups)));
+    }
+    out.join(" · ")
+}
+
 /// The Circuit group: the sheet's nets, its groups, the bench's groups and their comparison.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Circuit");
@@ -497,6 +798,54 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             })
         });
     }
+
+    // The simulation inputs, the copper and one selected discrepancy, all read from the session
+    // and none of them an edit (10, "After acceptance, move W1 only on the bench …").
+    type Read = fn(&Session, &Circuit) -> String;
+    let reads: [(&str, Read); 2] = [
+        ("Simulation inputs", |session, circuit| match inputs(session, circuit) {
+            Ok(inputs) => inputs.text(),
+            Err(why) => format!("not compiled: {why}"),
+        }),
+        ("Copper comparison", copper_text),
+    ];
+    for (name, read) in reads {
+        let v = view.clone();
+        look::status(w, section, name, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let turn = w.get(shared.turn);
+            let session = shared.session.borrow();
+            let circuit = bound(&shared.project.0, turn, &session);
+            Arc::from(match &*circuit {
+                Ok(circuit) => read(&session, circuit),
+                Err(why) => format!("unavailable: {why}"),
+            })
+        });
+    }
+    let v = view.clone();
+    look::status(w, section, "Selected discrepancy", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let turn = w.get(shared.turn);
+        let Some(object) = shared.selected() else {
+            return Arc::from("no terminal selected · press Select sheet terminal");
+        };
+        let session = shared.session.borrow();
+        let pin = match super::sheet::terminal_of(&session, &object) {
+            Ok(pin) => pin,
+            Err(why) => return Arc::from(format!("no terminal: {why}")),
+        };
+        let circuit = bound(&shared.project.0, turn, &session);
+        Arc::from(match &*circuit {
+            Ok(circuit) => {
+                trace(&session, circuit, &pin).unwrap_or_else(|why| format!("not traced: {why}"))
+            }
+            Err(why) => format!("unavailable: {why}"),
+        })
+    });
 }
 
 #[cfg(test)]
@@ -675,6 +1024,158 @@ mod tests {
         assert!(
             !wrong.strip.contains(&"B4".to_owned()),
             "the miswired lead is marked by the net and not by the strip"
+        );
+    }
+
+    /// 10, "After acceptance, move W1 only on the bench. Compare the resulting two simulation
+    /// inputs and trace a selected discrepancy to both sockets. In Custom compare a third
+    /// independent graph extracted from copper." The published divider keeps J1, R1 and R2 and
+    /// loses every wire, junction and label; its own contact table goes on a seven-row strip
+    /// board, and the proposed sheet is accepted. W1 then moves from C6 to E3 on the bench alone:
+    /// the sheet's bytes do not change, the As wired input differs from As drawn at exactly the
+    /// five SENSE and RET terminals, J1.2's short is traced to its socket, the sockets of the
+    /// terminals it is wrongly joined to and the jumpers that join them, and the copper of the
+    /// archive's board, read on its own, keeps the sheet's three groups.
+    #[test]
+    fn after_acceptance_w1_moves_only_on_the_bench() {
+        use lince_ailuros_project::bench::{Command as Bench, JumperDoc, Surface};
+        use lince_ailuros_project::objects::Discipline;
+        use lince_ailuros_project::session::Edit;
+        use lince_ecad::kicad::Identities;
+        use lince_ecad::kicad::edit::{Change, Edit as Kicad, Target};
+        use lince_ecad::kicad::sheet::SheetFile;
+
+        let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
+        let mut session = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0;
+        session.install_writer(Discipline::Bench, super::super::bench::writer);
+        let apply = |session: &mut Session, edit: Edit| {
+            let preview = session.preview(&edit).unwrap();
+            session.apply(preview).unwrap();
+        };
+
+        // Parts first: the sheet keeps its symbols and loses every connection it draws.
+        let name = "divider.kicad_sch";
+        let path = format!("{ELECTRONICS}{name}");
+        let file = SheetFile::parse(name, session.bytes_of(&path).unwrap()).unwrap();
+        let remove = |target: Target, change: Change| {
+            Edit::Sheet(Kicad {
+                file: name.to_owned(),
+                target,
+                change,
+            })
+        };
+        let mut bare = Vec::new();
+        for wire in file.wires() {
+            let uuid = wire.uuid.clone();
+            bare.push(remove(Target::Wire { uuid }, Change::RemoveWire));
+        }
+        for junction in file.junctions() {
+            let uuid = junction.uuid.clone();
+            bare.push(remove(Target::Junction { uuid }, Change::RemoveJunction));
+        }
+        for label in file.labels() {
+            let uuid = label.uuid.clone();
+            bare.push(remove(Target::Label { uuid }, Change::RemoveLabel));
+        }
+        apply(&mut session, Edit::Batch(bare));
+        assert!(sheet(&session).unwrap().intended().is_empty(), "no connection is drawn");
+
+        // The archive's contact table on a strip board: A to E of a row are one strip.
+        let mut board = Vec::new();
+        for row in 1..=7_i64 {
+            for (column, letter) in "ABCDE".chars().enumerate() {
+                board.push(Edit::Bench(Bench::DefineHole {
+                    name: format!("{letter}{row}"),
+                    group: format!("row{row}"),
+                    at: [column as i64 * 2_540_000, (row - 1) * 2_540_000],
+                    surface: Surface::Breadboard,
+                }));
+            }
+        }
+        for (id, part) in [(1, "W1"), (2, "W2")] {
+            board.push(Edit::Bench(Bench::DefineJumper {
+                id,
+                jumper: JumperDoc {
+                    part: part.to_owned(),
+                    bends: Vec::new(),
+                    rgb: [200, 60, 60],
+                },
+            }));
+        }
+        apply(&mut session, Edit::Batch(board));
+
+        // Accept the proposed sheet.
+        let mut ids = Identities::seeded("after-acceptance");
+        let accepted = super::super::sheet::accept(&session, &mut ids).unwrap();
+        assert_eq!((accepted.wires, accepted.open.len()), (4, 0));
+        apply(&mut session, accepted.edit);
+        let circuit = bind(&session).unwrap();
+        assert!(circuit.divergences.is_empty(), "the accepted sheet joins what the bench joins");
+        let agreed = inputs(&session, &circuit).unwrap();
+        assert!(differing(&agreed.drawn.groups, &agreed.wired.groups).is_empty());
+        let drawn_bytes = session.bytes_of(&path).unwrap().to_vec();
+
+        // Move W1 from C6 to E3, on the bench alone.
+        apply(
+            &mut session,
+            Edit::Batch(vec![
+                Edit::Bench(Bench::Vacate {
+                    part: "W1".to_owned(),
+                    pin: "2".to_owned(),
+                }),
+                Edit::Bench(Bench::Occupy {
+                    part: "W1".to_owned(),
+                    pin: "2".to_owned(),
+                    socket: "E3".to_owned(),
+                }),
+            ]),
+        );
+        assert_eq!(
+            session.bytes_of(&path).unwrap(),
+            drawn_bytes.as_slice(),
+            "the sheet is not edited by the bench"
+        );
+
+        // The two simulation inputs.
+        let circuit = bind(&session).unwrap();
+        let moved = inputs(&session, &circuit).unwrap();
+        let five = ["J1.2", "J1.3", "R1.2", "R2.1", "R2.2"].map(str::to_owned).to_vec();
+        assert_eq!(differing(&moved.drawn.groups, &moved.wired.groups), five);
+        assert_eq!(moved.drawn.elements.len(), 2, "R1 and R2 As drawn");
+        assert_eq!(moved.wired.elements.len(), 2, "R1 and R2 As wired");
+        let text = moved.text();
+        assert!(
+            text.contains(&format!("As wired against As drawn: differ at {}", five.join(", "))),
+            "{text}"
+        );
+
+        // J1.2's short, traced to both sockets and the jumpers that make it.
+        let terminal = |label: &str| circuit.sheet.terminal(label).unwrap().clone();
+        let traced = trace(&session, &circuit, &terminal("J1.2")).unwrap();
+        assert!(traced.starts_with("J1.2 at A2 · "), "{traced}");
+        assert!(
+            traced.contains("joined on the bench to J1.3 at A3, R2.2 at D7"),
+            "{traced}"
+        );
+        assert!(traced.contains("apart on the bench from R1.2 at B6"), "{traced}");
+        assert!(traced.contains("W1 C2–E3"), "{traced}");
+        assert!(traced.contains("W2 C3–C7"), "{traced}");
+        let vin = trace(&session, &circuit, &terminal("J1.1")).unwrap();
+        assert_eq!(vin, "J1.1 at A1 · no discrepancy: the bench joins it as the sheet does");
+
+        // The third graph, from copper alone: it keeps the sheet's three groups, so it differs
+        // from the moved bench exactly where the sheet does.
+        let routed = moved.routed.as_ref().expect("the archive carries a board");
+        assert!(differing(&moved.drawn.groups, &routed.groups).is_empty());
+        assert_eq!(differing(&moved.wired.groups, &routed.groups), five);
+        let copper = copper_text(&session, &circuit);
+        assert!(copper.starts_with("3 copper island(s) reach a terminal"), "{copper}");
+        assert!(copper.contains("against the sheet: agrees"), "{copper}");
+        assert!(
+            copper.contains(&format!("against the bench: differs at {}", five.join(", "))),
+            "{copper}"
         );
     }
 }

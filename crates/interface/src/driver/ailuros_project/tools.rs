@@ -5,6 +5,11 @@
 //! external job a builder selects a local installation, verifies it against a reference and reruns
 //! after an upgrade.
 //!
+//! **The installation is picked, never typed.** `Select local installation` opens the file picker,
+//! which grants the one chosen file for reading; the selection is that grant (`Ask::Installation`),
+//! and Lince never searches `PATH` or any folder for a tool. Picking again, after an upgrade or for
+//! another build, replaces the selection whole: its verification and self-test start over.
+//!
 //! **Executable paths and trust decisions stay local.** Nothing in [`Providers`] is written to the
 //! settings this Castle saves: a reopened view starts with no provider selected and no trust
 //! decision carried over, so a shared project can never arrive carrying somebody else's idea of
@@ -56,8 +61,11 @@ use crate::driver::experiment::worker as experiment_worker;
 /// One external tool as this installation knows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Provider {
-    /// What the builder selected, as a grant source. Never a path, and never persisted.
+    /// What the builder selected, as a grant source the file picker minted. Never a path, never
+    /// typed, and never persisted.
     pub(crate) source: Option<String>,
+    /// The selected file's name, as the picker granted it: what the view shows.
+    pub(crate) name: Option<String>,
     /// The digest of the selected bytes, once they have been read.
     pub(crate) digest: Option<String>,
     /// The reference digest the builder stated to compare against.
@@ -77,6 +85,9 @@ pub(crate) struct Provider {
 #[derive(Default)]
 pub(crate) struct Providers {
     tools: RefCell<BTreeMap<&'static str, Provider>>,
+    /// The version stated when the picker was asked for each tool's installation, until the
+    /// picker answers ([`selected`]).
+    asked: RefCell<BTreeMap<&'static str, Option<String>>>,
 }
 
 impl Providers {
@@ -98,6 +109,22 @@ impl Providers {
     }
 
     /// Whether the external tool `tool` may be dispatched here, and why not.
+    /// The picker granted `source` (named `name`) for `tool`: it becomes the selection, with the
+    /// version stated when the picker was asked, unverified and never self-tested.
+    fn picked(&self, tool: &'static str, source: &str, name: &str) {
+        let version = self.asked.borrow_mut().remove(tool).flatten();
+        self.set(
+            tool,
+            Provider {
+                source: Some(source.to_owned()),
+                name: Some(name.to_owned()),
+                version,
+                rights: Some("recorded here, local to this installation".to_owned()),
+                ..Provider::default()
+            },
+        );
+    }
+
     fn admits(&self, tool: &'static str) -> Result<(), String> {
         let provider = self.get(tool);
         match (&provider.source, provider.verified, provider.self_tested) {
@@ -309,15 +336,6 @@ impl Jobs for Composed {
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
     let section = group(w, parent, "Tools");
     let row = look::wrap_row(w, section);
-    caption(w, row, "Local installation");
-    let installation = look::input(
-        w,
-        row,
-        LayoutStyle::default().w(Sizing::Fixed(220.)),
-        "Local installation",
-        "",
-        256,
-    );
     caption(w, row, "Reference digest");
     let reference = look::input(
         w,
@@ -337,43 +355,58 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         32,
     );
     let chosen = w.signal(Arc::<str>::from("kicad-cli"));
+    {
+        // The selected installation, as the picker granted it: a name, never a path.
+        let v = view.clone();
+        look::status(w, section, "Local installation", move |w| {
+            let _ = w.get(v.tab);
+            // A selection moves the session's turn ([`selected`]), so this follows it.
+            if let Some(shared) = v.shared(w) {
+                let _ = w.get(shared.turn);
+            }
+            let tool = tool_named(&w.get(chosen));
+            let provider = Providers::of(w).get(tool);
+            Arc::from(match provider.name {
+                Some(name) => format!("{tool} · {name}, granted through the file picker"),
+                None => format!("{tool} · none selected"),
+            })
+        });
+    }
     let row = look::wrap_row(w, section);
     {
+        // The installation is chosen in the file picker, which grants that one file for reading:
+        // the view never takes a typed path or a typed grant.
         let v = view.clone();
         look::button(w, row, "Select local installation", move |w| {
-            let selected = look::field_text(w, installation);
             let tool = tool_named(&w.get(chosen));
-            let providers = Providers::of(w);
-            let mut provider = providers.get(tool);
-            if selected.is_empty() {
-                provider = Provider::default();
-                providers.set(tool, provider);
-                crate::firmware_tools::withdraw(tool);
+            if tool == "native" {
                 return v.say(
                     w,
-                    format!("Cleared the local {tool} selection. Its jobs are unavailable again."),
+                    "Select a capability that names an external tool first; a bundled evaluator \
+                     needs no installation.",
                 );
             }
-            // A changed selection drops the earlier verification and self-test: trust is not
-            // inherited by a different installation. The version is the one stated with it.
             let stated = look::field_text(w, version);
-            provider.version = Some(stated.trim().to_owned()).filter(|v| !v.is_empty());
-            provider.source = Some(selected);
-            provider.digest = None;
-            provider.verified = false;
-            provider.self_tested = false;
-            provider.rights = Some("recorded here, local to this installation".to_owned());
-            providers.set(tool, provider);
+            Providers::of(w)
+                .asked
+                .borrow_mut()
+                .insert(tool, Some(stated.trim().to_owned()).filter(|v| !v.is_empty()));
+            super::pick(w, v.item, super::Ask::Installation(tool));
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Clear local installation", move |w| {
+            let tool = tool_named(&w.get(chosen));
+            let providers = Providers::of(w);
+            providers.set(tool, Provider::default());
             crate::firmware_tools::withdraw(tool);
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
                 w,
-                format!(
-                    "Selected a local {tool} installation. It stays local and is never saved with \
-                     the project. Verify it before it can run anything."
-                ),
+                format!("Cleared the local {tool} selection. Its jobs are unavailable again."),
             );
         });
     }
@@ -503,6 +536,10 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
     let v = view.clone();
     look::status(w, section, "Tool availability", move |w| {
         let _ = w.get(v.tab);
+        // Selecting, verifying and self-testing move the session's turn, so this follows them.
+        if let Some(shared) = v.shared(w) {
+            let _ = w.get(shared.turn);
+        }
         let tool = tool_named(&w.get(chosen));
         let providers = Providers::of(w);
         let provider = providers.get(tool);
@@ -705,6 +742,24 @@ fn self_test(tool: &str, program: &Path, version: Option<&str>) -> Result<String
     ))
 }
 
+/// The file picker granted `source` (named `name`) as the local installation of `tool`: it is
+/// selected with the version stated when the picker was asked. A changed selection drops the
+/// earlier verification and self-test: trust is not inherited by a different installation.
+pub(crate) fn selected(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str, name: &str) {
+    Providers::of(w).picked(tool, source, name);
+    crate::firmware_tools::withdraw(tool);
+    if let Some(shared) = view.shared(w) {
+        shared.changed(w);
+    }
+    view.say(
+        w,
+        format!(
+            "Selected {name} as the local {tool} installation, granted for reading. It stays local \
+             and is never saved with the project. Verify it before it can run anything."
+        ),
+    );
+}
+
 /// The tool a capability row named, as a static name the registry is keyed by.
 fn tool_named(text: &str) -> &'static str {
     KINDS
@@ -841,6 +896,38 @@ mod tests {
                 assert_eq!(capability.reason, Some(unanswered(kind)));
             }
         }
+    }
+
+    /// A picked installation is the grant the picker minted, with the version stated when it was
+    /// asked; it replaces the earlier one whole, so a verification and a self-test are never
+    /// inherited, and the tool stays unavailable until both are done again.
+    #[test]
+    fn a_picked_installation_is_a_grant_that_starts_unverified() {
+        let providers = Providers::default();
+        providers.asked.borrow_mut().insert("ngspice", Some("45.2".to_owned()));
+        providers.picked("ngspice", "grant:one", "ngspice");
+        let picked = providers.get("ngspice");
+        assert_eq!(picked.source.as_deref(), Some("grant:one"));
+        assert_eq!(picked.name.as_deref(), Some("ngspice"));
+        assert_eq!(picked.version.as_deref(), Some("45.2"));
+        assert!(providers.asked.borrow().is_empty(), "the stated version is taken once");
+        assert!(
+            providers.admits("ngspice").unwrap_err().contains("not been verified"),
+            "a selection alone admits nothing"
+        );
+        let mut trusted = picked;
+        trusted.verified = true;
+        trusted.self_tested = true;
+        trusted.digest = Some("ab".repeat(32));
+        providers.set("ngspice", trusted);
+        assert!(providers.admits("ngspice").is_ok());
+        // Another installation picked: nothing of the earlier trust carries over.
+        providers.picked("ngspice", "grant:two", "ngspice");
+        let again = providers.get("ngspice");
+        assert_eq!(again.source.as_deref(), Some("grant:two"));
+        assert!(!again.verified && !again.self_tested && again.digest.is_none());
+        assert_eq!(again.version, None, "no version was stated for this pick");
+        assert!(providers.admits("ngspice").is_err());
     }
 
     /// The self-test passes only for a program that is there, at a version every adapter running

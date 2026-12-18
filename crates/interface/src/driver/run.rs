@@ -1430,6 +1430,19 @@ impl Run<'_> {
     /// bytes and moves no revision, so an interrupted save can never be mistaken for an edit the
     /// case made. What the writer then does — keep the whole old snapshot or the whole new one —
     /// is the case's next expectation to check, not this step's business.
+    /// `digest "path"`: the BLAKE3 digest of a file of the run's scratch HOME, typed into the
+    /// focused field as a builder types the reference they were given.
+    fn digest(&mut self, file: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("digest: the case has no HOME")?;
+        let path = home.join(file);
+        let bytes = std::fs::read(&path).map_err(|e| format!("digest \"{file}\": {e}"))?;
+        let hex = blake3::hash(&bytes).to_hex().to_string();
+        self.type_text(&hex)?;
+        Ok(Some(json!({ "file": file, "digest": hex })))
+    }
+
     fn interrupt(&mut self, point: &str) -> Told {
         self.emit(INTERRUPT_EVENT, &Payload::Text(point.to_string()))?;
         Ok(Some(json!({ "event": INTERRUPT_EVENT, "point": point })))
@@ -1844,6 +1857,7 @@ impl Run<'_> {
             Step::Committed(name) => self.committed(name),
             Step::Interrupt(point) => self.interrupt(point),
             Step::Relaunch => self.relaunch(),
+            Step::Digest(file) => self.digest(file),
         }
     }
 }

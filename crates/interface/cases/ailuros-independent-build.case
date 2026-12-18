@@ -45,7 +45,7 @@ wait for label "Dependencies" in "Ailuros Project" value "*blocked*"
 # Substitute a tested local model and record the review.
 click button "Tools" in "Ailuros Project"
 wait for group "Tools" in "Ailuros Project"
-click button "Select local installation" in "Ailuros Project"
+click button "Clear local installation" in "Ailuros Project"
 click button "Verify provider" in "Ailuros Project"
 wait for label "Tool availability" in "Ailuros Project" other ""
 click button "Run self-test" in "Ailuros Project"

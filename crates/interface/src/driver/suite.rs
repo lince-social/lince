@@ -27,6 +27,11 @@
 //! cargo run -p lince-interface --features test-clock -- drive --suite ailuros-scale --limit 900
 //! ```
 //!
+//! **`--suite ailuros-provider`** configures external tools the machine has installed outside
+//! Lince (ngspice and Icarus Verilog) through the Tools view: its case's `provider` lines copy them
+//! into the run's HOME and it stops by name where one is missing, so it is never part of `ailuros`
+//! or `all`. `.github/ailuros-installed.sh` runs it in its `provided` mode.
+//!
 //! Every selection's report carries that invocation, and what the run does not measure, as
 //! `notes` ([`notes`]): a passing case never has to be read as more than it checked.
 //!
@@ -375,6 +380,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-connectors.case"),
     ),
     (
+        "ailuros-tools-provider.case",
+        include_str!("../../cases/ailuros-tools-provider.case"),
+    ),
+    (
         "ailuros-commodity.case",
         include_str!("../../cases/ailuros-commodity.case"),
     ),
@@ -535,6 +544,7 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
+    place_providers(case)?;
     let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
         .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
@@ -579,6 +589,47 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
     })();
     backend.shutdown();
     made
+}
+
+/// Each `provider` line's program, found on the driver's own `PATH` and copied into the run's
+/// scratch HOME under [`case::PROVIDERS`], executable, before the program starts. This is the
+/// builder's separate installation; the case then selects it in the Tools view through the file
+/// picker, states its digest and runs its self-test. A program that is not installed stops the
+/// case by name: a configured-provider case never passes on an absent tool.
+fn place_providers(case: &Case) -> Result<(), String> {
+    if case.providers.is_empty() {
+        return Ok(());
+    }
+    // Only in the run's scratch HOME (set by `spawn`), never the user's.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home
+        .filter(|h| made_here(&h.join("x")))
+        .ok_or("a case's providers are placed only in the driver's scratch HOME")?;
+    let folder = home.join(case::PROVIDERS);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for program in &case.providers {
+        let found = std::env::split_paths(&path)
+            .map(|dir| dir.join(program))
+            .find(|candidate| candidate.is_file())
+            .ok_or_else(|| {
+                format!(
+                    "{}: provider \"{program}\" is not installed on this machine's PATH; install \
+                     it outside Lince before running this case",
+                    case.path
+                )
+            })?;
+        let to = folder.join(program);
+        std::fs::copy(&found, &to)
+            .map_err(|e| format!("{}: provider \"{program}\": {e}", case.path))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| format!("{}: {e}", to.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// The bounded places a case's `grant` lines name, made ready and minted into its own Cell before
@@ -1295,6 +1346,7 @@ mod tests {
             "geist",
             "fiote",
             "ailuros-scale",
+            "ailuros-provider",
         ] {
             assert!(
                 select(&all, tag)
@@ -1312,6 +1364,10 @@ mod tests {
         assert_eq!(rules[requirements::MANDATORY].len(), 2);
         assert!(rules.contains_key("edit_panel_usable_bounds"));
         let names: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
+        // A case that needs separately installed tools runs only where they were installed.
+        assert!(!names.contains(&"ailuros_tools_provider"), "{names:?}");
+        let (whole, _) = select(&all, "all").expect("the whole suite");
+        assert!(whole.iter().all(|c| c.providers.is_empty()), "no provider case in all");
         assert_eq!(
             names[0],
             requirements::MANDATORY,

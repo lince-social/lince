@@ -264,6 +264,11 @@ pub enum Step {
     /// more — its value changes and nothing is in flight — so the case reaches the event itself
     /// instead of sleeping for about as long as the event should take.
     Committed(String),
+    /// `digest "path"`: the BLAKE3 digest (64 hexadecimal characters) of a file of the run's
+    /// scratch HOME, typed into the focused field: the reference a builder states for an
+    /// installation they obtained separately ([`Case::providers`]). Computed by the driver, outside
+    /// the edit path; the program under test is told nothing but the typed text.
+    Digest(String),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
@@ -394,6 +399,25 @@ pub struct Case {
     /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
     /// HOME and XDG folders holding only what its grants name.
     pub recipient: bool,
+    /// `provider "program"` lines: an external tool installed outside Lince, as a builder installs
+    /// it, which the case configures through the Tools view. Before the program starts the driver
+    /// copies the program it finds on its own `PATH` into the run's scratch HOME as
+    /// [`PROVIDERS`]`/program`, where the file picker reaches it; a missing program stops the case
+    /// by name. Lince itself never looks on `PATH`.
+    pub providers: Vec<String>,
+}
+
+/// The folder of the run's scratch HOME a `provider` line's program is placed in.
+pub const PROVIDERS: &str = "tools";
+
+/// Whether `name` is a bare program name: letters, digits and `._+-`, not starting with a dot.
+pub fn is_program_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -651,6 +675,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         clock: Clock::Real,
         grants: Vec::new(),
         recipient: false,
+        providers: Vec::new(),
     };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
@@ -728,6 +753,17 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.folders.push(folder);
+                None
+            }
+            "provider" => {
+                head(&case).map_err(at)?;
+                let program = r.text("the program's name, such as \"ngspice\"").map_err(at)?;
+                if !is_program_name(&program) {
+                    return Err(at(format!(
+                        "provider \"{program}\": name a program, without a path"
+                    )));
+                }
+                case.providers.push(program);
                 None
             }
             "data" => {
@@ -935,6 +971,15 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Interrupt(point))
             }
             "relaunch" => Some(Step::Relaunch),
+            "digest" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "a digest names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Digest(file))
+            }
             "sleep" => Some(Step::Sleep(
                 r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0),
             )),
@@ -1315,6 +1360,29 @@ mod tests {
             parse("x.case", "# nothing\n").is_err(),
             "a case without steps"
         );
+    }
+
+    #[test]
+    fn a_case_names_its_separately_installed_providers_and_types_their_digest() {
+        let case = parse(
+            "p.case",
+            "case tools\nprovider \"ngspice\"\nprovider \"iverilog\"\nclick field \"Reference digest\"\ndigest \"tools/ngspice\"\n",
+        )
+        .expect("the case reads");
+        assert_eq!(case.providers, ["ngspice", "iverilog"]);
+        assert_eq!(
+            case.steps[1].step,
+            Step::Digest(format!("{PROVIDERS}/ngspice"))
+        );
+        for bad in ["/usr/bin/ngspice", "../ngspice", ".hidden", "a b"] {
+            let e = parse("b.case", &format!("provider \"{bad}\"\nkey Tab\n"))
+                .expect_err("not a program name");
+            assert!(e.contains("name a program, without a path"), "{bad}: {e}");
+        }
+        assert!(parse("d.case", "digest \"/etc/passwd\"\n").is_err());
+        assert!(parse("d.case", "digest \"../x\"\n").is_err());
+        // A provider is a head line: it comes before the steps.
+        assert!(parse("l.case", "key Tab\nprovider \"ngspice\"\n").is_err());
     }
 
     #[test]

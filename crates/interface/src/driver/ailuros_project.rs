@@ -553,6 +553,9 @@ pub(crate) enum Ask {
     SaveRevision,
     /// A write grant for a byte-for-byte copy of the saved snapshot.
     SaveCopy,
+    /// A read grant over the local installation of an external tool (the Tools view): the program
+    /// is named by that grant, never by a typed path.
+    Installation(&'static str),
 }
 
 /// What every view of one project shares.
@@ -978,7 +981,7 @@ pub(crate) fn pick(w: &mut World, item: ItemId, ask: Ask) {
 /// **Open**, the explorer or a drop, which is read-only) never becomes a place to write.
 fn asked(ask: Ask) -> (FileMode, FileScope) {
     match ask {
-        Ask::OpenProject | Ask::Replay => (FileMode::Read, FileScope::File),
+        Ask::OpenProject | Ask::Replay | Ask::Installation(_) => (FileMode::Read, FileScope::File),
         Ask::SaveRevision | Ask::SaveCopy => (FileMode::Create, FileScope::File),
     }
 }
@@ -992,6 +995,7 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
             open_granted(w, item, source, name);
         }
         Ask::Replay => devices::replay_granted(w, &view, source, name),
+        Ask::Installation(tool) => tools::selected(w, &view, tool, source, name),
         Ask::SaveRevision | Ask::SaveCopy => {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before saving it.");
@@ -2894,6 +2898,8 @@ mod tests {
         assert_eq!(asked(Ask::SaveRevision), (FileMode::Create, FileScope::File));
         assert_eq!(asked(Ask::SaveCopy), (FileMode::Create, FileScope::File));
         assert_eq!(asked(Ask::OpenProject), (FileMode::Read, FileScope::File));
+        // A tool's installation is one file granted for reading, never a folder to search.
+        assert_eq!(asked(Ask::Installation("ngspice")), (FileMode::Read, FileScope::File));
 
         // A misleading extension: offered as a project by its suffix, refused by the reader.
         let (_, wrong) = dropped(&misleading);

@@ -665,7 +665,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           bash .github/ailuros-installed.sh "$RUNNER_TEMP/lince-$BUILD_TARGET.tar.gz" absent 2>&1 \
             | tee "$RUNNER_TEMP/out/installed-absent.log"
-      - name: Retest with a separately installed provider
+      - name: Retest with ngspice and Icarus selected, verified and self-tested in Tools
         if: ${{ !cancelled() }}
         shell: bash
         run: |

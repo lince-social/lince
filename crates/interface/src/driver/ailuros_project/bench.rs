@@ -14,6 +14,10 @@
 //! `Track resistance`, `Shaft angle`) with their parsed quantities, `Active solvers`, `Edge count`,
 //! and the bench-to-sheet proposal (`Propose sheet from bench`, `Accept sheet`).
 //!
+//! The board itself is [`protoboard`]'s: the board `Add → Protoboard` offers, a hole pattern,
+//! pitch and conductive groups of the builder's own, and the joined holes and labelled breaks read
+//! from `bench/layout.json`.
+//!
 //! **Typed values show their parsed quantity before committing.** `1 MΩ` in a Lince value field is
 //! one megohm; the existing passive SPICE reader reads `1M` as one milliohm, so the import preview
 //! shows both interpretations where that matters. Parsing is
@@ -46,6 +50,8 @@ use lince_controls::look;
 
 use super::project::Content;
 use super::{Castle, caption, group};
+
+mod protoboard;
 
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
 /// last check and plan, and the state of the bench, sheet, library and detail editors.
@@ -394,8 +400,9 @@ pub(crate) fn sheet_file(shared: &Rc<super::Shared>) -> Option<String> {
         .cloned()
 }
 
-/// The Bench group.
+/// The Protoboard group, then the Bench group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    protoboard::controls(w, body, view);
     let section = group(w, body, "Bench controls");
     views(w, section, view);
     typed(w, section, view);
@@ -439,10 +446,11 @@ fn views(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let v = view.clone();
     w.effect(move |w| {
         let selected = match v.shared(w) {
+            // Both drawings ring the session's one selection when it is a contact, wherever it was
+            // made (the sheet, a finding, the Inspector), and nothing otherwise.
             Some(shared) => {
                 let _ = w.get(shared.turn);
-                let hole = shared.work.hole.borrow().clone();
-                hole
+                selected_contact(&shared).unwrap_or_default()
             }
             // With no project the layout is still drawn, unselected: a builder can see the board
             // before opening anything, and nothing is started by looking at it.
@@ -451,6 +459,26 @@ fn views(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         w.set_image_pixels(overhead, [VIEW_W, VIEW_H], draw(&selected, false));
         w.set_image_pixels(spatial, [VIEW_W, VIEW_H], draw(&selected, true));
     });
+}
+
+/// The contact the session's one selection names, if it names one.
+pub(crate) fn selected_contact(shared: &super::Shared) -> Option<String> {
+    match shared.selected().map(|object| object.key) {
+        Some(lince_ailuros_project::objects::ObjectKey::Contact { hole }) => Some(hole),
+        _ => None,
+    }
+}
+
+/// The contact a lead, a jumper or a probe acts on: the selected one, else the last a typed entry
+/// committed. `work.hole` follows the selection whenever the selection is a contact.
+pub(crate) fn contact(shared: &super::Shared) -> String {
+    match selected_contact(shared) {
+        Some(hole) => {
+            *shared.work.hole.borrow_mut() = hole.clone();
+            hole
+        }
+        None => shared.work.hole.borrow().clone(),
+    }
 }
 
 /// The size both bench views are drawn at.
@@ -618,13 +646,13 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                          connecting or jumpering"
                             .to_owned(),
                     );
-                } else if let Some((column, row)) = find_hole(&hole) {
-                    lines.push(format!(
-                        "Contact {hole}: actual strip {}",
-                        group_of(column, row)
-                    ));
                 } else {
-                    lines.push(format!("Contact {hole}: no such hole in this layout"));
+                    // The project's own board answers, never a drawn grid: a hole is joined to
+                    // what its authored conductive group says.
+                    lines.push(format!(
+                        "Contact {hole}: {}",
+                        protoboard::conductor_of(&shared.session.borrow(), &hole)
+                    ));
                 }
                 *shared.work.hole.borrow_mut() = hole;
                 shared.changed(w);
@@ -637,7 +665,7 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     let v = view.clone();
-    look::status(w, section, "Parsed quantity", move |w| {
+    super::value(w, section, "Parsed quantity", move |w| {
         let shown = w.get(parsed);
         let Some(shared) = v.shared(w) else {
             return shown;
@@ -646,20 +674,22 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         let values = shared.work.values.borrow();
         let committed = values
             .iter()
-            .map(|(key, value)| format!("{key}={value}"))
+            .map(|(key, value)| format!("{key}={value}{}", unit_of(key)))
             .collect::<Vec<_>>()
             .join(", ");
         Arc::from(format!("{shown}\ncommitted: {committed}"))
     });
 }
 
-/// The column and row of a hole name, when the layout has one.
-fn find_hole(name: &str) -> Option<(usize, usize)> {
-    let mut chars = name.chars();
-    let letter = chars.next()?.to_ascii_uppercase();
-    let row = (letter as u8).checked_sub(b'A')? as usize;
-    let column: usize = chars.as_str().parse::<usize>().ok()?.checked_sub(1)?;
-    (row < ROWS && column < COLUMNS).then_some((column, row))
+/// The unit a committed bench value is read in, by its key, so every committed number shows one.
+fn unit_of(key: &str) -> &'static str {
+    match key {
+        "supply_v" => " V",
+        "upper_ohm" | "lower_ohm" | "track_ohm" | "wiper_ohm" => " Ω",
+        "position" => " of travel",
+        "angle_deg" => "°",
+        _ => "",
+    }
 }
 
 /// The bench controls the mounted experiment view does not own: the clock, and the Workspace.
@@ -765,7 +795,7 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
-        look::status(w, section, "Active solvers", move |w| {
+        super::value(w, section, "Active solvers", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("0 · no project opened");
             };
@@ -784,7 +814,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
-        look::status(w, section, "Edge count", move |w| {
+        super::value(w, section, "Edge count", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("0 transitions · no project opened");
             };
@@ -817,7 +847,7 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
-        look::status(w, section, "Lamp phase", move |w| {
+        super::value(w, section, "Lamp phase", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("no project opened");
             };

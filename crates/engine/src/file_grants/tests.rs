@@ -448,7 +448,6 @@ fn saves_outside_the_grant_or_its_mode_are_refused() {
         "../new",
         "/tmp/new",
         "",
-        "missing-folder/new.txt",
         "a.txt/",
     ] {
         assert!(
@@ -509,6 +508,78 @@ fn saves_outside_the_grant_or_its_mode_are_refused() {
         SaveOutcome::Refused(_)
     ));
     assert!(hidden(&project).is_empty());
+}
+
+/// A picked read-write folder grant makes the folders a new file needs, one plain component at a
+/// time and only inside itself: `..` is refused, a link planted as a parent is refused and
+/// nothing is made where it points, a read-only grant makes nothing, a file grant has no path
+/// inside it, and Lince's data folder still needs the folder to exist.
+#[test]
+fn a_read_write_folder_grant_makes_the_folders_a_new_file_needs_and_only_inside_itself() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let writing = grants
+        .mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false)
+        .unwrap();
+    let save = |path: &str| grants.save_blocking(&writing.source(path), b"x", None);
+
+    assert_eq!(
+        save("src/filters/mod.rs"),
+        SaveOutcome::Accepted {
+            hash: content_hash(b"x")
+        }
+    );
+    assert_eq!(std::fs::read(project.join("src/filters/mod.rs")).unwrap(), b"x");
+    assert!(matches!(save(".lince/origin.json"), SaveOutcome::Accepted { .. }));
+    assert!(matches!(save("src/../../escape/new.txt"), SaveOutcome::Refused(_)));
+    assert!(matches!(save("../escape/new.txt"), SaveOutcome::Refused(_)));
+    assert!(!dir.path().join("escape").exists(), "nothing was made outside");
+    // A file where a folder of the path would be is not replaced.
+    assert!(matches!(save("src/filters/mod.rs/deeper.rs"), SaveOutcome::Refused(_)));
+
+    #[cfg(unix)]
+    {
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        symlink(&outside, project.join("planted")).unwrap();
+        assert!(matches!(save("planted/new/file.rs"), SaveOutcome::Refused(_)));
+        assert!(matches!(save("planted/file.rs"), SaveOutcome::Refused(_)));
+        assert_eq!(
+            std::fs::read_dir(&outside).unwrap().count(),
+            0,
+            "nothing was made where the link points"
+        );
+    }
+
+    let reading = grants
+        .mint(&project, Mode::Read, Scope::Folder, Origin::Picked, false)
+        .unwrap();
+    assert!(matches!(
+        grants.save_blocking(&reading.source("read/only/new.txt"), b"x", None),
+        SaveOutcome::Refused(_)
+    ));
+    assert!(!project.join("read").exists(), "a read-only grant makes nothing");
+
+    std::fs::write(project.join("one.txt"), b"a").unwrap();
+    let file = grants
+        .mint(
+            &project.join("one.txt"),
+            Mode::ReadWrite,
+            Scope::File,
+            Origin::Picked,
+            false,
+        )
+        .unwrap();
+    assert!(matches!(
+        grants.save_blocking(&file.source("nested/new.txt"), b"x", None),
+        SaveOutcome::Refused(_)
+    ));
+    assert!(!project.join("nested").exists(), "a file grant is unchanged");
+    assert!(matches!(
+        grants.save_blocking("files/notes/today.md", b"x", None),
+        SaveOutcome::Refused(_)
+    ));
 }
 
 #[test]

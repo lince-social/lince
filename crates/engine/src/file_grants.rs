@@ -214,6 +214,56 @@ struct Target {
     path: PathBuf,
 }
 
+/// Makes the folders above the file `relative` names, under the canonical `root` of a read-write
+/// folder grant: one plain component at a time, with `create_dir`. A component that is `..`,
+/// absolute or a link (one already there, or one planted in a race) is refused, and so is a
+/// folder that resolves outside the root after any step: nothing is ever made through a link.
+fn make_parents(root: &Path, relative: &Path) -> Result<(), EngineError> {
+    let Some(parent) = relative.parent() else {
+        return Ok(());
+    };
+    let mut at = root.to_path_buf();
+    for component in parent.components() {
+        let Component::Normal(name) = component else {
+            return Err(refused(OUTSIDE));
+        };
+        let next = at.join(name);
+        let plain_folder = |next: &Path| -> Result<(), EngineError> {
+            let metadata = std::fs::symlink_metadata(next).map_err(unreadable)?;
+            if metadata.file_type().is_symlink() {
+                return Err(refused(OUTSIDE));
+            }
+            if !metadata.is_dir() {
+                return Err(refused("A file stands where a folder of this path would be"));
+            }
+            Ok(())
+        };
+        match std::fs::symlink_metadata(&next) {
+            Ok(_) => plain_folder(&next)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                match std::fs::create_dir(&next) {
+                    Ok(()) => {}
+                    // Made meanwhile by someone else: what stands there is checked below.
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(error) => {
+                        return Err(refused(format!(
+                            "The folder to save in could not be made: {error}"
+                        )));
+                    }
+                }
+                plain_folder(&next)?;
+            }
+            Err(error) => return Err(unreadable(error)),
+        }
+        let canonical = next.canonicalize().map_err(unreadable)?;
+        if !canonical.starts_with(root) || canonical == root {
+            return Err(refused(OUTSIDE));
+        }
+        at = canonical;
+    }
+    Ok(())
+}
+
 fn refused(message: impl Into<String>) -> EngineError {
     EngineError::Consequence(message.into())
 }
@@ -494,8 +544,10 @@ impl FileGrants {
     }
 
     /// Where a save of `path` inside `root` writes, resolved and inside the grant: an existing
-    /// file through its links, a new one in its (existing) folder.
-    fn resolve_write(root: &Root, path: &str) -> Result<Target, EngineError> {
+    /// file through its links, a new one in its folder. With `parents` (a picked read-write folder
+    /// grant, never Lince's data folder) the folders a new file needs are made first
+    /// ([`make_parents`]); otherwise its folder must already exist.
+    fn resolve_write(root: &Root, path: &str, parents: bool) -> Result<Target, EngineError> {
         if root.mode == Mode::Create {
             let (Some(folder), Some(name), true) =
                 (root.path.parent(), root.path.file_name(), path.is_empty())
@@ -525,6 +577,17 @@ impl FileGrants {
                 let (Some(folder), Some(name)) = (candidate.parent(), candidate.file_name()) else {
                     return Err(refused(OUTSIDE));
                 };
+                let missing = matches!(
+                    std::fs::symlink_metadata(folder),
+                    Err(ref error) if error.kind() == io::ErrorKind::NotFound
+                );
+                if missing
+                    && parents
+                    && root.mode == Mode::ReadWrite
+                    && root.scope == Scope::Folder
+                {
+                    make_parents(&root.path, inside(path)?)?;
+                }
                 let folder = folder.canonicalize().map_err(|error| {
                     refused(format!("The folder to save in cannot be used: {error}"))
                 })?;
@@ -586,7 +649,8 @@ impl FileGrants {
         }
         let target = place(source).and_then(|(place, path)| {
             let root = self.root(place, true)?;
-            Ok((place, root.mode, Self::resolve_write(&root, path)?))
+            let parents = matches!(place, Place::Granted(_));
+            Ok((place, root.mode, Self::resolve_write(&root, path, parents)?))
         });
         let (place, mode, target) = match target {
             Ok(target) => target,

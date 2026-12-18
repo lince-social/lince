@@ -1376,6 +1376,20 @@ pub fn install(
     toolchain: Toolchain,
     cancellation: &Cancellation,
 ) -> Result<()> {
+    install_verified(root, artifact, authorization, port, toolchain, cancellation).map(|_| ())
+}
+
+/// [`install`], answering the verified [`Installation`] itself: the only value a caller may
+/// record as success, because it exists only once the images were read back unchanged and, on
+/// the C3, the application was seen starting.
+pub fn install_verified(
+    root: &Path,
+    artifact: &Artifact,
+    authorization: &InstallAuthorization,
+    port: &str,
+    toolchain: Toolchain,
+    cancellation: &Cancellation,
+) -> Result<Installation> {
     install_on(root, artifact, authorization, cancellation, || {
         if port.is_empty() || port.starts_with('-') || port.contains('\0') {
             return Err("Select a serial port".into());
@@ -1388,7 +1402,6 @@ pub fn install(
             staging: tempfile::tempdir().map_err(|e| e.to_string())?,
         })
     })
-    .map(|_| ())
 }
 
 /// The installation decisions, over any [`Device`]. `connect` is called only after every check
@@ -1470,7 +1483,16 @@ pub fn install_on<D: Device>(
         .zip(&images)
         .map(|(image, bytes)| (image.offset, bytes.as_slice()))
         .collect();
-    device.write(chip, &plan)?;
+    // An interrupted write records nothing and says how to recover: the ROM's download mode,
+    // then the same installation from the start, every check above run again.
+    if let Err(why) = device.write(chip, &plan) {
+        return Err(format!(
+            "The write was interrupted: {why}. Nothing was recorded, and the device may hold part \
+             of the image. Recover it over the cable ({}) and install again; every check runs \
+             again from the start",
+            recovery(&profile).entry
+        ));
+    }
     let mut held = Vec::new();
     for (image, bytes) in artifact.images.iter().zip(&images) {
         let found = digest(&device.read(chip, image.offset, bytes.len())?);
@@ -1651,12 +1673,34 @@ pub fn flash(
     toolchain: Toolchain,
     cancellation: &Cancellation,
 ) -> Result<()> {
+    flash_verified(
+        root,
+        artifact,
+        expected_fingerprint,
+        port,
+        expected_mac,
+        toolchain,
+        cancellation,
+    )
+    .map(|_| ())
+}
+
+/// [`flash`], answering the verified [`Installation`]: what Karma records, and nothing less.
+pub fn flash_verified(
+    root: &Path,
+    artifact: &Artifact,
+    expected_fingerprint: &str,
+    port: &str,
+    expected_mac: &str,
+    toolchain: Toolchain,
+    cancellation: &Cancellation,
+) -> Result<Installation> {
     let authorization = InstallAuthorization::confirmed_hardware(
         board(root)?.chip()?,
         expected_mac,
         expected_fingerprint,
     )?;
-    install(
+    install_verified(
         root,
         artifact,
         &authorization,

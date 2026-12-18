@@ -1249,8 +1249,9 @@ mod tests {
             let i = ((y * i64::from(VIEW_W) + x) * 4) as usize;
             [px[i], px[i + 1], px[i + 2]]
         };
-        let plain = render(&a, &camera, None, false);
-        let marked = render(&a, &camera, Some("E10"), false);
+        let none = std::collections::BTreeSet::new();
+        let plain = render(&a, &camera, None, &none, false);
+        let marked = render(&a, &camera, Some("E10"), &none, false);
         assert_eq!(at(&marked, ring), [250, 200, 40], "the wire-end ring");
         assert_ne!(at(&plain, ring), [250, 200, 40], "R1's body without it");
     }

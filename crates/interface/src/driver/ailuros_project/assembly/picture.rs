@@ -146,6 +146,8 @@ const EDGE: [u8; 3] = [12, 12, 12];
 const PICKED: [[u8; 3]; 2] = [[230, 160, 40], [60, 200, 120]];
 const MOVING: [u8; 3] = [230, 70, 40];
 const WITNESS: [u8; 3] = [250, 250, 250];
+/// The session's selection: an occurrence's blocks, a contact's spot.
+const SELECTED: [u8; 3] = [200, 90, 240];
 const BAR: [u8; 3] = [240, 240, 240];
 /// One colour per occurrence, by number; shapes carry the meaning, colours only separate them.
 const PALETTE: [[u8; 3]; 6] = [
@@ -314,6 +316,12 @@ pub(crate) struct Marks {
     pub(crate) ghost: Vec<WorldBox>,
     /// The two witness points of the first collision.
     pub(crate) witness: Vec<V3>,
+    /// The blocks the session's selection names as an occurrence, by occurrence number and block,
+    /// drawn in the selection's colour: the same occurrence the bench and the sheet show
+    /// (`bench::assembly::assembly_marks`).
+    pub(crate) selected: Vec<(usize, usize)>,
+    /// Where the selected contact stands on each bench envelope.
+    pub(crate) spots: Vec<V3>,
 }
 
 /// The assembly as `camera` sees it, as RGBA pixels.
@@ -327,7 +335,11 @@ pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<
             .filter(|(_, (n, block, _))| *n == b.number && *block == b.block)
             .map(|(i, (_, _, face))| (*face, PICKED[i.min(1)]))
             .collect();
-        let rgb = PALETTE[b.number.saturating_sub(1) % PALETTE.len()];
+        let rgb = if marks.selected.contains(&(b.number, b.block)) {
+            SELECTED
+        } else {
+            PALETTE[b.number.saturating_sub(1) % PALETTE.len()]
+        };
         c.block(camera, b, rgb, 1.0, &marked);
     }
     for g in &marks.ghost {
@@ -335,6 +347,9 @@ pub(crate) fn render(boxes: &[WorldBox], camera: &Camera, marks: &Marks) -> Vec<
     }
     for p in &marks.witness {
         c.dot(camera.project(*p), 3, WITNESS);
+    }
+    for p in &marks.spots {
+        c.dot(camera.project(*p), 4, SELECTED);
     }
     // The scale bar: a round length at the picture's own scale, with a tick at each end.
     let bar_mm = scale_bar(camera.px_per_mm);

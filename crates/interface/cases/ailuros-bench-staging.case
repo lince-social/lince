@@ -12,7 +12,9 @@
 # - Seat sheet part accepts it through the guard (`Seat`, naming J1 by its symbol UUID and pin 1),
 #   which writes the three contact rows: J1.1's lead is then in E1.
 # - Framing E2 centres it in the overhead view; E2 lies under J1's body, so a press there selects
-#   J1 by its body, the sheet identity of its pin 1.
+#   J1 by its body: its occurrence, `head-test` of the example's bindings, by its first port. The
+#   seating bound J1's pins 1 to 3 to that occurrence as ports 1 to 3, so the first is port 1, and
+#   Terminal leads reads the hole of the sheet pin that port is bound to.
 case ailuros_bench_staging
 tags interface ailuros
 timeout 120

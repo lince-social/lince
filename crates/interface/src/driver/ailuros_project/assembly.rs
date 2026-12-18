@@ -974,6 +974,22 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                                     let which = if s.picks.len() == 1 { "First" } else { "Second" };
                                     format!("{which} face: {}.", pick.text())
                                 };
+                                // The pick also selects what it landed on, as the bench views and
+                                // the sheet name it (Workbench line 40).
+                                let chosen = super::bench::assembly::picked_ref(
+                                    &shared.session.borrow(),
+                                    &shared.project,
+                                    turn,
+                                    &pick,
+                                );
+                                let said = match chosen {
+                                    Ok(Some((object, what))) => {
+                                        shared.select(w, Some(object));
+                                        format!("{said} Selected {what}.")
+                                    }
+                                    Ok(None) => said,
+                                    Err(why) => format!("{said} Nothing selected: {why}"),
+                                };
                                 bump(w);
                                 v.say(w, said);
                             }
@@ -1019,14 +1035,23 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                             if s.explode_mm > 0.0 {
                                 // The removal's ghost and witnesses stand in the assembled
                                 // view; the exploded one shows the picks alone.
+                                let shown = model::exploded(&scene.boxes, s.explode_mm);
+                                let (selected, spots) = selection_marks(&shared, turn, &shown);
                                 let marks = Marks {
                                     picked: marks_of(&s, turn).picked,
+                                    selected,
+                                    spots,
                                     ..Marks::default()
                                 };
-                                let shown = model::exploded(&scene.boxes, s.explode_mm);
                                 picture::render(&shown, s.camera(), &marks)
                             } else {
-                                let marks = marks_of(&s, turn);
+                                let (selected, spots) =
+                                    selection_marks(&shared, turn, &scene.boxes);
+                                let marks = Marks {
+                                    selected,
+                                    spots,
+                                    ..marks_of(&s, turn)
+                                };
                                 picture::render(&scene.boxes, s.camera(), &marks)
                             }
                         }
@@ -1333,6 +1358,25 @@ fn marks_of(s: &State, turn: u64) -> Marks {
         }
     }
     marks
+}
+
+/// The session's selection among `boxes`, as the bench views and the sheet name it
+/// (`bench::assembly::assembly_marks`).
+fn selection_marks(
+    shared: &Shared,
+    turn: u64,
+    boxes: &[model::WorldBox],
+) -> (Vec<(usize, usize)>, Vec<model::V3>) {
+    match shared.selected() {
+        Some(object) => super::bench::assembly::assembly_marks(
+            &shared.session.borrow(),
+            &shared.project,
+            turn,
+            &object.key,
+            boxes,
+        ),
+        None => (Vec::new(), Vec::new()),
+    }
 }
 
 fn designs_text(found: &[(String, Result<Design, String>)]) -> String {

@@ -828,8 +828,8 @@ fn posed(part: &Part, pose: &Pose) -> Result<(String, String, u8), String> {
     ))
 }
 
-/// The bench holes of the terminal the selection names, a sheet pin or a board pad, with the
-/// line that names the terminal. `Ok(None)` when the selection names no terminal.
+/// The bench holes of the terminal the selection names, a sheet pin, an occurrence port (the
+/// sheet pin its binding names) or a board pad, with the line that names the terminal. `Ok(None)` when the selection names no terminal.
 pub(crate) fn terminal_holes(
     session: &Session,
     selected: &ObjectKey,
@@ -850,6 +850,23 @@ pub(crate) fn terminal_holes(
                 return Ok(None);
             };
             (part, pin.clone())
+        }
+        // An occurrence port: the sheet pin its binding names.
+        ObjectKey::Port { occurrence, port } => {
+            let bound = crate::driver::experiment::view::live::bindings_of(session)?;
+            let Some((Some(symbol), Some(pin))) = bound
+                .get(occurrence, port)
+                .map(|b| (b.symbol_uuid.clone(), b.pin.clone()))
+            else {
+                return Ok(None);
+            };
+            let Some(part) = parts()?
+                .into_iter()
+                .find(|p| p.pins.values().any(|id| id.symbol == symbol))
+            else {
+                return Ok(None);
+            };
+            (part, pin)
         }
         ObjectKey::BoardPad {
             board,

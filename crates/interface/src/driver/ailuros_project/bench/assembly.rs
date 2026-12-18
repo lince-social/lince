@@ -9,6 +9,13 @@
 //! else: the selection lives in the session and the circuit in its sources, and neither is
 //! written here.
 //!
+//! **One identity in every view.** A press on a body selects its occurrence, the binding
+//! occurrence key a scene placement holds ([`part_ref`]); a press on a hole selects
+//! `ObjectKey::Contact`. The Assembly view's picks answer with the same functions
+//! ([`picked_ref`]), and every view marks the selection through [`selected_parts`] and
+//! [`assembly_marks`], so a selection made in one is shown in the others; the sheet keeps
+//! `SheetPin`.
+//!
 //! **Physical scale.** Both views are orthographic: one millimetre is the same number of pixels
 //! everywhere in the picture, said in `Bench view status` with the length of the scale bar drawn
 //! in the corner.
@@ -20,10 +27,14 @@
 //! leaves a precise fit claim open.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::bench::{Contacts, LayoutDoc, Surface};
+use lince_ailuros_project::bindings::Bindings;
+use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Session;
 use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
@@ -31,7 +42,10 @@ use lince_content::rows::{NodeIdx, Role, Semantics, ValueHandler, ValueSpec, Whe
 use lince_content::style::{LayoutStyle, Visual};
 use lince_content::world::World;
 use lince_controls::look;
+use lince_ecad::kicad::circuit::{ProjectSheet, SheetPart};
 
+use crate::driver::ailuros_project::assembly::model::{BENCH, Pick, WorldBox};
+use crate::driver::ailuros_project::circuit::kicad_files;
 use crate::driver::ailuros_project::{Castle, Shared, value};
 
 /// The size both views are drawn at, pixels.
@@ -593,32 +607,266 @@ pub(crate) fn pick_body(a: &Assembly, camera: &Camera, at: [f64; 2]) -> Option<S
     hidden_by(a, camera, &hole)
 }
 
-/// The selection a press on `part`'s body makes: its occurrence, by the sheet identity of its
-/// first terminal (the lowest pin), the same identity the sheet and the named nets select. A
-/// part the sheet does not draw has no occurrence to select.
-pub(crate) fn occurrence_of(
-    shared: &Shared,
+/// How far from a hole's centre a press on the board's face still takes that hole, mm: half the
+/// 2.54 mm pitch, so two holes never both answer.
+const HOLE_REACH_MM: f64 = 1.27;
+
+// One identity in every view (Workbench, "Share occurrence and contact IDs with `lince-scene`, the
+// sheet and the 3D picker"). The bench views and the Assembly view both answer a press with these
+// functions, and both draw the selection through [`selected_parts`] and [`Assembly::hole`], so a
+// selection made in one is the selection the others show:
+//
+// - an occurrence is its binding occurrence key (`assembly/bindings`), the local placement key a
+//   scene placement holds, named with its first port ([`occurrence_ref`]);
+// - a contact is `ObjectKey::Contact { hole }`;
+// - the sheet keeps `SheetPin`, which names a part not yet bound to an occurrence.
+
+/// The occurrence `occurrence` as every view selects it: `ObjectKey::Port` of its first port, in
+/// the bindings' (occurrence, port) order. `None` when no binding names it.
+pub(crate) fn occurrence_ref(
+    project: &ProjectId,
+    bound: &Bindings,
+    occurrence: &str,
+) -> Option<Result<ObjectRef, String>> {
+    let first = bound.records().find(|b| b.occurrence == occurrence)?;
+    Some(identity(
+        project,
+        Discipline::Assembly,
+        ObjectKey::Port {
+            occurrence: occurrence.to_owned(),
+            port: first.port.clone(),
+        },
+    ))
+}
+
+fn identity(
+    project: &ProjectId,
+    discipline: Discipline,
+    key: ObjectKey,
+) -> Result<ObjectRef, String> {
+    ObjectRef::new(project.clone(), Vec::new(), discipline, key).map_err(|e| e.to_string())
+}
+
+/// The selection a press on `part`'s body makes, in the bench views and the Assembly view alike.
+/// A part the sheet draws is its occurrence ([`occurrence_ref`]): the one its symbol's pins are
+/// bound to, or, bound to none yet, the sheet pin of its first lead. A body the sheet does not
+/// draw is a jumper or cable, `ObjectKey::Conductor` by the reference its rows use.
+pub(crate) fn part_ref(
+    session: &Session,
+    project: &ProjectId,
     part: &str,
-) -> Result<lince_ailuros_project::objects::ObjectRef, String> {
-    let session = shared.session.borrow();
-    let (drawn, package) = super::seat::drawn_part(&session, part)?;
-    let leads = super::seat::leads_of(&package)?;
-    let pin = leads[0].1.pin.clone();
+) -> Result<ObjectRef, String> {
+    let parts = sheet_parts(session)?;
+    let Some(drawn) = parts.iter().find(|p| p.reference == part) else {
+        return identity(
+            project,
+            Discipline::Bench,
+            ObjectKey::Conductor {
+                part: part.to_owned(),
+            },
+        );
+    };
+    let symbols: BTreeSet<&str> = drawn.pins.values().map(|id| id.symbol.as_str()).collect();
+    let bound = crate::driver::experiment::view::live::bindings_of(session)?;
+    let owners: BTreeSet<&str> = bound
+        .records()
+        .filter(|b| {
+            b.symbol_uuid
+                .as_deref()
+                .is_some_and(|uuid| symbols.contains(uuid))
+        })
+        .map(|b| b.occurrence.as_str())
+        .collect();
+    let owner = match owners.len() {
+        0 => None,
+        1 => owners.first().copied(),
+        n => {
+            return Err(format!(
+                "{part}'s sheet pins are bound to {n} occurrences ({}): one part is one \
+                 occurrence, so nothing was selected",
+                owners.iter().copied().collect::<Vec<_>>().join(", ")
+            ));
+        }
+    };
+    if let Some(owner) = owner {
+        return occurrence_ref(project, &bound, owner)
+            .unwrap_or_else(|| Err(format!("occurrence {owner} has no port")));
+    }
+    let (_, package) = super::seat::drawn_part(session, part)?;
+    let pin = super::seat::leads_of(&package)?[0].1.pin.clone();
     let id = drawn
         .pins
         .get(&pin)
         .ok_or_else(|| format!("{part} pin {pin} is in no unit the sheet draws"))?;
-    lince_ailuros_project::objects::ObjectRef::new(
-        shared.project.clone(),
-        Vec::new(),
-        lince_ailuros_project::objects::Discipline::Electronics,
-        lince_ailuros_project::objects::ObjectKey::SheetPin {
+    identity(
+        project,
+        Discipline::Electronics,
+        ObjectKey::SheetPin {
             sheet_path: id.path.clone(),
             symbol: id.symbol.clone(),
             pin,
         },
     )
-    .map_err(|e| e.to_string())
+}
+
+/// The selection a press on the board's face makes, at `local` (mm, in the board block's own
+/// frame from its centre, as the Assembly view's pick gives it): the contact of the hole there,
+/// within half a pitch. `None` between holes.
+pub(crate) fn board_hole(a: &Assembly, local: V3) -> Option<String> {
+    let slab = a.slab.as_ref()?;
+    let axes = slab.cuboid.axes();
+    let at = (0..3).fold(slab.cuboid.center, |p, k| add(p, scale(axes[k], local[k])));
+    a.holes
+        .iter()
+        .map(|(name, p)| {
+            (
+                ((p[0] - at[0]).powi(2) + (p[1] - at[1]).powi(2)).sqrt(),
+                name,
+            )
+        })
+        .filter(|(d, _)| *d <= HOLE_REACH_MM)
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .map(|(_, name)| name.clone())
+}
+
+/// Where `hole` stands in the board block's own frame from its centre, mm: the inverse of
+/// [`board_hole`], for a view that draws the board as a block to mark it.
+pub(crate) fn board_local(a: &Assembly, hole: &str) -> Option<V3> {
+    let slab = a.slab.as_ref()?;
+    let d = sub(a.hole(hole)?, slab.cuboid.center);
+    let axes = slab.cuboid.axes();
+    Some([dot(d, axes[0]), dot(d, axes[1]), dot(d, axes[2])])
+}
+
+/// The bodies a selection names as an occurrence, by part reference: every part bound to the
+/// selected occurrence port's occurrence, the part a sheet pin is drawn in, a selected conductor.
+/// Empty for any other selection, and where the sources do not read.
+pub(crate) fn selected_parts(session: &Session, selected: &ObjectKey) -> BTreeSet<String> {
+    let symbols: BTreeSet<String> = match selected {
+        ObjectKey::Conductor { part } => return BTreeSet::from([part.clone()]),
+        ObjectKey::SheetPin { symbol, .. } => BTreeSet::from([symbol.clone()]),
+        ObjectKey::Port { occurrence, .. } => {
+            let Ok(bound) = crate::driver::experiment::view::live::bindings_of(session) else {
+                return BTreeSet::new();
+            };
+            bound
+                .records()
+                .filter(|b| b.occurrence == *occurrence)
+                .filter_map(|b| b.symbol_uuid.clone())
+                .collect()
+        }
+        _ => return BTreeSet::new(),
+    };
+    let Ok(parts) = sheet_parts(session) else {
+        return BTreeSet::new();
+    };
+    parts
+        .into_iter()
+        .filter(|p| p.pins.values().any(|id| symbols.contains(&id.symbol)))
+        .map(|p| p.reference)
+        .collect()
+}
+
+/// The selection a pick in the Assembly view makes, the same one a press in the bench views
+/// makes: on the bench envelope a body is its part ([`part_ref`]) and the board's face the
+/// contact of the hole there ([`board_hole`]); any other occurrence is the occurrence its scene
+/// placement's key names in the bindings ([`occurrence_ref`]), else that placement. With it, how
+/// to say it; `Ok(None)` on the board between holes.
+pub(crate) fn picked_ref(
+    session: &Session,
+    project: &ProjectId,
+    turn: u64,
+    pick: &Pick,
+) -> Result<Option<(ObjectRef, String)>, String> {
+    if pick.design == BENCH {
+        if pick.block_name == BOARD_BLOCK {
+            let a = assembly_of(&project.0, turn, session)?;
+            return Ok(board_hole(&a, pick.local_mm).map(|hole| {
+                (
+                    crate::driver::named_nets::graph::contact_ref(project, &hole),
+                    format!("contact {hole}"),
+                )
+            }));
+        }
+        let object = part_ref(session, project, &pick.block_name)?;
+        return Ok(Some((object, pick.block_name.clone())));
+    }
+    let key = session
+        .scene()
+        .placements
+        .get(&pick.slot)
+        .and_then(|p| p.key.clone());
+    if let Some(key) = key {
+        let bound = crate::driver::experiment::view::live::bindings_of(session)?;
+        if let Some(found) = occurrence_ref(project, &bound, &key) {
+            return found.map(|object| Some((object, format!("occurrence {key}"))));
+        }
+    }
+    let object = identity(
+        project,
+        Discipline::Assembly,
+        ObjectKey::Placement(pick.slot),
+    )?;
+    Ok(Some((object, format!("occurrence {}", pick.number))))
+}
+
+/// What the Assembly view marks for the session's selection, among the blocks it draws: the
+/// blocks the selection names as an occurrence, by occurrence number and block, and where a
+/// selected contact stands on each bench envelope. The inverse of [`picked_ref`], so a selection
+/// made in any view is marked there.
+pub(crate) fn assembly_marks(
+    session: &Session,
+    project: &ProjectId,
+    turn: u64,
+    selected: &ObjectKey,
+    boxes: &[WorldBox],
+) -> (Vec<(usize, usize)>, Vec<V3>) {
+    if let ObjectKey::Contact { hole } = selected {
+        let Some(local) = assembly_of(&project.0, turn, session)
+            .ok()
+            .and_then(|a| board_local(&a, hole))
+        else {
+            return (Vec::new(), Vec::new());
+        };
+        let spots = boxes
+            .iter()
+            .filter(|b| b.design == BENCH && b.name == BOARD_BLOCK)
+            .map(|b| (0..3).fold(b.centre, |p, k| add(p, scale(b.axes[k], local[k]))))
+            .collect();
+        return (Vec::new(), spots);
+    }
+    let parts = selected_parts(session, selected);
+    let keyed = |slot: &lince_scene::ids::SlotId| {
+        session
+            .scene()
+            .placements
+            .get(slot)
+            .and_then(|p| p.key.as_deref().map(str::to_owned))
+    };
+    let blocks = boxes
+        .iter()
+        .filter(|b| {
+            (b.design == BENCH && b.name != BOARD_BLOCK && parts.contains(&b.name))
+                || match selected {
+                    ObjectKey::Placement(slot) => b.slot == *slot,
+                    ObjectKey::Port { occurrence, .. } => {
+                        keyed(&b.slot).as_deref() == Some(occurrence.as_str())
+                    }
+                    _ => false,
+                }
+        })
+        .map(|b| (b.number, b.block))
+        .collect();
+    (blocks, Vec::new())
+}
+
+/// The block the Assembly view's bench envelope draws the board as (`assembly::model`, its bench
+/// design).
+const BOARD_BLOCK: &str = "board";
+
+/// Every part the project's sheet draws.
+fn sheet_parts(session: &Session) -> Result<Vec<SheetPart>, String> {
+    ProjectSheet::read(&kicad_files(session))?.parts()
 }
 
 /// The length of the scale bar, mm: a round length between 40 and 160 pixels where one exists.
@@ -844,20 +1092,36 @@ impl Canvas {
     }
 }
 
-/// The assembly as `camera` sees it, as RGBA pixels. `through` draws every body translucent, so a
-/// hole or lead behind one shows.
+/// The assembly as `camera` sees it, as RGBA pixels. `selected` is the selected contact, `parts`
+/// the bodies the selection names as an occurrence ([`selected_parts`]), drawn in the selection's
+/// colour. `through` draws every body translucent, so a hole or lead behind one shows.
 pub(crate) fn render(
     a: &Assembly,
     camera: &Camera,
     selected: Option<&str>,
+    parts: &BTreeSet<String>,
     through: bool,
 ) -> Vec<u8> {
     let mut c = Canvas::new();
-    paint(&mut c, a, camera, selected, through);
+    paint(&mut c, a, camera, selected, parts, through);
     c.px
 }
 
-fn paint(c: &mut Canvas, a: &Assembly, camera: &Camera, selected: Option<&str>, through: bool) {
+fn paint(
+    c: &mut Canvas,
+    a: &Assembly,
+    camera: &Camera,
+    selected: Option<&str>,
+    parts: &BTreeSet<String>,
+    through: bool,
+) {
+    let fill = |body: &Body| {
+        if parts.contains(&body.part) {
+            SELECTED
+        } else {
+            BODY
+        }
+    };
     if let Some(slab) = &a.slab {
         c.cuboid(camera, &slab.cuboid, BOARD, 1.0, true);
     }
@@ -875,7 +1139,7 @@ fn paint(c: &mut Canvas, a: &Assembly, camera: &Camera, selected: Option<&str>, 
     }
     if !through {
         for body in &a.bodies {
-            c.cuboid(camera, &body.cuboid, BODY, 1.0, true);
+            c.cuboid(camera, &body.cuboid, fill(body), 1.0, true);
             c.edges(camera, &body.cuboid, true);
         }
     }
@@ -898,7 +1162,7 @@ fn paint(c: &mut Canvas, a: &Assembly, camera: &Camera, selected: Option<&str>, 
     }
     if through {
         for body in &a.bodies {
-            c.cuboid(camera, &body.cuboid, BODY, SEE_THROUGH_ALPHA, false);
+            c.cuboid(camera, &body.cuboid, fill(body), SEE_THROUGH_ALPHA, false);
             c.edges(camera, &body.cuboid, false);
         }
     }
@@ -1338,7 +1602,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         // A press on a body selects its occurrence; seeing through, the holes
                         // under it answer instead.
                         if !through && let Some(part) = pick_body(a, &camera, point) {
-                            match occurrence_of(&shared, &part) {
+                            let chosen = part_ref(&shared.session.borrow(), &shared.project, &part);
+                            match chosen {
                                 Ok(object) => {
                                     shared.select(w, Some(object));
                                     v.say(w, format!("Selected {part} by its body."));
@@ -1396,10 +1661,15 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         Ok(a) => {
                             let mut s = views.borrow_mut();
                             s.fit(a);
+                            let parts = shared
+                                .selected()
+                                .map(|object| selected_parts(&shared.session.borrow(), &object.key))
+                                .unwrap_or_default();
                             render(
                                 a,
                                 s.camera(),
                                 super::selected_contact(&shared).as_deref(),
+                                &parts,
                                 s.through,
                             )
                         }
@@ -1526,6 +1796,110 @@ mod tests {
     /// and enters W1 (C2–C6, x 1.27–13.97 mm) and W2 (C3–C7, x 3.81–16.51 mm) at once: both span y
     /// −13.72 to −11.68 mm and z 1 to 3.5 mm. Either jumper stands in front of it. F30, at row 30,
     /// has nothing in front of it from either camera.
+    /// One identity in every view (Workbench line 40). J1 of the divider is the occurrence
+    /// `head-test` of its bindings, whose one port is `sense`. A press on J1's body in the bench's
+    /// overhead view (over A2, which J1 hides) and a pick of J1's block in the Assembly view give
+    /// the same `ObjectRef`, and contact A1 pressed in the bench view and picked on the board's
+    /// face in the Assembly view (from below, where no body stands between) gives the same
+    /// Contact key. Each view then marks what the other selected.
+    #[test]
+    fn a_body_press_and_an_assembly_pick_select_the_same_occurrence_and_contact() {
+        use crate::driver::ailuros_project::assembly::model::{self, Member, PickMode};
+        use lince_scene::doc::Pose;
+        use lince_scene::ids::SlotId;
+        use std::collections::BTreeMap;
+
+        let (session, a) = divider();
+        let project = ProjectId("divider".to_owned());
+
+        // The bench view.
+        let mut views = Views::default();
+        views.fit(&a);
+        let camera = *views.camera();
+        let screen = |hole: &str| {
+            let (x, y, _) = camera.project(a.hole(hole).expect("a hole of the board"));
+            [x, y]
+        };
+        let pressed = pick_body(&a, &camera, screen("A2")).expect("J1's body is over A2");
+        assert_eq!(pressed, "J1");
+        let by_body = part_ref(&session, &project, &pressed).expect("J1 is one occurrence");
+        assert_eq!(
+            by_body.key,
+            ObjectKey::Port {
+                occurrence: "head-test".to_owned(),
+                port: "sense".to_owned(),
+            }
+        );
+        let hole = pick(&a, &camera, screen("A1"), true).expect("A1 under the press");
+        let by_hole = crate::driver::named_nets::graph::contact_ref(&project, &hole);
+
+        // The Assembly view: one occurrence of the bench envelope, unmoved.
+        let slot = SlotId::generate();
+        let design = model::design("divider", 1, &session, model::BENCH).expect("the envelope");
+        let boxes = model::world_boxes(
+            &[Member {
+                number: 1,
+                slot,
+                design: model::BENCH.to_owned(),
+            }],
+            &BTreeMap::from([(slot, Pose::IDENTITY)]),
+            &BTreeMap::from([(model::BENCH.to_owned(), design)]),
+        );
+        let j1 = body(&a, "J1").cuboid.center;
+        let picked = model::pick(
+            &boxes,
+            [j1[0], j1[1], 100.0],
+            [0.0, 0.0, -1.0],
+            PickMode::Face,
+        )
+        .expect("J1's block is under the ray");
+        assert_eq!(picked.block_name, "J1");
+        let (by_pick, what) = picked_ref(&session, &project, 1, &picked)
+            .expect("it resolves")
+            .expect("a body always selects");
+        assert_eq!(what, "J1");
+        assert_eq!(
+            by_pick, by_body,
+            "the bench and the Assembly view select one occurrence"
+        );
+
+        let a1 = a.hole("A1").expect("A1");
+        let under = model::pick(
+            &boxes,
+            [a1[0], a1[1], -100.0],
+            [0.0, 0.0, 1.0],
+            PickMode::Face,
+        )
+        .expect("the board's underside is over the ray");
+        assert_eq!(under.block_name, BOARD_BLOCK);
+        let (contact, said) = picked_ref(&session, &project, 1, &under)
+            .expect("it resolves")
+            .expect("a hole is under the pick");
+        assert_eq!(said, "contact A1");
+        assert_eq!(contact, by_hole, "one contact identity in both views");
+        assert_eq!(
+            contact.key,
+            ObjectKey::Contact {
+                hole: "A1".to_owned()
+            }
+        );
+
+        // Each view marks the other's selection: J1's body in the bench, J1's block and A1's spot
+        // in the Assembly view.
+        assert_eq!(
+            selected_parts(&session, &by_pick.key),
+            BTreeSet::from(["J1".to_owned()])
+        );
+        let (blocks, _) = assembly_marks(&session, &project, 1, &by_body.key, &boxes);
+        assert_eq!(blocks, vec![(1, picked.block)]);
+        let (_, spots) = assembly_marks(&session, &project, 1, &by_hole.key, &boxes);
+        assert_eq!(spots.len(), 1);
+        assert!(
+            near(spots[0][0], a1[0]) && near(spots[0][1], a1[1]),
+            "{spots:?}"
+        );
+    }
+
     #[test]
     fn an_obstructing_body_hides_a_hole_and_see_through_shows_it() {
         let (_, a) = divider();
@@ -1542,7 +1916,7 @@ mod tests {
         let (x, y) = (x.floor() as i64, y.floor() as i64);
         let pixel = |through: bool| {
             let mut c = Canvas::new();
-            paint(&mut c, &a, views.camera(), None, through);
+            paint(&mut c, &a, views.camera(), None, &BTreeSet::new(), through);
             c.pixel(x, y)
         };
         let gap = |p: [u8; 3], q: [u8; 3]| {

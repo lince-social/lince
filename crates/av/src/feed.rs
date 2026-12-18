@@ -36,6 +36,7 @@ pub mod fixture;
 pub mod ingress;
 pub mod model;
 pub mod observation;
+pub mod recording;
 #[cfg(test)]
 mod tests;
 pub mod vision;

@@ -11,6 +11,11 @@
 //! The stop control is a button of this ordinary panel and the `stop` channel it writes to
 //! ([`local_stop`]): it needs no projected view, so losing the projection does not take the stop
 //! away.
+//!
+//! The same session serves a bound placement of an Ailuros project (Ailuros 03 **Bind device**):
+//! [`panel`] draws the preview and the status, and [`start`] runs the session for the placement's
+//! [`Target`] — its Signal, occurrence, unit and session — posting each observation's measured age
+//! as a [`Seen`] beside the feed.
 mod inspection;
 #[cfg(test)]
 mod offline_tests;
@@ -94,6 +99,40 @@ struct Ui {
     poster: Poster,
     status: Signal<Arc<str>>,
     key: ImageKey,
+    /// Where a bound placement's view takes each observation's measured age, when one asked.
+    seen: Option<Signal<Option<Seen>>>,
+}
+
+/// The newest frame the Cell's receiver accepted for a bound placement, as the session beside the
+/// feed takes it: who signed it and where its capture lies on the receiver's clock (both from
+/// the receiver, never from the frame), its age on that clock now with the whole bound, and why
+/// the session refuses it as an observation of the bound unit, if it does.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Seen {
+    pub(crate) sequence: u64,
+    /// The device's own capture stamp, Unix milliseconds.
+    pub(crate) captured_at_ms: i64,
+    pub(crate) content_type: String,
+    /// `None` when the producer is not an authenticated device.
+    pub(crate) source: Option<engine::ailuros::receiver::Sourced>,
+    pub(crate) age_ns: u64,
+    /// The bound on the capture time; `None` without receiver timing.
+    pub(crate) error_ns: Option<u64>,
+    /// The whole-interval verdict against the placement's limit, in words.
+    pub(crate) verdict: String,
+    /// Why the frame is not an observation of the bound unit, if it is not.
+    pub(crate) refused: Option<String>,
+    /// The frame as it arrived, for a sample the operator consents to keep.
+    pub(crate) bytes: Arc<[u8]>,
+}
+
+/// What a bound placement's session admits: its binding, resolved on this Cell before the first
+/// frame and every second after, and the interface it expects.
+#[derive(Clone)]
+pub(crate) struct Bound {
+    pub(crate) binding: lince_ailuros::bench::Binding,
+    pub(crate) content_type: String,
+    pub(crate) limit_ns: u64,
 }
 const PREVIEW: [u32; 2] = [192, 108];
 const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
@@ -122,6 +161,16 @@ impl Ui {
             }
         });
     }
+
+    /// Posts one observation's measured age, or `None` once the session ended.
+    fn seen(&self, seen: Option<Seen>) {
+        let Some(signal) = self.seen else { return };
+        self.poster.post(move |w| {
+            if w.peek(signal).is_some() {
+                w.set(signal, seen);
+            }
+        });
+    }
 }
 
 #[derive(Clone)]
@@ -130,8 +179,87 @@ struct Camera {
     handle: tokio::runtime::Handle,
     signal: String,
     place: u64,
+    /// The sensor occurrence and unit each observation names, and the installation (placement
+    /// and session) it is taken under.
+    occurrence: String,
+    unit: String,
+    installation: String,
+    /// The binding a bound placement's session admits frames for; `None` for the Laboratory's
+    /// own camera panel.
+    bound: Option<Bound>,
 }
 impl Camera {
+    /// Resolves the bound placement's binding against this Cell's enrolment now, answering the
+    /// key epoch its frames must be signed under.
+    fn resolve(&self) -> Result<Option<i64>, String> {
+        let Some(bound) = &self.bound else {
+            return Ok(None);
+        };
+        let found = self
+            .handle
+            .block_on(self.engine.ailuros_enrolled(&bound.binding.device))
+            .map_err(err)?
+            .map(|e| lince_ailuros::bench::Enrolled {
+                device: e.device,
+                signal: e.signal,
+                key_epoch: e.key_epoch,
+                enabled: e.enabled,
+                expired: e.expired,
+            });
+        bound.binding.resolve(found.as_ref()).map(Some)
+    }
+
+    /// The newest accepted frame of `channel`, taken as an observation of the bound unit.
+    fn seen(&self, channel: &Channel, resolved: Option<i64>) -> Option<Seen> {
+        let (bound, resolved) = (self.bound.as_ref()?, resolved?);
+        let value = channel.snapshot().value?;
+        let now = self.engine.ailuros_receiver.now_ns();
+        let source = value.source.clone();
+        let mut refused = bound
+            .binding
+            .source(
+                source.as_ref().map(|s| s.device.as_str()),
+                source.as_ref().map_or(0, |s| s.key_epoch),
+                resolved,
+            )
+            .err();
+        if refused.is_none() && value.metadata.content_type != bound.content_type {
+            refused = Some(format!(
+                "the frame is {}, and the placement expects {}",
+                value.metadata.content_type, bound.content_type
+            ));
+        }
+        let (age_ns, error_ns, verdict) = match &source {
+            Some(s) => (
+                now.saturating_sub(s.received.timing.monotonic_ns),
+                Some(s.received.timing.error_ns),
+                match s.received.fresh_for(now, bound.limit_ns) {
+                    Ok(()) => format!(
+                        "admitted: the whole age interval lies within {} ms",
+                        bound.limit_ns / 1_000_000
+                    ),
+                    Err(why) => why,
+                },
+            ),
+            None => (
+                u64::try_from(value.received.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                None,
+                "unusable for control: the receiver placed no capture time".to_owned(),
+            ),
+        };
+        Some(Seen {
+            sequence: value.metadata.sequence,
+            captured_at_ms: value.metadata.captured_at,
+            content_type: value.metadata.content_type.clone(),
+            source,
+            age_ns,
+            error_ns,
+            verdict,
+            refused,
+            bytes: value.bytes.clone(),
+        })
+    }
+
     fn authorized_channel(&self) -> Result<Arc<Channel>, String> {
         self.handle.block_on(self.channel())
     }
@@ -159,6 +287,8 @@ impl Camera {
     ) -> Result<String, String> {
         // A shared Signal can already hold a frame when we subscribe.
         let mut authority = self.engine.watch_query_changes();
+        // A bound placement's binding resolves on this Cell before anything is attached.
+        let resolved = self.resolve()?;
         let channel = self.authorized_channel()?;
         let decoder = va::open()?;
         let name = decoder.name().to_owned();
@@ -186,6 +316,11 @@ impl Camera {
                 || authority.has_changed().unwrap_or(true)
             {
                 authority.borrow_and_update();
+                if self.resolve()? != resolved {
+                    return Err(
+                        "The bound unit's key epoch changed; watch the placement again".into(),
+                    );
+                }
                 let current = self.authorized_channel()?;
                 if !Arc::ptr_eq(&current, &channel) {
                     return Err("Camera access changed".into());
@@ -219,20 +354,25 @@ impl Camera {
                     DOORWAY,
                     VIEWERS[0],
                     now,
-                    SensorRef::occurrence("Ailuros head").with_unit(&self.signal),
-                    "head",
+                    SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
+                    &self.installation,
                     FRESH_NS,
                 ) {
+                    let usable = seen.usable(now, FRESH_NS);
                     report.push_str(&format!(
                         "\nObservation · {} · calibration {} · sequence {} · {}",
                         seen.sensor.occurrence,
                         seen.calibration,
                         seen.sequence,
-                        seen.usable(now, FRESH_NS).reason()
+                        usable.reason()
                     ));
                     if let Reading::Frame(reference) = &seen.value {
                         feeds.release_ref(reference);
                     }
+                }
+                // The bound placement's session takes the receiver's own identity and timing.
+                if let Some(observed) = self.seen(&channel, resolved) {
+                    ui.seen(Some(observed));
                 }
                 let mut preview = None;
                 if let Some(lease) = views[0].pixels.as_ref() {
@@ -393,13 +533,18 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         let camera = Camera {
             engine,
             handle,
+            unit: signal.clone(),
             signal,
             place,
+            occurrence: "Ailuros head".into(),
+            installation: "head".into(),
+            bound: None,
         };
         let ui = Ui {
             poster: w.poster(),
             status,
             key,
+            seen: None,
         };
         let (tx, rx) = mpsc::channel(1);
         *start.borrow_mut() = Some(tx);
@@ -438,4 +583,121 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         "Live camera",
         move |w| w.get(status),
     );
+}
+
+/// The live view of a bound placement: the preview the session paints, the lines it reports and
+/// the measured age of its latest observation.
+pub(crate) struct Panel {
+    key: ImageKey,
+    blank: Vec<u8>,
+    pub(crate) status: Signal<Arc<str>>,
+    pub(crate) seen: Signal<Option<Seen>>,
+}
+
+/// Which camera a bound placement watches, and the identity its observations are taken under.
+pub(crate) struct Target {
+    /// The placement, as the observations name their sensor occurrence.
+    pub(crate) occurrence: String,
+    /// The placement under its current session.
+    pub(crate) installation: String,
+    /// The binding and the interface the session admits frames for.
+    pub(crate) bound: Bound,
+}
+
+/// Draws the preview and the `Live camera` line under `parent`, for [`start`] to fill.
+pub(crate) fn panel(w: &mut World, parent: NodeIdx) -> Option<Panel> {
+    use image::ImageEncoder;
+    let mut png = Vec::new();
+    let blank = vec![0; PREVIEW[0] as usize * PREVIEW[1] as usize];
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&blank, PREVIEW[0], PREVIEW[1], image::ExtendedColorType::L8)
+        .ok()?;
+    let key = w.image_from_bytes(png.into());
+    let preview = w.image(
+        parent,
+        LayoutStyle::default().fixed(192., 108.),
+        Visual::NONE,
+        key,
+        ImageFit::Contain,
+    );
+    // A named picture: what it shows is said in words by `Live camera` under it.
+    w.semantics(
+        preview,
+        lince_content::rows::Semantics {
+            role: lince_content::rows::Role::Image,
+            name: Some("Live camera preview".into()),
+            ..Default::default()
+        },
+    );
+    let status = w.signal(Arc::<str>::from(
+        "Not watching · press Watch live on a placement bound to a camera",
+    ));
+    let seen = w.signal(None::<Seen>);
+    look::value_label(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::BODY,
+        look::INK,
+        "Live camera",
+        move |w| w.get(status),
+    );
+    Some(Panel {
+        key,
+        blank,
+        status,
+        seen,
+    })
+}
+
+/// Runs the camera session for `target`, painting into `panel`, and answers its local stop
+/// ([`local_stop`]). Nothing is enabled here: the Cell's receiver and the device's own access
+/// decide, every second, whether frames still arrive ([`Camera::run`]).
+pub(crate) fn start(
+    w: &mut World,
+    panel: &Panel,
+    target: Target,
+) -> Result<mpsc::Sender<()>, String> {
+    let setup = w
+        .ext::<Setup>()
+        .ok_or("No Cell is open in this window, so no camera can be reached")?;
+    let (Some(handle), Some(engine)) = (setup.0.runtime(), setup.0.engine()) else {
+        return Err("Waiting for the Cell to open; try again once it has".into());
+    };
+    let binding = &target.bound.binding;
+    if !nucleus::valid_uid(&binding.signal, "r") {
+        return Err(format!("{} is not a Signal UID", binding.signal));
+    }
+    let camera = Camera {
+        engine,
+        handle,
+        signal: binding.signal.clone(),
+        // A project placement is no Workspace place: the descriptor names none.
+        place: 0,
+        occurrence: target.occurrence,
+        unit: binding.unit.clone(),
+        installation: target.installation,
+        bound: Some(target.bound),
+    };
+    let ui = Ui {
+        poster: w.poster(),
+        status: panel.status,
+        key: panel.key,
+        seen: Some(panel.seen),
+    };
+    let (tx, rx) = mpsc::channel(1);
+    // No inspection is offered from a bound placement: its request channel closes at once.
+    let (_, queue) = mpsc::channel(1);
+    let session = inspection::Session::new(queue);
+    let blank = panel.blank.clone();
+    w.set(panel.status, Arc::from("Attaching the bound camera…"));
+    std::thread::Builder::new()
+        .name("camera-bench".into())
+        .spawn(move || {
+            let report = camera.run(&ui, rx, session).unwrap_or_else(|e| e);
+            ui.seen(None);
+            ui.update(report, Some(blank));
+        })
+        .map_err(|_| "Could not start the camera worker".to_string())?;
+    Ok(tx)
 }

@@ -909,8 +909,9 @@ pub struct Requirement {
     pub max_age_ns: u64,
     /// The origin the consumer takes. A live consumer takes [`Origin::Live`] alone.
     pub origin: Origin,
-    /// The highest sequence accepted so far. A sequence at or below it is a duplicate.
-    pub last_sequence: u64,
+    /// The highest sequence accepted so far, `None` before the first. A sequence at or below it
+    /// is a duplicate.
+    pub last_sequence: Option<u64>,
     /// When the consumer is asking, on the receiver's monotonic clock.
     pub now_ns: u64,
 }
@@ -950,7 +951,10 @@ impl Verdict {
 /// Identity first, then timing: a reading from the wrong unit or an unbound session is refused
 /// on identity alone, so a stale reading from the wrong unit is still reported as the wrong
 /// unit. The freshness test is the midpoint-free one of [`admit`].
-pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
+///
+/// Only the observation's identity and timing are read, never its value, so a recorded row with no
+/// payload ([`super::recording`]) is decided by the same rule as a live frame.
+pub fn verdict<T>(obs: &Observation<T>, need: &Requirement) -> Verdict {
     let found = obs.sensor.unit.clone().unwrap_or_default();
     if found != need.unit {
         return Verdict::WrongUnit {
@@ -969,7 +973,7 @@ pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
             origin: obs.origin.clone(),
         };
     }
-    if obs.sequence <= need.last_sequence {
+    if need.last_sequence.is_some_and(|last| obs.sequence <= last) {
         return Verdict::Duplicate;
     }
     match admit(&obs.captured, need.now_ns, &obs.validity, need.max_age_ns) {
@@ -980,7 +984,7 @@ pub fn verdict(obs: &Observation<Reading>, need: &Requirement) -> Verdict {
 }
 
 /// Whether an observation meets a requirement. Exactly [`Verdict::Accept`], nothing else.
-pub fn qualifies(obs: &Observation<Reading>, need: &Requirement) -> bool {
+pub fn qualifies<T>(obs: &Observation<T>, need: &Requirement) -> bool {
     matches!(verdict(obs, need), Verdict::Accept)
 }
 
@@ -1027,7 +1031,7 @@ impl Consumer for ReplayConsumer {
 
 impl ReplayConsumer {
     /// Takes one replayed observation and records what it reached: nothing.
-    pub fn accept(&self, obs: &Observation<Reading>) -> Replayed {
+    pub fn accept<T>(&self, obs: &Observation<T>) -> Replayed {
         Replayed {
             sequence: obs.sequence,
             consumers_reached: consumers_reached(obs.origin.clone()),

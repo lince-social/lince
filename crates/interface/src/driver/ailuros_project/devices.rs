@@ -1,0 +1,1534 @@
+//! Stage 03 on a placement: **Bind device**, **Replay observations** and the live view, with the
+//! unit, session, measured age, source and retention of the selected placement shown beside them
+//! (`institute/trails/ailuros/03-bench.lingua`, the first Rust implementation checkbox).
+//!
+//! **The device choice is Karma's.** `Bind device` opens the live list of enrolled devices
+//! ([`karma::DEVICES`]) and offers each through [`karma::choices`], with the stream its Signal is
+//! configured as. Choosing one writes the placement's binding into `bench/devices.json`
+//! ([`lince_ailuros::bench`]) under a new session. Nothing is enrolled, issued or enabled here, and
+//! a reopened binding is present and inactive.
+//!
+//! **The unit is the one installed there.** A device is bound to the physical unit Physical units
+//! installed at the placement ([`lince_ailuros_project::units`]): the binding names that
+//! installation's serial, so `bench/devices.json` and the scene name the same unit. A placement
+//! with no unit installed, or one inside a composition, where Physical units installs nothing, is
+//! refused with that reason.
+//!
+//! **Begin with a camera.** Only a device whose Signal streams JPEG frames from the device itself
+//! is bound; the separate Rust sensor is refused with the reason that it arrives with stage 14.
+//!
+//! **The live view is the camera feed's own** ([`crate::driver::camera_feeds::live`]): `Watch live`
+//! runs that session for the placement's Signal, with the placement as the sensor occurrence, the
+//! bound unit and the session as the installation, and the age of each observation it takes comes
+//! back beside the feed. `Stop live view` is its local stop.
+//!
+//! **The receiver supplies identity and timing** (the second checkbox). Each frame the live view
+//! takes carries the enrolled device that signed it and its capture placed on the Cell receiver's
+//! clock with its bound ([`engine::ailuros::receiver::Sourced`]); the age and verdict shown are
+//! measured on that clock against the placement's expected interface.
+//!
+//! **A live binding resolves locally.** `Watch live` resolves the binding against this Cell's own
+//! enrolment before attaching and every second after ([`lince_ailuros::bench::Binding::resolve`]),
+//! and a frame from any other device or key epoch is refused as an observation of the unit.
+//!
+//! **A consented sample is evidence; the expected interface is design data.** `Keep sample`
+//! stages the newest admitted frame and its timing record under `evidence/bench/`, only while the
+//! session retains consented samples. The interface the placement expects is kept in
+//! `bench/devices.json` beside the binding, and stays when the unit changes.
+//!
+//! **A replay reaches nothing live.** `Replay observations` reads a recording through a file grant
+//! and decides each row against the placement's unit, session and the bench consumer's freshness
+//! ([`lince_av::feed::recording::rehearse`]); every row is handed to the replay consumer, whose
+//! action type is uninhabited. A replay is never saved and never shown as a measurement.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_ailuros::bench::{self as file, Binding, Bindings, Device, Retention, Stream};
+use lince_ailuros_project::ProjectId;
+use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
+use lince_ailuros_project::session::Session;
+use lince_av::feed::recording::{self, Rehearsal};
+use lince_content::reactive::RtExt;
+use lince_content::rows::NodeIdx;
+use lince_content::vocab::ItemId;
+use lince_content::world::World;
+use lince_controls::look;
+use lince_life::form;
+use lince_life::karma::ailuros as karma;
+use tokio::sync::mpsc;
+
+use super::{Castle, Shared, caption, describe, row_button};
+use crate::driver::camera_feeds::live;
+
+/// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
+/// consumer requiring samples at most 100 ms old").
+pub(crate) const FRESH_MS: u64 = 100;
+
+/// The most bytes a recording may hold as it is read through its grant.
+const MAX_RECORDING: u64 = 8 * 1024 * 1024;
+
+/// What the views of this window run besides the project: the replays attached to placements,
+/// the placement each view asked the picker to replay into, and each view's live session.
+#[derive(Default)]
+struct Bench {
+    replays: std::cell::RefCell<Vec<Replay>>,
+    asked: std::cell::RefCell<Vec<(ItemId, ProjectId, String, String)>>,
+    live: std::cell::RefCell<Vec<Live>>,
+}
+
+/// One recording replayed against one placement.
+struct Replay {
+    project: ProjectId,
+    placement: String,
+    rehearsal: Rehearsal,
+}
+
+/// One view's live session of one placement under one session.
+struct Live {
+    item: ItemId,
+    project: ProjectId,
+    placement: String,
+    session: u32,
+    stop: mpsc::Sender<()>,
+}
+
+impl Live {
+    /// Whether the camera session is still running: it ends on `Stop live view`, on a refusal by
+    /// the Cell or when the device's access changes.
+    fn running(&self) -> bool {
+        !self.stop.is_closed()
+    }
+}
+
+fn bench(w: &mut World) -> Rc<Bench> {
+    if let Some(bench) = w.ext::<Bench>() {
+        return bench;
+    }
+    let bench = Rc::new(Bench::default());
+    w.set_ext(bench.clone());
+    bench
+}
+
+/// The selected placement, as `bench/devices.json` names it, or why the selection is not one.
+///
+/// A placement inside a composition is named with its occurrence path, so two occurrences of one
+/// placement are two places a unit can stand.
+pub(super) fn placement(shared: &Shared) -> Result<(String, ObjectRef), String> {
+    let Some(object) = shared.selected() else {
+        return Err(
+            "Select the placement the unit stands in. A device is bound to a placement, not to a \
+             design."
+                .into(),
+        );
+    };
+    let ObjectKey::Placement(slot) = &object.key else {
+        return Err(format!(
+            "{} is a {}, not a placement. Select the placement the unit stands in.",
+            describe(&object),
+            object.key.kind()
+        ));
+    };
+    if shared.session.borrow().resolve(&object).is_err() {
+        return Err(format!(
+            "{} is not placed in this revision of the project, so nothing can stand in it.",
+            describe(&object)
+        ));
+    }
+    Ok((id_of(&object, slot), object))
+}
+
+/// A placement's name in `bench/devices.json`: its slot, behind its occurrence path inside a
+/// composition.
+fn id_of(object: &ObjectRef, slot: &lince_scene::ids::SlotId) -> String {
+    if object.occurrence.is_empty() {
+        slot.to_string()
+    } else {
+        format!("{}/{slot}", object.occurrence_path())
+    }
+}
+
+/// The serial of the physical unit installed now at placement `object`, as Physical units recorded
+/// it in the scene, or why no unit stands there to bind.
+fn installed_unit(session: &Session, object: &ObjectRef) -> Result<String, String> {
+    let ObjectKey::Placement(slot) = &object.key else {
+        return Err(format!("{} is not a placement", describe(object)));
+    };
+    if !object.occurrence.is_empty() {
+        return Err(format!(
+            "{} is inside {}; Physical units installs a unit at a placement of the design \
+             itself, so no serial stands here to bind",
+            describe(object),
+            object.occurrence_path()
+        ));
+    }
+    let placed = session.scene().placements.get(slot).ok_or_else(|| {
+        format!("{} is not placed in this revision of the project", describe(object))
+    })?;
+    placed
+        .installed()
+        .map(|installation| (*installation.unit).to_owned())
+        .ok_or_else(|| {
+            format!(
+                "no physical unit is installed at {}. Install its serial in Physical units \
+                 first: a device is bound to the unit standing there",
+                describe(object)
+            )
+        })
+}
+
+/// The project's bound placements, read from the staged `bench/devices.json`.
+fn bindings(shared: &Shared) -> Result<Bindings, String> {
+    Bindings::read(shared.session.borrow().bytes_of(file::PATH))
+}
+
+/// Stages `bench/devices.json` as an editable source, so the next saved revision carries it.
+fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> Result<(), String> {
+    let bytes = bindings.bytes()?;
+    session
+        .stage_source(file::PATH, bytes, lince_ailuros_package::Role::Source)
+        .map_err(|e| super::refusal(what, &e))
+}
+
+/// Stages `bindings` in the project of `shared`, and lists the staged member in Project contents.
+fn restage(shared: &Shared, bindings: &Bindings, what: &str) -> Result<(), String> {
+    stage(&mut shared.session.borrow_mut(), bindings, what)?;
+    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    Ok(())
+}
+
+/// The device a Karma choice names, with the stream its Signal is configured as.
+fn device_of(choice: &karma::Choice) -> Device {
+    Device {
+        uid: choice.uid.clone(),
+        name: choice.name.clone(),
+        signal: choice.signal.clone(),
+        stream: choice
+            .stream
+            .clone()
+            .map(|(value_type, upstream)| Stream {
+                value_type,
+                upstream,
+            }),
+    }
+}
+
+/// Binds `device` to the unit installed at placement `object` of `session` under a new session
+/// number and stages the project's `bench/devices.json`: the whole of what choosing a device does
+/// to the project.
+fn bind_in(session: &mut Session, object: &ObjectRef, device: &Device) -> Result<Binding, String> {
+    let ObjectKey::Placement(slot) = &object.key else {
+        return Err(format!("{} is not a placement", describe(object)));
+    };
+    let id = id_of(object, slot);
+    let unit = installed_unit(session, object)?;
+    let mut all = Bindings::read(session.bytes_of(file::PATH))?;
+    let bound = all.bind(&id, device, &unit)?.clone();
+    stage(session, &all, "Bind device")?;
+    Ok(bound)
+}
+
+/// The selected placement and its binding, for a label: `Err` says what to show instead.
+fn current(shared: &Shared) -> Result<(String, ObjectRef, Binding), String> {
+    let (id, object) = placement(shared)?;
+    let all = bindings(shared)?;
+    match all.of(&id) {
+        Some(binding) => Ok((id, object, binding.clone())),
+        None => Err(format!("none · no unit is bound to {}", describe(&object))),
+    }
+}
+
+/// The live session this view runs for `placement` under `session`, if it is still running.
+fn watching(
+    bench: &Bench,
+    item: ItemId,
+    project: &ProjectId,
+    placement: &str,
+    session: u32,
+) -> bool {
+    bench.live.borrow().iter().any(|l| {
+        l.item == item
+            && &l.project == project
+            && l.placement == placement
+            && l.session == session
+            && l.running()
+    })
+}
+
+/// Ends every live session of `placement`, in any view: a rebinding starts a new session, and the
+/// old one's frames no longer belong to the placement.
+fn stop_placement(bench: &Bench, project: &ProjectId, placement: &str) {
+    bench.live.borrow_mut().retain(|l| {
+        let ends = &l.project == project && l.placement == placement;
+        if ends {
+            live::local_stop(&l.stop);
+        }
+        !ends
+    });
+}
+
+/// The stage 03 controls and answers, mounted in the Inspector group.
+pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    caption(w, section, "Bench devices");
+    let row = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        look::button(w, row, "Bind device", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let object = match placement(&shared) {
+                Ok((_, object)) => object,
+                Err(why) => return v.say(w, why),
+            };
+            // The existing Karma list of enrolled devices, read while this view is open. Nothing
+            // here enrolls, issues or enables anything.
+            let sub = match v.devices.get() {
+                Some(sub) => {
+                    form::close_rows(w, sub);
+                    sub
+                }
+                None => {
+                    let sub = w.own_sub();
+                    v.devices.set(Some(sub));
+                    sub
+                }
+            };
+            form::open_rows(w, v.item, sub, karma::DEVICES, "");
+            shared.changed(w);
+            v.say(
+                w,
+                format!(
+                    "Choose the unit standing in {} from Karma's enrolled devices below. Binding \
+                     starts a new session and enables nothing.",
+                    describe(&object)
+                ),
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Replay observations", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (id, object) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, why),
+            };
+            match bindings(&shared) {
+                Ok(all) if all.of(&id).is_some() => {}
+                Ok(_) => {
+                    return v.say(
+                        w,
+                        format!(
+                            "Bind a device to {} first: a replay is decided against the unit \
+                             and session bound there.",
+                            describe(&object)
+                        ),
+                    );
+                }
+                Err(why) => return v.say(w, why),
+            }
+            let bench = bench(w);
+            {
+                let mut asked = bench.asked.borrow_mut();
+                asked.retain(|(item, ..)| *item != v.item);
+                asked.push((v.item, shared.project.clone(), id, describe(&object)));
+            }
+            super::pick(w, v.item, super::Ask::Replay);
+        });
+    }
+    let panel: Option<Rc<live::Panel>> = None;
+    let panel = Rc::new(std::cell::RefCell::new(panel));
+    {
+        let v = view.clone();
+        let panel = panel.clone();
+        look::button(w, row, "Watch live", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (id, object) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, why),
+            };
+            let binding = match bindings(&shared).map(|all| all.of(&id).cloned()) {
+                Ok(Some(binding)) => binding,
+                Ok(None) => {
+                    return v.say(
+                        w,
+                        format!("Bind a camera to {} before watching it.", describe(&object)),
+                    );
+                }
+                Err(why) => return v.say(w, why),
+            };
+            let bench = bench(w);
+            if bench
+                .live
+                .borrow()
+                .iter()
+                .any(|l| l.item == v.item && l.running())
+            {
+                return v.say(
+                    w,
+                    "This view is already watching a camera. Press Stop live view first.",
+                );
+            }
+            let Some(shown) = panel.borrow().clone() else {
+                return v.say(w, "The live preview could not be drawn in this view.");
+            };
+            let Some(interface) = bindings(&shared)
+                .ok()
+                .and_then(|all| all.interface(&id).cloned())
+            else {
+                return v.say(
+                    w,
+                    format!("{} states no interface it expects.", describe(&object)),
+                );
+            };
+            let target = live::Target {
+                occurrence: describe(&object),
+                installation: recording::installation(&id, binding.session),
+                bound: live::Bound {
+                    binding: binding.clone(),
+                    content_type: interface.content_type.clone(),
+                    limit_ns: interface.max_age_ms.saturating_mul(1_000_000),
+                },
+            };
+            match live::start(w, &shown, target) {
+                Ok(stop) => {
+                    bench.live.borrow_mut().retain(|l| l.item != v.item);
+                    bench.live.borrow_mut().push(Live {
+                        item: v.item,
+                        project: shared.project.clone(),
+                        placement: id,
+                        session: binding.session,
+                        stop,
+                    });
+                    shared.changed(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Watching {} live at {}, session {}. The binding is resolved against \
+                             this Cell's enrolment first; frames arrive only while the Cell's \
+                             receiver and the device's own access allow; Stop live view ends \
+                             capture.",
+                            binding.unit,
+                            describe(&object),
+                            binding.session
+                        ),
+                    );
+                }
+                Err(why) => v.say(w, format!("The live view did not start: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Stop live view", move |w| {
+            let bench = bench(w);
+            let mut stopped = 0usize;
+            bench.live.borrow_mut().retain(|l| {
+                let mine = l.item == v.item;
+                if mine && live::local_stop(&l.stop) {
+                    stopped += 1;
+                }
+                !mine
+            });
+            if let Some(shared) = v.shared(w) {
+                shared.changed(w);
+            }
+            v.say(
+                w,
+                if stopped > 0 {
+                    "Stopped the live view: capture ends and its views are revoked."
+                } else {
+                    "This view is not watching a camera."
+                },
+            );
+        });
+    }
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::button(w, row, "Keep sample", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let shown = p.borrow().clone();
+            let seen = shown.and_then(|shown| w.peek(shown.seen)).flatten();
+            let said = keep(w, &v, &shared, seen);
+            v.say(w, said);
+        });
+    }
+    for (label, choice) in [
+        ("Retain consented samples", Retention::Consented),
+        ("Retain nothing", Retention::Nothing),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (id, object) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, why),
+            };
+            let mut all = match bindings(&shared) {
+                Ok(all) => all,
+                Err(why) => return v.say(w, why),
+            };
+            let session = match all.retain(&id, choice) {
+                Ok(binding) => binding.session,
+                Err(why) => return v.say(w, why),
+            };
+            if let Err(why) = restage(&shared, &all, label) {
+                return v.say(w, why);
+            }
+            shared.changed(w);
+            v.say(
+                w,
+                format!(
+                    "{} for session {session} of {}: {}",
+                    label,
+                    describe(&object),
+                    choice.describe()
+                ),
+            );
+        });
+    }
+    devices_list(w, section, view);
+    answers(w, section, view, &panel);
+    *panel.borrow_mut() = live::panel(w, section).map(Rc::new);
+    // Closing this view ends its live session: the camera is released and its views revoked.
+    let item = view.item;
+    w.on_cleanup(move |w| {
+        if let Some(bench) = w.ext::<Bench>() {
+            bench.live.borrow_mut().retain(|l| {
+                if l.item == item {
+                    live::local_stop(&l.stop);
+                }
+                l.item != item
+            });
+            bench.asked.borrow_mut().retain(|(asked, ..)| *asked != item);
+        }
+    });
+}
+
+/// The enrolled devices, once `Bind device` has opened the list; choosing one binds it.
+fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    caption(w, section, "Enrolled devices");
+    let host = look::column(w, section, 2.);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            // `Bind device` moves the turn when it opens the list, so the list follows it.
+            if let Some(shared) = keys.shared(w) {
+                let _ = w.get(shared.turn);
+            }
+            let Some(sub) = keys.devices.get() else {
+                return Vec::new();
+            };
+            if let Some(why) = form::rows_refusal(w, sub) {
+                return vec![format!("!Karma refused the device list: {}", form::plain(&why))];
+            }
+            let rows = form::rows(w, sub);
+            karma::choices(&rows)
+                .into_iter()
+                .filter_map(|choice| {
+                    let row = rows.iter().find(|r| r.id == choice.record)?;
+                    Some(format!("{}\u{1f}{}", choice.record, choice.line(row)))
+                })
+                .collect()
+        },
+        move |w, parent, key| {
+            let Some((record, line)) = key.split_once('\u{1f}') else {
+                let shown = key.strip_prefix('!').unwrap_or(key.as_str());
+                return look::paragraph(w, parent, look::SMALL, look::WARNING, shown);
+            };
+            let Ok(record) = record.parse::<u64>() else {
+                return look::paragraph(w, parent, look::SMALL, look::WARNING, line);
+            };
+            let v = built.clone();
+            row_button(w, parent, "Select device", line, move |w| choose(w, &v, record))
+        },
+    );
+}
+
+/// Keeps `seen`, the newest frame the live view took for the selected placement, as evidence of
+/// its session: the frame and its timing record, staged as immutable evidence members.
+fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>) -> String {
+    let (id, object, binding) = match current(shared) {
+        Ok(found) => found,
+        Err(why) => return format!("No sample was kept: {why}"),
+    };
+    if !watching(&bench(w), view.item, &shared.project, &id, binding.session) {
+        return format!(
+            "Watch {} live first: only a frame of the running session is kept.",
+            describe(&object)
+        );
+    }
+    let Some(seen) = seen else {
+        return "No frame has arrived yet, so nothing was kept.".into();
+    };
+    if let Some(why) = &seen.refused {
+        return format!("Sequence {} was not kept: {why}.", seen.sequence);
+    }
+    let Some(source) = &seen.source else {
+        return format!(
+            "Sequence {} was not kept: the receiver states no device for it.",
+            seen.sequence
+        );
+    };
+    let t = source.received.timing;
+    let sample = file::Sample {
+        device: &source.device,
+        key_epoch: source.key_epoch,
+        sequence: seen.sequence,
+        captured_at_ms: seen.captured_at_ms,
+        content_type: &seen.content_type,
+        bytes: &seen.bytes,
+        timing: file::Timing {
+            device_ns: t.device_ns,
+            monotonic_ns: t.monotonic_ns,
+            offset_ns: t.offset_ns,
+            drift_ppm: t.drift_ppm,
+            error_ns: t.error_ns,
+        },
+        age_ns: seen.age_ns,
+        verdict: &seen.verdict,
+    };
+    let members = match bindings(shared).and_then(|all| all.evidence(&id, &sample)) {
+        Ok(members) => members,
+        Err(why) => return format!("Sequence {} was not kept: {why}", seen.sequence),
+    };
+    let staged = keep_in(&mut shared.session.borrow_mut(), &members);
+    if let Err(why) = staged {
+        return format!("Sequence {} was not kept: {why}", seen.sequence);
+    }
+    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    shared.changed(w);
+    format!(
+        "Kept sequence {} of {} (session {}) as evidence: {} and its timing record. They are \
+         saved with the next revision and never change after.",
+        seen.sequence,
+        binding.unit,
+        binding.session,
+        members[0].0
+    )
+}
+
+/// Stages a kept sample's members as evidence. A member already recorded is never replaced.
+fn keep_in(session: &mut Session, members: &[(String, Vec<u8>); 2]) -> Result<(), String> {
+    if let Some((path, _)) = members.iter().find(|(path, _)| session.bytes_of(path).is_some()) {
+        return Err(format!("{path} is already recorded, and evidence never changes"));
+    }
+    for (path, bytes) in members {
+        session
+            .stage_source(path, bytes.clone(), lince_ailuros_package::Role::Evidence)
+            .map_err(|e| super::refusal("Keep sample", &e))?;
+    }
+    Ok(())
+}
+
+/// Binds the device of Karma row `record` to the selected placement, under a new session.
+fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
+    let Some(shared) = view.shared(w) else {
+        return view.say(w, "Open or start a project first.");
+    };
+    let (id, object) = match placement(&shared) {
+        Ok(found) => found,
+        Err(why) => return view.say(w, why),
+    };
+    let Some(sub) = view.devices.get() else {
+        return view.say(w, "Press Bind device to read Karma's enrolled devices first.");
+    };
+    let rows = form::rows(w, sub);
+    let Some(choice) = karma::choices(&rows)
+        .into_iter()
+        .find(|c| c.record == record)
+    else {
+        return view.say(
+            w,
+            "That device is no longer in Karma's list. Press Bind device to read it again.",
+        );
+    };
+    let bound = match bind_in(&mut shared.session.borrow_mut(), &object, &device_of(&choice)) {
+        Ok(bound) => bound,
+        Err(why) => return view.say(w, format!("{} was not bound: {why}", choice.name)),
+    };
+    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    // The previous session ends here: its live view stops and its replay no longer applies.
+    let bench = bench(w);
+    stop_placement(&bench, &shared.project, &id);
+    bench
+        .replays
+        .borrow_mut()
+        .retain(|r| !(r.project == shared.project && r.placement == id));
+    shared.changed(w);
+    view.say(
+        w,
+        format!(
+            "Bound {} ({}) to {} as session {}. The binding is present and inactive: nothing was \
+             enabled, and observations of any earlier session are refused from now on.{}",
+            bound.unit,
+            bound.kind.name(),
+            describe(&object),
+            bound.session,
+            if choice.enabled && !choice.expired {
+                ""
+            } else {
+                " Its access in Karma is not enabled, so no frame will arrive until it is."
+            }
+        ),
+    );
+}
+
+/// `Bound unit`, `Observation session`, `Observation source`, `Observation age`, `Retention` and
+/// `Replay rehearsal` of the selected placement.
+fn answers(
+    w: &mut World,
+    section: NodeIdx,
+    view: &Rc<Castle>,
+    panel: &Rc<std::cell::RefCell<Option<Rc<live::Panel>>>>,
+) {
+    // Every answer reads the live view's latest observation, so it follows the session as it
+    // starts, reports and ends.
+    let follow = |w: &mut World, panel: &Rc<std::cell::RefCell<Option<Rc<live::Panel>>>>| {
+        let shown = panel.borrow().clone();
+        shown.map(|p| (w.get(p.seen), w.get(p.status)))
+    };
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::status(w, section, "Bound unit", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("none");
+            };
+            let _ = w.get(shared.turn);
+            let _ = follow(w, &p);
+            let (id, _, binding) = match current(&shared) {
+                Ok(found) => found,
+                Err(why) => return Arc::from(why),
+            };
+            let bench = bench(w);
+            let state = if watching(&bench, v.item, &shared.project, &id, binding.session) {
+                "watching live in this view"
+            } else {
+                "present and inactive · binding and reopening enable nothing"
+            };
+            Arc::from(format!(
+                "{} · Karma device {} · {} on Signal {} · {state} · a second unit inherits neither \
+                 this one's access nor its calibration",
+                binding.unit,
+                binding.device,
+                binding.kind.name(),
+                binding.signal
+            ))
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Observation session", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("none");
+            };
+            let _ = w.get(shared.turn);
+            match current(&shared) {
+                Ok((_, object, binding)) => Arc::from(format!(
+                    "{} · of {} · an observation of any other session is refused as \
+                     unbound_session",
+                    binding.session,
+                    describe(&object)
+                )),
+                Err(why) => Arc::from(why),
+            }
+        });
+    }
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::status(w, section, "Observation source", move |w| {
+            let Some(shared) = v.shared(w) else {
+                // Never blank and never defaulting to live.
+                return Arc::from("simulated · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = follow(w, &p);
+            let (id, object, binding) = match current(&shared) {
+                Ok(found) => found,
+                Err(why) => return Arc::from(format!("simulated · nothing observed · {why}")),
+            };
+            let bench = bench(w);
+            if watching(&bench, v.item, &shared.project, &id, binding.session) {
+                return Arc::from(format!(
+                    "live · frames of Signal {} from unit {}, through the Cell's receiver · \
+                     reaches the view beside the feed",
+                    binding.signal, binding.unit
+                ));
+            }
+            let replays = bench.replays.borrow();
+            match replays.iter().find(|r| {
+                r.project == shared.project
+                    && r.placement == id
+                    && r.rehearsal.bound.session == binding.session
+            }) {
+                Some(r) => Arc::from(format!(
+                    "replay · read back from the recording {} · reached {} live consumer(s) and \
+                     performed {} device action(s)",
+                    r.rehearsal.recording, r.rehearsal.consumers_reached, r.rehearsal.device_actions
+                )),
+                None => Arc::from(format!(
+                    "simulated · nothing has been observed at {}; a model's value is not an \
+                     observation",
+                    describe(&object)
+                )),
+            }
+        });
+    }
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::status(w, section, "Observation age", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from(format!(
+                    "no observation · the consumer requires at most {FRESH_MS} ms"
+                ));
+            };
+            let _ = w.get(shared.turn);
+            let seen = follow(w, &p).and_then(|(seen, _)| seen);
+            let (id, _, binding) = match current(&shared) {
+                Ok(found) => found,
+                Err(why) => {
+                    return Arc::from(format!(
+                        "no observation · {why} · the consumer requires at most {FRESH_MS} ms"
+                    ));
+                }
+            };
+            let bench = bench(w);
+            if watching(&bench, v.item, &shared.project, &id, binding.session) {
+                let limit = bindings(&shared)
+                    .ok()
+                    .and_then(|all| all.interface(&id).map(|i| i.max_age_ms))
+                    .unwrap_or(FRESH_MS);
+                return Arc::from(match seen {
+                    Some(seen) if seen.refused.is_some() => format!(
+                        "no observation of {} · sequence {} refused: {}",
+                        binding.unit,
+                        seen.sequence,
+                        seen.refused.unwrap_or_default()
+                    ),
+                    Some(seen) => format!(
+                        "{} ms{} · sequence {} from device {} · measured on the Cell receiver's \
+                         clock, its capture mapped there with the bound · at most {limit} ms \
+                         accepted · {}",
+                        seen.age_ns / 1_000_000,
+                        match seen.error_ns {
+                            Some(error) => format!(
+                                " ± {}.{:03} ms",
+                                error / 1_000_000,
+                                (error % 1_000_000) / 1_000
+                            ),
+                            None => " ± unbounded".to_owned(),
+                        },
+                        seen.sequence,
+                        seen.source.as_ref().map_or("?", |s| s.device.as_str()),
+                        seen.verdict
+                    ),
+                    None => format!(
+                        "no frame yet · watching live · the consumer requires at most {FRESH_MS} \
+                         ms"
+                    ),
+                });
+            }
+            let replays = bench.replays.borrow();
+            let replay = replays.iter().find(|r| {
+                r.project == shared.project
+                    && r.placement == id
+                    && r.rehearsal.bound.session == binding.session
+            });
+            match replay.map(|r| (r.rehearsal.latest(), &r.rehearsal)) {
+                Some((Some(row), rehearsal)) => Arc::from(format!(
+                    "{} ms · line {} · measured on the recording's clock, receive − capture · at \
+                     most {FRESH_MS} ms accepted · {} of {} row(s) accepted",
+                    row.age_ms().unwrap_or(0),
+                    row.line,
+                    rehearsal.accepted(),
+                    rehearsal.decisions.len()
+                )),
+                Some((None, rehearsal)) => Arc::from(format!(
+                    "no observation accepted · none of {} replayed row(s) qualified · the \
+                     consumer requires at most {FRESH_MS} ms",
+                    rehearsal.decisions.len()
+                )),
+                None => Arc::from(format!(
+                    "no observation · the consumer requires at most {FRESH_MS} ms"
+                )),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Expected interface", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("none · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let (id, object) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return Arc::from(why),
+            };
+            match bindings(&shared).map(|all| all.interface(&id).cloned()) {
+                Ok(Some(i)) => Arc::from(format!(
+                    "{} · {} · at most {} ms old · frames up to {}×{} · design data of {}, kept \
+                     when the unit changes",
+                    i.kind.name(),
+                    i.content_type,
+                    i.max_age_ms,
+                    i.max_frame[0],
+                    i.max_frame[1],
+                    describe(&object)
+                )),
+                Ok(None) => Arc::from(format!(
+                    "none · binding a unit to {} states it",
+                    describe(&object)
+                )),
+                Err(why) => Arc::from(why),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Retention", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("retain nothing · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            match current(&shared) {
+                Ok((_, _, binding)) => Arc::from(format!(
+                    "{} · session {}",
+                    binding.retention.describe(),
+                    binding.session
+                )),
+                Err(why) => Arc::from(format!("retain nothing · {why}")),
+            }
+        });
+    }
+    let v = view.clone();
+    look::status(w, section, "Replay rehearsal", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no recording replayed");
+        };
+        let _ = w.get(shared.turn);
+        let Ok((id, _, binding)) = current(&shared) else {
+            return Arc::from("no recording replayed");
+        };
+        let bench = bench(w);
+        let replays = bench.replays.borrow();
+        let Some(r) = replays.iter().find(|r| {
+            r.project == shared.project
+                && r.placement == id
+                && r.rehearsal.bound.session == binding.session
+        }) else {
+            return Arc::from("no recording replayed");
+        };
+        let mut lines: Vec<String> = r.rehearsal.decisions.iter().map(|d| d.line()).collect();
+        lines.push(format!(
+            "{} · unit {} · session {} · {} of {} accepted · {} live consumer(s) reached · {} \
+             device action(s) · {} Karma grant(s) used",
+            r.rehearsal.recording,
+            r.rehearsal.bound.unit,
+            r.rehearsal.bound.session,
+            r.rehearsal.accepted(),
+            r.rehearsal.decisions.len(),
+            r.rehearsal.consumers_reached,
+            r.rehearsal.device_actions,
+            r.rehearsal.karma_grants
+        ));
+        Arc::from(lines.join("\n"))
+    });
+}
+
+/// A recording was granted for the placement this view asked to replay into: it is read through
+/// the grant, decided against that placement's unit and session, and every row is handed to the
+/// replay consumer. Zero live messages, zero device actions.
+pub(crate) fn replay_granted(w: &mut World, view: &Rc<Castle>, source: &str, name: &str) {
+    let bench = bench(w);
+    let asked = {
+        let mut asked = bench.asked.borrow_mut();
+        let at = asked.iter().position(|(item, ..)| *item == view.item);
+        at.map(|at| asked.remove(at))
+    };
+    let Some((_, project, placement, described)) = asked else {
+        return view.say(
+            w,
+            "No placement asked for this recording. Select a bound placement and press Replay \
+             observations.",
+        );
+    };
+    view.say(w, format!("Reading {name} through its grant…"));
+    let item = view.item;
+    let label = name.to_owned();
+    let id = w.fetch(source, MAX_RECORDING);
+    let root = w.rt.root();
+    let done = Cell::new(false);
+    w.within(root, move |w| {
+        w.effect(move |w| {
+            if done.get() {
+                return;
+            }
+            let Some(got) = w.fetched(id) else { return };
+            done.set(true);
+            let (project, placement, described, label) = (
+                project.clone(),
+                placement.clone(),
+                described.clone(),
+                label.clone(),
+            );
+            w.untrack(move |w| {
+                let Some(view) = super::view_of(w, item) else {
+                    return;
+                };
+                let said = replay(w, &view, got, &project, &placement, &described, &label);
+                view.say(w, said);
+            });
+        });
+    });
+}
+
+/// Decides the granted recording against `placement`'s binding and keeps the rehearsal.
+fn replay(
+    w: &mut World,
+    view: &Rc<Castle>,
+    got: Result<Arc<[u8]>, Arc<str>>,
+    project: &ProjectId,
+    placement: &str,
+    described: &str,
+    label: &str,
+) -> String {
+    let bytes = match got {
+        Ok(bytes) => bytes,
+        Err(why) => return format!("{label} could not be read: {why}"),
+    };
+    let Some(shared) = view.shared(w) else {
+        return "The project closed before the recording arrived.".into();
+    };
+    if &shared.project != project {
+        return format!(
+            "{label} was not replayed: this view opened another project after asking for it."
+        );
+    }
+    let rehearsal = match rehearse_in(&shared.session.borrow(), placement, described, label, &bytes)
+    {
+        Ok(rehearsal) => rehearsal,
+        Err(why) => return why,
+    };
+    let bound = &rehearsal.bound;
+    let said = format!(
+        "{label} replayed against unit {} in session {} of {described}: {} of {} row(s) accepted · \
+         {} live consumer(s) reached · {} device action(s). Observations are replayed, not live.",
+        bound.unit,
+        bound.session,
+        rehearsal.accepted(),
+        rehearsal.decisions.len(),
+        rehearsal.consumers_reached,
+        rehearsal.device_actions
+    );
+    let bench = bench(w);
+    {
+        let mut replays = bench.replays.borrow_mut();
+        replays.retain(|r| !(&r.project == project && r.placement == placement));
+        replays.push(Replay {
+            project: project.clone(),
+            placement: placement.to_owned(),
+            rehearsal,
+        });
+    }
+    shared.changed(w);
+    said
+}
+
+/// Replays the recording `bytes`, named `label`, against the unit and session bound to
+/// `placement` in `session`: the whole of what `Replay observations` decides. It reads the project
+/// alone and needs no Cell, credential or device, so a reopened project rehearses the same way.
+/// Nothing is staged and nothing live is reached.
+fn rehearse_in(
+    session: &Session,
+    placement: &str,
+    described: &str,
+    label: &str,
+    bytes: &[u8],
+) -> Result<Rehearsal, String> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return Err(format!("{label} is not UTF-8 text, so it is not a recording."));
+    };
+    let rows =
+        recording::parse(text).map_err(|why| format!("{label} was not replayed: {why}"))?;
+    let binding = match Bindings::read(session.bytes_of(file::PATH))
+        .map(|all| all.of(placement).cloned())
+    {
+        Ok(Some(binding)) => binding,
+        Ok(None) => return Err(format!("{label} was not replayed: {described} is no longer bound.")),
+        Err(why) => return Err(format!("{label} was not replayed: {why}")),
+    };
+    let bound = recording::Bound {
+        placement: placement.to_owned(),
+        unit: binding.unit.clone(),
+        session: binding.session,
+        limit_ms: FRESH_MS,
+    };
+    Ok(recording::rehearse(label, &rows, &bound))
+}
+
+/// The measurement part of `What supports it?` for the selected placement: a replay is a
+/// rehearsal and never a measurement, and a bound unit that is not being watched has observed
+/// nothing.
+pub(crate) fn measurement(w: &mut World, view: &Castle, shared: &Shared) -> String {
+    let (id, _, binding) = match current(shared) {
+        Ok(found) => found,
+        Err(_) => {
+            return "measurement: untested, no physical unit is bound to the selected placement"
+                .to_owned();
+        }
+    };
+    let bench = bench(w);
+    if watching(&bench, view.item, &shared.project, &id, binding.session) {
+        return format!(
+            "measurement: live observations of identified unit {} in session {}; nothing has \
+             been compared with them yet",
+            binding.unit, binding.session
+        );
+    }
+    let replays = bench.replays.borrow();
+    if let Some(r) = replays.iter().find(|r| {
+        r.project == shared.project && r.placement == id && r.rehearsal.bound.session == binding.session
+    }) {
+        return format!(
+            "measurement: untested, the observations are a replay of the recording {}, a \
+             rehearsal and not a measurement",
+            r.rehearsal.recording
+        );
+    }
+    format!(
+        "measurement: untested, unit {} is bound in session {} and nothing has been observed",
+        binding.unit, binding.session
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_package::write::Expectation;
+    use lince_ailuros_project::session::{SaveOutcome, Seed};
+    use lince_av::feed::observation::Verdict;
+    use serde_json::{Value as J, json};
+
+    /// A row of Karma's live device list, as `form::rows` hands it to the device choice.
+    fn row(id: u64, data: J) -> form::Row {
+        form::Row {
+            id,
+            name: data
+                .get("name")
+                .and_then(J::as_str)
+                .unwrap_or("")
+                .into(),
+            slug: "".into(),
+            head: "".into(),
+            revision: 1,
+            data: Rc::new(data),
+        }
+    }
+
+    /// The list as the product writes it (`crate::adapter::life::karma::device_row` and the
+    /// audience row after it): camera A on a memory-only JPEG Signal, camera B likewise, and the
+    /// separate Rust sensor T on a scalar Signal.
+    fn karma_rows() -> Vec<form::Row> {
+        let device = |uid: &str, name: &str, signal: &str| {
+            json!({"name": name, "revision": 1, "uid": uid, "public_key": "", "signal_uid": signal,
+                "enabled": false, "expired": false, "credential_epoch": 1, "cooldown_seconds": 1,
+                "minimum": "0", "maximum": "1", "expires_at": "2030-01-01T00:00:00+00:00",
+                "last_sequence": 0, "last_received": null})
+        };
+        vec![
+            row(11, device("e_a", "A", "r_camera_a")),
+            row(12, device("e_b", "B", "r_camera_b")),
+            row(13, device("e_t", "T", "r_scalar_t")),
+            row(
+                14,
+                json!({"audience": "cell", "streams": [
+                    {"signal_uid": "r_camera_a", "revision": 1, "value_type": "jpeg", "source_url": ""},
+                    {"signal_uid": "r_camera_b", "revision": 1, "value_type": "jpeg", "source_url": ""},
+                    {"signal_uid": "r_scalar_t", "revision": 1, "value_type": "scalar", "source_url": ""}
+                ]}),
+            ),
+        ]
+    }
+
+    /// 03's five rows, as a recording file.
+    const RECORDING: &str = "unit,session,sequence,capture_ms,receive_ms,expected\n\
+                             A,1,40,1000,1090,accept\n\
+                             A,1,40,1000,1095,duplicate\n\
+                             A,1,41,1100,1201,stale\n\
+                             B,1,42,1200,1204,wrong_unit\n\
+                             A,2,1,1300,1301,unbound_session\n";
+
+    /// Applies one scene edit to `session`, as a view's guarded edit does.
+    fn scene_edit(session: &mut Session, ops: Vec<lince_scene::doc::DocOp>) {
+        let edit = lince_ailuros_project::session::Edit::Scene(ops);
+        let preview = session.preview(&edit).expect("the edit previews");
+        if let Some(conflict) = preview.conflicts.first() {
+            panic!("the edit conflicts: {conflict}");
+        }
+        session.apply(preview).expect("the edit applies");
+    }
+
+    /// `count` real placements of one new part design in `session`'s scene, through
+    /// `placements::place_in`, the edit `Place in Workspace` publishes (a new part definition
+    /// and a placement of it per copy, each with no physical unit).
+    fn place(session: &mut Session, count: usize) -> Vec<ObjectRef> {
+        let project = session.project().clone();
+        super::super::placements::place_in(session, &project, None, "Camera pod", count as u64)
+            .expect("the placements are published")
+            .1
+    }
+
+    /// Physical units' `Install unit`: the unit `serial` installed at `object` from instant `at`.
+    fn install(session: &mut Session, object: &ObjectRef, serial: &str, at: u64) {
+        let ObjectKey::Placement(slot) = &object.key else {
+            panic!("not a placement")
+        };
+        let ops = lince_ailuros_project::units::fit(session.scene(), *slot, serial, at)
+            .expect("the unit fits");
+        scene_edit(session, ops);
+    }
+
+    /// The placement's name in `bench/devices.json`.
+    fn named(object: &ObjectRef) -> String {
+        let ObjectKey::Placement(slot) = &object.key else {
+            panic!("not a placement")
+        };
+        id_of(object, slot)
+    }
+
+    /// Ailuros 03, Bind device and Replay observations on a placement: the device is chosen from
+    /// Karma's list, bound under session 1, saved with the project and read back from the reopened
+    /// archive as the same unit, session and retention. Rebinding starts session 2. The Rust sensor
+    /// and a unit already standing elsewhere are refused. A replay against session 1 accepts only
+    /// the first row, at the age a hand subtraction gives (1090 − 1000 = 90 ms), and against
+    /// session 2 that same row is from an unbound session.
+    #[test]
+    fn bench_bind_device() {
+        let offered = karma::choices(&karma_rows());
+        assert_eq!(offered.len(), 3, "the audience row is not a device");
+        let pick = |name: &str| {
+            device_of(
+                offered
+                    .iter()
+                    .find(|c| c.name == name)
+                    .expect("the device is offered"),
+            )
+        };
+        let (a, b, t) = (pick("A"), pick("B"), pick("T"));
+
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [here, other, empty] = <[ObjectRef; 3]>::try_from(place(&mut session, 3))
+            .expect("three placements");
+        let placement = named(&here);
+        let bare = bind_in(&mut session, &empty, &a).expect_err("no unit stands there");
+        assert!(bare.contains("no physical unit is installed"), "{bare}");
+        install(&mut session, &here, "A", 1);
+        install(&mut session, &other, "C", 1);
+
+        let refused = bind_in(&mut session, &here, &t).expect_err("the Rust sensor waits");
+        assert!(refused.contains("after stage 14"), "{refused}");
+        assert!(
+            session.bytes_of(file::PATH).is_none(),
+            "a refused binding stages nothing"
+        );
+
+        let first = bind_in(&mut session, &here, &a).expect("camera A binds");
+        assert_eq!(
+            (first.unit.as_str(), first.device.as_str(), first.signal.as_str(), first.session),
+            ("A", "e_a", "r_camera_a", 1)
+        );
+        assert_eq!(first.placement, placement);
+        // The bound unit is the serial Physical units installed there.
+        assert_eq!(
+            session.scene().installed_at(&first.unit).map(|slot| slot.to_string()),
+            Some(placement.clone())
+        );
+        assert_eq!(first.retention, Retention::Nothing);
+        let elsewhere = bind_in(&mut session, &other, &a).expect_err("A stands in one placement");
+        assert!(elsewhere.contains("one placement at a time"), "{elsewhere}");
+
+        // Saved with the project and read back from the reopened archive alone.
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let path = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&path, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+        let mut archive = Archive::open_path(&path).expect("the archive opens");
+        let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        let read = Bindings::read(reopened.bytes_of(file::PATH)).expect("the record reads");
+        assert_eq!(read.of(&placement), Some(&first));
+        assert_eq!(read.all().len(), 1);
+
+        // Replay against session 1: one row qualifies, measured at 90 ms on the recording's clock.
+        let rows = recording::parse(RECORDING).expect("the recording reads");
+        let bound = |binding: &Binding| recording::Bound {
+            placement: placement.clone(),
+            unit: binding.unit.clone(),
+            session: binding.session,
+            limit_ms: FRESH_MS,
+        };
+        let one = recording::rehearse("rehearsal.csv", &rows, &bound(&first));
+        let words: Vec<&str> = one.decisions.iter().map(|d| d.verdict.word()).collect();
+        assert_eq!(
+            words,
+            ["accept", "duplicate", "stale", "wrong_unit", "unbound_session"]
+        );
+        assert_eq!(one.accepted(), 1);
+        assert_eq!(one.latest().and_then(Row::age_ms), Some(90));
+        assert_eq!(
+            (one.consumers_reached, one.device_actions, one.karma_grants),
+            (0, 0, 0)
+        );
+
+        // Rebinding, even to the same unit, starts session 2 and retains nothing again.
+        stage(
+            &mut reopened,
+            &{
+                let mut all = read.clone();
+                all.retain(&placement, Retention::Consented).expect("bound");
+                all
+            },
+            "Retain consented samples",
+        )
+        .expect("the choice stages");
+        let second = bind_in(&mut reopened, &here, &a).expect("A binds again");
+        assert_eq!(second.session, 2);
+        assert_eq!(second.retention, Retention::Nothing);
+        // B is installed where A stood; binding B's device names B's serial.
+        install(&mut reopened, &here, "B", 2);
+        let swapped = bind_in(&mut reopened, &here, &b).expect("B replaces A");
+        assert_eq!((swapped.unit.as_str(), swapped.session), ("B", 3));
+        let two = recording::rehearse("rehearsal.csv", &rows, &bound(&second));
+        assert_eq!(two.accepted(), 1, "row 5 is session 2's first fresh row");
+        assert!(matches!(
+            two.decisions[0].verdict,
+            Verdict::UnboundSession { .. }
+        ));
+        assert_eq!(two.latest().map(|r| r.line), Some(6));
+    }
+
+    /// Ailuros 03, the second checkbox, on a saved project: the binding states the interface the
+    /// placement expects as design data, a consented sample of the bound unit is staged as two
+    /// evidence members with its receiver timing, both survive save and reopen byte for byte
+    /// with their roles, and a recorded sample is never replaced.
+    #[test]
+    fn bench_keep_sample() {
+        let offered = karma::choices(&karma_rows());
+        let a = device_of(offered.iter().find(|c| c.name == "A").expect("A is offered"));
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let here = place(&mut session, 1).remove(0);
+        install(&mut session, &here, "A", 1);
+        let placement = named(&here);
+        let bound = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
+        let interface = all.interface(&placement).expect("binding states it").clone();
+        assert_eq!(
+            (interface.content_type.as_str(), interface.max_age_ms),
+            ("image/jpeg", FRESH_MS)
+        );
+
+        let frame = [0xff, 0xd8, 0xff, 0xd9];
+        let sample = file::Sample {
+            device: "e_a",
+            key_epoch: 1,
+            sequence: 9,
+            captured_at_ms: 1_900_000_000_210,
+            content_type: "image/jpeg",
+            bytes: &frame,
+            timing: file::Timing {
+                device_ns: 1_900_000_000_210_000_000,
+                monotonic_ns: 5_000_000_000,
+                offset_ns: -1_899_999_995_210_000_000,
+                drift_ppm: 0.0,
+                error_ns: 500_000,
+            },
+            age_ns: 42_000_000,
+            verdict: "admitted",
+        };
+        let refused = all.evidence(&placement, &sample).expect_err("no consent yet");
+        assert!(refused.contains("retains nothing"), "{refused}");
+        all.retain(&placement, Retention::Consented).expect("bound");
+        stage(&mut session, &all, "Retain consented samples").expect("the choice stages");
+        let members = all.evidence(&placement, &sample).expect("a consented sample");
+        keep_in(&mut session, &members).expect("the sample stages");
+        let again = keep_in(&mut session, &members).expect_err("evidence never changes");
+        assert!(again.contains("already recorded"), "{again}");
+
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let path = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&path, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+        let mut archive = Archive::open_path(&path).expect("the archive opens");
+        let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        for (member, bytes) in &members {
+            let staged = reopened.sources().get(member).expect("the member is saved");
+            assert_eq!(staged.role, lince_ailuros_package::Role::Evidence, "{member}");
+            assert_eq!(&staged.bytes, bytes, "{member} reads back byte for byte");
+        }
+        let record: J = serde_json::from_slice(&members[1].1).expect("the record is JSON");
+        assert_eq!(record["unit"], bound.unit.as_str());
+        assert_eq!(record["session"], bound.session);
+        assert_eq!(record["receiver"]["error_ns"], 500_000);
+        let read = Bindings::read(reopened.bytes_of(file::PATH)).expect("the record reads");
+        assert_eq!(read.interface(&placement), Some(&interface));
+        assert_eq!(
+            reopened.sources().get(file::PATH).map(|s| s.role),
+            Some(lince_ailuros_package::Role::Source),
+            "the expected interface is design data"
+        );
+    }
+
+    /// The live Rule a bound placement's observations would drive: it takes live observations of
+    /// `binding`'s unit, in its session, at most [`FRESH_MS`] old, and asks the device to act on
+    /// each one that qualifies. Counted here, never granted.
+    fn rule(binding: &Binding, now_ms: u64) -> Requirement {
+        Requirement {
+            unit: binding.unit.clone(),
+            installation: recording::installation(&binding.placement, binding.session),
+            max_age_ns: FRESH_MS * 1_000_000,
+            origin: Origin::Live,
+            last_sequence: None,
+            now_ns: now_ms * 1_000_000,
+        }
+    }
+
+    /// Ailuros 03 `bench_replay`: the five rows through `Replay observations`' own decision, on a
+    /// project reopened from its archive with no Cell, credential, camera or Signal. Only the
+    /// first row qualifies and none of the others replaces it. Not one replayed row reaches the
+    /// live Rule, a live consumer or a device. Rebinding changes the session: the old session's
+    /// delayed rows are then refused as unbound, and still nothing live is reached. The replay
+    /// stages nothing.
+    #[test]
+    fn bench_replay() {
+        let offered = karma::choices(&karma_rows());
+        let a = device_of(offered.iter().find(|c| c.name == "A").expect("A is offered"));
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let here = place(&mut session, 1).remove(0);
+        install(&mut session, &here, "A", 1);
+        let placement = named(&here);
+        let first = bind_in(&mut session, &here, &a).expect("camera A binds");
+        assert_eq!(first.session, 1, "only head A, session 1, is selected");
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let path = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&path, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+
+        // Reopened from the archive alone: nothing in this test can reach hardware.
+        let mut archive = Archive::open_path(&path).expect("the archive opens");
+        let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        let staged_before: Vec<(String, Vec<u8>)> = reopened
+            .sources()
+            .iter()
+            .map(|(p, s)| (p.clone(), s.bytes.clone()))
+            .collect();
+
+        let one = rehearse_in(&reopened, &placement, "A placement", "bench.csv", RECORDING.as_bytes())
+            .expect("the recording replays");
+        let words: Vec<&str> = one.decisions.iter().map(|d| d.verdict.word()).collect();
+        assert_eq!(
+            words,
+            ["accept", "duplicate", "stale", "wrong_unit", "unbound_session"]
+        );
+        assert_eq!(one.accepted(), 1, "accept exactly one event");
+        let held = one.latest().expect("the first row is held");
+        assert_eq!((held.line, held.sequence, held.age_ms()), (2, 40, Some(90)));
+        assert_eq!(
+            one.decisions[2].verdict,
+            Verdict::Stale {
+                age_ns: 101_000_000,
+                limit_ns: 100_000_000
+            },
+            "stale by one millisecond, and says so"
+        );
+
+        // The live Rule and the device: offered every replayed row, it takes none.
+        let origin = Origin::Replay {
+            recording: one.recording.clone(),
+        };
+        let live = |rehearsal: &Rehearsal, binding: &Binding| -> usize {
+            rehearsal
+                .decisions
+                .iter()
+                .filter(|d| {
+                    let obs = recording::observed(&d.row, &rehearsal.bound, &origin);
+                    qualifies(&obs, &rule(binding, d.row.receive_ms))
+                })
+                .count()
+        };
+        assert_eq!(live(&one, &first), 0, "the Rule is never triggered by a replay");
+        assert_eq!(
+            (one.consumers_reached, one.device_actions, one.karma_grants),
+            (0, 0, 0),
+            "zero live messages, zero device actions, zero Karma grants"
+        );
+        // The same first row, had it arrived live, would have driven the Rule: the refusal above
+        // is the replay's origin, not the row.
+        let as_live = recording::observed(&one.decisions[0].row, &one.bound, &Origin::Live);
+        assert!(qualifies(&as_live, &rule(&first, 1_090)));
+
+        // Change the session: rebinding A starts session 2, and session 1's delayed rows are
+        // refused as unbound. Row 5, session 2's own, is the one that qualifies now.
+        let second = bind_in(&mut reopened, &here, &a).expect("A binds again");
+        assert_eq!(second.session, 2);
+        let two = rehearse_in(&reopened, &placement, "A placement", "bench.csv", RECORDING.as_bytes())
+            .expect("the recording replays again");
+        let words: Vec<&str> = two.decisions.iter().map(|d| d.verdict.word()).collect();
+        assert_eq!(
+            words,
+            ["unbound_session", "unbound_session", "unbound_session", "wrong_unit", "accept"]
+        );
+        assert_eq!(two.latest().map(|r| r.line), Some(6));
+        assert_eq!(live(&two, &second), 0, "still no Rule triggered");
+        assert_eq!(
+            (two.consumers_reached, two.device_actions, two.karma_grants),
+            (0, 0, 0)
+        );
+
+        // A replay stages nothing: only the rebinding changed the project.
+        let staged_after: Vec<(String, Vec<u8>)> = reopened
+            .sources()
+            .iter()
+            .filter(|(p, _)| p.as_str() != file::PATH)
+            .map(|(p, s)| (p.clone(), s.bytes.clone()))
+            .collect();
+        let before_without: Vec<(String, Vec<u8>)> = staged_before
+            .into_iter()
+            .filter(|(p, _)| p.as_str() != file::PATH)
+            .collect();
+        assert_eq!(staged_after, before_without);
+        assert!(
+            !reopened.sources().keys().any(|p| p.starts_with("evidence/")),
+            "a replay is never kept as evidence"
+        );
+    }
+
+    use lince_av::feed::observation::{Origin, Requirement, qualifies};
+    use lince_av::feed::recording::Row;
+}

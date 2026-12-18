@@ -140,6 +140,70 @@ pub fn setup_json(audience: &str, d: &J) -> String {
     .to_string()
 }
 
+/// One enrolled device as a placement's device choice offers it (Ailuros 03 **Bind device**): its
+/// row, its identity, its access state and the stream Karma lists for its Signal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub record: RecordId,
+    pub revision: i64,
+    pub name: String,
+    pub uid: String,
+    pub signal: String,
+    /// The stream configured for the Signal, as `(value_type, reads an upstream URL)`; `None`
+    /// when the list carries none for it.
+    pub stream: Option<(String, bool)>,
+    pub enabled: bool,
+    pub expired: bool,
+}
+
+impl Choice {
+    /// The line the device choice shows: the device's own line, then what its Signal streams.
+    pub fn line(&self, row: &form::Row) -> String {
+        let stream = match &self.stream {
+            Some((kind, false)) => format!("streams {kind}"),
+            Some((kind, true)) => format!("streams {kind} from an upstream URL"),
+            None => "no stream configured".to_owned(),
+        };
+        format!("{} · Signal {} · {stream}", device_line(row), self.signal)
+    }
+}
+
+/// The devices of the live list ([`DEVICES`]) a placement can choose from, each with the stream
+/// its Signal is configured as. The nameless row carries the streams and is not a device.
+pub fn choices(rows: &[form::Row]) -> Vec<Choice> {
+    let streams: Vec<&J> = rows
+        .iter()
+        .filter(|r| r.data.get("audience").is_some())
+        .flat_map(|r| form::jlist(&r.data, "streams"))
+        .collect();
+    rows.iter()
+        .filter(|r| r.data.get("audience").is_none() && !r.name.is_empty())
+        .map(|r| {
+            let d = &r.data;
+            let signal = form::jstr(d, "signal_uid").to_owned();
+            let stream = streams
+                .iter()
+                .find(|s| form::jstr(s, "signal_uid") == signal)
+                .map(|s| {
+                    (
+                        form::jstr(s, "value_type").to_owned(),
+                        !form::jstr(s, "source_url").is_empty(),
+                    )
+                });
+            Choice {
+                record: r.id,
+                revision: r.revision,
+                name: r.name.to_string(),
+                uid: form::jstr(d, "uid").to_owned(),
+                signal,
+                stream,
+                enabled: form::jbool(d, "enabled"),
+                expired: form::jbool(d, "expired"),
+            }
+        })
+        .collect()
+}
+
 /// Sends a change of a device's access (K115 changed): it says it waits, then that Lince
 /// confirmed, or the refusal; `done` runs when it is accepted.
 pub(super) fn send(
@@ -467,6 +531,25 @@ mod tests {
             "K114"
         );
         assert_eq!(rfc3339_utc(0), "1970-01-01T00:00:00+00:00");
+        // Ailuros 03: the device choice pairs each device with its Signal's stream, from the
+        // nameless row the product adds after the devices.
+        let audience = form::Row {
+            id: 2,
+            name: "".into(),
+            slug: "".into(),
+            head: "".into(),
+            revision: 0,
+            data: Rc::new(json!({"audience": "aud", "streams": [
+                {"signal_uid": "r_s", "revision": 1, "value_type": "jpeg", "source_url": ""}
+            ]})),
+        };
+        let mut scalar = data.clone();
+        scalar["signal_uid"] = J::from("r_t");
+        let offered = choices(&[row(data.clone()), row(scalar), audience]);
+        assert_eq!(offered.len(), 2, "the audience row is not a device");
+        assert_eq!(offered[0].stream, Some(("jpeg".to_string(), false)));
+        assert_eq!(offered[0].uid, "e_1");
+        assert_eq!(offered[1].stream, None, "no stream is listed for r_t");
         assert_eq!(
             rfc3339_utc(TERM_MS + 3_723_000),
             "1970-04-01T01:02:03+00:00"

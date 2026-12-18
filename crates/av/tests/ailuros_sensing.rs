@@ -398,7 +398,7 @@ fn exactly_one_of_the_five_rehearsal_rows_qualifies() {
         installation: "bench-placement/1".into(),
         max_age_ns: LIMIT_NS,
         origin: Origin::Live,
-        last_sequence: 39,
+        last_sequence: Some(39),
         now_ns: 0,
     };
     let mut accepted = 0usize;
@@ -414,7 +414,7 @@ fn exactly_one_of_the_five_rehearsal_rows_qualifies() {
         assert_eq!(qualifies(&obs, &need), expected == "accept");
         if qualifies(&obs, &need) {
             accepted += 1;
-            need.last_sequence = obs.sequence;
+            need.last_sequence = Some(obs.sequence);
         }
     }
     assert_eq!(accepted, 1, "accept exactly one event");
@@ -452,7 +452,7 @@ fn a_replayed_observation_reaches_no_live_consumer_and_the_replay_consumer_canno
             installation: "bench-placement/1".into(),
             max_age_ns: LIMIT_NS,
             origin: Origin::Live,
-            last_sequence: 39,
+            last_sequence: Some(39),
             now_ns: 1_090 * MS,
         },
     };

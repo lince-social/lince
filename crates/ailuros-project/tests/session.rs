@@ -1135,6 +1135,43 @@ fn study_limits() {
             .any(|reason| reason.starts_with("capability")),
         "the open capabilities are listed: {reasons:?}"
     );
+
+    // A temperature-dependent property with explicit bounds: two rows, each valid over its own
+    // interval. An endpoint is answered by its row; a point outside every interval, or in the gap
+    // between them, is out of domain — never extrapolated or interpolated.
+    use lince_specimen::properties::pack::{Kind, Pack, Resolution};
+    let row = |id: &str, kelvin: [f64; 2], ohm_m: f64| {
+        serde_json::json!({
+            "id": id, "material": "track", "source": "synthetic", "source_revision": "1",
+            "license": "CC0-1.0", "retrieved": "2026-12-18", "method": "four-wire",
+            "uncertainty": 1e-9, "basis": "measured",
+            "kelvin": kelvin, "pressure_pa": [90000.0, 110000.0],
+            "value": { "Resistivity": { "value": ohm_m, "unit": "Ω·m" } }
+        })
+    };
+    let pack = serde_json::json!({
+        "schema": 1,
+        "revision": "track@1",
+        "entries": [
+            row("cold", [273.15, 323.15], 1.0e-6),
+            row("warm", [323.25, 373.15], 1.2e-6),
+        ]
+    });
+    let pack = Pack::import(&serde_json::to_vec(&pack).unwrap()).expect("the bounded pack reads");
+    let at = |kelvin: f64| pack.resolve("track", Kind::Resistivity, kelvin, 101_325.);
+    match at(373.15) {
+        Resolution::Supported(c) => assert_eq!(c.id, "warm", "the endpoint belongs to its row"),
+        other => panic!("the endpoint is inside the interval: {other:?}"),
+    }
+    for outside in [400.0, 323.2, 250.0] {
+        match at(outside) {
+            Resolution::OutOfDomain(rejected) => assert!(
+                rejected.iter().all(|(_, why)| why == "outside evidence conditions"),
+                "{outside} K: {rejected:?}"
+            ),
+            other => panic!("{outside} K must not be extrapolated: {other:?}"),
+        }
+    }
 }
 
 // --- independent_handoff ------------------------------------------------------------------------

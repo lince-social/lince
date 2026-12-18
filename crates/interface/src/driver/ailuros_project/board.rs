@@ -2497,7 +2497,37 @@ pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -
         ),
         Err(why) => out.push(format!("fabrication: {path} was not checked: {why}")),
     }
+    out.extend(delivery_blocks(board).into_iter().map(|why| format!("fabrication: {path}: {why}")));
     out
+}
+
+/// What the delivery of `board` itself states wrong (11, known export faults): the files are
+/// written, the drill file is read back against the document ([`fabrication_review::compare`],
+/// which refuses a slot routed off its true centre line), and the IPC-2581C document is read back
+/// and checked by [`fabrication_review::blocks_placement`]: a part or land turned the wrong way,
+/// and every slot, by pad, while IPC-D-356A cannot state one. Each reason names its pads.
+fn delivery_blocks(board: &BoardFile) -> Vec<String> {
+    let checked = (|| -> Result<Vec<String>, String> {
+        let layout = layout::design(board)?;
+        let doc = Document::new(1, layout.design)?;
+        let files = fabrication::export_stack(&doc, doc.revision(), &layout.layers)?;
+        fabrication_review::compare(&doc, &files)
+            .map_err(|why| format!("the delivery reads back refused: {why}"))?;
+        let xml = fabrication::export_ipc2581(&doc, doc.revision(), &layout.layers)?;
+        let back =
+            fabrication_review::readback_ipc2581(&xml, fabrication_review::ReadLimits::default())?;
+        Ok(fabrication_review::blocks_placement(&back, &doc)
+            .into_iter()
+            .map(|b| {
+                if b.objects.is_empty() {
+                    b.reason
+                } else {
+                    format!("{} ({})", b.reason, b.objects.join(", "))
+                }
+            })
+            .collect())
+    })();
+    checked.unwrap_or_else(|why| vec![format!("the delivery was not checked: {why}")])
 }
 
 /// `Board rules`: the rule check of `board` against the process the project selects, with the

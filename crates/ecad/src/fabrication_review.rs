@@ -2608,6 +2608,22 @@ pub fn blocks_release(
             vec![source_digest.to_owned(), published_digest.to_owned()],
         );
     }
+    out.extend(review(readback, doc, true));
+    out
+}
+
+/// What the delivery states wrong about where and how each part, land and slot sits: a placement
+/// on the other face or turned the wrong way, a land moved or turned, and every slot, which
+/// IPC-D-356A cannot state. The checks of [`blocks_release`] that need neither a recorded review
+/// nor routed copper, so a board is held back by them from its first delivery.
+pub fn blocks_placement(readback: &Readback, doc: &Document) -> Vec<Blocking> {
+    review(readback, doc, false)
+}
+
+/// The geometry checks, then with `connectivity` the declared nets and the copper continuity.
+fn review(readback: &Readback, doc: &Document, connectivity: bool) -> Vec<Blocking> {
+    let mut out = Vec::new();
+    let mut block = |reason: String, objects: Vec<String>| out.push(Blocking { reason, objects });
     let d = doc.design();
     let frame = AssemblyFrame {
         stack_nm: 1_600_000,
@@ -2809,73 +2825,75 @@ pub fn blocks_release(
             vec![name],
         );
     }
-    // Declared nets against the accepted revision.
-    let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for net in d.nets.values() {
-        for pin in &net.pins {
-            if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
-                let named = intended.entry(net.name.clone()).or_default();
-                named.insert(format!("{}.{}", i.label, s.symbol_pin));
-                // A terminal's further contacts carry its net under their own pads.
-                if let Some(t) = d
-                    .parts
-                    .get(&i.part)
-                    .and_then(|p| p.terminals.get(&pin.terminal))
-                {
-                    for c in &t.extra {
-                        named.insert(format!("{}.{}", i.label, c.pad));
+    if connectivity {
+        // Declared nets against the accepted revision.
+        let mut intended: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for net in d.nets.values() {
+            for pin in &net.pins {
+                if let (Some(i), Some(s)) = (d.instances.get(&pin.instance), d.select(*pin)) {
+                    let named = intended.entry(net.name.clone()).or_default();
+                    named.insert(format!("{}.{}", i.label, s.symbol_pin));
+                    // A terminal's further contacts carry its net under their own pads.
+                    if let Some(t) = d
+                        .parts
+                        .get(&i.part)
+                        .and_then(|p| p.terminals.get(&pin.terminal))
+                    {
+                        for c in &t.extra {
+                            named.insert(format!("{}.{}", i.label, c.pad));
+                        }
                     }
                 }
             }
         }
-    }
-    // An unconnected contact is not a net: it is left out of both comparisons.
-    let delivered: BTreeMap<String, BTreeSet<String>> = readback
-        .nets
-        .iter()
-        .filter(|(name, _)| name.as_str() != "N/C")
-        .map(|(name, pins)| (name.clone(), pins.clone()))
-        .collect();
-    if delivered != intended {
-        block(
-            "the delivered net assignment differs from the accepted revision".into(),
-            intended.keys().cloned().collect(),
-        );
-    }
-    // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
-    let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
-    // The package joins a terminal's contacts: copper islands that hold contacts of one terminal
-    // are one group, as a repeated ground and its exposed pad are one node inside the part. The
-    // islands themselves still come from the copper alone. Merged groups never share a terminal,
-    // so each island joins every group it shares one with and the result is the closure.
-    let owner = |name: &String| package.get(name).cloned().unwrap_or_else(|| name.clone());
-    let mut merged: Vec<BTreeSet<String>> = Vec::new();
-    for island in &readback.groups {
-        let owners: BTreeSet<String> = island.iter().map(owner).collect();
-        let mut joined = island.clone();
-        let mut kept = Vec::new();
-        for group in merged {
-            if group.iter().any(|name| owners.contains(&owner(name))) {
-                joined.extend(group);
-            } else {
-                kept.push(group);
-            }
-        }
-        kept.push(joined);
-        merged = kept;
-    }
-    let physical: BTreeSet<BTreeSet<String>> = merged.into_iter().collect();
-    if declared != physical {
-        let mut objects: Vec<String> = declared
-            .symmetric_difference(&physical)
-            .flat_map(|g| g.iter().cloned())
+        // An unconnected contact is not a net: it is left out of both comparisons.
+        let delivered: BTreeMap<String, BTreeSet<String>> = readback
+            .nets
+            .iter()
+            .filter(|(name, _)| name.as_str() != "N/C")
+            .map(|(name, pins)| (name.clone(), pins.clone()))
             .collect();
-        objects.sort();
-        objects.dedup();
-        block(
-            "the copper does not carry the continuity the delivery declares".into(),
-            objects,
-        );
+        if delivered != intended {
+            block(
+                "the delivered net assignment differs from the accepted revision".into(),
+                intended.keys().cloned().collect(),
+            );
+        }
+        // Physical continuity. Net assignments alone cannot prove it: the islands come from copper.
+        let declared: BTreeSet<BTreeSet<String>> = delivered.values().cloned().collect();
+        // The package joins a terminal's contacts: copper islands that hold contacts of one terminal
+        // are one group, as a repeated ground and its exposed pad are one node inside the part. The
+        // islands themselves still come from the copper alone. Merged groups never share a terminal,
+        // so each island joins every group it shares one with and the result is the closure.
+        let owner = |name: &String| package.get(name).cloned().unwrap_or_else(|| name.clone());
+        let mut merged: Vec<BTreeSet<String>> = Vec::new();
+        for island in &readback.groups {
+            let owners: BTreeSet<String> = island.iter().map(owner).collect();
+            let mut joined = island.clone();
+            let mut kept = Vec::new();
+            for group in merged {
+                if group.iter().any(|name| owners.contains(&owner(name))) {
+                    joined.extend(group);
+                } else {
+                    kept.push(group);
+                }
+            }
+            kept.push(joined);
+            merged = kept;
+        }
+        let physical: BTreeSet<BTreeSet<String>> = merged.into_iter().collect();
+        if declared != physical {
+            let mut objects: Vec<String> = declared
+                .symmetric_difference(&physical)
+                .flat_map(|g| g.iter().cloned())
+                .collect();
+            objects.sort();
+            objects.dedup();
+            block(
+                "the copper does not carry the continuity the delivery declares".into(),
+                objects,
+            );
+        }
     }
     out
 }

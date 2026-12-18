@@ -4,8 +4,9 @@
 //!
 //! Controls: the fields `Search family`, `Search value`, `Search package` and `Search
 //! simulation` with `Search libraries`; one `Part …` button per result; the field `First hole`;
-//! `Rotate`, `Flip`, `Insert part` and `Cancel placement`. Labels: `Library search`, `Part
-//! inspection`, `Placement preview`, `Placement status`, `Terminal leads` and `Strip and net`.
+//! `Rotate`, `Flip`, `Insert part` and `Cancel placement`; the field `Sheet reference` with `Seat
+//! sheet part`. Labels: `Library search`, `Part inspection`, `Placement preview`, `Placement
+//! status`, `Terminal leads` and `Strip and net`.
 //!
 //! - **Pick by drag or by keyboard.** Pressing a result stages it; dragging it onto a hole stages
 //!   it with that hole first and previews it while it moves. By keyboard: focus a result and
@@ -14,6 +15,10 @@
 //! - **Nothing is written before `Insert part`.** Every lead is drawn on its hole as it would sit:
 //!   pin 1 with a square mark, a blocked or incompatible hole marked and named. A blocked or
 //!   incompatible pose refuses `Insert part` with the reason for each lead.
+//! - **A part the sheet already draws is seated, not inserted.** Type its reference into `Sheet
+//!   reference` and press Enter to stage it; pose and preview it as above; `Seat sheet part`
+//!   writes its leads and port bindings and no symbol ([`seat::seating`]). A reference the sheet
+//!   does not hold, or one already seated, is refused by name.
 //! - **Escape cancels the entire placement** from any staging control, the holes of the
 //!   Protoboard view included, and so does `Cancel placement`. A cancelled placement wrote
 //!   nothing, so there is nothing to undo.
@@ -81,10 +86,28 @@ impl Mark {
     }
 }
 
+/// What is staged: a library part to insert, or a part the sheet already draws to seat.
+#[derive(Clone, Debug, PartialEq)]
+enum Pick {
+    Library(Key),
+    /// A sheet reference: J1, R1, …
+    Sheet(String),
+}
+
+impl Pick {
+    /// The staged part's name: the library part's, or the sheet reference.
+    fn name(&self) -> &str {
+        match self {
+            Pick::Library(key) => &key.2,
+            Pick::Sheet(reference) => reference,
+        }
+    }
+}
+
 /// The placement being staged: which part, its first hole when chosen, and its pose.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stage {
-    key: Key,
+    pick: Pick,
     first: Option<String>,
     quarter_turns: u8,
     flipped: bool,
@@ -166,13 +189,13 @@ fn find(shared: &Shared, key: &Key) -> (Libraries, Option<Candidate>) {
     (libraries, found)
 }
 
-/// Stage `key`, its first hole the selected contact when one is selected.
-fn begin(w: &mut World, shared: &Shared, stage: Signal<Option<Stage>>, key: Key) {
+/// Stage `pick`, its first hole the selected contact when one is selected.
+fn begin(w: &mut World, shared: &Shared, stage: Signal<Option<Stage>>, pick: Pick) {
     let first = super::selected_contact(shared);
     w.set(
         stage,
         Some(Stage {
-            key,
+            pick,
             first,
             quarter_turns: 0,
             flipped: false,
@@ -193,28 +216,48 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
     )
 }
 
-/// The preview of `stage` on the session's board, or why there is none.
-fn previewed(shared: &Shared, stage: &Stage) -> Result<(Candidate, seat::Preview), String> {
-    let (_, candidate) = find(shared, &stage.key);
-    let candidate = candidate.ok_or_else(|| {
-        format!(
-            "{} is no longer in the {} library {}",
-            stage.key.2,
-            stage.key.0.name(),
-            stage.key.1
-        )
-    })?;
+/// The staged part's title and its package: the library candidate's, or the sheet part's.
+fn staged_part(shared: &Shared, pick: &Pick) -> Result<(String, lince_ecad::Part), String> {
+    match pick {
+        Pick::Library(key) => {
+            let candidate = find(shared, key).1.ok_or_else(|| {
+                format!(
+                    "{} is no longer in the {} library {}",
+                    key.2,
+                    key.0.name(),
+                    key.1
+                )
+            })?;
+            let part = candidate
+                .part
+                .clone()
+                .map_err(|why| format!("{} cannot be placed: {why}", candidate.title()))?;
+            Ok((candidate.title(), part))
+        }
+        Pick::Sheet(reference) => {
+            let (drawn, part) = seat::drawn_part(&shared.session.borrow(), reference)?;
+            Ok((
+                format!(
+                    "{} · {} · drawn on the sheet",
+                    drawn.reference, drawn.symbol
+                ),
+                part,
+            ))
+        }
+    }
+}
+
+/// The preview of `stage` on the session's board with the staged part's title, or why there is
+/// none.
+fn previewed(shared: &Shared, stage: &Stage) -> Result<(String, seat::Preview), String> {
+    let (title, part) = staged_part(shared, &stage.pick)?;
     let first = stage.first.clone().ok_or_else(|| {
         format!(
             "{} is staged. Choose its first hole: drop it on a hole, press a hole, or type one \
              into First hole and press Enter.",
-            candidate.name
+            stage.pick.name()
         )
     })?;
-    let part = candidate
-        .part
-        .as_ref()
-        .map_err(|why| format!("{} cannot be placed: {why}", candidate.title()))?;
     let session = shared.session.borrow();
     let layout = super::protoboard::board_of(&session)?
         .ok_or("This project has no protoboard yet. Choose Add → Add protoboard first.")?;
@@ -222,21 +265,20 @@ fn previewed(shared: &Shared, stage: &Stage) -> Result<(Candidate, seat::Preview
     let preview = seat::preview(
         &layout,
         &contacts,
-        part,
+        &part,
         &Pose {
             first,
             quarter_turns: stage.quarter_turns,
             flipped: stage.flipped,
         },
     )?;
-    Ok((candidate, preview))
+    Ok((title, preview))
 }
 
 /// The preview in words: each lead, the polarity, any short and what stops the insertion.
-fn preview_text(stage: &Stage, candidate: &Candidate, preview: &seat::Preview) -> String {
+fn preview_text(stage: &Stage, title: &str, preview: &seat::Preview) -> String {
     let mut lines = vec![format!(
-        "{} · first hole {} · {} quarter turn(s){}",
-        candidate.title(),
+        "{title} · first hole {} · {} quarter turn(s){}",
         stage.first.as_deref().unwrap_or("none"),
         stage.quarter_turns,
         if stage.flipped { " · flipped" } else { "" }
@@ -259,10 +301,15 @@ fn preview_text(stage: &Stage, candidate: &Candidate, preview: &seat::Preview) -
     }
     lines.extend(preview.shorted.iter().cloned());
     lines.extend(preview.refusals.iter().cloned());
-    lines.push(if preview.ready() {
-        "Ready: Insert part writes the symbol and the leads together; Escape cancels.".to_owned()
-    } else {
+    lines.push(if !preview.ready() {
         "Not insertable as posed: move, turn or cancel it.".to_owned()
+    } else if let Pick::Sheet(reference) = &stage.pick {
+        format!(
+            "Ready: Seat sheet part writes {reference}'s leads and port bindings, and no symbol; \
+             Escape cancels."
+        )
+    } else {
+        "Ready: Insert part writes the symbol and the leads together; Escape cancels.".to_owned()
     });
     lines.join("\n")
 }
@@ -386,7 +433,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                     let Some(shared) = v.shared(w) else {
                         return;
                     };
-                    begin(w, &shared, stage, picked.clone());
+                    begin(w, &shared, stage, Pick::Library(picked.clone()));
                 });
                 overlay.escape(w, n);
                 // A drag stages the part and moves its first lead with the pointer, hole by hole.
@@ -403,7 +450,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                         match held {
                             Held::Begin { point } => {
                                 from.set(point);
-                                begin(w, &shared, stage, dragged.clone());
+                                begin(w, &shared, stage, Pick::Library(dragged.clone()));
                             }
                             Held::Move { travel } => {
                                 let under = hole_under(w, n, from.get(), travel, &holes.borrow());
@@ -423,12 +470,12 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                                             Some(hole) => format!(
                                                 "{} is staged with its first lead in {hole}. \
                                                  Insert part writes it; Escape cancels.",
-                                                s.key.2
+                                                s.pick.name()
                                             ),
                                             None => format!(
                                                 "{} was dropped off the board: drop it on a hole \
                                                  or type its first hole.",
-                                                s.key.2
+                                                s.pick.name()
                                             ),
                                         },
                                     );
@@ -453,9 +500,34 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
             let Some(s) = w.get(stage) else {
                 return Arc::from("Pick a part to inspect its ratings, terminal map and models.");
             };
-            Arc::from(match find(&shared, &s.key).1 {
-                Some(c) => libraries::inspect(&c),
-                None => format!("{} is no longer in its library", s.key.2),
+            Arc::from(match &s.pick {
+                Pick::Library(key) => match find(&shared, key).1 {
+                    Some(c) => libraries::inspect(&c),
+                    None => format!("{} is no longer in its library", key.2),
+                },
+                Pick::Sheet(reference) => {
+                    match seat::drawn_part(&shared.session.borrow(), reference) {
+                        Ok((drawn, _)) => {
+                            let libraries = libraries::collect(&shared.session.borrow());
+                            let inspected = libraries
+                                .parts
+                                .iter()
+                                .find(|c| c.lib_id == drawn.symbol)
+                                .map(libraries::inspect)
+                                .unwrap_or_else(|| {
+                                    format!(
+                                        "{} is in no library this project searches",
+                                        drawn.symbol
+                                    )
+                                });
+                            format!(
+                                "{} on the sheet · {} · footprint {} · {inspected}",
+                                drawn.reference, drawn.symbol, drawn.footprint
+                            )
+                        }
+                        Err(why) => why,
+                    }
+                }
             })
         });
     }
@@ -498,10 +570,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
             let Some(mut s) = w.peek(stage).flatten() else {
                 return v.say(w, "Pick a part first.");
             };
-            let Some(c) = find(&shared, &s.key).1 else {
-                return v.say(w, format!("{} is no longer in its library", s.key.2));
+            let part = match staged_part(&shared, &s.pick) {
+                Ok((_, part)) => part,
+                Err(why) => return v.say(w, why),
             };
-            let valid = c.part.as_ref().ok().and_then(seat::flip_equals);
+            let valid = seat::flip_equals(&part);
             match valid {
                 Some(q) => {
                     s.flipped = !s.flipped;
@@ -518,7 +591,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                     format!(
                         "{} cannot be turned over: its leads are not in one line, so a flipped \
                          package would point them away from the board.",
-                        c.name
+                        s.pick.name()
                     ),
                 ),
             }
@@ -537,8 +610,20 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
             let Some(first) = s.first.clone() else {
                 return v.say(w, "Choose the part's first hole first.");
             };
-            let Some(candidate) = find(&shared, &s.key).1 else {
-                return v.say(w, format!("{} is no longer in its library", s.key.2));
+            let key = match &s.pick {
+                Pick::Library(key) => key,
+                Pick::Sheet(reference) => {
+                    return v.say(
+                        w,
+                        format!(
+                            "{reference} is drawn on the sheet already: Seat sheet part seats it \
+                             without a second symbol."
+                        ),
+                    );
+                }
+            };
+            let Some(candidate) = find(&shared, key).1 else {
+                return v.say(w, format!("{} is no longer in its library", key.2));
             };
             let built = {
                 let session = shared.session.borrow();
@@ -599,6 +684,112 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         let n = look::button(w, row, "Cancel placement", move |w| w.set(stage, None));
         overlay.escape(w, n);
     }
+
+    // Seat a part the sheet already draws.
+    let row = look::wrap_row(w, section);
+    let reference = field(w, row, "Sheet reference", "", 60.);
+    {
+        let v = view.clone();
+        look::on_submit(w, reference, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = look::field_text(w, reference).trim().to_owned();
+            let drawn = seat::drawn_part(&shared.session.borrow(), &typed);
+            let seated = super::protoboard::contacts_of(&shared.session.borrow())
+                .map(|c| c.rows().iter().any(|r| r.part == typed));
+            match (drawn, seated) {
+                (Err(why), _) | (_, Err(why)) => v.say(w, why),
+                (Ok(_), Ok(true)) => v.say(
+                    w,
+                    format!("{typed} is already seated: move or remove its leads instead."),
+                ),
+                (Ok((drawn, _)), Ok(false)) => {
+                    begin(w, &shared, stage, Pick::Sheet(drawn.reference));
+                }
+            }
+        });
+    }
+    overlay.escape(w, reference);
+    {
+        let v = view.clone();
+        let n = look::button(w, row, "Seat sheet part", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(s) = w.peek(stage).flatten() else {
+                return v.say(
+                    w,
+                    "Type a sheet reference, such as R1, into Sheet reference and press Enter.",
+                );
+            };
+            let Pick::Sheet(drawn) = s.pick.clone() else {
+                return v.say(
+                    w,
+                    format!(
+                        "{} is a library part: Insert part places it. Seat sheet part seats a \
+                         part the sheet already draws.",
+                        s.pick.name()
+                    ),
+                );
+            };
+            let Some(first) = s.first.clone() else {
+                return v.say(w, "Choose the part's first hole first.");
+            };
+            let built = {
+                let session = shared.session.borrow();
+                super::protoboard::board_of(&session)
+                    .and_then(|layout| {
+                        layout.ok_or_else(|| {
+                            "This project has no protoboard yet. Choose Add → Add protoboard \
+                             first."
+                                .to_owned()
+                        })
+                    })
+                    .and_then(|layout| {
+                        let contacts = super::protoboard::contacts_of(&session)?;
+                        let mut identities = crate::driver::ailuros_project::identities(&shared);
+                        seat::seating(
+                            &session,
+                            &layout,
+                            &contacts,
+                            &drawn,
+                            &Pose {
+                                first,
+                                quarter_turns: s.quarter_turns,
+                                flipped: s.flipped,
+                            },
+                            &mut identities,
+                        )
+                    })
+            };
+            let seating = match built {
+                Ok(seating) => seating,
+                Err(why) => return v.say(w, why),
+            };
+            apply_edit(w, &v, &shared, "Seat sheet part", seating.edit);
+            // Only a written seating ends the placement: a refusal keeps it staged.
+            let written = super::protoboard::contacts_of(&shared.session.borrow())
+                .is_ok_and(|c| c.rows().iter().any(|r| r.part == seating.reference));
+            if written {
+                w.set(stage, None);
+                w.set(
+                    status,
+                    Arc::from(format!(
+                        "seated {} from the sheet: {}",
+                        seating.reference,
+                        seating
+                            .seated
+                            .iter()
+                            .map(|(pin, hole)| format!("pin {pin} → {hole}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+                );
+            }
+        });
+        overlay.escape(w, n);
+    }
     look::status(w, section, "Placement status", move |w| w.get(status));
     {
         let v = view.clone();
@@ -611,7 +802,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 return Arc::from("no part staged");
             };
             Arc::from(match previewed(&shared, &s) {
-                Ok((c, preview)) => preview_text(&s, &c, &preview),
+                Ok((title, preview)) => preview_text(&s, &title, &preview),
                 Err(why) => why,
             })
         });
@@ -665,9 +856,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
             if now && !was.get() {
                 w.set(status, Arc::from("staged: nothing is written yet"));
             } else if !now && was.get() {
-                let inserted = w
-                    .peek(status)
-                    .is_some_and(|said| said.starts_with("inserted "));
+                let inserted = w.peek(status).is_some_and(|said| {
+                    said.starts_with("inserted ") || said.starts_with("seated ")
+                });
                 if !inserted {
                     w.set(
                         status,

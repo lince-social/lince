@@ -34,7 +34,7 @@ The example uses 5 V only in simulation. For the physical exercise, first compar
 
 ## Before leaving the simulated bench
 
-- [ ] Run the same divider from both starting points. Confirm the two independent connectivity checks agree after repair. Use the meter to explain why observing a circuit can change it. Deliberately change a resistor value without moving a lead and check that the reading changes while continuity stays the same.
+- [/] Run the same divider from both starting points. Confirm the two independent connectivity checks agree after repair. Use the meter to explain why observing a circuit can change it. Deliberately change a resistor value without moving a lead and check that the reading changes while continuity stays the same.
 - [ ] Give the second builder the new potentiometer in the project without access to the first builder's library. Have them wire a different load, predict a new voltage and compare it with the native solve. Replacing a part with an unsupported model must leave a visible gap in the affected study.
 - [ ] Pass `ailuros_native_bench` and `ailuros_component_behavior` in [Authoring](Authoring.lingua), the first four steps of [13](13-circuits.lingua), [`bench_portability`](Package.lingua) and the component checks in [Behavior](Behavior.lingua). Keep external comparisons and evidence from real units separate. An early camera experiment can proceed while this work is under way.
 

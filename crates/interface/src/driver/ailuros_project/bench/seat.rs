@@ -27,6 +27,12 @@
 //! selection of the new occurrence, its model ports keyed by occurrence port and resolved through
 //! those records. The sheet and the bench stay independent: where the symbol sits on the sheet
 //! says nothing about the board.
+//!
+//! **Seating a part the sheet already draws writes no symbol** ([`seating`]): a reference drawn
+//! with the sheet tools (J1, R1, …) is posed and previewed the same way, then written as one
+//! contact row per lead and its port records, bound to the symbol pins the sheet already holds,
+//! with the model selection insertion writes when the symbol links a behavior model.
+//! A reference the sheet does not hold, or one already seated, is refused whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,8 +45,8 @@ use lince_ailuros_project::session::{Edit, Session};
 use lince_ailuros_project::sources::ModelSelection;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::board::BoardFile;
-use lince_ecad::kicad::circuit::ProjectSheet;
-use lince_ecad::kicad::component::local_terminal;
+use lince_ecad::kicad::circuit::{ProjectSheet, SheetPart};
+use lince_ecad::kicad::component::{local_part, local_terminal};
 use lince_ecad::kicad::sheet::SheetFile;
 use lince_ecad::{Id, Part, Point, Role, Terminal};
 
@@ -435,6 +441,9 @@ pub(crate) struct Insertion {
     pub(crate) reference: String,
     /// Every lead with its hole, in pin order.
     pub(crate) seated: Vec<(String, String)>,
+    /// The right edge of the symbol units it draws on the sheet, nm: where the next placement of
+    /// the same change set starts. `0` when it draws none.
+    pub(crate) right_nm: i64,
 }
 
 /// Build the insertion of `candidate` posed by `pose`: every unit of its symbol on the root
@@ -502,6 +511,9 @@ pub(crate) fn insertion_beyond(
             .chain(contacts.rows().iter().map(|r| r.part.as_str())),
     );
     let spots = sheet_spots(&sheet, candidate.reach_nm, candidate.units.len(), beyond);
+    let right_nm = spots
+        .last()
+        .map_or(beyond, |spot| spot[0] + candidate.reach_nm);
     let mut edits = Vec::new();
     // The symbol UUID of each unit placed.
     let mut placed: BTreeMap<u8, String> = BTreeMap::new();
@@ -574,32 +586,203 @@ pub(crate) fn insertion_beyond(
             socket: socket.clone(),
         }));
     }
-    if let Some(link) = &candidate.link {
-        // Each model port is associated with the occurrence port of the pin the link maps onto
-        // it; the binding records above resolve that port to its symbol pin.
-        let ports = candidate
-            .ports
-            .iter()
-            .map(|(pin, port)| (port.clone(), pin.clone()))
-            .collect();
-        edits.push(Edit::Model {
+    edits.extend(linked_selection(candidate, &occurrence));
+    Ok(Insertion {
+        edit: Edit::Batch(edits),
+        reference,
+        seated,
+        right_nm,
+    })
+}
+
+/// The model selection of `occurrence` when `candidate`'s symbol links a behavior model: the
+/// selection insertion and seating both write, so a part solves the same however it reached the
+/// bench. Each model port is associated with the occurrence port of the pin the link maps onto it;
+/// the occurrence's binding records resolve that port to its symbol pin.
+fn linked_selection(candidate: &Candidate, occurrence: &str) -> Option<Edit> {
+    let link = candidate.link.as_ref()?;
+    let ports = candidate
+        .ports
+        .iter()
+        .map(|(pin, port)| (port.clone(), pin.clone()))
+        .collect();
+    Some(Edit::Model {
+        occurrence: occurrence.to_owned(),
+        selection: ModelSelection {
+            occurrence: occurrence.to_owned(),
+            variant: candidate.name.clone(),
+            interface_revision: link.interface_revision.clone(),
+            model: link.model.clone(),
+            model_revision: link.revision.clone(),
+            file: link.file.clone(),
+            ports,
+            overrides: BTreeMap::new(),
+        },
+    })
+}
+
+/// The part the sheet draws as `reference`, and what its symbol and footprint import as from
+/// the project's own library: what [`seating`] seats. Refused by name when the sheet holds no such
+/// reference, holds it at more than one sheet instance (a contact row names a reference alone), or
+/// its package does not import.
+pub(crate) fn drawn_part(session: &Session, reference: &str) -> Result<(SheetPart, Part), String> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return Err("Type the reference of a part the sheet draws, such as R1.".to_owned());
+    }
+    let files = kicad_files(session);
+    let mut drawn: Vec<SheetPart> = ProjectSheet::read(&files)?
+        .parts()?
+        .into_iter()
+        .filter(|p| p.reference == reference)
+        .collect();
+    let one = match drawn.len() {
+        0 => {
+            return Err(format!(
+                "the sheet holds no {reference}: draw it with Place symbol, or insert a library \
+                 part with Insert part"
+            ));
+        }
+        1 => drawn.remove(0),
+        n => {
+            return Err(format!(
+                "{reference} is drawn at {n} sheet instances, and a contact row names a reference \
+                 alone: give each instance a reference of its own first"
+            ));
+        }
+    };
+    let part = local_part(&files, &one.symbol, &one.footprint)
+        .map_err(|why| format!("{reference} cannot be seated: {why}"))?;
+    Ok((one, part))
+}
+
+/// Build the seating of `reference`, a part the sheet already draws, posed by `pose`: one contact
+/// row per lead, one bound port per pin on the occurrence its sheet pins are already bound to, or
+/// on a new one, and, when its symbol links a behavior model, the same model selection insertion
+/// writes. No symbol is placed. One guarded change set; `Err` says why nothing can be
+/// written: no such part on the sheet, a part already seated, a blocked or incompatible lead, or a
+/// sheet pin bound elsewhere.
+pub(crate) fn seating(
+    session: &Session,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    reference: &str,
+    pose: &Pose,
+    identities: &mut Identities,
+) -> Result<Insertion, String> {
+    let (drawn, part) = drawn_part(session, reference)?;
+    let reference = drawn.reference.clone();
+    let holding: Vec<String> = contacts
+        .rows()
+        .iter()
+        .filter(|r| r.part == reference)
+        .map(|r| format!("pin {} in {}", r.pin, r.socket))
+        .collect();
+    if !holding.is_empty() {
+        return Err(format!(
+            "{reference} is already seated ({}): it was not seated again",
+            holding.join(", ")
+        ));
+    }
+    let preview = preview(layout, contacts, &part, pose)?;
+    if !preview.ready() {
+        return Err(format!(
+            "{reference} was not seated: {}",
+            preview.problems().join("; ")
+        ));
+    }
+    // The occurrence: the one this part's sheet pins are already bound to (a part seated before
+    // and taken off keeps its key, and so its model), else a new placement key.
+    let bound = crate::driver::experiment::view::live::bindings_of(session)?;
+    let symbols: BTreeSet<&str> = drawn.pins.values().map(|id| id.symbol.as_str()).collect();
+    let owners: BTreeSet<&str> = bound
+        .records()
+        .filter(|b| {
+            b.symbol_uuid
+                .as_deref()
+                .is_some_and(|uuid| symbols.contains(uuid))
+        })
+        .map(|b| b.occurrence.as_str())
+        .collect();
+    let occurrence = match owners.len() {
+        0 => identities.next(),
+        1 => owners.first().map(|o| (*o).to_owned()).unwrap_or_default(),
+        _ => {
+            return Err(format!(
+                "{reference}'s sheet pins are bound to {} occurrences ({}): one part is one \
+                 occurrence, so nothing was seated",
+                owners.len(),
+                owners.iter().copied().collect::<Vec<_>>().join(", ")
+            ));
+        }
+    };
+    let mut edits = Vec::new();
+    let pins: BTreeSet<&str> = part.terminals.values().map(|t| t.pin.as_str()).collect();
+    for pin in pins {
+        let id = drawn.pins.get(pin).ok_or_else(|| {
+            format!(
+                "{reference} pin {pin} is in no unit the sheet draws: place that unit first, so \
+                 the lead has a sheet pin to bind"
+            )
+        })?;
+        match bound.get(&occurrence, pin) {
+            Some(b) if b.has_sheet() => {
+                if b.symbol_uuid.as_deref() != Some(id.symbol.as_str())
+                    || b.pin.as_deref() != Some(pin)
+                {
+                    return Err(format!(
+                        "{occurrence}.{pin} is bound to another sheet pin than {reference} pin \
+                         {pin}: unbind it first"
+                    ));
+                }
+                continue;
+            }
+            Some(_) => {}
+            None => edits.push(Edit::Binding(Change::Define {
+                occurrence: occurrence.clone(),
+                port: pin.to_owned(),
+            })),
+        }
+        edits.push(Edit::Binding(Change::Bind {
             occurrence: occurrence.clone(),
-            selection: ModelSelection {
-                occurrence,
-                variant: candidate.name.clone(),
-                interface_revision: link.interface_revision.clone(),
-                model: link.model.clone(),
-                model_revision: link.revision.clone(),
-                file: link.file.clone(),
-                ports,
-                overrides: BTreeMap::new(),
+            port: pin.to_owned(),
+            to: Association::Sheet {
+                sheet_path: id.path.clone(),
+                symbol_uuid: id.symbol.clone(),
+                pin: pin.to_owned(),
             },
-        });
+        }));
+    }
+    // The model selection insertion would write for the same symbol, unless the occurrence (seated
+    // before and taken off) already has one, which may carry the builder's own overrides.
+    let libraries = super::libraries::collect(session);
+    if let Some(candidate) = libraries
+        .parts
+        .iter()
+        .find(|c| c.lib_id == drawn.symbol && c.link.is_some())
+    {
+        let (_, chosen) = crate::driver::experiment::view::live::selections(session)?;
+        if !chosen.iter().any(|s| s.occurrence == occurrence) {
+            edits.extend(linked_selection(candidate, &occurrence));
+        }
+    }
+    let seated: Vec<(String, String)> = preview
+        .leads
+        .iter()
+        .filter_map(|l| l.hole.clone().map(|hole| (l.pin.clone(), hole)))
+        .collect();
+    for (pin, socket) in &seated {
+        edits.push(Edit::Bench(Command::Occupy {
+            part: reference.clone(),
+            pin: pin.clone(),
+            socket: socket.clone(),
+        }));
     }
     Ok(Insertion {
         edit: Edit::Batch(edits),
         reference,
         seated,
+        right_nm: 0,
     })
 }
 
@@ -1079,6 +1262,365 @@ pub(crate) mod tests {
                 .values()
                 .any(|i| i.label == "J2")
         );
+    }
+
+    /// A through-hole part authored in New component: `pins` are (number, y of its pad in mm),
+    /// in one column at 2.54 mm, pad 1 square; `outline` is its measured body (width, height,
+    /// centre x, centre y).
+    fn authored(
+        name: &str,
+        prefix: &str,
+        pins: &[(&str, &str)],
+        outline: [&str; 4],
+    ) -> lince_ecad::kicad::component::ComponentDraft {
+        let mut draft = lince_ecad::kicad::component::ComponentDraft::new(name, prefix)
+            .expect("a plain name and prefix");
+        draft.draw_body("5.08", "10.16").expect("a body");
+        for (number, y) in pins {
+            draft.add_pin(number, "", "passive", "left").expect("a pin");
+            let shape = if *number == "1" { "rect" } else { "circle" };
+            draft
+                .add_pad(number, "thru_hole", shape, "0", y, "1.8", "1.8", "1")
+                .expect("a pad");
+        }
+        let [width, height, x, y] = outline;
+        draft
+            .measure_outline(width, height, x, y)
+            .expect("measured");
+        assert_eq!(draft.findings(), Vec::<String>::new(), "{name} is whole");
+        draft
+    }
+
+    /// The behavior model both resistors of [`blank_divider`] link: 1 kΩ.
+    pub(crate) const MODEL: &str = "experiments/resistor-1000-ohm.json";
+
+    /// The divider's three nets, by terminal.
+    pub(crate) const NETS: [(&str, &[&str]); 3] = [
+        ("VIN", &["J1.1", "R1.1"]),
+        ("SENSE", &["J1.2", "R1.2", "R2.1"]),
+        ("RET", &["J1.3", "R2.2"]),
+    ];
+
+    /// Commodity's blank-sheet start, nothing seated yet: a blank project publishes a 1 kΩ
+    /// resistor model of the shape New component → Behavior writes; New component authors a
+    /// three-lead header and a two-lead resistor linked to that model, every lead 7.62 mm (three
+    /// pitches) from the next; Place symbol draws J1, R1 and R2; Label net names the three nets;
+    /// and the offered board is laid. The identities it used go on minting.
+    pub(crate) fn blank_divider() -> (Session, Identities) {
+        use crate::driver::ailuros_project::sheet;
+        use lince_ailuros_project::session::Seed;
+        use lince_ecad::kicad::component::{LibraryFiles, ModelLink};
+
+        let (mut session, _) = Session::new_project("Seat", Seed::Sheet).expect("a blank sheet");
+        session.install_writer(Discipline::Bench, super::super::writer);
+        session.install_writer(Discipline::Assembly, bindings::writer);
+        let mut ids = Identities::seeded("seat-sheet-part");
+
+        let document = serde_json::json!({
+            "schema": lince_mixed_signal::behavior::SCHEMA,
+            "id": "resistor-1000-ohm",
+            "revision": "1",
+            "interface": "resistor/1",
+            "evaluator": lince_mixed_signal::behavior::EVALUATORS[0],
+            "ports": ["A", "B"],
+            "elements": [
+                {"id": "body", "kind": "resistor", "pins": ["A", "B"],
+                 "ohms": {"value": 1000.0, "unit": "ohm"}}
+            ],
+            "analyses": ["dc", "transient"],
+            "limits": {"value": "1000 ohm", "temperature": "unmodeled"},
+            "provenance": {"origin": "authored in New component → Behavior",
+                           "validation": "analytic only"},
+        });
+        apply(
+            &mut session,
+            &Edit::Source {
+                path: MODEL.to_owned(),
+                bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+            },
+        );
+
+        // New component: the header and the resistor, each accepted as one change set.
+        let files = LibraryFiles::resolve(
+            session.bytes_of("electronics/sym-lib-table"),
+            session.bytes_of("electronics/fp-lib-table"),
+        )
+        .expect("the blank tables");
+        let mut resistor = authored(
+            "R_TH",
+            "R",
+            &[("1", "0"), ("2", "7.62")],
+            ["2.54", "7.62", "0", "3.81"],
+        );
+        resistor.link_model(Some(ModelLink {
+            file: MODEL.to_owned(),
+            revision: "1".to_owned(),
+            ports: vec![
+                ("1".to_owned(), "A".to_owned()),
+                ("2".to_owned(), "B".to_owned()),
+            ],
+        }));
+        assert_eq!(resistor.findings(), Vec::<String>::new());
+        for draft in [
+            authored(
+                "Conn_3",
+                "J",
+                &[("1", "0"), ("2", "7.62"), ("3", "15.24")],
+                ["2.54", "15.24", "0", "7.62"],
+            ),
+            resistor,
+        ] {
+            let edits = draft.edits(&files, &mut ids).expect("accepted");
+            apply(
+                &mut session,
+                &Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+            );
+        }
+
+        // The sheet tools: Place symbol three times, then Label net on every terminal.
+        for (lib_id, reference, value, x) in [
+            ("Ailuros:Conn_3", "J1", "Conn_3", 25_400_000),
+            ("Ailuros:R_TH", "R1", "10k", 50_800_000),
+            ("Ailuros:R_TH", "R2", "10k", 76_200_000),
+        ] {
+            let edit = sheet::place(
+                &session,
+                lib_id,
+                reference,
+                value,
+                [x, 50_800_000],
+                &mut ids,
+            )
+            .expect("placed");
+            apply(&mut session, &Edit::Sheet(edit));
+        }
+        for (net, terminals) in NETS {
+            for terminal in terminals {
+                let edit = sheet::label(&session, terminal, net, &mut ids).expect("labelled");
+                apply(&mut session, &Edit::Sheet(edit));
+            }
+        }
+
+        // Use offered board.
+        let (_, bytes) = propose(&session, &Change::Offered).expect("the offered board");
+        apply(
+            &mut session,
+            &Edit::Source {
+                path: "bench/layout.json".to_owned(),
+                bytes,
+            },
+        );
+        (session, ids)
+    }
+
+    /// Seat sheet part: `reference` posed three quarter turns from `first`, so its leads go along
+    /// the letters' line, one numbered strip per lead. What it seated, or why nothing was written.
+    pub(crate) fn seat_at(
+        session: &mut Session,
+        ids: &mut Identities,
+        reference: &str,
+        first: &str,
+    ) -> Result<Vec<(String, String)>, String> {
+        let layout = board_of(session).expect("reads").expect("a board");
+        let contacts = contacts_of(session).expect("reads");
+        let seated = seating(
+            session,
+            &layout,
+            &contacts,
+            reference,
+            &pose(first, 3, false),
+            ids,
+        )?;
+        apply(session, &seated.edit);
+        Ok(seated.seated)
+    }
+
+    /// Commodity's blank-sheet start ([`blank_divider`]): Seat sheet part seats each drawn part
+    /// with no second symbol, and the bench's groups are the sheet's nets, both compared with the
+    /// netlist written here by hand. Each resistor gets the model selection insertion writes,
+    /// written out here by hand; the header links none and gets none. A blocked lead, a part
+    /// already seated and one the sheet does not hold are refused; a part taken off and seated
+    /// again keeps its occurrence and its selection.
+    #[test]
+    fn a_part_drawn_on_the_sheet_is_seated_without_a_second_symbol() {
+        use lince_ecad::kicad::sheet::PinId;
+
+        let (mut session, mut ids) = blank_divider();
+        let file = root_sheet(&session).expect("a root sheet");
+        let drawn = session.bytes_of(&file).expect("staged").to_vec();
+        let pairs = |p: &[(&str, &str)]| -> Vec<(String, String)> {
+            p.iter()
+                .map(|(pin, hole)| ((*pin).to_owned(), (*hole).to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            seat_at(&mut session, &mut ids, "J1", "A1"),
+            Ok(pairs(&[("1", "A1"), ("2", "A4"), ("3", "A7")]))
+        );
+        assert_eq!(
+            seat_at(&mut session, &mut ids, "R1", "B1"),
+            Ok(pairs(&[("1", "B1"), ("2", "B4")]))
+        );
+        // A lead on a taken hole refuses the whole seating, by name.
+        let blocked = seat_at(&mut session, &mut ids, "R2", "A4").expect_err("A4 is J1's");
+        assert!(
+            blocked.contains("R2 was not seated: pin 1 → A4 is blocked: J1.2 is there"),
+            "{blocked}"
+        );
+        assert_eq!(
+            seat_at(&mut session, &mut ids, "R2", "C4"),
+            Ok(pairs(&[("1", "C4"), ("2", "C7")]))
+        );
+        assert_eq!(
+            session.bytes_of(&file).expect("staged"),
+            drawn.as_slice(),
+            "seating writes nothing on the sheet"
+        );
+
+        // The bench joins exactly the sheet's three nets.
+        let mut expected: Vec<BTreeSet<String>> = NETS
+            .iter()
+            .map(|(_, t)| t.iter().map(|s| (*s).to_owned()).collect())
+            .collect();
+        expected.sort();
+        let read = |session: &Session| {
+            let circuit = crate::driver::ailuros_project::circuit::bind(session).expect("binds");
+            let named = |groups: &[BTreeSet<PinId>]| -> Vec<BTreeSet<String>> {
+                let mut out: Vec<BTreeSet<String>> = groups
+                    .iter()
+                    .map(|g| circuit.names(g).into_iter().collect())
+                    .collect();
+                out.sort();
+                out
+            };
+            let sheet = named(&circuit.sheet.intended());
+            let bench = named(&circuit.realized.as_ref().expect("a bench").groups);
+            let rigid = match &circuit.prototype {
+                Some(Ok((_, bent))) => bent.is_empty(),
+                _ => false,
+            };
+            (sheet, bench, rigid, circuit.divergences.len())
+        };
+        let (on_sheet, on_bench, rigid, differ) = read(&session);
+        assert_eq!(on_sheet, expected, "the sheet draws the three nets");
+        assert_eq!(on_bench, expected, "the bench joins the same three groups");
+        assert!(rigid, "every seated part derives a rigid seat");
+        assert_eq!(differ, 0);
+
+        // One occurrence per part, one port per pin, each bound to its own sheet pin.
+        let parts = ProjectSheet::read(&kicad_files(&session))
+            .expect("reads")
+            .parts()
+            .expect("parts");
+        let held_by = |session: &Session| {
+            crate::driver::experiment::view::live::bindings_of(session).expect("reads")
+        };
+        let occurrence_of = |held: &Bindings, reference: &str| -> BTreeSet<String> {
+            let part = parts
+                .iter()
+                .find(|p| p.reference == reference)
+                .expect("drawn");
+            let on: Vec<&Binding> = held
+                .records()
+                .filter(|b| {
+                    part.pins
+                        .values()
+                        .any(|id| b.symbol_uuid.as_deref() == Some(id.symbol.as_str()))
+                })
+                .collect();
+            let ports: Vec<&str> = on.iter().map(|b| b.port.as_str()).collect();
+            assert_eq!(ports.len(), part.pins.len(), "{reference}: {ports:?}");
+            for b in &on {
+                let id = &part.pins[b.port.as_str()];
+                assert_eq!(b.pin.as_deref(), Some(id.number.as_str()));
+                assert_eq!(b.sheet_path.as_deref(), Some(id.path.as_str()));
+            }
+            on.iter().map(|b| b.occurrence.clone()).collect()
+        };
+        let mut keys = BTreeSet::new();
+        for reference in ["J1", "R1", "R2"] {
+            let one = occurrence_of(&held_by(&session), reference);
+            assert_eq!(one.len(), 1, "{reference} is one occurrence");
+            keys.extend(one);
+        }
+        assert_eq!(keys.len(), 3);
+        assert_eq!(held_by(&session).len(), 7, "one record per pin");
+
+        // The resistors' selections, as insertion writes them; none for the header.
+        let one = |set: BTreeSet<String>| set.into_iter().next().expect("one occurrence");
+        let selection = |occurrence: String| ModelSelection {
+            occurrence,
+            variant: "R_TH".to_owned(),
+            interface_revision: "1".to_owned(),
+            model: "resistor-1000-ohm".to_owned(),
+            model_revision: "1".to_owned(),
+            file: MODEL.to_owned(),
+            ports: BTreeMap::from([
+                ("A".to_owned(), "1".to_owned()),
+                ("B".to_owned(), "2".to_owned()),
+            ]),
+            overrides: BTreeMap::new(),
+        };
+        let chosen = |session: &Session| {
+            let (_, mut all) =
+                crate::driver::experiment::view::live::selections(session).expect("reads");
+            all.sort_by(|a, b| a.occurrence.cmp(&b.occurrence));
+            all
+        };
+        let mut expected_selections = vec![
+            selection(one(occurrence_of(&held_by(&session), "R1"))),
+            selection(one(occurrence_of(&held_by(&session), "R2"))),
+        ];
+        expected_selections.sort_by(|a, b| a.occurrence.cmp(&b.occurrence));
+        assert_eq!(chosen(&session), expected_selections);
+
+        // Refusals write nothing.
+        let again = seat_at(&mut session, &mut ids, "J1", "A10").expect_err("seated");
+        assert!(
+            again.contains("J1 is already seated (pin 1 in A1"),
+            "{again}"
+        );
+        let absent = seat_at(&mut session, &mut ids, "R9", "A10").expect_err("not drawn");
+        assert!(absent.contains("the sheet holds no R9"), "{absent}");
+
+        // R1 taken off and seated elsewhere keeps its occurrence and adds no record.
+        let before = occurrence_of(&held_by(&session), "R1");
+        apply(
+            &mut session,
+            &Edit::Batch(
+                ["1", "2"]
+                    .into_iter()
+                    .map(|pin| {
+                        Edit::Bench(Command::Vacate {
+                            part: "R1".to_owned(),
+                            pin: pin.to_owned(),
+                        })
+                    })
+                    .collect(),
+            ),
+        );
+        assert_eq!(
+            seat_at(&mut session, &mut ids, "R1", "D1"),
+            Ok(pairs(&[("1", "D1"), ("2", "D4")]))
+        );
+        assert_eq!(held_by(&session).len(), 7, "no record is added");
+        assert_eq!(occurrence_of(&held_by(&session), "R1"), before);
+        assert_eq!(
+            chosen(&session),
+            expected_selections,
+            "the selection is kept, not written again"
+        );
+        assert_eq!(
+            read(&session).1,
+            expected,
+            "D1 and D4 are on the same strips"
+        );
+
+        // Undo takes the seating back whole.
+        session.undo().expect("undoes");
+        let contacts = contacts_of(&session).expect("reads");
+        assert_eq!(contacts.socket_of("R1", "1"), None);
+        assert_eq!(contacts.socket_of("J1", "1"), Some("A1"));
     }
 
     #[test]

@@ -10,6 +10,12 @@
 //! `Rotate symbol` turns the selected symbol a quarter turn about its anchor, `Copy symbol` places
 //! the same library symbol beside it with a fresh identity and the lowest free reference, and
 //! `Delete symbol` removes it, its wires and contact rows kept so what it joined shows open.
+//! `Sheet elements` counts what the root sheet draws by kind: wires, buses, junctions, crossings
+//! with no junction (which join nothing), labels by kind, pins marked open and dangling ends.
+//! `Sheet wire` shows the numbered wire's two endpoints and its net, as the exact terminals each
+//! side keeps if it is removed; `Join preview` names the terminals `Connect` would put on one net
+//! before anything is drawn; `Reroute wire` replaces a wire with two through a `Via point`, refused
+//! unless every terminal keeps exactly its net.
 //! `Connect` draws a wire between two terminals' pin anchors and `Label net` puts a global label
 //! on one terminal's anchor, so the label joins that terminal. `Place jumper` defines a jumper and
 //! occupies both of its contacts. Each is one guarded journal edit, undone as one.
@@ -52,6 +58,7 @@ use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::edit::{self as kicad_edit, Change, Target};
 use lince_ecad::kicad::sheet::{LabelKind, PinId, SheetFile};
 use lince_ecad::kicad::sexpr::Source;
+use lince_ecad::Point;
 use lince_ecad::kicad::{Identities, mm_to_nm};
 
 use super::circuit::{self, Circuit};
@@ -279,6 +286,236 @@ pub(crate) fn copy(
             },
         },
         said,
+    ))
+}
+
+/// Sheet nanometres as millimetres for a reader.
+fn mm(nm: i64) -> String {
+    let text = format!("{:.3}", nm as f64 / 1e6);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// The groups of `file`, each as the set of its terminals; a terminal on nothing, dangling or
+/// marked open, is a group of its own, so joining or splitting it shows.
+fn partition(file: &SheetFile) -> Result<BTreeSet<BTreeSet<PinId>>, String> {
+    let graph = file.graph()?;
+    let alone = graph.dangling.iter().chain(&graph.open).map(|pin| BTreeSet::from([pin.clone()]));
+    Ok(graph.groups.into_iter().chain(alone).collect())
+}
+
+/// A group as a person reads it: `R1.2, R2.1`.
+fn named(file: &SheetFile, group: &BTreeSet<PinId>) -> String {
+    let mut names: Vec<String> = group.iter().map(|pin| file.display(pin)).collect();
+    names.sort();
+    names.join(", ")
+}
+
+/// Wire `number` (from 1, in file order) of the root sheet.
+fn wire_numbered(file: &SheetFile, number: &str) -> Result<lince_ecad::kicad::sheet::WireSeg, String> {
+    let n: usize = number
+        .trim()
+        .parse()
+        .map_err(|_| format!("{number:?} is not a wire number; Sheet wires numbers them from 1"))?;
+    n.checked_sub(1)
+        .and_then(|i| file.wires().get(i))
+        .cloned()
+        .ok_or_else(|| format!("the root sheet has no wire {n}; it has {}", file.wires().len()))
+}
+
+/// Where two segments cross inside both, not at an end of either: a crossing, which joins
+/// nothing unless a junction marks it.
+fn crossing(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
+    let [p, q] = a.map(|v| [v[0] as i128, v[1] as i128]);
+    let [r, t] = b.map(|v| [v[0] as i128, v[1] as i128]);
+    let (d1, d2) = ([q[0] - p[0], q[1] - p[1]], [t[0] - r[0], t[1] - r[1]]);
+    let denominator = d1[0] * d2[1] - d1[1] * d2[0];
+    if denominator == 0 {
+        return None;
+    }
+    let (wx, wy) = (r[0] - p[0], r[1] - p[1]);
+    let s_num = wx * d2[1] - wy * d2[0];
+    let u_num = wx * d1[1] - wy * d1[0];
+    let inside = |num: i128| {
+        if denominator > 0 {
+            0 < num && num < denominator
+        } else {
+            denominator < num && num < 0
+        }
+    };
+    if !(inside(s_num) && inside(u_num)) {
+        return None;
+    }
+    Some([
+        (p[0] + d1[0] * s_num / denominator) as i64,
+        (p[1] + d1[1] * s_num / denominator) as i64,
+    ])
+}
+
+/// `Sheet elements`: what the root sheet draws, each kind apart. Wires and buses; junctions;
+/// crossings, where two wires pass through each other with no junction and so join nothing;
+/// labels by kind; pins marked intentionally open; and dangling terminals, which touch nothing.
+pub(crate) fn elements_text(session: &Session) -> String {
+    let read = (|| -> Result<String, String> {
+        let (name, file) = root(session)?;
+        let graph = file.graph()?;
+        let (buses, wires): (Vec<_>, Vec<_>) = file.wires().iter().partition(|w| w.bus);
+        let marked: BTreeSet<Point> = file.junctions().iter().map(|j| j.at).collect();
+        let mut crossings = 0;
+        for (i, a) in wires.iter().enumerate() {
+            for b in &wires[i + 1..] {
+                if crossing([a.a, a.b], [b.a, b.b]).is_some_and(|at| !marked.contains(&at)) {
+                    crossings += 1;
+                }
+            }
+        }
+        let count = |kind: LabelKind| file.labels().iter().filter(|l| l.kind == kind).count();
+        let list = |pins: &[PinId]| {
+            let mut names: Vec<String> = pins.iter().map(|p| file.display(p)).collect();
+            names.sort();
+            if names.is_empty() { "none".to_owned() } else { names.join(", ") }
+        };
+        Ok(format!(
+            "{name}: {} wire(s) · {} bus(es) · {} junction(s) · {crossings} crossing(s) with no \
+             junction, joining nothing · labels: {} local, {} global, {} hierarchical · \
+             intentionally open: {} · dangling: {}",
+            wires.len(),
+            buses.len(),
+            file.junctions().len(),
+            count(LabelKind::Local),
+            count(LabelKind::Global),
+            count(LabelKind::Hierarchical),
+            list(&graph.open),
+            list(&graph.dangling)
+        ))
+    })();
+    read.unwrap_or_else(|why| format!("not read: {why}"))
+}
+
+/// `Sheet wire`: wire `number` of the root sheet — its two visible endpoints, whether it is a
+/// bus, and its electrical net, as what removing it would split: the exact terminals on each side.
+pub(crate) fn wire_text(session: &Session, number: &str) -> String {
+    let read = (|| -> Result<String, String> {
+        let (_, file) = root(session)?;
+        let wire = wire_numbered(&file, number)?;
+        let ends = format!(
+            "({}, {}) → ({}, {}) mm",
+            mm(wire.a[0]),
+            mm(wire.a[1]),
+            mm(wire.b[0]),
+            mm(wire.b[1])
+        );
+        if wire.bus {
+            return Ok(format!(
+                "bus {} · {ends} · carries named members and joins no terminal by itself",
+                number.trim()
+            ));
+        }
+        let before = partition(&file)?;
+        let mut without = file.clone();
+        without.remove_wire(&wire.uuid)?;
+        let after = partition(&without)?;
+        let joined: Vec<&BTreeSet<PinId>> = before.difference(&after).collect();
+        let split: Vec<String> = after
+            .difference(&before)
+            .map(|g| format!("{{{}}}", named(&file, g)))
+            .collect();
+        let net = match joined.as_slice() {
+            [group] => {
+                let pin = group.iter().next().expect("a group holds a terminal");
+                let name = file
+                    .graph()?
+                    .name_of(pin)
+                    .map_or_else(|| "an unnamed net".to_owned(), |n| format!("net {n}"));
+                format!(
+                    "on {name}: {} · removing it splits that net into {}",
+                    named(&file, group),
+                    split.join(" and ")
+                )
+            }
+            [] => "removing it changes no net: another path joins the same terminals, or it \
+                   touches none"
+                .to_owned(),
+            _ => format!("removing it changes {} nets", joined.len()),
+        };
+        Ok(format!("wire {} · {ends} · {net}", number.trim()))
+    })();
+    read.unwrap_or_else(|why| format!("not read: {why}"))
+}
+
+/// `Join preview`: the exact terminals `Connect` would put on one net, before anything is drawn.
+pub(crate) fn join_text(session: &Session, from: &str, to: &str) -> String {
+    let read = (|| -> Result<String, String> {
+        let (_, file) = root(session)?;
+        let (a, b) = (terminal_name(from)?, terminal_name(to)?);
+        let mut joined = file.clone();
+        joined.add_wire(
+            file.terminal_at(a.0, a.1)?,
+            file.terminal_at(b.0, b.1)?,
+            "00000000-0000-4000-8000-000000000000",
+        )?;
+        let (before, after) = (partition(&file)?, partition(&joined)?);
+        let merged: Vec<String> = before
+            .difference(&after)
+            .map(|g| format!("{{{}}}", named(&file, g)))
+            .collect();
+        Ok(match after.difference(&before).next() {
+            None => format!("{} and {} are already one net", from.trim(), to.trim()),
+            Some(one) => format!(
+                "Connect joins {} into one net of {} terminal(s): {}",
+                merged.join(" with "),
+                one.len(),
+                named(&file, one)
+            ),
+        })
+    })();
+    read.unwrap_or_else(|why| format!("not previewed: {why}"))
+}
+
+/// The edit that reroutes wire `number` through `via` (millimetres `x, y`): two wires from its
+/// ends through that point. Refused unless every terminal keeps exactly the net it had, so a new
+/// path never joins or splits anything on the way.
+pub(crate) fn reroute(
+    session: &Session,
+    number: &str,
+    via: &str,
+    ids: &mut Identities,
+) -> Result<(Edit, String), String> {
+    let (name, file) = root(session)?;
+    let wire = wire_numbered(&file, number)?;
+    if wire.bus {
+        return Err("a bus is not rerouted here".to_owned());
+    }
+    let (x, y) = via
+        .split_once(',')
+        .ok_or_else(|| format!("{via:?} is not a point: write it as x, y in mm"))?;
+    let corner = [mm_to_nm(x.trim(), "Via X")?, mm_to_nm(y.trim(), "Via Y")?];
+    if corner == wire.a || corner == wire.b {
+        return Err("the via is an end of the wire; choose a point off it".to_owned());
+    }
+    let (first, second) = (ids.next(), ids.next());
+    let mut moved = file.clone();
+    moved.remove_wire(&wire.uuid)?;
+    moved.add_wire(wire.a, corner, &first)?;
+    moved.add_wire(corner, wire.b, &second)?;
+    let (before, after) = (partition(&file)?, partition(&moved)?);
+    if before != after {
+        let changed: Vec<String> = before
+            .symmetric_difference(&after)
+            .map(|g| format!("{{{}}}", named(&file, g)))
+            .collect();
+        return Err(format!(
+            "that path changes which terminals share a net ({}); choose another via",
+            changed.join(", ")
+        ));
+    }
+    let edit = |target, change| Edit::Sheet(kicad_edit::Edit { file: name.clone(), target, change });
+    Ok((
+        Edit::Batch(vec![
+            edit(Target::Wire { uuid: wire.uuid.clone() }, Change::RemoveWire),
+            edit(Target::Root, Change::AddWire { from: wire.a, to: corner, uuid: first }),
+            edit(Target::Root, Change::AddWire { from: corner, to: wire.b, uuid: second }),
+        ]),
+        format!("Reroute wire {} through ({}, {}) mm", number.trim(), x.trim(), y.trim()),
     ))
 }
 
@@ -679,10 +916,63 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    // Wires (10, "Give a wire a visible endpoint and an electrical net"): what the sheet draws
+    // by kind, one wire's ends and net, and a reroute that keeps every terminal's net.
+    {
+        let v = view.clone();
+        super::value(w, section, "Sheet elements", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(elements_text(&shared.session.borrow()))
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let wire_number = input(w, row, "Wire number", "1", 50.);
+    let via = input(w, row, "Via point", "", 90.);
+    {
+        let v = view.clone();
+        super::value(w, section, "Sheet wire", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let number = w.field_value(wire_number).map(|(t, _)| t).unwrap_or_default();
+            Arc::from(wire_text(&shared.session.borrow(), &number))
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Reroute wire", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let [number, via] = [wire_number, via].map(|f| look::field_text(w, f));
+            let mut ids = super::identities(&shared);
+            let edit = reroute(&shared.session.borrow(), &number, &via, &mut ids);
+            match edit {
+                Ok((edit, said)) => super::apply_edit(w, &v, &shared, &said, edit),
+                Err(why) => v.say(w, format!("Not rerouted: {why}")),
+            }
+        });
+    }
+
     // Connect two terminals, name a net, select a terminal.
     let row = look::wrap_row(w, section);
     let terminal = input(w, row, "Terminal", "R1.2", 70.);
     let other = input(w, row, "Other terminal", "R2.1", 70.);
+    {
+        let v = view.clone();
+        super::value(w, section, "Join preview", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let [a, b] = [terminal, other].map(|f| w.field_value(f).map(|(t, _)| t).unwrap_or_default());
+            Arc::from(join_text(&shared.session.borrow(), &a, &b))
+        });
+    }
     let net = input(w, row, "Net name", "SENSE", 90.);
     {
         let v = view.clone();
@@ -1081,6 +1371,31 @@ mod tests {
         session.undo().unwrap();
         let undone = circuit::bind(&session).unwrap();
         assert!(undone.sheet.net_names().is_empty(), "the label was the last edit");
+
+        // 10 line 41: the wire's ends and net, a join previewed before it is drawn, a reroute
+        // that keeps every net, one that would join a third terminal refused.
+        let wire = wire_text(&session, "1");
+        assert!(wire.starts_with("wire 1 · ("), "{wire}");
+        assert!(wire.contains("on an unnamed net: R1.2, R2.1"), "{wire}");
+        assert!(wire.contains("splits that net into {R1.2} and {R2.1}") || wire.contains("splits that net into {R2.1} and {R1.2}"), "{wire}");
+        assert!(wire_text(&session, "2").contains("no wire 2"));
+        let elements = elements_text(&session);
+        assert!(elements.contains("1 wire(s)"), "{elements}");
+        assert!(elements.contains("dangling: R2.2"), "{elements}");
+        let preview = join_text(&session, "R1.2", "R2.2");
+        assert!(preview.contains("into one net of 3 terminal(s): R1.2, R2.1, R2.2"), "{preview}");
+        assert!(join_text(&session, "R2.1", "R1.2").contains("already one net"));
+        let (reroute_edit, said) = reroute(&session, "1", "63.5, 40.64", &mut ids).unwrap();
+        assert_eq!(said, "Reroute wire 1 through (63.5, 40.64) mm");
+        let preview = session.preview(&reroute_edit).unwrap();
+        session.apply(preview).unwrap();
+        assert!(elements_text(&session).contains("2 wire(s)"));
+        let after = circuit::bind(&session).unwrap();
+        let (x, y) = (after.sheet.terminal("R1.2").unwrap(), after.sheet.terminal("R2.1").unwrap());
+        let graph = after.sheet.graph();
+        assert_eq!(graph.group_of(x), graph.group_of(y), "the reroute kept the net");
+        session.undo().unwrap();
+        assert!(elements_text(&session).contains("1 wire(s)"), "undo takes the reroute back whole");
     }
 
     /// 10, `wire_from_blank`: in a blank project the sheet tools draw all seven terminals of the

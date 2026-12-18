@@ -41,7 +41,7 @@ use std::sync::Arc;
 use lince_ailuros_package::Item;
 use lince_ailuros_project::check::Report;
 use lince_ailuros_project::jobs::{JobSpec, Plan};
-use lince_ailuros_project::objects::{Link, Quantity};
+use lince_ailuros_project::objects::Quantity;
 use lince_ailuros_project::session::Preview;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::NodeIdx;
@@ -104,6 +104,8 @@ pub(crate) struct Work {
     pub(crate) hole: RefCell<String>,
     /// The sheet proposal inferred from the bench, before any explicit acceptance.
     pub(crate) proposal: RefCell<Option<String>>,
+    /// The board point, nm, the last press on the overhead view fell on: a pointer bend.
+    pub(crate) pointer_nm: Cell<Option<[i64; 2]>>,
     /// The five independent simulation-detail controls of this session.
     pub(crate) detail: super::detail::Detail,
     /// The library editor's draft and its published revisions.
@@ -156,6 +158,7 @@ impl Work {
             progress,
             hole: RefCell::default(),
             proposal: RefCell::default(),
+            pointer_nm: Cell::new(None),
             detail: super::detail::Detail::new(),
             library: super::library::Library::new(),
             sheet: super::sheet::Sheet::new(),
@@ -286,97 +289,6 @@ pub(crate) fn writer(
         contacts.write(&|object| object.key.to_string()),
     );
     Ok(out)
-}
-
-/// The board and the contact table as the session holds them now.
-fn documents(
-    shared: &Rc<super::Shared>,
-) -> Result<
-    (
-        lince_ailuros_project::bench::LayoutDoc,
-        lince_ailuros_project::bench::Contacts,
-    ),
-    String,
-> {
-    use lince_ailuros_project::bench::{Contacts, LayoutDoc};
-    let session = shared.session.borrow();
-    let layout = match session.bytes_of(LAYOUT) {
-        Some(bytes) => serde_json::from_slice::<LayoutDoc>(bytes)
-            .map_err(|e| format!("{LAYOUT} could not be typed: {e}"))?,
-        None => {
-            return Err(format!(
-                "This project has no {LAYOUT} yet. Press Add protoboard to seed an empty board."
-            ));
-        }
-    };
-    let contacts = match session.bytes_of(CONTACTS) {
-        Some(bytes) => Contacts::read(bytes).map_err(|e| e.to_string())?,
-        None => Contacts::new(),
-    };
-    Ok((layout, contacts))
-}
-
-/// What the session's library resolver can say about the parts a proposal stages: the instance
-/// each part already has on the sheet, and the library symbol that instance was placed from.
-///
-/// **The sheet is the resolver.** A placement it already carries states its own `lib_id`, `Value`
-/// and unit, so those are read off the file rather than decided here. A part the sheet has never
-/// carried is left out of both maps: a reference designator, a designator prefix and a typed value
-/// are not a library symbol, and placing a guessed one would give the part pins the circuit does
-/// not have. `Accept sheet` reports each of those by name instead.
-fn library_resolver(
-    shared: &Rc<super::Shared>,
-    sheet: &str,
-) -> Result<
-    (
-        BTreeMap<String, String>,
-        BTreeMap<String, lince_ailuros_project::bench::SymbolChoice>,
-    ),
-    String,
-> {
-    use lince_ailuros_project::bench::SymbolChoice;
-    let mut bound: BTreeMap<String, String> = BTreeMap::new();
-    let mut chosen: BTreeMap<String, SymbolChoice> = BTreeMap::new();
-    let bytes = match shared.session.borrow().bytes_of(sheet) {
-        Some(bytes) => bytes.to_vec(),
-        // A sheet with no staged bytes answers nothing, and that is not a failure: the proposal
-        // then reports every part as unresolved rather than inventing a symbol for it.
-        None => return Ok((bound, chosen)),
-    };
-    let parsed = lince_ecad::kicad::sheet::SheetFile::parse(sheet, &bytes)
-        .map_err(|e| format!("{sheet} could not be read as a sheet: {e}"))?;
-    for instance in parsed.symbols() {
-        if instance.reference.trim().is_empty() {
-            continue;
-        }
-        bound.insert(instance.reference.clone(), instance.uuid.clone());
-        // The codec writes a unit as one byte. A sheet stating a larger one is left unanswered
-        // rather than placed as unit 1, which would be a different symbol unit.
-        if let Ok(unit) = u8::try_from(instance.unit)
-            && unit >= 1
-        {
-            chosen.insert(
-                instance.reference.clone(),
-                SymbolChoice {
-                    lib_id: instance.lib_id.clone(),
-                    value: instance.value.clone(),
-                    unit,
-                },
-            );
-        }
-    }
-    Ok((bound, chosen))
-}
-
-/// The project-relative root sheet a proposal or a label writes to.
-pub(crate) fn sheet_file(shared: &Rc<super::Shared>) -> Option<String> {
-    shared
-        .session
-        .borrow()
-        .sources()
-        .keys()
-        .find(|path| path.ends_with(".kicad_sch"))
-        .cloned()
 }
 
 /// The Protoboard group, the Parts group that stages a part on it, then the Bench group.
@@ -752,8 +664,17 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             } else {
                 format!(", left open: {}", proposal.open.join(", "))
             };
+            // What Accept sheet would write, from scratch identities: nothing is minted or
+            // written here.
+            let accepting = super::sheet::accept(
+                &shared.session.borrow(),
+                &mut lince_ecad::kicad::Identities::seeded("proposal preview"),
+            )
+            .map(|a| a.text())
+            .unwrap_or_else(|why| format!("Accept sheet would write nothing: {why}"));
             let text = format!(
-                "{} inferred terminal group(s) and an initial layout of {} symbol(s){open}",
+                "{} inferred terminal group(s) and an initial layout of {} symbol(s){open} · \
+                 {accepting}",
                 proposal.groups.len(),
                 proposal.symbols.len()
             );
@@ -778,115 +699,18 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 );
             }
             // Only explicit acceptance writes. The proposal is rebuilt from the board and the
-            // contact table as they stand now, turned into the codec's own edits, and applied as
-            // one guarded change set. A codec refusal is surfaced exactly as it is given. Undo
-            // restores the previous staged bytes of every source the change set touched, so an
-            // acceptance is undone as one edit, and the placements, the jumper endpoints and the
-            // physical discrepancy — which live in the board and the contact table — survive it.
-            let staged = match documents(&shared) {
-                Ok(both) => both,
-                Err(why) => return v.say(w, why),
-            };
-            let Some(sheet) = sheet_file(&shared) else {
-                return v.say(
-                    w,
-                    "This project has no root sheet yet. Press Add sheet to seed one; a proposal \
-                     is never written to a sheet that does not exist.",
-                );
-            };
-            let mut proposal = lince_ailuros_project::bench::propose_sheet(&staged.0, &staged.1);
-            // The bindings come from the resolver, never from the board: the contact table has no
-            // library symbol in it.
-            match library_resolver(&shared, &sheet) {
-                Ok((bound, chosen)) => {
-                    proposal.symbols_bound = bound;
-                    proposal.symbols_library = chosen;
+            // contact table as they stand now, as one guarded change set that Undo takes back
+            // whole; the placements, the jumper endpoints and the physical discrepancy live in the
+            // board and the contact table and survive it.
+            let accepted =
+                super::sheet::accept(&shared.session.borrow(), &mut super::identities(&shared));
+            match accepted {
+                Ok(a) if a.wires == 0 => v.say(w, a.text()),
+                Ok(a) => {
+                    let what = format!("Accept sheet · {}", a.text());
+                    super::apply_edit(w, &v, &shared, &what, a.edit);
                 }
-                Err(why) => return v.say(w, why),
-            }
-            // A part the resolver cannot answer for is a missing link, named as the Inspector
-            // names one: the relation that is absent, why, and the editor that would create it.
-            // The acceptance is all or nothing, so it stops here — but it stops saying which part
-            // and which editor, never silently.
-            let unresolved: Vec<Link> = proposal
-                .symbols
-                .keys()
-                .filter(|part| {
-                    !proposal.symbols_bound.contains_key(*part)
-                        && !proposal.symbols_library.contains_key(*part)
-                })
-                .map(|part| Link::Missing {
-                    relation: "symbol",
-                    reason: format!(
-                        "the library resolver has not said which library symbol {part} is \
-                         placed from; the bench knows its sockets, not its pins"
-                    ),
-                    editor: "library",
-                })
-                .collect();
-            if !unresolved.is_empty() {
-                let each = unresolved
-                    .iter()
-                    .map(|link| match link {
-                        Link::Missing {
-                            relation,
-                            reason,
-                            editor,
-                        } => format!(
-                            "{relation} is missing: {reason}. The {editor} editor would \
-                             create the {relation} relation."
-                        ),
-                        // Only absent relations are collected above; a relation that holds
-                        // is not a reason to stop an acceptance.
-                        Link::To { relation, .. } => relation.to_string(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                return v.say(
-                    w,
-                    format!(
-                        "Accept sheet wrote nothing: {} part(s) have no library symbol \
-                         chosen. {each} No identity is invented for them here.",
-                        unresolved.len()
-                    ),
-                );
-            }
-            let open = proposal.open.clone();
-            let edits = proposal.accept(&sheet);
-            if edits.is_empty() {
-                return v.say(
-                    w,
-                    "The proposal writes nothing: the board has no terminal group to put on the \
-                     sheet yet.",
-                );
-            }
-            let mut identities = super::identities(&shared);
-            match lince_ailuros_project::bench::to_kicad(&edits, &mut identities) {
-                Ok(kicad) => {
-                    let batch = lince_ailuros_project::session::Edit::Batch(
-                        kicad
-                            .into_iter()
-                            .map(lince_ailuros_project::session::Edit::Sheet)
-                            .collect(),
-                    );
-                    super::apply_edit(w, &v, &shared, "Accept sheet", batch);
-                    if !open.is_empty() {
-                        v.say(
-                            w,
-                            format!(
-                                "Accepted. {} terminal(s) stay isolated and unresolved: {}. A \
-                                 partly wired prototype is still savable.",
-                                open.len(),
-                                open.join(", ")
-                            ),
-                        );
-                    }
-                }
-                // Verbatim: the codec names the object and the field it cannot write.
-                Err(e) => v.say(
-                    w,
-                    format!("Accept sheet was refused by the sheet codec: {e}"),
-                ),
+                Err(why) => v.say(w, format!("Accept sheet wrote nothing: {why}")),
             }
         });
     }

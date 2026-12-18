@@ -162,13 +162,23 @@ pub(crate) struct Assembly {
     pub(crate) leads: Vec<(String, V3, V3)>,
     /// Each declared jumper: its part reference, its path and its insulation colour.
     pub(crate) jumpers: Vec<(String, Vec<V3>, [u8; 3])>,
+    /// Each drawn jumper's two end holes, in pin order, by its part reference.
+    pub(crate) jumper_ends: Vec<(String, [String; 2])>,
     /// Contact rows whose socket the board does not have.
     pub(crate) unplaced: Vec<String>,
 }
 
 impl Assembly {
-    fn hole(&self, name: &str) -> Option<V3> {
+    pub(crate) fn hole(&self, name: &str) -> Option<V3> {
         self.holes.iter().find(|(n, _)| n == name).map(|(_, p)| *p)
+    }
+
+    /// The jumper with an end in `hole`, and both of its ends.
+    pub(crate) fn wire_of(&self, hole: &str) -> Option<(&str, &[String; 2])> {
+        self.jumper_ends
+            .iter()
+            .find(|(_, ends)| ends.iter().any(|e| e == hole))
+            .map(|(part, ends)| (part.as_str(), ends))
     }
 
     /// The body of the part with a lead in `hole`, if any.
@@ -396,6 +406,7 @@ pub(crate) fn assemble(
         path.push([b[0], b[1], JUMPER_RISE_MM]);
         path.push(b);
         out.jumpers.push((jumper.part.clone(), path, jumper.rgb));
+        out.jumper_ends.push((jumper.part.clone(), ends));
     }
     out
 }
@@ -504,6 +515,25 @@ impl Camera {
         );
     }
 
+    /// The board point under a pixel of the overhead view, as a layout position in nm: where a
+    /// pointer bend lands before it is snapped to the pitch. `None` in the 3D view, whose pixels
+    /// are not one plane.
+    pub(crate) fn board_point(&self, x: f64, y: f64) -> Option<[i64; 2]> {
+        if !self.overhead {
+            return None;
+        }
+        let (r, u, _) = self.basis();
+        let p = add(
+            self.target,
+            add(
+                scale(r, (x - f64::from(VIEW_W) / 2.0) / self.px_per_mm),
+                scale(u, (f64::from(VIEW_H) / 2.0 - y) / self.px_per_mm),
+            ),
+        );
+        // The inverse of `on_board`: the layout's y runs down the board.
+        Some([(p[0] * 1e6).round() as i64, (-p[1] * 1e6).round() as i64])
+    }
+
     pub(crate) fn zoom(&mut self, factor: f64) {
         self.px_per_mm = (self.px_per_mm * factor).clamp(ZOOM.0, ZOOM.1);
     }
@@ -584,6 +614,8 @@ const BODY: [u8; 3] = [70, 110, 160];
 const LEAD: [u8; 3] = [170, 170, 170];
 const EDGE: [u8; 3] = [15, 15, 15];
 const SELECTED: [u8; 3] = [230, 70, 40];
+/// Both ends of the selected wire, drawn over every body so a hidden end is still marked.
+const WIRE_END: [u8; 3] = [250, 200, 40];
 const BAR: [u8; 3] = [240, 240, 240];
 /// How much of a body shows when the view sees through it.
 const SEE_THROUGH_ALPHA: f64 = 0.3;
@@ -819,6 +851,15 @@ fn paint(c: &mut Canvas, a: &Assembly, camera: &Camera, selected: Option<&str>, 
             SELECTED,
             !through,
         );
+    }
+    // A selected wire end marks both of its ends, untested against depth: an end a body hides is
+    // still marked, and `Wire ends` names which one is hidden.
+    if let Some((_, ends)) = selected.and_then(|h| a.wire_of(h)) {
+        for end in ends {
+            if let Some(at) = a.hole(end) {
+                c.ring(camera.project([at[0], at[1], 0.01]), r + 4, WIRE_END, false);
+            }
+        }
     }
     if through {
         for body in &a.bodies {
@@ -1253,6 +1294,12 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             f64::from(from[0]) * f64::from(VIEW_W),
                             f64::from(from[1]) * f64::from(VIEW_H),
                         ];
+                        // Where the press fell on the board, for a wire's next bend: snapped to
+                        // the pitch when the bend is added, never picked by screen distance.
+                        shared
+                            .work
+                            .pointer_nm
+                            .set(camera.board_point(point[0], point[1]));
                         match pick(a, &camera, point, through) {
                             Some(hole) => {
                                 shared.select(

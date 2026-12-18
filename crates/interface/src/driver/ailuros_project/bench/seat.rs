@@ -34,7 +34,7 @@ use lince_ailuros_project::bench::{
     Command, Contacts, LayoutDoc, SheetEdit, Surface, SymbolChoice,
 };
 use lince_ailuros_project::bindings::{Association, Change};
-use lince_ailuros_project::objects::ObjectKey;
+use lince_ailuros_project::objects::{Discipline, ObjectKey, directory};
 use lince_ailuros_project::session::{Edit, Session};
 use lince_ailuros_project::sources::ModelSelection;
 use lince_ecad::kicad::Identities;
@@ -56,8 +56,6 @@ const SHEET_GRID_NM: i64 = 2_540_000;
 const SHEET_GAP_NM: i64 = 10_160_000;
 /// The root sheet's instance path, as the flattened sheet names it.
 const ROOT_PATH: &str = "/";
-/// Where the binding records live: `assembly/bindings.json` and `assembly/bindings/`.
-const BINDINGS: &str = "assembly/bindings";
 
 /// How the staged part is posed: its first lead's hole, its quarter turns and whether it is
 /// turned over.
@@ -375,8 +373,15 @@ fn on_grid(v: i64) -> i64 {
 /// of everything already drawn, so no new pin can land on an existing pin, wire, label or junction
 /// and join it by accident. The sheet need not carry the definition yet: the codec copies it into
 /// `lib_symbols` from the project's library when it places the symbol.
-pub(crate) fn sheet_spots(sheet: &SheetFile, reach_nm: i64, units: usize) -> Vec<[i64; 2]> {
-    let mut right = 0i64;
+pub(crate) fn sheet_spots(
+    sheet: &SheetFile,
+    reach_nm: i64,
+    units: usize,
+    beyond: i64,
+) -> Vec<[i64; 2]> {
+    // `beyond`: the right edge of what the same change set already places, which the staged
+    // sheet does not hold yet.
+    let mut right = beyond.max(0);
     for instance in sheet.symbols() {
         right = right.max(instance.at[0]);
         if let Ok(anchors) = sheet.pin_anchors(instance) {
@@ -407,27 +412,20 @@ pub(crate) fn sheet_spots(sheet: &SheetFile, reach_nm: i64, units: usize) -> Vec
         .collect()
 }
 
-/// The root sheet a placement is written to: the first `.kicad_sch` of the session.
+/// The root sheet a placement is written to: the first `.kicad_sch` under `electronics/`, as its
+/// package path (what `Session::bytes_of` reads).
 pub(crate) fn root_sheet(session: &Session) -> Option<String> {
     session
         .sources()
         .keys()
-        .find(|path| path.ends_with(".kicad_sch"))
+        .find(|path| path.ends_with(".kicad_sch") && codec_name(path).is_some())
         .cloned()
 }
 
-/// Advance `identities` past every identity `text` already holds, so the next one it mints is
-/// fresh for this sheet. The project's identity source restarts per edit; this keeps a second
-/// placement from reusing the first one's UUID.
-fn skip_taken(identities: &mut Identities, text: &str) {
-    loop {
-        let mut probe = identities.clone();
-        if text.contains(&probe.next()) {
-            identities.next();
-        } else {
-            return;
-        }
-    }
+/// The name the sheet codec addresses a package path by: its name inside the KiCad project,
+/// without `electronics/`. A `kicad::edit::Edit` names its file this way; the session maps it back.
+pub(crate) fn codec_name(path: &str) -> Option<&str> {
+    path.strip_prefix(directory(Discipline::Electronics))
 }
 
 /// What one insertion writes, and what it reports.
@@ -449,6 +447,21 @@ pub(crate) fn insertion(
     candidate: &Candidate,
     pose: &Pose,
     identities: &mut Identities,
+) -> Result<Insertion, String> {
+    insertion_beyond(session, layout, contacts, candidate, pose, identities, 0)
+}
+
+/// [`insertion`] for one of several placements in one change set: its symbol units are drawn
+/// right of `beyond`, the right edge of the placements before it, and `contacts` already holds
+/// their leads, so references and seats follow on.
+pub(crate) fn insertion_beyond(
+    session: &Session,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    candidate: &Candidate,
+    pose: &Pose,
+    identities: &mut Identities,
+    beyond: i64,
 ) -> Result<Insertion, String> {
     let part = candidate
         .part
@@ -477,6 +490,9 @@ pub(crate) fn insertion(
         .bytes_of(&file)
         .ok_or_else(|| format!("{file} is not staged"))?;
     let sheet = SheetFile::parse(&file, bytes).map_err(|e| format!("{file} does not read: {e}"))?;
+    let codec_file = codec_name(&file)
+        .ok_or_else(|| format!("{file} is not under electronics/"))?
+        .to_owned();
     let reference = next_reference(
         prefix,
         sheet
@@ -485,21 +501,13 @@ pub(crate) fn insertion(
             .map(|s| s.reference.as_str())
             .chain(contacts.rows().iter().map(|r| r.part.as_str())),
     );
-    let spots = sheet_spots(&sheet, candidate.reach_nm, candidate.units.len());
-    // Every identity this insertion mints is fresh against the sheet and the binding records.
-    let mut text = String::from_utf8_lossy(bytes).into_owned();
-    for (path, staged) in session.sources() {
-        if path.starts_with(BINDINGS) {
-            text.push_str(&String::from_utf8_lossy(&staged.bytes));
-        }
-    }
+    let spots = sheet_spots(&sheet, candidate.reach_nm, candidate.units.len(), beyond);
     let mut edits = Vec::new();
     // The symbol UUID of each unit placed.
     let mut placed: BTreeMap<u8, String> = BTreeMap::new();
     for (unit, at) in candidate.units.iter().zip(spots) {
-        skip_taken(identities, &text);
         let kicad = SheetEdit::PlaceSymbol {
-            file: file.clone(),
+            file: codec_file.clone(),
             part: reference.clone(),
             symbol: None,
             choice: Some(SymbolChoice {
@@ -515,14 +523,12 @@ pub(crate) fn insertion(
         let minted = kicad.change.mints().map(str::to_owned).ok_or_else(|| {
             format!("the sheet codec placed {reference} without minting its symbol identity")
         })?;
-        text.push_str(&minted);
         placed.insert(*unit, minted);
         edits.push(Edit::Sheet(kicad));
     }
     // The occurrence's own placement key, minted apart from any symbol: a binding keeps it when
     // the reference is renamed, and a new symbol given a reused reference gets a new one, so it
     // can never inherit the old occurrence's model.
-    skip_taken(identities, &text);
     let occurrence = identities.next();
     // One port per symbol pin, named by its pin number, each bound to the unit it is drawn in
     // (a pin every unit shares, to the first unit): the records `assembly/bindings` keeps per
@@ -952,7 +958,8 @@ pub(crate) mod tests {
             );
         }
 
-        // A second one is J3, with an identity of its own though the identity source restarts.
+        // A second one is J3, with identities of its own: the session's source never mints one
+        // twice.
         let second = insert(&mut session, "A20");
         assert_eq!(second.reference, "J3");
         let sheet =

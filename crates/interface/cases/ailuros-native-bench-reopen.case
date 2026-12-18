@@ -1,0 +1,60 @@
+# Ailuros 10 · the native bench reopened in a process of its own and its readings repeated
+# (`Workbench.lingua`, the `ailuros_native_bench` row: "Undo, save, reopen and repeat"). It opens
+# the folder `ailuros-native-bench.case` saved: one case is one process, so a genuine relaunch
+# needs the case after it.
+#
+# The reopened project still holds the inserted parts, the accepted sheet and the undone jumper:
+# J1 at A1–A3, R1 at B1/B6, R2 at D2/D7, W1 C2–C6 and W2 C3–C7. J1.2 against RET reads 2.500 V
+# ideal and 1.667 V under a 1 kΩ meter, within 1 mV.
+case ailuros_native_bench_reopen
+after "ailuros_native_bench"
+tags interface ailuros
+timeout 90
+data "ailuros-bench"
+grant write "ailuros-bench/Bench.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-bench/Bench.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Bench.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Bench · revision *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0
+
+# The parts the bench seated are still in their holes, and still in the library.
+wait for group "Parts" in "Ailuros Project"
+wait for label "Library search" in "Ailuros Project" value "2 of 2 part(s) match every part"
+wait for button "Hole A2" in "Ailuros Project"
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+type "A1"
+key Enter
+wait for label "Placement preview" in "Ailuros Project" value "*blocked by J1.1*"
+key Escape
+wait for label "Placement status" in "Ailuros Project" value "placement cancelled: nothing was written"
+
+# Repeat: the same contacts resolve to the same three groups and the same readings.
+click field "Contact" in "Ailuros Project"
+key Ctrl+A
+type "A2"
+click button "Compare wiring" in "Ailuros Project"
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "Probe load" in "Ailuros Project"
+type "1 kΩ"
+key Enter
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+tree

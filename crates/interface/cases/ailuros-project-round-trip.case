@@ -10,7 +10,7 @@
 case ailuros_project_round_trip
 covers ailuros-project-format
 tags interface ailuros
-timeout 60
+timeout 150
 data "ailuros-round-trip"
 grant create "ailuros-round-trip/Head.ailuros"
 
@@ -25,30 +25,160 @@ click button "New project" in "Ailuros Project"
 wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 
-# One empty, valid source for the chosen editor.
+# Two library parts, authored in New component: J1_Test, three through-hole pads down one column
+# (pins 1 VIN, 2 SENSE, 3 RET), and R_1k, two through-hole pads 12.7 mm apart (pins 1 A, 2 B).
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "J1_Test · *"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "SENSE"
+click button "Add pin" in "Ailuros Project"
+click button "Draw body" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "RET"
+click button "Add pin" in "Ailuros Project"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "5.08"
+click button "Add pad" in "Ailuros Project"
+click button "Measured outline" in "Ailuros Project"
+click field "Power limit" in "Ailuros Project"
+type "250 mW"
+click button "Enter limits" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol J1_Test (3 pins)*"
+click field "New component name" in "Ailuros Project"
+key Ctrl+A
+type "R_1k"
+click field "Reference prefix" in "Ailuros Project"
+key Ctrl+A
+type "R"
+click button "New component" in "Ailuros Project"
+wait for label "Component draft" in "Ailuros Project" value "R_1k · *"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "A"
+click button "Add pin" in "Ailuros Project"
+click field "Symbol pin number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Symbol pin name" in "Ailuros Project"
+key Ctrl+A
+type "B"
+click field "Symbol pin side" in "Ailuros Project"
+key Ctrl+A
+type "right"
+click button "Add pin" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "rect"
+click field "Pad Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add pad" in "Ailuros Project"
+click field "Pad number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Pad shape" in "Ailuros Project"
+key Ctrl+A
+type "circle"
+click field "Pad X" in "Ailuros Project"
+key Ctrl+A
+type "12.7"
+click button "Add pad" in "Ailuros Project"
+click field "Outline width" in "Ailuros Project"
+key Ctrl+A
+type "15.24"
+click field "Outline height" in "Ailuros Project"
+key Ctrl+A
+type "2.54"
+click field "Outline X" in "Ailuros Project"
+key Ctrl+A
+type "6.35"
+click field "Outline Y" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Measured outline" in "Ailuros Project"
+click button "Enter limits" in "Ailuros Project"
+click button "Preview in new sheet" in "Ailuros Project"
+click button "Accept library edit" in "Ailuros Project"
+wait for label "Project library" in "Ailuros Project" value "*symbol R_1k (2 pins)*"
+
+# One empty, valid source for the chosen editor, and the board.
 click button "Add" in "Ailuros Project"
 wait for button "Add sheet" in "Ailuros Project"
 click button "Add sheet" in "Ailuros Project"
 wait for group "Sheet" in "Ailuros Project"
-
-# Draw the divider: two 1 kΩ resistors and the three-contact header, by typed quantity.
-click field "Contact" in "Ailuros Project"
-type "B1"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
-wait for label "Selected object" in "Ailuros Project" other ""
-click field "Contact" in "Ailuros Project"
-type "D2"
-click field "Component value" in "Ailuros Project"
-type "1 kΩ"
-
-# Wire the contacts: VIN J1.1/R1.1, SENSE J1.2/R1.2/R2.1, RET J1.3/R2.2.
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
 wait for group "Bench" in "Ailuros Project"
+
+# Seat the divider: J1 at A1–A3 (three quarter turns), R1 at B1/B6 and R2 at D2/D7. Each
+# insertion stages its symbol on the sheet and its leads on the board together.
+click button "Part J1_Test · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+type "A1"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J1: pin 1 → A1, pin 2 → A2, pin 3 → A3"
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "B1"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R1: pin 1 → B1, pin 2 → B6"
+click button "Part R_1k · project library Ailuros" in "Ailuros Project"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "D2"
+key Enter
+click button "Insert part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "inserted R_1k as R2: pin 1 → D2, pin 2 → D7"
+
+# Wire the contacts: VIN J1.1/R1.1 share row 1, SENSE joins J1.2/R2.1 (row 2) to R1.2 (row 6)
+# through W1 C2–C6, and RET joins J1.3 (row 3) to R2.2 (row 7) through W2 C3–C7.
 click field "Contact" in "Ailuros Project"
 type "C2"
 click field "Contact" in "Ailuros Project"
 type "C6"
+click field "Contact" in "Ailuros Project"
+type "C3"
+click field "Contact" in "Ailuros Project"
+type "C7"
 click button "Propose sheet from bench" in "Ailuros Project"
 wait for button "Accept sheet" in "Ailuros Project"
 click button "Accept sheet" in "Ailuros Project"
@@ -58,7 +188,9 @@ wait for label "Terminal groups" in "Ailuros Project" number 3
 click button "As wired" in "Ailuros Project"
 click button "Attach meter" in "Ailuros Project"
 click field "Contact" in "Ailuros Project"
+key Ctrl+A
 type "A2"
+click button "Compare wiring" in "Ailuros Project"
 click button "Run simulation" in "Ailuros Project"
 wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
 wait for label "What supports it?" in "Ailuros Project" other ""

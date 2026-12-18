@@ -50,6 +50,26 @@
 //! `Board bindings` follows each hardware binding to the pad its sheet pin answers to, and says
 //! whether the layout fields it stored still name that pad ([`bindings_text`]).
 //!
+//! **Routing by selection** (11, "Route by selecting a net or pad"). `Route selection` routes
+//! the picked pad to the nearest pad of its net its copper does not reach yet; with a track or
+//! via picked instead, or else the `Net` typed, it lays every remaining connection of that net
+//! ([`route_selection`], [`tracks`]): straight, then with one bend, then through a via, on the
+//! first path that keeps [`ROUTER`]'s clearance from other nets, unplated holes and slots, the
+//! edge and keepouts, pushing free tracks of other nets aside when that clears it. `Remaining
+//! connections` names, after every edit, what each net still needs, read from copper contact
+//! alone, and the drawing draws each as a straight green line. `Pick track` selects the track or
+//! via under `Track X`, `Track Y` (on `Track layer` when typed); `Lock track`, `Unlock track`,
+//! `Remove track`, `Bend track`, `Drag track` and `Push aside` act on it, or on its whole route
+//! when `Scope` is `route` ([`track_op`]); a locked track is never moved, pushed or removed. A
+//! typed end of `Add track`, a bend and a drag target is caught by a pad, a via or a track end,
+//! else by the `Snap grid` ([`snapped`]). Each is one guarded edit the project's Undo takes back whole.
+//!
+//! **Pours and keepouts.** `Add pour` pours the `Pour net` over the `Pour shape` on the `Pour
+//! layers`, filled clear of other nets and joined to its own pads by thermal spokes ([`pour`]);
+//! `Add keepout` forbids what `Forbid` lists inside the shape; `Remove zone` removes the one
+//! holding `Track X`, `Track Y`. Every edit that moves copper refills the pours it leaves out of
+//! date, `Refill pours` refills them by hand, and `Pours` says whether each fill matches.
+//!
 //! `Preview sheet changes` reads what the sheet now asks of the board and holds the proposal that
 //! brings the board to it ([`lince_ecad::kicad::update`]); `Sheet changes` names every addition,
 //! removal, rename, changed value, footprint and pad net, every net renamed with its tracks, the
@@ -95,7 +115,7 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_ecad::kicad::board::{BoardFile, DiscrepancyKind, PadRef};
+use lince_ecad::kicad::board::{BoardFile, DiscrepancyKind, Keepout, PadRef, PourSettings};
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::local_terminal;
 use lince_ecad::kicad::edit::{self as kicad_edit, Change, EdgeShape, Target};
@@ -104,6 +124,7 @@ use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, Stack, route_net};
 use lince_ecad::kicad::footprint::{Drill, DrillHole, Pad, PadKind, PadShape};
 use lince_ecad::kicad::frame;
+use lince_ecad::kicad::{pour, tracks};
 use lince_ecad::kicad::update;
 use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm, rotate};
 use lince_ecad::routing::{self, View};
@@ -123,6 +144,8 @@ const EDGE: [u8; 4] = [210, 210, 215, 255];
 const FRONT: [u8; 4] = [196, 140, 72, 255];
 const BACK: [u8; 4] = [90, 140, 200, 255];
 const PICKED: [u8; 4] = [236, 120, 110, 255];
+/// A remaining connection, drawn straight from pad to pad.
+const RATS: [u8; 4] = [150, 220, 150, 255];
 
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     let column = look::column(w, row, 2.);
@@ -735,6 +758,40 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // Route by selecting: the picked pad to the nearest pad of its net its copper does not
+        // reach, or every remaining connection of the selected track's net or of the Net typed.
+        let v = view.clone();
+        look::button(w, row, "Route selection", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let [named, wide] = [net, track].map(|f| look::field_text(w, f));
+            let routed = (|| -> Result<_, String> {
+                let (path, name, board) = the_board(&shared)?;
+                let selected = shared.selected().map(|o| o.key);
+                route_selection(
+                    &board,
+                    &name,
+                    &path,
+                    selected.as_ref(),
+                    &named,
+                    length("track width", &wide)?,
+                    &mut Identities::fresh(),
+                )
+            })();
+            match routed {
+                Err(why) => v.say(w, format!("Not routed: {why}")),
+                Ok((edits, said)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &said,
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    {
         let v = view.clone();
         look::button(w, row, "Remove via", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -766,6 +823,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         field(w, row, "Track to X", "", 50.),
         field(w, row, "Track to Y", "", 50.),
     ];
+    let grid = field(w, row, "Snap grid", SNAP_GRID, 50.);
     {
         let v = view.clone();
         look::button(w, row, "Add track", move |w| {
@@ -773,11 +831,25 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let t = ends.map(|f| look::field_text(w, f));
-            let [named, layer, wide] = [net, first, track].map(|f| look::field_text(w, f));
+            let [named, layer, wide, spacing] =
+                [net, first, track, grid].map(|f| look::field_text(w, f));
             let laid = the_board(&shared).and_then(|(_, name, board)| {
+                // Each end is caught by a pad, a via or a track end near it, else by the grid.
                 let ends = [
-                    [length("track from x", &t[0])?, length("track from y", &t[1])?],
-                    [length("track to x", &t[2])?, length("track to y", &t[3])?],
+                    snapped(
+                        &board,
+                        [length("track from x", &t[0])?, length("track from y", &t[1])?],
+                        layer.trim(),
+                        &spacing,
+                    )?
+                    .at,
+                    snapped(
+                        &board,
+                        [length("track to x", &t[2])?, length("track to y", &t[3])?],
+                        layer.trim(),
+                        &spacing,
+                    )?
+                    .at,
                 ];
                 let width = length("track width", &wide)?;
                 let edit = add_track(
@@ -809,6 +881,189 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     Edit::Sheet(edit),
                 ),
             }
+        });
+    }
+
+    // Pick a track or a via, then lock, unlock, remove, bend, drag or push aside it or its whole
+    // route; each is one guarded edit the project's Undo takes back whole.
+    let row = look::wrap_row(w, section);
+    let track_x = field(w, row, "Track X", "", 50.);
+    let track_y = field(w, row, "Track Y", "", 50.);
+    let track_layer = field(w, row, "Track layer", "", 50.);
+    let scope = field(w, row, "Scope", "track", 50.);
+    let to_x = field(w, row, "To X", "", 50.);
+    let to_y = field(w, row, "To Y", "", 50.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Pick track", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let t = [track_x, track_y, track_layer].map(|f| look::field_text(w, f));
+            let picked = (|| -> Result<(ObjectRef, String), String> {
+                let (path, _, board) = the_board(&shared)?;
+                let at = [length("track x", &t[0])?, length("track y", &t[1])?];
+                let (uuid, words) = pick_track(&board, at, &t[2])?;
+                let object = ObjectRef::new(
+                    shared.project.clone(),
+                    Vec::new(),
+                    Discipline::Electronics,
+                    ObjectKey::Copper { board: path, uuid },
+                )
+                .map_err(|e| e.to_string())?;
+                Ok((object, words))
+            })();
+            match picked {
+                Err(why) => v.say(w, format!("Nothing picked: {why}")),
+                Ok((object, words)) => {
+                    shared.select(w, Some(object));
+                    v.say(w, format!("Picked {words}."));
+                }
+            }
+        });
+    }
+    for op in [
+        TrackOp::Lock,
+        TrackOp::Unlock,
+        TrackOp::Remove,
+        TrackOp::Bend,
+        TrackOp::Drag,
+        TrackOp::Push,
+    ] {
+        let v = view.clone();
+        look::button(w, row, op.label(), move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let [gx, gy, layer, scoped, tx, ty, spacing] =
+                [track_x, track_y, track_layer, scope, to_x, to_y, grid]
+                    .map(|f| look::field_text(w, f));
+            let typed = TrackTyped {
+                grab: [gx, gy],
+                layer,
+                scope: scoped,
+                to: [tx, ty],
+                grid: spacing,
+            };
+            let made = (|| -> Result<_, String> {
+                let (path, name, board) = the_board(&shared)?;
+                let uuid = selected_copper(&shared, &path)
+                    .ok_or("pick a track or a via first, with Pick track")?;
+                track_op(op, &board, &name, &uuid, &typed, &mut Identities::fresh())
+            })();
+            match made {
+                Err(why) => v.say(w, format!("{} refused: {why}", op.label())),
+                Ok((edits, said)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &said,
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+
+    // Copper pours with thermal reliefs, and keepouts.
+    let row = look::wrap_row(w, section);
+    let pour_net = field(w, row, "Pour net", "RET", 60.);
+    let pour_layers = field(w, row, "Pour layers", "F.Cu", 70.);
+    let pour_shape = field(w, row, "Pour shape", "0,0; 40,25", 140.);
+    let forbid = field(w, row, "Forbid", "tracks, vias, pours", 140.);
+    for (label, keep) in [("Add pour", false), ("Add keepout", true)] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let [named, layers, shape, forbids] =
+                [pour_net, pour_layers, pour_shape, forbid].map(|f| look::field_text(w, f));
+            let made = the_board(&shared).and_then(|(_, name, board)| {
+                let mut ids = Identities::fresh();
+                if keep {
+                    add_keepout(&board, &name, &layers, &shape, &forbids, &mut ids)
+                } else {
+                    add_pour(&board, &name, &named, &layers, &shape, &mut ids)
+                }
+            });
+            let what = if keep {
+                format!("Add a keepout on {} forbidding {}", layers.trim(), forbids.trim())
+            } else {
+                format!("Pour {} on {}", named.trim(), layers.trim())
+            };
+            match made {
+                Err(why) => v.say(w, format!("{label} refused: {why}")),
+                Ok(edits) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &what,
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Refill pours", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let made = the_board(&shared).and_then(|(_, name, board)| refill_pours(&board, &name));
+            match made {
+                Err(why) => v.say(w, format!("Not refilled: {why}")),
+                Ok((edits, said)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &said,
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    {
+        // The zone whose outline holds the Track X, Track Y point.
+        let v = view.clone();
+        look::button(w, row, "Remove zone", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let t = [track_x, track_y].map(|f| look::field_text(w, f));
+            let made = the_board(&shared).and_then(|(_, name, board)| {
+                let at = [length("track x", &t[0])?, length("track y", &t[1])?];
+                remove_zone(&board, &name, at)
+            });
+            match made {
+                Err(why) => v.say(w, format!("No zone removed: {why}")),
+                Ok((edits, what)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Remove {what}"),
+                    Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    for (label, of) in [
+        (
+            "Remaining connections",
+            tracks::remaining_text as fn(&BoardFile) -> String,
+        ),
+        ("Pours", |board: &BoardFile| pour::pours_text(board, ROUTER.edge)),
+    ] {
+        let v = view.clone();
+        look::status(w, section, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                None => "no board yet".to_owned(),
+                Some(Err(why)) => format!("the board cannot be read: {why}"),
+                Some(Ok((_, _, board))) => of(&board),
+            })
         });
     }
 
@@ -1312,6 +1567,417 @@ pub(super) fn add_track(
             uuid: ids.next(),
         },
     })
+}
+
+/// The limits the board editor routes, pushes aside and pours by: [`LIMITS`]' clearance between
+/// nets and to an unplated hole, and its distance from the edge.
+pub(super) const ROUTER: tracks::Rules = tracks::Rules {
+    clearance: LIMITS.clearance,
+    edge: LIMITS.edge,
+};
+
+/// The snap grid a typed point falls on when no pad, via or track end catches it, mm: every
+/// coordinate of the divider (a 2.54 mm pitch) lies on it.
+const SNAP_GRID: &str = "0.02";
+
+/// The track or via the one selection names on board `path`, by its identity.
+fn selected_copper(shared: &Shared, path: &str) -> Option<String> {
+    match shared.selected()?.key {
+        ObjectKey::Copper { board, uuid } if board == path => Some(uuid),
+        _ => None,
+    }
+}
+
+/// `at` as `snap` catches it on `layer` (any copper layer when blank) and the typed `grid` in mm
+/// ([`tracks::snap`]).
+pub(super) fn snapped(
+    board: &BoardFile,
+    at: Point,
+    layer: &str,
+    grid: &str,
+) -> Result<tracks::Snapped, String> {
+    let grid = length("snap grid", grid)?;
+    let layer = layer.trim();
+    tracks::snap(board, at, (!layer.is_empty()).then_some(layer), grid)
+}
+
+/// `Route selection`: the selected pad routed to the nearest pad of its net its copper does not
+/// reach yet ([`tracks::route_pad`]); with a track or via selected, or else the typed `net`, every
+/// remaining connection of that net ([`tracks::route_net`]). The edits and what was laid.
+pub(super) fn route_selection(
+    board: &BoardFile,
+    name: &str,
+    path: &str,
+    selected: Option<&ObjectKey>,
+    net: &str,
+    width: i64,
+    ids: &mut Identities,
+) -> Result<(Vec<kicad_edit::Edit>, String), String> {
+    let net_of = |uuid: &str| {
+        board
+            .segments()
+            .iter()
+            .find(|s| s.uuid == uuid)
+            .and_then(|s| s.net.clone())
+            .or_else(|| {
+                board
+                    .vias()
+                    .iter()
+                    .find(|v| v.uuid == uuid)
+                    .and_then(|v| v.net.clone())
+            })
+    };
+    let net = match selected {
+        Some(ObjectKey::BoardPad {
+            board: on,
+            footprint,
+            pad,
+        }) if on == path => {
+            let pad = PadRef {
+                footprint: footprint.clone(),
+                pad: pad.clone(),
+            };
+            return tracks::route_pad(board, name, &pad, width, ROUTER, ids)
+                .map(|(edits, said)| (edits, format!("Route {said}")));
+        }
+        Some(ObjectKey::Copper { board: on, uuid }) if on == path => net_of(uuid)
+            .ok_or_else(|| "the selected copper carries no net to route".to_owned())?,
+        _ if net.trim().is_empty() => {
+            return Err("select a pad or a track, or name the Net to route".to_owned());
+        }
+        _ => net.trim().to_owned(),
+    };
+    let (edits, lines) = tracks::route_net(board, name, &net, width, ROUTER, ids)?;
+    Ok((edits, format!("Route {}", lines.join("; "))))
+}
+
+/// The track or via under `at` on `layer` (any copper layer when blank): its identity and what
+/// it is.
+pub(super) fn pick_track(
+    board: &BoardFile,
+    at: Point,
+    layer: &str,
+) -> Result<(String, String), String> {
+    let layer = layer.trim();
+    let item = tracks::copper_at(board, at, (!layer.is_empty()).then_some(layer))?;
+    let uuid = match item {
+        lince_ecad::kicad::board::ItemRef::Segment(u)
+        | lince_ecad::kicad::board::ItemRef::Via(u)
+        | lince_ecad::kicad::board::ItemRef::Arc(u) => u,
+        _ => return Err("only a track or a via is picked here".to_owned()),
+    };
+    let words = tracks::named(board, &uuid);
+    Ok((uuid, words))
+}
+
+/// What a track button does to the picked track, via or route.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TrackOp {
+    Lock,
+    Unlock,
+    Remove,
+    Bend,
+    Drag,
+    Push,
+}
+
+impl TrackOp {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Lock => "Lock track",
+            Self::Unlock => "Unlock track",
+            Self::Remove => "Remove track",
+            Self::Bend => "Bend track",
+            Self::Drag => "Drag track",
+            Self::Push => "Push aside",
+        }
+    }
+}
+
+/// The track row as typed: the point a track was picked at (`Track X`, `Track Y`), its `Track
+/// layer`, the `Scope` (`track` or `route`), the point it is bent or dragged to (`To X`, `To Y`)
+/// and the `Snap grid` in mm.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct TrackTyped {
+    pub grab: [String; 2],
+    pub layer: String,
+    pub scope: String,
+    pub to: [String; 2],
+    pub grid: String,
+}
+
+/// The edits one track button makes on the track or via `uuid` of `board` (the KiCad file
+/// `name`), and the words for them: lock or unlock it or its whole route, remove it or its route,
+/// bend it at the snapped `To` point, drag it, its via or its route from the `Track` point to the
+/// snapped `To` point, or push aside what comes within clearance of it ([`tracks`]).
+pub(super) fn track_op(
+    op: TrackOp,
+    board: &BoardFile,
+    name: &str,
+    uuid: &str,
+    typed: &TrackTyped,
+    ids: &mut Identities,
+) -> Result<(Vec<kicad_edit::Edit>, String), String> {
+    let scope = tracks::Scope::parse(&typed.scope)?;
+    let what = tracks::named(board, uuid);
+    let point = |p: &[String; 2], whence: &str| -> Result<Point, String> {
+        Ok([
+            length(&format!("{whence} x"), &p[0])?,
+            length(&format!("{whence} y"), &p[1])?,
+        ])
+    };
+    let pushed = |said: Vec<String>| {
+        if said.is_empty() {
+            String::new()
+        } else {
+            format!("; {}", said.join("; "))
+        }
+    };
+    match op {
+        TrackOp::Lock | TrackOp::Unlock => {
+            let edits = tracks::set_locked(board, name, uuid, scope, op == TrackOp::Lock)?;
+            let n = edits.len();
+            let verb = if op == TrackOp::Lock { "Lock" } else { "Unlock" };
+            Ok((edits, format!("{verb} {n} item(s): {what}")))
+        }
+        TrackOp::Remove => {
+            let (edits, n) = tracks::remove(board, name, uuid, scope, ROUTER)?;
+            Ok((edits, format!("Remove {n} item(s): {what}")))
+        }
+        TrackOp::Bend => {
+            let at = snapped(board, point(&typed.to, "to")?, &typed.layer, &typed.grid)?;
+            let (edits, said) = tracks::bend(board, name, uuid, at.at, ROUTER, ids)?;
+            Ok((
+                edits,
+                format!(
+                    "Bend {what} at ({}, {}) mm, caught by {}{}",
+                    nm_to_mm(at.at[0]),
+                    nm_to_mm(at.at[1]),
+                    at.by,
+                    pushed(said)
+                ),
+            ))
+        }
+        TrackOp::Drag => {
+            let grab = point(&typed.grab, "track")?;
+            let to = snapped(board, point(&typed.to, "to")?, &typed.layer, &typed.grid)?;
+            let (edits, said) =
+                tracks::drag(board, name, uuid, scope, grab, to.at, ROUTER, ids)?;
+            Ok((
+                edits,
+                format!(
+                    "Drag {what} to ({}, {}) mm, caught by {}{}",
+                    nm_to_mm(to.at[0]),
+                    nm_to_mm(to.at[1]),
+                    to.by,
+                    pushed(said)
+                ),
+            ))
+        }
+        TrackOp::Push => {
+            let (edits, said) = tracks::push(board, name, uuid, scope, ROUTER, ids)?;
+            Ok((edits, format!("Push aside from {what}{}", pushed(said))))
+        }
+    }
+}
+
+/// The copper layers a typed `Pour layers` names: `all`, or layer names separated by commas.
+fn zone_layers(board: &BoardFile, text: &str) -> Result<Vec<String>, String> {
+    let copper = board.copper_layers();
+    if text.trim() == "all" {
+        return Ok(copper);
+    }
+    let named: Vec<String> = text
+        .split(',')
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty())
+        .collect();
+    if named.is_empty() {
+        return Err("name the copper layers, such as F.Cu, or all".to_owned());
+    }
+    if let Some(stray) = named.iter().find(|l| !copper.contains(l)) {
+        return Err(format!(
+            "{stray} is not a copper layer of this board; its stack is {}",
+            copper.join(", ")
+        ));
+    }
+    Ok(named)
+}
+
+/// The outline of a typed shape as a zone takes it: a rectangle's four corners, a polygon's
+/// points, or a circle as 48 points on it.
+fn zone_outline(shape: &EdgeShape) -> Vec<Point> {
+    match shape {
+        EdgeShape::Rect { start, end } => {
+            vec![*start, [end[0], start[1]], *end, [start[0], end[1]]]
+        }
+        EdgeShape::Circle { center, radius } => (0..48_i32)
+            .map(|k| {
+                let a = f64::from(k) * std::f64::consts::PI / 24.0;
+                let r = *radius as f64;
+                [
+                    center[0] + (r * a.cos()).round() as i64,
+                    center[1] + (r * a.sin()).round() as i64,
+                ]
+            })
+            .collect(),
+        EdgeShape::Poly(points) => points.clone(),
+    }
+}
+
+/// `Add pour`: a copper pour of `net` over the typed `Shape` on the typed layers, filled as KiCad
+/// fills it ([`pour`]), with every other pour refilled around it. Refused when no pad carries the
+/// net, a layer is not copper or the shape encloses nothing.
+pub(super) fn add_pour(
+    board: &BoardFile,
+    name: &str,
+    net: &str,
+    layers: &str,
+    shape: &str,
+    ids: &mut Identities,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    let net = net.trim();
+    if net.is_empty() {
+        return Err("a pour carries a net; give the Pour net".to_owned());
+    }
+    if !board.placements().iter().any(|p| p.nets.values().any(|n| n == net)) {
+        return Err(format!("no pad of this board carries {net}, so a pour of it joins nothing"));
+    }
+    let zone = pour::ZoneDraft {
+        net: Some(net.to_owned()),
+        layers: zone_layers(board, layers)?,
+        outline: zone_outline(&typed_shape(shape)?),
+        keepout: None,
+        settings: PourSettings::default(),
+        fills: Vec::new(),
+    };
+    let edit = kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Root,
+        change: Change::AddZone {
+            zone,
+            uuid: ids.next(),
+        },
+    };
+    pour::with_refill(board, name, vec![edit], ROUTER.edge)
+}
+
+/// `Add keepout`: a rule area over the typed `Shape` on the typed layers that forbids what
+/// `Forbid` lists (`tracks`, `vias`, `pads`, `pours`, `footprints`, separated by commas), with
+/// every pour refilled clear of it.
+pub(super) fn add_keepout(
+    board: &BoardFile,
+    name: &str,
+    layers: &str,
+    shape: &str,
+    forbid: &str,
+    ids: &mut Identities,
+) -> Result<Vec<kicad_edit::Edit>, String> {
+    let mut keepout = Keepout::default();
+    for word in forbid.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+        match word {
+            "tracks" => keepout.tracks = true,
+            "vias" => keepout.vias = true,
+            "pads" => keepout.pads = true,
+            "pours" => keepout.copperpour = true,
+            "footprints" => keepout.footprints = true,
+            other => {
+                return Err(format!(
+                    "a keepout forbids tracks, vias, pads, pours or footprints, not {other:?}"
+                ));
+            }
+        }
+    }
+    if keepout == Keepout::default() {
+        return Err("a keepout forbids something; list it in Forbid".to_owned());
+    }
+    let zone = pour::ZoneDraft {
+        net: None,
+        layers: zone_layers(board, layers)?,
+        outline: zone_outline(&typed_shape(shape)?),
+        keepout: Some(keepout),
+        settings: PourSettings::default(),
+        fills: Vec::new(),
+    };
+    let edit = kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Root,
+        change: Change::AddZone {
+            zone,
+            uuid: ids.next(),
+        },
+    };
+    pour::with_refill(board, name, vec![edit], ROUTER.edge)
+}
+
+/// `Remove zone`: the smallest pour or keepout whose outline holds `at`, with the pours
+/// refilled, and what it was. Refused when none holds it or it is locked.
+pub(super) fn remove_zone(
+    board: &BoardFile,
+    name: &str,
+    at: Point,
+) -> Result<(Vec<kicad_edit::Edit>, String), String> {
+    // The smallest zone holding the point: a keepout drawn over a pour is found inside it.
+    let contour = |z: &lince_ecad::kicad::board::Zone| frame::Contour {
+        points: z.outline.clone(),
+        items: Vec::new(),
+    };
+    let zone = board
+        .zones()
+        .iter()
+        .filter(|z| contour(z).contains(at))
+        .min_by_key(|z| contour(z).area())
+        .ok_or_else(|| {
+            format!(
+                "no pour or keepout holds ({}, {}) mm",
+                nm_to_mm(at[0]),
+                nm_to_mm(at[1])
+            )
+        })?;
+    let what = match (&zone.keepout, &zone.net) {
+        (Some(_), _) => format!("the keepout on {}", zone.layers.join(", ")),
+        (None, net) => format!(
+            "the {} pour on {}",
+            net.as_deref().unwrap_or("unnamed"),
+            zone.layers.join(", ")
+        ),
+    };
+    if zone.locked {
+        return Err(format!("{what} is locked"));
+    }
+    let edit = kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Zone {
+            uuid: zone.uuid.clone(),
+        },
+        change: Change::RemoveZone,
+    };
+    Ok((pour::with_refill(board, name, vec![edit], ROUTER.edge)?, what))
+}
+
+/// `Refill pours`: every pour whose fill no longer matches its copper, filled afresh. Refused
+/// when every fill already matches.
+pub(super) fn refill_pours(
+    board: &BoardFile,
+    name: &str,
+) -> Result<(Vec<kicad_edit::Edit>, String), String> {
+    let (edits, all) = pour::refill(board, name, ROUTER.edge)?;
+    if edits.is_empty() {
+        return Err(if all.is_empty() {
+            "the board has no pour".to_owned()
+        } else {
+            "every pour's fill already matches its copper".to_owned()
+        });
+    }
+    let said: Vec<String> = all
+        .iter()
+        .filter(|r| r.changed)
+        .map(|r| {
+            let rects: usize = r.layers.iter().map(|(_, n)| n).sum();
+            format!("{} in {rects} rectangle(s)", r.net)
+        })
+        .collect();
+    Ok((edits, format!("Refill {}", said.join(", "))))
 }
 
 /// `pads` by the name a builder reads them by (`J1.2`), sorted and joined.
@@ -2115,7 +2781,9 @@ pub(super) fn pose_part(
 
 /// The board seen from the front (left) and from the back (right, mirrored left to right), with
 /// every `picked` pad boxed on each face it is on. The outline and every cutout are drawn as the
-/// frame chains them, and an unplated hole as a ring in the outline's colour on both faces.
+/// frame chains them, and an unplated hole as a ring in the outline's colour on both faces. A
+/// pour's outline is drawn in its face's colour, a keepout's in the outline's, and each remaining
+/// connection as a straight green line from pad to pad.
 pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
     let mut canvas = Canvas::new(DRAWING);
     let Ok((contour, cutouts)) = frame::outline(board) else {
@@ -2127,6 +2795,7 @@ pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
         copper.first().cloned().unwrap_or_default(),
         copper.last().cloned().unwrap_or_default(),
     );
+    let left = tracks::remaining(board).unwrap_or_default();
     for (centre, layer, mirrored) in [(120, &front_layer, false), (360, &back_layer, true)] {
         let fit = Fit::new(low, high, [220., 180.], [centre, 100], false);
         let at = |p: Point| {
@@ -2151,6 +2820,20 @@ pub(super) fn draw(board: &BoardFile, picked: &[PadRef]) -> Arc<[u8]> {
             let c = at(via.at);
             canvas.disc(c, fit.length(via.size / 2).max(2), colour, false);
             canvas.plot(c[0], c[1], colour);
+        }
+        // A pour's outline in the face's colour, a keepout's in the edge's.
+        for zone in board.zones() {
+            if !zone.copper_layers(&copper).contains(layer) {
+                continue;
+            }
+            let ink = if zone.keepout.is_some() { EDGE } else { colour };
+            let n = zone.outline.len();
+            for k in 0..n {
+                canvas.line(at(zone.outline[k]), at(zone.outline[(k + 1) % n]), ink);
+            }
+        }
+        for c in &left {
+            canvas.line(at(c.ends[0]), at(c.ends[1]), RATS);
         }
         for placement in board.placements() {
             for pad in &placement.footprint.pads {
@@ -3036,5 +3719,353 @@ mod tests {
         apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
         let after = update_text(&propose_update(&session).unwrap_or_else(|e| panic!("{e}")));
         assert!(after.starts_with("the board agrees with the sheet"), "{after}");
+    }
+
+    /// The edits a board operation made, applied as one guarded edit.
+    fn apply_all(session: &mut Session, edits: Vec<kicad_edit::Edit>) {
+        apply(session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+    }
+
+    fn remaining_of(session: &Session) -> String {
+        tracks::remaining_text(&board_in(session))
+    }
+
+    fn uuid_of_part(board: &BoardFile, reference: &str) -> String {
+        board
+            .placements()
+            .iter()
+            .find(|p| p.reference() == Some(reference))
+            .expect("the card places it")
+            .uuid
+            .clone()
+    }
+
+    fn typed(scope: &str) -> TrackTyped {
+        TrackTyped {
+            scope: scope.to_owned(),
+            grid: SNAP_GRID.to_owned(),
+            ..TrackTyped::default()
+        }
+    }
+
+    /// 11, "Route by selecting a net or pad … Show remaining connections from actual copper contact
+    /// after every edit", on the saved card. With the SENSE via removed, copper contact leaves J1.2
+    /// on its own piece; by hand from Divider.lingua's coordinates the nearest pad of SENSE beyond
+    /// it is R1.2, 11 mm along y = 7.54 mm (R2.1 is 20 mm away), and B.Cu is the one layer both
+    /// reach (R1 is a surface part on the back). Picking J1.2 and routing the selection lays that
+    /// one track and the copper forms the card's three groups again. Removing the whole VIN route
+    /// and routing the net VIN by name does the same for J1.1 – R1.1, and Undo takes it back.
+    #[test]
+    fn a_selected_pad_or_net_is_routed_from_what_copper_contact_leaves() {
+        let mut session = card();
+        assert_eq!(remaining_of(&session), "none: every net is joined in copper");
+        let (edit, _) = remove_via(&board_in(&session), CARD_NAME, [16_000_000, 7_540_000])
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Sheet(edit));
+        assert_eq!(remaining_of(&session), "1 left · SENSE J1.2 – R1.2 11 mm");
+
+        let board = board_in(&session);
+        let selected = ObjectKey::BoardPad {
+            board: CARD_BOARD.to_owned(),
+            footprint: uuid_of_part(&board, "J1"),
+            pad: "2".to_owned(),
+        };
+        let mut ids = Identities::seeded("route-selection");
+        let (edits, said) = route_selection(
+            &board,
+            CARD_NAME,
+            CARD_BOARD,
+            Some(&selected),
+            "",
+            250_000,
+            &mut ids,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(said, "Route SENSE from J1.2 to R1.2: 1 track(s) on B.Cu");
+        apply_all(&mut session, edits);
+        assert_eq!(remaining_of(&session), "none: every net is joined in copper");
+        assert_eq!(copper_of(&session), ROUTED);
+        assert!(board_in(&session).segments().iter().any(|s| {
+            s.layer == "B.Cu"
+                && s.net.as_deref() == Some("SENSE")
+                && [s.start, s.end] == [[10_000_000, 7_540_000], [21_000_000, 7_540_000]]
+        }));
+
+        // A whole route removed, then the net routed by its name.
+        let board = board_in(&session);
+        let (vin, _) = pick_track(&board, [15_000_000, 5_000_000], "B.Cu")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (edits, said) = track_op(TrackOp::Remove, &board, CARD_NAME, &vin, &typed("route"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(said, "Remove 1 item(s): the VIN track from (10, 5) mm to (21, 5) mm on B.Cu");
+        apply_all(&mut session, edits);
+        assert_eq!(remaining_of(&session), "1 left · VIN J1.1 – R1.1 11 mm");
+        let board = board_in(&session);
+        let (edits, said) =
+            route_selection(&board, CARD_NAME, CARD_BOARD, None, "VIN", 250_000, &mut ids)
+                .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(said, "Route VIN from J1.1 to R1.1: 1 track(s) on B.Cu");
+        apply_all(&mut session, edits);
+        assert_eq!(copper_of(&session), ROUTED);
+        let refused = route_selection(&board_in(&session), CARD_NAME, CARD_BOARD, None, "VIN", 250_000, &mut ids)
+            .expect_err("VIN is joined");
+        assert_eq!(refused, "VIN is already joined in copper");
+        session.undo().expect("the route undoes");
+        assert_eq!(remaining_of(&session), "1 left · VIN J1.1 – R1.1 11 mm");
+    }
+
+    /// 11, "Snap, bend, drag, push aside, lock, remove and undo individual tracks or whole routes",
+    /// on the saved card. A free VIN track laid on F.Cu 0.30 mm (centre to centre) above the SENSE
+    /// track J1.2 – via comes within the 0.2 mm clearance: by hand the two 0.25 mm tracks need
+    /// 0.125 + 0.125 + 0.2 = 0.45 mm, so SENSE is pushed 0.15 mm further down, its ends linked to
+    /// J1.2 and the via so the card's groups stand. Locked, it refuses the push and its removal.
+    /// A bend at (20, 12) mm splits RET in two through that point, dragging the via takes both
+    /// SENSE tracks along, and dragging the RET route moves its corner while its pad ends stay.
+    #[test]
+    fn tracks_and_routes_are_snapped_locked_pushed_bent_dragged_and_undone() {
+        let mut session = card();
+        let mut ids = Identities::seeded("track-edits");
+        let board = board_in(&session);
+        let on_land = snapped(&board, [10_300_000, 7_700_000], "F.Cu", SNAP_GRID)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((on_land.at, on_land.by.as_str()), ([10_000_000, 7_540_000], "J1.2"));
+        let free = snapped(&board, [13_011_000, 7_243_000], "F.Cu", SNAP_GRID)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((free.at, free.by.as_str()), ([13_020_000, 7_240_000], "the 0.02 mm grid"));
+
+        let edit = add_track(
+            &board,
+            CARD_NAME,
+            [[12_000_000, 7_240_000], [14_500_000, 7_240_000]],
+            "F.Cu",
+            "VIN",
+            250_000,
+            &mut ids,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Sheet(edit));
+        assert_eq!(copper_of(&session), ROUTED, "0.30 mm apart, the two tracks do not touch");
+
+        let board = board_in(&session);
+        let (sense, words) = pick_track(&board, [13_000_000, 7_540_000], "F.Cu")
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(words, "the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu");
+        let (vin, _) = pick_track(&board, [13_000_000, 7_240_000], "F.Cu")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (edits, said) = track_op(TrackOp::Lock, &board, CARD_NAME, &sense, &typed("track"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(said, format!("Lock 1 item(s): {words}"));
+        apply_all(&mut session, edits);
+        let board = board_in(&session);
+        assert!(board.segments().iter().any(|s| s.uuid == sense && s.locked));
+        let refused = track_op(TrackOp::Push, &board, CARD_NAME, &vin, &typed("track"), &mut ids)
+            .expect_err("a locked track is not pushed");
+        assert!(refused.contains("which is locked stands in the way"), "{refused}");
+        let refused = track_op(TrackOp::Remove, &board, CARD_NAME, &sense, &typed("track"), &mut ids)
+            .expect_err("a locked track is not removed");
+        assert!(refused.ends_with("is locked; unlock it first"), "{refused}");
+        let (edits, _) = track_op(TrackOp::Unlock, &board, CARD_NAME, &sense, &typed("track"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+
+        let board = board_in(&session);
+        let (edits, said) = track_op(TrackOp::Push, &board, CARD_NAME, &vin, &typed("track"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(said.contains("pushed the SENSE track from (10, 7.54) mm to (16, 7.54) mm on F.Cu aside by 0.15"), "{said}");
+        apply_all(&mut session, edits);
+        let board = board_in(&session);
+        let pushed = board.segments().iter().find(|s| s.uuid == sense).expect("kept its identity");
+        let apart = pushed.start[1] - 7_240_000;
+        assert!(apart > 450_000 && apart <= 451_000, "{apart} nm between centre lines");
+        assert_eq!((pushed.start[0], pushed.end[0], pushed.end[1]), (10_000_000, 16_000_000, pushed.start[1]));
+        assert_eq!(copper_of(&session), ROUTED, "linked to J1.2 and the via, SENSE stays joined");
+        session.undo().expect("the push undoes");
+        let board = board_in(&session);
+        let back = board.segments().iter().find(|s| s.uuid == sense).expect("kept");
+        assert_eq!([back.start, back.end], [[10_000_000, 7_540_000], [16_000_000, 7_540_000]]);
+        let (edits, _) = track_op(TrackOp::Remove, &board, CARD_NAME, &vin, &typed("track"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+
+        // Bend RET at (20, 12) mm: one track keeps its identity to the corner, one runs on.
+        let board = board_in(&session);
+        let (ret, _) = pick_track(&board, [20_000_000, 10_080_000], "B.Cu")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let bend_to = TrackTyped {
+            to: ["20".to_owned(), "12".to_owned()],
+            ..typed("track")
+        };
+        let (edits, said) = track_op(TrackOp::Bend, &board, CARD_NAME, &ret, &bend_to, &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            said,
+            "Bend the RET track from (10, 10.08) mm to (30, 10.08) mm on B.Cu at (20, 12) mm, \
+             caught by the 0.02 mm grid"
+        );
+        apply_all(&mut session, edits);
+        let ret_tracks = |session: &Session| {
+            let mut ends: Vec<[Point; 2]> = board_in(session)
+                .segments()
+                .iter()
+                .filter(|s| s.net.as_deref() == Some("RET"))
+                .map(|s| [s.start, s.end])
+                .collect();
+            ends.sort();
+            ends
+        };
+        assert_eq!(
+            ret_tracks(&session),
+            vec![
+                [[10_000_000, 10_080_000], [20_000_000, 12_000_000]],
+                [[20_000_000, 12_000_000], [30_000_000, 10_080_000]],
+            ]
+        );
+        assert!(board_in(&session).segments().iter().any(|s| s.uuid == ret));
+        assert_eq!(copper_of(&session), ROUTED);
+
+        // Drag the via 0.5 mm down: both SENSE tracks that end on it follow.
+        let board = board_in(&session);
+        let (via, words) = pick_track(&board, [16_000_000, 7_540_000], "")
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(words, "the SENSE via at (16, 7.54) mm");
+        let drag_to = TrackTyped {
+            grab: ["16".to_owned(), "7.54".to_owned()],
+            to: ["16".to_owned(), "8.04".to_owned()],
+            ..typed("track")
+        };
+        let (edits, _) = track_op(TrackOp::Drag, &board, CARD_NAME, &via, &drag_to, &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        let board = board_in(&session);
+        assert_eq!(board.vias().iter().find(|v| v.uuid == via).map(|v| v.at), Some([16_000_000, 8_040_000]));
+        let ends = |uuid: &str| board.segments().iter().find(|s| s.uuid == uuid).map(|s| [s.start, s.end]);
+        assert_eq!(ends(&sense), Some([[10_000_000, 7_540_000], [16_000_000, 8_040_000]]));
+        assert_eq!(
+            ends("f6d207da-20a5-4e1d-a8bf-c285913c14c3"),
+            Some([[16_000_000, 8_040_000], [21_000_000, 7_540_000]])
+        );
+        assert_eq!(copper_of(&session), ROUTED);
+
+        // Drag the whole RET route 1 mm down from its corner: the ends on J1.3 and R2.2 stay.
+        let route_to = TrackTyped {
+            grab: ["20".to_owned(), "12".to_owned()],
+            to: ["20".to_owned(), "13".to_owned()],
+            ..typed("route")
+        };
+        let (edits, _) = track_op(TrackOp::Drag, &board, CARD_NAME, &ret, &route_to, &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        assert_eq!(
+            ret_tracks(&session),
+            vec![
+                [[10_000_000, 10_080_000], [20_000_000, 13_000_000]],
+                [[20_000_000, 13_000_000], [30_000_000, 10_080_000]],
+            ]
+        );
+        assert_eq!(copper_of(&session), ROUTED);
+        session.undo().expect("the route drag undoes");
+        assert_eq!(ret_tracks(&session)[0][1], [20_000_000, 12_000_000]);
+    }
+
+    /// 11, "Support … copper pours, thermal reliefs and keepouts", on the saved card. A RET pour
+    /// over the front keeps, by hand, 0.5 mm from J1.2's 0.9 mm land radius, 0.5 mm from the
+    /// SENSE track's 0.125 mm half width and from J1.1's 1.8 mm square land, and 0.3 mm from the
+    /// edge; it joins J1.3 through spokes across a 0.5 mm gap (copper at 0.25 mm out along x and
+    /// along y, none at 45°) without touching another net, so the card's groups stand. A keepout
+    /// forbidding pours empties its rectangle at once; one forbidding tracks refuses the RET
+    /// route by name until it is removed.
+    #[test]
+    fn a_pour_keeps_clear_joins_its_pads_by_spokes_and_keepouts_hold() {
+        let mut session = card();
+        let mut ids = Identities::seeded("pours");
+        let edits = add_pour(&board_in(&session), CARD_NAME, "RET", "F.Cu", "0,0; 40,25", &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        let board = board_in(&session);
+        let said = pour::pours_text(&board, ROUTER.edge);
+        assert!(said.starts_with("RET pour on F.Cu: ") && said.ends_with(" · filled"), "{said}");
+        assert_eq!(copper_of(&session), ROUTED, "the pour joins RET alone");
+
+        let mm = |v: i64| v as f64 / 1e6;
+        let rects: Vec<[f64; 4]> = board.zones()[0]
+            .polygons
+            .iter()
+            .map(|(layer, p)| {
+                assert_eq!(layer, "F.Cu");
+                let xs = p.iter().map(|q| mm(q[0]));
+                let ys = p.iter().map(|q| mm(q[1]));
+                [
+                    xs.clone().fold(f64::MAX, f64::min),
+                    ys.clone().fold(f64::MAX, f64::min),
+                    xs.fold(f64::MIN, f64::max),
+                    ys.fold(f64::MIN, f64::max),
+                ]
+            })
+            .collect();
+        assert!(!rects.is_empty());
+        // Distance from a rectangle to the box [x0, x1] × [y0, y1].
+        let apart = |r: &[f64; 4], [x0, y0, x1, y1]: [f64; 4]| {
+            let dx = (r[0] - x1).max(x0 - r[2]).max(0.0);
+            let dy = (r[1] - y1).max(y0 - r[3]).max(0.0);
+            dx.hypot(dy)
+        };
+        for r in &rects {
+            assert!(apart(r, [10.0, 7.54, 10.0, 7.54]) >= 0.9 + 0.5, "J1.2: {r:?}");
+            assert!(apart(r, [10.0, 7.54, 16.0, 7.54]) >= 0.125 + 0.5, "SENSE: {r:?}");
+            assert!(apart(r, [9.1, 4.1, 10.9, 5.9]) >= 0.5, "J1.1: {r:?}");
+            assert!(apart(r, [16.0, 7.54, 16.0, 7.54]) >= 0.4 + 0.5, "the via: {r:?}");
+            assert!(r[0] >= 0.3 && r[1] >= 0.3 && r[2] <= 39.7 && r[3] <= 24.7, "edge: {r:?}");
+        }
+        let covers = |x: f64, y: f64| rects.iter().any(|r| r[0] < x && x < r[2] && r[1] < y && y < r[3]);
+        assert!(covers(11.15, 10.08), "a spoke crosses the gap along x");
+        assert!(covers(10.03, 11.15), "a spoke crosses the gap along y");
+        let d = 1.15 * std::f64::consts::FRAC_1_SQRT_2;
+        assert!(!covers(10.0 + d, 10.08 + d), "the gap between spokes holds no copper");
+        let j13 = PadRef {
+            footprint: uuid_of_part(&board, "J1"),
+            pad: "3".to_owned(),
+        };
+        let islands = board.islands().unwrap_or_else(|e| panic!("{e}"));
+        let reached = islands.iter().find(|i| i.pads.contains(&j13)).expect("J1.3 lies on copper");
+        assert!(reached.items.iter().any(|i| matches!(i, lince_ecad::kicad::board::ItemRef::Zone(..))));
+
+        // A keepout forbidding pours empties its rectangle in the same edit.
+        let edits = add_keepout(&board, CARD_NAME, "F.Cu", "25,15; 35,20", "pours", &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        let board = board_in(&session);
+        assert!(pour::pours_text(&board, ROUTER.edge).contains("keepout on F.Cu forbids pours"));
+        let pour = board.zones().iter().find(|z| z.keepout.is_none()).expect("the pour stays");
+        for (_, p) in &pour.polygons {
+            let (x0, x1) = (p.iter().map(|q| q[0]).min().unwrap(), p.iter().map(|q| q[0]).max().unwrap());
+            let (y0, y1) = (p.iter().map(|q| q[1]).min().unwrap(), p.iter().map(|q| q[1]).max().unwrap());
+            assert!(!(x0 < 35_000_000 && x1 > 25_000_000 && y0 < 20_000_000 && y1 > 15_000_000), "{p:?}");
+        }
+
+        // A keepout forbidding tracks across RET's path refuses the route by name.
+        let (ret, _) = pick_track(&board, [20_000_000, 10_080_000], "B.Cu").unwrap_or_else(|e| panic!("{e}"));
+        let (edits, _) = track_op(TrackOp::Remove, &board, CARD_NAME, &ret, &typed("route"), &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        assert_eq!(remaining_of(&session), "1 left · RET J1.3 – R2.2 20 mm");
+        let edits = add_keepout(&board_in(&session), CARD_NAME, "all", "18,9; 22,11", "tracks", &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        apply_all(&mut session, edits);
+        let refused = route_selection(&board_in(&session), CARD_NAME, CARD_BOARD, None, "RET", 250_000, &mut ids)
+            .expect_err("the keepout bars the only paths");
+        assert!(refused.contains("which forbids tracks on B.Cu"), "{refused}");
+        let (edits, what) = remove_zone(&board_in(&session), CARD_NAME, [20_000_000, 10_000_000])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(what, "the keepout on F.Cu, B.Cu");
+        apply_all(&mut session, edits);
+        let (edits, said) = route_selection(&board_in(&session), CARD_NAME, CARD_BOARD, None, "RET", 250_000, &mut ids)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(said, "Route RET from J1.3 to R2.2: 1 track(s) on B.Cu");
+        apply_all(&mut session, edits);
+        assert_eq!(copper_of(&session), ROUTED);
+        assert_eq!(
+            refill_pours(&board_in(&session), CARD_NAME).expect_err("each edit refilled the pour"),
+            "every pour's fill already matches its copper"
+        );
     }
 }

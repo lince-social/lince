@@ -87,6 +87,11 @@ pub enum Target {
         /// Graphic UUID.
         uuid: String,
     },
+    /// A board zone, a copper pour or a keepout, by UUID.
+    Zone {
+        /// Zone UUID.
+        uuid: String,
+    },
     /// One pad of a placement.
     Pad {
         /// Placement UUID.
@@ -110,6 +115,7 @@ impl Target {
             Self::Segment { uuid } => format!("segment {uuid}"),
             Self::Via { uuid } => format!("via {uuid}"),
             Self::Graphic { uuid } => format!("board graphic {uuid}"),
+            Self::Zone { uuid } => format!("zone {uuid}"),
             Self::Pad { footprint, pad } => format!("placement {footprint} pad {pad}"),
             Self::Root => "the file root".to_string(),
         }
@@ -124,6 +130,7 @@ impl Target {
             | Self::Placement { uuid }
             | Self::Segment { uuid }
             | Self::Via { uuid }
+            | Self::Zone { uuid }
             | Self::Graphic { uuid } => Some(uuid),
             Self::Pad { footprint, .. } => Some(footprint),
             Self::Root => None,
@@ -425,6 +432,34 @@ pub enum Change {
     },
     /// Remove a via.
     RemoveVia,
+    /// Move a via to `to`, keeping its identity, size, drill, span and net: what dragging a
+    /// route or the via itself does.
+    MoveVia {
+        /// New centre.
+        to: Point,
+    },
+    /// Lock or unlock a track, a via or a zone ([`Target::Segment`], [`Target::Via`],
+    /// [`Target::Zone`]): `(locked yes)` as KiCad 10 writes it, or no lock at all.
+    SetLocked {
+        /// Whether it ends locked.
+        locked: bool,
+    },
+    /// Draw a copper pour or a keepout ([`crate::kicad::pour::ZoneDraft`]) at the board root;
+    /// `uuid` must be fresh.
+    AddZone {
+        /// What to draw, with a pour's fill.
+        zone: crate::kicad::pour::ZoneDraft,
+        /// Fresh identity.
+        uuid: String,
+    },
+    /// Remove one zone addressed by [`Target::Zone`].
+    RemoveZone,
+    /// Replace the fill of the pour at [`Target::Zone`] with `fills`, each polygon on one of its
+    /// layers: what refilling it writes. A keepout is refused.
+    SetZoneFill {
+        /// The new fill.
+        fills: Vec<(String, Vec<Point>)>,
+    },
     /// Draw one closed shape on `Edge.Cuts` at the board root: the board's outline, or a cutout
     /// inside it ([`crate::kicad::frame`] tells the two apart by containment). `uuid` must be
     /// fresh. The stroke is KiCad's default 0.05 mm.
@@ -527,6 +562,7 @@ impl Change {
             | Self::AddVia { uuid, .. }
             | Self::AddFootprint { uuid, .. }
             | Self::AddEdgeCut { uuid, .. }
+            | Self::AddZone { uuid, .. }
             | Self::PlaceLibraryFootprint { uuid, .. }
             | Self::AddLibrarySymbol { uuid, .. } => Some(uuid),
             _ => None,
@@ -556,6 +592,11 @@ impl Change {
             Self::MoveSegment { .. } => "move segment",
             Self::AddVia { .. } => "add via",
             Self::RemoveVia => "remove via",
+            Self::MoveVia { .. } => "move via",
+            Self::SetLocked { .. } => "lock or unlock",
+            Self::AddZone { .. } => "add zone",
+            Self::RemoveZone => "remove zone",
+            Self::SetZoneFill { .. } => "fill zone",
             Self::AddEdgeCut { .. } => "add edge cut",
             Self::RemoveGraphic => "remove graphic",
             Self::RemoveFootprint => "remove footprint",
@@ -663,6 +704,11 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
             "remove graphic",
             "remove footprint",
             "set pad net",
+            "move via",
+            "lock or unlock",
+            "add zone",
+            "remove zone",
+            "fill zone",
         ],
         "kicad_symbol_lib" => vec!["author symbol"],
         "footprint" => vec!["read only: footprints are authored in the library editor"],
@@ -1401,6 +1447,14 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
         "tedit",
         "model",
         "filled_polygon",
+        // A zone's own fields, which the pour and keepout reader interprets.
+        "polygon",
+        "keepout",
+        "connect_pads",
+        "min_thickness",
+        "filled_areas_thickness",
+        "hatch",
+        "priority",
         "condition",
         "constraint",
         "severity",
@@ -2154,6 +2208,142 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 }]),
             }
         }
+        (Change::MoveVia { to }, Some(node)) => {
+            if source.node(node).and_then(Node::head) != Some("via") {
+                return Err(format!("{}: move via addresses a via", at(node)));
+            }
+            let child = source
+                .child_named(node, "at")
+                .ok_or_else(|| format!("{}: via has no (at ...)", at(node)))?;
+            Ok(vec![Rewrite::Replace {
+                node: child,
+                with: Node::list("at", vec![num(to[0]), num(to[1])]),
+            }])
+        }
+        (Change::SetLocked { locked }, Some(node)) => {
+            let current = source
+                .node(node)
+                .ok_or_else(|| format!("{}: lost item", source.file()))?;
+            if !matches!(current.head(), Some("segment" | "arc" | "via" | "zone")) {
+                return Err(format!(
+                    "{}: lock addresses a track, a via or a zone, not ({} ...)",
+                    at(node),
+                    current.head().unwrap_or("?")
+                ));
+            }
+            let flag = Node::list("locked", vec![Node::Atom(Atom::symbol("yes"))]);
+            let bare = current
+                .items()
+                .iter()
+                .skip(1)
+                .any(|i| matches!(i, Node::Atom(a) if !a.quoted() && a.text() == "locked"));
+            if bare {
+                // The older bare token: rebuild the item without it.
+                let mut items: Vec<Node> = current
+                    .items()
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, i)| {
+                        *k == 0
+                            || !matches!(i, Node::Atom(a) if !a.quoted() && a.text() == "locked")
+                    })
+                    .map(|(_, i)| i.clone())
+                    .collect();
+                if *locked {
+                    items.push(flag);
+                }
+                return Ok(vec![Rewrite::Replace {
+                    node,
+                    with: Node::List(items),
+                }]);
+            }
+            Ok(match (source.child_named(node, "locked"), *locked) {
+                (Some(child), true) => vec![Rewrite::Replace { node: child, with: flag }],
+                (Some(child), false) => vec![Rewrite::Delete { node: child }],
+                (None, true) => vec![Rewrite::Append { parent: node, node: flag }],
+                (None, false) => Vec::new(),
+            })
+        }
+        (Change::RemoveZone, Some(node)) => match source.node(node).and_then(Node::head) {
+            Some("zone") => Ok(vec![Rewrite::Delete { node }]),
+            other => Err(format!(
+                "{}: remove zone addresses a zone, not ({} ...)",
+                at(node),
+                other.unwrap_or("?")
+            )),
+        },
+        (Change::SetZoneFill { fills }, Some(node)) => {
+            let current = source
+                .node(node)
+                .ok_or_else(|| format!("{}: lost zone", source.file()))?;
+            if current.head() != Some("zone") {
+                return Err(format!("{}: fill zone addresses a zone", at(node)));
+            }
+            if current.child("keepout").is_some() {
+                return Err(format!("{}: a keepout is never filled", at(node)));
+            }
+            let board = BoardFile::parse(source.file(), source.bytes())?;
+            let zone = board
+                .zones()
+                .iter()
+                .find(|z| z.node == node)
+                .ok_or_else(|| format!("{}: the zone does not read as one", at(node)))?;
+            let layers = zone.copper_layers(&board.copper_layers());
+            let mut items: Vec<Node> = Vec::new();
+            for item in current.items() {
+                match item.head() {
+                    Some("filled_polygon") => continue,
+                    // A fill written is a zone filled.
+                    Some("fill") if item.text(1) != Some("yes") => {
+                        let mut fill = vec![
+                            Node::Atom(Atom::symbol("fill")),
+                            Node::Atom(Atom::symbol("yes")),
+                        ];
+                        fill.extend(
+                            item.items()
+                                .iter()
+                                .skip(1)
+                                .filter(|i| matches!(i, Node::List(_)))
+                                .cloned(),
+                        );
+                        items.push(Node::List(fill));
+                    }
+                    _ => items.push(item.clone()),
+                }
+            }
+            for (layer, points) in fills {
+                if !layers.contains(layer) {
+                    return Err(format!(
+                        "{}: a fill on {layer} lies off the zone's layers {}",
+                        at(node),
+                        layers.join(", ")
+                    ));
+                }
+                if points.len() < 3 || !points.iter().copied().all(crate::valid_point) {
+                    return Err(format!("{}: a fill polygon needs 3 points on the board", at(node)));
+                }
+                items.push(crate::kicad::pour::filled_node(layer, points));
+            }
+            Ok(vec![Rewrite::Replace {
+                node,
+                with: Node::List(items),
+            }])
+        }
+        (Change::AddZone { zone, uuid }, None) => {
+            if source.kind() != "kicad_pcb" {
+                return Err(format!(
+                    "{}: a zone is drawn on a .kicad_pcb board, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            fresh(source, uuid, "zone")?;
+            Ok(vec![Rewrite::Append {
+                parent: 0,
+                node: crate::kicad::pour::zone_node(zone, uuid)
+                    .map_err(|why| format!("{}: {why}", source.file()))?,
+            }])
+        }
         (Change::AddEdgeCut { shape, uuid }, _) => {
             if source.kind() != "kicad_pcb" {
                 return Err(format!(
@@ -2187,6 +2377,7 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
         },
         (
             change @ (Change::AddLibrarySymbol { .. }
+            | Change::AddZone { .. }
             | Change::AddLibraryFootprint { .. }
             | Change::RegisterLibrary { .. }
             | Change::CopyLibrarySymbol { .. }
@@ -3586,6 +3777,65 @@ fn verify(
                 );
             }
         }
+        Change::MoveVia { to } => {
+            let Ok(Some(index)) = locate(source, &edit.target) else {
+                note(mismatches, format!("{key}: via missing after reopen"));
+                return Ok(());
+            };
+            let (found, _) = crate::kicad::symbol::read_at(source, index)?;
+            if found != *to {
+                note(mismatches, format!("{key}: via centre differs after reopen"));
+            }
+        }
+        Change::SetLocked { locked } => {
+            let Ok(Some(index)) = locate(source, &edit.target) else {
+                note(mismatches, format!("{key}: item missing after reopen"));
+                return Ok(());
+            };
+            if crate::kicad::board::is_locked(source, index) != *locked {
+                note(
+                    mismatches,
+                    format!(
+                        "{key}: {} after reopen",
+                        if *locked { "not locked" } else { "still locked" }
+                    ),
+                );
+            }
+        }
+        Change::AddZone { zone, uuid } => {
+            check_added(source, uuid, &key, mismatches, |index| {
+                let board = BoardFile::parse(source.file(), source.bytes())?;
+                let found = board
+                    .zones()
+                    .iter()
+                    .find(|z| z.node == index)
+                    .ok_or_else(|| format!("{key}: the zone does not read as one after reopen"))?;
+                if found.outline != zone.outline
+                    || found.layers != zone.layers
+                    || found.keepout != zone.keepout
+                    || found.settings != zone.settings
+                    || found.polygons != zone.fills
+                {
+                    return Err(format!("{key}: the zone reads differently after reopen"));
+                }
+                Ok(())
+            })?;
+        }
+        Change::SetZoneFill { fills } => {
+            let Ok(Some(index)) = locate(source, &edit.target) else {
+                note(mismatches, format!("{key}: zone missing after reopen"));
+                return Ok(());
+            };
+            let board = BoardFile::parse(source.file(), source.bytes())?;
+            if board
+                .zones()
+                .iter()
+                .find(|z| z.node == index)
+                .is_none_or(|z| z.polygons != *fills)
+            {
+                note(mismatches, format!("{key}: the fill differs after reopen"));
+            }
+        }
         Change::MoveSegment { start, end } => {
             let Ok(Some(index)) = locate(source, &edit.target) else {
                 note(mismatches, format!("{key}: segment missing after reopen"));
@@ -3607,6 +3857,7 @@ fn verify(
         | Change::RemoveGraphic
         | Change::RemoveFootprint
         | Change::RemoveSymbol
+        | Change::RemoveZone
         | Change::RemoveLabel => {
             if let Some(uuid) = edit.target.uuid()
                 && (0..source.len()).any(|index| source.uuid(index) == Some(uuid))

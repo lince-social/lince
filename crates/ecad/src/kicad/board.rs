@@ -137,6 +137,9 @@ pub struct Segment {
     pub layer: String,
     /// Net name as written.
     pub net: Option<String>,
+    /// Whether the track is locked against moving, pushing and removal: `(locked yes)`, or the
+    /// bare `locked` older files write.
+    pub locked: bool,
     /// Stable identity.
     pub uuid: String,
     /// Pre-order index of the node.
@@ -158,6 +161,8 @@ pub struct ArcTrack {
     pub layer: String,
     /// Net name as written.
     pub net: Option<String>,
+    /// Whether the arc is locked.
+    pub locked: bool,
     /// Stable identity.
     pub uuid: String,
     /// Pre-order index of the node.
@@ -177,13 +182,16 @@ pub struct Via {
     pub layers: Vec<String>,
     /// Net name as written.
     pub net: Option<String>,
+    /// Whether the via is locked against moving, pushing and removal.
+    pub locked: bool,
     /// Stable identity.
     pub uuid: String,
     /// Pre-order index of the node.
     pub node: usize,
 }
 
-/// A copper zone with its filled polygons.
+/// A copper zone with its filled polygons: a copper pour, or a rule area (keepout) when
+/// [`Zone::keepout`] is set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Zone {
     /// Net name as written.
@@ -192,10 +200,97 @@ pub struct Zone {
     pub layers: Vec<String>,
     /// Filled polygons, each on one layer.
     pub polygons: Vec<(String, Vec<Point>)>,
+    /// The outline the zone was drawn with, `(polygon (pts ...))`; empty when it states none.
+    pub outline: Vec<Point>,
+    /// What a rule area forbids inside its outline; `None` for a copper pour.
+    pub keepout: Option<Keepout>,
+    /// How the pour is filled, as stored, with KiCad's defaults for what it leaves out.
+    pub settings: PourSettings,
+    /// Fill priority: a higher one is filled first and a lower one keeps clear of it.
+    pub priority: u32,
+    /// Whether the zone is locked.
+    pub locked: bool,
     /// Stable identity.
     pub uuid: String,
     /// Pre-order index of the node.
     pub node: usize,
+}
+
+impl Zone {
+    /// The copper layers of `copper` this zone covers: its declared layers, with KiCad's
+    /// `*.Cu`, `F&B.Cu` and `In*.Cu` wildcards resolved.
+    pub fn copper_layers(&self, copper: &[String]) -> Vec<String> {
+        copper
+            .iter()
+            .filter(|layer| {
+                self.layers.iter().any(|named| {
+                    named == *layer
+                        || named == "*.Cu"
+                        || (named == "F&B.Cu" && (layer.as_str() == "F.Cu" || layer.as_str() == "B.Cu"))
+                        || (named == "In*.Cu" && layer.starts_with("In"))
+                })
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// What a rule area forbids, each `true` when KiCad writes it `not_allowed`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Keepout {
+    /// No track may cross it.
+    pub tracks: bool,
+    /// No via may stand in it.
+    pub vias: bool,
+    /// No pad may stand in it.
+    pub pads: bool,
+    /// No copper pour may fill it.
+    pub copperpour: bool,
+    /// No footprint may stand in it.
+    pub footprints: bool,
+}
+
+/// How a pour joins the pads of its own net.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadConnection {
+    /// Through thermal relief spokes across a gap (KiCad's default).
+    Thermal,
+    /// Solid copper up to the pad (`connect_pads yes`).
+    Solid,
+    /// Not at all: a gap all round (`connect_pads no`).
+    None,
+    /// Thermal reliefs on plated through-hole pads, solid on surface pads
+    /// (`connect_pads thru_hole_only`).
+    ThruHoleThermal,
+}
+
+/// A pour's fill settings, nanometres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PourSettings {
+    /// Gap kept to copper of other nets, `(connect_pads (clearance c))`.
+    pub clearance: i64,
+    /// The thinnest copper the fill keeps, `(min_thickness t)`.
+    pub min_thickness: i64,
+    /// The gap a thermal relief leaves round a pad, `(fill (thermal_gap g))`.
+    pub thermal_gap: i64,
+    /// The width of each thermal spoke, `(fill (thermal_bridge_width w))`.
+    pub thermal_bridge_width: i64,
+    /// How the pour joins its own pads.
+    pub connection: PadConnection,
+}
+
+impl Default for PourSettings {
+    /// KiCad 10's defaults for a new zone: 0.5 mm clearance, 0.25 mm minimum width, 0.5 mm
+    /// thermal gap and spokes, thermal reliefs.
+    fn default() -> Self {
+        Self {
+            clearance: 500_000,
+            min_thickness: 250_000,
+            thermal_gap: 500_000,
+            thermal_bridge_width: 500_000,
+            connection: PadConnection::Thermal,
+        }
+    }
 }
 
 /// A board graphic, which is where the `Edge.Cuts` outline lives.
@@ -373,6 +468,7 @@ impl BoardFile {
                 width: read_scalar(&source, index, "width")?,
                 layer: layer_name(&source, index, "segment")?,
                 net: text_child(&source, index, "net"),
+                locked: is_locked(&source, index),
                 uuid: copper_uuid(&source, index, "segment")?,
                 node: index,
             });
@@ -386,6 +482,7 @@ impl BoardFile {
                 width: read_scalar(&source, index, "width")?,
                 layer: layer_name(&source, index, "arc")?,
                 net: text_child(&source, index, "net"),
+                locked: is_locked(&source, index),
                 uuid: copper_uuid(&source, index, "arc")?,
                 node: index,
             });
@@ -419,6 +516,7 @@ impl BoardFile {
                 drill: read_scalar(&source, index, "drill")?,
                 layers: names,
                 net: text_child(&source, index, "net"),
+                locked: is_locked(&source, index),
                 uuid: copper_uuid(&source, index, "via")?,
                 node: index,
             });
@@ -446,11 +544,60 @@ impl BoardFile {
                 let layer = layer_name(&source, fill, "filled_polygon")?;
                 polygons.push((layer, read_pts(&source, fill)?));
             }
+            let outline = match source.child_named(index, "polygon") {
+                Some(polygon) => read_pts(&source, polygon)?,
+                None => Vec::new(),
+            };
+            let keepout = source.child_named(index, "keepout").map(|k| {
+                let forbids = |what: &str| text_child(&source, k, what).as_deref() == Some("not_allowed");
+                Keepout {
+                    tracks: forbids("tracks"),
+                    vias: forbids("vias"),
+                    pads: forbids("pads"),
+                    copperpour: forbids("copperpour"),
+                    footprints: forbids("footprints"),
+                }
+            });
+            let mut settings = PourSettings::default();
+            if let Some(connect) = source.child_named(index, "connect_pads") {
+                settings.connection = match source.node(connect).and_then(|n| n.text(1)) {
+                    Some("yes") => PadConnection::Solid,
+                    Some("no") => PadConnection::None,
+                    Some("thru_hole_only") => PadConnection::ThruHoleThermal,
+                    _ => PadConnection::Thermal,
+                };
+                if source.child_named(connect, "clearance").is_some() {
+                    settings.clearance = read_scalar(&source, connect, "clearance")?;
+                }
+            }
+            if source.child_named(index, "min_thickness").is_some() {
+                settings.min_thickness = read_scalar(&source, index, "min_thickness")?;
+            }
+            if let Some(fill) = source.child_named(index, "fill") {
+                if source.child_named(fill, "thermal_gap").is_some() {
+                    settings.thermal_gap = read_scalar(&source, fill, "thermal_gap")?;
+                }
+                if source.child_named(fill, "thermal_bridge_width").is_some() {
+                    settings.thermal_bridge_width =
+                        read_scalar(&source, fill, "thermal_bridge_width")?;
+                }
+            }
+            let priority = match text_child(&source, index, "priority") {
+                Some(text) => text.parse().map_err(|_| {
+                    format!("{at}: zone priority {text:?} is not a whole number")
+                })?,
+                None => 0,
+            };
             zones.push(Zone {
                 net: text_child(&source, index, "net_name")
                     .or_else(|| text_child(&source, index, "net")),
                 layers: declared,
                 polygons,
+                outline,
+                keepout,
+                settings,
+                priority,
+                locked: is_locked(&source, index),
                 uuid: copper_uuid(&source, index, "zone")?,
                 node: index,
             });
@@ -735,7 +882,9 @@ impl BoardFile {
         Ok(islands)
     }
 
-    fn pieces(&self, copper: &[String]) -> Result<Vec<Piece>> {
+    /// Every piece of copper on `copper`: each pad, track, arc, via and zone fill with the
+    /// layers it occupies and the shapes it covers.
+    pub(crate) fn pieces(&self, copper: &[String]) -> Result<Vec<Piece>> {
         let mut out = Vec::new();
         for placement in &self.placements {
             for pad in &placement.footprint.pads {
@@ -1032,6 +1181,22 @@ pub fn segment_node(
     Node::list("segment", items)
 }
 
+/// Whether a track, via or zone is locked: `(locked yes)` as KiCad 8 and later write it, or
+/// the bare `locked` token of older files.
+pub(crate) fn is_locked(source: &Source, index: usize) -> bool {
+    let bare = source.node(index).is_some_and(|n| {
+        n.items()
+            .iter()
+            .skip(1)
+            .any(|i| matches!(i, Node::Atom(a) if !a.quoted() && a.text() == "locked"))
+    });
+    let flagged = source
+        .child_named(index, "locked")
+        .and_then(|i| source.node(i))
+        .is_some_and(|n| !matches!(n.text(1), Some("no")));
+    bare || flagged
+}
+
 fn text_child(source: &Source, parent: usize, head: &str) -> Option<String> {
     source
         .child_named(parent, head)
@@ -1106,15 +1271,15 @@ fn read_placement(source: &Source, index: usize) -> Result<Placement> {
 }
 
 /// A piece of copper on one or more layers.
-struct Piece {
-    layers: BTreeSet<String>,
-    shapes: Vec<Shape>,
-    item: ItemRef,
-    net: Option<String>,
-    pad: Option<PadRef>,
+pub(crate) struct Piece {
+    pub(crate) layers: BTreeSet<String>,
+    pub(crate) shapes: Vec<Shape>,
+    pub(crate) item: ItemRef,
+    pub(crate) net: Option<String>,
+    pub(crate) pad: Option<PadRef>,
 }
 impl Piece {
-    fn bounds(&self) -> (Point, Point) {
+    pub(crate) fn bounds(&self) -> (Point, Point) {
         let mut min = [i64::MAX, i64::MAX];
         let mut max = [i64::MIN, i64::MIN];
         for shape in &self.shapes {
@@ -1129,7 +1294,7 @@ impl Piece {
         }
         (min, max)
     }
-    fn touches(&self, other: &Piece) -> bool {
+    pub(crate) fn touches(&self, other: &Piece) -> bool {
         if self.layers.is_disjoint(&other.layers) {
             return false;
         }
@@ -1142,13 +1307,14 @@ impl Piece {
 /// A copper outline. A rectangle, a rounded rectangle and a custom pad all become
 /// polygons; an oval pad and a track become capsules; a circular pad and a via
 /// become discs.
-enum Shape {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Shape {
     Disc { center: Point, radius: i64 },
     Capsule { a: Point, b: Point, radius: i64 },
     Polygon { points: Vec<Point> },
 }
 impl Shape {
-    fn bounds(&self) -> (Point, Point) {
+    pub(crate) fn bounds(&self) -> (Point, Point) {
         match self {
             Self::Disc { center, radius } => (
                 [center[0] - radius, center[1] - radius],
@@ -1174,7 +1340,47 @@ impl Shape {
             }
         }
     }
-    fn touches(&self, other: &Shape) -> bool {
+    /// The same shape grown by `by` all round: a disc or a capsule exactly, a polygon not at
+    /// all (it is returned unchanged), so a clearance is tested by growing the round one of two
+    /// shapes.
+    pub(crate) fn grown(&self, by: i64) -> Shape {
+        match self {
+            Self::Disc { center, radius } => Self::Disc {
+                center: *center,
+                radius: radius + by,
+            },
+            Self::Capsule { a, b, radius } => Self::Capsule {
+                a: *a,
+                b: *b,
+                radius: radius + by,
+            },
+            Self::Polygon { points } => Self::Polygon {
+                points: points.clone(),
+            },
+        }
+    }
+    /// Whether this shape comes within `gap` of `other`: one of the two grown by `gap` touches
+    /// the other. Two polygons are tested by their corners and edges grown into capsules, which
+    /// is exact for the convex lands a board carries.
+    pub(crate) fn within(&self, other: &Shape, gap: i64) -> bool {
+        if gap <= 0 {
+            return self.touches(other);
+        }
+        match (self, other) {
+            (Self::Polygon { points: p }, Self::Polygon { points: q }) => {
+                self.touches(other)
+                    || polygon_edges(p).any(|(a, b)| {
+                        Shape::Capsule { a, b, radius: gap }.touches(other)
+                    })
+                    || polygon_edges(q).any(|(a, b)| {
+                        Shape::Capsule { a, b, radius: gap }.touches(self)
+                    })
+            }
+            (Self::Polygon { .. }, round) => round.grown(gap).touches(self),
+            (round, _) => round.grown(gap).touches(other),
+        }
+    }
+    pub(crate) fn touches(&self, other: &Shape) -> bool {
         match (self, other) {
             (
                 Self::Disc {
@@ -1336,7 +1542,7 @@ fn point_in_polygon(p: Point, points: &[Point]) -> bool {
 /// centre: `kicad-cli pcb export gerbers` flashes a pad written without an angle in a footprint
 /// at 30° unturned, and flashes the land of `(drill 1 (offset 0.6 0.3))` 0.6 mm right of and
 /// 0.3 mm below the drill hit it writes at the pad position.
-fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> Result<Vec<Shape>> {
+pub(crate) fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> Result<Vec<Shape>> {
     let spin = pad.rotation_mdeg;
     let offset = pad.drill.map_or([0, 0], |d| rotate(d.offset, spin));
     let hole = placement.pad_at(pad);
@@ -1364,11 +1570,29 @@ fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> Result<Vec<S
                 radius,
             }]
         }
-        // A rounded rectangle is treated as its full rectangle: that can only make a touch report
-        // earlier, never later, so a reported short is still real at the corner tolerance KiCad
-        // itself uses.
-        PadShape::Rect | PadShape::RoundRect { .. } => {
-            vec![rectangle_shape(pad.size, &place)]
+        PadShape::Rect => vec![rectangle_shape(pad.size, &place)],
+        // A rounded rectangle exactly: the two rectangles its straight sides bound, crossed, and
+        // a disc of the corner radius at each corner, so copper that only reaches the cut-away
+        // corner does not touch it. KiCad's radius is the ratio of the shorter side, 0.25 when
+        // the file states none.
+        PadShape::RoundRect { .. } => {
+            let ratio = pad.shape.ratio().unwrap_or(0.25).clamp(0.0, 0.5);
+            let r = (w.min(h) as f64 * ratio).round() as i64;
+            if r <= 0 {
+                vec![rectangle_shape(pad.size, &place)]
+            } else {
+                let mut shapes = vec![
+                    rectangle_shape([w, h - 2 * r], &place),
+                    rectangle_shape([w - 2 * r, h], &place),
+                ];
+                for corner in [[1, 1], [-1, 1], [1, -1], [-1, -1]] {
+                    shapes.push(Shape::Disc {
+                        center: place([corner[0] * (w / 2 - r), corner[1] * (h / 2 - r)]),
+                        radius: r,
+                    });
+                }
+                shapes
+            }
         }
         // A custom pad's anchor is the shape its `(options (anchor ...))` names. A circular
         // anchor is a disc of the pad's size, which is exact; a rectangular one, and any spelling

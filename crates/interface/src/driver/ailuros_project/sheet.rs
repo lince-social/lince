@@ -5,6 +5,8 @@
 //! **Sheet edits go through the KiCad writer; physical edits through `bench/`.** `Place symbol`
 //! places a symbol of the project's own library (`Ailuros:<name>`, where 09 keeps a part) on the
 //! root sheet; the codec copies its definition into the sheet and writes its footprint.
+//! `Rename reference` renames the selected symbol (a terminal of it selected) to the `New
+//! reference`; its rows of `bench/contacts.csv` are renamed in the same edit, by symbol identity.
 //! `Connect` draws a wire between two terminals' pin anchors and `Label net` puts a global label
 //! on one terminal's anchor, so the label joins that terminal. `Place jumper` defines a jumper and
 //! occupies both of its contacts. Each is one guarded journal edit, undone as one.
@@ -130,6 +132,47 @@ pub(crate) fn place(
             uuid: ids.next(),
         },
     })
+}
+
+/// The edit that renames the symbol `selected` names (a terminal of it, as `Select sheet
+/// terminal` or any view selects one) to `reference`, in whichever sheet file draws it, and the
+/// reference it had. The codec renames its `Reference` field and every instance's reference
+/// together ([`Change::RenameReference`]); the session renames its rows of `bench/contacts.csv`
+/// in the same edit.
+pub(crate) fn rename(
+    session: &Session,
+    selected: Option<&ObjectKey>,
+    reference: &str,
+) -> Result<(kicad_edit::Edit, String), String> {
+    let Some(ObjectKey::SheetPin { symbol, .. }) = selected else {
+        return Err(
+            "select the symbol first: one of its terminals, with Select sheet terminal".to_owned(),
+        );
+    };
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return Err("give the New reference, such as R5".to_owned());
+    }
+    for (name, bytes) in circuit::kicad_files(session) {
+        if !name.ends_with(".kicad_sch") {
+            continue;
+        }
+        let file = SheetFile::parse(&name, &bytes)?;
+        if let Some(found) = file.symbols().iter().find(|s| s.uuid == *symbol) {
+            let old = found.reference.clone();
+            let edit = kicad_edit::Edit {
+                file: name,
+                target: Target::Symbol {
+                    uuid: symbol.clone(),
+                },
+                change: Change::RenameReference {
+                    reference: reference.to_owned(),
+                },
+            };
+            return Ok((edit, old));
+        }
+    }
+    Err("no sheet of the project draws the selected symbol any more".to_owned())
 }
 
 /// The edit that wires terminal `from` to terminal `to` (`REF.PIN` each) on the root sheet: one
@@ -475,6 +518,31 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     Edit::Sheet(edit),
                 ),
                 Err(why) => v.say(w, format!("Not placed: {why}")),
+            }
+        });
+    }
+
+    // Rename the selected symbol; its rows of the contact table follow in the same edit.
+    let row = look::wrap_row(w, section);
+    let renamed = input(w, row, "New reference", "", 70.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Rename reference", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let reference = look::field_text(w, renamed);
+            let selected = shared.selected().map(|o| o.key);
+            let edit = rename(&shared.session.borrow(), selected.as_ref(), &reference);
+            match edit {
+                Ok((edit, old)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Rename {old} to {}", reference.trim()),
+                    Edit::Sheet(edit),
+                ),
+                Err(why) => v.say(w, format!("Not renamed: {why}")),
             }
         });
     }
@@ -1142,5 +1210,55 @@ mod tests {
         let mut archive = Archive::open_path(&saved).unwrap();
         let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
         assert_eq!(read(&reopened), (accepted, true));
+    }
+
+    /// `Rename reference` on the saved divider card, whose contact table seats J1.2 in A2 (02,
+    /// "Rename J1, save and reopen. Resolve the same contact"). With J1.2 selected and the bench's
+    /// writer installed as the Castle installs it, renaming to J5 is one edit that restages the
+    /// sheet and `bench/contacts.csv` together: J5.2 sits in A2 and no row is left under J1.
+    /// Without a selection, or to a blank name, nothing is renamed.
+    #[test]
+    fn a_rename_through_the_sheet_tools_renames_the_contact_rows_too() {
+        use lince_ailuros_package::Limits;
+        use lince_ailuros_package::read::Archive;
+        use lince_ailuros_project::bench::{CONTACTS_PATH, Contacts};
+        use lince_ailuros_project::objects::Discipline;
+
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(path)).unwrap();
+        let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).unwrap();
+        session.install_writer(Discipline::Bench, super::super::bench::writer);
+        let contacts =
+            |session: &Session| Contacts::read(session.bytes_of(CONTACTS_PATH).unwrap()).unwrap();
+        assert_eq!(contacts(&session).socket_of("J1", "2"), Some("A2"));
+
+        let pin = circuit::sheet(&session).unwrap().terminal("J1.2").unwrap().clone();
+        let j1 = pin.symbol.clone();
+        let selected = ObjectKey::SheetPin {
+            sheet_path: pin.path,
+            symbol: pin.symbol,
+            pin: pin.number,
+        };
+        assert!(rename(&session, None, "J5").unwrap_err().starts_with("select the symbol first"));
+        assert!(rename(&session, Some(&selected), " ").is_err());
+
+        let (edit, old) = rename(&session, Some(&selected), "J5").unwrap();
+        assert_eq!(old, "J1");
+        let preview = session.preview(&Edit::Sheet(edit)).unwrap();
+        let mut restaged = preview.sources.clone();
+        restaged.sort();
+        assert_eq!(
+            restaged,
+            vec![CONTACTS_PATH.to_owned(), "electronics/divider.kicad_sch".to_owned()]
+        );
+        session.apply(preview).unwrap();
+        let table = contacts(&session);
+        assert_eq!(table.socket_of("J5", "2"), Some("A2"));
+        assert_eq!(table.socket_of("J1", "2"), None);
+        let sheet = circuit::sheet(&session).unwrap();
+        assert_eq!(sheet.terminal("J5.2").unwrap().symbol, j1, "the same symbol, renamed");
     }
 }

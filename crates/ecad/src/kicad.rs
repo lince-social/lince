@@ -30,10 +30,12 @@ pub mod frame;
 pub mod layout;
 pub mod library_table;
 pub mod new_board;
+pub mod pour;
 pub mod project;
 pub mod rules;
 pub mod sexpr;
 pub mod sheet;
+pub mod tracks;
 pub mod symbol;
 pub mod update;
 

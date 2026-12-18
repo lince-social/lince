@@ -110,6 +110,11 @@ struct Editor {
     kernels: Signal<Arc<str>>,
     /// The comparison running now, so `Cancel kernel comparison` can stop it.
     comparing: RefCell<Option<Arc<Cancel>>>,
+    /// The checkpoints every preview evaluates through, so the features a change leaves alone
+    /// are reused ([`cad::Rebuilds`]).
+    rebuilds: RefCell<cad::Rebuilds>,
+    /// What the last preview evaluated afresh and reused.
+    reuse: Signal<Arc<str>>,
 }
 
 /// A previewed change and the exact part bytes it was previewed against.
@@ -201,6 +206,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         tick: w.signal(0u64),
         kernels: w.signal(Arc::<str>::from("no comparison run")),
         comparing: RefCell::default(),
+        rebuilds: RefCell::new(cad::Rebuilds::new()),
+        reuse: w.signal(Arc::<str>::from("no preview evaluated yet")),
     });
 
     // New part, and which part is open.
@@ -1333,8 +1340,14 @@ fn propose(
         Ok(change) => change,
         Err(why) => return view.say(w, format!("Refused: {why}. The part is unchanged.")),
     };
-    match part_edit::preview(&history, &change) {
+    let previewed = part_edit::preview_with(&history, &change, &mut editor.rebuilds.borrow_mut());
+    let reuse = editor.rebuilds.borrow().last();
+    match previewed {
         Ok(preview) => {
+            w.set(
+                editor.reuse,
+                Arc::from(format!("the preview {reuse}").as_str()),
+            );
             let text = preview.to_string();
             *editor.proposal.borrow_mut() = Some(Proposal {
                 path,

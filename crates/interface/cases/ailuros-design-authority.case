@@ -1,0 +1,173 @@
+# Ailuros 04 · the design authority (`04-solids.lingua`: "Treat the native Lince journal of
+# sketches, dimensions and ordered features as the design authority. Use
+# `lince_world::cad_history` to reuse unaffected results. Preview broken references on insertion,
+# suppression and reordering. Preserve unique face matches, highlight split descendants and
+# journal the user's choice when intent is ambiguous."), through the installed controls alone,
+# with the packaged `lince-cad-brepkit` answering. Tagged `ailuros-installed`:
+# `.github/ailuros-installed.sh` runs it on the packaged archive.
+#
+# Features in order: 1 base · 2 outline 80 × 40 (x 0 to 80, y 0 to 40) · 3 extrude 8 → plate ·
+# 4 slot outline (x 35 to 45, across the whole depth) · 5 extrude 8 → slot · 6 subtract → cut ·
+# 7 Ø6 hole through plate/face:top at (20, 20). The hole names the plate's top, so the top is
+# watched; the slot cuts it in two, so it is split and its descendants are the builder's to choose:
+# by hand, x 0 to 35 with the hole (1400 − 9π = 1371.7257 mm²) and x 45 to 80 (1400 mm²).
+case ailuros_design_authority
+tags ailuros-installed
+timeout 300
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Authority"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Authority*"
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "slotted"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "slotted · mechanical/slotted.json*"
+
+# The plate, the slot across it, and the hole that names the plate's top.
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,0 80,0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 80,0 80,40"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 80,40 0,40"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 0,40 0,0"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "extrude 2 8 as plate"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click button "Start drawing" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 35,-5 45,-5"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 45,-5 45,45"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 45,45 35,45"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Drawing command" in "Ailuros Project"
+key Ctrl+A
+type "line 35,45 35,-5"
+click button "Draw" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "extrude 4 8 as slot"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "subtract plate slot as cut"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "drill plate/face:top 6 at 20,20"
+click button "Add solid feature" in "Ailuros Project"
+# Previewed through the checkpoints: only the new hole is evaluated.
+wait for label "Rebuild reuse" in "Ailuros Project" value "the preview evaluated 1 of 7 feature(s); 6 reused from checkpoints"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# Moving the hole before the plate, or suppressing the plate, breaks the hole's one input: each
+# preview names it, and the part is unchanged.
+click field "Feature order" in "Ailuros Project"
+key Ctrl+A
+type "move 7 before 3"
+click button "Change order" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · move feature 7 before feature 3 · failed constraints: *its input 3/face:top comes from feature 3, which comes after it in the order*"
+click button "Discard change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click field "Feature order" in "Ailuros Project"
+key Ctrl+A
+type "suppress plate"
+click button "Change order" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · suppress feature 3 · failed constraints: *its input 3/face:top comes from feature 3, which is suppressed*"
+click button "Discard change" in "Ailuros Project"
+click field "Feature order" in "Ailuros Project"
+key Ctrl+A
+type "insert before 3 drill plate/face:top 4 at 60,20"
+click button "Change order" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Not acceptable · insert before feature 3: *comes after it in the order*"
+click button "Discard change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+
+# The kernel's answer: the plate's top is split in two, and nothing is chosen yet.
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/slotted.json · kernel brepkit 4.12.9 | *"
+wait for label "Face matches" in "Ailuros Project" value "mechanical/slotted.json · 3/face:top: split into 2 · 1 at *, 2 at * · ambiguous: choose a descendant"
+wait for label "Face choices" in "Ailuros Project" value "no face choice journaled"
+
+# The builder chooses the second descendant, x 45 to 80: journaled with the part.
+click field "Split face" in "Ailuros Project"
+key Ctrl+A
+type "plate/face:top"
+click field "Descendant" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Choose descendant" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable · choose the descendant of 3/face:top at (*, *, 8) mm*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Face choices" in "Ailuros Project" value "3/face:top: the descendant at (*, *, 8) mm"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Face matches" in "Ailuros Project" value "mechanical/slotted.json · 3/face:top: split into 2 · * · descendant 2 chosen"
+
+# The choice is one journaled change: Undo takes it back, Redo restores it.
+click button "Undo" in "Ailuros Project"
+wait for label "Face choices" in "Ailuros Project" value "no face choice journaled"
+click button "Redo" in "Ailuros Project"
+wait for label "Face choices" in "Ailuros Project" value "3/face:top: the descendant at (*, *, 8) mm"

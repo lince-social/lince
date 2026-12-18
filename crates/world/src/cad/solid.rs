@@ -422,6 +422,12 @@ pub struct Region {
 }
 
 impl Region {
+    /// Whether `p` lies inside the outline and in none of its holes, the arcs taken as their
+    /// sampled polylines.
+    pub fn contains(&self, p: [f64; 2]) -> bool {
+        inside(&self.outer.polyline(), p) && !self.holes.iter().any(|h| inside(&h.polyline(), p))
+    }
+
     /// A `width × depth` rectangle centred on the plane's origin.
     pub fn rectangle(width: f64, depth: f64) -> Region {
         Region::rectangle_at([0., 0.], width, depth)
@@ -802,6 +808,66 @@ pub struct Program {
     pub tolerance_mm: f64,
     pub steps: Vec<Step>,
     pub sections: Vec<SectionPlane>,
+    /// The planar faces whose descendants the kernel reports ([`Evaluation::faces`]); absent
+    /// when none is watched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<FaceWatch>,
+}
+
+/// The most faces one program may watch.
+pub const MAX_FACES: usize = 256;
+
+/// A planar face a feature or the assembly datum refers to, watched through the whole program:
+/// the kernel answers what it became in `body` at the end ([`FaceMatch`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceWatch {
+    /// The reference as the part names it: `3/face:top`.
+    pub reference: String,
+    /// The live body that holds the face at the end of the program.
+    pub body: String,
+    /// The face's plane as made, its normal pointing out of the body.
+    pub frame: Frame,
+    /// Its outline as made, in `frame`'s coordinates: a final face is a descendant when it lies
+    /// on the plane, faces the same way, and a point inside it falls inside this outline.
+    pub region: Region,
+    /// The journaled choice: a point on the descendant the builder chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<[f64; 3]>,
+}
+
+/// One face of a final body descended from a watched face.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Descendant {
+    /// A point inside it, in the part's frame.
+    pub point_mm: [f64; 3],
+    pub area_mm2: f64,
+    /// Its outer boundary in the watch's frame coordinates, for drawing it.
+    pub outline: Vec<[f64; 2]>,
+}
+
+/// What a watched face became: no descendant (removed), one (the same face) or several (split).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceMatch {
+    pub reference: String,
+    pub descendants: Vec<Descendant>,
+    /// The descendant that holds the watch's chosen point, when one was chosen and one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<usize>,
+}
+
+impl FaceMatch {
+    /// The match in [`crate::cad_history`]'s terms, each descendant by its index.
+    pub fn matched(&self) -> crate::cad_history::Match {
+        use crate::cad_history::Match;
+        match self.descendants.len() {
+            0 => Match::Removed,
+            1 => Match::Exact(0),
+            n => Match::Split((0..n as u64).collect()),
+        }
+    }
 }
 
 impl Default for Program {
@@ -811,6 +877,7 @@ impl Default for Program {
             tolerance_mm: TOLERANCE_MM,
             steps: Vec::new(),
             sections: Vec::new(),
+            faces: Vec::new(),
         }
     }
 }
@@ -888,6 +955,24 @@ impl Program {
         let key = |k: &str| {
             !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
         };
+        if self.faces.len() > MAX_FACES {
+            return Err(format!("a solid program watches at most {MAX_FACES} faces"));
+        }
+        let mut watched = BTreeSet::new();
+        for w in &self.faces {
+            let at = |why: &str| format!("watched face {}: {why}", w.reference);
+            if w.reference.is_empty() || w.reference.len() > 128 || !watched.insert(&w.reference) {
+                return Err(at("a reference is named once, in at most 128 bytes"));
+            }
+            if !key(&w.body) {
+                return Err(at("a body key is letters, digits, dots and dashes"));
+            }
+            w.frame.check().map_err(|e| at(&e))?;
+            w.region.check().map_err(|e| at(&e))?;
+            if w.chosen.is_some_and(|p| !point(&p)) {
+                return Err(at("the chosen point is not finite"));
+            }
+        }
         for (i, step) in self.steps.iter().enumerate() {
             let at = |why: &str| format!("step {} ({}): {why}", i + 1, step.word());
             if !key(step.body()) {
@@ -1030,6 +1115,9 @@ pub struct Evaluation {
     pub version: String,
     pub bodies: Vec<BodyMeasure>,
     pub sections: Vec<SectionMeasure>,
+    /// One answer for each watched face of the program, in its order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<FaceMatch>,
 }
 
 impl Evaluation {
@@ -1095,7 +1183,48 @@ impl Evaluation {
         {
             return Err("a section area is missing, extra, negative or not finite".into());
         }
+        if self.faces.len() != program.faces.len() {
+            return Err(format!(
+                "the evaluation answers {} watched faces, but the program watches {}",
+                self.faces.len(),
+                program.faces.len()
+            ));
+        }
+        for (m, w) in self.faces.iter().zip(&program.faces) {
+            if m.reference != w.reference {
+                return Err(format!(
+                    "the evaluation answers {} where the program watches {}",
+                    m.reference, w.reference
+                ));
+            }
+            if !live.contains(&w.body) {
+                return Err(format!("watched face {} is on no live body", w.reference));
+            }
+            let finite = m.descendants.iter().all(|d| {
+                d.point_mm.iter().all(|v| v.is_finite())
+                    && d.area_mm2.is_finite()
+                    && d.area_mm2 > 0.
+                    && d.outline.iter().flatten().all(|v| v.is_finite())
+            });
+            let chosen = match (m.chosen, w.chosen) {
+                (Some(k), Some(_)) => k < m.descendants.len(),
+                (Some(_), None) => false,
+                (None, _) => true,
+            };
+            if !finite || !chosen || m.descendants.len() > MAX_FACES {
+                return Err(format!(
+                    "watched face {}: a descendant is not finite and positive, or the choice is \
+                     not one of them",
+                    m.reference
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// The answer for the watched face `reference`.
+    pub fn face(&self, reference: &str) -> Option<&FaceMatch> {
+        self.faces.iter().find(|m| m.reference == reference)
     }
 
     /// The measure of `body`.

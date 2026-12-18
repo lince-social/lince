@@ -35,8 +35,8 @@ use brepkit_topology::{
 };
 use lince_laboratory::bracket::solids::SolidKernel;
 use lince_world::cad::solid::{
-    BodyMeasure, BooleanOp, Evaluation, Frame, Loop, Program, Region, SCHEMA, SectionMeasure,
-    Segment, Step,
+    BodyMeasure, BooleanOp, Descendant, Evaluation, FaceMatch, FaceWatch, Frame, Loop, Program,
+    Region, SCHEMA, SectionMeasure, Segment, Step,
 };
 
 type Attempt<T> = Result<T, Box<dyn Error>>;
@@ -94,12 +94,20 @@ impl SolidKernel for Brepkit {
                 });
             }
         }
+        // Each watched face: the faces of its final body that descend from it.
+        let mut faces = Vec::with_capacity(program.faces.len());
+        for w in &program.faces {
+            let at = |e: String| format!("watched face {}: {e}", w.reference);
+            let solid = live(&bodies, &w.body).map_err(at)?;
+            faces.push(descendants(m, solid, w).map_err(|e| at(e.to_string()))?);
+        }
         Ok(Evaluation {
             schema: SCHEMA.into(),
             kernel: NAME.into(),
             version: VERSION.into(),
             bodies: measures,
             sections,
+            faces,
         })
     }
 }
@@ -524,6 +532,133 @@ fn encloses(outline: &[Point3], p: [f64; 3], normal: [f64; 3]) -> bool {
         }
     }
     inside
+}
+
+/// The faces of `solid` that descend from the watched face `w`: planar, on its plane within
+/// [`PICK_MM`], facing the same way, with a point inside them that lies inside its outline as
+/// made. Sorted by that point, so the answer does not depend on brepkit's face order; the chosen
+/// descendant is the one whose outline holds the watch's chosen point.
+fn descendants(m: &mut Topology, solid: SolidId, w: &FaceWatch) -> Attempt<FaceMatch> {
+    let f = &w.frame;
+    let flat = |q: [f64; 3]| {
+        let d = [q[0] - f.origin[0], q[1] - f.origin[1], q[2] - f.origin[2]];
+        [dot(d, f.x), dot(d, f.y)]
+    };
+    let mut found: Vec<(Descendant, Vec<Vec<[f64; 2]>>)> = Vec::new();
+    for id in solid_faces(m, solid)? {
+        let face = m.face(id)?;
+        let FaceSurface::Plane { normal: n, d } = face.surface() else {
+            continue;
+        };
+        let plane = [n.x(), n.y(), n.z()];
+        let sign = if face.is_reversed() { -1. } else { 1. };
+        if dot(plane.map(|v| v * sign), f.normal) < 1. - 1e-9
+            || (dot(plane, f.origin) - d).abs() > PICK_MM
+        {
+            continue;
+        }
+        let outer: Vec<[f64; 2]> = ring(m, face.outer_wire())?
+            .into_iter()
+            .map(|p| flat(array(p)))
+            .collect();
+        let mut inner = Vec::new();
+        for &hole in face.inner_wires() {
+            inner.push(ring(m, hole)?.into_iter().map(|p| flat(array(p))).collect::<Vec<_>>());
+        }
+        let Some(inside) = interior(&outer, &inner) else {
+            continue;
+        };
+        if !w.region.contains(inside) {
+            continue;
+        }
+        let area = measure::face_area(m, id, FINE)?;
+        found.push((
+            Descendant {
+                point_mm: f.point(inside),
+                area_mm2: area,
+                outline: outer,
+            },
+            inner,
+        ));
+    }
+    found.sort_by(|a, b| {
+        a.0.point_mm
+            .partial_cmp(&b.0.point_mm)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let chosen = w.chosen.and_then(|p| {
+        let q = flat(p);
+        found.iter().position(|(d, holes)| {
+            within(&d.outline, q) && !holes.iter().any(|h| within(h, q))
+        })
+    });
+    Ok(FaceMatch {
+        reference: w.reference.clone(),
+        descendants: found.into_iter().map(|(d, _)| d).collect(),
+        chosen,
+    })
+}
+
+/// One wire as a closed polyline, its edges in the wire's own direction.
+fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attempt<Vec<Point3>> {
+    let mut points: Vec<Point3> = Vec::new();
+    for oe in m.wire(wire)?.edges() {
+        let mut s = edge_samples(m, oe.edge(), 64)?;
+        if !oe.is_forward() {
+            s.reverse();
+        }
+        // Each edge starts where the last ended.
+        let skip = usize::from(!points.is_empty());
+        points.extend(s.into_iter().skip(skip));
+    }
+    Ok(points)
+}
+
+/// Whether `p` lies inside the closed polyline `ring` (even–odd rule).
+fn within(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if p[0] < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+/// A point inside the face bounded by `outer` with holes `inner`: on a horizontal line part way
+/// up its extent, the middle of the widest span between crossings, counted even–odd. Several
+/// heights are tried so a line through a vertex or a sliver is not the only answer.
+fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
+    let low = outer.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+    let high = outer.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+    if !(high - low > 1e-9) {
+        return None;
+    }
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for t in [0.5137, 0.3011, 0.7123, 0.1543, 0.8677] {
+        let y = low + t * (high - low);
+        let mut xs = Vec::new();
+        for r in std::iter::once(outer).chain(inner.iter().map(Vec::as_slice)) {
+            for i in 0..r.len() {
+                let (a, b) = (r[i], r[(i + 1) % r.len()]);
+                if (a[1] > y) != (b[1] > y) {
+                    xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+                }
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        for pair in xs.chunks_exact(2) {
+            let width = pair[1] - pair[0];
+            if width > 1e-9 && best.is_none_or(|(w, _)| width > w) {
+                best = Some((width, [(pair[0] + pair[1]) / 2., y]));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
 }
 
 /// What brepkit measures of one live body.

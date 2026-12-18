@@ -23,25 +23,40 @@
 //! thread; `Solid evaluation` shows each body's volume with the kernel's error bound, its area and
 //! centroid, and each section's area, or why the kernel refused. `Cancel solid evaluation` stops
 //! it.
+//!
+//! **The order is the design.** `Feature order` suppresses, restores, moves or inserts a feature
+//! ([`part_edit::parse_order`]); each is previewed like any change, so every reference it breaks
+//! is named before anything is accepted. Previews evaluate through the editor's rebuild
+//! checkpoints ([`cad::Rebuilds`]); `Rebuild reuse` says how many features the last one evaluated
+//! afresh and how many it reused.
+//!
+//! **Split faces are the builder's to choose.** Each planar face a feature or the assembly datum
+//! names is watched through the kernel: `Face matches` says whether it is the same face, removed,
+//! or split, listing every descendant, and `Face descendants` draws a split face's descendants on
+//! its plane, the chosen one teal. `Choose descendant` (with `Split face` and `Descendant`)
+//! previews the choice; accepted, it is journaled in the part ([`History::choices`]) and taken
+//! back by the project's Undo. `Face choices` lists the journaled choices and any gone stale.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_content::image::ImageFit;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::NodeIdx;
-use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::rows::{NodeIdx, Role, Semantics};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::bracket::solids as evaluator;
 use lince_worker::Cancel;
-use lince_world::cad::edit::{self as part_edit, number};
-use lince_world::cad::history::{self as cad, History, body_key};
-use lince_world::cad::solid::Evaluation;
+use lince_world::cad::edit::{self as part_edit, Change, number};
+use lince_world::cad::history::{self as cad, History, Reference, body_key};
+use lince_world::cad::solid::{Evaluation, FaceMatch};
+use lince_world::cad_history::Match;
 
 use super::super::{Castle, caption};
-use super::{Editor, current, propose, status, value_line};
+use super::{DRAWING, Editor, current, png_sized, propose, status, value_line};
 
 /// The evaluation this group runs, besides the part's own bytes.
 struct Solids {
@@ -52,6 +67,8 @@ struct Solids {
     /// `Body volume` and `Section area`: one body's measures from the last answer.
     body: Signal<Arc<str>>,
     section: Signal<Arc<str>>,
+    /// The watched face `Face descendants` draws: the one last shown or chosen.
+    shown_face: Signal<Arc<str>>,
 }
 
 pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
@@ -61,6 +78,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         answer: RefCell::default(),
         body: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
         section: w.signal(Arc::<str>::from("press Evaluate solids, then Show body")),
+        shown_face: w.signal(Arc::<str>::from("")),
     });
 
     let row = look::wrap_row(w, section);
@@ -162,6 +180,326 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         let s = solids.clone();
         look::status(w, section, "Section area", move |w| w.get(s.section));
     }
+
+    // The order of the features: suppress, restore, move or insert, each previewed with every
+    // reference it breaks before it is accepted, through the rebuild's checkpoints.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Feature order");
+    let order = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(320.)),
+        "Feature order",
+        "",
+        256,
+    );
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Change order", move |w| {
+            let text = look::field_text(w, order);
+            propose(w, &v, &e, move |history| {
+                part_edit::parse_order(history, &text).map_err(|e| e.to_string())
+            });
+        });
+    }
+    status(w, section, view, editor, "Order commands", |_, _, _| {
+        part_edit::ORDER_HELP.to_owned()
+    });
+    {
+        let e = editor.clone();
+        look::status(w, section, "Rebuild reuse", move |w| w.get(e.reuse));
+    }
+
+    // What each watched face became in the last evaluation, and the builder's choice among a
+    // split face's descendants, journaled with the part.
+    {
+        let s = solids.clone();
+        look::status(w, section, "Face matches", move |w| {
+            let _ = w.get(s.result);
+            Arc::from(faces_text(&s.answer.borrow()))
+        });
+    }
+    value_line(w, section, view, editor, "Face choices", |_, _, part| match part {
+        None => "no part open".to_owned(),
+        Some((_, history, _)) => choices_text(&history),
+    });
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Split face");
+    let face_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(160.)),
+        "Split face",
+        "",
+        128,
+    );
+    caption(w, row, "Descendant");
+    let descendant_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(60.)),
+        "Descendant",
+        "",
+        8,
+    );
+    {
+        let (v, e, s) = (view.clone(), editor.clone(), solids.clone());
+        look::button(w, row, "Show descendants", move |w| {
+            let typed = look::field_text(w, face_field);
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some((_, history, _)) = current(&shared, &e) else {
+                return v.say(w, "Press New part first: there is no part to edit.");
+            };
+            match watched(&history, &typed) {
+                Ok(reference) => w.set(s.shown_face, Arc::from(reference.to_string().as_str())),
+                Err(why) => v.say(w, format!("Refused: {why}.")),
+            }
+        });
+    }
+    {
+        let (v, e, s) = (view.clone(), editor.clone(), solids.clone());
+        look::button(w, row, "Choose descendant", move |w| {
+            let typed = [face_field, descendant_field].map(|f| look::field_text(w, f));
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let open = current(&shared, &e).map(|(path, _, _)| path);
+            let answered = s.answer.borrow().clone();
+            let faces = match (answered, open) {
+                (Some((path, _, ev)), Some(open)) if path == open => ev.faces,
+                _ => {
+                    return v.say(
+                        w,
+                        "Refused: no evaluation of this part yet: press Evaluate solids.",
+                    );
+                }
+            };
+            if let Ok(reference) = typed_reference_of(&shared, &e, &typed[0]) {
+                w.set(s.shown_face, Arc::from(reference.as_str()));
+            }
+            propose(w, &v, &e, move |history| {
+                let reference = watched(history, &typed[0])?;
+                let at = descendant_point(&faces, &reference, &typed[1])?;
+                Ok(Change::Choose {
+                    reference,
+                    at_mm: Some(at),
+                })
+            });
+        });
+    }
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Clear face choice", move |w| {
+            let typed = look::field_text(w, face_field);
+            propose(w, &v, &e, move |history| {
+                Ok(Change::Choose {
+                    reference: watched(history, &typed)?,
+                    at_mm: None,
+                })
+            });
+        });
+    }
+    // The split face's descendants drawn on its plane: the chosen one teal, the others amber.
+    let picture = w.image_from_bytes(png_sized(&descendants_pixels(None, None), DRAWING));
+    let image = w.image(
+        section,
+        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
+        Visual::NONE,
+        picture,
+        ImageFit::Fill,
+    );
+    w.semantics(
+        image,
+        Semantics {
+            role: Role::Image,
+            name: Some("Face descendants".into()),
+            ..Default::default()
+        },
+    );
+    {
+        let s = solids.clone();
+        w.effect(move |w| {
+            let _ = w.get(s.result);
+            let shown = w.get(s.shown_face);
+            let pixels = {
+                let answer = s.answer.borrow();
+                let faces = answer.as_ref().map(|(_, _, e)| e.faces.as_slice()).unwrap_or(&[]);
+                // The face named, else the first split one.
+                let face = faces
+                    .iter()
+                    .find(|m| *m.reference == *shown)
+                    .or_else(|| faces.iter().find(|m| m.descendants.len() > 1));
+                descendants_pixels(face, face.and_then(|m| m.chosen))
+            };
+            w.set_image_pixels(picture, DRAWING, pixels.into());
+        });
+    }
+}
+
+/// The reference a builder typed for a watched face: `3/face:top`, or with the feature's name in
+/// place of its number (`plate/face:top`).
+fn watched(history: &History, typed: &str) -> Result<Reference, String> {
+    let typed = typed.trim();
+    let (feature, rest) = typed
+        .split_once('/')
+        .ok_or_else(|| format!("{typed:?} is no face reference: type FEATURE/face:TAG"))?;
+    let id = part_edit::feature_named(history, feature).map_err(|e| e.to_string())?;
+    part_edit::parse_reference(&format!("{}/{rest}", id.0)).map_err(|e| e.to_string())
+}
+
+/// [`watched`] for the open part, as the text the evaluation names it by.
+fn typed_reference_of(shared: &super::Shared, editor: &Editor, typed: &str) -> Result<String, String> {
+    let (_, history, _) = current(shared, editor).ok_or("no part open")?;
+    watched(&history, typed).map(|r| r.to_string())
+}
+
+/// The point the evaluation gave descendant `typed` (counted from 1) of the split face
+/// `reference`.
+fn descendant_point(faces: &[FaceMatch], reference: &Reference, typed: &str) -> Result<[f64; 3], String> {
+    let name = reference.to_string();
+    let m = faces
+        .iter()
+        .find(|m| m.reference == name)
+        .ok_or_else(|| format!("the last evaluation watched no face {name}"))?;
+    if m.descendants.len() < 2 {
+        return Err(format!(
+            "{name} is not split ({} descendant(s)): there is nothing to choose",
+            m.descendants.len()
+        ));
+    }
+    let k: usize = typed
+        .trim()
+        .parse()
+        .map_err(|_| format!("descendant {typed:?} is not a number"))?;
+    k.checked_sub(1)
+        .and_then(|i| m.descendants.get(i))
+        .map(|d| d.point_mm)
+        .ok_or_else(|| format!("{name} has descendants 1 to {}, not {k}", m.descendants.len()))
+}
+
+/// `Face matches`: what each watched face became in the last evaluation.
+fn faces_text(answer: &Option<(String, BTreeMap<String, String>, Evaluation)>) -> String {
+    let Some((path, _, e)) = answer else {
+        return "no evaluation yet: press Evaluate solids".to_owned();
+    };
+    if e.faces.is_empty() {
+        return format!("{path} · no face watched");
+    }
+    let at = |p: [f64; 3]| format!("({}, {}, {})", number(p[0]), number(p[1]), number(p[2]));
+    let lines: Vec<String> = e
+        .faces
+        .iter()
+        .map(|m| match m.matched() {
+            Match::Removed => format!("{}: removed", m.reference),
+            Match::Exact(_) => format!(
+                "{}: the same face (exact), {} mm²",
+                m.reference,
+                number(m.descendants[0].area_mm2)
+            ),
+            Match::Split(_) => {
+                let list: Vec<String> = m
+                    .descendants
+                    .iter()
+                    .enumerate()
+                    .map(|(k, d)| {
+                        format!("{} at {} mm, {} mm²", k + 1, at(d.point_mm), number(d.area_mm2))
+                    })
+                    .collect();
+                let choice = match m.chosen {
+                    Some(k) => format!("descendant {} chosen", k + 1),
+                    None => "ambiguous: choose a descendant".to_owned(),
+                };
+                format!(
+                    "{}: split into {} · {} · {choice}",
+                    m.reference,
+                    m.descendants.len(),
+                    list.join(", ")
+                )
+            }
+            Match::Unknown => format!("{}: unknown to the kernel", m.reference),
+        })
+        .collect();
+    format!("{path} · {}", lines.join(" | "))
+}
+
+/// `Face choices`: every journaled choice, and whether it still lies on its face.
+fn choices_text(history: &History) -> String {
+    if history.choices.is_empty() {
+        return "no face choice journaled".to_owned();
+    }
+    let stale = cad::evaluate(history)
+        .map(|b| b.stale_choices)
+        .unwrap_or_default();
+    history
+        .choices
+        .iter()
+        .map(|(r, p)| {
+            format!(
+                "{r}: the descendant at ({}, {}, {}) mm{}",
+                number(p[0]),
+                number(p[1]),
+                number(p[2]),
+                if stale.contains(r) {
+                    " · stale: it no longer lies on the face as made, choose again"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// The descendants of `face` drawn on its plane, fitted to the picture: `chosen` teal, every
+/// other amber. Empty when there is no face to draw.
+fn descendants_pixels(face: Option<&FaceMatch>, chosen: Option<usize>) -> Vec<u8> {
+    let [wd, ht] = DRAWING;
+    let mut px = vec![0u8; (wd * ht * 4) as usize];
+    for pixel in px.chunks_mut(4) {
+        pixel.copy_from_slice(&[32, 36, 40, 255]);
+    }
+    let Some(face) = face else {
+        return px;
+    };
+    let all: Vec<[f64; 2]> = face.descendants.iter().flat_map(|d| d.outline.iter().copied()).collect();
+    if all.is_empty() {
+        return px;
+    }
+    let lo = all.iter().fold([f64::MAX; 2], |m, q| [m[0].min(q[0]), m[1].min(q[1])]);
+    let hi = all.iter().fold([f64::MIN; 2], |m, q| [m[0].max(q[0]), m[1].max(q[1])]);
+    let scale = ((wd as f64 - 16.) / (hi[0] - lo[0]).max(1e-9))
+        .min((ht as f64 - 16.) / (hi[1] - lo[1]).max(1e-9))
+        .min(1e6);
+    let to = |q: [f64; 2]| {
+        [
+            8. + (q[0] - lo[0]) * scale,
+            ht as f64 - 8. - (q[1] - lo[1]) * scale,
+        ]
+    };
+    const OTHER: [u8; 4] = [240, 176, 64, 255];
+    const CHOSEN: [u8; 4] = [90, 173, 189, 255];
+    for (k, d) in face.descendants.iter().enumerate() {
+        let colour = if chosen == Some(k) { CHOSEN } else { OTHER };
+        let n = d.outline.len();
+        for i in 0..n {
+            let (a, b) = (to(d.outline[i]), to(d.outline[(i + 1) % n]));
+            let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()) * 2.).ceil().max(1.) as usize;
+            for t in 0..=steps.min(4096) {
+                let f = t as f64 / steps as f64;
+                let (x, y) = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+                for (dx, dy) in [(0., 0.), (1., 0.), (0., 1.)] {
+                    let (x, y) = (x + dx, y + dy);
+                    if x >= 0. && y >= 0. && (x as u32) < wd && (y as u32) < ht {
+                        let at = 4 * (y as usize * wd as usize + x as usize);
+                        px[at..at + 4].copy_from_slice(&colour);
+                    }
+                }
+            }
+        }
+    }
+    px
 }
 
 /// The key of the body or section a builder typed: its number, its name, or its label.
@@ -491,6 +829,7 @@ mod tests {
                 body: "4".into(),
                 area_mm2: 3_200.,
             }],
+            faces: Vec::new(),
         };
         let text = evaluation_text(&labels, &e);
         assert_eq!(

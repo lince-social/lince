@@ -22,6 +22,18 @@
 //!   every parameter carries its unit and the authored text is kept verbatim, so a no-op round
 //!   trip is byte-identical and the original precision survives. The earlier
 //!   `lince.cad-history/1` encoding of the same fields is still read.
+//! - **Order, suppression and insertion are previewed.** A feature whose input comes from a
+//!   suppressed feature, from one later in the order or from no feature fails by saying which
+//!   ([`Failure`]), so moving, suppressing or inserting a feature previews every reference it
+//!   breaks before anything is accepted.
+//! - **Unaffected results are reused** ([`Rebuilds`]): each feature's result is a checkpoint of a
+//!   bounded [`crate::cad_history::Cache`], keyed by the chain of features before it and by
+//!   everything the feature reads, so an edit evaluates from the first feature it affects.
+//! - **Faces a later feature split are the builder's to choose.** Every planar face a live feature
+//!   or the assembly datum refers to is watched ([`Built::program`]'s `faces`): the kernel
+//!   answers what it became — the same face, several descendants, or nothing — and the builder's
+//!   choice among descendants is journaled in [`History::choices`], saved with the features and
+//!   taken back by the project's Undo like any other change.
 //! - **A part in progress** ([`evaluate`]): a part that has planes and a sketch but no body yet
 //!   is valid and publishes its references; [`rebuild`] is the same evaluation that also requires
 //!   the body, for every consumer that needs a solid.
@@ -33,11 +45,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use std::fmt;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use super::sketch::{Analysis, Drawing, SNAP_MM};
-use super::solid::{self, Axis, BooleanOp, Frame, Program, Region, Segment, Step};
+use super::solid::{self, Axis, BooleanOp, FaceWatch, Frame, Program, Region, Segment, Step};
+use crate::cad_history::{Cache, Product};
 use crate::sheet_metal::{Bend, Sheet, Stock};
 
 /// The versioned encoding of a feature history under `mechanical/`: the schema the project
@@ -444,6 +458,10 @@ pub struct History {
     /// lower-case letters, digits and dashes starting with a letter ([`valid_name`]), and names
     /// one feature only. References stay by identity, so renaming moves nothing.
     pub names: BTreeMap<FeatureId, String>,
+    /// The builder's choice for each face reference a later feature split: a point, in the part's
+    /// frame, on the descendant chosen. While the point still lies on the face as made, the
+    /// reference's anchor is that point and the kernel reports which descendant holds it.
+    pub choices: BTreeMap<Reference, [f64; 3]>,
 }
 
 /// Whether `name` may name a feature: 1 to 32 lower-case letters, digits and dashes, starting with
@@ -584,6 +602,14 @@ impl History {
                 .map(|(id, d)| (id.0, WireDrawing::of(d)))
                 .collect(),
             names: self.names.iter().map(|(id, n)| (id.0, n.clone())).collect(),
+            choices: self
+                .choices
+                .iter()
+                .map(|(r, at)| WireChoice {
+                    reference: WireReference::of(r),
+                    at_mm: *at,
+                })
+                .collect(),
         };
         serde_json::to_vec(&wire).unwrap_or_else(|_| Vec::new())
     }
@@ -719,6 +745,18 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
             datum: p.datum.reference(FeatureId(p.datum.feature))?,
             at_mm: p.at_mm,
         });
+    }
+    for c in &wire.choices {
+        let reference = c.reference.reference(FeatureId(c.reference.feature))?;
+        if reference.role != "face"
+            || history.feature(reference.feature).is_none()
+            || !c.at_mm.iter().all(|v| v.is_finite())
+            || history.choices.insert(reference.clone(), c.at_mm).is_some()
+        {
+            return Err(Error::Decode {
+                reason: format!("the choice for {reference} is malformed or repeated"),
+            });
+        }
     }
     Ok(history)
 }
@@ -1007,6 +1045,12 @@ pub struct Built {
     /// Every live feature lowered into kernel-neutral geometry, in order: what a kernel
     /// evaluates ([`super::solid::METHOD`]).
     pub program: Program,
+    /// Each planar face's outline as its feature made it, in the coordinates of its frame in
+    /// [`Built::frames`]: what a split's descendants are found inside.
+    pub outlines: BTreeMap<Reference, Region>,
+    /// The journaled choices whose point no longer lies on its face as made: each must be chosen
+    /// again, and its reference keeps its own anchor meanwhile.
+    pub stale_choices: Vec<Reference>,
 }
 
 impl Built {
@@ -1075,6 +1119,7 @@ pub fn describe(failures: &[Failure]) -> String {
         .join(" | ")
 }
 
+#[derive(Clone)]
 struct Partial {
     /// The plain plate's body while nothing has combined it with another: the features on it
     /// keep their closed form.
@@ -1124,30 +1169,178 @@ pub fn evaluate(history: &History) -> Result<Built, Vec<Failure>> {
     build(history, false)
 }
 
+/// Why `input` is not published when a feature reads it: its feature is missing, suppressed,
+/// later in the order, or does not publish that reference.
+fn unpublished(history: &History, built: &Built, input: &Reference) -> String {
+    match history.feature(input.feature) {
+        None => format!("its input {input} names a feature the part does not have"),
+        Some(f) if f.suppressed => {
+            format!("its input {input} comes from {}, which is suppressed", f.id)
+        }
+        Some(f) if !built.order.contains(&f.id) => format!(
+            "its input {input} comes from {}, which comes after it in the order",
+            f.id
+        ),
+        Some(_) => format!("its input {input} is not published by any live feature"),
+    }
+}
+
+/// How much of the last [`Rebuilds`] evaluation was new work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reuse {
+    /// The features evaluated afresh, from the first one the change affected.
+    pub evaluated: usize,
+    /// The features in the history; the rest came from checkpoints.
+    pub features: usize,
+}
+
+impl fmt::Display for Reuse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "evaluated {} of {} feature(s); {} reused from checkpoints",
+            self.evaluated,
+            self.features,
+            self.features - self.evaluated.min(self.features)
+        )
+    }
+}
+
+/// Rebuilds that reuse unaffected results. Each feature's stage is a checkpoint of a bounded
+/// [`Cache`], keyed by the chain of the features before it and by everything the feature reads:
+/// itself, the features and removals its inputs name, the dimensions it is driven by, and for a
+/// drawing its geometry and every dimension. An edit therefore evaluates from the first feature
+/// it affects; a change to a later feature, or none at all, reuses every stage before it. The
+/// answer is the one [`evaluate`] and [`rebuild`] give.
+pub struct Rebuilds {
+    cache: Cache<Stage>,
+    last: Reuse,
+}
+
+impl Default for Rebuilds {
+    fn default() -> Rebuilds {
+        Rebuilds::new()
+    }
+}
+
+impl Rebuilds {
+    /// The most bytes the checkpoints may hold.
+    pub const LIMIT_BYTES: usize = 64 << 20;
+    /// The chain's source: this crate's rebuild, versioned.
+    const SOURCE: [u8; 32] = *b"lince ailuros.features/1 rebuild";
+
+    pub fn new() -> Rebuilds {
+        Rebuilds {
+            cache: Cache::new(Rebuilds::LIMIT_BYTES, 1),
+            last: Reuse::default(),
+        }
+    }
+
+    /// [`evaluate`], reusing every checkpoint the history still matches.
+    pub fn evaluate(&mut self, history: &History) -> Result<Built, Vec<Failure>> {
+        self.run(history, false)
+    }
+
+    /// [`rebuild`], reusing every checkpoint the history still matches.
+    pub fn rebuild(&mut self, history: &History) -> Result<Built, Vec<Failure>> {
+        self.run(history, true)
+    }
+
+    /// What the last evaluation evaluated afresh.
+    pub fn last(&self) -> Reuse {
+        self.last
+    }
+
+    /// The checkpoints held and the bytes they are counted as.
+    pub fn held(&self) -> (usize, usize) {
+        (self.cache.checkpoints(), self.cache.bytes())
+    }
+
+    fn run(&mut self, history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
+        if history.features.len() > MAX_FEATURES {
+            self.last = Reuse::default();
+            return build(history, require_body);
+        }
+        let ops: Vec<Vec<u8>> = history
+            .features
+            .iter()
+            .enumerate()
+            .map(|(i, f)| feature_key(history, i, f))
+            .collect();
+        let base = Arc::new(Product {
+            shape: Stage::start(),
+            bytes: 4096,
+        });
+        let evaluated = self.cache.rebuild(
+            Rebuilds::SOURCE,
+            base,
+            &ops,
+            || false,
+            |stage: &Stage, op: &[u8]| {
+                let index = op
+                    .get(..4)
+                    .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                    .map(|b| u32::from_le_bytes(b) as usize)
+                    .ok_or("a feature key without its index")?;
+                let feature = history
+                    .features
+                    .get(index)
+                    .ok_or("a feature key past the history")?;
+                let mut next = stage.clone();
+                next.advance(history, feature);
+                let bytes = next.bytes();
+                Ok::<_, &'static str>(Product { shape: next, bytes })
+            },
+        );
+        match evaluated {
+            Ok((product, evaluated)) => {
+                self.last = Reuse {
+                    evaluated,
+                    features: ops.len(),
+                };
+                product.shape.clone().finish(history, require_body)
+            }
+            // Only a malformed key or too many features end here: evaluate in full instead.
+            Err(_) => {
+                self.last = Reuse {
+                    evaluated: history.features.len(),
+                    features: history.features.len(),
+                };
+                build(history, require_body)
+            }
+        }
+    }
+}
+
+/// Everything the stage after feature `index` depends on besides the stages before it, with the
+/// index first so the rebuild finds the feature.
+fn feature_key(history: &History, index: usize, feature: &Feature) -> Vec<u8> {
+    let mut text = format!("{feature:?}");
+    for input in &feature.inputs {
+        text.push_str(&format!(
+            "\u{1f}{:?}\u{1f}{}",
+            history.feature(input.feature),
+            history.removed.contains(input)
+        ));
+    }
+    for p in feature.parameters.values() {
+        if let Some(d) = p.drives() {
+            text.push_str(&format!("\u{1f}{d}={:?}", history.parameters.get(d)));
+        }
+    }
+    if feature.kind == FeatureKind::Drawing {
+        text.push_str(&format!(
+            "\u{1f}{:?}\u{1f}{:?}",
+            history.drawings.get(&feature.id),
+            history.parameters
+        ));
+    }
+    let mut bytes = u32::try_from(index).unwrap_or(u32::MAX).to_le_bytes().to_vec();
+    bytes.extend(text.into_bytes());
+    bytes
+}
+
 fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
-    let mut built = Built::default();
-    let mut failures: Vec<Failure> = Vec::new();
-    let mut failed: BTreeSet<FeatureId> = BTreeSet::new();
-    let mut state = Partial {
-        plate: None,
-        sketch_frame: Frame::BASE,
-        drawings: BTreeMap::new(),
-        bores: BTreeMap::new(),
-        sheets: BTreeMap::new(),
-        edge_points: BTreeMap::new(),
-        plate_step: 0,
-        pocket_step: None,
-        corners: [None; 4],
-        profile_z: 0.,
-        profile: None,
-        extent: None,
-        volume: 0.,
-        holes: Vec::new(),
-        hole_spans: Vec::new(),
-        shell: None,
-        taper: 1.,
-        finishes: Vec::new(),
-    };
     if history.features.len() > MAX_FEATURES {
         return Err(vec![Failure {
             feature: FeatureId(0),
@@ -1155,38 +1348,122 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
             dependents: Vec::new(),
         }]);
     }
-    let mut seen: BTreeSet<FeatureId> = BTreeSet::new();
+    let mut stage = Stage::start();
     for feature in &history.features {
-        if !seen.insert(feature.id) {
-            failures.push(Failure {
-                feature: feature.id,
-                reason: "occurs twice in the ordered list".into(),
-                dependents: history.dependents(feature.id),
-            });
-            failed.insert(feature.id);
-            continue;
+        stage.advance(history, feature);
+    }
+    stage.finish(history, require_body)
+}
+
+/// The rebuild so far: what [`build`] carries from one feature to the next, and what a
+/// [`Rebuilds`] checkpoint keeps. Failures carry no dependents here: those depend on the features
+/// after, which a checkpoint must not read.
+#[derive(Clone)]
+struct Stage {
+    state: Partial,
+    built: Built,
+    failures: Vec<(FeatureId, String)>,
+    failed: BTreeSet<FeatureId>,
+    seen: BTreeSet<FeatureId>,
+}
+
+impl Stage {
+    fn start() -> Stage {
+        let state = Partial {
+            plate: None,
+            sketch_frame: Frame::BASE,
+            drawings: BTreeMap::new(),
+            bores: BTreeMap::new(),
+            sheets: BTreeMap::new(),
+            edge_points: BTreeMap::new(),
+            plate_step: 0,
+            pocket_step: None,
+            corners: [None; 4],
+            profile_z: 0.,
+            profile: None,
+            extent: None,
+            volume: 0.,
+            holes: Vec::new(),
+            hole_spans: Vec::new(),
+            shell: None,
+            taper: 1.,
+            finishes: Vec::new(),
+        };
+        Stage {
+            state,
+            built: Built::default(),
+            failures: Vec::new(),
+            failed: BTreeSet::new(),
+            seen: BTreeSet::new(),
+        }
+    }
+
+    /// The stage after `feature`, the next in order.
+    fn advance(&mut self, history: &History, feature: &Feature) {
+        if !self.seen.insert(feature.id) {
+            self.failures
+                .push((feature.id, "occurs twice in the ordered list".into()));
+            self.failed.insert(feature.id);
+            return;
         }
         if feature.suppressed {
-            built.suppressed.push(feature.id);
-            continue;
+            self.built.suppressed.push(feature.id);
+            return;
         }
-        if feature.inputs.iter().any(|r| failed.contains(&r.feature)) {
+        if feature.inputs.iter().any(|r| self.failed.contains(&r.feature)) {
             // Already reported as a dependent of the feature that failed.
-            failed.insert(feature.id);
-            continue;
+            self.failed.insert(feature.id);
+            return;
         }
-        match step(history, &mut state, feature, &mut built) {
-            Ok(()) => built.order.push(feature.id),
+        match step(history, &mut self.state, feature, &mut self.built) {
+            Ok(()) => self.built.order.push(feature.id),
             Err(reason) => {
-                failed.insert(feature.id);
-                failures.push(Failure {
-                    feature: feature.id,
-                    reason,
-                    dependents: history.dependents(feature.id),
-                });
+                self.failed.insert(feature.id);
+                self.failures.push((feature.id, reason));
             }
         }
     }
+
+    /// What a checkpoint is counted as holding, bytes: an estimate from what it retains.
+    fn bytes(&self) -> usize {
+        let b = &self.built;
+        4096 + 256
+            * (b.anchors.len()
+                + b.references.len()
+                + b.frames.len()
+                + b.outlines.len()
+                + b.resolved.len()
+                + self.state.edge_points.len())
+            + 4096 * (b.program.steps.len() + self.state.drawings.len() + self.state.sheets.len())
+    }
+
+    fn finish(self, history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
+        let Stage {
+            state,
+            mut built,
+            failures,
+            ..
+        } = self;
+        let failures: Vec<Failure> = failures
+            .into_iter()
+            .map(|(feature, reason)| Failure {
+                feature,
+                reason,
+                dependents: history.dependents(feature),
+            })
+            .collect();
+        finished(history, state, &mut built, failures, require_body)?;
+        Ok(built)
+    }
+}
+
+fn finished(
+    history: &History,
+    state: Partial,
+    built: &mut Built,
+    failures: Vec<Failure>,
+    require_body: bool,
+) -> Result<(), Vec<Failure>> {
     if !failures.is_empty() {
         return Err(failures);
     }
@@ -1203,6 +1480,7 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
         built.references.remove(reference);
         built.anchors.remove(reference);
     }
+    watch_faces(history, built);
     let has_body = !built.bodies.is_empty();
     // The plate's closed form describes the part only while the plate is a body of its own.
     let plate_alone = state.plate.is_some() && built.bodies.len() == 1;
@@ -1254,7 +1532,74 @@ fn build(history: &History, require_body: bool) -> Result<Built, Vec<Failure>> {
             dependents: Vec::new(),
         }]);
     }
-    Ok(built)
+    Ok(())
+}
+
+/// Every planar face a live feature or the assembly datum names, and every face a choice was
+/// journaled for, watched through the kernel ([`Program::faces`]). A choice whose point still lies
+/// on its face as made becomes that reference's anchor; any other is listed as stale.
+fn watch_faces(history: &History, built: &mut Built) {
+    let mut named: BTreeSet<Reference> = history
+        .features
+        .iter()
+        .filter(|f| built.order.contains(&f.id))
+        .flat_map(|f| f.inputs.iter().cloned())
+        .collect();
+    if let Some(p) = &history.placement {
+        named.insert(p.datum.clone());
+    }
+    named.extend(history.choices.keys().cloned());
+    let mut watched = BTreeSet::new();
+    for reference in named {
+        if reference.role != "face" || history.removed.contains(&reference) {
+            continue;
+        }
+        let (Some(frame), Some(region)) = (
+            built.frames.get(&reference).copied(),
+            built.outlines.get(&reference).cloned(),
+        ) else {
+            continue;
+        };
+        let Some(body) = built
+            .current_body(reference.feature)
+            .filter(|b| built.bodies.contains(b))
+        else {
+            continue;
+        };
+        let chosen = match history.choices.get(&reference) {
+            Some(at) if on_face(&frame, &region, *at) => {
+                built.anchors.insert(reference.clone(), *at);
+                Some(*at)
+            }
+            _ => None,
+        };
+        watched.insert(reference.clone());
+        built.program.faces.push(FaceWatch {
+            reference: reference.to_string(),
+            body: body_key(body),
+            frame,
+            region,
+            chosen,
+        });
+    }
+    for (reference, at) in &history.choices {
+        let applied = built
+            .program
+            .faces
+            .iter()
+            .any(|w| w.reference == reference.to_string() && w.chosen == Some(*at));
+        if !applied || !watched.contains(reference) {
+            built.stale_choices.push(reference.clone());
+        }
+    }
+}
+
+/// Whether `at`, in the part's frame, lies on the plane of `frame` within the program's
+/// tolerance and inside `region` there.
+pub fn on_face(frame: &Frame, region: &Region, at: [f64; 3]) -> bool {
+    let d = [0, 1, 2].map(|k| at[k] - frame.origin[k]);
+    let dot = |a: [f64; 3]| a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+    dot(frame.normal).abs() <= solid::TOLERANCE_MM && region.contains([dot(frame.x), dot(frame.y)])
 }
 
 /// The plate's vertical edges, counter-clockwise from its front left corner seen from above.
@@ -1283,7 +1628,7 @@ fn step(
             ));
         }
         if !built.references.contains(input) {
-            return Err(format!("its input {input} is not published by any live feature"));
+            return Err(unpublished(history, built, input));
         }
     }
     // A finish on a body other than the plain plate, or on the plate once a Boolean combined it,
@@ -1431,6 +1776,15 @@ fn step(
             built.frames.insert(
                 Reference::new(feature.id, "face", "top"),
                 Frame::at_height(z0 + height),
+            );
+            // Each cap's outline as made: the profile, scaled at the top by the taper.
+            built.outlines.insert(
+                Reference::new(feature.id, "face", "top"),
+                Region::rectangle(width * top_scale, depth * top_scale),
+            );
+            built.outlines.insert(
+                Reference::new(feature.id, "face", "bottom"),
+                Region::rectangle(width, depth),
             );
             built.frames.insert(
                 Reference::new(feature.id, "face", "bottom"),
@@ -2175,6 +2529,14 @@ fn extrude_drawing(
     built
         .frames
         .insert(Reference::new(feature.id, "face", "top"), top);
+    built.outlines.insert(
+        Reference::new(feature.id, "face", "bottom"),
+        region.clone(),
+    );
+    built.outlines.insert(
+        Reference::new(feature.id, "face", "top"),
+        region.scaled(top_scale),
+    );
     for k in 0..drawing.curves.len() {
         let a = drawing.anchor(k, &analysis);
         let side = along(frame.point(scaled(a, half_way)), n, height / 2.);
@@ -2342,6 +2704,12 @@ fn revolve(
     }
     if angle < 360. {
         emit(built, feature, "face", "start", centre);
+        built
+            .outlines
+            .insert(Reference::new(feature.id, "face", "start"), region.clone());
+        built
+            .outlines
+            .insert(Reference::new(feature.id, "face", "end"), region.clone());
         built.frames.insert(
             Reference::new(feature.id, "face", "start"),
             Frame {
@@ -3001,6 +3369,17 @@ struct WireHistory {
     /// Absent when no feature is named, so a part without names keeps its bytes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     names: BTreeMap<u32, String>,
+    /// Absent when no split face was chosen, so a part without choices keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    choices: Vec<WireChoice>,
+}
+
+/// One journaled choice among a split face's descendants.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireChoice {
+    reference: WireReference,
+    at_mm: [f64; 3],
 }
 
 #[derive(Serialize, Deserialize)]

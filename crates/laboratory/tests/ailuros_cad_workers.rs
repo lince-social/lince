@@ -422,3 +422,98 @@ fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
         "kernels::DEPENDENCIES names the pinned version"
     );
 }
+
+/// Ailuros 04 "Preserve unique face matches, highlight split descendants and journal the user's
+/// choice when intent is ambiguous", answered by the released kernel. An 80 × 40 × 8 mm plate
+/// (x 0 to 80, y 0 to 40) has a 10 mm slot cut across its whole depth at x 35 to 45, then a Ø6 mm
+/// hole drilled through its top at (20, 20); the hole names the plate's top, so the top is watched.
+/// By hand, the top ends as two faces: x 0 to 35 with the hole, 35 × 40 − 9π = 1371.7257 mm², and
+/// x 45 to 80, 1400 mm², in that order of their points. The bottom is not watched: nothing names
+/// it. brepkit measures a face over its tessellation, chords within 0.001 mm of the arc: the
+/// hole's rim loses at most 2/3 × 0.001 × 6π ≈ 0.013 mm², so areas are held to 0.02 mm².
+/// Choosing the second descendant journals a point on it; the kernel then reports it as chosen,
+/// and the top's anchor is that point.
+#[test]
+#[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
+fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
+    use lince_laboratory::bracket::solids;
+    use lince_world::cad::edit::{self, Change};
+    use lince_world::cad::history::{self as cad, FeatureId, History, Reference};
+    use lince_world::cad::sketch;
+    use lince_world::cad_history::Match;
+    use std::f64::consts::PI;
+
+    fn add(history: &mut History, change: Change) {
+        let preview = edit::preview(history, &change).expect("a change the part can take");
+        assert!(preview.acceptable(), "{preview}");
+        *history = preview.candidate;
+    }
+    fn draw(history: &mut History, ops: &[&str]) {
+        let drawing = history.next_id();
+        add(history, Change::Drawing { plane: FeatureId(1) });
+        for op in ops {
+            add(
+                history,
+                Change::Draw {
+                    drawing,
+                    op: sketch::parse_op(op).expect(op),
+                    suppress: Vec::new(),
+                },
+            );
+        }
+    }
+    fn solid(history: &mut History, command: &str) {
+        let change = edit::parse_solid(history, command).expect(command);
+        add(history, change);
+    }
+
+    let workers = PathBuf::from(
+        std::env::var_os("LINCE_CAD_WORKERS")
+            .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
+    );
+    // 1 base · 2 outline · 3 plate · 4 slot drawing · 5 slot · 6 subtract → cut · 7 hole.
+    let mut part = edit::new_part("slotted").expect("a blank part");
+    draw(&mut part, &["line 0,0 80,0", "line 80,0 80,40", "line 80,40 0,40", "line 0,40 0,0"]);
+    solid(&mut part, "extrude 2 8 as plate");
+    draw(&mut part, &["line 35,-5 45,-5", "line 45,-5 45,45", "line 45,45 35,45", "line 35,45 35,-5"]);
+    solid(&mut part, "extrude 4 8 as slot");
+    solid(&mut part, "subtract plate slot as cut");
+    solid(&mut part, "drill plate/face:top 6 at 20,20");
+    let top = Reference::new(FeatureId(3), "face", "top");
+
+    let cancel = Cancel::new().expect("a cancel handle");
+    let built = cad::evaluate(&part).expect("the slotted plate evaluates");
+    assert_eq!(
+        built.program.faces.iter().map(|w| w.reference.as_str()).collect::<Vec<_>>(),
+        ["3/face:top"]
+    );
+    let e = solids::evaluate_in(&workers, &built.program, &cancel)
+        .expect("the released kernel evaluates every step");
+    let m = e.face("3/face:top").expect("the top is answered");
+    assert!(matches!(m.matched(), Match::Split(ref s) if s.len() == 2), "{m:?}");
+    let [left, right] = m.descendants.as_slice() else {
+        panic!("two descendants: {m:?}");
+    };
+    assert!((left.area_mm2 - (1_400. - 9. * PI)).abs() <= 0.02, "{left:?}");
+    assert!((right.area_mm2 - 1_400.).abs() <= 0.02, "{right:?}");
+    for (d, x) in [(left, [0., 35.]), (right, [45., 80.])] {
+        let [px, py, pz] = d.point_mm;
+        assert!(px > x[0] && px < x[1] && py > 0. && py < 40., "{d:?}");
+        assert!((pz - 8.).abs() <= 1e-9, "{d:?}");
+    }
+    assert_eq!(m.chosen, None);
+
+    // The builder chooses the second: journaled, then reported as chosen and used as the anchor.
+    let chosen = edit::propose(
+        &part,
+        &Change::Choose {
+            reference: top.clone(),
+            at_mm: Some(right.point_mm),
+        },
+    )
+    .expect("a point on the right descendant");
+    let built = cad::evaluate(&chosen).expect("it evaluates");
+    assert_eq!(built.anchor_mm(&top), Some(right.point_mm));
+    let e = solids::evaluate_in(&workers, &built.program, &cancel).expect("evaluated again");
+    assert_eq!(e.face("3/face:top").expect("answered").chosen, Some(1));
+}

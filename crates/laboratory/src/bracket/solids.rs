@@ -136,6 +136,7 @@ mod tests {
                     extent_mm: [[0.; 2]; 3],
                 }],
                 sections,
+                faces: Vec::new(),
             })
         }
     }

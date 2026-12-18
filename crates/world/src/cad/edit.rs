@@ -36,9 +36,9 @@
 use std::fmt;
 
 use super::history::{
-    Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Reference, Repair,
-    RepairChoice, apply as apply_repair, describe as describe_failures, evaluate,
-    remove_reference, role, valid_name,
+    Built, Error, Failure, FeatureId, FeatureKind, History, Parameter, Placement, Rebuilds,
+    Reference, Repair, RepairChoice, apply as apply_repair, describe as describe_failures,
+    evaluate, on_face, remove_reference, role, valid_name,
 };
 use super::sketch::{self, Op};
 
@@ -112,6 +112,26 @@ pub enum Change {
     },
     /// The name of a feature set or changed. References stay by identity.
     Name { feature: FeatureId, name: String },
+    /// A feature suppressed (`suppressed`) or restored. Its dependents fail by naming it until it
+    /// is restored or they are repaired.
+    Suppress { feature: FeatureId, suppressed: bool },
+    /// A feature moved in the order: before `before`, or to the end when `None`. A feature that
+    /// then reads one after it fails by saying so.
+    Reorder {
+        feature: FeatureId,
+        before: Option<FeatureId>,
+    },
+    /// `change` made, its new features placed before `before` instead of at the end.
+    Insert {
+        before: FeatureId,
+        change: Box<Change>,
+    },
+    /// The builder's choice among the descendants of a split face, journaled in
+    /// [`History::choices`]: a point on the chosen descendant, or `None` to clear it.
+    Choose {
+        reference: Reference,
+        at_mm: Option<[f64; 3]>,
+    },
 }
 
 impl fmt::Display for Change {
@@ -137,6 +157,22 @@ impl fmt::Display for Change {
                 Ok(())
             }
             Change::Name { feature, name } => write!(f, "name {feature} {name}"),
+            Change::Suppress {
+                feature,
+                suppressed: true,
+            } => write!(f, "suppress {feature}"),
+            Change::Suppress { feature, .. } => write!(f, "restore {feature}"),
+            Change::Reorder {
+                feature,
+                before: Some(before),
+            } => write!(f, "move {feature} before {before}"),
+            Change::Reorder { feature, .. } => write!(f, "move {feature} to the end"),
+            Change::Insert { before, change } => write!(f, "insert before {before}: {change}"),
+            Change::Choose {
+                reference,
+                at_mm: Some(at),
+            } => write!(f, "choose the descendant of {reference} at {} mm", point(*at)),
+            Change::Choose { reference, .. } => write!(f, "clear the choice for {reference}"),
             Change::Plane { offset } => write!(
                 f,
                 "add a plane {} {} above the base",
@@ -337,6 +373,104 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
                 next.names.insert(id, name.clone());
             }
         }
+        Change::Suppress {
+            feature,
+            suppressed,
+        } => {
+            let f = next.feature_mut(*feature).ok_or_else(|| Error::Unknown {
+                what: format!("{feature}"),
+            })?;
+            if f.suppressed == *suppressed {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "{feature} is already {}",
+                        if *suppressed { "suppressed" } else { "live" }
+                    ),
+                });
+            }
+            f.suppressed = *suppressed;
+        }
+        Change::Reorder { feature, before } => {
+            if *before == Some(*feature) {
+                return Err(Error::Refused {
+                    reason: format!("{feature} cannot move before itself"),
+                });
+            }
+            let at = position(&next, *feature)?;
+            let moved = next.features.remove(at);
+            let to = match before {
+                Some(b) => position(&next, *b)?,
+                None => next.features.len(),
+            };
+            next.features.insert(to, moved);
+            if next.features == history.features {
+                return Err(Error::Refused {
+                    reason: format!("{feature} is already there"),
+                });
+            }
+        }
+        Change::Insert { before, change } => {
+            if matches!(**change, Change::Insert { .. } | Change::Reorder { .. }) {
+                return Err(Error::Refused {
+                    reason: "an insertion places one new feature".into(),
+                });
+            }
+            position(history, *before)?;
+            let made = propose(history, change)?;
+            let old: std::collections::BTreeSet<FeatureId> =
+                history.features.iter().map(|f| f.id).collect();
+            let (new, mut kept): (Vec<_>, Vec<_>) =
+                made.features.iter().cloned().partition(|f| !old.contains(&f.id));
+            if new.is_empty() {
+                return Err(Error::Refused {
+                    reason: format!("{change} adds no feature to insert"),
+                });
+            }
+            let to = kept
+                .iter()
+                .position(|f| f.id == *before)
+                .ok_or_else(|| Error::Unknown {
+                    what: format!("{before}"),
+                })?;
+            kept.splice(to..to, new);
+            next = History {
+                features: kept,
+                ..made
+            };
+        }
+        Change::Choose { reference, at_mm } => match at_mm {
+            None => {
+                if next.choices.remove(reference).is_none() {
+                    return Err(Error::Refused {
+                        reason: format!("no choice is journaled for {reference}"),
+                    });
+                }
+            }
+            Some(at) => {
+                let built = evaluate(history).map_err(|failures| Error::Refused {
+                    reason: format!(
+                        "the accepted part fails, so no face can be chosen: {}",
+                        describe_failures(&failures)
+                    ),
+                })?;
+                let (Some(frame), Some(outline)) =
+                    (built.frames.get(reference), built.outlines.get(reference))
+                else {
+                    return Err(Error::Refused {
+                        reason: format!("{reference} is not a planar face the part watches"),
+                    });
+                };
+                if reference.role != "face" || !on_face(frame, outline, *at) {
+                    return Err(Error::Refused {
+                        reason: format!(
+                            "{} does not lie on {reference} as it was made",
+                            point(*at)
+                        ),
+                    });
+                }
+                next.choices.insert(reference.clone(), *at);
+            }
+        },
         Change::Name { feature, name } => {
             if history.feature(*feature).is_none() {
                 return Err(Error::Unknown {
@@ -615,6 +749,50 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
         }
     }
     Ok(next)
+}
+
+/// Where `feature` stands in the order.
+fn position(history: &History, feature: FeatureId) -> Result<usize, Error> {
+    history
+        .features
+        .iter()
+        .position(|f| f.id == feature)
+        .ok_or_else(|| Error::Unknown {
+            what: format!("{feature}"),
+        })
+}
+
+/// The help `Feature order` shows: what [`parse_order`] reads.
+pub const ORDER_HELP: &str = "Type one of: suppress FEATURE · restore FEATURE · move FEATURE \
+     before FEATURE · move FEATURE to end · insert before FEATURE SOLID-COMMAND";
+
+/// One change to the order of the features as a builder types it ([`ORDER_HELP`]), features by
+/// number or name: suppress or restore one, move one before another or to the end, or insert a
+/// solid command ([`parse_solid`]) before a feature instead of at the end.
+pub fn parse_order(history: &History, text: &str) -> Result<Change, Error> {
+    let refuse = || Error::Refused {
+        reason: ORDER_HELP.to_owned(),
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    match words.as_slice() {
+        [verb @ ("suppress" | "restore"), feature] => Ok(Change::Suppress {
+            feature: feature_named(history, feature)?,
+            suppressed: *verb == "suppress",
+        }),
+        ["move", feature, "before", before] => Ok(Change::Reorder {
+            feature: feature_named(history, feature)?,
+            before: Some(feature_named(history, before)?),
+        }),
+        ["move", feature, "to", "end"] => Ok(Change::Reorder {
+            feature: feature_named(history, feature)?,
+            before: None,
+        }),
+        ["insert", "before", before, rest @ ..] if !rest.is_empty() => Ok(Change::Insert {
+            before: feature_named(history, before)?,
+            change: Box::new(parse_solid(history, &rest.join(" "))?),
+        }),
+        _ => Err(refuse()),
+    }
 }
 
 /// A drawing's value in `unit`: its own number, or the part dimension it names.
@@ -906,6 +1084,24 @@ impl fmt::Display for Preview {
 /// Applies `change` to a copy of `accepted`, evaluates it and compares its mounts with the
 /// accepted part's. Nothing is accepted here.
 pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
+    preview_by(accepted, change, &mut evaluate)
+}
+
+/// [`preview`], evaluating both parts through `rebuilds`, so the features a change leaves alone
+/// come from its checkpoints.
+pub fn preview_with(
+    accepted: &History,
+    change: &Change,
+    rebuilds: &mut Rebuilds,
+) -> Result<Preview, Error> {
+    preview_by(accepted, change, &mut |h: &History| rebuilds.evaluate(h))
+}
+
+fn preview_by(
+    accepted: &History,
+    change: &Change,
+    evaluate: &mut dyn FnMut(&History) -> Result<Built, Vec<Failure>>,
+) -> Result<Preview, Error> {
     let candidate = propose(accepted, change)?;
     let repairs = repairs_needed(accepted, change);
     let before = evaluate(accepted).ok();

@@ -214,6 +214,9 @@ pub struct Checked {
     /// drive changes at each crossing, so only a run that attaches it solves the part
     /// ([`super::compiled::Compiled::run_framed`]); [`Checked::of`] reports it as unsupported.
     pub triggers: Vec<Bound>,
+    /// What each part modelled by a linked behavior model declares it leaves out (its model's
+    /// `limits`, such as an ideal drive with no driver losses), by designator.
+    pub limits: BTreeMap<String, BTreeMap<String, String>>,
     next_node: Node,
     next_element: ElementId,
 }
@@ -272,6 +275,7 @@ impl Checked {
             self.elements.retain(|e| !ids.contains(&e.id));
             self.map.parts.retain(|id, _| !ids.contains(id));
             self.tolerances.retain(|(p, _)| *p != part);
+            self.limits.remove(&part);
             self.unsupported.push(Unsupported {
                 kind: format!(
                     "{part} carries trigger {} ({}), whose drive switches at each crossing; this \
@@ -354,6 +358,7 @@ impl Checked {
             conditions,
             tolerances: Vec::new(),
             triggers: Vec::new(),
+            limits: BTreeMap::new(),
             next_node,
             next_element: 1,
         };
@@ -443,6 +448,7 @@ impl Checked {
                             }
                         };
                     checked.next_node += definition.private().len() as Node;
+                    checked.limits.insert(part.clone(), definition.limits.clone());
                     // The model's ports first, in its order, any other pin after them.
                     let mut ordered = terminals;
                     ordered.sort_by_key(|t| {

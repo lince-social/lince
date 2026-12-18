@@ -23,7 +23,7 @@ use lince_network_solver::Crossing;
 use super::starting::{Started, start};
 use super::{Authored, Family, author};
 use crate::driver::experiment::checked::Checked;
-use crate::driver::experiment::compiled::compile;
+use crate::driver::experiment::compiled::{Compiled, Ran, Reading, compile};
 use crate::driver::experiment::selected::Sheet;
 use crate::driver::experiment::study::{operating_point, temperature};
 
@@ -225,6 +225,41 @@ fn lamp() -> Session {
     session
 }
 
+/// The lamp drawn and compiled at RET, at 27 °C: `Compile circuit`.
+fn compiled_lamp() -> (Sheet, Compiled) {
+    let session = lamp();
+    let sheet = Sheet::of(&session).expect("the drawn lamp reads");
+    let ret = sheet.resolve("RET").expect("RET");
+    let compiled = compile(&sheet, &ret, temperature("27 °C").expect("a temperature"))
+        .expect("Compile circuit");
+    assert!(compiled.unsolved.is_empty(), "{}", compiled.findings_line());
+    (sheet, compiled)
+}
+
+/// A part's reading at the end of `ran`.
+fn reading(ran: &Ran, part: &str) -> Reading {
+    ran.part(part)
+        .cloned()
+        .unwrap_or_else(|| panic!("{part} is read: {:?}", ran.parts))
+}
+
+/// What the run says the battery V1 delivers and the trigger U1 draws, amperes.
+fn supply(ran: &Ran) -> (f64, f64) {
+    let delivered = ran
+        .sources
+        .iter()
+        .find(|(p, _)| p == "V1")
+        .map(|(_, a)| *a)
+        .expect("V1 delivers");
+    let drawn = ran
+        .drawn
+        .iter()
+        .find(|(p, _)| p == "U1")
+        .map(|(_, a)| *a)
+        .expect("U1 draws");
+    (delivered, drawn)
+}
+
 /// The separate analytic calculation: from `v0` with Q high C1 charges towards 5 V through R1,
 /// `v = 5 − (5 − v0) e^(−t/τ)`, and reaches 10/3 V after `τ ln((5 − v0) / (5 − 10/3))`; with Q low
 /// it discharges towards 0 V, `v = v0 e^(−t/τ)`, and reaches 5/3 V after `τ ln(v0 / (5/3))`. Each
@@ -357,4 +392,65 @@ fn blink_circuit() {
         Err(why) => assert!(why.contains("U1"), "{why}"),
         Ok(_) => panic!("an operating point of a switching trigger is refused"),
     }
+}
+
+/// Blink, "While high, expect about 2 V across the LED, 10 mA through it and 30 mW in R2. While
+/// low expect zero LED current. Use 1 mV, 1 µA and 0.1 mW absolute tolerances. Include R1's
+/// current when inspecting the supply. This model omits driver losses and battery aging."
+///
+/// `Run compiled circuit` to 250 ms (a quarter period in, Q high) and to 750 ms (halfway through
+/// the first low interval). By hand:
+///
+/// - High: the LED stands where 5 V − 300 Ω × I meets its own `Is (exp(V / 0.1 V) − 1)`, which
+///   the model fixes at 10 mA for 2 V, so 2 V and 10 mA; R2 takes 3 V × 10 mA = 30 mW. C1 has
+///   charged to 5 − (10/3) e^(−0.25 s/τ) ≈ 2.642977 V (Blink's own table), so R1 carries
+///   (5 − v)/R1 from Q into SENSE, and the battery delivers R1's current and the LED's, once.
+/// - Low: Q at RET, nothing through R2 and the LED, nothing from the battery; C1 has fallen to
+///   (10/3) e^(−(0.75 s − τ ln 2)/τ) ≈ 2.357023 V and R1 carries v/R1 back into Q.
+#[test]
+fn blink_high_and_low_readings() {
+    let tau = R1_OHMS * C1_FARADS;
+    let half = tau * std::f64::consts::LN_2;
+    let (sheet, mut compiled) = compiled_lamp();
+
+    let high = compiled.run(&sheet, 250_000_000, None).expect("the run to 250 ms");
+    assert!(high.edges.is_empty(), "no edge before 500 ms: {:?}", high.edges);
+    let led = reading(&high, "D1");
+    close(led.volts, 2., 1e-3, "the LED while high");
+    close(led.amps, 0.010, 1e-6, "the LED's current while high");
+    assert!(lince_mixed_signal::trigger::lit(led.amps), "lit above 5 mA");
+    close(reading(&high, "R2").watts, 0.030, 1e-4, "R2 while high");
+    let v = RAIL - (RAIL - LOWER) * (-0.25 / tau).exp();
+    close(v, 2.642977, 1e-6, "C1 at 250 ms by hand");
+    close(reading(&high, "C1").volts, v, 1e-3, "C1 at 250 ms");
+    let r1 = (RAIL - v) / R1_OHMS;
+    close(reading(&high, "R1").amps, r1, 1e-6, "R1 from Q into SENSE");
+    let (delivered, drawn) = supply(&high);
+    close(delivered, 0.010 + r1, 1e-6, "the battery delivers the LED's and R1's current");
+    close(drawn, delivered, 1e-9, "the trigger's draw is the battery's current, counted once");
+    let (_, left_out) = high
+        .assumed
+        .iter()
+        .find(|(p, _)| p == "U1")
+        .expect("U1's model says what it leaves out");
+    assert!(
+        left_out.contains("driver losses unmodeled") && left_out.contains("aging unmodeled"),
+        "{left_out}"
+    );
+    let lines = high.lines().join(" · ");
+    assert!(lines.contains("drawn by U1") && lines.contains("leaves out"), "{lines}");
+
+    let low = compiled.run(&sheet, 750_000_000, None).expect("the run to 750 ms");
+    assert_eq!(low.edges.len(), 1, "the first edge turned Q low");
+    let led = reading(&low, "D1");
+    close(led.amps, 0., 1e-6, "the LED's current while low");
+    assert!(!lince_mixed_signal::trigger::lit(led.amps), "dark");
+    close(reading(&low, "R2").watts, 0., 1e-4, "R2 while low");
+    let v = UPPER * (-(0.75 - half) / tau).exp();
+    close(v, 2.357023, 1e-6, "C1 at 750 ms by hand");
+    close(reading(&low, "C1").volts, v, 1e-3, "C1 at 750 ms");
+    close(reading(&low, "R1").amps, -v / R1_OHMS, 1e-6, "R1 from SENSE back into Q");
+    let (delivered, drawn) = supply(&low);
+    close(delivered, 0., 1e-6, "the battery while low");
+    close(drawn, 0., 1e-9, "the trigger draws nothing while low");
 }

@@ -9,8 +9,8 @@
 //! | Parameters | `${NAME}` in a value or in `Sim.Params`, from the placing sheet's fields or the project's text variables ([`super::hierarchy::Hierarchy::substitute`]) |
 //! | Pin mappings | `Sim.Pins` decides which symbol pin is each element's `+` ([`super::model`]) |
 //! | Into solve groups | [`compile`]: the part of the design that reaches the chosen reference, through `lince_network_solver::groups` |
-//! | Small circuit, the filter, the powered lamp | [`Compiled::run`]: any drawn network, its watched terminal and threshold crossing, every source's current and every lamp's power and brightness |
-//! | A part whose model carries a trigger | [`Compiled::run_framed`]: the blinking lamp's Schmitt trigger (`Blink.lingua`) attached to its solve group, each crossing located by the solver and the drive switched on the next microstep, every edge kept; read at a display's frames, which move no edge |
+//! | Small circuit, the filter, the powered lamp | [`Compiled::run`]: any drawn network, its watched terminal and threshold crossing, every source's current, every part's voltage, current and power ([`Reading`]) and every lamp's power and brightness |
+//! | A part whose model carries a trigger | [`Compiled::run_framed`]: the blinking lamp's Schmitt trigger (`Blink.lingua`) attached to its solve group, each crossing located by the solver and the drive switched on the next microstep, every edge kept; its draw from its supply, counted once in that supply's current, and what its model leaves out; read at a display's frames, which move no edge |
 //! | Floating references, contradictory sources, missing models | [`Compiled::floating`], [`Compiled::contradictory`], [`Compiled::missing`]: `lince-network-instruments`' design check and the part models, each said at the parts as drawn (`R3 on Stage B`) and their terminals |
 //!
 //! **Nothing is solved that is not the drawn circuit.** A part with no model on the solved
@@ -28,7 +28,7 @@
 //! circuit — [`compile_with`]'s instruments and bench, and the operating point, frequency and noise
 //! studies ([`Compiled::fixed`]) — refuses it by name rather than hold its drive stuck.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lince_mixed_signal::trigger::{Edge, Level, Trigger, run_together};
 use lince_network_instruments::diagnosis::{self, Kind, Severity};
@@ -98,13 +98,41 @@ pub struct Ran {
     pub lamps: Vec<(String, f64, f64, f64)>,
     /// Every edge a trigger accepted, by its part, in time order.
     pub edges: Vec<(String, Edge)>,
+    /// Every part's element at the end of the run, sources and triggers aside: the voltage
+    /// across it, the current through it and the power it takes.
+    pub parts: Vec<Reading>,
+    /// Every trigger's draw from its supply at the end of the run, amperes: its output current
+    /// while Q is high, nothing while low. The supply's own current counts it once.
+    pub drawn: Vec<(String, f64)>,
+    /// What each trigger's model declares it leaves out, by its part.
+    pub assumed: Vec<(String, String)>,
     /// The display frame the run was read at, and how many frames it took; with no frame the
     /// run is read once, at its end.
     pub frame_ns: Option<u64>,
     pub frames: u64,
 }
 
+/// One element of a part, read at the end of a run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    /// Its designator; a part of several elements adds `element k` in its model's order.
+    pub part: String,
+    /// From its first end to its second.
+    pub volts: f64,
+    /// Through it, from its first end to its second.
+    pub amps: f64,
+    /// Taken by it.
+    pub watts: f64,
+}
+
 impl Ran {
+    /// The reading of `part`'s only (or first) element.
+    pub fn part(&self, part: &str) -> Option<&Reading> {
+        self.parts
+            .iter()
+            .find(|r| r.part == part || r.part == format!("{part} element 1"))
+    }
+
     /// The run in lines, each leading with its figure.
     pub fn lines(&self) -> Vec<String> {
         let ms = self.span_ns as f64 / 1e6;
@@ -130,6 +158,24 @@ impl Ran {
             out.push(format!(
                 "{watts:.6} W in {part} of its rated {rated} W · brightness {bright:.3}"
             ));
+        }
+        for r in &self.parts {
+            out.push(format!(
+                "{:.6} V, {:.6} mA, {:.6} mW in {}",
+                r.volts,
+                r.amps * 1e3,
+                r.watts * 1e3,
+                r.part
+            ));
+        }
+        for (part, amps) in &self.drawn {
+            out.push(format!(
+                "{:.6} mA drawn by {part} from its supply, counted once in that supply's current",
+                amps * 1e3
+            ));
+        }
+        for (part, limits) in &self.assumed {
+            out.push(format!("{part} leaves out: {limits}"));
         }
         if !self.edges.is_empty() {
             out.push(format!("{} trigger edge(s)", self.edges.len()));
@@ -572,6 +618,9 @@ impl Compiled {
             sources: Vec::new(),
             lamps: Vec::new(),
             edges,
+            parts: Vec::new(),
+            drawn: Vec::new(),
+            assumed: Vec::new(),
             frame_ns,
             frames,
         };
@@ -579,14 +628,48 @@ impl Compiled {
             ran.watched = Some((sheet.display(terminal), self.volts(terminal)?));
             ran.crossing = level.map(|l| (l, crossed));
         }
-        for group in &self.groups {
-            for e in group.elements() {
+        for (index, group) in self.groups.iter().enumerate() {
+            let read = |err: lince_network_solver::Error| format!("{err:?}");
+            for trigger in &triggers[index] {
+                ran.drawn.push((
+                    trigger.bound().occurrence.clone(),
+                    trigger.drawn_amps(group).map_err(read)?,
+                ));
+            }
+            let elements = group.elements();
+            // How many elements each part has here, so a part of several is read element by
+            // element.
+            let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+            for e in &elements {
+                if let Some(part) = self.checked.map.part_of(e.id) {
+                    *count.entry(part.reference.as_str()).or_default() += 1;
+                }
+            }
+            let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+            for e in &elements {
                 let Some(part) = self.checked.map.part_of(e.id) else {
                     continue;
                 };
+                let k = seen.entry(part.reference.as_str()).or_default();
+                *k += 1;
+                if drives.contains(&e.id) {
+                    continue;
+                }
+                if !matches!(e.model, Model::Voltage { .. } | Model::Current { .. }) {
+                    ran.parts.push(Reading {
+                        part: if count[part.reference.as_str()] > 1 {
+                            format!("{} element {k}", part.reference)
+                        } else {
+                            part.reference.clone()
+                        },
+                        volts: group.volts(e.a).map_err(read)? - group.volts(e.b).map_err(read)?,
+                        amps: group.amps(e.id).map_err(read)?,
+                        watts: group.watts(e.id).map_err(read)?,
+                    });
+                }
                 // A device's own elements, such as a zener's breakdown source, are not sources
                 // of the design.
-                if self.is_device(e.id) || drives.contains(&e.id) {
+                if self.is_device(e.id) {
                     continue;
                 }
                 if matches!(e.model, Model::Voltage { .. } | Model::Current { .. }) {
@@ -602,6 +685,19 @@ impl Compiled {
                         brightness(watts, rated),
                     ));
                 }
+            }
+        }
+        // What each trigger's model declares unmodelled, such as driver losses and supply aging.
+        for bound in &self.checked.triggers {
+            if let Some(limits) = self.checked.limits.get(&bound.occurrence) {
+                ran.assumed.push((
+                    bound.occurrence.clone(),
+                    limits
+                        .iter()
+                        .map(|(k, v)| format!("{k} {v}"))
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                ));
             }
         }
         Ok(ran)

@@ -7,8 +7,8 @@
 use super::fiotes::state;
 use super::parts::{
     Choice, Choices, Chosen, Row, SECONDARY, action, array, ask, back, beside, buttons, closed,
-    confirm, field, guard, line, note, picker, primary, row, scroll, section, switch, text, watch,
-    words,
+    closed_named, confirm, field, guard, line, note, picker, primary, row, scroll, section, switch,
+    text, watch, words,
 };
 use super::{Leave, Panel, account_label, connect, open_thread, refresh};
 use lince_content::{
@@ -218,7 +218,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);
     let (panel, rec) = (p.clone(), record.to_owned());
-    closed(w, body, "Advanced", move |w, body| {
+    closed_named(w, body, "Advanced", "Advanced for this Fiote", move |w, body| {
         advanced(&panel, w, body, &rec, status, reset)
     });
     bar(p, w, page, record, reset);

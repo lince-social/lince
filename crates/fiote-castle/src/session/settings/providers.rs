@@ -1,8 +1,9 @@
 //! Providers (Fiote.md "Providers"): every account in one list, each with its state in the
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
-    Row, action, array, ask, back, buttons, clock, closed, confirm, empty, field, line, list_keys,
-    note, primary, row, scroll, secret, section, status, text, title, wanted, watch, words,
+    Row, action, array, ask, back, buttons, clock, closed, closed_named, confirm, empty, field,
+    line, list_keys, note, primary, row, scroll, secret, section, status, text, title, wanted,
+    watch, words,
 };
 use super::{
     ADD, Providers, account_label, connected, names, profile, refresh, said, settings_of, target,
@@ -485,7 +486,7 @@ fn account(p: &Rc<Panel>, w: &mut World, body: NodeIdx, id: &str) {
         w.untrack(|w| agent_program(&panel, w, signing, &record, program));
     });
     let panel = p.clone();
-    closed(w, body, "Advanced", move |w, body| {
+    closed_named(w, body, "Advanced", "Advanced for this account", move |w, body| {
         advanced(&panel, w, body, acct, harness, program)
     });
 }

@@ -187,9 +187,21 @@ pub(in crate::session) fn closed(
     name: &str,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
+    closed_named(w, parent, name, name, build)
+}
+
+/// [`closed`] whose title reads `shown` and whose accessible name is `name`, which contains
+/// `shown`: a page's own "Advanced" stays apart from the Advanced section of Settings.
+pub(in crate::session) fn closed_named(
+    w: &mut World,
+    parent: NodeIdx,
+    shown: &str,
+    name: &str,
+    build: impl Fn(&mut World, NodeIdx) + 'static,
+) -> NodeIdx {
     let outer = look::column(w, parent, 8.);
     let open = w.signal(false);
-    let shown: Arc<str> = name.into();
+    let shown: Arc<str> = shown.into();
     let head = w.bound_label(
         outer,
         look::button_layout(),

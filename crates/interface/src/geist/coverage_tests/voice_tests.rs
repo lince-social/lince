@@ -171,7 +171,7 @@ fn private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls() {
             );
             d.pump();
             click(&mut d, "Synthetic agent");
-            open_section(&mut d, "Advanced");
+            open_section(&mut d, "Advanced for this account");
         }
         let id = d
             .w()

@@ -65,8 +65,8 @@ expect field "Folder path" in "Fiote Castle" absent
 
 # 3. One edit, one outcome: a context limit stages a draft and the save bar; Cancel puts the
 #    stored value back and the bar goes.
-expect button "Advanced" #2 in "Fiote Castle" collapsed
-click button "Advanced" #2 in "Fiote Castle"
+expect button "Advanced for this Fiote" in "Fiote Castle" collapsed
+click button "Advanced for this Fiote" in "Fiote Castle"
 wait for field "Context limit" in "Fiote Castle"
 click field "Context limit" in "Fiote Castle"
 type "100"

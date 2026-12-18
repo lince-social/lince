@@ -47,18 +47,6 @@ use lince_controls::look;
 use super::project::Content;
 use super::{Castle, caption, group};
 
-/// Where an observation came from, as `lince_av` defines it: a live reading, a recorded sample and
-/// a generated one are three different things and stay different.
-///
-/// This is the feed's own type, not a second copy of it, so the Castle and the receiver can never
-/// disagree about what a reading is. [`lince_av::feed::observation::consumers_reached`] is the
-/// authority on how many live consumers each may reach, and it is zero for a replay.
-pub(crate) use lince_av::feed::observation::Origin;
-
-/// The consumer a replay is routed to: a unit struct whose action type is uninhabited, so it has no
-/// method that can act. A recording can never enable a live output, by type and not by a check.
-pub(crate) use lince_av::feed::observation::ReplayConsumer;
-
 /// What the views of one project share besides the session: the opened snapshot's inventory, the
 /// last check and plan, and the state of the bench, sheet, library and detail editors.
 ///
@@ -104,26 +92,6 @@ pub(crate) struct Work {
     pub(crate) hole: RefCell<String>,
     /// The sheet proposal inferred from the bench, before any explicit acceptance.
     pub(crate) proposal: RefCell<Option<String>>,
-    /// The bound physical unit, whether it is active, and where observations come from.
-    ///
-    /// `active` starts false and is never restored from settings: reconnecting must never silently
-    /// reactivate a device, so a reopened binding shows as present and inactive until `Enable
-    /// device` is pressed.
-    pub(crate) unit: RefCell<Option<String>>,
-    /// The Karma device row the binding came from, and its revision, for the `ENABLE` request.
-    pub(crate) karma: RefCell<Option<(lince_content::bus::RecordId, i64)>>,
-    pub(crate) active: Cell<bool>,
-    pub(crate) origin: RefCell<Origin>,
-    /// The replay source, which is a consumer with no method that can act.
-    pub(crate) replay: RefCell<Option<ReplayConsumer>>,
-    /// What the replay rehearsal decided, row by row.
-    pub(crate) rehearsal: RefCell<Vec<String>>,
-    /// The age of the newest accepted observation and the bound the consumer requires.
-    pub(crate) age_ms: Cell<Option<(i64, i64)>>,
-    /// Whether retaining observations as evidence has been authorized by a recorded decision.
-    pub(crate) retain: Cell<bool>,
-    /// Whether a landed result consumed a replayed observation rather than a measurement.
-    pub(crate) from_recording: Cell<bool>,
     /// The five independent simulation-detail controls of this session.
     pub(crate) detail: super::detail::Detail,
     /// The library editor's draft and its published revisions.
@@ -132,6 +100,9 @@ pub(crate) struct Work {
     pub(crate) sheet: super::sheet::Sheet,
     /// The copies placed in the Workspace: one shared definition, private state per copy.
     pub(crate) room: RefCell<super::Room>,
+    /// The session's one bench: its experiment, its one solve and the run in flight with its
+    /// owner. Every view of the session mounts its controls over this; none makes its own.
+    pub(crate) experiment: Rc<crate::driver::experiment::view::Bench>,
     /// The typed values a run is staged with, parsed and committed by `Apply typed entry`.
     ///
     /// Nothing reaches a solve that has not parsed: an unparsable field never silently becomes a
@@ -140,7 +111,13 @@ pub(crate) struct Work {
 }
 
 impl Work {
-    pub(crate) fn new(w: &mut World, root: ScopeId) -> Work {
+    /// The work of a session whose continuing work is owned by `owner`, the cell the session's
+    /// own `Shared::owner` is.
+    pub(crate) fn new(
+        w: &mut World,
+        root: ScopeId,
+        owner: Rc<Cell<Option<lince_content::vocab::ItemId>>>,
+    ) -> Work {
         let (paused, solvers, edges, progress) = w.within(root, |w| {
             (
                 w.signal(false),
@@ -167,19 +144,11 @@ impl Work {
             progress,
             hole: RefCell::default(),
             proposal: RefCell::default(),
-            unit: RefCell::default(),
-            karma: RefCell::default(),
-            active: Cell::new(false),
-            origin: RefCell::new(Origin::Simulated),
-            replay: RefCell::default(),
-            rehearsal: RefCell::default(),
-            age_ms: Cell::new(None),
-            retain: Cell::new(false),
-            from_recording: Cell::new(false),
             detail: super::detail::Detail::new(),
             library: super::library::Library::new(),
             sheet: super::sheet::Sheet::new(),
             room: RefCell::default(),
+            experiment: crate::driver::experiment::view::Bench::new(w, root, owner),
             values: RefCell::new(
                 DEFAULTS
                     .iter()

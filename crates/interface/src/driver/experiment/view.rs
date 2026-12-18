@@ -5,7 +5,15 @@
 //! `Start run` and `Stop`; the inputs `Probe load` and `Component value`; the labels `Meter
 //! reading`, `Supply current`, `Run status` and `Last valid result`.
 //!
-//! Four rules this view keeps, each visible in the code below:
+//! **One bench per session, however many views.** [`Bench`] is the session's: the editable
+//! experiment, the one solve that answers the readings, the run in flight and who owns it, all
+//! made once in the root scope when the session opens. [`view`] only draws controls over it and
+//! labels that read its signals, so opening another view of the session adds no solver and no
+//! worker, and closing a view cancels nothing: a run belongs to the session, and the view that
+//! started it is its owner until the Castle hands it on (the owner cell [`Bench::new`] is given is
+//! the session's own).
+//!
+//! Four rules the bench keeps, each visible in the code below:
 //!
 //! - **`Run` renders the plan; `Start run` starts it.** Pressing `Run` calls
 //!   [`lince_network_instruments::Experiment::check`] and shows the plan. Nothing runs until
@@ -21,9 +29,10 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
-use lince_content::reactive::{RtExt, Signal};
+use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::{vocab::ItemId, world::World};
@@ -33,33 +42,96 @@ use super::circuit::{Which, value};
 use super::editable::{Editable, METER, SUPPLY};
 use crate::driver::named_nets::graph::pin_text;
 
-/// The experiment's controls. `which` is the shared implementation choice, so the `As drawn`,
-/// `As wired` and `As routed` buttons live here and every other view reads the same signal.
-pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) -> NodeIdx {
-    let body = look::column(w, parent, look::CASTLE_GAP);
-    let meter = w.signal(Arc::<str>::from("not attached"));
-    let supply = w.signal(Arc::<str>::from("not attached"));
-    let status = w.signal(Arc::<str>::from("no plan yet"));
-    let findings = w.signal(Arc::<str>::from("not checked yet"));
-    let last = w.signal(Arc::<str>::from("no result yet"));
-    let editable = Rc::new(RefCell::new(Editable::divider()));
-    let serial = Rc::new(Cell::new(0u64));
+/// The longest a held run waits for its release before it goes on by itself, so a case that
+/// fails before releasing it never leaves a thread waiting for good.
+const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
-    // Closing the view cancels: a reply that lands afterwards finds a newer serial and is
-    // rejected, so nothing is adopted on behalf of a view that is gone.
-    let cancel = serial.clone();
-    w.on_cleanup(move |_| cancel.set(cancel.get().wrapping_add(1)));
+/// A run held at its start, an injected fault outside the edit path: a driven case arms it so a
+/// run is still in flight while the case closes views, then releases it. It changes nothing the
+/// run computes; it only delays the start.
+#[derive(Default)]
+struct Hold {
+    released: Mutex<bool>,
+    wake: Condvar,
+}
 
-    // The readings follow the selected implementation.
-    let follow = editable.clone();
-    w.effect(move |w| {
-        let choice = w.get(which);
-        let (reading, current) = {
-            let mut borrowed = follow.borrow_mut();
+impl Hold {
+    fn wait(&self) {
+        let guard = self.released.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = self
+            .wake
+            .wait_timeout_while(guard, HOLD_LIMIT, |released| !*released);
+    }
+
+    fn release(&self) {
+        *self.released.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.wake.notify_all();
+    }
+}
+
+/// The bench of one session: one editable experiment, one solve, one run in flight and its owner.
+///
+/// Made once per session in the root scope ([`Bench::new`]), never per view. Every view's labels
+/// read these signals, and every view's controls act on this one experiment.
+pub struct Bench {
+    editable: Rc<RefCell<Result<Editable, String>>>,
+    /// Advanced by `Start run` and `Stop`: a reply that lands under an older serial is rejected.
+    serial: Rc<Cell<u64>>,
+    /// Which implementation runs, for the whole session.
+    which: Signal<Which>,
+    meter: Signal<Arc<str>>,
+    supply: Signal<Arc<str>>,
+    status: Signal<Arc<str>>,
+    findings: Signal<Arc<str>>,
+    last: Signal<Arc<str>>,
+    /// How many times the session's circuit was solved for its readings. A read-only counter:
+    /// it is what shows that another view adds no solve.
+    solves: Signal<u64>,
+    /// Whether a run is in flight now.
+    running: Rc<Cell<bool>>,
+    /// The view that owns the session's continuing work, shared with the session itself: `Start
+    /// run` makes the pressing view the owner, and `None` while a run goes on is a run the session
+    /// owns after its last view closed.
+    owner: Rc<Cell<Option<ItemId>>>,
+    /// The hold the next run waits on, when a case armed one.
+    hold: RefCell<Option<Arc<Hold>>>,
+}
+
+impl Bench {
+    /// The session's bench, made in `root` so it outlives every view: the experiment, its signals
+    /// and the one effect that solves the readings when the implementation or an instrument
+    /// changes.
+    pub fn new(w: &mut World, root: ScopeId, owner: Rc<Cell<Option<ItemId>>>) -> Rc<Bench> {
+        let bench = w.within(root, |w| {
+            Rc::new(Bench {
+                editable: Rc::new(RefCell::new(Editable::divider())),
+                serial: Rc::new(Cell::new(0)),
+                which: w.signal(Which::default()),
+                meter: w.signal(Arc::<str>::from("not attached")),
+                supply: w.signal(Arc::<str>::from("not attached")),
+                status: w.signal(Arc::<str>::from("no plan yet")),
+                findings: w.signal(Arc::<str>::from("not checked yet")),
+                last: w.signal(Arc::<str>::from("no result yet")),
+                solves: w.signal(0u64),
+                running: Rc::new(Cell::new(false)),
+                owner,
+                hold: RefCell::default(),
+            })
+        });
+        let follow = bench.clone();
+        w.within(root, move |w| w.effect(move |w| follow.solve(w)));
+        bench
+    }
+
+    /// The one solve: the readings of the selected implementation, and its findings.
+    fn solve(&self, w: &mut World) {
+        let choice = w.get(self.which);
+        let (reading, current, solved) = {
+            let mut borrowed = self.editable.borrow_mut();
             match borrowed.as_mut() {
                 Ok(editable) => {
                     editable.which = choice;
-                    match editable.restate().and_then(|()| editable.readings()) {
+                    let answered = match editable.restate().and_then(|()| editable.readings()) {
                         Ok(readings) => {
                             let find = |name: &str| {
                                 readings
@@ -88,17 +160,22 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
                             )
                         }
                         Err(why) => (why.clone(), why),
-                    }
+                    };
+                    (answered.0, answered.1, true)
                 }
-                Err(why) => (why.clone(), why.clone()),
+                Err(why) => (why.clone(), why.clone(), false),
             }
         };
-        w.set(meter, Arc::from(reading));
-        w.set(supply, Arc::from(current));
+        if solved {
+            let n = w.peek(self.solves).unwrap_or(0);
+            w.set(self.solves, n.wrapping_add(1));
+        }
+        w.set(self.meter, Arc::from(reading));
+        w.set(self.supply, Arc::from(current));
         // The selected implementation's own findings, said at the terminals a builder picked: an
         // As wired fault is found where it is, without changing the intended circuit.
         let found = {
-            let borrowed = follow.borrow();
+            let borrowed = self.editable.borrow();
             match borrowed.as_ref() {
                 Ok(editable) => match super::circuit::diagnose(
                     &editable.document,
@@ -112,8 +189,59 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
                 Err(why) => why.clone(),
             }
         };
-        w.set(findings, Arc::from(found));
-    });
+        w.set(self.findings, Arc::from(found));
+    }
+
+    /// Which implementation the session runs: `As drawn`, `As wired` or `As routed`.
+    pub fn which(&self) -> Signal<Which> {
+        self.which
+    }
+
+    /// The session's solve count, read so a label follows it.
+    pub fn solves(&self, w: &mut World) -> u64 {
+        w.get(self.solves)
+    }
+
+    /// The run's status, read so a label follows it.
+    pub fn status(&self, w: &mut World) -> Arc<str> {
+        w.get(self.status)
+    }
+
+    /// Whether a run is in flight.
+    pub fn is_running(&self) -> bool {
+        self.running.get()
+    }
+
+    /// Stops the run in flight: a reply that lands afterwards finds a newer serial and adopts
+    /// nothing.
+    pub fn stop(&self, w: &mut World) {
+        self.serial.set(self.serial.get().wrapping_add(1));
+        self.running.set(false);
+        w.set(
+            self.status,
+            Arc::from("cancelled · nothing is adopted from a cancelled run"),
+        );
+    }
+
+    /// Arms a hold: every run started from now waits at its start until [`Bench::release`].
+    pub fn hold_runs(&self) {
+        self.hold.borrow_mut().get_or_insert_with(Default::default);
+    }
+
+    /// Releases the held runs, which then go on as if they had started now.
+    pub fn release(&self) {
+        if let Some(hold) = self.hold.borrow_mut().take() {
+            hold.release();
+        }
+    }
+}
+
+/// The experiment's controls over the session's `bench`. Nothing here solves or runs on its own:
+/// a second view of the session draws the same labels over the same signals.
+pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> NodeIdx {
+    let body = look::column(w, parent, look::CASTLE_GAP);
+    let which = bench.which;
+    let status = bench.status;
 
     if !w.is_inert(item) {
         let row = look::wrap_row(w, body);
@@ -130,7 +258,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             "1k",
             32,
         );
-        let attach = editable.clone();
+        let attach = bench.editable.clone();
         look::button(w, instruments, "Attach meter", move |w| {
             let text = look::field_text(w, load);
             let ohms = if text.is_empty() { None } else { value(&text) };
@@ -146,14 +274,14 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             }
             retouch(w, which);
         });
-        let detach = editable.clone();
+        let detach = bench.editable.clone();
         look::button(w, instruments, "Detach meter", move |w| {
             if let Ok(editable) = detach.borrow_mut().as_mut() {
                 editable.load_ohms = None;
             }
             retouch(w, which);
         });
-        let scope = editable.clone();
+        let scope = bench.editable.clone();
         look::button(w, instruments, "Attach scope", move |w| {
             if let Ok(editable) = scope.borrow_mut().as_mut() {
                 editable.scope = !editable.scope;
@@ -170,7 +298,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             "1k",
             32,
         );
-        let edited = editable.clone();
+        let edited = bench.editable.clone();
         look::on_submit(w, component, move |w| {
             let text = look::field_text(w, component);
             let said = {
@@ -197,7 +325,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
         });
 
         let runs = look::wrap_row(w, body);
-        let checked = editable.clone();
+        let checked = bench.editable.clone();
         look::button(w, runs, "Run simulation", move |w| {
             let borrowed = checked.borrow();
             let text = match borrowed.as_ref() {
@@ -206,7 +334,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             };
             w.set(status, Arc::from(text));
         });
-        let planned = editable.clone();
+        let planned = bench.editable.clone();
         look::button(w, runs, "Run", move |w| {
             let borrowed = planned.borrow();
             let text = match borrowed
@@ -233,13 +361,12 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             };
             w.set(status, Arc::from(text));
         });
-        let started = editable.clone();
-        let dispatch = serial.clone();
+        let started = bench.clone();
         look::button(w, runs, "Start run", move |w| {
-            let generation = dispatch.get().wrapping_add(1);
-            dispatch.set(generation);
+            let generation = started.serial.get().wrapping_add(1);
+            started.serial.set(generation);
             let prepared = {
-                let borrowed = started.borrow();
+                let borrowed = started.editable.borrow();
                 borrowed
                     .as_ref()
                     .map_err(String::clone)
@@ -248,34 +375,45 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
             let (_, experiment, instrumented) = match prepared {
                 Ok(ready) => ready,
                 Err(why) => {
+                    started.running.set(false);
                     w.set(status, Arc::from(format!("cannot run · {why}")));
                     return;
                 }
             };
+            // The run is the session's; the view that started it owns it until the Castle hands
+            // it on, and closing this view cancels nothing.
+            started.running.set(true);
+            started.owner.set(Some(item));
             w.set(status, Arc::from("running"));
-            let serial = dispatch.clone();
-            let adopting = started.clone();
+            let landing = started.clone();
             let circuit = instrumented.circuit.clone();
             let ran = experiment.clone();
+            let hold = started.hold.borrow().clone();
             crate::study_waiter::wait(
                 w,
-                move || ran.run(&circuit).map_err(|r| r.to_string()),
+                move || {
+                    if let Some(hold) = hold {
+                        hold.wait();
+                    }
+                    ran.run(&circuit).map_err(|r| r.to_string())
+                },
                 move |w, result| {
-                    // A reply from a run the builder stopped, or from a view that has closed,
-                    // finds a newer serial: it is read and dropped, and adopts nothing.
-                    if serial.get() != generation {
+                    // A reply from a run the builder stopped finds a newer serial: it is read and
+                    // dropped, and adopts nothing.
+                    if landing.serial.get() != generation {
                         w.set(
-                            status,
+                            landing.status,
                             Arc::from("cancelled · the reply was rejected and nothing was adopted"),
                         );
                         return;
                     }
+                    landing.running.set(false);
                     // The borrow is released before any signal is written, so nothing a label
                     // recomputes can re-enter the experiment while it is being adopted.
                     let (said, valid) = match result {
                         Ok(results) => {
                             let digest = results.digest();
-                            let mut borrowed = adopting.borrow_mut();
+                            let mut borrowed = landing.editable.borrow_mut();
                             match borrowed.as_mut() {
                                 Ok(editable) => {
                                     editable.study.recipe.experiment = experiment;
@@ -295,23 +433,18 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
                         }
                         Err(why) => (format!("failed · {why}"), None),
                     };
-                    w.set(status, Arc::from(said));
+                    w.set(landing.status, Arc::from(said));
                     if let Some(valid) = valid {
-                        w.set(last, Arc::from(valid));
+                        w.set(landing.last, Arc::from(valid));
                     }
                 },
             );
         });
-        let stopped = serial.clone();
-        look::button(w, runs, "Stop", move |w| {
-            stopped.set(stopped.get().wrapping_add(1));
-            w.set(
-                status,
-                Arc::from("cancelled · nothing is adopted from a cancelled run"),
-            );
-        });
+        let stopped = bench.clone();
+        look::button(w, runs, "Stop", move |w| stopped.stop(w));
     }
 
+    let (meter, supply, findings, last) = (bench.meter, bench.supply, bench.findings, bench.last);
     look::status(w, body, "Meter reading", move |w| w.get(meter));
     look::status(w, body, "Supply current", move |w| w.get(supply));
     look::status(w, body, "Circuit findings", move |w| w.get(findings));

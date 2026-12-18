@@ -612,7 +612,7 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         } else {
             "the behavior the effective settings select"
         },
-        w.get(view.which).name(),
+        w.get(shared.work.experiment.which()).name(),
         detail
             .basis
             .borrow()

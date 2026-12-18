@@ -327,6 +327,22 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-recovery.case"),
     ),
     (
+        "ailuros-castle-views.case",
+        include_str!("../../cases/ailuros-castle-views.case"),
+    ),
+    (
+        "ailuros-project-views.case",
+        include_str!("../../cases/ailuros-project-views.case"),
+    ),
+    (
+        "ailuros-new-part.case",
+        include_str!("../../cases/ailuros-new-part.case"),
+    ),
+    (
+        "ailuros-new-part-reopen.case",
+        include_str!("../../cases/ailuros-new-part-reopen.case"),
+    ),
+    (
         "ailuros-commodity.case",
         include_str!("../../cases/ailuros-commodity.case"),
     ),
@@ -1278,6 +1294,10 @@ mod tests {
             "ailuros_simulation_detail",
             "ailuros_independent_build",
             "ailuros_recovery",
+            "ailuros_castle_views",
+            "ailuros_project_views",
+            "ailuros_new_part",
+            "ailuros_new_part_reopen",
         ];
         assert_eq!(
             &names[1..=fast.len()],

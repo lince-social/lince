@@ -1,0 +1,79 @@
+# Ailuros · the Castle in the Workspace: two views of one session, a run that outlives the view
+# that started it, then the last view closed during the run (`Authoring.lingua`, "Register the
+# Castle in both KINDS and COMPONENTS … A continuing experiment must have an explicit owner and a
+# visible way to stop it.").
+#
+# Each expected count is known before the run, not read back from the program: one session is
+# built and solved once, a second view adds one subscription and nothing else, closing a view
+# takes its subscription away, and the last view gone leaves 0 attached.
+#
+# A run of the bench finishes faster than a case can close a view under it, so the case holds the
+# runs at their start (`emit "ailuros-hold-run"`, outside the edit path) and lets them go at the
+# end. The hold delays the run; it changes nothing the run computes.
+case ailuros_castle_views
+tags interface ailuros
+timeout 60
+
+# The first view starts a project: one import, one solve, one view.
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Views"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Views · unsaved draft"
+wait for label "Session views" in "Ailuros Project" number 1
+wait for label "Project imports" in "Ailuros Project" number 1
+wait for label "Bench solves" in "Ailuros Project" number 1
+wait for label "Continuing work" in "Ailuros Project" value "nothing continuing*"
+
+# A second view joins the same session: one more subscription, no import and no solve of its own.
+place "Ailuros Project"
+wait for button "Join Views" in "Ailuros Project"
+click button "Join Views" in "Ailuros Project"
+wait for label "Project revision" #2 in "Ailuros Project" value "Views · unsaved draft"
+wait for label "Session views" #2 in "Ailuros Project" number 2
+wait for label "Session views" #1 in "Ailuros Project" number 2
+expect label "Project imports" #2 in "Ailuros Project" number 1
+expect label "Bench solves" #2 in "Ailuros Project" number 1
+expect label "Bench solves" #1 in "Ailuros Project" number 1
+
+# The second view starts the session's one run, held at its start. Both views show that one run.
+emit "ailuros-hold-run"
+click button "Start run" #2 in "Ailuros Project"
+wait for label "Run status" #2 in "Ailuros Project" value "running"
+wait for label "Run status" #1 in "Ailuros Project" value "running"
+wait for label "Continuing work" #2 in "Ailuros Project" value "the bench run · owned by this view · Stop ends it"
+wait for label "Continuing work" #1 in "Ailuros Project" value "the bench run · owned by another view of this session*"
+
+# Close the view that owns the run, during the run: the run goes on and the other view owns it.
+click button "Remove this Castle from the workspace" #2 in "Ailuros Project"
+wait for label "Session views" in "Ailuros Project" number 1
+wait for label "Run status" in "Ailuros Project" value "running"
+wait for label "Continuing work" in "Ailuros Project" value "the bench run · owned by this view · Stop ends it"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "The view that owned the bench run closed. This view owns it now: Stop ends it."
+
+# Close the last view: every subscription is released, the session owns the run, and a notice
+# names it with a button that stops it.
+click button "Remove this Castle from the workspace" in "Ailuros Project"
+wait gone group "Ailuros Project"
+wait for label "Notice" value "*the bench run of project Views keeps going with no view · 0 view(s) attached · its session owns it now.*"
+wait for button "Stop orphaned work"
+
+# A view placed later joins the project, owns the run and stops it. Still one import.
+place "Ailuros Project"
+wait for button "Join Views" in "Ailuros Project"
+click button "Join Views" in "Ailuros Project"
+wait for label "Session views" in "Ailuros Project" number 1
+expect label "Project imports" in "Ailuros Project" number 1
+wait for label "Run status" in "Ailuros Project" value "running"
+wait for label "Continuing work" in "Ailuros Project" value "the bench run · owned by this view · Stop ends it"
+click button "Stop" in "Ailuros Project"
+wait for label "Run status" in "Ailuros Project" value "cancelled · nothing is adopted from a cancelled run"
+wait for label "Continuing work" in "Ailuros Project" value "nothing continuing*"
+
+# The held run lands after it was stopped: its reply is rejected and nothing is adopted.
+emit "ailuros-release-run"
+wait for label "Run status" in "Ailuros Project" value "cancelled · the reply was rejected and nothing was adopted"
+expect label "Last valid result" in "Ailuros Project" value "no result yet"
+expect label "Bench solves" in "Ailuros Project" number 1

@@ -20,6 +20,8 @@
 //! | [`sheet`] | The sheet editor: place, connect, label, jumper and continuity over the session's sheet graph |
 //! | [`bench`] | The workbench: a flat overhead view and a 3D view at physical scale sharing one selection, with a typed equivalent for every drag |
 //! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
+//! | [`part`] | The part editor (04): a new part's ordered features previewed with their failed constraints and dependent mounts, accepted as one guarded edit |
+//! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
 //! | [`tools`] | The Tools view and the composed [`Jobs`](lince_ailuros_project::jobs::Jobs) runner; a clean installation reports every external job unavailable |
 //! | [`jobs`] | `Check`, `Run`, `Start run` and `Stop` rendered: a plan before anything starts, and a failure shown beside the last valid result |
 //!
@@ -31,19 +33,32 @@
 //! source of the archive it opened, its selection, its pinned comparison and its panel — is saved
 //! under one versioned settings key ([`KEY`]); never a path, never a journal handle.
 //!
-//! **Closing a view releases its subscriptions and deletes no project data** ([`forget`]). When the
-//! last view of a session closes while an experiment continues, the session stays in the extension
-//! as the run's explicit owner and a notice names it, so the next placed view shows its
-//! `Run status` and can press `Stop`.
+//! **One bench per session.** The experiment, its one solve and the run in flight live in the
+//! session's [`bench::Work`] ([`crate::driver::experiment::view::Bench`]), made once when the
+//! session opens; each view mounts controls and labels over it. A second view — `Join` on a
+//! project open here, or `Open` on the snapshot already open — attaches to the same session
+//! without reading the archive into a second one, and `Session views`, `Project imports` and
+//! `Bench solves` say so.
+//!
+//! **Closing a view releases its subscriptions and deletes no project data** ([`forget`]). The
+//! session's continuing work — a job, the bench run, the room's lamps — has one explicit owner,
+//! the view that started it ([`Shared::owner`]). When that view closes, the next view of the
+//! session owns it and says so. When the last view closes, the session itself owns it: a notice
+//! names it with a `Stop orphaned work` button, and a view placed later can `Join` the project,
+//! see `Continuing work` and press `Stop` (or `Pause` for the room).
 
 mod bench;
 mod detail;
+mod devices;
 mod inspector;
 mod jobs;
 mod lamps;
 mod library;
+pub(crate) mod opening;
+mod part;
 mod project;
 mod sheet;
+mod status;
 mod tools;
 
 use std::cell::{Cell, RefCell};
@@ -112,6 +127,18 @@ const NO_PROJECT_ID: &str = "no project opened";
 /// [`duplicate`], the same function `Place in Workspace` calls, so a case can never reach a
 /// shortcut a builder cannot.
 const ROOM: &str = "ailuros-room";
+
+/// The events a driven case emits to hold every bench run at its start and to release the held
+/// runs, so a run is still in flight while the case closes views. Outside the edit path: a held
+/// run computes exactly what it would have, only later.
+const HOLD_RUNS: &str = "ailuros-hold-run";
+const RELEASE_RUNS: &str = "ailuros-release-run";
+
+/// The button that takes this Castle out of the workspace, named as every Castle names it.
+const REMOVE: &str = "Remove this Castle from the workspace";
+
+/// The notice's button that stops what a session keeps going with no view.
+const STOP_ORPHANED: &str = "Stop orphaned work";
 
 /// The most copies one room may hold, so a mistyped count cannot exhaust memory.
 const MAX_COPIES: u64 = 4096;
@@ -247,54 +274,206 @@ pub fn declare(
 ///
 /// The session stays in [`Sessions`] under its [`ProjectId`], so reopening a view of the same
 /// project attaches to the same draft, journal head and pending jobs rather than importing it
-/// again. When the view that went was the last of a session with a run still going, that session is
-/// the run's explicit owner: a notice names it and the project, and the next placed view shows the
-/// run in `Run status` and can press `Stop`.
+/// again. What the session keeps going changes owner as [`let_go`] says: to the next view of the
+/// session, or, with none left, to the session itself with a notice that can stop it.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
     };
-    let mut orphaned: Vec<Arc<str>> = Vec::new();
-    sessions.views.borrow_mut().retain(|view| {
-        let gone = items.contains(&view.item);
-        if gone {
-            view.gone.set(true);
-            // The subscription this view opened on the device list, and nothing else.
-            if let Some(sub) = view.devices.get() {
-                lince_life::form::close_rows(w, sub);
-            }
-            // The session's own subscription, released explicitly, and this view's hold on the
-            // shared state. The project's own data stays in `Sessions::open` whatever happens here.
-            if let Some(subscription) = view.subscription.borrow_mut().take() {
-                subscription.release();
-            }
-            view.attach(w, None);
-        }
-        !gone
-    });
-    let held: Vec<ProjectId> = sessions
+    let gone: Vec<Rc<Castle>> = sessions
         .views
         .borrow()
         .iter()
-        .filter_map(|v| v.shared.borrow().as_ref().map(|s| s.project.clone()))
+        .filter(|view| items.contains(&view.item))
+        .cloned()
         .collect();
-    for (project, shared) in sessions.shared.borrow().iter() {
-        if held.contains(project) {
-            continue;
+    sessions
+        .views
+        .borrow_mut()
+        .retain(|view| !items.contains(&view.item));
+    for view in gone {
+        view.gone.set(true);
+        // The subscription this view opened on the device list, and nothing else.
+        if let Some(sub) = view.devices.take() {
+            lince_life::form::close_rows(w, sub);
         }
-        shared.owner.set(None);
-        if let Some(running) = shared.running.borrow().as_ref() {
-            orphaned.push(Arc::from(format!(
-                "The {} run of project {project} is still going with no view (its last owner was \
-                 item {:?}). Its session owns it now: place an Ailuros Project Castle and press \
-                 Stop to end it.",
-                running.kind,
-                shared.owner.get()
-            )));
+        let_go(w, &view);
+    }
+}
+
+/// `view` lets go of the project it observes: its session subscription is released and nothing of
+/// the project is deleted.
+///
+/// When `view` owned the session's continuing work ([`continuing`]), the next view of the same
+/// session owns it now and says what stops it. With no view left, the session owns it: a notice
+/// names it, says how many views are still attached (none) and offers a button that stops it.
+fn let_go(w: &mut World, view: &Rc<Castle>) {
+    if let Some(subscription) = view.subscription.borrow_mut().take() {
+        subscription.release();
+    }
+    let held = view.shared.borrow().clone();
+    view.attach(w, None);
+    let Some(shared) = held else {
+        return;
+    };
+    shared.changed(w);
+    if shared.owner.get() != Some(view.item) {
+        return;
+    }
+    let heir: Option<Rc<Castle>> = {
+        let sessions = sessions(w);
+        let views = sessions.views.borrow();
+        let found = views
+            .iter()
+            .find(|other| {
+                other.item != view.item
+                    && !other.gone.get()
+                    && other
+                        .shared
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|s| Rc::ptr_eq(s, &shared))
+            })
+            .cloned();
+        found
+    };
+    let going = continuing(&shared);
+    if going.is_empty() {
+        shared.owner.set(heir.as_ref().map(|h| h.item));
+        return;
+    }
+    let what = going.join(" and ");
+    match heir {
+        Some(heir) => {
+            shared.owner.set(Some(heir.item));
+            shared.changed(w);
+            heir.say(
+                w,
+                format!(
+                    "The view that owned {what} closed. This view owns it now: {} ends it.",
+                    stops(&shared)
+                ),
+            );
+        }
+        None => {
+            shared.owner.set(None);
+            shared.changed(w);
+            orphaned(w, &shared, &what);
         }
     }
-    for notice in orphaned {
-        w.notices.push(notice);
+}
+
+/// What `shared` keeps going whether or not a view shows it: a session job, the bench run and the
+/// room's lamps while their clock has a wake-up due, each named.
+pub(crate) fn continuing(shared: &Shared) -> Vec<String> {
+    let mut going = Vec::new();
+    if let Some(running) = shared.running.borrow().as_ref() {
+        going.push(format!("the {} job", running.kind));
+    }
+    if shared.work.experiment.is_running() {
+        going.push("the bench run".to_owned());
+    }
+    if shared.work.wake.get().is_some() {
+        going.push(format!(
+            "the room of {} lamp(s)",
+            shared.work.room.borrow().placements.len()
+        ));
+    }
+    going
+}
+
+/// The controls that end what [`continuing`] names: `Stop` for a job or the bench run, `Pause` for
+/// the room's clock.
+fn stops(shared: &Shared) -> String {
+    let mut how: Vec<&str> = Vec::new();
+    if shared.running.borrow().is_some() || shared.work.experiment.is_running() {
+        how.push("Stop");
+    }
+    if shared.work.wake.get().is_some() {
+        how.push("Pause");
+    }
+    if how.is_empty() {
+        "nothing".to_owned()
+    } else {
+        how.join(" and ")
+    }
+}
+
+/// Ends everything `shared` keeps going and says what it ended: the session job through its runner,
+/// the bench run by its serial, and the room by pausing its clock.
+fn stop_all(w: &mut World, shared: &Rc<Shared>) -> String {
+    let mut ended: Vec<String> = Vec::new();
+    let job = shared.running.borrow_mut().take();
+    if let Some(running) = job {
+        let runner = tools::runner(w);
+        let stopped = shared
+            .session
+            .borrow_mut()
+            .stop_with(&running, runner.as_ref());
+        ended.push(match stopped {
+            Ok(()) => format!("the {} job", running.kind),
+            Err(e) => format!("the {} job (its runner said: {e})", running.kind),
+        });
+    }
+    if shared.work.experiment.is_running() {
+        shared.work.experiment.stop(w);
+        ended.push("the bench run".to_owned());
+    }
+    if shared.work.wake.get().is_some() {
+        lamps::pause(w, shared);
+        ended.push("the room's clock".to_owned());
+    }
+    shared.changed(w);
+    let display = shared.session.borrow().display().to_owned();
+    if ended.is_empty() {
+        format!("Nothing of project {display} was still going.")
+    } else {
+        format!(
+            "Stopped {} of project {display}. Nothing is adopted from a stopped run.",
+            ended.join(" and ")
+        )
+    }
+}
+
+/// The last view of `shared` closed while `what` goes on: the session owns it, and a notice names
+/// it with the button that stops it and the way back to it through `Join`.
+fn orphaned(w: &mut World, shared: &Rc<Shared>, what: &str) {
+    let (display, views) = {
+        let session = shared.session.borrow();
+        (session.display().to_owned(), session.views())
+    };
+    let line = format!(
+        "{what} of project {display} keeps going with no view · {views} view(s) attached · its \
+         session owns it now. Press {STOP_ORPHANED}, or place an Ailuros Project Castle, press \
+         Join {display} and use {}.",
+        stops(shared)
+    );
+    let held = shared.clone();
+    crate::notice::offer(
+        w,
+        Arc::from(line),
+        STOP_ORPHANED,
+        Rc::new(move |w: &mut World| {
+            let said = stop_all(w, &held);
+            w.notices.push(Arc::from(said));
+        }),
+    );
+}
+
+/// A case's `emit "ailuros-hold-run"` (`hold`) or `emit "ailuros-release-run"`: every open
+/// session's bench holds its runs at their start, or lets the held ones go. Nothing is computed or
+/// written here.
+fn hold_runs(w: &mut World, hold: bool) {
+    let Some(sessions) = w.ext::<Sessions>() else {
+        return;
+    };
+    let all: Vec<Rc<Shared>> = sessions.shared.borrow().values().cloned().collect();
+    for shared in all {
+        if hold {
+            shared.work.experiment.hold_runs();
+        } else {
+            shared.work.experiment.release();
+        }
     }
 }
 
@@ -315,6 +494,8 @@ pub(crate) struct Sessions {
     /// The writer fault a driven case armed for the next `Save revision`, outside the edit path:
     /// the save it stops writes nothing to the destination ([`arm`]).
     interrupt: Cell<Option<Interrupt>>,
+    /// Moves each time a session opens here, so every view's `Join` buttons list it.
+    listed: Signal<u64>,
 }
 
 /// What a view asked the file picker for.
@@ -344,7 +525,12 @@ pub(crate) struct Shared {
     /// The run going now, and the view that started it. `None` owner with a `Some` run is a run
     /// the session owns after its last view closed.
     pub(crate) running: RefCell<Option<lince_ailuros_project::jobs::Running>>,
-    pub(crate) owner: Cell<Option<ItemId>>,
+    /// The view that owns what the session keeps going ([`continuing`]). The session's bench
+    /// shares this cell, so `Start run` makes the pressing view the owner; [`let_go`] hands it on.
+    pub(crate) owner: Rc<Cell<Option<ItemId>>>,
+    /// How many sessions were built for this project in this program: one, however many views
+    /// show it. A second view joins; it never reads the archive into a session of its own.
+    pub(crate) imports: Cell<u64>,
     /// Where the next revision is written: the grant's source, never a path.
     pub(crate) destination: RefCell<Option<Arc<str>>>,
     /// The destination's last accepted stamp, so a concurrent external edit is refused rather than
@@ -392,10 +578,6 @@ pub(crate) struct Castle {
     attached: Signal<u64>,
     /// The panel this view shows, saved in its settings.
     pub(crate) tab: Signal<u8>,
-    /// Which implementation runs, shared by the experiment view and the named-nets view so the
-    /// three buttons switch the solve and the partition together. It is
-    /// [`crate::driver::experiment::Which`], the type those views take.
-    pub(crate) which: Signal<crate::driver::experiment::Which>,
     /// Whether the editor groups are shown beside Project and the Inspector. On a narrow display a
     /// second press of `Inspector` folds them away and `Show controls` brings them back; the
     /// selection lives in the session, so neither loses it.
@@ -454,14 +636,17 @@ pub(crate) struct Kept {
     pending: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
-    /// The physical unit bound to this view's placement. Its activation is never saved: a reopened
-    /// binding is present and inactive until `Enable device` is pressed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    unit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selection: Option<Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pinned: Option<Saved>,
+    /// The selection and the pinned comparison in their one text form
+    /// ([`ObjectRef::to_text`]), which carries occurrence paths and scene ids. `selection` and
+    /// `pinned` are only read, from settings written before this form existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selected: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compared: Option<String>,
     #[serde(default)]
     tab: u8,
 }
@@ -477,28 +662,6 @@ pub(crate) struct Saved {
 }
 
 impl Saved {
-    /// What settings keep of `object`, when every part of it can be written as text.
-    ///
-    /// A selection inside a composition carries scene slot ids, which have no text form that reads
-    /// back, so it is not saved and the reopened view reports it as lost rather than resolving
-    /// something else.
-    fn of(object: &ObjectRef) -> Option<Saved> {
-        if !object.occurrence.is_empty() {
-            return None;
-        }
-        Some(Saved {
-            project: object.project.0.clone(),
-            discipline: object.discipline.id().to_owned(),
-            kind: object.key.kind().to_owned(),
-            parts: object
-                .key
-                .components()
-                .into_iter()
-                .map(|(field, value)| (field.to_owned(), value))
-                .collect(),
-        })
-    }
-
     /// The reference this describes, or why it cannot be rebuilt.
     fn object(&self) -> Result<ObjectRef, String> {
         let discipline = objects::DISCIPLINES
@@ -596,6 +759,8 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
     if let Some(s) = w.ext::<Sessions>() {
         return s;
     }
+    let root = w.rt.root();
+    let listed = w.within(root, |w| w.signal(0u64));
     let sessions = Rc::new(Sessions {
         open: RefCell::default(),
         shared: RefCell::default(),
@@ -603,6 +768,7 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         asking: RefCell::default(),
         listening: Cell::new(false),
         interrupt: Cell::new(None),
+        listed,
     });
     w.set_ext(sessions.clone());
     if !sessions.listening.replace(true) {
@@ -614,7 +780,13 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         // The fault a case injects (`interrupt "point"`): armed here, honoured by the next save's
         // package writer at that point, and written nowhere by itself.
         let interrupt = w.rt.event_name(super::run::INTERRUPT_EVENT);
+        // The hold a case puts on the bench's runs, so one is still in flight while it closes
+        // views; the release lets them go. Neither computes nor writes anything.
+        let hold = w.rt.event_name(HOLD_RUNS);
+        let release = w.rt.event_name(RELEASE_RUNS);
         w.within(root, |w| {
+            w.listen(hold, |w, _| hold_runs(w, true));
+            w.listen(release, |w, _| hold_runs(w, false));
             w.listen(room, |w, msg| {
                 if let Some(count) = msg.payload.downcast_ref::<u64>() {
                     furnish(w, *count);
@@ -762,7 +934,7 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
             view.say(w, format!("Reading {name} through its grant…"));
             open_granted(w, item, source, name);
         }
-        Ask::Replay => inspector::replay_granted(w, &view, source, name),
+        Ask::Replay => devices::replay_granted(w, &view, source, name),
         Ask::SaveRevision | Ask::SaveCopy => {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before saving it.");
@@ -820,8 +992,6 @@ struct Validated {
     version: String,
     contents: Vec<project::Content>,
     inventory: Vec<lince_ailuros_package::Item>,
-    /// What [`Session::inspect`] answered, before the session opened.
-    inspected: lince_ailuros_project::session::Inventory,
     session: Session,
     opened: lince_ailuros_project::session::Opened,
 }
@@ -834,32 +1004,47 @@ fn adopt(
     place: &str,
     name: &str,
 ) -> Result<String, String> {
-    let Validated {
-        version,
-        contents,
-        inventory,
-        inspected,
-        session,
-        opened,
-    } = validated(bytes, name)?;
+    let read = inspected_only(&bytes, name)?;
     // The same project and revision with other content is a conflict, never a newer version of
     // the one already open: it is named, and neither replaces the other.
-    if let Some(why) = open_conflict(w, &inspected) {
+    if let Some(why) = open_conflict(w, &read.inspected) {
         return Err(format!(
             "{name} was not opened: {why}. The project already open keeps its draft and its \
              views."
         ));
     }
+    // The snapshot already open here is another view of it: this view joins that session, and the
+    // archive is never read into a second one. No import, solver, worker or device lease is added.
+    if let Some(shared) = shared_of(w, &read.inspected.project) {
+        join(w, view, &shared);
+        let (display, views) = {
+            let session = shared.session.borrow();
+            (session.display().to_owned(), session.views())
+        };
+        {
+            let mut kept = view.kept.borrow_mut();
+            kept.source = Some(place.to_owned());
+            kept.pending = None;
+            kept.name = Some(display.clone());
+        }
+        return Ok(format!(
+            "{name} is the snapshot of {display} already open here: this view joined its session · \
+             {views} view(s) attached · no second import, solver, worker or device lease"
+        ));
+    }
+    let Validated {
+        version,
+        contents,
+        inventory,
+        session,
+        opened,
+    } = opened_from(bytes, name, read)?;
     let shared = install(w, view, session, opened.project.clone());
     *shared.work.contents.borrow_mut() = contents;
     *shared.work.dependencies.borrow_mut() = inventory;
     view.kept.borrow_mut().source = Some(place.to_owned());
     view.kept.borrow_mut().pending = None;
     view.kept.borrow_mut().name = Some(opened.display.clone());
-    // A restored binding is present and inactive: reconnecting reactivates nothing.
-    *shared.work.unit.borrow_mut() = view.kept.borrow().unit.clone();
-    shared.work.active.set(false);
-    *shared.work.origin.borrow_mut() = bench::Origin::Simulated;
     let lost = restore_selection(view, &shared);
     shared.changed(w);
     let unavailable = opened.capabilities.iter().filter(|c| !c.available).count();
@@ -901,13 +1086,21 @@ fn joins(open: &Session, inspected: &lince_ailuros_project::session::Inventory) 
     }
 }
 
-/// The version, inventory, dependencies and integrity of `bytes`, inspected and validated before
-/// the session opens, and the opened session: a misleading extension or a damaged archive is
-/// refused here with a readable reason, and nothing runs.
-fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
+/// What the bounded reader says of an archive before anything opens it.
+struct Read {
+    version: String,
+    contents: Vec<project::Content>,
+    inventory: Vec<lince_ailuros_package::Item>,
+    inspected: lince_ailuros_project::session::Inventory,
+}
+
+/// The version, inventory, dependencies and integrity of `bytes`, inspected and validated without
+/// opening the project and without executing anything: a misleading extension or a damaged archive
+/// is refused here with a readable reason.
+fn inspected_only(bytes: &[u8], name: &str) -> Result<Read, String> {
     let limits = Limits::DEFAULT;
     let version = {
-        let mut archive = Archive::from_bytes(bytes.clone())
+        let mut archive = Archive::from_bytes(bytes.to_vec())
             .map_err(|e| format!("{name} is not a readable .ailuros container: {e}"))?;
         lince_ailuros_package::read::inspect_version(&mut archive)
             .map_err(|e| format!("{name} does not declare a version this reader opens: {e}"))?
@@ -915,28 +1108,44 @@ fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
     // Inventory, dependencies and integrity, without opening the project and without executing
     // anything: Project contents is built from what this answers.
     let inspected = {
-        let mut archive = Archive::from_bytes(bytes.clone()).map_err(|e| e.to_string())?;
+        let mut archive = Archive::from_bytes(bytes.to_vec()).map_err(|e| e.to_string())?;
         Session::inspect(&mut archive, limits)
             .map_err(|e| format!("{name} was refused before opening: {e}"))?
     };
     let contents = project::contents_of(&inspected);
     let inventory = {
-        let mut archive = Archive::from_bytes(bytes.clone()).map_err(|e| e.to_string())?;
+        let mut archive = Archive::from_bytes(bytes.to_vec()).map_err(|e| e.to_string())?;
         let package = Package::validate(&mut archive, limits)
             .map_err(|e| format!("{name} failed validation: {e}"))?;
         project::inventory_of(&package, &mut archive)?
     };
-    let mut archive = Archive::from_bytes(bytes).map_err(|e| e.to_string())?;
-    let (session, opened) = Session::open(&mut archive, limits)
-        .map_err(|e| format!("{name} could not be opened: {e}"))?;
-    Ok(Validated {
+    Ok(Read {
         version: version.to_string(),
         contents,
         inventory,
         inspected,
+    })
+}
+
+/// The project in `bytes` opened into a session, after [`inspected_only`] has read it: the one
+/// import of a project, which a view joining an open session never makes.
+fn opened_from(bytes: Vec<u8>, name: &str, read: Read) -> Result<Validated, String> {
+    let mut archive = Archive::from_bytes(bytes).map_err(|e| e.to_string())?;
+    let (session, opened) = Session::open(&mut archive, Limits::DEFAULT)
+        .map_err(|e| format!("{name} could not be opened: {e}"))?;
+    Ok(Validated {
+        version: read.version,
+        contents: read.contents,
+        inventory: read.inventory,
         session,
         opened,
     })
+}
+
+/// [`inspected_only`] then [`opened_from`]: an archive read, validated and opened.
+fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
+    let read = inspected_only(&bytes, name)?;
+    opened_from(bytes, name, read)
 }
 
 /// Starts a project with one valid, empty source for `first` and nothing else.
@@ -977,26 +1186,34 @@ pub(crate) fn seed_name(seed: Seed) -> &'static str {
     }
 }
 
-/// Attaches `view` to `project`, sharing the session of a project already open.
+/// Attaches `view` to `project`, whose `session` was just built for it.
+///
+/// Every call follows a session built from an archive or a seed, so every call counts one import
+/// ([`Shared::imports`]). A view never asks for one to show a project already open: [`adopt`]
+/// joins the open snapshot before it would open the archive, and `Join` attaches without reading
+/// anything. A view moving from another project lets go of it first ([`let_go`]).
 fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectId) -> Rc<Shared> {
     let sessions = sessions(w);
     // The session map is the authority on what is open; the shared view state follows it.
     let already = sessions.open.borrow().contains_key(&project);
     let existing = sessions.shared.borrow().get(&project).cloned();
     if let Some(shared) = existing.filter(|_| already) {
-        // A second view of a project already open: the same `Rc`, one more subscription, and no
-        // import, solver, worker or device lease of its own. The session just built is dropped
-        // here rather than replacing the one the other views observe.
+        // A session built for a project already open replaces nothing: it is dropped, counted as
+        // the import it was, and the view joins the one the other views observe.
         drop(session);
-        let subscription = shared.session.borrow_mut().attach();
-        *view.subscription.borrow_mut() = Some(subscription);
-        view.attach(w, Some(shared.clone()));
+        shared.imports.set(shared.imports.get().wrapping_add(1));
+        join(w, view, &shared);
         return shared;
+    }
+    if view.shared.borrow().is_some() {
+        let_go(w, view);
     }
     let mut session = session;
     // The bench discipline's own writer, so an `Edit::Bench` restages the contact table and the
     // layout document instead of publishing an edit that changes no byte.
     session.install_writer(Discipline::Bench, bench::writer);
+    // The Mechanical discipline's own writer, so an `Edit::Part` restages the part's feature list.
+    session.install_writer(Discipline::Mechanical, part::writer);
     let cell = Rc::new(RefCell::new(session));
     sessions
         .open
@@ -1004,6 +1221,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         .insert(project.clone(), cell.clone());
     let root = w.rt.root();
     let turn = w.within(root, |w| w.signal(0u64));
+    let owner = Rc::new(Cell::new(Some(view.item)));
     let shared = Rc::new(Shared {
         project: project.clone(),
         session: cell,
@@ -1011,13 +1229,14 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         pinned: RefCell::default(),
         turn,
         running: RefCell::default(),
-        owner: Cell::new(Some(view.item)),
+        owner: owner.clone(),
+        imports: Cell::new(1),
         destination: RefCell::default(),
         stamp: Cell::new(None),
         staging: RefCell::default(),
         accepted: RefCell::default(),
         pending: RefCell::default(),
-        work: bench::Work::new(w, root),
+        work: bench::Work::new(w, root, owner),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
     let subscription = shared.session.borrow_mut().attach();
@@ -1027,7 +1246,53 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
     // every plan names the capabilities that are really missing here rather than guessing.
     let runner = tools::runner(w);
     shared.session.borrow_mut().offer(runner.as_ref());
+    // Every view's `Join` list now offers this project.
+    let n = w.peek(sessions.listed).unwrap_or(0);
+    w.set(sessions.listed, n.wrapping_add(1));
     shared
+}
+
+/// Attaches `view` to a project already open here: the same session `Rc`, one more subscription,
+/// and no import, solver, worker or device lease of its own.
+///
+/// A view that showed another project lets go of it first. When nothing owns the session's
+/// continuing work — its last view closed during a run — this view owns it now and says what
+/// stops it.
+pub(crate) fn join(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>) {
+    let current = view.shared.borrow().clone();
+    if let Some(current) = current {
+        if Rc::ptr_eq(&current, shared) {
+            return view.say(w, "This view already shows that project.");
+        }
+        let_go(w, view);
+    }
+    let subscription = shared.session.borrow_mut().attach();
+    *view.subscription.borrow_mut() = Some(subscription);
+    view.attach(w, Some(shared.clone()));
+    let adopted = shared.owner.get().is_none();
+    if adopted {
+        shared.owner.set(Some(view.item));
+    }
+    shared.changed(w);
+    let (display, views) = {
+        let session = shared.session.borrow();
+        (session.display().to_owned(), session.views())
+    };
+    view.kept.borrow_mut().name = Some(display.clone());
+    let going = continuing(shared);
+    let said = if adopted && !going.is_empty() {
+        format!(
+            "Joined {display} · {views} view(s) attached · this view owns {} now: {} ends it.",
+            going.join(" and "),
+            stops(shared)
+        )
+    } else {
+        format!(
+            "Joined {display} · {views} view(s) attached · this view added no import, solver, \
+             worker or device lease"
+        )
+    };
+    view.say(w, said);
 }
 
 /// Attaches `view` to a project it just forked: a new identity, its own session, and none of the
@@ -1060,14 +1325,17 @@ pub(crate) fn install_forked(
 fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
     let (selection, pinned) = {
         let kept = view.kept.borrow();
-        (kept.selection.clone(), kept.pinned.clone())
+        (
+            remembered(kept.selected.as_deref(), kept.selection.as_ref()),
+            remembered(kept.compared.as_deref(), kept.pinned.as_ref()),
+        )
     };
     let mut lost: Vec<String> = Vec::new();
     let mut previous: Vec<ObjectRef> = Vec::new();
-    for saved in [selection.clone(), pinned.clone()].into_iter().flatten() {
-        match saved.object() {
-            Ok(object) => previous.push(object),
-            Err(why) => lost.push(why),
+    for one in [&selection, &pinned].into_iter().flatten() {
+        match one {
+            Ok(object) => previous.push(object.clone()),
+            Err(why) => lost.push(why.clone()),
         }
     }
     // The session decides which of them still resolves at the opened revision. Nothing here
@@ -1076,10 +1344,9 @@ fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
     for object in &gone {
         lost.push(format!("{} no longer resolves", describe(object)));
     }
-    let wanted = |saved: &Option<Saved>| -> Option<ObjectRef> {
-        let saved = saved.as_ref()?;
-        let object = saved.object().ok()?;
-        restored.iter().find(|kept| **kept == object).cloned()
+    let wanted = |one: &Option<Result<ObjectRef, String>>| -> Option<ObjectRef> {
+        let object = one.as_ref()?.as_ref().ok()?;
+        restored.iter().find(|kept| *kept == object).cloned()
     };
     *shared.selection.borrow_mut() = wanted(&selection);
     *shared.pinned.borrow_mut() = wanted(&pinned);
@@ -1090,15 +1357,24 @@ fn restore_selection(view: &Rc<Castle>, shared: &Rc<Shared>) -> String {
     }
 }
 
+/// The reference a view remembered: its text form when the settings carry one, otherwise the
+/// older form, or why it cannot be rebuilt. `None` when nothing was remembered.
+fn remembered(text: Option<&str>, saved: Option<&Saved>) -> Option<Result<ObjectRef, String>> {
+    match (text, saved) {
+        (Some(text), _) => Some(ObjectRef::from_text(text).map_err(|e| e.to_string())),
+        (None, Some(saved)) => Some(saved.object()),
+        (None, None) => None,
+    }
+}
+
 fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pid: Pid) {
     let kept = Kept::read(settings);
     // A view's own signals live in the root scope, as every placed component's do: they outlive
     // the item's builder, which is rebuilt whenever the element is laid out again.
     let root = w.rt.root();
-    let (tab, which, expanded, notice, attached) = w.within(root, |w| {
+    let (tab, expanded, notice, attached) = w.within(root, |w| {
         (
             w.signal(kept.tab),
-            w.signal(crate::driver::experiment::Which::default()),
             w.signal(true),
             w.signal(Arc::<str>::from(NO_PROJECT)),
             w.signal(0u64),
@@ -1109,7 +1385,6 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         shared: RefCell::default(),
         attached,
         tab,
-        which,
         expanded,
         notice,
         kept: RefCell::new(kept.clone()),
@@ -1132,9 +1407,10 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
             let mut kept = saver.kept.borrow_mut();
             kept.tab = w.peek(saver.tab).unwrap_or(0);
             if let Some(shared) = saver.shared(w) {
-                kept.selection = shared.selection.borrow().as_ref().and_then(Saved::of);
-                kept.pinned = shared.pinned.borrow().as_ref().and_then(Saved::of);
-                kept.unit = shared.work.unit.borrow().clone();
+                kept.selected = shared.selection.borrow().as_ref().map(ObjectRef::to_text);
+                kept.compared = shared.pinned.borrow().as_ref().map(ObjectRef::to_text);
+                kept.selection = None;
+                kept.pinned = None;
             }
             serde_json::to_string(&*kept)
                 .ok()
@@ -1183,6 +1459,7 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
         let v = view.clone();
         look::status(w, body, "Unpublished changes", move |w| changes_text(w, &v));
     }
+    status::controls(w, body, view);
     if w.is_inert(item) {
         look::paragraph(
             w,
@@ -1194,9 +1471,24 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
         return;
     }
     {
+        // The Castle leaves the workspace like any element. Its subscriptions go with it and the
+        // project stays open in its session ([`forget`]).
+        let remove = w.label(
+            body,
+            LayoutStyle::default().pad(4.0),
+            look::text(look::BODY, look::ACCENT),
+            "Remove",
+        );
+        look::make_button(w, remove, Some(REMOVE.into()), move |w| {
+            w.remove(&[item]);
+            crate::store::forget(w, &[item]);
+        });
+    }
+    {
         let v = view.clone();
         look::status(w, body, "Ailuros Project notice", move |w| w.get(v.notice));
     }
+    session_status(w, body, view);
     {
         let v = view.clone();
         look::status(w, body, "Room placements", move |w| {
@@ -1227,6 +1519,79 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
     panels(w, body, view);
 }
 
+/// What this view costs its session and what the session keeps going: `Session views`, `Project
+/// imports`, `Bench solves` and `Continuing work`. Read-only counters, outside the edit path.
+fn session_status(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    let section = group(w, body, "Session");
+    {
+        let v = view.clone();
+        look::status(w, section, "Session views", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("0 view(s) · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let views = shared.session.borrow().views();
+            Arc::from(format!(
+                "{views} view(s) attached to this session · each holds one subscription and \
+                 nothing else"
+            ))
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Project imports", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("0 import(s) · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(format!(
+                "{} import(s) of this project in this program · a view that joins reads nothing \
+                 into a session of its own",
+                shared.imports.get()
+            ))
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Bench solves", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("0 solve(s) · no project opened");
+            };
+            let solves = shared.work.experiment.solves(w);
+            Arc::from(format!(
+                "{solves} solve(s) of the session's one bench · a view adds none"
+            ))
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Continuing work", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("nothing continuing · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            // The run's status and the room's clock move without the session's turn.
+            let _ = shared.work.experiment.status(w);
+            let _ = w.get(shared.work.paused);
+            let _ = w.get(shared.work.progress);
+            let going = continuing(&shared);
+            if going.is_empty() {
+                return Arc::from("nothing continuing · closing every view stops nothing");
+            }
+            let owner = match shared.owner.get() {
+                Some(item) if item == v.item => "owned by this view".to_owned(),
+                Some(item) => format!("owned by another view of this session (item {item:?})"),
+                None => "owned by the session: no view owns it".to_owned(),
+            };
+            Arc::from(format!(
+                "{} · {owner} · {} ends it",
+                going.join(" and "),
+                stops(&shared)
+            ))
+        });
+    }
+}
+
 /// The two driver views this Castle mounts rather than rebuilding.
 ///
 /// `experiment::view` owns which implementation runs, the instruments, the plan and the run;
@@ -1238,7 +1603,7 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
 fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
     let host = look::column(w, body, look::CASTLE_GAP);
     let keys = view.clone();
-    let which = view.which;
+    let built = view.clone();
     // Rebuilt when the project changes, and only then: a different project is a different circuit,
     // so the run and the partition of the one before it are released with it. Folding the editors
     // away does not reach here, so a run survives switching to the Inspector.
@@ -1255,10 +1620,35 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
         },
         move |w, parent, project| {
             let column = look::column(w, parent, look::CASTLE_GAP);
+            // The session's one bench, never one of this view's own: a second view mounts controls
+            // over the same experiment, so it adds no solve and no run.
+            let shared = built.shared.borrow().clone();
+            let Some(shared) = shared else {
+                look::paragraph(
+                    w,
+                    column,
+                    look::SMALL,
+                    look::MUTED,
+                    "Start or open a project: its bench and sheet appear here, one per project \
+                     however many views show it.",
+                );
+                return column;
+            };
+            let bench = shared.work.experiment.clone();
             let section = group(w, column, "Bench");
-            crate::driver::experiment::view(w, item, section, which);
+            crate::driver::experiment::view(w, item, section, &bench);
             let section = group(w, column, "Sheet");
-            crate::driver::named_nets::view(w, item, section, ProjectId(project.clone()), which);
+            crate::driver::named_nets::view(
+                w,
+                item,
+                section,
+                ProjectId(project.clone()),
+                bench.which(),
+            );
+            // A new experiment on a selected sheet terminal (13), over the same session: its
+            // recipe and traces live in the session, and a run starts only when pressed.
+            let section = group(w, column, "New experiment");
+            crate::driver::experiment::selected::view(w, item, section, shared, tools::runner);
             column
         },
     );
@@ -1359,6 +1749,7 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 sheet::controls(w, column, &built);
                 bench::controls(w, column, &built);
                 library::controls(w, column, &built);
+                part::controls(w, column, &built);
             } else {
                 look::paragraph(
                     w,
@@ -1440,6 +1831,7 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             pick(w, item, Ask::OpenProject);
         });
     }
+    joinable(w, section, view);
     {
         let v = view.clone();
         look::button(w, row, "Open example", move |w| {
@@ -1524,6 +1916,43 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+}
+
+/// One `Join` button for each project open here that this view does not show: another view of
+/// that session, attached without reading anything ([`join`]).
+fn joinable(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    let keys = view.clone();
+    let built = view.clone();
+    look::keyed(
+        w,
+        row,
+        move |w| {
+            let sessions = sessions(w);
+            let _ = w.get(sessions.listed);
+            let mine = keys.shared(w).map(|shared| shared.project.clone());
+            let open = sessions.shared.borrow();
+            let listed: Vec<String> = open
+                .iter()
+                .filter(|(project, _)| mine.as_ref() != Some(*project))
+                .map(|(project, shared)| {
+                    format!("{}\u{1f}{}", project.0, shared.session.borrow().display())
+                })
+                .collect();
+            listed
+        },
+        move |w, parent, key| {
+            let (id, display) = key.split_once('\u{1f}').unwrap_or((key.as_str(), key.as_str()));
+            let project = ProjectId(id.to_owned());
+            let v = built.clone();
+            look::button(w, parent, &format!("Join {display}"), move |w| {
+                match shared_of(w, &project) {
+                    Some(shared) => join(w, &v, &shared),
+                    None => v.say(w, "That project is no longer open here."),
+                }
+            })
+        },
+    );
 }
 
 /// Seeds one empty, valid source for `seed`.

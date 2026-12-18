@@ -6,6 +6,7 @@ pub mod binding;
 pub mod bulk;
 pub mod density;
 pub mod elastic;
+pub mod library;
 pub mod material;
 
 use crate::Result;

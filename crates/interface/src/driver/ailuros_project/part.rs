@@ -92,6 +92,8 @@ use lince_world::cad::sketch;
 use super::{Castle, Shared, caption, group, object_row, value};
 
 mod exchange;
+/// 06's materials; [`materials::material_of`] is the one reading of a region's assignment.
+pub(crate) mod materials;
 mod solids;
 
 /// The package directory parts live in.
@@ -977,6 +979,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
 
     // Exchange: STEP AP242 in and out, the 3MF build and the solid record 05 and 07 read.
     exchange::controls(w, section, view, &editor);
+
+    // Materials (06): a material started from evidence, a revision assigned to the open part and
+    // a substitute's effect shown before it is taken.
+    materials::controls(w, section, view, &editor);
 }
 
 /// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and

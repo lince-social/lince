@@ -271,9 +271,17 @@ fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
         .join(" · ")
 }
 
-/// Where 04 says the STEP export of its parts comes from: until that box lands, a linked part is
-/// named on the symbol and KiCad shows the measured outline.
-const STEP_EXPORT: &str = "04-solids, \"Exchange accepted solids as STEP AP242 files\"";
+/// How a linked 04 part becomes a 3D model KiCad reads: the Part group's `Export STEP` derives its
+/// AP242 file (`mechanical/<part>.step`), and linking that file names it on the footprint.
+fn step_export(path: &str) -> String {
+    match lince_world::cad::exchange::part_of(path) {
+        Some(part) => format!(
+            "Export STEP in the Part group derives {} and that file is linked instead",
+            lince_world::cad::exchange::step_path(part)
+        ),
+        None => "its STEP export is linked instead".to_owned(),
+    }
+}
 
 /// Whether the project member `path` holding `bytes` is a solid a component may link, and what it
 /// is: `None` when it is no solid at all (another `mechanical/` file, such as an opening);
@@ -726,8 +734,8 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     SolidKind::Part => format!(
                         "{path} linked as the package body; the symbol names it as \
                          {SOLID_PROPERTY}. KiCad cannot read a feature history, so the footprint \
-                         names no 3D model and KiCad shows the measured outline until {STEP_EXPORT} \
-                         exports the part as STEP."
+                         names no 3D model and KiCad shows the measured outline until {}.",
+                        step_export(&path)
                     ),
                 })
             });
@@ -757,8 +765,8 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let mut parts = Vec::new();
             match linked {
                 Some(path) if solid_kind(&path) == Some(SolidKind::Part) => parts.push(format!(
-                    "linked: {path}, named on the symbol; KiCad shows the measured outline until \
-                     {STEP_EXPORT} exports it as STEP"
+                    "linked: {path}, named on the symbol; KiCad shows the measured outline until {}",
+                    step_export(&path)
                 )),
                 Some(path) => parts.push(format!("linked: {path}")),
                 None if carried.is_empty() => parts.push(

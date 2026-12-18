@@ -1,0 +1,159 @@
+# Ailuros 06 · materials assigned to a part (`06-materials.lingua`: "Start a **Material** from a
+# supplier property, a measurement or a specimen. Assign a revision to a region from 04. Enter
+# units, valid temperature range and uncertainty before accepting a value. Show the effect of a
+# substitute on the selected part and offer to keep the old assignment."), through the controls
+# alone. `crates/specimen/src/properties/library.rs` checks the same numbers in code.
+#
+# The 04 plate, 80 × 40 × 8 mm with a Ø10 bore: (3200 − 25π) × 8 = 24,971.6815 mm³. By hand:
+#   - steel, 7,850 ± 20 kg/m³: 196.0277 g ± 0.4994 g;
+#   - the polymer, 2.5 ± 0.02 g/cm³ (2,500 ± 20 kg/m³): 62.4292 g ± 0.4994 g.
+case ailuros_material_assign
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Materials"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Materials*"
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Hole face" in "Ailuros Project"
+key Ctrl+A
+type "top"
+click field "Hole diameter" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click field "Hole x" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click field "Hole y" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click button "Cut hole" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json has no material assigned"
+
+# A value with no uncertainty is refused before it is accepted.
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "steel"
+click field "Material revision" in "Ailuros Project"
+key Ctrl+A
+type "1"
+click field "Property name" in "Ailuros Project"
+key Ctrl+A
+type "density"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "7850"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "kg/m3"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "200 K"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "400 K"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "datasheet S235"
+click button "Add property" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: density: enter the uncertainty before accepting the value. The value is not entered."
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "20"
+click button "Add property" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "steel@1 · density 7850 ± 20 kg/m3 valid 200–400 K from supplier datasheet S235"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# A measured value names the project member holding the measurement.
+click field "Material id" in "Ailuros Project"
+key Ctrl+A
+type "polymer"
+click field "Property value" in "Ailuros Project"
+key Ctrl+A
+type "2.5"
+click field "Property unit" in "Ailuros Project"
+key Ctrl+A
+type "g/cm3"
+click field "Property uncertainty" in "Ailuros Project"
+key Ctrl+A
+type "0.02"
+click field "Valid from" in "Ailuros Project"
+key Ctrl+A
+type "283.15 K"
+click field "Valid to" in "Ailuros Project"
+key Ctrl+A
+type "303.15 K"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "measured"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "evidence/no-such-coupon.csv"
+click button "Add property" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Refused: a measured value names the project member that holds it in Value evidence*"
+click field "Value source" in "Ailuros Project"
+key Ctrl+A
+type "supplier"
+click field "Value evidence" in "Ailuros Project"
+key Ctrl+A
+type "coupon lab report 7"
+click button "Add property" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "polymer@1 · density 2.5 ± 0.02 g/cm3 valid 283.15–303.15 K from supplier coupon lab report 7"
+click button "Start material" in "Ailuros Project"
+wait for label "Material draft" in "Ailuros Project" value "no material entered"
+
+# Steel assigned to the part.
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "steel@1"
+click field "Operating temperature" in "Ailuros Project"
+key Ctrl+A
+type "293.15 K"
+click button "Preview material" in "Ailuros Project"
+wait for label "Material effect" in "Ailuros Project" value "mechanical/plate.json: no material → steel@1 at 293.15 K · mass none → 196.028 ± 0.499434 g for 24971.7 mm³ · density none → 7850 ± 20 kg/m3 · not assigned*"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02* g at 293.15 K"
+
+# The substitute's effect is shown, and the old assignment is kept.
+click field "Assign material" in "Ailuros Project"
+key Ctrl+A
+type "polymer@1"
+click button "Preview material" in "Ailuros Project"
+wait for label "Material effect" in "Ailuros Project" value "mechanical/plate.json: steel@1 → polymer@1 at 293.15 K · mass 196.028 ± 0.499434 g → 62.4292 ± 0.499434 g for 24971.7 mm³ · density 7850 ± 20 kg/m3 → 2.5 ± 0.02 g/cm3 · not assigned*"
+click button "Keep old material" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Kept steel@1 on mechanical/plate.json; polymer@1 was not assigned."
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02*"
+
+# Taken this time, then taken back by Undo.
+click button "Preview material" in "Ailuros Project"
+click button "Accept material" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · polymer@1 · 62.429*"
+click button "Undo" in "Ailuros Project"
+wait for label "Part material" in "Ailuros Project" value "mechanical/plate.json · steel@1 · 196.02*"

@@ -234,6 +234,11 @@ pub struct SheetGraph {
     pub groups: Vec<BTreeSet<PinId>>,
     /// Group index to net name, for groups a label names.
     pub names: BTreeMap<usize, String>,
+    /// Group index to every net name its labels give it, one entry per label text, never joined:
+    /// a global label or a label of the root sheet by its own text, a local or hierarchical label
+    /// of a sub-sheet qualified by its sheet instance path (`/<sheet-uuid>/FB`), so two pods'
+    /// local `FB` nets stay two names.
+    pub net_names: BTreeMap<usize, BTreeSet<String>>,
     /// Terminals that touch no wire and carry no label.
     pub dangling: Vec<PinId>,
     /// Terminals marked deliberately unconnected.
@@ -1095,9 +1100,16 @@ impl GraphBuilder {
         }
 
         let mut names_by_root: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+        let mut qualified_by_root: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
         let label_sites = std::mem::take(&mut self.label_sites);
-        for (site, _, _, text) in label_sites {
+        for (site, scope, _, text) in label_sites {
             let root = self.root(site);
+            let qualified = if scope.is_empty() || scope == "/" {
+                text.clone()
+            } else {
+                format!("{scope}/{text}")
+            };
+            qualified_by_root.entry(root).or_default().insert(qualified);
             names_by_root.entry(root).or_default().insert(text);
         }
 
@@ -1105,7 +1117,11 @@ impl GraphBuilder {
         ordered.sort_by(|a, b| a.1.iter().next().cmp(&b.1.iter().next()));
         let mut groups = Vec::new();
         let mut names = BTreeMap::new();
+        let mut net_names = BTreeMap::new();
         for (root, pins) in ordered {
+            if let Some(qualified) = qualified_by_root.remove(&root) {
+                net_names.insert(groups.len(), qualified);
+            }
             if let Some(texts) = names_by_root.get(&root)
                 && !texts.is_empty()
             {
@@ -1121,6 +1137,7 @@ impl GraphBuilder {
         SheetGraph {
             groups,
             names,
+            net_names,
             dangling,
             open,
         }

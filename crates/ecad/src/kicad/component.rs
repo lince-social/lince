@@ -133,7 +133,8 @@ pub fn pin_type(text: &str) -> Result<ElectricalType> {
     }
 }
 
-fn role_of(electrical: ElectricalType) -> Role {
+/// The importer role a KiCad pin type takes: [`PIN_TYPES`], `Passive` for any other.
+pub(crate) fn role_of(electrical: ElectricalType) -> Role {
     PIN_TYPES
         .iter()
         .find(|(e, _)| *e == electrical)

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use lince_scene::doc::finish::Shape;
-use lince_scene::doc::mount::{Harness, Installation, Mate};
+use lince_scene::doc::mount::{Harness, Installation, Mate, Service};
 use lince_scene::doc::{
     Calibration, CanvasLink, Decimal, Definition, DefinitionKind, DocOp, Document, FrameUnit,
     Mount, NO_ROTATION, Override, Placement, Pose, Relation, Selection, Support, Wall,
@@ -282,8 +282,9 @@ fn get_keys(fields: &BTreeMap<u8, (u8, &[u8])>, n: usize) -> Decoded<Vec<Pid>> {
 /// | 21     | an exact part history  | 7        | 062   | written, read |
 /// | 22     | the unit installed at it | 9      | 01    | written, read |
 /// | 23     | the harness it carries | 10       | 05    | written, read |
+/// | 24     | earlier intervals and wear readings | 11 | 01 | written, read |
 ///
-/// Columns 14 and 16 are free; a new field takes the next free column from 24. A stage
+/// Columns 14 and 16 are free; a new field takes the next free column from 25. A stage
 /// that brings a field adds its `any` to `optional` in [`Rows::put_leaf`], writes its column after
 /// the lower ids, and reads it with `each_or` in [`Rows::get_leaf`].
 impl Rows for Placement {
@@ -308,10 +309,11 @@ impl Rows for Placement {
         let shaping = placed.clone().any(|p| p.shape.is_some());
         let installing = placed.clone().any(|p| p.installation.is_some());
         let harnessing = placed.clone().any(|p| p.harness.is_some());
+        let servicing = placed.clone().any(|p| !p.service.is_empty());
         // The optional columns this leaf writes, in column order.
         let optional = [
             selecting, declaring, mounting, hiding, supporting, walling, mating, relating, shaping,
-            installing, harnessing,
+            installing, harnessing, servicing,
         ];
         w.u8(Self::KIND);
         w.var(keys.len() as u64);
@@ -390,7 +392,10 @@ impl Rows for Placement {
             });
         }
         if harnessing {
-            column(out, 23, 1, |w| placed.for_each(|p| w.put(&p.harness)));
+            column(out, 23, 1, |w| placed.clone().for_each(|p| w.put(&p.harness)));
+        }
+        if servicing {
+            column(out, 24, 1, |w| placed.for_each(|p| w.put(&p.service)));
         }
     }
 
@@ -453,6 +458,7 @@ impl Rows for Placement {
         let shapes = each_or(&fields, 21, n, None, <Option<Shape> as Codec>::get)?;
         let installations = each_or(&fields, 22, n, None, <Option<Installation> as Codec>::get)?;
         let harnesses = each_or(&fields, 23, n, None, <Option<Harness> as Codec>::get)?;
+        let services = each_or(&fields, 24, n, Service::default(), <Service as Codec>::get)?;
         Ok(overrides
             .into_iter()
             .zip(behaviors)
@@ -499,11 +505,12 @@ impl Rows for Placement {
                             wall,
                             relations,
                             shape,
-                            // Three fields of stages 01 and 05, read by row rather than
+                            // Four fields of stages 01 and 05, read by row rather than
                             // through another level of `zip`.
                             mates: mates[i].clone(),
                             installation: installations[i].clone(),
                             harness: harnesses[i].clone(),
+                            service: services[i].clone(),
                         },
                     )
                 },
@@ -849,6 +856,7 @@ impl Tree {
             | DocOp::Mate { slot, .. }
             | DocOp::Install { slot, .. }
             | DocOp::Harness { slot, .. }
+            | DocOp::Service { slot, .. }
             | DocOp::Shape { slot, .. } => self.placements.touch(slot.0),
             DocOp::Link { .. } | DocOp::Calibrate { .. } => {}
         }

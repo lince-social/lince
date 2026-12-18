@@ -33,17 +33,27 @@
 //! [`MAX_HARNESS_ENDS`] conductors.
 //!
 //! **Installations** ([`Installation`], [`super::DocOp::Install`]): which serialized physical
-//! unit is fitted at a placement, from when until when, and the calibration that belongs to that
-//! interval. Two identical pods share a design and keep separate histories. Moving a unit ends
-//! its previous interval and begins another, so its history stands in the log. **A unit is
-//! installed in one place at a time**, checked over the whole document, and cloning a design
-//! creates no physical stock: a copy carries no installation.
+//! unit is fitted at a placement, from when until when, and the pose calibration that belongs to
+//! that interval. Three things stay apart: a **design revision** (a [`Definition`], shared by
+//! every copy), a **placement** of it in this configuration (a slot of the document) and a
+//! **serialized physical unit** (an [`Installation`]'s serial). Two identical pods share a design
+//! and keep separate histories.
+//!
+//! **A unit's history is kept in the document** ([`Service`], [`super::DocOp::Service`]): the
+//! intervals that ended at a placement before its current one, and the wear readings taken there
+//! ([`Wear`]), each inside an interval of its unit at that placement. Moving a unit ends its
+//! previous interval and begins another; fitting another unit where one stood moves the ended
+//! interval into the placement's earlier ones, so nothing a unit lived through is overwritten
+//! ([`Document::history_of`], [`Document::wear_of`]). **A unit is installed in one place at a
+//! time**: no two of its intervals overlap anywhere in the document, checked when an op applies
+//! and over the whole document. Cloning a design creates no physical stock: a new placement
+//! carries no installation and no history.
 //!
 //! **Inert.** Nothing here solves a placement, meshes a part or measures a gap: a mate is the
 //! description a solver and the interference checker read.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::behavior::compare;
 use super::pose::{Rotation, from_degrees, multiply, normalized, rotate};
@@ -67,6 +77,10 @@ pub const MAX_MATES: usize = 64;
 pub const MAX_HARNESS_ENDS: usize = 256;
 /// The most ratings one mate or harness carries, as a model takes parameters.
 pub const MAX_RATINGS: usize = 8;
+/// The most ended intervals one placement keeps: a unit swapped every week for five years.
+pub const MAX_EARLIER: usize = 256;
+/// The most wear readings one placement keeps: a reading every day for nearly three years.
+pub const MAX_WEAR: usize = 1024;
 
 /// Which side of its face a mounted item stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -607,9 +621,11 @@ pub struct Installation {
     pub from: u64,
     /// The instant it was taken out; `None`: it is fitted now.
     pub to: Option<u64>,
-    /// The pose calibration of this installation, which belongs to the interval, not to the
-    /// design.
-    pub calibration: Option<RevisionId>,
+    /// The pose calibration of this installation: the measured pose of the fitted unit in the
+    /// placement's frame, where the design pose says it should stand. It belongs to the
+    /// interval, not to the design and not to the unit, so a unit moved elsewhere is calibrated
+    /// again there and this one stays in its history.
+    pub calibration: Option<Pose>,
 }
 
 impl Installation {
@@ -625,6 +641,53 @@ impl Installation {
             to: Some(at),
             ..self.clone()
         }
+    }
+
+    /// Whether the instant `at` falls inside this interval, its ends included.
+    pub fn holds(&self, at: u64) -> bool {
+        self.from <= at && self.to.is_none_or(|to| at <= to)
+    }
+
+    /// Whether this interval and `other` share an instant: `[from, to)`, an open end reaching
+    /// forever.
+    pub fn overlaps(&self, other: &Installation) -> bool {
+        self.from < other.to.unwrap_or(u64::MAX) && other.from < self.to.unwrap_or(u64::MAX)
+    }
+}
+
+/// One wear reading of a serialized unit, taken while it was installed at a placement: a
+/// quantity (running hours, load cycles, travel), its value and the symbol of its unit, at an
+/// instant inside one of that unit's intervals there. It belongs to the unit: two identical pods
+/// keep separate readings because each names its own serial.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wear {
+    /// The serial of the unit that wore.
+    pub unit: Text,
+    /// The instant the reading was taken, in the same count as an installation's.
+    pub at: u64,
+    /// What was read: `running hours`, `load cycles`.
+    pub quantity: Text,
+    /// The reading, exact as typed.
+    pub value: Decimal,
+    /// The unit symbol of the reading: `h`, `cycles`.
+    pub symbol: Text,
+}
+
+/// What a placement keeps of the physical units that stood there: the intervals that ended
+/// before its current installation, by when they began, and the wear readings taken there, by
+/// instant.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Service {
+    /// Ended intervals, ascending and not overlapping, all before the current one.
+    pub earlier: Vec<Installation>,
+    /// Wear readings, ascending by instant.
+    pub wear: Vec<Wear>,
+}
+
+impl Service {
+    /// Nothing kept: what a new placement, and a copy of a design, starts with.
+    pub fn is_empty(&self) -> bool {
+        self.earlier.is_empty() && self.wear.is_empty()
     }
 }
 
@@ -820,9 +883,9 @@ pub(super) fn check_installation(installation: &Installation) -> Result<(), DocE
             "an installation ends no earlier than it began",
         ));
     }
-    if installation.calibration.is_some_and(RevisionId::is_nil) {
+    if installation.calibration.is_some_and(|pose| !pose.valid()) {
         return Err(DocError::Invalid(
-            "an installation's calibration names a revision",
+            "an installation's pose calibration is a finite pose",
         ));
     }
     Ok(())
@@ -831,23 +894,112 @@ pub(super) fn check_installation(installation: &Installation) -> Result<(), DocE
 /// What a unit installed in two places at once is refused with.
 const TWO_PLACES: &str = "a physical unit is installed in one place at a time";
 
-/// Checks that installing `installation` in `slot` leaves every unit in one place: no other
-/// placement holds an active installation of the same unit. Moving a unit ends its previous
-/// interval ([`Installation::ended`]) in the same edit, so the move is admitted and the history
-/// is kept.
+/// Whether `interval` shares an instant with another interval of its unit held at any placement
+/// but `slot`, current or earlier.
+fn clashes_elsewhere(doc: &Document, slot: SlotId, interval: &Installation) -> bool {
+    doc.placements
+        .iter()
+        .filter(|(other, _)| **other != slot)
+        .flat_map(|(_, p)| p.installation.iter().chain(&p.service.earlier))
+        .any(|held| held.unit == interval.unit && held.overlaps(interval))
+}
+
+/// Checks that installing `installation` in `slot` leaves every unit in one place: no interval
+/// of the same unit anywhere else shares an instant with it. Moving a unit ends its previous
+/// interval ([`Installation::ended`]) in the same edit, before the new one begins, so the move
+/// is admitted and the history is kept.
 pub(super) fn check_install(
     doc: &Document,
     slot: SlotId,
     installation: &Installation,
 ) -> Result<(), DocError> {
     check_installation(installation)?;
-    if installation.active()
-        && doc.placements.iter().any(|(other, p)| {
-            *other != slot
-                && p.installation
-                    .as_ref()
-                    .is_some_and(|held| held.active() && held.unit == installation.unit)
-        })
+    if clashes_elsewhere(doc, slot, installation) {
+        return Err(DocError::Invalid(TWO_PLACES));
+    }
+    Ok(())
+}
+
+/// Checks what one placement keeps of its units against its current installation: earlier
+/// intervals ended, in order, not overlapping and all before the current one; wear readings well
+/// formed and in order.
+///
+/// Whether each reading was taken while its unit was installed there is a rule of the document
+/// as an edit leaves it ([`check_installations`]), not of each op: fitting another unit moves
+/// the ended interval into the earlier ones in a second op of the same edit, and between the two
+/// its readings stand for a moment beside no interval.
+pub(super) fn check_service(
+    current: Option<&Installation>,
+    service: &Service,
+) -> Result<(), DocError> {
+    if service.earlier.len() > MAX_EARLIER || service.wear.len() > MAX_WEAR {
+        return Err(DocError::Invalid(
+            "a placement keeps at most 256 earlier intervals and 1024 wear readings",
+        ));
+    }
+    for interval in &service.earlier {
+        check_installation(interval)?;
+    }
+    let ordered = service.earlier.iter().all(|i| i.to.is_some())
+        && service
+            .earlier
+            .windows(2)
+            .all(|w| w[0].to.is_some_and(|to| to <= w[1].from))
+        && match (service.earlier.last(), current) {
+            (Some(last), Some(now)) => last.to.is_some_and(|to| to <= now.from),
+            _ => true,
+        };
+    if !ordered {
+        return Err(DocError::Invalid(
+            "a placement's earlier intervals have ended, stand in order without overlapping and \
+             all end before its current one",
+        ));
+    }
+    let readable = service.wear.windows(2).all(|w| w[0].at <= w[1].at)
+        && service.wear.iter().all(|w| {
+            valid_text(&w.unit)
+                && valid_text(&w.quantity)
+                && valid_text(&w.symbol)
+                && not_negative(w.value)
+        });
+    if !readable {
+        return Err(DocError::Invalid(
+            "a wear reading names its unit, its quantity and its symbol, reads an exact value \
+             that is not negative, and stands in order of its instant",
+        ));
+    }
+    Ok(())
+}
+
+/// Checks that every wear reading a placement keeps was taken while its unit was installed
+/// there: inside one of that unit's intervals at the placement, earlier or current.
+fn check_wear_inside(current: Option<&Installation>, service: &Service) -> Result<(), DocError> {
+    let inside = service.wear.iter().all(|w| {
+        service
+            .earlier
+            .iter()
+            .chain(current)
+            .any(|i| i.unit == w.unit && i.holds(w.at))
+    });
+    if !inside {
+        return Err(DocError::Invalid(
+            "a wear reading is taken while its unit was installed at that placement",
+        ));
+    }
+    Ok(())
+}
+
+/// Checks a placement's new history against every other placement: none of its earlier
+/// intervals shares an instant with an interval of the same unit elsewhere.
+pub(super) fn check_service_elsewhere(
+    doc: &Document,
+    slot: SlotId,
+    service: &Service,
+) -> Result<(), DocError> {
+    if service
+        .earlier
+        .iter()
+        .any(|interval| clashes_elsewhere(doc, slot, interval))
     {
         return Err(DocError::Invalid(TWO_PLACES));
     }
@@ -856,15 +1008,26 @@ pub(super) fn check_install(
 
 /// Checks the installations of the whole document: each one well formed, and every serialized
 /// unit installed in one place at a time (01: "Reject simultaneous active installation of a unit
-/// in two places").
+/// in two places"): no two of its intervals, current or earlier, anywhere, share an instant.
 pub(super) fn check_installations(doc: &Document) -> Result<(), DocError> {
-    let mut active: BTreeSet<&str> = BTreeSet::new();
+    let mut by_unit: BTreeMap<&str, Vec<&Installation>> = BTreeMap::new();
     for placement in doc.placements.values() {
-        let Some(installation) = &placement.installation else {
-            continue;
-        };
-        check_installation(installation)?;
-        if installation.active() && !active.insert(&installation.unit) {
+        if let Some(installation) = &placement.installation {
+            check_installation(installation)?;
+        }
+        check_service(placement.installation.as_ref(), &placement.service)?;
+        check_wear_inside(placement.installation.as_ref(), &placement.service)?;
+        for interval in placement
+            .installation
+            .iter()
+            .chain(&placement.service.earlier)
+        {
+            by_unit.entry(&*interval.unit).or_default().push(interval);
+        }
+    }
+    for intervals in by_unit.values_mut() {
+        intervals.sort_by_key(|i| i.from);
+        if intervals.windows(2).any(|w| w[0].overlaps(w[1])) {
             return Err(DocError::Invalid(TWO_PLACES));
         }
     }
@@ -893,6 +1056,36 @@ impl Document {
             .iter()
             .find(|(_, p)| p.installed().is_some_and(|i| &*i.unit == unit))
             .map(|(slot, _)| *slot)
+    }
+
+    /// Every interval of the serialized unit `unit`, wherever it stood, by when it began: the
+    /// placement, and the interval with its pose calibration.
+    pub fn history_of(&self, unit: &str) -> Vec<(SlotId, &Installation)> {
+        let mut out: Vec<(SlotId, &Installation)> = self
+            .placements
+            .iter()
+            .flat_map(|(slot, p)| {
+                p.installation
+                    .iter()
+                    .chain(&p.service.earlier)
+                    .map(move |i| (*slot, i))
+            })
+            .filter(|(_, i)| &*i.unit == unit)
+            .collect();
+        out.sort_by_key(|(slot, i)| (i.from, *slot));
+        out
+    }
+
+    /// Every wear reading of the serialized unit `unit`, wherever it was taken, by instant.
+    pub fn wear_of(&self, unit: &str) -> Vec<(SlotId, &Wear)> {
+        let mut out: Vec<(SlotId, &Wear)> = self
+            .placements
+            .iter()
+            .flat_map(|(slot, p)| p.service.wear.iter().map(move |w| (*slot, w)))
+            .filter(|(_, w)| &*w.unit == unit)
+            .collect();
+        out.sort_by_key(|(slot, w)| (w.at, *slot));
+        out
     }
 }
 

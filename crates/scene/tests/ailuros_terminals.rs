@@ -11,10 +11,10 @@ use lince_scene::doc::mount::{
     MAX_HARNESS_ENDS, MAX_MATES, Mate, MateKind, Tolerance,
 };
 use lince_scene::doc::{
-    Behavior, BehaviorModel, Decimal, Definition, DefinitionKind, Direction, DocError, DocOp,
-    Document, Field, Interface, MAX_PORTS, MAX_SELECTIONS, Occurrence, Parameter, ParameterSpec,
-    Placement, Port, PortKind, Pose, Provenance, SELECTIONS_CODEC_VERSION, Slot, TerminalKind,
-    apply_all,
+    Behavior, BehaviorModel, Coordinate, Decimal, Definition, DefinitionKind, Direction, DocError,
+    DocOp, Document, Field, Interface, MAX_PORTS, MAX_SELECTIONS, Occurrence, Parameter,
+    ParameterSpec, Placement, Port, PortKind, Pose, Provenance, SELECTIONS_CODEC_VERSION, Slot,
+    TerminalKind, apply_all,
 };
 use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
 use lince_scene::model::Text;
@@ -804,7 +804,11 @@ fn a_unit_is_installed_in_one_place_at_a_time_and_moving_it_keeps_its_history() 
         unit: text("PD-0001"),
         from: 100,
         to: None,
-        calibration: Some(RevisionId::generate()),
+        calibration: Some(Pose::at([
+            Coordinate::typed(dec(15, 4)),
+            Coordinate::typed(dec(0, 0)),
+            Coordinate::typed(dec(-3, 4)),
+        ])),
     };
     let install = |slot: SlotId, from: Option<Installation>, to: Option<Installation>| {
         DocOp::Install { slot, from, to }

@@ -9,7 +9,7 @@
 //! numbers were written only on unmerged branches and are never assigned; "claimed" ones belong
 //! to an unmerged branch that will bring them.
 //!
-//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 46:
+//! **Op tags** ([`DocOp`]); a new op takes the next free tag from 47:
 //!
 //! | tag    | op                                                      | stage     |
 //! |--------|---------------------------------------------------------|-----------|
@@ -43,6 +43,7 @@
 //! | 43     | mate two occurrences below a placement                  | 05        |
 //! | 44     | install a serialized physical unit                      | 01        |
 //! | 45     | the harness a placement carries                         | 05        |
+//! | 46     | what a placement keeps of its units (`DocOp::Service`)  | 01        |
 //! | 50     | relate: a placement's joints and mates                  | 034       |
 //! | 51     | shape: a placement's exact part history                 | 062       |
 //!
@@ -50,7 +51,7 @@
 //! flags varint naming the optional fields that follow, then each field whose bit is set, in
 //! ascending bit order. A bit set for a field this version does not know is refused, and so is a
 //! bit naming an empty field. A placement with no optional field is written with ops 10 and 11,
-//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 11:
+//! byte for byte as stage 005c wrote it. A new optional field takes the next bit, from 12:
 //!
 //! | bit | field                                      | stage | leaf column |
 //! |-----|--------------------------------------------|-------|-------------|
@@ -65,12 +66,17 @@
 //! | 8   | mates (`Vec<mount::Mate>`)                 | 05    | 19          |
 //! | 9   | the unit installed (`mount::Installation`) | 01    | 22          |
 //! | 10  | the harness carried (`mount::Harness`)     | 05    | 23          |
+//! | 11  | earlier intervals, wear (`mount::Service`) | 01    | 24          |
+//!
+//! Stage 01's installation (bit 9, op 44) writes its pose calibration as an optional pose. Its
+//! earlier layout, a calibration revision id, was written only on this unmerged branch and is
+//! never read.
 //!
 //! **Placement leaf columns** ([`super::tree`]): 1 keys, 2 definitions, 3 offsets, 4 typed
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
 //! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 24. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
+//! the next free column from 25. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
 //! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
 //! **Definition kinds** ([`DefinitionKind`]); a new kind takes the next free tag from 7:
@@ -88,7 +94,7 @@
 //! device with a terminal or a stream is tag 5, a model with a required parameter tag 6: an
 //! older reader refuses that tag (a rejected downgrade), never a truncated interface.
 //!
-//! **Field tags** ([`Field`]); a new field takes the next free tag from 23:
+//! **Field tags** ([`Field`]); a new field takes the next free tag from 24:
 //!
 //! | tag | field                        | stage |
 //! |-----|------------------------------|-------|
@@ -112,13 +118,14 @@
 //! | 20  | a placement's relations      | 034   |
 //! | 21  | a placement's exact history  | 062   |
 //! | 22  | the harness it carries       | 05    |
+//! | 23  | what it keeps of its units   | 01    |
 
 use std::collections::BTreeMap;
 
 use lince_scene::doc::finish::{Anchor, Feature, Shape};
 use lince_scene::doc::mount::{
     Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits as MateLimits,
-    Mate, MateKind, Tolerance,
+    Mate, MateKind, Service, Tolerance, Wear,
 };
 use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::surface::{Chart, FaceId};
@@ -818,6 +825,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         mates: Vec::new(),
         installation: None,
         harness: None,
+        service: Service::default(),
     })
 }
 
@@ -1034,6 +1042,8 @@ const WITH_MATES: u64 = 1 << 8;
 const WITH_INSTALLATION: u64 = 1 << 9;
 /// Bit 10: the harness the placement carries (stage 05).
 const WITH_HARNESS: u64 = 1 << 10;
+/// Bit 11: the earlier intervals and wear readings the placement keeps (stage 01).
+const WITH_SERVICE: u64 = 1 << 11;
 /// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_UNIT
@@ -1045,7 +1055,8 @@ const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_SHAPE
     | WITH_MATES
     | WITH_INSTALLATION
-    | WITH_HARNESS;
+    | WITH_HARNESS
+    | WITH_SERVICE;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -1082,6 +1093,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if p.harness.is_some() {
         flags |= WITH_HARNESS;
+    }
+    if !p.service.is_empty() {
+        flags |= WITH_SERVICE;
     }
     flags
 }
@@ -1125,6 +1139,9 @@ impl Codec for Placement {
         }
         if let Some(harness) = &self.harness {
             harness.put(w);
+        }
+        if flags & WITH_SERVICE != 0 {
+            self.service.put(w);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1178,6 +1195,12 @@ impl Codec for Placement {
         }
         if flags & WITH_HARNESS != 0 {
             placement.harness = Some(r.get()?);
+        }
+        if flags & WITH_SERVICE != 0 {
+            placement.service = r.get()?;
+            if placement.service.is_empty() {
+                return Err(bad("empty placement field", 11));
+            }
         }
         Ok(placement)
     }
@@ -1627,8 +1650,8 @@ impl Codec for Harness {
 }
 
 /// The physical unit fitted at a placement (stage 01): its serial, the instant it was fitted, the
-/// instant it was taken out (as an option, the way every option is written) and the calibration
-/// of that interval.
+/// instant it was taken out (as an option, the way every option is written) and the pose
+/// calibration of that interval, as an optional pose.
 impl Codec for Installation {
     fn put(&self, w: &mut Writer<'_>) {
         w.text(&self.unit);
@@ -1659,6 +1682,41 @@ impl Codec for Installation {
     }
 }
 
+/// One wear reading (stage 01): the unit's serial, the instant, the quantity, the exact value and
+/// its symbol.
+impl Codec for Wear {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.unit);
+        w.var(self.at);
+        w.text(&self.quantity);
+        self.value.put(w);
+        w.text(&self.symbol);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Wear {
+            unit: r.text()?,
+            at: r.var()?,
+            quantity: r.text()?,
+            value: r.get()?,
+            symbol: r.text()?,
+        })
+    }
+}
+
+/// What a placement keeps of its units (stage 01): its earlier intervals, then its wear readings.
+impl Codec for Service {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.put(&self.earlier);
+        w.put(&self.wear);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(Service {
+            earlier: r.get()?,
+            wear: r.get()?,
+        })
+    }
+}
+
 impl Codec for CanvasLink {
     fn put(&self, w: &mut Writer<'_>) {
         self.slot.put(w);
@@ -1682,8 +1740,9 @@ impl Codec for CanvasLink {
 /// selection is tag 15 (stage 006); declaring a unit is tag 18 and calibrating the canvas tag
 /// 19 (stage 007); mounting is tag 22 (stage 022); shaping a wall is tag 42 (stage 028).
 /// A support edit is tag 34 (stage 013); a placement with a support is a placement record
-/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44 and
-/// editing a harness tag 45 (stages 01 and 05).
+/// with flag bit 4. Mating two occurrences is tag 43, installing a physical unit tag 44,
+/// editing a harness tag 45 and replacing what a placement keeps of its units tag 46 (stages 01
+/// and 05).
 impl Codec for DocOp {
     fn put(&self, w: &mut Writer<'_>) {
         match self {
@@ -1816,6 +1875,12 @@ impl Codec for DocOp {
                 slot.put(w);
                 w.put(from);
                 w.put(to);
+            }
+            DocOp::Service { slot, from, to } => {
+                w.u8(46);
+                slot.put(w);
+                from.put(w);
+                to.put(w);
             }
         }
     }
@@ -1968,6 +2033,11 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            46 => DocOp::Service {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -2053,6 +2123,10 @@ impl Codec for Field {
                 w.u8(22);
                 slot.put(w);
             }
+            Field::Service(slot) => {
+                w.u8(23);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -2076,6 +2150,7 @@ impl Codec for Field {
             20 => Field::Relations(r.get()?),
             21 => Field::Shape(r.get()?),
             22 => Field::Harness(r.get()?),
+            23 => Field::Service(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }

@@ -240,10 +240,30 @@ impl Session {
             .clone()
             .unwrap_or_else(|| super::revision_of(&self.project, &self.entry, &self.staged));
         let home = super::scratch_home(name)?;
-        let mut fork = Session::empty(ProjectId(name.to_owned()), name, &home, self.limits)?;
+        // The design travels; its physical units do not: no installation, no earlier interval and
+        // no wear reading is copied, and the fork's scene source says exactly that. A newer scene
+        // this build only preserves is copied as it is, and nothing of it was read.
+        let design = crate::scene::without_units(self.store.document());
+        let scene = match self.staged.get(crate::scene::PATH) {
+            Some(staged) if self.registry.support(crate::scene::PATH, &staged.bytes).writable() => {
+                Some(crate::scene::write(&design)?)
+            }
+            _ => None,
+        };
+        let mut fork = Session::empty(
+            ProjectId(name.to_owned()),
+            name,
+            &home,
+            self.limits,
+            design,
+        )?;
         fork.owns_home = true;
         for (path, staged) in &self.staged {
             fork.put_staged(path, staged.clone());
+        }
+        if let Some(bytes) = scene {
+            let role = fork.registry.role_of(crate::scene::PATH);
+            fork.put_staged(crate::scene::PATH, Staged::new(bytes, role));
         }
         fork.entry = self.entry.clone();
         fork.review = fork.rebuild_review();
@@ -293,7 +313,9 @@ fn path_of(staged: &BTreeMap<String, Staged>, key: &ObjectKey) -> Option<String>
         ObjectKey::Experiment { .. } | ObjectKey::Result { .. } => first("experiments/", ".json"),
         ObjectKey::Dependency { .. } => first("requirements/", "dependencies.json"),
         ObjectKey::Criterion { .. } => first("requirements/", ".json"),
-        ObjectKey::Unit { .. } => first("assembly/", ".json"),
-        ObjectKey::Definition(_) | ObjectKey::Placement(_) => None,
+        // The design revisions, placements and physical units of a revision live in its scene.
+        ObjectKey::Unit { .. } | ObjectKey::Definition(_) | ObjectKey::Placement(_) => {
+            first("assembly/", "scene.json")
+        }
     }
 }

@@ -18,10 +18,14 @@
 //! | [`inspector`] | The Inspector: one selection followed across views, each link visited, each missing link explained, and the three separate answers of Behavior |
 //! | [`detail`] | Simulation detail: the five independent controls, `Pin`, `Automatic`, `Inherit`, and a simpler behavior accepted as assumed or validated |
 //! | [`sheet`] | The sheet editor: place, connect, label, jumper and continuity over the session's sheet graph |
+//! | [`circuit`] | The Circuit (10): the session's sheet graph and bench graph, bound from its staged sources and compared by terminal identity |
 //! | [`bench`] | The workbench: a flat overhead view and a 3D view at physical scale sharing one selection, with a typed equivalent for every drag |
 //! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
 //! | [`part`] | The part editor (04): a new part's ordered features previewed with their failed constraints and dependent mounts, accepted as one guarded edit |
 //! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
+//! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
+//! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
+//! | [`firmware`] | Rust firmware (14): `Add Rust firmware` on the selected controller, its target and pin map, and its five results shown apart |
 //! | [`tools`] | The Tools view and the composed [`Jobs`](lince_ailuros_project::jobs::Jobs) runner; a clean installation reports every external job unavailable |
 //! | [`jobs`] | `Check`, `Run`, `Start run` and `Stop` rendered: a plan before anything starts, and a failure shown beside the last valid result |
 //!
@@ -48,18 +52,22 @@
 //! see `Continuing work` and press `Stop` (or `Pause` for the room).
 
 mod bench;
+mod circuit;
 mod detail;
 mod devices;
+mod firmware;
 mod inspector;
 mod jobs;
 mod lamps;
 mod library;
 pub(crate) mod opening;
 mod part;
+mod placements;
 mod project;
 mod sheet;
 mod status;
 mod tools;
+mod units;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -168,47 +176,43 @@ pub(crate) struct Room {
 /// [`ROOM`] event calls it with the count a case asked for; there is no second path.
 pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> String {
     let count = count.min(MAX_COPIES);
-    let selected = shared.selected();
+    if count == 0 {
+        return "No copy was placed: the count is zero".to_owned();
+    }
     let timed = shared.work.room.borrow().timed;
+    // Each copy is one lamp, made before its placement, so the room's placements and its lamps
+    // keep the same order. Every lamp is made first and the scene edit is sent only when all of
+    // them were: a refused lamp leaves no placement in the design, and a refused scene edit
+    // leaves no lamp without a copy.
+    let before = shared.work.lamps.borrow().len();
+    for _ in 0..count {
+        let made = shared
+            .work
+            .lamps
+            .borrow_mut()
+            .place_at(lamps::now(shared), timed);
+        if let Err(why) = made {
+            shared.work.lamps.borrow_mut().retire_from(before);
+            return format!("No copy was placed: {why}");
+        }
+    }
+    // The placements: one guarded scene edit of the session's design, every copy a placement of
+    // one shared definition (`placements::place_copies`).
+    let (definition, placed) = match placements::place_copies(shared, "Lamp", count) {
+        Ok(placed) => placed,
+        Err(why) => {
+            shared.work.lamps.borrow_mut().retire_from(before);
+            return why;
+        }
+    };
     {
         let mut room = shared.work.room.borrow_mut();
-        if room.definition.is_none() {
-            // The definition a copy shares: the selection's own when it names one, and otherwise a
-            // fresh definition revision for the lamp this bench is building.
-            let definition = match selected.as_ref().map(|o| &o.key) {
-                Some(ObjectKey::Definition(_)) => selected.clone(),
-                _ => ObjectRef::new(
-                    shared.project.clone(),
-                    Vec::new(),
-                    Discipline::Assembly,
-                    ObjectKey::Definition(lince_scene::ids::RevisionId::generate()),
-                )
-                .ok(),
-            };
-            room.definition = definition;
-        }
-        for _ in 0..count {
-            // Each copy is one lamp, made before its placement is recorded, so the room's
-            // placements and its lamps keep the same order.
-            if let Err(why) = shared
-                .work
-                .lamps
-                .borrow_mut()
-                .place_at(lamps::now(shared), timed)
-            {
-                return format!("No copy was placed: {why}");
-            }
-            let slot = lince_scene::ids::SlotId::generate();
-            let placement = ObjectRef::new(
-                shared.project.clone(),
-                Vec::new(),
-                Discipline::Assembly,
-                ObjectKey::Placement(slot),
-            );
-            if let Ok(placement) = placement {
+        room.definition = Some(definition);
+        for placement in placed {
+            if let ObjectKey::Placement(slot) = &placement.key {
                 room.state.insert(slot.to_string(), (0, false));
-                room.placements.push(placement);
             }
+            room.placements.push(placement);
         }
     }
     lamps::run(w, shared);
@@ -291,11 +295,27 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         .views
         .borrow_mut()
         .retain(|view| !items.contains(&view.item));
+    sessions
+        .rows
+        .borrow_mut()
+        .retain(|(item, _, _)| !items.contains(item));
     for view in gone {
         view.gone.set(true);
         // The subscription this view opened on the device list, and nothing else.
         if let Some(sub) = view.devices.take() {
             lince_life::form::close_rows(w, sub);
+        }
+        // A `.ailuros` granted to an editor and offered here, with no choice made: the way back to
+        // text goes with the last view that offered it.
+        let pending = view.kept.borrow().pending.clone();
+        if let Some(place) = pending
+            && !sessions
+                .views
+                .borrow()
+                .iter()
+                .any(|other| other.kept.borrow().pending.as_deref() == Some(place.as_str()))
+        {
+            sessions.as_text.borrow_mut().remove(&place);
         }
         let_go(w, &view);
     }
@@ -500,6 +520,9 @@ pub(crate) struct Sessions {
     /// as text in that editor, by the granted place, until the view's choice is made
     /// ([`keep_as_text`]).
     as_text: RefCell<BTreeMap<String, lince_components::editor::AsText>>,
+    /// The focusable row of each object a view lists, by the object's text: where `Go to
+    /// selection` moves the focus ([`object_row`], [`go_to_selection`]).
+    rows: RefCell<Vec<(ItemId, String, NodeIdx)>>,
 }
 
 /// What a view asked the file picker for.
@@ -597,6 +620,8 @@ pub(crate) struct Castle {
     /// The Karma device list this view opened, if it opened one.
     pub(crate) devices: Cell<Option<lince_content::bus::SubId>>,
     pub(crate) gone: Cell<bool>,
+    /// Where the focus was when `Go to selection` moved it: Escape on a row gives it back.
+    pub(crate) back: Cell<Option<NodeIdx>>,
 }
 
 impl Castle {
@@ -774,6 +799,7 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         interrupt: Cell::new(None),
         listed,
         as_text: RefCell::default(),
+        rows: RefCell::default(),
     });
     w.set_ext(sessions.clone());
     if !sessions.listening.replace(true) {
@@ -1427,6 +1453,7 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         subscription: RefCell::default(),
         devices: Cell::new(None),
         gone: Cell::new(false),
+        back: Cell::new(None),
     });
     if !w.is_inert(item) {
         let sessions = sessions(w);
@@ -1547,6 +1574,7 @@ fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc
     }
     offer(w, body, view);
     toolbar(w, body, view);
+    go_to(w, body, view);
     mounted(w, item, body, view);
     jobs::controls(w, body, view);
     project::controls(w, body, view);
@@ -1654,7 +1682,7 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
                     .unwrap_or_else(|| NO_PROJECT_ID.to_owned()),
             ]
         },
-        move |w, parent, project| {
+        move |w, parent, _project| {
             let column = look::column(w, parent, look::CASTLE_GAP);
             // The session's one bench, never one of this view's own: a second view mounts controls
             // over the same experiment, so it adds no solve and no run.
@@ -1674,13 +1702,7 @@ fn mounted(w: &mut World, item: ItemId, body: NodeIdx, view: &Rc<Castle>) {
             let section = group(w, column, "Bench");
             crate::driver::experiment::view(w, item, section, &bench);
             let section = group(w, column, "Sheet");
-            crate::driver::named_nets::view(
-                w,
-                item,
-                section,
-                ProjectId(project.clone()),
-                bench.which(),
-            );
+            crate::driver::named_nets::view(w, item, section, shared.clone(), bench.which());
             // A new experiment on a selected sheet terminal (13), over the same session: its
             // recipe and traces live in the session, and a run starts only when pressed.
             let section = group(w, column, "New experiment");
@@ -1796,9 +1818,12 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             if *shown {
                 detail::controls(w, column, &built);
                 sheet::controls(w, column, &built);
+                circuit::controls(w, column, &built);
                 bench::controls(w, column, &built);
                 library::controls(w, column, &built);
                 part::controls(w, column, &built);
+                units::controls(w, column, &built);
+                firmware::controls(w, column, &built);
             } else {
                 look::paragraph(
                     w,
@@ -2343,15 +2368,22 @@ pub(crate) fn row_button(
             // Up and Down walk the list; the Stage's focus ring shows where the walk is.
             0xff52 => step_focus(w, node, -1),
             0xff54 => step_focus(w, node, 1),
-            0xff1b => {
-                w.set_focus(None);
-                true
-            }
+            0xff1b => give_back(w, node),
             _ => false,
         }
     });
     look::tip(w, n, &owned, false);
     n
+}
+
+/// Escape: the focus goes back to where `Go to selection` took it from, or nowhere.
+fn give_back(w: &mut World, node: NodeIdx) -> bool {
+    let item = w.rows.item[node as usize];
+    let back = view_of(w, item)
+        .and_then(|view| view.back.take())
+        .filter(|n| w.rows.is_live(*n) && w.rows.item[*n as usize] == item);
+    w.set_focus(back);
+    true
 }
 
 /// Moves the focus `by` places along the focus order of `node`'s item: how a builder reaches the
@@ -2368,6 +2400,110 @@ fn step_focus(w: &mut World, node: NodeIdx, by: isize) -> bool {
     }
     w.set_focus(Some(order[next as usize]));
     true
+}
+
+/// A [`row_button`] for one object: choosing it is `choose`, and `Go to selection` focuses it when
+/// `object` is the session's selection, so the selected item is reached with keys alone.
+pub(crate) fn object_row(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &'static str,
+    text: &str,
+    object: &ObjectRef,
+    choose: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let n = row_button(w, parent, name, text, choose);
+    let item = w.rows.item[n as usize];
+    let sessions = sessions(w);
+    let mut rows = sessions.rows.borrow_mut();
+    // Rows of a panel drawn again are freed: only live rows of their own item are kept.
+    rows.retain(|(at, _, row)| w.rows.is_live(*row) && w.rows.item[*row as usize] == *at);
+    rows.push((item, object.to_text(), n));
+    n
+}
+
+/// `Go to selection`: the row of the selected object in this view takes the focus, and Escape on
+/// it gives the focus back. Nothing is selected or changed by going there.
+fn go_to(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, body);
+    let v = view.clone();
+    look::button(w, row, "Go to selection", move |w| {
+        let said = go_to_selection(w, &v);
+        v.say(w, said);
+    });
+}
+
+/// Moves the focus to the row of the session's selection in `view`, remembering where it was.
+fn go_to_selection(w: &mut World, view: &Rc<Castle>) -> String {
+    let Some(shared) = view.shared(w) else {
+        return "Open or start a project first.".to_owned();
+    };
+    let Some(object) = shared.selected() else {
+        return "Nothing is selected: choose a source, a finding or a contact first.".to_owned();
+    };
+    let text = object.to_text();
+    let target = sessions(w)
+        .rows
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(item, at, row)| {
+            *item == view.item
+                && *at == text
+                && w.rows.is_live(*row)
+                && w.rows.item[*row as usize] == view.item
+        })
+        .map(|(_, _, row)| *row);
+    let Some(target) = target else {
+        return format!(
+            "{} has no row in the panels this view shows: open Project or the Inspector, where \
+             every selected object is listed.",
+            describe(&object)
+        );
+    };
+    view.back.set(w.focus.map(|(_, n)| n));
+    w.set_focus(Some(target));
+    format!(
+        "Focused {}. Up and Down move along the list; Escape returns.",
+        describe(&object)
+    )
+}
+
+/// A measured or computed value as selectable text: a named label (`look::status`) that also takes
+/// the focus, so a builder reaches it with keys and copies its text with Ctrl+C. It is drawn from
+/// the data, never from a picture, so it stays readable when a drawing is unloaded.
+pub(crate) fn value(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    mut text: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
+    let last = Rc::new(RefCell::new(Arc::<str>::from("")));
+    let shown = last.clone();
+    let n = look::status(w, parent, name, move |w| {
+        let now = text(w);
+        *shown.borrow_mut() = now.clone();
+        now
+    });
+    let h = w.rows.handlers.entry(n).or_default();
+    h.focusable = true;
+    h.key_mods = Some(Rc::new(
+        move |w: &mut World, n: NodeIdx, key: u32, mods: lince_wire::Mods, repeat: bool| {
+            if repeat {
+                return false;
+            }
+            if key == 0xff1b {
+                return give_back(w, n);
+            }
+            if !mods.has(lince_wire::Mods::CTRL) || !matches!(key, 0x63 | 0x43) {
+                return false;
+            }
+            let copied = last.borrow().clone();
+            w.copy_text(&copied);
+            true
+        },
+    ));
+    n
 }
 
 /// The session's typed refusal as a builder reads it, with the recoverable step named.

@@ -1148,6 +1148,9 @@ impl Desk {
                     // source stays where it is (stage 01).
                     installation: None,
                     harness: from.harness.clone(),
+                    // Nor any history: the units that stood at the source, and their wear,
+                    // belong to it.
+                    service: lince_scene::doc::mount::Service::default(),
                 };
                 let edit = Edit {
                     request,

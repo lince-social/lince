@@ -44,8 +44,10 @@
 //! frames, a mate type, tolerances, travel limits and ratings; the harness it carries
 //! ([`mount::Harness`], [`DocOp::Harness`]): conductors from contact to contact; and the
 //! serialized physical unit fitted at it ([`mount::Installation`], [`DocOp::Install`]) over one
-//! interval, with that interval's calibration. A unit is installed in one place at a time,
-//! checked over the whole document, and cloning a design creates no physical stock.
+//! interval, with that interval's pose calibration; and what it keeps of the units that stood
+//! there before ([`mount::Service`], [`DocOp::Service`]): their ended intervals and the wear
+//! readings taken there. A unit is installed in one place at a time, checked over the whole
+//! document, and cloning a design creates no physical stock.
 //!
 //! **Units** (D03.1, M3.R1, stage 007): a placement may declare the unit of its frame as exact
 //! metres per unit ([`FrameUnit`], [`DocOp::Declare`]): its frame children's poses are in that
@@ -336,6 +338,9 @@ pub struct Placement {
     pub installation: Option<mount::Installation>,
     /// The harness it is: the conductors it carries from contact to contact (stage 05).
     pub harness: Option<mount::Harness>,
+    /// What it keeps of the physical units that stood here before the current one: their ended
+    /// intervals and the wear readings taken here (stage 01). Empty for a new placement.
+    pub service: mount::Service,
 }
 
 impl Placement {
@@ -359,6 +364,7 @@ impl Placement {
             mates: Vec::new(),
             installation: None,
             harness: None,
+            service: mount::Service::default(),
         }
     }
 
@@ -775,6 +781,8 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     if let Some(installation) = &placement.installation {
         mount::check_install(doc, slot, installation)?;
     }
+    mount::check_service(placement.installation.as_ref(), &placement.service)?;
+    mount::check_service_elsewhere(doc, slot, &placement.service)?;
     if let Some(shape) = &placement.shape {
         finish::check(shape)?;
     }
@@ -951,6 +959,15 @@ pub enum DocOp {
         from: Option<mount::Harness>,
         to: Option<mount::Harness>,
     },
+    /// Replaces what placement `slot` keeps of its units (`from`, as it stands) with `to`
+    /// (stage 01): an ended interval moved into its earlier ones when another unit is fitted
+    /// there, or a wear reading added. Fitting another unit is [`DocOp::Install`] then this op in
+    /// one edit, so the ended interval is never lost.
+    Service {
+        slot: SlotId,
+        from: mount::Service,
+        to: mount::Service,
+    },
 }
 
 impl DocOp {
@@ -973,6 +990,7 @@ impl DocOp {
             | DocOp::Mate { slot, .. }
             | DocOp::Install { slot, .. }
             | DocOp::Harness { slot, .. }
+            | DocOp::Service { slot, .. }
             | DocOp::Shape { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -1107,6 +1125,11 @@ impl DocOp {
                 to: from.clone(),
             },
             DocOp::Harness { slot, from, to } => DocOp::Harness {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Service { slot, from, to } => DocOp::Service {
                 slot: *slot,
                 from: to.clone(),
                 to: from.clone(),
@@ -1568,6 +1591,9 @@ impl DocOp {
                 if placement.installation != *from {
                     return Err(DocError::Changed(slot.pid()));
                 }
+                // The earlier intervals kept here must still end before the interval as it
+                // becomes.
+                mount::check_service(to.as_ref(), &placement.service)?;
                 placement.installation = to.clone();
                 Ok(DocOp::Install {
                     slot: *slot,
@@ -1592,6 +1618,27 @@ impl DocOp {
                     .ok_or(DocError::Missing(slot.pid()))?;
                 placement.harness = to.clone();
                 Ok(DocOp::Harness {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Service { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.service != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                mount::check_service(held.installation.as_ref(), to)?;
+                mount::check_service_elsewhere(doc, *slot, to)?;
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                placement.service = to.clone();
+                Ok(DocOp::Service {
                     slot: *slot,
                     from: to.clone(),
                     to: from.clone(),

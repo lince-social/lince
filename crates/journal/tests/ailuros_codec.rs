@@ -1,16 +1,16 @@
 //! Ailuros 01, 02 and 05 in the model codec: typed terminals, streams, a required parameter with
 //! no default, mates, harnesses and installations, with every legacy layout still read.
 //!
-//! The numbers are the contract: op tags 43, 44 and 45; field tags 18, 19 and 22; placement flag
-//! bits 8, 9 and 10; definition kinds 3 and 4 for what stage 006 could write and 5 and 6 for what
-//! it could not. They are written here as literals, not as constants, so a renumbering fails
+//! The numbers are the contract: op tags 43, 44, 45 and 46; field tags 18, 19, 22 and 23;
+//! placement flag bits 8, 9, 10 and 11; definition kinds 3 and 4 for what stage 006 could write
+//! and 5 and 6 for what it could not. They are written here as literals, not as constants, so a renumbering fails
 //! here.
 
 use lince_journal::codec::{Codec, DecodeError, Writer, decode, encode};
 use lince_journal::model::codec::Edit;
 use lince_scene::doc::mount::{
     Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits, Mate,
-    MateKind, Tolerance,
+    MateKind, Service, Tolerance, Wear,
 };
 use lince_scene::doc::{
     Behavior, BehaviorModel, Decimal, Definition, DefinitionKind, Direction, DocOp, Document,
@@ -154,7 +154,39 @@ fn installation() -> Installation {
         unit: text("PD-0001"),
         from: 100,
         to: Some(200),
-        calibration: Some(RevisionId::generate()),
+        calibration: Some(Pose::at([
+            lince_scene::doc::Coordinate::typed(dec(1, 3)),
+            lince_scene::doc::Coordinate::binary(0.0),
+            lince_scene::doc::Coordinate::typed(dec(-25, 4)),
+        ])),
+    }
+}
+
+/// An earlier interval of another unit and one wear reading of each.
+fn service() -> Service {
+    Service {
+        earlier: vec![Installation {
+            unit: text("PD-0000"),
+            from: 10,
+            to: Some(100),
+            calibration: None,
+        }],
+        wear: vec![
+            Wear {
+                unit: text("PD-0000"),
+                at: 90,
+                quantity: text("running hours"),
+                value: dec(1255, 1),
+                symbol: text("h"),
+            },
+            Wear {
+                unit: text("PD-0001"),
+                at: 150,
+                quantity: text("load cycles"),
+                value: dec(3000, 0),
+                symbol: text("cycles"),
+            },
+        ],
     }
 }
 
@@ -221,6 +253,12 @@ fn every_new_type_reads_back() {
             Ok(installation.clone())
         );
     }
+    let service = service();
+    assert_eq!(decode::<Service>(&encode(&service)), Ok(service.clone()));
+    assert_eq!(
+        decode::<Wear>(&encode(&service.wear[0])),
+        Ok(service.wear[0].clone())
+    );
     // A tag no version wrote is refused, never guessed.
     assert_eq!(
         decode::<MateKind>(&[9]),
@@ -379,7 +417,7 @@ fn plain() -> Placement {
 #[test]
 fn a_placement_record_carries_the_new_fields() {
     let base = plain();
-    let cases: [(u64, Placement); 3] = [
+    let cases: [(u64, Placement); 4] = [
         (
             1 << 8,
             Placement {
@@ -401,6 +439,13 @@ fn a_placement_record_carries_the_new_fields() {
                 ..base.clone()
             },
         ),
+        (
+            1 << 11,
+            Placement {
+                service: service(),
+                ..base.clone()
+            },
+        ),
     ];
     for (flag, placement) in &cases {
         let mut expected = Vec::new();
@@ -414,17 +459,19 @@ fn a_placement_record_carries_the_new_fields() {
                 .as_ref()
                 .expect("installed")
                 .put(&mut w),
-            _ => placement.harness.as_ref().expect("a harness").put(&mut w),
+            f if f == 1 << 10 => placement.harness.as_ref().expect("a harness").put(&mut w),
+            _ => placement.service.put(&mut w),
         }
         assert_eq!(encode(placement), expected, "flag {flag}");
         assert_eq!(decode::<Placement>(&expected), Ok(placement.clone()));
     }
 
-    // All three at once, and the placing and removing ops that carry them.
+    // All four at once, and the placing and removing ops that carry them.
     let whole = Placement {
         mates: vec![mate()],
         installation: Some(installation()),
         harness: Some(harness()),
+        service: service(),
         ..base.clone()
     };
     assert_eq!(decode::<Placement>(&encode(&whole)), Ok(whole.clone()));
@@ -460,12 +507,12 @@ fn a_placement_record_carries_the_new_fields() {
     let mut bytes = Vec::new();
     let mut w = Writer { buf: &mut bytes };
     put_placement_v2(&mut w, &base);
-    w.var(1 << 11);
+    w.var(1 << 12);
     assert_eq!(
         decode::<Placement>(&bytes),
         Err(DecodeError::Tag {
             what: "placement field",
-            tag: 11
+            tag: 12
         })
     );
     let mut bytes = Vec::new();
@@ -491,7 +538,7 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
         kind: MateKind::Cylindrical,
         ..mate.clone()
     };
-    let ops: [(u8, DocOp); 5] = [
+    let ops: [(u8, DocOp); 6] = [
         (
             43,
             DocOp::Mate {
@@ -532,6 +579,14 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
                 to: Some(harness()),
             },
         ),
+        (
+            46,
+            DocOp::Service {
+                slot,
+                from: Service::default(),
+                to: service(),
+            },
+        ),
     ];
     for (tag, op) in ops {
         let bytes = encode(&op);
@@ -546,6 +601,7 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
         (18u8, Field::Mate(slot)),
         (19, Field::Installation(slot)),
         (22, Field::Harness(slot)),
+        (23, Field::Service(slot)),
     ] {
         let bytes = encode(&field);
         assert_eq!(bytes[0], tag);
@@ -553,10 +609,10 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
     }
     // A field tag this version does not know is refused.
     assert_eq!(
-        decode::<Field>(&[23]),
+        decode::<Field>(&[24]),
         Err(DecodeError::Tag {
             what: "field",
-            tag: 23
+            tag: 24
         })
     );
 }

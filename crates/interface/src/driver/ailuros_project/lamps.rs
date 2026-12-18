@@ -250,6 +250,13 @@ impl Lamps {
         self.lamps.len()
     }
 
+    /// The lamps from `len` on go, for copies that were never placed (a later lamp or the scene
+    /// edit was refused). A timer one of them armed is dropped when it comes due: no lamp holds
+    /// its index, or the lamp that does holds a timer of its own with its own deadline.
+    pub(crate) fn retire_from(&mut self, len: usize) {
+        self.lamps.truncate(len);
+    }
+
     /// Lamps solved in detail: one electrical group each.
     pub(crate) fn solvers(&self) -> usize {
         self.lamps

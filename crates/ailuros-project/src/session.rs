@@ -432,7 +432,13 @@ impl Session {
         if name.trim().is_empty() {
             return Err(Error::Refused("a project needs a name".to_owned()));
         }
-        let mut session = Session::empty(ProjectId(name.to_owned()), name, home, Limits::DEFAULT)?;
+        let mut session = Session::empty(
+            ProjectId(name.to_owned()),
+            name,
+            home,
+            Limits::DEFAULT,
+            Document::new(),
+        )?;
         let (entry, members) = seed_sources(name, first)?;
         for (path, bytes) in members {
             session.put_staged(&path, Staged::new(bytes, Role::Source));
@@ -471,10 +477,27 @@ impl Session {
         let manifest = package.manifest().clone();
         let project = ProjectId(manifest.project.clone());
         let revision = RevisionId(manifest.revision.clone());
-        let mut session = Session::empty(project, &manifest.project, home, limits)?;
+        let mut members = Vec::with_capacity(package.files().len());
         for file in package.files() {
             let path = file.path.as_str().to_owned();
             let bytes = read_member(source, &path)?;
+            members.push((file, path, bytes));
+        }
+        // The scene design comes back from its own source before anything else opens: a version
+        // 1 file is read whole and validated, and a newer one is kept exactly as it arrived,
+        // read-only, with the design left empty rather than half read.
+        let registry = Registry::standard();
+        let document = match members
+            .iter()
+            .find(|(_, path, _)| path == crate::scene::PATH)
+        {
+            Some((_, _, bytes)) if registry.support(crate::scene::PATH, bytes).writable() => {
+                crate::scene::read(bytes)?
+            }
+            _ => Document::new(),
+        };
+        let mut session = Session::empty(project, &manifest.project, home, limits, document)?;
+        for (file, path, bytes) in members {
             let staged = Staged {
                 digest: file.sha256.clone(),
                 bytes,
@@ -727,6 +750,13 @@ impl Session {
         self.staged.get(path).map(|staged| staged.bytes.as_slice())
     }
 
+    /// The scene design this working branch holds: definitions, placements in this configuration
+    /// and the physical units installed at them, as the journal's document. It is what
+    /// `assembly/scene.json` encodes ([`crate::scene`]).
+    pub fn scene(&self) -> &Document {
+        self.store.document()
+    }
+
     /// The primary design of this working branch.
     pub fn entry(&self) -> &str {
         &self.entry
@@ -787,6 +817,33 @@ impl Session {
                     return Err(Error::Unresolved(object.clone()));
                 }
                 Ok(self.scene_resolved(object))
+            }
+            // A serialized unit resolves when the design holds any interval of it, current or
+            // earlier: its history is the unit's, wherever it stands now. It links to the
+            // placement it is installed at now, or says it is installed nowhere.
+            ObjectKey::Unit { serial } => {
+                let document = self.store.document();
+                if document.history_of(serial).is_empty() {
+                    return Err(Error::Unresolved(object.clone()));
+                }
+                let mut resolved = self.scene_resolved(object);
+                resolved.links.push(match document.installed_at(serial) {
+                    Some(slot) => Link::To {
+                        relation: "installed at",
+                        object: ObjectRef::new(
+                            self.project.clone(),
+                            Vec::new(),
+                            Discipline::Assembly,
+                            ObjectKey::Placement(slot),
+                        )?,
+                    },
+                    None => Link::Missing {
+                        relation: "installed at",
+                        reason: format!("{serial} is installed nowhere now; its history is kept"),
+                        editor: "assembly-scene",
+                    },
+                });
+                Ok(resolved)
             }
             ObjectKey::Source { path } => {
                 // A source reference names a file of this revision: resolving it answers that the
@@ -1427,9 +1484,10 @@ impl Session {
         display: &str,
         home: &Path,
         limits: Limits,
+        document: Document,
     ) -> Result<Session, Error> {
         std::fs::create_dir_all(home)?;
-        let store = ModelStore::create_dir(home, Document::new())?;
+        let store = ModelStore::create_dir(home, document)?;
         let draft = Overlay::hold(&store, Kind::Draft, None);
         let ledger = Ledger::new(project.clone());
         Ok(Session {
@@ -1510,8 +1568,7 @@ impl Session {
             }
             ObjectKey::Dependency { .. } => self.first_under("requirements/", "dependencies.json"),
             ObjectKey::Criterion { .. } => self.first_under("requirements/", ".json"),
-            ObjectKey::Unit { .. } => self.first_under("assembly/", ".json"),
-            ObjectKey::Definition(_) | ObjectKey::Placement(_) => None,
+            ObjectKey::Definition(_) | ObjectKey::Placement(_) | ObjectKey::Unit { .. } => None,
         }
     }
 
@@ -1670,6 +1727,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "bench-contacts" => "editor.bench-contacts",
         "assembly-bindings" => "editor.assembly-bindings",
         "assembly-model-selections" => "editor.assembly-model-selections",
+        "assembly-scene" => "editor.assembly-scene",
         "experiment-recipe" => "editor.experiment-recipe",
         "dependency-inventory" => "editor.dependency-inventory",
         "material-set" => "editor.material-set",

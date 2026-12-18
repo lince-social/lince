@@ -351,6 +351,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-new-component-reopen.case"),
     ),
     (
+        "ailuros-keys.case",
+        include_str!("../../cases/ailuros-keys.case"),
+    ),
+    (
+        "ailuros-units.case",
+        include_str!("../../cases/ailuros-units.case"),
+    ),
+    (
         "ailuros-commodity.case",
         include_str!("../../cases/ailuros-commodity.case"),
     ),
@@ -1308,6 +1316,8 @@ mod tests {
             "ailuros_new_part_reopen",
             "ailuros_new_component",
             "ailuros_new_component_reopen",
+            "ailuros_keys",
+            "ailuros_units",
         ];
         assert_eq!(
             &names[1..=fast.len()],

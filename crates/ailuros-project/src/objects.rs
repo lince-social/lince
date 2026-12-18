@@ -610,7 +610,7 @@ fn occurrence_from_text(text: &str) -> Result<Vec<SlotId>, Error> {
 ///
 /// Nothing else is admitted, so one identity has one text and a shortened or re-cased id is a
 /// refusal rather than a different id.
-fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
+pub(crate) fn parse_pid(field: &str, text: &str) -> Result<Pid, Error> {
     const WIDTHS: [usize; 5] = [8, 4, 4, 4, 12];
     let refuse = || {
         Error::Refused(format!(

@@ -508,8 +508,9 @@ impl Kinds {
             // A harness (stage 05) is the placement's own content, read and written as a
             // support is.
             Field::Harness(_) => Kinds::SUPPORT,
-            // Which physical unit is fitted is evidence about real hardware, of its own kind.
-            Field::Installation(_) => Kinds::INSTALLATION,
+            // Which physical unit is fitted is evidence about real hardware, of its own kind; so
+            // is the history of the units that stood there and their wear.
+            Field::Installation(_) | Field::Service(_) => Kinds::INSTALLATION,
         }
     }
 }
@@ -585,6 +586,7 @@ fn strip(placement: &mut Placement, read: Kinds) {
     }
     if !read.has(Kinds::INSTALLATION) {
         placement.installation = None;
+        placement.service = lince_scene::doc::mount::Service::default();
     }
 }
 
@@ -646,8 +648,9 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         DocOp::Mate { .. } => readable(Kinds::PARENT),
         // Editing a harness (stage 05): sent where support edits are.
         DocOp::Harness { .. } => readable(Kinds::SUPPORT),
-        // Fitting a physical unit (stage 01): sent only where installations are read.
-        DocOp::Install { .. } => readable(Kinds::INSTALLATION),
+        // Fitting a physical unit, and keeping the history of the units that stood there
+        // (stage 01): sent only where installations are read.
+        DocOp::Install { .. } | DocOp::Service { .. } => readable(Kinds::INSTALLATION),
     }
 }
 

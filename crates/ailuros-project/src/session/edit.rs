@@ -14,9 +14,12 @@
 //! is refused, because the second application would be an edit nobody previewed.
 //!
 //! **Who writes the scene.** [`Edit::Scene`] carries `lince_scene` document ops — definitions,
-//! placements, installations — and writes no source bytes: its ops are the `ops` of the same one
-//! guarded journal edit, checked against a copy of the document at preview and accepted or refused
-//! by the journal as a unit. Undo publishes their inverses the same way.
+//! placements, installations, a unit's history — as the `ops` of the same one guarded journal
+//! edit. At preview they are applied to a copy of the document as a unit, the copy is validated
+//! whole, and `assembly/scene.json` ([`crate::scene`]) is encoded from it and restaged in the same
+//! edit: the file is always the design the journal holds. An edit that would leave the design
+//! invalid, or hold something version 1 cannot encode, is refused before anything is issued.
+//! Undo publishes their inverses and restores the file the same way.
 //!
 //! **Who writes the bytes.** The session writes three families itself: the KiCad sources, through
 //! `lince_ecad::kicad::edit::apply`, which rewrites every affected file, reopens it, re-parses it
@@ -96,8 +99,9 @@ pub enum Edit {
         /// Its whole new feature history (`ailuros.features/1`).
         features: Vec<u8>,
     },
-    /// Scene document ops — a definition, a placement, an installed unit — published as the ops
-    /// of the one guarded journal edit. They restage no source bytes.
+    /// Scene document ops — a definition, a placement, an installed unit and its history —
+    /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
+    /// restaged from the design they leave.
     Scene(Vec<DocOp>),
     /// A batch applied as one guarded journal edit, all or nothing.
     Batch(Vec<Edit>),
@@ -318,7 +322,30 @@ impl Session {
     /// [`Session::apply`] must match. Nothing is published and nothing is staged: the bytes are
     /// computed and held aside until the matching `apply`.
     pub fn preview(&self, edit: &Edit) -> Result<Preview, Error> {
-        let bytes = self.compose(edit)?;
+        let mut bytes = self.compose(edit)?;
+        // The scene ops are checked against a copy of the document, as one unit: an op the
+        // document refuses is named here, before anything is issued. The design as the edit
+        // leaves it must be valid whole and encodable, and its source is restaged with it.
+        let ops = scene_ops(edit);
+        if !ops.is_empty() {
+            let mut copy = self.store.document().clone();
+            apply_all(&mut copy, &ops).map_err(|(at, why)| {
+                Error::Refused(format!(
+                    "scene op {} of {} was refused by the document: {why}",
+                    at + 1,
+                    ops.len()
+                ))
+            })?;
+            copy.validate().map_err(|why| {
+                Error::Refused(format!("the scene edit would leave the design invalid: {why}"))
+            })?;
+            self.may_write(crate::scene::PATH, &[FamilyWriter::Native("scene")])?;
+            let role = self.registry.role_of(crate::scene::PATH);
+            bytes.insert(
+                crate::scene::PATH.to_owned(),
+                Staged::new(crate::scene::write(&copy)?, role),
+            );
+        }
         // A source this installation can only preserve is never rewritten by an edit, whichever
         // writer produced the bytes. That is a file a known family declares read-only — a newer
         // version, an unknown schema, an unsupported construct — and an unfamiliar file whose own
@@ -358,19 +385,6 @@ impl Session {
                 }
                 base.insert(path.clone(), staged.digest.clone());
             }
-        }
-        // The scene ops are checked against a copy of the document, as one unit: an op the
-        // document refuses is named here, before anything is issued.
-        let ops = scene_ops(edit);
-        if !ops.is_empty() {
-            let mut copy = self.store.document().clone();
-            apply_all(&mut copy, &ops).map_err(|(at, why)| {
-                Error::Refused(format!(
-                    "scene op {} of {} was refused by the document: {why}",
-                    at + 1,
-                    ops.len()
-                ))
-            })?;
         }
         let targets = self.targets_of(edit)?;
         let stale = self.stale_for(&sources);
@@ -800,7 +814,8 @@ impl Session {
             }
             // Already staged as one change set by [`Session::compose_kicad`].
             Edit::Sheet(_) => Ok(()),
-            // The scene's ops travel in the journal edit itself; no source bytes change.
+            // The scene's ops travel in the journal edit itself; its source is encoded at preview
+            // from the design they leave, once for the whole tree.
             Edit::Scene(_) => Ok(()),
             Edit::Batch(edits) => {
                 for one in edits {

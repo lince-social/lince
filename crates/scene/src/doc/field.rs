@@ -50,6 +50,9 @@ pub enum Field {
     Installation(SlotId),
     /// The harness a placement carries (stage 05).
     Harness(SlotId),
+    /// What a placement keeps of the units that stood there: earlier intervals and wear
+    /// readings (stage 01).
+    Service(SlotId),
 }
 
 impl Field {
@@ -71,6 +74,7 @@ impl Field {
             | Field::Mate(s)
             | Field::Installation(s)
             | Field::Harness(s)
+            | Field::Service(s)
             | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
@@ -128,6 +132,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     if placement.harness.is_some() {
         out.push(Field::Harness(slot));
     }
+    if !placement.service.is_empty() {
+        out.push(Field::Service(slot));
+    }
 }
 
 /// The support an attached mount stands on: a placement it refers to.
@@ -170,6 +177,7 @@ impl DocOp {
             DocOp::Mate { slot, .. } => out.push(Field::Mate(*slot)),
             DocOp::Install { slot, .. } => out.push(Field::Installation(*slot)),
             DocOp::Harness { slot, .. } => out.push(Field::Harness(*slot)),
+            DocOp::Service { slot, .. } => out.push(Field::Service(*slot)),
         }
         tidy(out)
     }
@@ -258,9 +266,22 @@ impl DocOp {
                 out.extend([Field::Placed(*slot), Field::Mate(*slot)]);
             }
             // The one-place-at-a-time rule reads every other placement's installation when the
-            // op applies; the field named here is the placement's own.
+            // op applies; the fields named here are the placement's own: its installation, and
+            // the history its wear readings must stay inside.
             DocOp::Install { slot, .. } => {
-                out.extend([Field::Placed(*slot), Field::Installation(*slot)]);
+                out.extend([
+                    Field::Placed(*slot),
+                    Field::Installation(*slot),
+                    Field::Service(*slot),
+                ]);
+            }
+            // Its history is checked against the placement's current installation.
+            DocOp::Service { slot, .. } => {
+                out.extend([
+                    Field::Placed(*slot),
+                    Field::Service(*slot),
+                    Field::Installation(*slot),
+                ]);
             }
             DocOp::Harness { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Harness(*slot)]);

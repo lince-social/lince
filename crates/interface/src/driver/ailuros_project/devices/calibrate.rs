@@ -1649,6 +1649,16 @@ fn transform_controls(
                     )
                 },
             );
+            if granted.is_ok() {
+                hand::mapped(
+                    w,
+                    v.item,
+                    hand::Mapping {
+                        placement: cal.placement.clone(),
+                        object: cal.object.clone(),
+                    },
+                );
+            }
             shared.changed(w);
             v.say(
                 w,
@@ -1741,10 +1751,34 @@ fn transform_controls(
         look::status(w, section, "Hand input", move |w| {
             if let Some(shared) = v.shared(w) {
                 let _ = w.get(shared.turn);
+                // Each turn the mapping a grant stands on is checked again: a moved mount, a new
+                // lens, an exchanged camera or a new pose calibration ends the grant.
+                if let Some((mapping, registration)) = hand::mapping(w, v.item) {
+                    let holds = mapping_holds(&shared, &mapping, &registration.calibration);
+                    if let Err(why) = holds {
+                        hand::invalidate(w, v.item, why);
+                    }
+                }
             }
             Arc::from(hand::line(w, v.item, lince_wire::time::now_ns()))
         });
     }
+}
+
+/// Whether the surface mapping a grant stands on still holds: the camera-to-base pose of its
+/// installation is still selected, verified and true to the mount, lens and camera there, and the
+/// calibration revision is the one the grant named.
+fn mapping_holds(shared: &Shared, mapping: &hand::Mapping, granted: &str) -> Result<(), String> {
+    let all = bindings(shared)?;
+    let session = shared.session.borrow();
+    camera_to_base(session.scene(), &all, &mapping.placement, &mapping.object)?;
+    let now = revision_of(session.scene(), &mapping.object);
+    if now != granted {
+        return Err(format!(
+            "the calibration revision changed from {granted} to {now}"
+        ));
+    }
+    Ok(())
 }
 
 /// A fitted transform in a builder's words: where it puts the camera, how far it moved and

@@ -20,7 +20,7 @@ With a synthetic freshness limit of 100 ms, accept 90 ± 5 ms and withhold 98 ±
 
 - [ ] Enable projection only on a stationary registered assembly. Link measured registration in Workspace to the camera, projector and working surface. Map projected pixels to surface coordinates. Report errors at withheld points in pixels and millimetres. Disable projection and cancel input before travel. At the next desk repeat registration.
 - [ ] Connect `crates/hand-input` to ordinary Workspace hit testing, focus and gesture cancellation. Offer a visible pointer and a deliberate selection gesture. Preserve mouse and keyboard access. Explain which observation caused each action in the input trace.
-- [ ] Cancel a drag on occlusion, ambiguous hands, stale frames, loss of focus or permission withdrawal. Invalidate the surface mapping when a mount moves or the lens configuration changes. Allow a fresh calibration without rebuilding the sensor project.
+- [/] Cancel a drag on occlusion, ambiguous hands, stale frames, loss of focus or permission withdrawal. Invalidate the surface mapping when a mount moves or the lens configuration changes. Allow a fresh calibration without rebuilding the sensor project.
 
 Project a Sand onto a table and drag it to three targets near the centre and edges. Compare position error, missed selections, false activations and capture-to-display latency with agreed limits. Shift the mount mid-drag. Require zero accepted selections until recalibration. Revoke input while viewing continues.
 } r_G4FQ6PKW5ZNR8RRW45V62TZWWP

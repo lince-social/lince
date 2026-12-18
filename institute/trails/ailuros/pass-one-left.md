@@ -2,7 +2,7 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 216. Open `[ ]`: 149. Validated `[x]`: 0 (counted again after the round of 2).
+- Boxes: 365. Coded `[/]`: 217. Open `[ ]`: 148. Validated `[x]`: 0 (counted again after the second round of 2, which coded 1).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
@@ -18,9 +18,9 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
-- Openness.lingua: 6 — lines 77,80,84,86,87,88
 - 06-materials.lingua: 5 — lines 13,14,15,19,20
 - Behavior.lingua: 5 — lines 18,39,66,93,96
+- Openness.lingua: 5 — lines 77,80,84,86,87
 - 05-assembly.lingua: 4 — lines 14,15,19,20
 - 16-sensing.lingua: 4 — lines 15,21,22,23
 - Commodity.lingua: 4 — lines 39,43,44,45
@@ -84,6 +84,7 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - The `bench-cables` family made the exhaustive family tests 29 (`tests/sources.rs`, `tests/writers.rs`).
 - 12 line 15 adds limit quantities `source`, `unpowered`, `isolation` (`SWAP_QUANTITIES`), kept out of the ordinary limit loop; check that the host-window-unstated loop does not raise them.
 - Openness 79 `recipient_copy` withholds by payload digest (`Review::item_at`); a member staged with bytes that differ from the declared digest is not withheld.
+- Openness 88 made `Review::adoptable` block an operation whose every serving item is unobtainable (source `unavailable`, `none` or empty), absent from the package and unproven; check existing adoption tests still pass.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
@@ -115,3 +116,6 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Openness 87: nothing classifies a path as reproducible from rebuild evidence or names opaque parts on the board.
 - Package 153: the experiment recipe is free JSON; no typed study record (mesh, loads, time grid, omitted results), and 07/08 are open.
 - 06 line 15: no coupon fit, held-out test or residuals; the coupon metadata has no conditioning or calibration fields.
+- Openness 86: no reproduction report (succeeded, needed an unavailable tool, depended on a binary).
+- 21 line 8: the ledger is tested; "no inherited permissions" after a unit exchange needs a link from scene unit slots to bench binding placements, which does not exist.
+- Authoring 99: 9 of its 17 named tests are missing (bridge_from_blank, bench_source, divider_tolerance, bench_scope, bench_limits, detail_transfer, detail_budget, blink_drift, drive_rail), and it covers every named test in 01–23.

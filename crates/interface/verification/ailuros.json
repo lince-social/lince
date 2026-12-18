@@ -1979,10 +1979,27 @@
       }
      },
      "positive": "3 placements, 3 plated component holes, 1 via, 3 groups and zero readback findings",
-     "failure": "no material and no recorded inspection block publication",
+     "failure": "no recorded inspection blocks publication; a bare board asks no 06 material",
      "expected": "(3, 3, 1, 3), 7 terminals in 3 islands, J1 top and R1, R2 bottom",
      "independent": "the accepted .kicad_pcb reconstructed apart from the exported IPC-2581C bytes",
      "units": "placements, holes, groups",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "A mount lists each part from 04 with the material revision 06 assigned it, and an unassigned part blocks release",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "a_mount_lists_each_part_with_the_material_06_assigned_it"
+      }
+     },
+     "positive": "mechanical/plate.json reads steel at revision 1 once 06 assigns steel@1",
+     "failure": "with no assignment the plate reads no material assigned and blocks release",
+     "expected": "mechanical/plate.json: steel at revision 1",
+     "independent": "the assignment written through materials/library.json as Accept material writes it",
+     "units": "none",
      "tolerance": "exact",
      "evidence": "the test output"
     },
@@ -2026,7 +2043,7 @@
      "test": {
       "case": "ailuros_delivery"
      },
-     "positive": "each Delivery line states its section",
+     "positive": "each Delivery line states its section, and the mount reads a new part's steel@1 after 06 assigns it while the unassigned plate blocks",
      "failure": "an unknown kind is refused by name",
      "expected": "3 placements · 3 holes · 1 via · 3 groups · 0 findings",
      "independent": "worked by hand from the example board",
@@ -2034,8 +2051,83 @@
      "tolerance": "exact",
      "evidence": "the drive report and the case journal"
     }
-   ],
-   "open": "materials wait on 06 line 6 (assign a material revision to a region); until then every region reads no material assigned and blocks release"
+   ]
+  },
+  {
+   "item": "19-manufacturing.lingua#a21a59be52f4",
+   "record": "r_8PCBTNAT5R9KX8EW7QZ1AE1V76",
+   "action": "Test workshop_delivery on the example: counts, a mirrored placement or a source changed after review blocks publication, and the last accepted delivery is restored",
+   "module": "crates/interface/src/driver/ailuros_project/delivery/accepted.rs",
+   "ui": "Workspace → Ailuros Project Castle → Project → Prepare handoff; Delivery → Inspection step, Inspection observed, Record inspection, Publish delivery, Restore delivery; Board → Part, Flip part, Move part",
+   "capability": "manufacturing delivery, independent IPC-2581C readback and the accepted release under release/",
+   "fixture": "institute/trails/ailuros/examples/Divider.ailuros sha256 87b2eb360c14fefef2fae6db0d7b3d26e1af71e382b222c7fea16ec662c9abe3",
+   "claims": [
+    {
+     "claim": "The board delivery reads back three placements, three plated component holes, one via and three connected groups; a reflected R1 and a broken path fail with the summaries matched; a flipped R1 or a turned R2 after review blocks publication and the last accepted delivery is restored",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "workshop_delivery"
+      }
+     },
+     "positive": "(3, 3, 1, 3), seven pads at their hand-worked centres, published under release/ with its record",
+     "failure": "R1 reflected relative to the accepted layout and the board inspected at another digest block publication; nothing under release/ changes",
+     "expected": "J1 (10, 5) top, R1 (21, 5) and R2 (30, 7.54) bottom; 1, 1, 1 and 0.4 mm drills; VIN, SENSE, RET",
+     "independent": "the page's KiCad script values and the example board worked by hand",
+     "units": "placements, holes, groups, mm",
+     "tolerance": "0.001 mm for positions; counts exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Each inspection entry is judged against its acceptance, and an entry that is no measurement is refused",
+     "kind": "calculation",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "an_inspection_entry_is_judged_against_its_acceptance"
+      }
+     },
+     "positive": "3, 0 · J1 top, R1 bottom, R2 back · drills within ±0.08 mm · two positive gaps",
+     "failure": "an open, a short, a reflected R1, a missing or oversize drill and a closed gap fail",
+     "expected": "3 groups, 4 drills, every gap positive",
+     "independent": "the example board worked by hand",
+     "units": "groups, mm",
+     "tolerance": "±0.08 mm for drills",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "The accepted delivery is saved with the project, reopened by its registered families and restored intact",
+     "kind": "process",
+     "test": {
+      "rust": {
+       "file": "crates/interface/src/driver/ailuros_project/delivery/tests.rs",
+       "name": "the_accepted_delivery_is_saved_reopened_and_restored"
+      }
+     },
+     "positive": "the reopened record equals the accepted one and its file is intact",
+     "failure": "a missing or altered release file refuses the restore",
+     "expected": "release-ipc2581 and release-record families; 1 file intact",
+     "independent": "the record written before the save",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the test output"
+    },
+    {
+     "claim": "Through the installed controls, inspection is recorded, the delivery is published, a flip or a turn after review is refused and the last accepted delivery is restored",
+     "kind": "authoring",
+     "test": {
+      "case": "ailuros_workshop_delivery"
+     },
+     "positive": "Published … release/divider.xml with its record release/delivery.json",
+     "failure": "R1 on the bottom face is reflected relative to the accepted layout; the board was inspected at another digest",
+     "expected": "3 placements · 3 holes · 1 via · 3 groups · 1 accepted in all",
+     "independent": "worked by hand from the example board",
+     "units": "none",
+     "tolerance": "exact",
+     "evidence": "the drive report and the case journal"
+    }
+   ]
   }
  ]
 }

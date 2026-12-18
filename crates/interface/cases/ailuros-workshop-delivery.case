@@ -1,0 +1,113 @@
+# Ailuros 19 · `workshop_delivery` through the installed controls (`19-manufacturing.lingua`: "Test
+# `workshop_delivery` with the example below. Require three placements, three plated component
+# holes, one via and the three connected groups. Mirror the bottom placement or change the source
+# after review and block publication. Restore the last accepted delivery.").
+#
+# Worked by hand from the published divider (the page's script and `ailuros-board-edit.case`): J1
+# on the front, R1 and R2 on the back; three plated 1 mm component holes and one 0.4 mm via; three
+# connected groups VIN, SENSE and RET. The recipient's inspection records those numbers. A bare
+# board is no region from 04, so no 06 material is asked of it.
+case ailuros_workshop_delivery
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Workshop delivery"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Workshop delivery*"
+wait for label "Delivery accepted" in "Ailuros Project" value "No delivery accepted yet: *"
+
+# Review: the board delivery reads back three placements, three plated component holes, one via
+# and three connected groups, agreeing with the accepted layout in one frame.
+click button "Prepare handoff" in "Ailuros Project"
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 3 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery inspection" in "Ailuros Project" value "continuity: *3 group(s) continuous, zero unintended joins · no recorded observation | faces: *J1 top, R1 bottom, R2 bottom · no recorded observation | drills: *finished diameters 1, 1, 1, 0.4 mm, each within ±0.08 mm · no recorded observation"
+
+# Uninspected, nothing is published and nothing is written.
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not published: 3 reason(s) block it: *continuity has no recorded observation*Nothing was written and editing stays available. No delivery has been accepted in this project yet."
+
+# A wrong entry is refused; an open is recorded and blocks; the right observations hold.
+click field "Inspection step" in "Ailuros Project"
+type "continuity"
+click field "Inspection observed" in "Ailuros Project"
+type "3"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Nothing recorded: continuity takes two whole numbers*"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
+type "2, 0"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded continuity in evidence/inspection/continuity.json: observed 2 continuous group(s) and 0 unintended join(s) where the delivery needs 3 and none. It does not meet *"
+wait for label "Delivery blocked" in "Ailuros Project" value "*continuity: observed 2 continuous group(s)*"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
+type "3, 0"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded continuity in evidence/inspection/continuity.json: 3 continuous group(s) and no unintended join. It meets * and the step holds."
+click field "Inspection step" in "Ailuros Project"
+key Ctrl+A
+type "faces"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
+type "J1 top, R1 bottom, R2 bottom"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded faces in *the step holds."
+click field "Inspection step" in "Ailuros Project"
+key Ctrl+A
+type "drills"
+click field "Inspection observed" in "Ailuros Project"
+key Ctrl+A
+type "1, 1, 1, 0.4"
+click button "Record inspection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recorded drills in *the step holds."
+wait for label "Delivery blocked" in "Ailuros Project" value "publishable: nothing blocks this delivery"
+
+# Published: the exported bytes and the record, under release/.
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Published board electronics/divider.kicad_pcb at revision *: release/divider.xml with its record release/delivery.json · set * · accepted * · 1 accepted in all. *"
+wait for label "Delivery accepted" in "Ailuros Project" value "board electronics/divider.kicad_pcb at revision * · accepted * · set * · 1 file(s) intact under release/ · 1 accepted in all · its sources are unchanged since"
+wait for label "Delivery blocked" in "Ailuros Project" value "published: the recipient holds this delivery, accepted * · its sources are unchanged since"
+
+# Mirror the bottom placement after review: Flip part turns R1 onto the front. Publication is
+# blocked by name and writes nothing; editing goes on.
+click button "Prepare handoff" in "Ailuros Project"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R1"
+click button "Flip part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Flip R1 onto the * · 1 source(s) restaged: electronics/divider.kicad_pcb · *"
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not published: * reason(s) block it: *electronics/divider.kicad_pcb was inspected at *R1 on the bottom face is reflected relative to the accepted layout*Nothing was written and editing stays available. The last accepted delivery, board electronics/divider.kicad_pcb at revision * accepted *, stays under release/ unchanged."
+wait for label "Delivery accepted" in "Ailuros Project" value "* · 1 file(s) intact under release/ · 1 accepted in all · the project has changed since: electronics/divider.kicad_pcb"
+
+# Restore the last accepted delivery.
+click button "Restore delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restored the last accepted delivery: board electronics/divider.kicad_pcb at revision *, accepted * · set * · 1 file(s) intact under release/ · the project has changed since: electronics/divider.kicad_pcb. Editing stays available."
+wait for label "Delivery readback" in "Ailuros Project" value "3 placement(s) · 3 plated component hole(s) · 1 via(s) · 3 connected group(s) · 3 island(s) · 0 finding(s) · agrees with the accepted layout in one frame"
+wait for label "Delivery blocked" in "Ailuros Project" value "published: the recipient holds this delivery, accepted * · the project has changed since: electronics/divider.kicad_pcb"
+
+# Change the source after review: Undo the flip, review again, then turn R2 where it stands.
+click button "Undo" in "Ailuros Project"
+click button "Prepare handoff" in "Ailuros Project"
+click field "Part" in "Ailuros Project"
+key Ctrl+A
+type "R2"
+click field "Move X" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click field "Move Y" in "Ailuros Project"
+key Ctrl+A
+type "7.54"
+click field "Turn" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click button "Move part" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Move R2 to (30, 7.54) mm · 1 source(s) restaged: electronics/divider.kicad_pcb · *"
+click button "Publish delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not published: * reason(s) block it: *electronics/divider.kicad_pcb was inspected at *stays under release/ unchanged."
+click button "Restore delivery" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Restored the last accepted delivery: *1 file(s) intact under release/*"
+wait for label "Delivery accepted" in "Ailuros Project" value "* · 1 accepted in all · the project has changed since: electronics/divider.kicad_pcb"

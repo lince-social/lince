@@ -15,17 +15,24 @@
 //!   A footprint whose pads come back on the other face is a mirrored placement.
 //! - **Parts.** Counted from occurrences ([`release::resolve_quantities`]): the board's
 //!   placements by footprint and value, the assembly's occurrences by design.
-//! - **Materials.** Read through [`assigned`], the one seam to 06's material assignment. Until 06
-//!   assigns a revision to a region, every region shows "no material assigned" and blocks release.
+//! - **Materials.** Each region from 04 the delivery carries, a part `mechanical/<part>.json`,
+//!   with the revision 06 assigned it, read through [`assigned`]. A mount, kit or programmed unit
+//!   carries the assembly's mechanical occurrences, or every part of the project when it has no
+//!   assembly. A part with no material says so and blocks release. A bare board is no 04 region:
+//!   its laminate and copper are its stack (11), so it lists no 06 material.
 //! - **Tolerances.** The housing opening's fit (05: the plug within the opening) and every mate's
 //!   linear and angular play.
 //! - **Inspection.** One step per check the recipient performs (continuity, faces, drills, fit,
-//!   firmware). A step holds evidence only when `evidence/inspection/<id>.json` is staged; until
+//!   firmware). `Record inspection` keeps what a step observed as evidence and the step holds only
+//!   while that observation meets its acceptance on the reviewed sources ([`inspection`]); until
 //!   then it blocks publication, and editing stays available.
 //! - **Dependencies.** The verified review's release blocks for the revision.
 //!
-//! Nothing is written: the prepared delivery is kept in this process ([`keep`]) and its status
-//! lines re-read the project each turn, so a source changed after preparation shows as changed.
+//! Preparing writes nothing: the prepared delivery is kept in this process ([`keep`]) and its
+//! status lines re-read the project each turn, so a source changed after preparation shows as
+//! changed, and a part turned onto the other face since review shows as a reflected placement.
+//! `Publish delivery` writes the reviewed delivery under `release/` only when nothing blocks it,
+//! and `Restore delivery` brings the last accepted one back ([`accepted`]).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,7 +51,9 @@ use lince_ailuros_project::session::{Session, revision_of};
 use lince_ailuros_project::{ProjectId, RevisionId};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
+use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::world::World;
+use lince_controls::look;
 use lince_ecad::fabrication::export_ipc2581;
 use lince_ecad::fabrication_review::ReadLimits;
 use lince_ecad::kicad::board::BoardFile;
@@ -53,7 +62,10 @@ use lince_ecad::kicad::layout;
 use lince_scene::doc::Document;
 use lince_scene::ids::SlotId;
 
-use super::{Castle, group, value};
+use super::{Castle, caption, group, value};
+
+pub(crate) mod accepted;
+pub(crate) mod inspection;
 
 const ELECTRONICS: &str = "electronics/";
 const MECHANICAL: &str = "mechanical/";
@@ -80,6 +92,8 @@ pub(crate) struct Prepared {
     pub(crate) materials: Vec<(String, Option<MaterialUse>)>,
     /// The reference designators of each footprint UUID, for the parts list.
     pub(crate) references: BTreeMap<String, String>,
+    /// What each inspection step's observation is judged against, from the accepted layout.
+    pub(crate) expected: inspection::Expected,
 }
 
 thread_local! {
@@ -87,9 +101,11 @@ thread_local! {
     static PREPARED: RefCell<BTreeMap<String, Prepared>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-/// Keep `prepared` as the project's current delivery preview.
+/// Keep `prepared` as the project's current delivery preview, in place of any accepted delivery
+/// the panel was showing.
 pub(crate) fn keep(project: &ProjectId, prepared: Prepared) {
     PREPARED.with(|held| held.borrow_mut().insert(project.0.clone(), prepared));
+    accepted::show(project, false);
 }
 
 /// The project's last prepared delivery, if any.
@@ -102,13 +118,17 @@ pub(crate) fn revision(session: &Session) -> RevisionId {
     revision_of(session.project(), session.entry(), session.sources())
 }
 
-/// The 06 material assignment of `region`, read through this one function.
-///
-/// 06 has no assignment of a material revision to a region yet (`06-materials.lingua`, "Assign a
-/// revision to a region from 04"), so no region has one and each says so. When 06 lands, this
-/// reads its assignment and nothing else here changes.
-pub(crate) fn assigned(_session: &Session, _region: &str) -> Option<MaterialUse> {
-    None
+/// The 06 material assignment of `region` (a part, `mechanical/<part>.json`), read through this
+/// one function: the revision `materials/library.json` assigns it now (`06-materials.lingua`,
+/// "Assign a revision to a region from 04"), or `None` when it has none.
+pub(crate) fn assigned(session: &Session, region: &str) -> Option<MaterialUse> {
+    super::part::materials::material_of(session, region)
+}
+
+/// Whether `path` is a part, a region from 04 (`mechanical/<part>.json`), and not the housing
+/// opening 05 keeps beside the parts.
+fn is_part(path: &str) -> bool {
+    path != OPENING && lince_specimen::properties::library::valid_region(path)
 }
 
 /// The project's boards, by package path.
@@ -191,6 +211,14 @@ pub(crate) fn target(
     }
 }
 
+/// The face a KiCad placement sits on, as the delivery names it.
+fn face(side: lince_ecad::kicad::Side) -> Side {
+    match side {
+        lince_ecad::kicad::Side::Front => Side::Top,
+        lince_ecad::kicad::Side::Back => Side::Bottom,
+    }
+}
+
 /// A drill's finished diameter in millimetres; a slot by its narrower side.
 fn drill_mm(hole: &DrillHole) -> f64 {
     let nm = match hole {
@@ -226,10 +254,7 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
         };
         references.insert(placement.uuid.as_str(), reference);
         placements += 1;
-        let side = match placement.side {
-            lince_ecad::Side::Bottom => Side::Bottom,
-            _ => Side::Top,
-        };
+        let side = face(placement.side);
         for pad in &placement.footprint.pads {
             let plated = pad.kind == PadKind::ThruHole;
             if let Some(drill) = &pad.drill {
@@ -295,6 +320,8 @@ pub(crate) fn accepted(board: &BoardFile) -> Result<ReadbackResult, String> {
 /// One board's IPC-2581C bytes and their independent readback against the accepted layout.
 struct Board {
     bytes: Vec<u8>,
+    /// What the accepted `.kicad_pcb` reconstructs to on its own.
+    expected: ReadbackResult,
     observed: ReadbackResult,
     findings: Vec<Finding>,
     placements: Vec<PlacementCheck>,
@@ -322,10 +349,7 @@ fn read_board(name: &str, board: &BoardFile) -> Result<Board, String> {
         let Some(reference) = placement.reference() else {
             continue;
         };
-        let side = match placement.side {
-            lince_ecad::Side::Bottom => Side::Bottom,
-            _ => Side::Top,
-        };
+        let side = face(placement.side);
         let prefix = format!("{reference}.");
         let mirrored = expected
             .geometry
@@ -341,6 +365,7 @@ fn read_board(name: &str, board: &BoardFile) -> Result<Board, String> {
     }
     Ok(Board {
         bytes,
+        expected,
         observed,
         findings,
         placements,
@@ -360,22 +385,66 @@ fn assembly(doc: &Document) -> Option<(SlotId, Members)> {
     Some((slot, members))
 }
 
-/// An observation recorded for inspection step `id`, when one is staged.
-fn observation(session: &Session, id: &str) -> Option<ObjectRef> {
-    let path = format!("{INSPECTION}{id}.json");
-    session.bytes_of(&path)?;
-    ObjectRef::source(session.project(), &path).ok()
-}
-
-/// One inspection step, holding its staged observation when there is one.
-fn step(session: &Session, id: &str, what: &str, method: &str, acceptance: String) -> InspectionStep {
+/// One inspection step. Its evidence is judged once the whole delivery is known
+/// ([`inspection::held`]).
+fn step(id: &str, what: &str, method: &str, acceptance: String) -> InspectionStep {
     InspectionStep {
         id: id.to_owned(),
         what: what.to_owned(),
         method: method.to_owned(),
         acceptance,
-        evidence: observation(session, id),
+        evidence: None,
     }
+}
+
+/// The installation record of the project's first firmware folder, when it saw the unit start the
+/// image (14): the firmware step's evidence. A record with no boot line holds nothing.
+pub(crate) fn started(session: &Session) -> Result<ObjectRef, String> {
+    let Some(folder) = firmware_folders(session).into_iter().next() else {
+        return Err("the project keeps no firmware".to_owned());
+    };
+    let record = format!("{FIRMWARE}{folder}/{}", firmware_records::INSTALLATION);
+    let Some(bytes) = session.bytes_of(&record) else {
+        return Err(format!(
+            "no installation record ({record}): install the unit, and its boot line is the \
+             observation"
+        ));
+    };
+    let installed =
+        firmware_records::read_installation(&record, bytes).map_err(|e| e.to_string())?;
+    match installed.started {
+        Some(line) if !line.trim().is_empty() => {
+            ObjectRef::source(session.project(), &record).map_err(|e| e.to_string())
+        }
+        _ => Err(format!(
+            "{record} shows no boot line: the unit was not seen starting the image"
+        )),
+    }
+}
+
+/// Where each referenced part sits now, read from the current bytes of every board the delivery
+/// inspected.
+fn faces_now(session: &Session, sources: &[SourceCheck]) -> BTreeMap<String, Side> {
+    let mut faces = BTreeMap::new();
+    for source in sources {
+        let path = source.path.as_str();
+        if !path.ends_with(".kicad_pcb") {
+            continue;
+        }
+        let Some(bytes) = session.bytes_of(path) else {
+            continue;
+        };
+        let name = path.strip_prefix(ELECTRONICS).unwrap_or(path);
+        let Ok(file) = BoardFile::parse(name, bytes) else {
+            continue;
+        };
+        for placement in file.placements() {
+            if let Some(reference) = placement.reference() {
+                faces.insert(reference.to_owned(), face(placement.side));
+            }
+        }
+    }
+    faces
 }
 
 /// Build the delivery of `typed` (or of the selection) from the project as it stands. Nothing is
@@ -413,7 +482,7 @@ pub(crate) fn prepare(
     let mut occurrences = Vec::new();
     let mut parts_of: BTreeMap<ObjectKey, String> = BTreeMap::new();
     let mut regions: Vec<String> = Vec::new();
-    let mut expected_groups = Vec::new();
+    let mut expected = inspection::Expected::default();
 
     for path in &with_boards {
         let bytes = session
@@ -423,7 +492,6 @@ pub(crate) fn prepare(
         let file = BoardFile::parse(name, bytes).map_err(|e| format!("{path} does not read: {e}"))?;
         inspected.insert(path.clone());
         inspected.extend(sheets.iter().cloned());
-        regions.push(path.clone());
         for placement in file.placements() {
             let Some(reference) = placement.reference() else {
                 continue;
@@ -464,7 +532,15 @@ pub(crate) fn prepare(
                 delivery
                     .files
                     .insert(out, Produced::new(read.bytes, inputs, PRODUCER, &at));
-                expected_groups.push(read.observed.groups);
+                expected.groups += read.expected.geometry.islands.len();
+                expected
+                    .drills
+                    .extend(read.expected.geometry.drills.iter().map(|d| d.diameter_mm));
+                expected.faces.extend(
+                    read.placements
+                        .iter()
+                        .map(|p| (p.reference.clone(), p.side)),
+                );
                 findings.extend(read.findings);
                 delivery.placements.extend(read.placements);
                 delivery.readback = Some(read.observed);
@@ -479,11 +555,18 @@ pub(crate) fn prepare(
             ObjectRef::new(project.clone(), Vec::new(), Discipline::Assembly, key)
                 .map_err(|e| e.to_string())?,
         );
-        if design.starts_with(MECHANICAL) {
+        if is_part(design) {
             regions.push(design.clone());
         }
         if session.bytes_of(design).is_some() {
             inspected.insert(design.clone());
+        }
+    }
+    // A mount with no assembly is the project's parts themselves.
+    if kind != DeliveryKind::Board && members.is_empty() {
+        for path in session.sources().keys().filter(|path| is_part(path)) {
+            regions.push(path.clone());
+            inspected.insert(path.clone());
         }
     }
     let of = |object: &ObjectRef| parts_of.get(&object.key).cloned();
@@ -545,13 +628,14 @@ pub(crate) fn prepare(
 
     // Inspection steps the recipient performs.
     if !with_boards.is_empty() {
-        let groups: usize = expected_groups.iter().sum();
         delivery.inspection.push(step(
-            session,
             "continuity",
             "every connected group is continuous and no other pair is joined",
             "continuity test between every pair of terminals against the inspection plan",
-            format!("{groups} group(s) continuous, zero unintended joins"),
+            format!(
+                "{} group(s) continuous, zero unintended joins",
+                expected.groups
+            ),
         ));
         let faces: Vec<String> = delivery
             .placements
@@ -559,19 +643,25 @@ pub(crate) fn prepare(
             .map(|p| format!("{} {}", p.reference, p.side))
             .collect();
         delivery.inspection.push(step(
-            session,
             "faces",
             "each part sits on its accepted face, unreflected",
             "visual inspection against the assembly drawing",
             faces.join(", "),
         ));
+        let mut diameters = expected.drills.clone();
+        diameters.sort_by(|a, b| b.total_cmp(a));
+        let diameters: Vec<String> = diameters.iter().map(|d| d.to_string()).collect();
         let drills = delivery
             .readback
             .as_ref()
             .map(|r| format!("{} plated component hole(s), {} via(s)", r.component_holes, r.vias))
             .unwrap_or_else(|| "every drill of the accepted layout".to_owned());
+        let drills = format!(
+            "{drills} · finished diameters {} mm, each within ±{} mm",
+            diameters.join(", "),
+            inspection::DRILL_TOLERANCE_MM
+        );
         delivery.inspection.push(step(
-            session,
             "drills",
             "drill diameters and plating",
             "pin gauge and visual check of each barrel",
@@ -580,7 +670,6 @@ pub(crate) fn prepare(
     }
     if kind != DeliveryKind::Board && session.bytes_of(OPENING).is_some() {
         delivery.inspection.push(step(
-            session,
             "fit",
             "the plug passes the housing opening",
             "feeler gauge on each side of the plug in the opening",
@@ -593,8 +682,7 @@ pub(crate) fn prepare(
         delivery.firmware = firmware(session, &project)?;
         if delivery.firmware.is_some() {
             delivery.inspection.push(step(
-                session,
-                "firmware",
+                inspection::FIRMWARE,
                 "the unit starts the delivered image",
                 "boot log read on the bench supply",
                 "the application start line".to_owned(),
@@ -618,6 +706,10 @@ pub(crate) fn prepare(
             })
         })
         .collect();
+    // Each step holds only on an observation recorded against these very sources.
+    for step in &mut delivery.inspection {
+        step.evidence = inspection::held(session, &step.id, &delivery.sources, &expected).ok();
+    }
     let target = match (&kind, &board) {
         (DeliveryKind::Board, Some(board)) => format!("board {board}"),
         _ => format!("{kind} of project {}", project.0),
@@ -629,6 +721,7 @@ pub(crate) fn prepare(
         unread,
         materials,
         references,
+        expected,
     })
 }
 
@@ -680,13 +773,33 @@ fn firmware(session: &Session, project: &ProjectId) -> Result<Option<Firmware>, 
     }))
 }
 
-/// The delivery with each inspected source's digest as the project holds it now.
+/// The delivery as the project holds it now: each inspected source's digest, each part that has
+/// been turned onto the other face since review marked as a reflected placement, and each
+/// inspection step holding only on an observation that is current and meets its acceptance.
 pub(crate) fn current(session: &Session, prepared: &Prepared) -> Delivery {
     let mut delivery = prepared.delivery.clone();
     for check in &mut delivery.sources {
         check.found = session
             .bytes_of(check.path.as_str())
             .map_or_else(|| "absent".to_owned(), release::digest);
+    }
+    let faces = faces_now(session, &prepared.delivery.sources);
+    for placement in &mut delivery.placements {
+        if faces
+            .get(&placement.reference)
+            .is_some_and(|now| *now != placement.side)
+        {
+            placement.mirrored = true;
+        }
+    }
+    for step in &mut delivery.inspection {
+        step.evidence = inspection::held(
+            session,
+            &step.id,
+            &prepared.delivery.sources,
+            &prepared.expected,
+        )
+        .ok();
     }
     delivery
 }
@@ -708,6 +821,18 @@ pub(crate) fn blocking(session: &Session, prepared: &Prepared) -> Vec<String> {
     }
     reasons.extend(prepared.findings.iter().map(|f| format!("readback: {}", f.text)));
     reasons.extend(prepared.unread.iter().map(|why| format!("readback: {why}")));
+    // An observation that is recorded and does not hold says why, beside its missing check.
+    for step in delivery.inspection.iter().filter(|s| s.evidence.is_none()) {
+        if let Err(why) = inspection::held(
+            session,
+            &step.id,
+            &prepared.delivery.sources,
+            &prepared.expected,
+        ) && why != inspection::NOT_RECORDED
+        {
+            reasons.push(format!("{}: {why}", step.id));
+        }
+    }
     reasons
 }
 
@@ -771,7 +896,14 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
                 s.acceptance,
                 match &s.evidence {
                     Some(evidence) => format!("observed in {evidence}"),
-                    None => "no recorded observation".to_owned(),
+                    None => inspection::held(
+                        session,
+                        &s.id,
+                        &prepared.delivery.sources,
+                        &prepared.expected,
+                    )
+                    .err()
+                    .unwrap_or_else(|| inspection::NOT_RECORDED.to_owned()),
                 }
             )
         })
@@ -844,7 +976,14 @@ pub(crate) fn lines(session: &Session, prepared: &Prepared) -> Vec<(&'static str
             ),
         ),
         ("Delivery parts", none(parts)),
-        ("Delivery materials", none(materials)),
+        (
+            "Delivery materials",
+            if prepared.materials.is_empty() && delivery.kind == DeliveryKind::Board {
+                "no 04 region: a bare board's laminate and copper are its stack (11)".to_owned()
+            } else {
+                none(materials)
+            },
+        ),
         ("Delivery tolerances", none(tolerances)),
         ("Delivery inspection", none(inspection)),
         ("Delivery readback", readback),
@@ -867,29 +1006,56 @@ pub(crate) fn summary(session: &Session, prepared: &Prepared) -> String {
     )
 }
 
-/// The `Delivery` group: one status line per section of the prepared delivery.
+/// The section names of the Delivery group, in the order [`lines`] states them.
+pub(crate) const SECTIONS: [&str; 9] = [
+    "Delivery target",
+    "Delivery parts",
+    "Delivery materials",
+    "Delivery tolerances",
+    "Delivery inspection",
+    "Delivery readback",
+    "Delivery dependencies",
+    "Delivery preview",
+    "Delivery blocked",
+];
+
+/// A typed field with its caption above it.
+fn field(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
+    let column = look::column(w, row, 2.);
+    caption(w, column, name);
+    look::input(
+        w,
+        column,
+        LayoutStyle::default().w(Sizing::Fixed(width)),
+        name,
+        "",
+        200,
+    )
+}
+
+/// The `Delivery` group: one status line per section of the prepared delivery, or of the accepted
+/// delivery once it is published or restored; the accepted delivery's own line; `Record
+/// inspection`, `Publish delivery` and `Restore delivery`.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Delivery");
-    for (at, name) in [
-        "Delivery target",
-        "Delivery parts",
-        "Delivery materials",
-        "Delivery tolerances",
-        "Delivery inspection",
-        "Delivery readback",
-        "Delivery dependencies",
-        "Delivery preview",
-        "Delivery blocked",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (at, name) in SECTIONS.into_iter().enumerate() {
         let v = view.clone();
         value(w, section, name, move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("No project opened.");
             };
             let _ = w.get(shared.turn);
+            let session = shared.session.borrow();
+            if accepted::showing(&shared.project)
+                && let Ok(Some(record)) = accepted::read(&session)
+            {
+                let text = accepted::lines(&session, &record)
+                    .into_iter()
+                    .nth(at)
+                    .map(|(_, text)| text)
+                    .unwrap_or_default();
+                return Arc::from(text);
+            }
             let Some(prepared) = last(&shared.project) else {
                 return Arc::from(if at == 0 {
                     "No delivery prepared: press Prepare handoff."
@@ -897,13 +1063,98 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     ""
                 });
             };
-            let session = shared.session.borrow();
             let text = lines(&session, &prepared)
                 .into_iter()
                 .nth(at)
                 .map(|(_, text)| text)
                 .unwrap_or_default();
             Arc::from(text)
+        });
+    }
+    {
+        let v = view.clone();
+        value(w, section, "Delivery accepted", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("No project opened.");
+            };
+            let _ = w.get(shared.turn);
+            let session = shared.session.borrow();
+            Arc::from(accepted::summary(&session))
+        });
+    }
+
+    // What a step observed, kept as evidence and judged against its acceptance.
+    let row = look::wrap_row(w, section);
+    let step = field(w, row, "Inspection step", 90.);
+    let observed = field(w, row, "Inspection observed", 220.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Record inspection", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before recording an inspection.");
+            };
+            let id = look::field_text(w, step);
+            let text = look::field_text(w, observed);
+            let said = match last(&shared.project) {
+                _ if accepted::showing(&shared.project) => Err(
+                    "the panel shows the accepted delivery: press Prepare handoff for the delivery \
+                     to inspect"
+                        .to_owned(),
+                ),
+                None => Err(
+                    "no delivery is prepared: press Prepare handoff, then record what each step \
+                     observed"
+                        .to_owned(),
+                ),
+                Some(prepared) => {
+                    let mut session = shared.session.borrow_mut();
+                    inspection::record(&mut session, &prepared, &id, &text)
+                }
+            };
+            match said {
+                Ok(said) => {
+                    *shared.work.contents.borrow_mut() =
+                        super::project::staged_contents(&shared.session.borrow());
+                    shared.changed(w);
+                    v.say(w, said);
+                }
+                Err(why) => v.say(w, format!("Nothing recorded: {why}")),
+            }
+        });
+    }
+
+    let row = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        look::button(w, row, "Publish delivery", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before publishing a delivery.");
+            };
+            let published = {
+                let mut session = shared.session.borrow_mut();
+                accepted::publish(&mut session, &shared.project)
+            };
+            if published.is_ok() {
+                *shared.work.contents.borrow_mut() =
+                    super::project::staged_contents(&shared.session.borrow());
+            }
+            shared.changed(w);
+            match published {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Restore delivery", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before restoring a delivery.");
+            };
+            let restored = accepted::restore(&shared.session.borrow(), &shared.project);
+            shared.changed(w);
+            match restored {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
         });
     }
 }

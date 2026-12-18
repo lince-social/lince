@@ -42,6 +42,12 @@
 //! path between two pads selected and solved; an estimated path standing for its net until it is
 //! replaced with the extracted elements. The account keeps its network ([`network`]): each loss
 //! where it is for 07, each element between its nodes for 13.
+//!
+//! **The designer's timeline is solved on that network** ([`timeline`]): boot, sensing,
+//! communication, motion, idle and shutdown, each load in its state and the parts that start
+//! together at their peaks, over the declared load and capacity ranges with a fresh and a
+//! degraded pack; the peak current, the minimum rail, the energy per task, the runtime and the
+//! assumptions that dominate them.
 
 pub mod account;
 pub mod board;
@@ -51,6 +57,7 @@ pub mod record;
 pub mod route;
 pub mod saved;
 pub mod schedule;
+pub mod timeline;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -552,202 +559,6 @@ impl Path {
             },
             (None, None) => check::Status::Unrun,
         }
-    }
-}
-
-/// What a phase of operation is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PhaseKind {
-    Boot,
-    Sensing,
-    Communication,
-    Motion,
-    Idle,
-    Shutdown,
-}
-
-/// One interval of the operating timeline.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Phase {
-    pub kind: PhaseKind,
-    pub name: String,
-    pub seconds: f64,
-    /// Its demand, amperes.
-    pub amps: f64,
-    /// The rail voltage it sees, volts.
-    pub rail_v: f64,
-    /// `true` when this phase can begin at the same instant as every other so marked, so their
-    /// demands add rather than alternate.
-    pub simultaneous_start: bool,
-    /// The assumptions this phase's numbers rest on.
-    pub assumptions: Vec<String>,
-}
-
-/// Which phase set each result, and the assumptions behind it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Drivers {
-    pub peak: Option<String>,
-    pub min_rail: Option<String>,
-    pub energy: Option<String>,
-    /// Phase name to its assumptions.
-    pub assumptions: BTreeMap<String, Vec<String>>,
-}
-
-/// What a timeline costs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Budget {
-    /// The greatest instantaneous demand, amperes, including simultaneous starts.
-    pub peak_a: f64,
-    /// The least rail voltage any phase sees, volts.
-    pub min_rail_v: f64,
-    /// The energy the whole timeline costs, joules.
-    pub energy_j: f64,
-    /// How long the timeline covers, seconds: the duration the energy was taken over.
-    pub seconds: f64,
-    /// Estimated runtime, seconds. `None` until a usable capacity is stated: an unknown capacity
-    /// stays visible rather than becoming an optimistic number.
-    pub runtime_s: Option<f64>,
-    /// Which phase set each result, so [`Budget::dominant`] can name their assumptions.
-    pub drivers: Drivers,
-    /// The energy each task costs, joules, by phase name.
-    pub per_task_j: BTreeMap<String, f64>,
-}
-
-impl Budget {
-    /// The assumptions that dominate the result: those of the phase that set the peak, the one
-    /// that set the minimum rail and the one that contributed the most energy, in that order,
-    /// each named once.
-    pub fn dominant(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for phase in [
-            &self.drivers.peak,
-            &self.drivers.min_rail,
-            &self.drivers.energy,
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if let Some(assumptions) = self.drivers.assumptions.get(phase) {
-                for assumption in assumptions {
-                    if !out.contains(assumption) {
-                        out.push(assumption.clone());
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// The runtime over declared ranges, seconds: `[shortest, longest]`.
-    ///
-    /// The shortest takes the least usable capacity, reduced by `degraded_fraction` as a worn or
-    /// cold pack delivers, under the heaviest declared load scale; the longest takes the most
-    /// usable capacity of a new pack under the lightest. `None` when the timeline draws nothing
-    /// or a range is not a range of positive values: an unknown runtime stays visible.
-    pub fn runtime_over(
-        &self,
-        load_scale: [f64; 2],
-        usable_j: [f64; 2],
-        degraded_fraction: f64,
-    ) -> Option<[f64; 2]> {
-        let ordered = |[low, high]: [f64; 2]| {
-            (low.is_finite() && high.is_finite() && low > 0.0 && low <= high).then_some((low, high))
-        };
-        let (light, heavy) = ordered(load_scale)?;
-        let (least, most) = ordered(usable_j)?;
-        if !(0.0..1.0).contains(&degraded_fraction) || self.energy_j <= 0.0 || self.seconds <= 0.0 {
-            return None;
-        }
-        let average_w = self.energy_j / self.seconds;
-        Some([
-            least * (1.0 - degraded_fraction) / (average_w * heavy),
-            most / (average_w * light),
-        ])
-    }
-
-    /// The same budget with a runtime from a stated usable capacity.
-    ///
-    /// `degraded_fraction` is how much of the pack's energy a worn or cold cell no longer
-    /// delivers: 0.0 is a new pack, 0.2 a pack down to four fifths.
-    pub fn with_capacity(mut self, usable_j: f64, degraded_fraction: f64) -> Budget {
-        let usable = usable_j * (1.0 - degraded_fraction.clamp(0.0, 1.0));
-        let average_w = if self.energy_j > 0.0 && self.seconds > 0.0 {
-            self.energy_j / self.seconds
-        } else {
-            0.0
-        };
-        self.runtime_s = (average_w > 0.0 && usable > 0.0).then_some(usable / average_w);
-        self
-    }
-}
-
-/// The peak, minimum rail, energy and dominating assumptions of an operating timeline.
-///
-/// Phases marked `simultaneous_start` are taken to overlap, so their demands **add**; the peak is
-/// the greater of that sum and the largest single demand. The runtime stays `None` until a
-/// capacity is stated ([`Budget::with_capacity`]).
-pub fn timeline(phases: &[Phase]) -> Budget {
-    let mut drivers = Drivers::default();
-    for phase in phases {
-        drivers
-            .assumptions
-            .insert(phase.name.clone(), phase.assumptions.clone());
-    }
-    let simultaneous: f64 = phases
-        .iter()
-        .filter(|p| p.simultaneous_start)
-        .map(|p| p.amps)
-        .sum();
-    let largest = phases
-        .iter()
-        .max_by(|a, b| a.amps.total_cmp(&b.amps))
-        .map(|p| (p.amps, p.name.clone()));
-    let (peak_a, peak_name) = match largest {
-        Some((amps, _)) if simultaneous > amps => {
-            // The peak belongs to the overlap, so it is recorded under the combined name with
-            // every assumption that made the overlap possible.
-            let name = phases
-                .iter()
-                .filter(|p| p.simultaneous_start)
-                .map(|p| p.name.clone())
-                .collect::<Vec<_>>()
-                .join(" + ");
-            let combined: Vec<String> = phases
-                .iter()
-                .filter(|p| p.simultaneous_start)
-                .flat_map(|p| p.assumptions.clone())
-                .collect();
-            drivers.assumptions.insert(name.clone(), combined);
-            (simultaneous, name)
-        }
-        Some((amps, name)) => (amps, name),
-        None => (0.0, String::new()),
-    };
-    drivers.peak = (!peak_name.is_empty()).then_some(peak_name);
-    let lowest = phases
-        .iter()
-        .min_by(|a, b| a.rail_v.total_cmp(&b.rail_v))
-        .map(|p| (p.rail_v, p.name.clone()));
-    let min_rail_v = lowest.as_ref().map_or(0.0, |(v, _)| *v);
-    drivers.min_rail = lowest.map(|(_, name)| name);
-    let energy_j: f64 = phases.iter().map(|p| p.rail_v * p.amps * p.seconds).sum();
-    drivers.energy = phases
-        .iter()
-        .max_by(|a, b| (a.rail_v * a.amps * a.seconds).total_cmp(&(b.rail_v * b.amps * b.seconds)))
-        .map(|p| p.name.clone());
-    let mut per_task_j: BTreeMap<String, f64> = BTreeMap::new();
-    for phase in phases {
-        *per_task_j.entry(phase.name.clone()).or_default() +=
-            phase.rail_v * phase.amps * phase.seconds;
-    }
-    Budget {
-        peak_a,
-        min_rail_v,
-        energy_j,
-        seconds: phases.iter().map(|p| p.seconds).sum(),
-        runtime_s: None,
-        drivers,
-        per_task_j,
     }
 }
 

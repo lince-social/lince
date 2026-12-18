@@ -45,6 +45,11 @@
 //! ambient; `Account elements` names each with the routes and returns it covers and its revision,
 //! and `Losses by location` says where each loss is. The account is kept as a derived member for
 //! 07 and 13 ([`lince_ailuros_project::power::network`]).
+//!
+//! **The designer's timeline** ([`timeline`]): `State phase`, `State load range`, `State capacity
+//! range` and `State degraded pack` write the timeline into `bench/power.json`; `Report timeline`
+//! solves it on the same network over every corner and shows `Timeline`, `Runtime` and `Dominant
+//! assumptions`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -78,6 +83,7 @@ use super::circuit::{self, kicad_files};
 use super::{Castle, Shared, caption};
 
 mod paths;
+mod timeline;
 
 /// One traced load of one project, with the prediction it keeps.
 pub(crate) struct Traced {
@@ -1320,6 +1326,9 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     // A board's copper: its thickness and material, an estimated path and its replacement, a
     // pad's contact, and a path between two pads calculated.
     paths::controls(w, section, view, ambient);
+
+    // The designer's timeline over its declared ranges, at the same ambient.
+    timeline::controls(w, section, view, ambient);
 }
 
 /// `Set … source limits` from the typed current limit, usable energy, source and temperature

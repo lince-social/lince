@@ -10,7 +10,7 @@ Begin with the interface limits from 02 and connections from 10. In Commodity in
 ## Account for every supply and return
 
 - [/] Follow power from an external supply or removable battery through converters, connectors, conductors and return paths to each load. Capture usable energy, conversion losses, idle draw, startup peaks, temperature dependence and source limits with their evidence. Keep unknown limits visible.
-- [ ] Give the designer timelines for boot, sensing, communication, motion, idle and shutdown. Report peak current, minimum rail voltage, energy per task and estimated runtime over declared load and capacity ranges. Include simultaneous starts and a degraded pack. Show which assumptions dominate the result.
+- [/] Give the designer timelines for boot, sensing, communication, motion, idle and shutdown. Report peak current, minimum rail voltage, energy per task and estimated runtime over declared load and capacity ranges. Include simultaneous starts and a degraded pack. Show which assumptions dominate the result.
 - [/] Turn the estimates in `ecad::routing::inspect` into selectable path calculations. Include cable and contact resistance, vias, copper thickness, material and temperature. Identify the route, return and revision each estimate covers. Split branches into separate elements before solving. Deliver losses by location to 07 and the matching elements to 13. Replacing an estimated path with extracted elements must remove its old resistance.
 - [ ] Check each proposed powered-down swap against polarity, shared reference, voltage ranges, current budgets, isolation and startup order. Identify backfeeding through a signal pin and competing sources. A compatible plug alone cannot establish compatibility.
 

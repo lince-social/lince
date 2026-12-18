@@ -22,7 +22,9 @@
 //! - **an estimated path** ([`PathEstimate`]): one resistance stated for the copper between two
 //!   pads of a board's net, standing for that net's copper until it is replaced with the
 //!   elements extracted from it;
-//! - **a contact on a board pad** ([`PadContact`]): where a lead, a plug or a cable meets a pad.
+//! - **a contact on a board pad** ([`PadContact`]): where a lead, a plug or a cable meets a pad;
+//! - **the designer's timeline** ([`Timeline`]): its phases, each load's declared range, the
+//!   pack's declared capacity range and its degraded state.
 //!
 //! A figure that is not a resistance ([`Figure`]) carries its evidence — measured or estimated,
 //! and where it came from — and, when stated, how it changes with temperature ([`Thermal`]),
@@ -38,6 +40,7 @@ use serde::{Deserialize, Serialize};
 
 use lince_ailuros_package::manifest::Role;
 
+use super::timeline::Timeline;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Resolved};
 use crate::sources::{Family, SourceHandler, Support};
 use crate::{Error, ProjectId};
@@ -563,6 +566,9 @@ pub struct PowerRecord {
     /// In board and pad order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pad_contacts: Vec<PadContact>,
+    /// The designer's timeline: phases, load and capacity ranges and the degraded pack.
+    #[serde(default, skip_serializing_if = "Timeline::is_empty")]
+    pub timeline: Timeline,
 }
 
 impl Default for PowerRecord {
@@ -578,16 +584,17 @@ impl Default for PowerRecord {
             boards: Vec::new(),
             paths: Vec::new(),
             pad_contacts: Vec::new(),
+            timeline: Timeline::default(),
         }
     }
 }
 
-fn refuse(why: String) -> Error {
+pub(super) fn refuse(why: String) -> Error {
     Error::Refused(format!("{PATH}: {why}"))
 }
 
 /// A cited source: some text, on one line, not too long.
-fn source_text(source: &str) -> Result<String, Error> {
+pub(super) fn source_text(source: &str) -> Result<String, Error> {
     let source = source.trim();
     if source.is_empty() {
         return Err(refuse(
@@ -911,7 +918,7 @@ impl PowerRecord {
             }
             source_text(&c.source)?;
         }
-        Ok(())
+        self.timeline.validate(self)
     }
 
     /// The physical copper stated for `board`.
@@ -1332,6 +1339,11 @@ pub static BENCH_POWER: Family = Family {
         "state-estimated-path",
         "replace-estimated-path",
         "set-pad-contact",
+        "state-phase",
+        "remove-phase",
+        "state-load-range",
+        "state-capacity-range",
+        "state-degraded-pack",
     ],
 };
 

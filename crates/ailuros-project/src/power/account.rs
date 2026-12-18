@@ -698,6 +698,26 @@ pub fn account(
     record: &PowerRecord,
     ambient_c: Option<f64>,
 ) -> Result<Account, Error> {
+    account_with(project, bench, boards, record, ambient_c, 0.0)
+}
+
+/// [`account`] with `source_ohms` of internal resistance in series with the source's
+/// open-circuit voltage: a pack that sags as it delivers ([`super::timeline`]'s fresh and
+/// degraded packs). Zero is the ideal source the record states. [`Account::source_watts`] stays
+/// the open-circuit voltage times the source's current, so the internal loss is in it.
+pub fn account_with(
+    project: &ProjectId,
+    bench: Option<(&LayoutDoc, &Contacts)>,
+    boards: &[BoardInput<'_>],
+    record: &PowerRecord,
+    ambient_c: Option<f64>,
+    source_ohms: f64,
+) -> Result<Account, Error> {
+    if !(source_ohms.is_finite() && source_ohms >= 0.0) {
+        return Err(refuse(format!(
+            "{source_ohms} Ω is not a source's internal resistance"
+        )));
+    }
     if bench.is_none() && boards.is_empty() {
         return Err(refuse(
             "the project has neither a bench nor a board to follow power through".to_owned(),
@@ -921,12 +941,17 @@ pub fn account(
         number(&device(&c.input));
         number(&device(&c.input_return));
     }
+    // The source's open-circuit voltage stands behind its internal resistance, when it has one.
+    let internal: Option<Node> = (source_ohms > 0.0).then_some(nodes.len() as Node);
     let node = |at: &At| nodes[at];
 
     // Each group of the network needs its own reference: the source's return, or for an
     // isolated converter the return of its output.
     let mut joined: Sets<Node> = Sets::new();
     joined.join(&node(&rails[0].plus), &0);
+    if let Some(inside) = internal {
+        joined.join(&inside, &0);
+    }
     for w in &active {
         joined.join(&node(&w.a), &node(&w.b));
     }
@@ -981,7 +1006,7 @@ pub fn account(
         for _ in 0..MAX_ROUNDS {
             let mut elements = vec![Element {
                 id: 1,
-                a: node(&rails[0].plus),
+                a: internal.unwrap_or_else(|| node(&rails[0].plus)),
                 b: 0,
                 model: Model::Voltage {
                     volts: supply.volts,
@@ -1026,6 +1051,15 @@ pub fn account(
                     model: Model::Voltage { volts: c.volts },
                 });
                 converter_ids.push((*c, id + 1));
+            }
+            if let Some(inside) = internal {
+                let id = elements.len() as ElementId + 1;
+                elements.push(Element {
+                    id,
+                    a: inside,
+                    b: node(&rails[0].plus),
+                    model: Model::Resistor { ohms: source_ohms },
+                });
             }
             let groups = lince_network_solver::groups(1, 1, &elements, &references)
                 .map_err(|e| refuse(format!("the bench's supply network does not solve: {e:?}")))?;

@@ -3,8 +3,8 @@
 
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::power::{
-    Accounting, Basis, Consumer, Estimate, Path, PathGraph, Phase, PhaseKind, Question, Round,
-    Segment, Timing, energy, lamp_energy, rise_30_70, series_divider, timeline, timing_margin,
+    Accounting, Basis, Consumer, Estimate, Path, PathGraph, Question, Round, Segment, Timing,
+    energy, lamp_energy, rise_30_70, series_divider, timing_margin,
 };
 use lince_ailuros_project::{ProjectId, RevisionId};
 
@@ -210,134 +210,6 @@ fn energy_row() {
     close(joules.value, 18_000.0);
     close(joules.value / 3600.0, 5.0);
     assert_eq!(joules.unit, "J");
-}
-
-/// A timeline over boot, sensing, communication, motion, idle and shutdown, with two
-/// simultaneous starts and a degraded pack.
-#[test]
-fn timeline_peak_and_runtime() {
-    let phases = [
-        Phase {
-            kind: PhaseKind::Boot,
-            name: "boot".to_string(),
-            seconds: 2.0,
-            amps: 0.30,
-            rail_v: 4.90,
-            simultaneous_start: false,
-            assumptions: vec!["cold start inrush ignored".to_string()],
-        },
-        Phase {
-            kind: PhaseKind::Sensing,
-            name: "sensing".to_string(),
-            seconds: 60.0,
-            amps: 0.10,
-            rail_v: 4.95,
-            simultaneous_start: false,
-            assumptions: Vec::new(),
-        },
-        Phase {
-            kind: PhaseKind::Communication,
-            name: "radio".to_string(),
-            seconds: 5.0,
-            amps: 0.20,
-            rail_v: 4.92,
-            simultaneous_start: false,
-            assumptions: Vec::new(),
-        },
-        Phase {
-            kind: PhaseKind::Motion,
-            name: "pod-left".to_string(),
-            seconds: 10.0,
-            amps: 0.80,
-            rail_v: 4.70,
-            simultaneous_start: true,
-            assumptions: vec!["both pods start together".to_string()],
-        },
-        Phase {
-            kind: PhaseKind::Motion,
-            name: "pod-right".to_string(),
-            seconds: 10.0,
-            amps: 0.90,
-            rail_v: 4.60,
-            simultaneous_start: true,
-            assumptions: vec!["degraded pack at 20 % loss".to_string()],
-        },
-        Phase {
-            kind: PhaseKind::Idle,
-            name: "idle".to_string(),
-            seconds: 120.0,
-            amps: 0.01,
-            rail_v: 4.99,
-            simultaneous_start: false,
-            assumptions: Vec::new(),
-        },
-        Phase {
-            kind: PhaseKind::Shutdown,
-            name: "shutdown".to_string(),
-            seconds: 1.0,
-            amps: 0.05,
-            rail_v: 4.98,
-            simultaneous_start: false,
-            assumptions: Vec::new(),
-        },
-    ];
-    let budget = timeline(&phases);
-    close(budget.peak_a, 1.70);
-    close(budget.min_rail_v, 4.60);
-    close(budget.seconds, 208.0);
-    assert!(budget.runtime_s.is_none(), "no capacity is stated yet");
-
-    let dominant = budget.dominant();
-    assert!(
-        dominant.contains(&"both pods start together".to_string()),
-        "the simultaneous start dominates the peak: {dominant:?}"
-    );
-    assert!(
-        dominant.contains(&"degraded pack at 20 % loss".to_string()),
-        "and the degraded pack sets the lowest rail: {dominant:?}"
-    );
-
-    // The energy of each task, at the rail it sees: V × I × t from the table above.
-    for (task, joules) in [
-        ("boot", 2.94),
-        ("sensing", 29.7),
-        ("radio", 4.92),
-        ("pod-left", 37.6),
-        ("pod-right", 41.4),
-        ("idle", 5.988),
-        ("shutdown", 0.249),
-    ] {
-        close(budget.per_task_j[task], joules);
-    }
-    close(budget.energy_j, 122.797);
-
-    // The runtime over the declared ranges: loads 0.8× to 1.2×, 18 kJ to 22 kJ usable, and the
-    // degraded pack at the short end. 122.797 J over 208 s is 0.590370 W on average.
-    let [shortest, longest] = budget
-        .runtime_over([0.8, 1.2], [18_000.0, 22_000.0], 0.20)
-        .expect("declared ranges give a runtime range");
-    close(shortest, 20_326.229);
-    close(longest, 46_580.943);
-    assert!(
-        budget
-            .runtime_over([1.2, 0.8], [18_000.0, 22_000.0], 0.2)
-            .is_none(),
-        "a reversed range is not a range"
-    );
-
-    let with_pack = timeline(&phases).with_capacity(20_000.0, 0.20);
-    let runtime = with_pack
-        .runtime_s
-        .expect("a stated capacity gives a runtime");
-    assert!(runtime > 0.0, "a worn pack still runs for a while");
-    assert!(
-        runtime
-            < timeline(&phases)
-                .with_capacity(20_000.0, 0.0)
-                .runtime_s
-                .expect("new pack"),
-        "a degraded pack runs for less time than a new one"
-    );
 }
 
 /// The 30 % to 70 % rise through a 1 kΩ pull-up: 84.73 ns at 100 pF, 169.46 ns at 200 pF, both

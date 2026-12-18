@@ -50,6 +50,14 @@
 //! drop, own current and delay applied, mates the adapter as metal, and leaves the adapter's
 //! failure modes unverified.
 //!
+//! **A replacement keeps what it replaced** (02, "Replace one part"). Adopting a replacement
+//! ([`Change::Replace`], composed by [`crate::replacement`]) unplugs every mating that named the
+//! replaced placement, makes the candidate's in their place and keeps a [`Replacement`]: the
+//! matings as they stood, the matings made, the placement key and mount that moved, the explicit
+//! contact mapping, the binding records renamed and released. The replaced placement stays in the
+//! design, plugged into nothing, so the previous configuration stays available:
+//! [`Change::Restore`] puts it back while every mating the replacement made still stands.
+//!
 //! | Member | Contents |
 //! | --- | --- |
 //! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics?, terms? }` |
@@ -61,6 +69,7 @@
 //! | `envelopes?` | `{ design, min: [3 metres], max: [3 metres], interior, evidence }`: by design |
 //! | `budgets?` | `{ design, port, limit }`: a host design's budget shared by every occupant on that port |
 //! | `adapters?` | `{ design, host_side, candidate_side, mass, losses?: [limit], delay?, failure_modes? }`: by design |
+//! | `replacements?` | `{ replaced, candidate, through?, previous: [mating], made: [mating], key?, mount?, mapping?: [{ from, to? }], renamed?: [{ from, to }], released?: [binding] }`: by replaced, then candidate |
 //!
 //! A member marked `?` is left out when it is absent or empty, so a file written before it was
 //! described reads and writes back byte for byte. A limit read without a range stays as it was
@@ -973,6 +982,52 @@ impl Lost {
     }
 }
 
+/// One contact mapped explicitly in a replacement: a port of the replaced design, onto a port of
+/// the candidate (`to`) or onto none, released.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mapped {
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// A replacement adopted as a design change: what it changed and what it replaced, so the
+/// previous configuration stays available ([`Change::Restore`]). Nothing physical moved: the
+/// units installed at either placement are the scene's, and stay where they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replacement {
+    /// The placement replaced: it stays in the design, plugged into nothing.
+    #[serde(with = "slot_text")]
+    pub replaced: SlotId,
+    /// The placement fitted in its place.
+    #[serde(with = "slot_text")]
+    pub candidate: SlotId,
+    /// The adapter placement the candidate was fitted through, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "slot_option")]
+    pub through: Option<SlotId>,
+    /// Every mating that named the replaced placement, as it stood.
+    pub previous: Vec<Mating>,
+    /// Every mating the replacement made.
+    pub made: Vec<Mating>,
+    /// The placement key that moved from the replaced placement to the candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Whether the replaced placement's mount moved to the candidate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mount: bool,
+    /// The contacts the builder mapped explicitly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mapping: Vec<Mapped>,
+    /// The binding records renamed under the key, each from its old port to its new one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<Mapped>,
+    /// The binding records whose sheet and layout identities were released, as they stood.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<crate::bindings::Binding>,
+}
+
 /// A replacement trial: what fitting `candidate`'s design in place of `replaces` would meet,
 /// violate and leave unverified, and the functions it would take away. Nothing is fitted.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1094,6 +1149,8 @@ pub struct Connectors {
     pub budgets: Vec<Budget>,
     /// By design, one each.
     pub adapters: Vec<Adapter>,
+    /// By replaced placement, then candidate; one per candidate.
+    pub replacements: Vec<Replacement>,
 }
 
 /// The file as stored.
@@ -1110,6 +1167,8 @@ struct File {
     budgets: Vec<Budget>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     adapters: Vec<Adapter>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    replacements: Vec<Replacement>,
 }
 
 /// A change to the connectors, published as one guarded edit
@@ -1144,6 +1203,12 @@ pub enum Change {
     Adapter(Adapter),
     /// Make a design no longer an adapter.
     RemoveAdapter { design: RevisionId },
+    /// Adopt a replacement: unplug every mating in `previous`, which must be every mating naming
+    /// the replaced placement as it stands, make every mating in `made`, and keep the record.
+    Replace(Replacement),
+    /// Put back the configuration a replacement replaced: unplug every mating it made, which must
+    /// all still stand, plug its `previous` matings back in and forget the record.
+    Restore { replaced: SlotId, candidate: SlotId },
 }
 
 impl Connectors {
@@ -1177,6 +1242,7 @@ impl Connectors {
             envelopes: file.envelopes,
             budgets: file.budgets,
             adapters: file.adapters,
+            replacements: file.replacements,
         };
         set.validate()?;
         Ok(set)
@@ -1193,6 +1259,7 @@ impl Connectors {
             envelopes: self.envelopes.clone(),
             budgets: self.budgets.clone(),
             adapters: self.adapters.clone(),
+            replacements: self.replacements.clone(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file).map_err(|why| bad(why.to_string()))?;
         bytes.push(b'\n');
@@ -1227,6 +1294,11 @@ impl Connectors {
     /// What design `design` states as an adapter, if it is one.
     pub fn adapter_of(&self, design: RevisionId) -> Option<&Adapter> {
         self.adapters.iter().find(|a| a.design == design)
+    }
+
+    /// The replacement that fitted placement `candidate`, if one did and is kept.
+    pub fn replacement_of(&self, candidate: SlotId) -> Option<&Replacement> {
+        self.replacements.iter().find(|r| r.candidate == candidate)
     }
 
     /// The matings of `occurrence`'s connectors.
@@ -1335,6 +1407,48 @@ impl Connectors {
                     "keeps two proposals for placement {} by {}",
                     proposal.replaces, proposal.candidate
                 )));
+            }
+        }
+        for (i, r) in self.replacements.iter().enumerate() {
+            let of = |why: String| {
+                bad(format!(
+                    "the replacement of placement {} by {}: {why}",
+                    r.replaced, r.candidate
+                ))
+            };
+            if r.replaced == r.candidate {
+                return Err(of("a placement does not replace itself".to_owned()));
+            }
+            if self.replacements[..i]
+                .iter()
+                .any(|k| k.candidate == r.candidate)
+            {
+                return Err(of("its candidate keeps a second replacement".to_owned()));
+            }
+            let matings = r.previous.iter().chain(&r.made);
+            if matings.into_iter().any(|m| {
+                !valid_text(&m.connector) || !valid_text(&m.host_connector) || m.occurrence == m.host
+            }) {
+                return Err(of("it keeps a mating that cannot stand".to_owned()));
+            }
+            let texts = r
+                .key
+                .iter()
+                .chain(r.mapping.iter().chain(&r.renamed).flat_map(|m| {
+                    std::iter::once(&m.from).chain(&m.to)
+                }));
+            if texts.into_iter().any(|text| !valid_text(text)) {
+                return Err(of(
+                    "a key or a mapped port is not plain text of 1 to 128 bytes".to_owned(),
+                ));
+            }
+            if r.renamed.iter().any(|m| m.to.is_none()) {
+                return Err(of("a renamed binding names the port it was renamed to".to_owned()));
+            }
+            for binding in &r.released {
+                binding
+                    .validate()
+                    .map_err(|e| of(format!("a released binding: {e}")))?;
             }
         }
         Ok(())
@@ -1542,7 +1656,14 @@ impl Connectors {
                     )));
                 }
             }
+            Change::Replace(replacement) => next.replace(replacement, doc)?,
+            Change::Restore {
+                replaced,
+                candidate,
+            } => next.restore(*replaced, *candidate, doc)?,
         }
+        next.replacements
+            .sort_by_key(|r| (r.replaced, r.candidate));
         next.adapters.sort_by_key(|a| a.design);
         next.budgets.sort_by(|a, b| {
             (a.design, &a.port, &a.limit.quantity).cmp(&(b.design, &b.port, &b.limit.quantity))
@@ -1592,6 +1713,127 @@ impl Connectors {
             ));
         }
         None
+    }
+
+    /// [`Change::Replace`] on this set, which is a copy the caller drops on a refusal.
+    fn replace(&mut self, r: &Replacement, doc: &Document) -> Result<(), Error> {
+        for slot in [r.replaced, r.candidate].into_iter().chain(r.through) {
+            if !doc.placements.contains_key(&slot) {
+                return Err(Error::Refused(format!(
+                    "placement {slot} is not in the design, so no replacement can name it"
+                )));
+            }
+        }
+        let adapter_is_one = r.through.is_some_and(|t| t == r.replaced || t == r.candidate);
+        if r.replaced == r.candidate || adapter_is_one {
+            return Err(Error::Refused(
+                "the replaced placement, the candidate and the adapter are three parts".to_owned(),
+            ));
+        }
+        let naming = |m: &Mating| m.occurrence == r.replaced || m.host == r.replaced;
+        let mut standing: Vec<&Mating> = self.matings.iter().filter(|m| naming(*m)).collect();
+        let mut previous: Vec<&Mating> = r.previous.iter().collect();
+        let order = |a: &&Mating, b: &&Mating| {
+            (a.occurrence, &a.connector).cmp(&(b.occurrence, &b.connector))
+        };
+        standing.sort_by(order);
+        previous.sort_by(order);
+        if standing != previous {
+            return Err(Error::Refused(format!(
+                "what is plugged into or from placement {} changed since the replacement was \
+                 previewed; preview it again",
+                r.replaced
+            )));
+        }
+        let fitted = [Some(r.candidate), r.through];
+        if let Some(m) = self.matings.iter().find(|m| {
+            fitted.contains(&Some(m.occurrence)) || fitted.contains(&Some(m.host))
+        }) {
+            return Err(Error::Refused(format!(
+                "placement {} is plugged into placement {} already; a part is fitted from \
+                 unplugged, so unplug it first",
+                m.occurrence, m.host
+            )));
+        }
+        if self.replacement_of(r.candidate).is_some() {
+            return Err(Error::Refused(format!(
+                "placement {} already keeps the configuration it replaced; restore that first",
+                r.candidate
+            )));
+        }
+        if let Some(m) = r.made.iter().find(|m| naming(*m)) {
+            return Err(Error::Refused(format!(
+                "a replacement makes no mating with the placement it replaces, as connector {} \
+                 of placement {} would",
+                m.connector, m.occurrence
+            )));
+        }
+        self.matings.retain(|m| !naming(m));
+        for m in &r.made {
+            if let Some(problem) = self.mating_problem(m, doc) {
+                return Err(Error::Refused(problem));
+            }
+            if self
+                .matings
+                .iter()
+                .any(|x| x.occurrence == m.occurrence && x.connector == m.connector)
+            {
+                return Err(Error::Refused(format!(
+                    "connector {} of placement {} would be plugged in twice",
+                    m.connector, m.occurrence
+                )));
+            }
+            self.matings.push(m.clone());
+        }
+        self.replacements.push(r.clone());
+        Ok(())
+    }
+
+    /// [`Change::Restore`] on this set, which is a copy the caller drops on a refusal.
+    fn restore(
+        &mut self,
+        replaced: SlotId,
+        candidate: SlotId,
+        doc: &Document,
+    ) -> Result<(), Error> {
+        let Some(r) = self
+            .replacement_of(candidate)
+            .filter(|r| r.replaced == replaced)
+            .cloned()
+        else {
+            return Err(Error::Refused(format!(
+                "placement {candidate} keeps no configuration of placement {replaced} to restore"
+            )));
+        };
+        if let Some(gone) = r.made.iter().find(|m| !self.matings.contains(m)) {
+            return Err(Error::Refused(format!(
+                "connector {} of placement {} is no longer plugged into placement {} {} as the \
+                 replacement left it; plug it back first, so the restore undoes exactly what the \
+                 replacement did",
+                gone.connector, gone.occurrence, gone.host, gone.host_connector
+            )));
+        }
+        self.matings.retain(|m| !r.made.contains(m));
+        for m in &r.previous {
+            if let Some(problem) = self.mating_problem(m, doc) {
+                return Err(Error::Refused(problem));
+            }
+            if let Some(now) = self
+                .matings
+                .iter()
+                .find(|x| x.occurrence == m.occurrence && x.connector == m.connector)
+            {
+                return Err(Error::Refused(format!(
+                    "connector {} of placement {} is plugged into placement {} {} now; unplug it \
+                     first",
+                    m.connector, m.occurrence, now.host, now.host_connector
+                )));
+            }
+            self.matings.push(m.clone());
+        }
+        self.replacements
+            .retain(|k| !(k.replaced == replaced && k.candidate == candidate));
+        Ok(())
     }
 }
 

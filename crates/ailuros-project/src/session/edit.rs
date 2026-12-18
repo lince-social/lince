@@ -1229,6 +1229,18 @@ impl Session {
                     Change::RemoveBudget { design, .. } => vec![ObjectKey::Definition(*design)],
                     Change::Adapter(adapter) => vec![ObjectKey::Definition(adapter.design)],
                     Change::RemoveAdapter { design } => vec![ObjectKey::Definition(*design)],
+                    Change::Replace(replacement) => [replacement.replaced, replacement.candidate]
+                        .into_iter()
+                        .chain(replacement.through)
+                        .map(ObjectKey::Placement)
+                        .collect(),
+                    Change::Restore {
+                        replaced,
+                        candidate,
+                    } => vec![
+                        ObjectKey::Placement(*replaced),
+                        ObjectKey::Placement(*candidate),
+                    ],
                 };
                 for key in keys {
                     out.insert(ObjectRef::new(

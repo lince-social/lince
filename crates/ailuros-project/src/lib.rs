@@ -34,6 +34,7 @@
 //! | [`requirements`] | Requirements with units, conditions, tolerances, method and evidence, traced both ways (01) |
 //! | [`release`] | One manufacturing handoff and its independent readback (19) |
 //! | [`removals`] | `assembly/removals.json`: removal steps (05) |
+//! | [`replacement`] | Replacing one part: the preview of every area it changes, its adoption and the restore (02) |
 //! | [`scene`] | `assembly/scene.json`: definitions, placements and installed units as `ailuros.scene/1` (01) |
 //! | [`schema1`] | A schema 1 design converted into a KiCad project, read back and verified (01) |
 //! | [`session`] | [`session::Session`]: open, new project, preview, apply, check, run, save |
@@ -77,6 +78,7 @@ pub mod port_bench;
 pub mod power;
 pub mod release;
 pub mod removals;
+pub mod replacement;
 pub mod requirements;
 pub mod scene;
 pub mod schema1;

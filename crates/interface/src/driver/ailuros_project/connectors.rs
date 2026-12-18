@@ -54,6 +54,12 @@
 //! `Save proposal` keeps the trial in the project without fitting it: no placement, unit or
 //! mating changes.
 //!
+//! `Preview replacement`, `Adopt replacement` and `Restore previous configuration` replace the
+//! selected occurrence by the `Candidate` for real, as a design change ([`replacement`]): every
+//! change to the assembly, wiring, software, calibration and service steps shown together first,
+//! a split or reassigned contact mapped explicitly in `Contact mapping`, and the previous
+//! configuration kept to restore.
+//!
 //! `Place new design` adds a design alternative of its own, placed once and selected, so a host
 //! and the parts tried on it can be told apart.
 //!
@@ -80,6 +86,8 @@ use lince_scene::doc::{Decimal, Document};
 use lince_scene::ids::SlotId;
 
 use super::{Castle, NO_PROJECT, Shared, apply_edit, caption, group, placements};
+
+mod replacement;
 
 /// One labelled input in a column of its own.
 fn field(w: &mut World, row: NodeIdx, name: &str, width: f32, max: usize) -> NodeIdx {
@@ -442,6 +450,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             trial_text(w, &v, chosen, true)
         });
     }
+    replacement::controls(w, section, view, candidate, through);
 }
 
 /// The form's text, field by field.

@@ -3,6 +3,7 @@
 # own. The component travelled in the archive, and the project is still one root sheet with no
 # board.
 case ailuros_blank_project_recovered
+after "ailuros_blank_project_reopen"
 tags interface ailuros
 timeout 60
 data "ailuros-blank"

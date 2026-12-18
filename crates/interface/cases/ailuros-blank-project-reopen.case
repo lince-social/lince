@@ -13,6 +13,7 @@
 # place of the run's scratch HOME, as an owner removing access would; reading stays allowed, so the
 # destination can still be read back.
 case ailuros_blank_project_reopen
+after "ailuros_blank_project"
 tags interface ailuros
 timeout 120
 data "ailuros-blank"

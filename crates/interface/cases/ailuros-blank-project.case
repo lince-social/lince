@@ -25,6 +25,12 @@ wait for label "Project revision" in "Ailuros Project" value "Head · unsaved dr
 wait for label "Ailuros Project notice" in "Ailuros Project" value "Started Head with one empty, valid sheet source. No example parts were added."
 wait for label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
 
+# The authoring paths of this build (01), measured from the bundled cases: the project itself is
+# the one path created, edited, saved and reopened, and the one that offers a blank project.
+wait for label "Authoring paths" in "Ailuros Project" value "14 paths · 1 create, edit, save and reopen · *"
+expect label "Authoring path · Ailuros Project" in "Ailuros Project" value "Store · Ailuros Project → export: * · create, edit, save and reopen (*) · offers a blank project and Open"
+expect label "Authoring path · Karma Castle" in "Ailuros Project" value "Karma · Karma Castle → firmware: *"
+
 # Save once: the first save asks where, and the picker grants exactly the one new file.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"

@@ -71,7 +71,7 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 
 ## Uncommitted edits of unknown owners (left in the working tree)
 
-Eight `crates/interface/cases/ailuros-*.case` files (01's authoring-path lines and others), `crates/interface/src/driver/requirements.rs` (two more `JOURNEYS`), and the untracked cases `ailuros-laboratory-offers.case` and `ailuros-open-example.case`. They belong to boxes not yet handed off; review before committing.
+Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash and three reopen `after` lines), `crates/interface/src/driver/requirements.rs` (two more `JOURNEYS`), and the untracked cases `ailuros-laboratory-offers.case` and `ailuros-open-example.case`. They belong to boxes not yet handed off; review before committing.
 
 ## Pass two watch list (from owners)
 

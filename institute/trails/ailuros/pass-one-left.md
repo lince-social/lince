@@ -60,7 +60,7 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - **12 line 15**, then the rest of 12 and 15.
 - **16 line 15**, then 21–23 (`InputGate::focus_lost` is unwired), then 18 and 23.
 - **Behavior 39** onwards, then Potentiometer, Fidelity and Blink.
-- **Package** (next box after line 85) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
+- **Package** (next box after line 87) and **Openness**; `unpack.rs` `held()` should use `Manifest::dispatch` like the packed reader.
 
 ## Known defects in coded boxes
 

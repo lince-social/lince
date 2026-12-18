@@ -16,7 +16,9 @@
 //! ```
 //!
 //! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
-//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `tags WORD…` (the
+//! (the requirements of `Lince.lingua` and `Ailuros.lingua` the case checks), `open "…"` (a part
+//! of its journey the case does not establish yet: while one is written, a pass credits none of
+//! the requirements it covers, `super::requirements::report`), `tags WORD…` (the
 //! selections of the suite it belongs to), `output WxH [scale S]`, `timeout SECONDS`
 //! (how long a wait or an expectation polls; 5 by default), `patience SECONDS` (a wait ends
 //! early, failed, once nothing in the program changed for this long: the accessible tree, the
@@ -284,6 +286,11 @@ pub enum Step {
     /// device unplugged would take it. A fault injected outside the edit path: the program is told
     /// nothing, and the place comes back where it was when the case ends.
     Detach(String),
+    /// `archive "file" [holds "member" value "…"]`: a saved `.ailuros` of the run's scratch HOME
+    /// read by the driver's own reader, which shares nothing with the app's package code
+    /// (`super::archive`): its ZIP structure, every member's CRC-32 and every SHA-256 the
+    /// inventory declares. With `holds`, one member's text must also read as the value says.
+    Archive(String, Option<(String, String)>),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
@@ -388,6 +395,9 @@ pub struct Case {
     pub path: String,
     /// Requirement ids of `Lince.lingua`.
     pub covers: Vec<String>,
+    /// `open "…"` lines: what of its journey the case does not establish. A case that states one
+    /// is a partial journey, so passing it credits no requirement it covers.
+    pub open: Vec<String>,
     /// The suite's selections the case belongs to (`interface`, `protein`, `edit`, `input`, …).
     pub tags: Vec<String>,
     /// The output: device px and scale.
@@ -678,6 +688,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         name: stem,
         path: path.to_string(),
         covers: Vec::new(),
+        open: Vec::new(),
         tags: Vec::new(),
         size: [1_600, 900],
         scale: 1.0,
@@ -725,6 +736,14 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 while let Some((id, _)) = r.words.pop_front() {
                     case.covers.push(id);
                 }
+                None
+            }
+            "open" => {
+                head(&case).map_err(at)?;
+                let part = r
+                    .text("what the case does not establish")
+                    .map_err(at)?;
+                case.open.push(part);
                 None
             }
             "tags" => {
@@ -1005,6 +1024,24 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 }
                 Some(Step::Alter(file))
             }
+            "archive" => {
+                let file = r.text("the archive, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "archive names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                let member = if r.word("holds") {
+                    let member = r.text("the member's path in the archive").map_err(at)?;
+                    if !r.word("value") {
+                        return Err(at("archive … holds \"member\" needs value \"…\"".into()));
+                    }
+                    Some((member, r.text("the member's text").map_err(at)?))
+                } else {
+                    None
+                };
+                Some(Step::Archive(file, member))
+            }
             "detach" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
                 if !inside_home(&place) {
@@ -1204,6 +1241,15 @@ mod tests {
             ("sample", [360, 640], 1.25)
         );
         assert_eq!(case.covers, ["one", "two"]);
+        assert!(case.open.is_empty());
+        let partial = parse(
+            "p.case",
+            "covers one\nopen \"the reopen\"\nopen \"the bench\"\nkey Tab\n",
+        )
+        .expect("a partial journey reads");
+        assert_eq!(partial.open, ["the reopen", "the bench"]);
+        assert!(parse("p.case", "open the-reopen\nkey Tab\n").is_err());
+        assert!(parse("p.case", "key Tab\nopen \"late\"\n").is_err());
         assert_eq!(
             case.records,
             [Fixture {
@@ -1436,6 +1482,23 @@ mod tests {
             "{:?}",
             ringed.steps[0].step
         );
+        // `archive` reads one archive, and may name one member's text.
+        let read = parse("z.case", "archive \"site/Head.ailuros\"\n").expect("an archive");
+        assert_eq!(read.steps[0].step, Step::Archive("site/Head.ailuros".into(), None));
+        let held = parse(
+            "z.case",
+            "archive \"site/Head.ailuros\" holds \"bench/contacts.csv\" value \"*A2*\"\n",
+        )
+        .expect("an archive member");
+        assert_eq!(
+            held.steps[0].step,
+            Step::Archive(
+                "site/Head.ailuros".into(),
+                Some(("bench/contacts.csv".into(), "*A2*".into()))
+            )
+        );
+        assert!(parse("z.case", "archive \"a\" holds \"b\"\n").is_err());
+        assert!(parse("z.case", "archive \"/etc/x\"\n").is_err());
         // `alter` and `detach` name places inside HOME too.
         let altered = parse("a.case", "alter \"site/Head.ailuros\"\n").expect("an alter");
         assert_eq!(altered.steps[0].step, Step::Alter("site/Head.ailuros".into()));

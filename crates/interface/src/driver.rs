@@ -62,6 +62,7 @@
 pub(crate) mod acoustic_duct;
 pub(crate) mod action_binding;
 pub mod ailuros_project;
+mod archive;
 pub mod anatomy_reference;
 pub mod articulated;
 mod behavior_detail;

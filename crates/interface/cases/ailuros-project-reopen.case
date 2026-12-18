@@ -65,4 +65,6 @@ click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
 wait for label "Project contents" in "Ailuros Project" value "*bench*"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
+# And by the driver's own reader, which shares nothing with the app's package code.
+archive "ailuros-round-trip/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
 tree

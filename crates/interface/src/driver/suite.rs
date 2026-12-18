@@ -1199,7 +1199,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
         return Ok((
-            json!({ "cases": listed, "requirements": requirements::report(&rules), "notes": open }),
+            json!({ "cases": listed, "requirements": requirements::report(&rules, &[]), "notes": open }),
             true,
         ));
     }
@@ -1282,6 +1282,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         .filter(|r| r.get("passed").and_then(serde_json::Value::as_bool) != Some(true))
         .count();
     let keep = o.keep || failed > 0;
+    // Credited only where a tie's whole journey ran, in order, and passed.
+    let tied = requirements::report(&rules, &results);
     let report = json!({
         "suite": o.suite,
         "patient": o.patient,
@@ -1291,9 +1293,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "total": cases.len(),
         "stopped": stopped,
         "cases": results,
-        // Each requirement with the document and Record it comes from, and whether it is tied to
-        // its case or only proposed: a journey that passes credits no proposed requirement.
-        "requirements": requirements::report(&rules),
+        // Each requirement with the document and Record it comes from, whether it is tied to its
+        // case or only proposed, and whether this run credits it: a journey that passes credits no
+        // proposed requirement, and half a journey credits nothing.
+        "requirements": tied,
         // How to run what needs its own build or limit, and what this run did not measure.
         "notes": notes(&cases),
         "ms": started.elapsed().as_secs_f64() * 1e3,

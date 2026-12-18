@@ -1630,6 +1630,36 @@ impl Run<'_> {
         Ok(Some(json!({ "file": file, "bytes_before": before, "bytes_after": after })))
     }
 
+    /// `archive "file" [holds "member" value "…"]`: the archive read by the driver's own reader
+    /// ([`super::archive::read`]), outside the edit path.
+    fn archive(&mut self, file: &str, member: Option<&(String, String)>) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("archive: the case has no HOME")?;
+        let bytes =
+            std::fs::read(home.join(file)).map_err(|e| format!("archive \"{file}\": {e}"))?;
+        let read = super::archive::read(&bytes)
+            .map_err(|why| format!("archive \"{file}\": {why}"))?;
+        if let Some((path, value)) = member {
+            let held = read
+                .members
+                .get(path)
+                .ok_or_else(|| format!("archive \"{file}\" holds no {path}"))?;
+            let text = String::from_utf8_lossy(held);
+            if !super::find::names(value, &text) {
+                return Err(format!(
+                    "archive \"{file}\": {path} reads “{text}”, not “{value}”"
+                ));
+            }
+        }
+        Ok(Some(json!({
+            "file": file,
+            "project": read.project,
+            "revision": read.revision,
+            "members": read.members.keys().collect::<Vec<_>>(),
+        })))
+    }
+
     /// `detach "place"`: one place of the run's scratch HOME moved out of reach ([`detach_at`]);
     /// put back when the case ends.
     fn detach(&mut self, place: &str) -> Told {
@@ -2079,6 +2109,7 @@ impl Run<'_> {
             Step::Revoke(place) => self.revoke(place),
             Step::Alter(file) => self.alter(file),
             Step::Detach(place) => self.detach(place),
+            Step::Archive(file, member) => self.archive(file, member.as_ref()),
         }
     }
 }
@@ -2251,6 +2282,7 @@ fn carry_out(case: &Case, deadline: Option<Instant>, c: &mut impl Carrier) -> se
         "case": case.name,
         "file": case.path,
         "covers": case.covers,
+        "open": case.open,
         "passed": failures.list.is_empty(),
         "failed_steps": failures.list.len(),
         "failures": failures.list,

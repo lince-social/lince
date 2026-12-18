@@ -7,11 +7,13 @@
 # threshold; a timed copy is one armed timer on the kernel's agenda. `Active solvers` counts the
 # copies in detail, and `Edge count` the light changes the copies emitted.
 #
-# OPEN · what this case does not establish: building the lamp from loose parts through the bench
-# (the bench's experiment view solves its own divider, not a circuit typed into it), and reopening
-# the saved project in a new process with the same choice on each copy.
+# What this case does not establish yet is written as `open` lines: while one stands, a pass
+# credits nothing to [ailuros-simulation-detail] (`driver/requirements.rs`, `report`). The bench's
+# experiment view solves its own divider, not a circuit typed into it.
 case ailuros_simulation_detail
 covers ailuros-simulation-detail
+open "building the lamp from loose parts through the bench"
+open "reopening the saved project in a new process with the same choice on each copy"
 tags interface ailuros
 timeout 120
 data "ailuros-detail"

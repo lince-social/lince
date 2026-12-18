@@ -16,6 +16,11 @@
 //! `covers` line, and [`activate_proposed`] names exactly what is missing. A partial journey is
 //! never credited to a full requirement, so the switch is always one change: the rows move into
 //! [`MAPPINGS`] with their assigned uid and the `covers` lines appear together.
+//!
+//! **Journeys.** A tied case may be only the first part of what its requirement asks
+//! ([`JOURNEYS`]): the project's round trip saves, and the case after it reopens in a new process.
+//! A selection that holds the first part without the rest after it does not start, and the report
+//! credits a requirement only when every case of its journey ran in order and passed.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -90,6 +95,42 @@ const MAPPINGS: &[(&str, &str, &str)] = &[
         "ailuros_independent_build",
     ),
 ];
+
+/// A tied case that is only the first part of its journey, then the cases that finish it, in the
+/// order they run. `ailuros_project_round_trip` saves the project and `ailuros_project_reopen`
+/// reopens it in a process of its own: [ailuros-project-format] asks for both, so the first half
+/// alone is a partial journey. A selection that runs the head without the rest after it is refused
+/// before it starts ([`tie`]), and a run credits the requirement only when every case of the
+/// journey ran in order and passed ([`report`]).
+const JOURNEYS: &[(&str, &[&str])] = &[("ailuros_project_round_trip", &["ailuros_project_reopen"])];
+
+/// The cases that check a requirement tied to `case`, in the order they must run: the case itself,
+/// then the rest of its journey.
+fn journey(case: &str) -> Vec<&str> {
+    let mut path = vec![case];
+    if let Some((_, rest)) = JOURNEYS.iter().find(|(head, _)| *head == case) {
+        path.extend(rest.iter().copied());
+    }
+    path
+}
+
+/// Whether a run credits a tie: every case of its journey ran, in its order, and passed. A first
+/// half that passed on its own credits nothing, and so does a selection that ran none of them.
+fn credited(path: &[&str], ran: &[serde_json::Value]) -> bool {
+    let mut from = 0;
+    path.iter().all(|case| {
+        let at = ran[from..]
+            .iter()
+            .position(|r| r["case"].as_str() == Some(*case));
+        match at {
+            Some(i) if ran[from + i]["passed"].as_bool() == Some(true) => {
+                from += i + 1;
+                true
+            }
+            _ => false,
+        }
+    })
+}
 
 /// The Record of `Ailuros.lingua`, assigned through `lingua uids --write`. Its five requirements
 /// are tied above; a uid depends on the whole source, so it is minted once and then carried.
@@ -263,6 +304,13 @@ fn tie_with(
             ));
         }
     }
+    for (head, _) in JOURNEYS {
+        if !mappings.iter().any(|(_, _, case)| case == head) {
+            return Err(format!(
+                "Stale Laboratory journey: no mapping ties a requirement to {head}"
+            ));
+        }
+    }
     for (i, d) in declared.iter().enumerate() {
         if let Some(other) = declared[..i].iter().find(|seen| seen.id == d.id) {
             return Err(format!(
@@ -297,9 +345,46 @@ fn tie_with(
                 matched.path
             ));
         }
-        rules.entry(matched.name.clone()).or_default().push(
-            serde_json::json!({ "source": source, "id": id, "record_uid": d.record_uid, "line": line }),
-        );
+        // A journey's later cases run once each, after the one before, in this selection: a
+        // partial journey is never offered as the whole requirement.
+        let path = journey(case);
+        let mut last = cases
+            .iter()
+            .position(|c| c.name == *case)
+            .unwrap_or_default();
+        for (step, next) in path.iter().enumerate().skip(1) {
+            let at: Vec<usize> = cases
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.name == *next)
+                .map(|(i, _)| i)
+                .collect();
+            match at[..] {
+                [i] if i > last => last = i,
+                _ => {
+                    return Err(format!(
+                        "[{id}] is checked by {}: {next} must run exactly once, after {}, in the \
+                         same selection",
+                        path.join(" then "),
+                        path[step - 1]
+                    ));
+                }
+            }
+        }
+        // What any case of the journey says it does not establish: a pass credits nothing then.
+        let open: Vec<&String> = cases
+            .iter()
+            .filter(|c| path.contains(&c.name.as_str()))
+            .flat_map(|c| &c.open)
+            .collect();
+        rules.entry(matched.name.clone()).or_default().push(serde_json::json!({
+            "source": source,
+            "id": id,
+            "record_uid": d.record_uid,
+            "line": line,
+            "journey": path,
+            "open": open,
+        }));
     }
     for (id, _, _) in mappings {
         if !declared.iter().any(|d| d.id == *id) {
@@ -322,18 +407,33 @@ fn tie_with(
 }
 
 /// Every requirement the run knows of, tied and proposed alike: its document, its id, its Record,
-/// its line, the case that checks it and which of the two it is. A reader sees at a glance what is
-/// credited and what is only written down.
-pub fn report(rules: &BTreeMap<String, Vec<serde_json::Value>>) -> serde_json::Value {
+/// its line, the case that checks it, the journey of cases it needs and which of the two it is.
+/// `ran` is the cases' results in the order they ran (empty when nothing ran): a tie is
+/// `credited` only when its whole journey is there, in order, and passed ([`credited`]). A reader
+/// sees at a glance what is credited and what is only written down.
+pub fn report(
+    rules: &BTreeMap<String, Vec<serde_json::Value>>,
+    ran: &[serde_json::Value],
+) -> serde_json::Value {
     let mut out: Vec<serde_json::Value> = Vec::new();
     for (case, tied) in rules {
         for rule in tied {
+            let path: Vec<&str> = rule["journey"]
+                .as_array()
+                .map(|p| p.iter().filter_map(serde_json::Value::as_str).collect())
+                .unwrap_or_else(|| vec![case.as_str()]);
+            // A journey that says what it does not establish is partial: never credited.
+            let partial = rule["open"].as_array().is_some_and(|o| !o.is_empty());
+            let whole = !partial && credited(&path, ran);
             out.push(serde_json::json!({
                 "source": rule.get("source"),
                 "id": rule.get("id"),
                 "record_uid": rule.get("record_uid"),
                 "line": rule.get("line"),
                 "case": case,
+                "journey": path,
+                "open": rule.get("open"),
+                "credited": whole,
                 "state": "tied",
             }));
         }
@@ -345,6 +445,7 @@ pub fn report(rules: &BTreeMap<String, Vec<serde_json::Value>>) -> serde_json::V
             "record_uid": p.record_uid,
             "line": p.line,
             "case": p.case,
+            "credited": false,
             "state": "proposed",
         }));
     }
@@ -404,6 +505,9 @@ mod tests {
         for (id, record, name) in MAPPINGS {
             if *record == AILUROS_RECORD {
                 cases.push(case(name, &[id]));
+                for next in &journey(name)[1..] {
+                    cases.push(case(next, &[]));
+                }
             }
         }
         cases
@@ -577,7 +681,7 @@ mod tests {
         }
         // Three from `Lince.lingua` and five from `Ailuros.lingua`, every one tied.
         let rules = tie(&declared_now(), &tied_cases()).expect("the suite may start");
-        let report = report(&rules);
+        let report = report(&rules, &[]);
         let rows = report.as_array().expect("the requirements");
         assert_eq!(rows.len(), 8);
         let states: Vec<&str> = rows.iter().filter_map(|r| r["state"].as_str()).collect();
@@ -587,5 +691,116 @@ mod tests {
             assert!(row["source"].is_string() && row["case"].is_string());
             assert_ne!(row["record_uid"], serde_json::json!(""));
         }
+    }
+
+    #[test]
+    fn a_partial_journey_is_refused_before_the_selection_and_never_credited() {
+        let cases = tied_cases();
+        let head = "ailuros_project_round_trip";
+        let rest = "ailuros_project_reopen";
+        let at_case = |name: &str| cases.iter().position(|c| c.name == name).expect("a case");
+        let refused = "[ailuros-project-format] is checked by ailuros_project_round_trip then \
+                       ailuros_project_reopen: ailuros_project_reopen must run exactly once, after \
+                       ailuros_project_round_trip, in the same selection";
+        // The first half without the second: refused before any case runs.
+        let mut half = cases.clone();
+        half.remove(at_case(rest));
+        assert_eq!(tie(&declared_now(), &half).expect_err("half a journey"), refused);
+        // The second half before the first, and the second half twice.
+        let mut reversed = cases.clone();
+        reversed.swap(at_case(head), at_case(rest));
+        assert_eq!(tie(&declared_now(), &reversed).expect_err("out of order"), refused);
+        let mut twice = cases.clone();
+        twice.push(case(rest, &[]));
+        assert_eq!(tie(&declared_now(), &twice).expect_err("run twice"), refused);
+
+        // The whole journey selected: the tie keeps its document, Record and journey.
+        let rules = tie(&declared_now(), &cases).expect("the suite may start");
+        let ran = |results: &[(&str, bool)]| -> Vec<serde_json::Value> {
+            results
+                .iter()
+                .map(|(case, passed)| serde_json::json!({ "case": case, "passed": passed }))
+                .collect()
+        };
+        let row = |results: &[(&str, bool)], id: &str| -> serde_json::Value {
+            let listed = report(&rules, &ran(results));
+            let rows = listed.as_array().expect("the requirements").clone();
+            rows.into_iter()
+                .find(|r| r["id"] == serde_json::json!(id))
+                .unwrap_or_else(|| panic!("[{id}] is reported"))
+        };
+        let format = row(&[], "ailuros-project-format");
+        assert_eq!(format["source"], serde_json::json!(AILUROS_RECORDS));
+        assert_eq!(format["record_uid"], serde_json::json!(AILUROS_RECORD));
+        assert_eq!(format["journey"], serde_json::json!([head, rest]));
+        assert_eq!(format["credited"], serde_json::json!(false), "nothing ran");
+        // The first half passed alone, the second failed, or they ran out of order: no credit.
+        for results in [
+            &[(head, true)][..],
+            &[(head, true), (rest, false)][..],
+            &[(head, false), (rest, true)][..],
+            &[(rest, true), (head, true)][..],
+        ] {
+            let format = row(results, "ailuros-project-format");
+            assert_eq!(format["credited"], serde_json::json!(false), "{results:?}");
+        }
+        // Both halves, in order, passed: the requirement is credited, even with cases between.
+        let whole = [(head, true), ("ailuros_native_bench", false), (rest, true)];
+        let format = row(&whole, "ailuros-project-format");
+        assert_eq!(format["credited"], serde_json::json!(true));
+        // A one-case tie is credited by its own case passing, and not by another's.
+        let bench = row(&whole, "ailuros-native-bench");
+        assert_eq!(bench["journey"], serde_json::json!(["ailuros_native_bench"]));
+        assert_eq!(bench["credited"], serde_json::json!(false), "it failed");
+        let bench = row(&[("ailuros_native_bench", true)], "ailuros-native-bench");
+        assert_eq!(bench["credited"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn a_case_that_states_what_it_does_not_establish_credits_nothing() {
+        let mut cases = tied_cases();
+        let detail = cases
+            .iter()
+            .position(|c| c.name == "ailuros_simulation_detail")
+            .expect("the case");
+        cases[detail].open = vec!["the reopen in a new process".into()];
+        let rules = tie(&declared_now(), &cases).expect("a partial case still runs");
+        let ran = [serde_json::json!({ "case": "ailuros_simulation_detail", "passed": true })];
+        let listed = report(&rules, &ran);
+        let row = listed
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["id"] == "ailuros-simulation-detail"))
+            .expect("reported")
+            .clone();
+        assert_eq!(row["open"], serde_json::json!(["the reopen in a new process"]));
+        assert_eq!(row["credited"], serde_json::json!(false), "a partial journey");
+        // The same pass with nothing left open is credited.
+        cases[detail].open.clear();
+        let rules = tie(&declared_now(), &cases).expect("the suite may start");
+        let listed = report(&rules, &ran);
+        let row = listed
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["id"] == "ailuros-simulation-detail"))
+            .expect("reported")
+            .clone();
+        assert_eq!(row["credited"], serde_json::json!(true));
+        // An open part on the second half of a journey leaves the first half's tie uncredited.
+        let reopen = cases
+            .iter()
+            .position(|c| c.name == "ailuros_project_reopen")
+            .expect("the case");
+        cases[reopen].open = vec!["the board".into()];
+        let rules = tie(&declared_now(), &cases).expect("the suite may start");
+        let ran = [
+            serde_json::json!({ "case": "ailuros_project_round_trip", "passed": true }),
+            serde_json::json!({ "case": "ailuros_project_reopen", "passed": true }),
+        ];
+        let listed = report(&rules, &ran);
+        let row = listed
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["id"] == "ailuros-project-format"))
+            .expect("reported")
+            .clone();
+        assert_eq!(row["credited"], serde_json::json!(false));
     }
 }

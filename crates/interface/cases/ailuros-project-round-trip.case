@@ -77,6 +77,10 @@ wait gone group "File picker"
 wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
 wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
+# The archive read back by the driver's own reader, which shares nothing with the app's package
+# code: its ZIP structure, every member's CRC-32, every digest the inventory declares, and the
+# retained bench map.
+archive "ailuros-round-trip/Head.ailuros" holds "bench/contacts.csv" value "*J1*"
 # The archive's inventory is read without opening or running anything.
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"

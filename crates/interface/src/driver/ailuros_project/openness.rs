@@ -242,6 +242,28 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         let _ = w.get(shared.turn);
         Arc::from(recipient_text(&shared.session.borrow()).as_str())
     });
+    let v = view.clone();
+    look::status(w, section, "Reproduction", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        Arc::from(reproduction_text(&shared.session.borrow()).as_str())
+    });
+}
+
+/// `Reproduction`: each archived result, whether it was repeated here from its disclosed inputs,
+/// needs a tool or an input this installation lacks, or relies on a binary; each stays
+/// examinable ([`Session::reproduction`]).
+fn reproduction_text(session: &Session) -> String {
+    let rows = session.reproduction();
+    if rows.is_empty() {
+        return "no archived result in this project".to_owned();
+    }
+    rows.iter()
+        .map(|row| row.line())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `Recipient copy`: the copy rebuilt from permitted assets, what it withholds and why, which

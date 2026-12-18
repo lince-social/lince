@@ -1,0 +1,53 @@
+# Ailuros 13 · `loaded_probe` through the editor, second half (`13-circuits.lingua`, "Test
+# `loaded_probe` through the editor…"): the divider `ailuros-loaded-probe.case` saved with R2
+# changed to 2 kΩ, reopened in a process of its own. The two earlier runs are kept and identified
+# as stale for the new input; a new run answers it; and the reference comparison with ngspice
+# absent is unverified, never a disagreement, with every trace as it was. The comparison with
+# ngspice present is the ignored test `loaded_probe_with_ngspice` (job `ngspice-reference`): a case
+# can grant only files in its own HOME, and ngspice is not one.
+#
+# By hand: R2 = 2 kΩ in parallel with the 1 kΩ meter is 666.7 Ω, so 5 V × 666.7 / 1666.7 =
+# 2.000 V, and the source draws 5 V / 1666.7 Ω = 3.000 mA.
+case ailuros_loaded_probe_reopen
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-loaded-probe-reopen"
+grant read "ailuros-loaded-probe/Divider.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-loaded-probe/Divider.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Divider.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Divider · revision *"
+
+# The recipe and both earlier runs came back, each stale for R2 = 2 kΩ, each still readable.
+wait for label "Experiment setup" in "Ailuros Project" value "*observe J1.2 (SENSE) · reference J1.3 (RET) · source 5 V at J1.1 (VIN) · meter 1000 Ω input resistance"
+expect label "Trace" in "Ailuros Project" count 4
+expect label "Trace" #1 in "Ailuros Project" number 2.5 within 0.001
+expect label "Trace" #1 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
+expect label "Trace" #3 in "Ailuros Project" number 1.666667 within 0.001
+expect label "Trace" #3 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
+
+# A new run answers the new input: 2.000 V and 3.000 mA, current.
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 3 · *"
+expect label "Experiment reading" in "Ailuros Project" number 2.0 within 0.001
+expect label "Trace" #5 in "Ailuros Project" number 2.0 within 0.001
+expect label "Trace" #6 in "Ailuros Project" number 3.0 within 0.001
+expect label "Trace" #5 in "Ailuros Project" value "*· current"
+expect label "Trace" #3 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
+
+# ngspice absent: its own availability, an unverified comparison, and the traces as they were.
+expect label "Reference availability" in "Ailuros Project" value "unavailable · *"
+click button "Run reference" in "Ailuros Project"
+wait for label "Reference result" in "Ailuros Project" value "unverified comparison, not a disagreement · *"
+expect label "Trace" in "Ailuros Project" count 6
+expect label "Trace" #5 in "Ailuros Project" number 2.0 within 0.001

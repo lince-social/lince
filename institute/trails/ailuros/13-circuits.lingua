@@ -5,7 +5,7 @@ Use the [component models](Behavior.lingua) from 09 and the selected implementat
 
 - [ ] After 10, select **New experiment** on J1.2, choose RET as reference and add a virtual source and meter. Run the native solver, vary probe loading and compare traces in Lince. Use physical parasitics only when selected from 12. Offer a separate reference run with its own availability and result.
 - [/] Refactor `crates/interface/src/driver/experiment.rs` to build `lince-network-instruments` experiments from selected sources. Map stable terminal IDs to solver nodes and back. Feed `lince-network-solver` and `lince-mixed-signal` from the same checked circuit. Save the recipe separately from generated decks and traces. Report unsupported models at their pins. Use `lince-worker` for ngspice comparisons.
-- [ ] Test `loaded_probe` through the editor. Require 2.5 V and 5/3 V within the stated tolerances without changing the sheet. Change R2, cancel a new run and reopen. Keep the earlier result identified as stale for the new input. Repeat the reference comparison with ngspice absent and present.
+- [/] Test `loaded_probe` through the editor. Require 2.5 V and 5/3 V within the stated tolerances without changing the sheet. Change R2, cancel a new run and reopen. Keep the earlier result identified as stale for the new input. Repeat the reference comparison with ngspice absent and present.
 
 ## Deliver the native solver through the bench
 

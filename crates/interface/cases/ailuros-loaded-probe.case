@@ -1,0 +1,103 @@
+# Ailuros 13 · `loaded_probe` through the editor, first half (`13-circuits.lingua`, "Test
+# `loaded_probe` through the editor…"): on a copy of the published divider, New experiment on J1.2
+# against RET with a 5 V virtual source; an ideal probe reads 2.500 V and the source draws 2.500 mA,
+# a 1 kΩ meter reads 5/3 V and 10/3 mA, both within 1 mV and 1 µA; the sheet is unchanged by
+# either run. The divider's terminal equivalent is compared with it (`divider_equivalent`). Then R2
+# is changed to 2 kΩ, a new run is cancelled while it is held at its start,
+# and the project is saved. The reopen in a process of its own is
+# `ailuros-loaded-probe-reopen.case`: one case is one process.
+#
+# The figures are the 13 table's, worked out by hand: 5 V over two 1 kΩ is 2.500 V and 2.5 mA;
+# with 1 kΩ across R2 the lower leg is 500 Ω, so 5/3 V and 10/3 mA.
+case ailuros_loaded_probe
+tags interface ailuros
+timeout 120
+recipient
+data "ailuros-loaded-probe"
+grant create "ailuros-loaded-probe/Divider.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+# Open example makes a deliberate copy of the published divider (J1, R1, R2 on VIN, SENSE, RET).
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Divider, linked to the example's revision.*"
+wait for label "Project revision" in "Ailuros Project" value "Divider · *"
+wait for group "New experiment" in "Ailuros Project"
+
+# New experiment on J1.2; RET, the 5 V source on VIN and an ideal meter, each the field's default.
+click field "Experiment terminal" in "Ailuros Project"
+type "J1.2"
+click button "New experiment" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*observe J1.2 (SENSE)*"
+click button "Choose reference" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*reference J1.3 (RET)*"
+click button "Add virtual source" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*source 5 V at J1.1 (VIN)*"
+click button "Add meter" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*meter ideal"
+
+# The ideal probe: 2.500 V, and the source draws 2.500 mA.
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 1 · *"
+expect label "Experiment reading" in "Ailuros Project" number 2.5 within 0.001
+expect label "Trace" #1 in "Ailuros Project" number 2.5 within 0.001
+expect label "Trace" #2 in "Ailuros Project" number 2.5 within 0.001
+
+# A 1 kΩ meter: 5/3 V, and the source draws 10/3 mA.
+click field "Meter input resistance" in "Ailuros Project"
+type "1 kΩ"
+click button "Add meter" in "Ailuros Project"
+wait for label "Experiment setup" in "Ailuros Project" value "*meter 1000 Ω input resistance"
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "run 2 · *"
+expect label "Experiment reading" in "Ailuros Project" number 1.666667 within 0.001
+expect label "Trace" #3 in "Ailuros Project" number 1.666667 within 0.001
+expect label "Trace" #4 in "Ailuros Project" number 3.333333 within 0.001
+
+# Varying the probe loading asks the same question of the same sheet, so both runs are current,
+# and the sheet is the one each run was solved from: neither run changed it.
+expect label "Trace" #1 in "Ailuros Project" value "*· current"
+expect label "Trace" #3 in "Ailuros Project" value "*· current"
+
+# `divider_equivalent`: the divider with its 5 V source reduced at J1.2 and RET to 2.500 V behind
+# 500 Ω, then the original and the substitute each given an ideal probe, the 1 kΩ meter connected
+# and removed, and a held-out 2 kΩ load (2.000 V, 1 mA): the field defaults.
+click button "Compare equivalent" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "equivalent compared · 2.500000 V behind 500.000000 Ω · the substitute agrees"
+expect label "Equivalent comparison" in "Ailuros Project" number 2.5 within 0.001
+expect label "Equivalent comparison" in "Ailuros Project" value "*held-out 2000 Ω load 2.000000 / 2.000000 V, 1.000000 / 1.000000 mA through it · 3 internal elements unloaded, 2 solved in their place · at open circuit the original's battery delivers 2.500000 mA and the substitute's own source * mA · the substitute agrees with the original within 1 mV and 1 µA and reacts to connecting and removing the meter"
+
+# R2 to 2 kΩ: one guarded edit of the sheet. Every earlier trace stays, stale for the new input.
+click field "Part value" in "Ailuros Project"
+type "2k"
+click button "Change part value" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "R2 is now 2k on the sheet*"
+wait for label "Trace" #3 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
+expect label "Trace" #1 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
+expect label "Equivalent comparison" in "Ailuros Project" value "*· stale: the sheet changed since it was taken"
+
+# A new run, held at its start and cancelled: its reply is dropped and nothing is kept from it.
+emit "ailuros-hold-run"
+click button "Run native solver" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "running · *"
+click button "Cancel run" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "cancelled · nothing is kept from a cancelled run*"
+emit "ailuros-release-run"
+wait for label "Experiment notice" in "Ailuros Project" value "cancelled · its reply was dropped and nothing was kept from it"
+expect label "Trace" in "Ailuros Project" count 4
+
+# Save. The reopen is the next case's.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-loaded-probe"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-loaded-probe"
+click field "Name" in "File picker"
+type "Divider.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Divider · revision * · digest *"

@@ -32,20 +32,56 @@ struct PendingPermission {
 #[derive(Default)]
 pub(super) struct Agents {
     terminals: Mutex<HashMap<String, (String, Arc<acp::terminal::LoginTerminal>)>>,
-    sessions: Arc<Mutex<HashMap<String, Arc<Runtime>>>>,
+    /// Open agent sessions, by thread and Fiote.
+    sessions: Arc<Mutex<HashMap<(String, String), Arc<Runtime>>>>,
     pub info: Arc<Mutex<HashMap<String, Value>>>,
     discovery: Mutex<HashMap<String, (acp::Config, Arc<acp::Connection>)>>,
     permissions: Arc<Mutex<HashMap<String, PendingPermission>>>,
-    activity: Arc<Mutex<HashMap<String, (String, String)>>>,
+    /// What each agent is doing, by thread and Fiote: the Fiote and a title.
+    activity: Arc<Mutex<HashMap<(String, String), (String, String)>>>,
     options: Mutex<HashMap<String, options::Preview>>,
+    /// Sessions whose Fiote's settings changed while they wrote a reply, by thread and Fiote:
+    /// each closes when its reply ends, and the next reply opens it again with what was saved.
+    restart: Mutex<std::collections::HashSet<(String, String)>>,
 }
 
 impl Agents {
-    pub async fn close_thread(&self, thread: &str) {
-        if let Some(runtime) = self.sessions.lock().await.remove(thread) {
+    /// Closes Fiote `fiote`'s agent session in `thread`. Other participants keep theirs.
+    pub async fn close_thread(&self, thread: &str, fiote: &str) {
+        let key = (thread.to_string(), fiote.to_string());
+        self.restart.lock().await.remove(&key);
+        let removed = self.sessions.lock().await.remove(&key);
+        if let Some(runtime) = removed {
             runtime.connection.close();
             runtime._server.close().await;
         }
+    }
+
+    /// The threads where an agent waits for the person: a permission or a question. With the
+    /// Fiote that asks.
+    pub async fn asking(&self) -> Vec<(String, String)> {
+        let mut asking: Vec<(String, String)> = self
+            .permissions
+            .lock()
+            .await
+            .values()
+            .map(|pending| (pending.thread.clone(), pending.record.clone()))
+            .collect();
+        let sessions: Vec<_> = self
+            .sessions
+            .lock()
+            .await
+            .iter()
+            .map(|(key, runtime)| (key.clone(), runtime.connection.clone()))
+            .collect();
+        for (key, connection) in sessions {
+            if !connection.questions().await.is_empty() {
+                asking.push(key);
+            }
+        }
+        asking.sort();
+        asking.dedup();
+        asking
     }
 
     pub async fn info(&self, record: &str) -> Option<Value> {
@@ -59,7 +95,7 @@ impl Agents {
             .await
             .iter()
             .filter(|(_, (owner, _))| owner == record)
-            .map(|(thread, (_, title))| AgentActivity {
+            .map(|((thread, _), (_, title))| AgentActivity {
                 thread: thread.clone(),
                 title: title.clone(),
                 permission: None,
@@ -112,18 +148,28 @@ impl Agents {
     }
 
     pub async fn close_record(&self, record: &str) {
+        self.close_record_except(record, &[]).await;
+    }
+
+    /// Closes Fiote `record`'s agent sessions, but those writing a reply now (`busy`, by thread
+    /// and Fiote): each of those finishes its reply as it started, with its questions and
+    /// permissions, and closes when it ends.
+    pub async fn close_record_except(&self, record: &str, busy: &[(String, String)]) {
         if let Some((_, terminal)) = self.terminals.lock().await.remove(record) {
             terminal.close();
         }
         self.clear_options(record).await;
         let removed: Vec<_> = {
+            let mut restart = self.restart.lock().await;
             let mut sessions = self.sessions.lock().await;
             let keys: Vec<_> = sessions
                 .iter()
                 .filter(|(_, session)| session.record == record)
                 .map(|(id, _)| id.clone())
                 .collect();
-            keys.into_iter()
+            let (later, now): (Vec<_>, Vec<_>) = keys.into_iter().partition(|id| busy.contains(id));
+            restart.extend(later);
+            now.into_iter()
                 .filter_map(|id| sessions.remove(&id))
                 .collect()
         };
@@ -131,14 +177,30 @@ impl Agents {
             runtime.connection.close();
             runtime._server.close().await;
         }
+        let kept = |thread: &str, owner: &str| {
+            owner != record || busy.iter().any(|(busy, _)| busy == thread)
+        };
         self.permissions
             .lock()
             .await
-            .retain(|_, request| request.record != record);
+            .retain(|_, request| kept(&request.thread, &request.record));
         self.activity
             .lock()
             .await
-            .retain(|_, (owner, _)| owner != record);
+            .retain(|(thread, _), (owner, _)| kept(thread, owner));
+    }
+
+    /// Closes the session of a reply that just ended when its Fiote's settings changed while it
+    /// wrote, unless another reply of the same Fiote in the same thread already started.
+    pub(super) async fn restart_ended(&self, key: &(String, String), running: &Runs) {
+        if running.contains_key(key) || !self.restart.lock().await.remove(key) {
+            return;
+        }
+        let removed = self.sessions.lock().await.remove(key);
+        if let Some(runtime) = removed {
+            runtime.connection.close();
+            runtime._server.close().await;
+        }
     }
 
     pub async fn close_all(&self) {
@@ -170,6 +232,7 @@ impl Agents {
         }
         self.permissions.lock().await.clear();
         self.activity.lock().await.clear();
+        self.restart.lock().await.clear();
     }
 }
 
@@ -178,7 +241,7 @@ struct Output<'a> {
     record: String,
     thread: String,
     permissions: Arc<Mutex<HashMap<String, PendingPermission>>>,
-    activity: Arc<Mutex<HashMap<String, (String, String)>>>,
+    activity: Arc<Mutex<HashMap<(String, String), (String, String)>>>,
 }
 
 #[async_trait::async_trait]
@@ -216,10 +279,10 @@ impl acp::Output for Output<'_> {
             let title = value["title"].as_str().unwrap_or("Agent tool");
             let status = value["status"].as_str().unwrap_or("working");
             let title: String = format!("{title} · {status}").chars().take(512).collect();
-            self.activity
-                .lock()
-                .await
-                .insert(self.thread.clone(), (self.record.clone(), title));
+            self.activity.lock().await.insert(
+                (self.thread.clone(), self.record.clone()),
+                (self.record.clone(), title),
+            );
         }
         Ok(())
     }
@@ -298,10 +361,8 @@ impl Host {
         mut config: acp::Config,
     ) -> Result<(), String> {
         config.validate()?;
+        // A reply being written finishes as it started; the change applies from the next one.
         let running = self.running.lock().await;
-        if running.values().any(|run| run.record == record) {
-            return Err("Stop this Fiote before changing its agent.".into());
-        }
         if self
             .agents
             .info
@@ -332,7 +393,9 @@ impl Host {
             }
         }
         let author = record.to_string();
-        self.agents.close_record(record).await;
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
         let mut discovery = self.agents.discovery.lock().await;
         if discovery.get(record).is_some_and(|(previous, _)| {
             previous.command != config.command
@@ -418,17 +481,19 @@ impl Host {
         body: &str,
         content: &[nucleus::message::MessagePart],
         forwarded: Option<handoff::Forwarded>,
-        running: &mut HashMap<String, Running>,
+        input: Input,
+        running: &mut Runs,
     ) -> Result<ActionOutcome, String> {
+        let key = (thread.to_string(), record.uid.clone());
         let config = self.agent_working_directory(&record.uid, config).await?;
-        let settings_path = self.directory.join(format!("agent-options-{thread}.json"));
+        let settings_path = self.run_path("agent-options", thread, &record.uid);
         let config = live::configured(config, &settings_path)?;
         let evicted = {
             let mut sessions = self.agents.sessions.lock().await;
-            if sessions.len() >= 8 && !sessions.contains_key(thread) {
+            if sessions.len() >= 8 && !sessions.contains_key(&key) {
                 let idle = sessions
                     .keys()
-                    .find(|thread| !running.contains_key(*thread))
+                    .find(|session| !running.contains_key(*session))
                     .cloned()
                     .ok_or("Eight agent sessions are already working.")?;
                 sessions.remove(&idle)
@@ -440,10 +505,14 @@ impl Host {
             runtime.connection.close();
             runtime._server.close().await;
         }
-        let history = self.history(thread, &author).await?;
+        let posted = match &input {
+            Input::Create => Vec::new(),
+            Input::Posted(messages) => messages.clone(),
+        };
+        let history = self.history_excluding(thread, &author, &posted).await?;
         let system = self.session_instructions(&record.uid, thread).await?;
         fiote::runtime::validate_context(&format!("{system}{body}"), &history)?;
-        let saved_session = self.directory.join(format!("agent-session-{thread}.json"));
+        let saved_session = self.run_path("agent-session", thread, &record.uid);
         let runtime = live::runtime(
             &self.agents.sessions,
             &self.engine,
@@ -478,25 +547,31 @@ impl Host {
         } else {
             None
         };
-        let mut outcome = self
-            .engine
-            .act(
-                Action::CreateMessage {
-                    content: forwarded
-                        .as_ref()
-                        .map(|source| source.content(content))
-                        .unwrap_or_else(|| content.to_vec()),
-                    thread: thread.into(),
-                    body: body.into(),
-                    author: forwarded.as_ref().map(|source| source.author.clone()),
-                    state: MessageState::Finished,
-                    parent: None,
-                    references: Vec::new(),
-                },
-                None,
-            )
-            .await
-            .map_err(|error| error.to_string())?;
+        let mut outcome = match input {
+            Input::Create => self
+                .engine
+                .act(
+                    Action::CreateMessage {
+                        content: forwarded
+                            .as_ref()
+                            .map(|source| source.content(content))
+                            .unwrap_or_else(|| content.to_vec()),
+                        thread: thread.into(),
+                        body: body.into(),
+                        author: forwarded.as_ref().map(|source| source.author.clone()),
+                        state: MessageState::Finished,
+                        parent: None,
+                        references: Vec::new(),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|error| error.to_string())?,
+            Input::Posted(_) => ActionOutcome {
+                created: posted.last().cloned(),
+                ..Default::default()
+            },
+        };
         let reply = match self
             .engine
             .act(
@@ -570,7 +645,7 @@ impl Host {
         }
         let mut tools = Registry::default();
         native.register(&mut tools);
-        let pending = self.directory.join(format!("turn-{thread}.json"));
+        let pending = self.run_path("turn", thread, &record.uid);
         if let Err(error) = save(
             &pending,
             &Pending {
@@ -603,8 +678,9 @@ impl Host {
             return Ok(outcome);
         }
         let (stop, receiver) = watch::channel(false);
+        let this_run = stop.clone();
         running.insert(
-            thread.into(),
+            key.clone(),
             Running {
                 record: record.uid.clone(),
                 stop,
@@ -615,11 +691,10 @@ impl Host {
         let content = content.to_vec();
 
         let engine = self.engine.clone();
-        let active = self.running.clone();
+        let host = self.clone();
         let sessions = self.agents.sessions.clone();
         let permissions = self.agents.permissions.clone();
         let activity = self.agents.activity.clone();
-        let saved_session = self.directory.join(format!("agent-session-{thread}.json"));
         tokio::spawn(async move {
             let output = Output {
                 timeline: timeline::Timeline {
@@ -713,7 +788,8 @@ impl Host {
                 _ = acp::cancelled(&mut cancellation) => Err("Stopped by you. Completed tool operations remain saved.".into()),
                 result = operation => result,
             };
-            if let Some(runtime) = sessions.lock().await.get(&thread) {
+            let runtime = sessions.lock().await.get(&key).cloned();
+            if let Some(runtime) = runtime {
                 let state = runtime.connection.state(&runtime.session).await;
                 if let Some(report) = state.usage_report(
                     &runtime.session,
@@ -729,7 +805,8 @@ impl Host {
                     ),
                 ) {
                     if let Some(directory) = pending.parent() {
-                        let _ = usage::record(&usage::path(directory, &thread), report);
+                        let _ =
+                            usage::record(&usage::path(directory, &thread, &record.uid), report);
                     }
                 }
             }
@@ -741,7 +818,8 @@ impl Host {
             };
             let _ = output.timeline.progress(None, progress_state).await;
             if result.is_err() {
-                if let Some(runtime) = sessions.lock().await.remove(&thread) {
+                let removed = sessions.lock().await.remove(&key);
+                if let Some(runtime) = removed {
                     runtime.connection.close();
                     runtime._server.close().await;
                 }
@@ -763,21 +841,31 @@ impl Host {
                     )
                 }
             };
-            if output
+            let saved = output
                 .timeline
                 .finish(&body, state == MessageState::Interrupted)
                 .await
-                .is_ok()
-            {
+                .is_ok();
+            if saved {
                 let _ = std::fs::remove_file(pending);
             }
+            // The reply's text ends in its last message, after any tool steps.
+            let last = output.timeline.state.lock().await.message.clone();
             native.close().await;
             permissions
                 .lock()
                 .await
-                .retain(|_, pending| pending.thread != thread);
-            activity.lock().await.remove(&thread);
-            active.lock().await.remove(&thread);
+                .retain(|_, pending| pending.thread != thread || pending.record != record.uid);
+            activity.lock().await.remove(&key);
+            host.run_ended(&key, &this_run).await;
+            // A session whose settings changed during the reply starts again for the next one.
+            let running = host.running.lock().await;
+            host.agents.restart_ended(&key, &running).await;
+            drop(running);
+            // A finished reply that mentions other Fiotes asks them in turn.
+            if saved && state == MessageState::Finished {
+                host.talk_after(&thread, &key.1, &last, &body).await;
+            }
         });
         Ok(outcome)
     }

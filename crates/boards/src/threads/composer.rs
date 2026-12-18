@@ -56,6 +56,9 @@ pub(crate) struct Composer {
     dismissed: RefCell<Option<(Arc<str>, usize)>>,
     /// The thread whose draft the field holds.
     holds: Cell<Option<RecordId>>,
+    /// When the agent was last told the person is writing (`World::now_ns`), 0 when it was told
+    /// they stopped.
+    writing: Cell<u64>,
 }
 
 impl Composer {
@@ -77,6 +80,7 @@ impl Composer {
             asked: RefCell::new(None),
             dismissed: RefCell::new(None),
             holds: Cell::new(None),
+            writing: Cell::new(0),
         }
     }
 
@@ -86,8 +90,23 @@ impl Composer {
     }
 }
 
-/// The composer under `col`.
+/// The composer under `col`. A thread shown alone has the agent's strip that asks above it and its
+/// To line above the message field, and no rule.
 pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
+    if st.single {
+        let strip = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+            Visual::NONE,
+        );
+        let s = st.clone();
+        w.effect(move |w| {
+            if let Some(agent) = w.get(s.agent) {
+                agent.asking(w, strip);
+            }
+        });
+    }
     let picker_slot = w.node(
         col,
         NodeKind::Box,
@@ -95,17 +114,52 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         Visual::NONE,
     );
     super::tools::panel(w, col, st);
-    w.node(
-        col,
-        NodeKind::Box,
-        LayoutStyle::default()
-            .w(Sizing::Fill(1.0))
-            .h(Sizing::Fixed(1.0)),
-        Visual {
-            fill: kit::ACCENT,
-            ..Visual::NONE
-        },
-    );
+    if st.single {
+        let to = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(4.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let s = st.clone();
+        w.effect(move |w| {
+            if let Some(agent) = w.get(s.agent) {
+                agent.recipients(w, to);
+            }
+        });
+        // Who is linked with @ hears this message too: the To line says so.
+        let s = st.clone();
+        w.effect(move |w| {
+            let links = w.get(s.composer.shown_links);
+            let Some(agent) = w.get(s.agent) else { return };
+            let text = w
+                .field_text(s.composer.field.get())
+                .unwrap_or("")
+                .to_owned();
+            let names: Vec<String> = links
+                .iter()
+                .filter_map(|l| text.get(l.range.clone()))
+                .map(|t| t.trim_start_matches('@').to_owned())
+                .filter(|n| !n.is_empty())
+                .collect();
+            w.untrack(|w| agent.mentions(w, names));
+        });
+    } else {
+        w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(1.0)),
+            Visual {
+                fill: kit::ACCENT,
+                ..Visual::NONE
+            },
+        );
+    }
     let row = w.node(
         col,
         NodeKind::Box,
@@ -150,7 +204,11 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             max: [f32::INFINITY, 160.0],
             ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip()
         },
-        Visual::NONE,
+        if st.single {
+            kit::field_visual()
+        } else {
+            Visual::NONE
+        },
         kit::text(16.0, kit::INK),
         FieldBinding::Local,
         true,
@@ -247,6 +305,9 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let focus = w.focus_tracked();
         if focus != Some(field) && w.untrack(|w| w.peek(s.composer.mention).flatten().is_some()) {
             w.untrack(|w| close_picker(w, &s));
+        }
+        if focus != Some(field) {
+            w.untrack(|w| writing(w, &s, false));
         }
     });
     picker(w, picker_slot, st);
@@ -374,8 +435,31 @@ fn changed(w: &mut World, st: &Rc<St>, text: Arc<str>, caret: usize) {
             c.set_links(w, links);
         }
         save(w, st);
+        let typing = !text.trim().is_empty() && w.focus.map(|f| f.1) == Some(c.field.get());
+        writing(w, st, typing);
     }
     follow(w, st, &text, caret);
+}
+
+/// How often the agent hears that the person is still writing.
+const WRITING_EVERY_NS: u64 = 3_000_000_000;
+
+/// Tells the agent the person writes (at most every 3 s) or stopped (once).
+fn writing(w: &mut World, st: &Rc<St>, on: bool) {
+    let c = &st.composer;
+    let last = c.writing.get();
+    let now = w.now_ns.max(1);
+    if on && last != 0 && now.saturating_sub(last) < WRITING_EVERY_NS {
+        return;
+    }
+    if !on && last == 0 {
+        return;
+    }
+    let Some(agent) = w.peek(st.agent).flatten() else {
+        return;
+    };
+    c.writing.set(if on { now } else { 0 });
+    agent.writing(w, on);
 }
 
 /// Opens, moves or closes the mention picker for the word at the caret (T56).
@@ -698,12 +782,18 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
         w.set(c.note, Arc::from("Sending is not available in this step"));
         return;
     }
-    if text.trim() == "/login"
+    let command = text.trim();
+    if matches!(command, "/login" | "/connect" | "/stop-all")
         && attached.is_empty()
         && !w.peek(c.literal).unwrap_or(false)
         && let Some(agent) = w.peek(st.agent).flatten()
     {
-        agent.account(w);
+        writing(w, st, false);
+        if command == "/stop-all" {
+            agent.stop_all(w);
+        } else {
+            agent.connect(w);
+        }
         kit::set_field_text(w, field, "");
         return;
     }
@@ -746,6 +836,7 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
     if let Some(agent) = w.peek(st.agent).flatten() {
         agent.workspace_turn(w, false);
     }
+    writing(w, st, false);
     let id = st.outbox.send(w, action);
     let mut v = w.peek(st.sending).unwrap_or_default();
     v.push(Sending {

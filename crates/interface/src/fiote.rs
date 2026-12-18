@@ -10,13 +10,17 @@ use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
 use lince_fiote_castle::session::Panel;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     path::Path,
-    rc::Rc,
+    rc::{Rc, Weak},
     sync::{Arc, Mutex, PoisonError},
 };
 pub const KIND: &str = "fiote.dashboard";
 /// The old Fiote Castle's size, name and words.
 const SIZE: [f32; 2] = [880., 660.];
+/// The compact Sand of one thread (usable down to 320 × 280).
+const COMPACT: [f32; 2] = [420., 520.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
     name: "Fiote Castle",
@@ -80,6 +84,9 @@ fn declare(
             })
             .unwrap_or("")
     };
+    let compact = saved
+        .iter()
+        .any(|(k, v)| &**k == "fiote.compact" && matches!(v, Value::Bool(true)));
     let view = if text("fiote.record").is_empty() {
         pid.to_string()
     } else {
@@ -99,8 +106,24 @@ fn declare(
             },
         )
     });
-    if text("fiote.open") == "account" {
-        panel.open_account(w);
+    panel.restore(
+        w,
+        text("fiote.source"),
+        compact,
+        text("fiote.defaults"),
+    );
+    // What the Castle was opened for, once: a Record's New thread, the providers, or the caret
+    // in a thread's message field.
+    match text("fiote.open") {
+        "account" => panel.open_account(w),
+        "new" => panel.open_new(w),
+        "focus" => panel.focus_composer(),
+        _ => (),
+    }
+    if let Some(castles) = w.ext::<Castles>() {
+        let mut open = castles.0.borrow_mut();
+        open.retain(|_, p| p.strong_count() > 0);
+        open.insert(item, Rc::downgrade(&panel));
     }
     w.add_item(item, title, panel.builder());
     crate::saving::watch(
@@ -108,14 +131,86 @@ fn declare(
         item,
         pid,
         saved,
-        Rc::new(move |_, _| {
+        Rc::new(move |w, _| {
             let (r, t) = panel.target();
+            let (source, compact, defaults) = panel.kept(w);
             let mut saved = fields(&r, &t);
             saved.push(("fiote.view".into(), Value::Text(panel.view_id().into())));
+            saved.push(("fiote.source".into(), Value::Text(source.into())));
+            saved.push(("fiote.compact".into(), Value::Bool(compact)));
+            saved.push(("fiote.defaults".into(), Value::Text(defaults.into())));
+            saved.push(("fiote.open".into(), Value::Text("".into())));
             saved
         }),
     );
     true
+}
+/// The Fiote Castles placed, by item: a thread shown in one acts for its Castle.
+struct Castles(RefCell<HashMap<ItemId, Weak<Panel>>>);
+fn castle(w: &World, item: ItemId) -> Option<Rc<Panel>> {
+    w.ext::<Castles>()?.0.borrow().get(&item)?.upgrade()
+}
+/// The thread a Fiote Castle shows: it answers for the Castle's own panel.
+struct CastleAgent {
+    panel: Rc<Panel>,
+    source: Option<Text>,
+}
+impl lince_boards::threads::ThreadAgent for CastleAgent {
+    fn workspace_turn(&self, w: &mut World, stop: bool) {
+        if self.source.is_none() {
+            crate::canvas_host::desk::turn(w, self.panel.target(), stop);
+        }
+    }
+    fn watch(&self, _: &mut World) {}
+    fn controls(&self, _: &mut World, _: lince_content::rows::NodeIdx) {}
+    fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)> {
+        self.panel.commands(w)
+    }
+    fn account(&self, w: &mut World) {
+        self.panel.open_account(w);
+    }
+    fn connect(&self, w: &mut World) {
+        self.panel.connect_provider(w);
+    }
+    fn stop_all(&self, w: &mut World) {
+        self.panel.stop_all(w);
+    }
+    fn writing(&self, w: &mut World, writing: bool) {
+        self.panel.writing(w, writing);
+    }
+    fn recipients(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        self.panel.recipients_line(w, parent);
+    }
+    fn asking(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        let (target, local) = (self.panel.target(), self.source.is_none());
+        // The desk's access controls of this thread: in the strip, and behind the mark under
+        // the title.
+        let controls: Rc<dyn Fn(&mut World, lince_content::rows::NodeIdx)> =
+            Rc::new(move |w, n| {
+                if local {
+                    crate::canvas_host::desk::controls(w, n, target.clone());
+                }
+            });
+        self.panel.workspace_controls(controls.clone());
+        self.panel.asking(w, parent, move |w, n| controls(w, n));
+    }
+    fn mentions(&self, w: &mut World, names: Vec<String>) {
+        self.panel.mentions(w, names);
+    }
+    fn tools(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        if self.source.is_none() {
+            self.panel.message_tools(w, parent);
+        }
+    }
+    fn when(&self, at: &str) -> String {
+        self.panel.when(at)
+    }
+    fn activity(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        self.panel.activity_line(w, parent);
+    }
+    fn face(&self, w: &mut World, parent: lince_content::rows::NodeIdx, author: &str, size: f32) {
+        self.panel.author_face(w, parent, author, size);
+    }
 }
 struct ThreadAgent {
     panel: Rc<Panel>,
@@ -145,6 +240,12 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
         let (record, thread) = self.panel.target();
         open(w, &record, &thread, self.source.as_ref(), true);
     }
+    fn stop_all(&self, w: &mut World) {
+        self.panel.stop_all(w);
+    }
+    fn writing(&self, w: &mut World, writing: bool) {
+        self.panel.writing(w, writing);
+    }
 }
 /// What placing a Fiote Castle adds (the old `AddFiote` and `open_fiote`): its Area of influence,
 /// 880 × 660, named "Fiote Castle", and the Castle `title` covering it, one group. The Area does
@@ -152,6 +253,14 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
 pub(crate) fn placed(
     title: &str,
     settings: crate::saving::Settings,
+) -> (Vec<NewItem>, lince_scene::Group) {
+    placed_at(title, settings, SIZE)
+}
+/// [`placed`] at `size`.
+fn placed_at(
+    title: &str,
+    settings: crate::saving::Settings,
+    size: [f32; 2],
 ) -> (Vec<NewItem>, lince_scene::Group) {
     use lince_workspace::areas::{Outline, Spec};
     let group = lince_scene::Group {
@@ -162,11 +271,11 @@ pub(crate) fn placed(
     };
     let mut spec = Spec::new(Outline::Square);
     spec.name = ENTRY.name.into();
-    let mut area = new_placement(Content::Area, [0., 0.], SIZE, ENTRY.name);
+    let mut area = new_placement(Content::Area, [0., 0.], size, ENTRY.name);
     area.summary.colour = 0;
     area.group = Some(group.pid);
-    let record = crate::areas::record_of(area.pid, &spec, SIZE);
-    let mut castle = new_placement(Content::Native { kind: KIND.into() }, [0., 0.], SIZE, title);
+    let record = crate::areas::record_of(area.pid, &spec, size);
+    let mut castle = new_placement(Content::Native { kind: KIND.into() }, [0., 0.], size, title);
     castle.group = Some(group.pid);
     let items = vec![
         NewItem {
@@ -199,6 +308,69 @@ pub(crate) fn open(
     let (items, group) = placed("Fiote", settings);
     store::add_grouped(w, items, vec![group], None);
 }
+/// Places a Fiote Castle at New thread for Record `source`; it creates nothing until the first
+/// message is sent.
+fn open_new(w: &mut World, source: &str, cell: Option<&Text>) {
+    let mut settings = fields("", "");
+    settings.push(("fiote.open".into(), Value::Text("new".into())));
+    settings.push(("fiote.source".into(), Value::Text(source.into())));
+    if let Some(cell) = cell {
+        settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
+    }
+    let (items, group) = placed("Fiote", settings);
+    store::add_grouped(w, items, vec![group], None);
+}
+/// Places a Castle for a thread: the compact Sand of it, or a Castle with the caret in its
+/// message field.
+fn place(w: &mut World, at: ItemId, place: lince_fiote_castle::session::Place) {
+    let mut settings = fields(&place.record, &place.thread);
+    settings.push(("fiote.source".into(), Value::Text(place.source.as_str().into())));
+    if place.compact {
+        settings.push(("fiote.compact".into(), Value::Bool(true)));
+    } else if !place.thread.is_empty() {
+        settings.push(("fiote.open".into(), Value::Text("focus".into())));
+    }
+    if let Some(cell) = w.cell_source(at).cloned() {
+        settings.push((crate::practice::KEY.into(), Value::Text(cell)));
+    }
+    let (items, group) = placed_at(
+        "Fiote",
+        settings,
+        if place.compact { COMPACT } else { SIZE },
+    );
+    store::add_grouped(w, items, vec![group], None);
+}
+/// The largest picture file a face reads.
+const FACE_BYTES: u64 = 1 << 20;
+
+/// A participant's picture at an absolute path on this computer: a regular file of at most 1 MiB,
+/// read once; a face shows its initials where it cannot be read or decoded.
+fn picture() -> impl Fn(&mut World, &str) -> Option<lince_content::image::ImageKey> {
+    use std::io::Read;
+    let read: RefCell<HashMap<String, lince_content::image::ImageKey>> = RefCell::default();
+    move |w: &mut World, path: &str| {
+        if let Some(key) = read.borrow().get(path) {
+            return Some(*key);
+        }
+        let file = Path::new(path);
+        if !file.is_absolute() || !std::fs::metadata(file).is_ok_and(|m| m.is_file()) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(file)
+            .ok()?
+            .take(FACE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() as u64 > FACE_BYTES {
+            return None;
+        }
+        let key = w.image_from_bytes(Arc::from(bytes));
+        read.borrow_mut().insert(path.to_owned(), key);
+        Some(key)
+    }
+}
+
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);
     w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
@@ -216,9 +388,16 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         });
         if launched.is_err(){w.set(status,"Could not start the browser launcher".into());}
     }))));
+    w.set_ext(Rc::new(Castles(RefCell::new(HashMap::new()))));
     let records = uids.clone();
     w.set_ext(Rc::new(lince_boards::threads::AgentHost(Rc::new(
-        move |w, item, record, thread| {
+        move |w, item, record, thread| -> Option<Rc<dyn lince_boards::threads::ThreadAgent>> {
+            if let Some(panel) = castle(w, item) {
+                return Some(Rc::new(CastleAgent {
+                    panel,
+                    source: w.cell_source(item).cloned(),
+                }));
+            }
             let ids = records.lock().unwrap_or_else(PoisonError::into_inner);
             let uid = ids.uid(record)?;
             let thread = ids.uid(thread)?;
@@ -229,61 +408,56 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             }))
         },
     ))));
-    let ids = uids.clone();
-    w.set_ext(Rc::new(lince_fiote_castle::session::Conversations(
-        Rc::new(move |w, parent, item, uid, thread, changed, catalog| {
-            let Some(view) = w.ext::<lince_component_hosts::ThreadsWithCatalog>() else {
-                return;
-            };
+    let (shown, records) = (uids.clone(), uids.clone());
+    let intern = move |ids: &Arc<Mutex<Interner>>, source: Option<&Text>, uid: &str| {
+        let mut book = ids.lock().unwrap_or_else(PoisonError::into_inner);
+        match source {
+            Some(s) => book.scoped_id(s, uid),
+            None => book.id(uid),
+        }
+    };
+    w.set_ext(Rc::new(lince_fiote_castle::session::ThreadPage {
+        show: Rc::new(move |w, parent, item, record, thread, left| {
+            let view = w.ext::<lince_component_hosts::ThreadView>()?;
+            if !nucleus::valid_uid(thread, "r") {
+                return None;
+            }
             let source = w.cell_source(item).cloned();
-            let (record, initial) = {
-                let mut book = ids.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut intern = |uid: &str| match &source {
-                    Some(s) => book.scoped_id(s, uid),
-                    None => book.id(uid),
-                };
-                (intern(uid), (!thread.is_empty()).then(|| intern(thread)))
-            };
-            let catalog_ids = ids.clone();
-            let catalog = Rc::new(move |w: &mut World| {
-                let tabs = catalog(w);
-                let mut ids = catalog_ids.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut intern = |id: &str| match &source {
-                    Some(s) => ids.scoped_id(s, id),
-                    None => ids.id(id),
-                };
-                tabs.into_iter()
-                    .filter(|(t, ..)| nucleus::valid_uid(t, "r"))
-                    .map(
-                        |(thread, task, title, working)| lince_component_hosts::ConversationTab {
-                            thread: intern(&thread),
-                            task: nucleus::valid_uid(&task, "r").then(|| intern(&task)),
-                            title,
-                            working,
-                        },
-                    )
-                    .collect()
-            });
-            let ids = ids.clone();
-            (view.0)(
-                w,
-                parent,
-                record,
-                initial,
-                Rc::new(move |w, id| {
-                    let uid = ids
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .uid(id)
-                        .cloned();
-                    if let Some(uid) = uid {
-                        changed(w, uid.to_string());
-                    }
-                }),
-                catalog,
-            );
+            // A thread whose Record is not known yet keeps its title from its own row.
+            let record = if record.is_empty() { thread } else { record };
+            let record = intern(&shown, source.as_ref(), record);
+            let thread = intern(&shown, source.as_ref(), thread);
+            Some((view.0)(w, parent, record, thread, left))
         }),
-    )));
+        record: Rc::new(move |w, item, uid| {
+            if !nucleus::valid_uid(uid, "r") {
+                return None;
+            }
+            let source = w.cell_source(item).cloned();
+            Some(intern(&records, source.as_ref(), uid))
+        }),
+    }));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Placing(Rc::new(place))));
+    w.set_ext(Rc::new(lince_component_hosts::FioteGrants {
+        list: Rc::new(crate::canvas_host::desk::grants),
+        revoke: Rc::new(crate::canvas_host::desk::revoke),
+    }));
+    // Configuration has a Fiote appearance page: it opens as a Sand on the canvas.
+    w.set_ext(Rc::new(lince_component_hosts::OpenFioteAppearance(Rc::new(
+        |w: &mut World| {
+            crate::store::add_item(w, crate::spaces::components::CONFIGURATION);
+        },
+    ))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::Pictures(Rc::new(
+        picture(),
+    ))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::ReducedMotion(Rc::new(
+        |w: &mut World| {
+            w.ext::<crate::store::Placing>().is_some_and(|placing| {
+                w.get(placing.workspace.model().settings).reduced_motion
+            })
+        },
+    ))));
     character::install(w, data);
     w.set_ext(Rc::new(lince_component_hosts::FioteBalloon(Rc::new(
         lince_fiote_castle::character::balloon,
@@ -299,7 +473,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             };
             let cell = ids.source(record).cloned();
             lince_controls::look::button(w, root, "Fiote", move |w| {
-                open(w, &uid, "", cell.as_ref(), false);
+                open_new(w, &uid, cell.as_ref());
             });
         },
     ))));

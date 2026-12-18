@@ -1,0 +1,103 @@
+# Quiet at rest (Fiote.md, F4): an idle Castle at its initial 880 × 660 without workspace access
+# exposes only what the plan lists, and nothing moves. A new Cell's Castle seeds its Fiotes and
+# the Development Fiote's one thread ("Thread 1") on its first look.
+# 1–4: with no thread open the page is New thread, the empty state ("New thread itself, ready to
+#   type"), so its title, In and To stand where a conversation has its title, its source and To.
+# 5–6: the idle thread the plan names: Search, New thread, the visible rows, Settings, title,
+#   source, …, To, the message field, + and Send.
+# Each part counts every button, field and combo the Castle shows: one more fails the case.
+case fiote_quiet
+tags fiote design
+output 1600x900
+timeout 60
+patience 15
+
+# 1. The Castle at its initial size, settled, its Fiotes and thread known.
+place "Fiote Castle"
+wait for group "Fiote Castle"
+expect group "Fiote Castle" width 880 within 1
+expect group "Fiote Castle" height 660 within 1
+wait for button "Lince Fiote" in "Fiote Castle"
+wait for button "Development Fiote" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "1 thread"
+settle 2
+tree
+
+# 2. The sidebar: Search, New thread, the visible row and Settings. The page: its title, In, To
+#    with Automatic first and each Fiote, the message with the caret, + and Send.
+expect field "Search" in "Fiote Castle" shown
+expect button "New thread" in "Fiote Castle" shown
+expect button "Settings" in "Fiote Castle" shown
+expect label "New thread" in "Fiote Castle" shown
+expect combo "In" in "Fiote Castle" value "The Fiote's own threads"
+expect button "Automatic" in "Fiote Castle" checked
+expect any "Lince picks who answers" in "Fiote Castle" shown
+expect button "Lince Fiote" in "Fiote Castle" unchecked
+expect button "Development Fiote" in "Fiote Castle" unchecked
+expect field "Message" in "Fiote Castle" focused
+expect button "Send" in "Fiote Castle" shown
+
+# 3. Nothing else. Buttons: New thread, Thread 1, Settings, Automatic, the two Fiotes, + (Message
+#    tools) and Send. Fields: Search and the message. Combos: In. Automatic shows no model line.
+expect button "Message tools" in "Fiote Castle" collapsed
+expect button "*" in "Fiote Castle" showing 8
+expect field "*" in "Fiote Castle" showing 2
+expect combo "*" in "Fiote Castle" showing 1
+expect check "*" in "Fiote Castle" absent
+expect slider "*" in "Fiote Castle" absent
+expect tabs "*" in "Fiote Castle" absent
+expect any "* · its model · *" in "Fiote Castle" absent
+expect any "Model for *" in "Fiote Castle" absent
+
+# 4. What the plan moved away by name (Where everything goes): no management, roster,
+#    diagnostics or assistant form at rest.
+expect any "Manage Fiote" in "Fiote Castle" absent
+expect any "Back to conversations" in "Fiote Castle" absent
+expect any "Previous" in "Fiote Castle" absent
+expect any "Next" in "Fiote Castle" absent
+expect any "Prepare conversation" in "Fiote Castle" absent
+expect any "Refresh*" in "Fiote Castle" absent
+expect any "Check browser login" in "Fiote Castle" absent
+expect any "Profile and connection" in "Fiote Castle" absent
+expect any "Connections" in "Fiote Castle" absent
+expect any "Runs and assigned work" in "Fiote Castle" absent
+expect any "Provider diagnostics" in "Fiote Castle" absent
+expect any "Fiote conversation settings" in "Fiote Castle" absent
+expect any "Assistant request" in "Fiote Castle" absent
+expect any "Send assistant request" in "Fiote Castle" absent
+wait rest
+sample 2
+
+# 5. The idle thread, opened from its row.
+click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+wait for field "Thread title" in "Fiote Castle" value "Thread 1"
+settle 2
+tree
+expect field "Search" in "Fiote Castle" shown
+expect button "New thread" in "Fiote Castle" shown
+expect button "Thread 1*" in "Fiote Castle" selected
+expect button "Settings" in "Fiote Castle" shown
+expect button "Development Fiote" in "Fiote Castle" shown
+expect button "Thread menu" in "Fiote Castle" collapsed
+expect button "To" in "Fiote Castle" shown
+expect field "Message" in "Fiote Castle" shown
+expect button "Message tools" in "Fiote Castle" collapsed
+expect button "Send message" in "Fiote Castle" shown
+
+# 6. Nothing else. Buttons: New thread, Thread 1, Settings, the source, …, To, + and Send.
+#    Fields: Search, the title and the message. No model, no access, no activity.
+expect button "*" in "Fiote Castle" showing 8
+expect field "*" in "Fiote Castle" showing 3
+expect combo "*" in "Fiote Castle" absent
+expect check "*" in "Fiote Castle" absent
+expect slider "*" in "Fiote Castle" absent
+expect tabs "*" in "Fiote Castle" absent
+expect any "Workspace access" in "Fiote Castle" absent
+expect any "Stop" in "Fiote Castle" absent
+expect any "Ask * again" in "Fiote Castle" absent
+expect any "Model for *" in "Fiote Castle" absent
+expect any "* · its model · *" in "Fiote Castle" absent
+wait rest
+sample 2

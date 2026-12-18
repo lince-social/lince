@@ -1,0 +1,444 @@
+//! Setup that holds: every field of a Fiote is saved whatever it is doing, read back before it
+//! says "Saved", and one account of this computer serves every Fiote without signing in again.
+
+use super::*;
+use fiote::config::{AccountState, ModelChoice};
+use fiote::connection::{Connection, Profile, Request as ConnectionRequest};
+
+async fn configure(host: &Host, record: &str, settings: Settings) -> Status {
+    host.handle(Request::Configure {
+        record: record.into(),
+        settings,
+        api_key: None,
+    })
+    .await
+    .unwrap()
+}
+
+async fn connections(host: &Host, record: &str, request: ConnectionRequest) -> Status {
+    host.handle(Request::Connections {
+        record: record.into(),
+        request,
+    })
+    .await
+    .unwrap()
+}
+
+/// Saves the fixture's settings as the connection "work" and selects it.
+async fn select_work(host: &Host, record: &str) -> Settings {
+    let settings = host.load(record).unwrap().unwrap().settings;
+    connections(
+        host,
+        record,
+        ConnectionRequest::Save {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work key".into(),
+                connection: Connection::Model {
+                    settings: settings.clone(),
+                },
+            },
+        },
+    )
+    .await;
+    let status = connections(
+        host,
+        record,
+        ConnectionRequest::Select {
+            id: "work".into(),
+            api_key: None,
+        },
+    )
+    .await;
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    settings
+}
+
+fn selected_model(host: &Host, record: &str) -> (Option<String>, String) {
+    let profiles = host.profile_status(record).unwrap().profiles;
+    let model = profiles
+        .entries
+        .iter()
+        .find(|profile| Some(&profile.id) == profiles.selected.as_ref())
+        .map(|profile| match &profile.connection {
+            Connection::Model { settings } => settings.model.clone(),
+            _ => panic!("a model connection"),
+        })
+        .unwrap_or_default();
+    (profiles.selected, model)
+}
+
+async fn create_fiote(host: &Host, name: &str) -> String {
+    let record = host
+        .engine
+        .act(
+            Action::CreateAgent {
+                head: name.into(),
+                operated_by: None,
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    host.handle(Request::Prepare {
+        record: record.clone(),
+    })
+    .await
+    .unwrap();
+    record
+}
+
+#[tokio::test]
+async fn a_disabled_fiote_stores_every_typed_setting_and_reads_it_back() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let mut settings = host.load(&record).unwrap().unwrap().settings;
+    settings.enabled = false;
+    settings.model = "gpt-6.3-astra".into();
+    settings.reasoning = Some("high".into());
+    settings.fast = true;
+    settings.context_budget_bytes = Some(65_536);
+    let status = configure(&host, &record, settings.clone()).await;
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    assert!(!status.settings.enabled);
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let stored = reopened.load(&record).unwrap().unwrap().settings;
+    assert!(!stored.enabled);
+    assert_eq!(stored.model, "gpt-6.3-astra");
+    assert_eq!(stored.reasoning.as_deref(), Some("high"));
+    assert!(stored.fast);
+    assert_eq!(stored.context_budget_bytes, Some(65_536));
+    // Turning it on keeps the typed model, and an empty key keeps the saved credential.
+    settings.enabled = true;
+    let status = host
+        .handle(Request::Configure {
+            record: record.clone(),
+            settings,
+            api_key: Some(Secret(String::new())),
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    assert!(status.settings.enabled && status.has_key);
+    assert_eq!(status.settings.model, "gpt-6.3-astra");
+    assert_eq!(
+        host.credentials
+            .key(&credentials::slot(&status.settings))
+            .await
+            .unwrap()
+            .unwrap()
+            .0,
+        "secret-test-value"
+    );
+}
+
+#[tokio::test]
+async fn turning_a_fiote_off_and_on_keeps_its_connection_and_edits() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let mut settings = select_work(&host, &record).await;
+    settings.enabled = false;
+    settings.model = "typed-while-off".into();
+    let status = configure(&host, &record, settings.clone()).await;
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    let (selected, model) = selected_model(&host, &record);
+    assert_eq!(selected.as_deref(), Some("work"));
+    assert_eq!(model, "typed-while-off");
+    settings.enabled = true;
+    let status = configure(&host, &record, settings).await;
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    assert_eq!(
+        status.connections.profiles.selected.as_deref(),
+        Some("work")
+    );
+    let stored = host.load(&record).unwrap().unwrap().settings;
+    assert!(stored.enabled);
+    assert_eq!(stored.model, "typed-while-off");
+}
+
+#[tokio::test]
+async fn the_connection_in_use_can_be_edited_and_the_fiote_takes_the_edit() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let mut settings = select_work(&host, &record).await;
+    let mut off = settings.clone();
+    off.enabled = false;
+    configure(&host, &record, off).await;
+    settings.model = "edited-model".into();
+    let status = connections(
+        &host,
+        &record,
+        ConnectionRequest::Save {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work key".into(),
+                connection: Connection::Model { settings },
+            },
+        },
+    )
+    .await;
+    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    let stored = host.load(&record).unwrap().unwrap().settings;
+    assert_eq!(stored.model, "edited-model");
+    assert!(
+        !stored.enabled,
+        "editing the connection keeps the Fiote off"
+    );
+    let (selected, model) = selected_model(&host, &record);
+    assert_eq!(selected.as_deref(), Some("work"));
+    assert_eq!(model, "edited-model");
+}
+
+#[tokio::test]
+async fn configuring_during_a_reply_is_accepted_and_the_reply_keeps_running() {
+    let (host, script, _root, record, thread) = fixture(true).await;
+    host.send(&thread, "hello").await.unwrap().unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while script.observed.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let mut settings = host.load(&record).unwrap().unwrap().settings;
+    settings.model = "next-reply-model".into();
+    settings.enabled = false;
+    let status = configure(&host, &record, settings).await;
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
+    );
+    assert_eq!(status.running, vec![thread.clone()]);
+    assert_eq!(
+        host.load(&record).unwrap().unwrap().settings.model,
+        "next-reply-model"
+    );
+    // The reply that was being written is untouched: it ends only when stopped.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(
+        host.status(&record).await.unwrap().running,
+        vec![thread.clone()]
+    );
+    host.handle(Request::Stop {
+        thread: thread.clone(),
+    })
+    .await
+    .unwrap();
+    wait(&host).await;
+    assert!(
+        rows(&host, &thread)
+            .await
+            .iter()
+            .any(|row| row.body.contains("Stopped by you"))
+    );
+}
+
+#[tokio::test]
+async fn a_second_fiote_uses_a_signed_in_account_without_signing_in_again() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let second = create_fiote(&host, "Research").await;
+    let accounts = host.accounts().await.unwrap();
+    let account = accounts
+        .iter()
+        .find(|account| account.used_by.contains(&record))
+        .unwrap()
+        .clone();
+    assert_eq!(account.route, "model");
+    assert_eq!(account.state, AccountState::Ready);
+    assert!(!account.id.contains("secret") && !account.hint.contains("secret"));
+    let status = host
+        .handle(Request::UseAccount {
+            record: second.clone(),
+            account: account.id.clone(),
+            model: String::new(),
+        })
+        .await
+        .unwrap();
+    let saved = status.saved.unwrap();
+    assert!(saved.starts_with("Saved: test-model with "), "{saved}");
+    assert!(status.settings.enabled && status.has_key);
+    let models: Vec<_> = status
+        .accounts
+        .iter()
+        .filter(|account| account.route == "model")
+        .collect();
+    assert_eq!(models.len(), 1, "{models:?}");
+    let mut used_by = models[0].used_by.clone();
+    used_by.sort();
+    let mut expected = vec![record.clone(), second.clone()];
+    expected.sort();
+    assert_eq!(used_by, expected);
+    // The same credential serves both, and the second Fiote keeps its own folder.
+    let config = host.load(&second).unwrap().unwrap();
+    assert_eq!(credentials::slot(&config.settings), account.id);
+    assert!(config.settings.directory.as_os_str().is_empty());
+    assert_eq!(
+        host.credentials.key(&account.id).await.unwrap().unwrap().0,
+        "secret-test-value"
+    );
+    let profiles = host.profile_status(&second).unwrap().profiles;
+    let selected = profiles.selected.clone().unwrap();
+    assert!(
+        profiles
+            .entries
+            .iter()
+            .any(|profile| profile.id == selected
+                && matches!(&profile.connection, Connection::Model { settings } if settings.model == "test-model"))
+    );
+    assert!(
+        host.handle(Request::UseAccount {
+            record: second,
+            account: "missing:account".into(),
+            model: String::new(),
+        })
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn starred_models_and_the_default_stay_after_reopening() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let id = host
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|account| account.used_by.contains(&record))
+        .unwrap()
+        .id;
+    for (model, default) in [("test-model", true), ("other-model", false)] {
+        host.handle(Request::AccountModel {
+            account: id.clone(),
+            model: model.into(),
+            favorite: Some(true),
+            default,
+        })
+        .await
+        .unwrap();
+    }
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap();
+    let account = reopened
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|account| account.id == id)
+        .unwrap();
+    assert_eq!(account.favorites, ["test-model", "other-model"]);
+    assert_eq!(account.default_model.as_deref(), Some("test-model"));
+    let status = reopened
+        .handle(Request::AccountModel {
+            account: id.clone(),
+            model: "other-model".into(),
+            favorite: Some(false),
+            default: false,
+        })
+        .await
+        .unwrap();
+    let account = status
+        .accounts
+        .iter()
+        .find(|account| account.id == id)
+        .unwrap();
+    assert_eq!(account.favorites, ["test-model"]);
+    assert_eq!(account.default_model.as_deref(), Some("test-model"));
+    // A new Fiote on this account starts with its default.
+    let third = create_fiote(&reopened, "Third").await;
+    let saved = reopened.use_account(&third, &id, "").await.unwrap();
+    assert!(saved.starts_with("Saved: test-model with "), "{saved}");
+    // The choices stay on this computer.
+    for op in store::sync_ops::all_by_hlc(&host.engine.store.pool)
+        .await
+        .unwrap()
+    {
+        assert!(!op.value.unwrap_or_default().contains("other-model"));
+    }
+    assert!(
+        reopened
+            .handle(Request::AccountModel {
+                account: "missing:account".into(),
+                model: "test-model".into(),
+                favorite: Some(true),
+                default: false,
+            })
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn stop_all_closes_outside_access_and_keeps_accounts_signed_in() {
+    let (host, _, _root, record, thread) = fixture(false).await;
+    let status = host
+        .handle(Request::OpenTools {
+            record: record.clone(),
+            thread,
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.tool_connections.len(), 1);
+    let status = host.handle(Request::StopAll).await.unwrap();
+    let account = status
+        .accounts
+        .iter()
+        .find(|account| account.used_by.contains(&record))
+        .unwrap();
+    assert_eq!(account.state, AccountState::Ready);
+    let status = host.status(&record).await.unwrap();
+    assert!(status.tool_connections.is_empty());
+    assert!(status.has_key && status.settings.enabled);
+}
+
+#[test]
+fn another_model_keeps_the_thinking_speed_and_context_it_can_take() {
+    let mut settings = Settings {
+        reasoning: Some("high".into()),
+        fast: true,
+        context_budget_bytes: Some(262_144),
+        ..Default::default()
+    };
+    let roomy = ModelChoice {
+        id: "roomy".into(),
+        name: "Roomy".into(),
+        reasoning: vec!["low".into(), "high".into()],
+        fast: true,
+        context_bytes: Some(393_216),
+        ..Default::default()
+    };
+    assert!(accounts::fit_model(&mut settings, &roomy, true).is_empty());
+    assert_eq!(settings.reasoning.as_deref(), Some("high"));
+    assert!(settings.fast);
+    assert_eq!(settings.context_budget_bytes, Some(262_144));
+    let small = ModelChoice {
+        id: "small".into(),
+        name: "Small".into(),
+        reasoning: vec!["low".into()],
+        fast: false,
+        context_bytes: Some(98_304),
+        ..Default::default()
+    };
+    let notes = accounts::fit_model(&mut settings, &small, true);
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    assert!(notes[0].starts_with("Thinking is now Automatic"));
+    assert_eq!(settings.reasoning, None);
+    assert!(!settings.fast);
+    assert_eq!(settings.context_budget_bytes, Some(98_304));
+    // A catalog that reports no thinking levels or speed keeps both.
+    let mut settings = Settings {
+        reasoning: Some("medium".into()),
+        fast: true,
+        ..Default::default()
+    };
+    let unknown = ModelChoice {
+        id: "listed".into(),
+        ..Default::default()
+    };
+    assert!(accounts::fit_model(&mut settings, &unknown, false).is_empty());
+    assert_eq!(settings.reasoning.as_deref(), Some("medium"));
+    assert!(settings.fast);
+    assert_eq!(settings.context_budget_bytes, None);
+}

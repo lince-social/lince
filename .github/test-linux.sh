@@ -55,6 +55,8 @@ if selected engine; then
         durable_history_receipts_and_inert_personal_drafts_survive_reopening \
         typed_program_actions_preserve_replay_actor_and_stale_cas \
         castle_commands_still_require_organ_authority
+    # Fiote setup, accounts and runs in the Cell, with scripted providers and no live account.
+    cargo test --locked -p lince-cell --lib fiote::
 fi
 if selected store; then
     cargo test --locked -p store --test 'transfer_*' --test transport

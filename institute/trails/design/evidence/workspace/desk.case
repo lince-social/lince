@@ -76,10 +76,17 @@ camera 0 351
 settle 0.5
 place "Fiote Castle"
 settle 0.6
-wait for button "Manage Fiote" in "Fiote Castle"
-click button "Manage Fiote" in "Fiote Castle"
-wait for button "Assistant" in "Fiote Castle"
-click button "Assistant" in "Fiote Castle"
+# Automatic is the assistant's request when a local model decides (Settings → Threads).
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Threads" in "Fiote Castle"
+click button "Threads" in "Fiote Castle"
+wait for combo "When I choose Automatic" in "Fiote Castle"
+click combo "When I choose Automatic" in "Fiote Castle"
+wait for button "A local model decides"
+click button "A local model decides"
+click button "←*" in "Fiote Castle"
+wait for button "Automatic" in "Fiote Castle"
 wait for field "Assistant request" in "Fiote Castle"
 click field "Assistant request" in "Fiote Castle"
 key Ctrl+A

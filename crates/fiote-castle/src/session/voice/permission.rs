@@ -1,5 +1,6 @@
-//! A voice permission holds a single selection in the mounted Assistant.
-//! No binding carries a file grant, microphone, recipient or reply text.
+//! A voice permission holds a single selection, made in Settings → Permissions → Allow one
+//! voice action while that section is open. No binding carries a file grant, microphone,
+//! recipient or reply text.
 use super::*;
 use lince_content::reactive::ScopeId;
 use std::time::{Duration, Instant};
@@ -120,7 +121,7 @@ impl Endpoint {
     fn live(&self, w: &World) -> bool {
         let p = &self.panel;
         w.rt.scope_alive(self.scope)
-            && w.peek(p.page) == Some(Page::Assistant)
+            && w.peek(p.page) == Some(Page::Settings(Section::Permissions))
             && w.cell_source(p.item).is_none()
             && !w.is_inert(p.item)
             && w.items
@@ -139,7 +140,7 @@ impl Endpoint {
                 .get(&p.item)
                 .is_some_and(|s| Rc::ptr_eq(s, self))
         {
-            return Err("Choose the current local Fiote Assistant".into());
+            return Err("Open Allow one voice action in this Fiote Castle's Permissions".into());
         }
         ready(p, &op)?;
         let import = matches!(&op, Operation::Import { .. });
@@ -221,7 +222,7 @@ pub(in crate::session) fn selected(w: &mut World, p: &Rc<Panel>, ticket: u64, so
     }
 }
 
-pub(super) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+pub(in crate::session) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let Some(registry) = w.ext::<Registry>() else {
         return;
     };
@@ -238,25 +239,19 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     if let Some(old) = registry.panels.borrow_mut().insert(id, slot.clone()) {
         old.cancel(w);
     }
+    super::picks(panel, w);
+    panel.sync_routing(w);
+    let note = panel.voice_status;
+    look::status(w, body, "Voice permission status", move |w| w.get(note));
+    caption(w, body, "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.");
     let buttons = look::wrap_row(w, body);
-    let open = w.signal(false);
-    let cancel = slot.clone();
-    look::button(w, buttons, "One-time voice permissions", move |w| {
-        let show = !w.peek(open).unwrap_or_default();
-        if !show {
-            cancel.cancel(w);
-        }
-        w.set(open, show);
-    });
     let cancel = slot.clone();
     look::button(w, buttons, "Cancel voice permission", move |w| {
         cancel.cancel(w);
         w.set(cancel.panel.voice_status, "Voice permission cleared".into());
     });
     let choices = slot.clone();
-    w.effect(move |w| {
-        if !w.get(open) { return; }
-        caption(w, body, "Choose one action for Geist to review within 60 seconds. Listening uses the selected microphone and may send speech to the selected assistant at your provider’s rates. Playback uses the selected speaker.");
+    {
         let row = look::wrap_row(w, body);
         for (label, op) in [
             ("Allow one device scan", Operation::Devices),
@@ -288,9 +283,10 @@ pub(super) fn mount(panel: &Rc<Panel>, w: &mut World, body: NodeIdx) {
                 }
             });
         }
-    });
+    }
     w.on_cleanup(move |w| {
         slot.cancel(w);
+        slot.panel.leave_voice(w);
         let mut map = registry.panels.borrow_mut();
         if map.get(&id).is_some_and(|s| Rc::ptr_eq(&slot, s)) {
             map.remove(&id);
@@ -324,15 +320,15 @@ pub fn dispatch(
         .borrow()
         .get(&item)
         .cloned()
-        .ok_or("Open the Fiote Assistant page")?;
+        .ok_or("Open Settings, then Permissions, then Allow one voice action")?;
     if !slot.live(w) || w.gated() || w.has_live_modal() {
-        return Err("Use the active local Fiote Assistant".into());
+        return Err("Use Allow one voice action in the open Fiote Castle on this computer".into());
     }
     let p = &slot.panel;
     let held = slot.grant.borrow();
     let grant = held
         .as_ref()
-        .ok_or("Allow exactly one operation on the Assistant page")?;
+        .ok_or("Allow exactly one voice action in Settings, Permissions")?;
     if member != name(&grant.op)
         || grant.expires <= Instant::now()
         || grant.state != State::current(p)

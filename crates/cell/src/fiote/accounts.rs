@@ -1,0 +1,691 @@
+//! This computer's provider accounts, joined across every Fiote that saved one.
+//!
+//! Connections are stored per Fiote and credentials per provider, sign-in method, endpoint and
+//! account. The Providers page lists each account once, and another Fiote can use one without
+//! signing in again. Starred models and each account's default stay in `accounts.json`, on this
+//! computer only, beside the credentials and never in a Record.
+
+use super::*;
+use fiote::{
+    communication::{
+        check::Stage,
+        discovery::{Availability, Discovery},
+    },
+    config::{Account, AccountState, ModelChoice},
+    connection::{Check, Connection, Profile, Profiles},
+};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, time::SystemTime};
+
+/// Where starred models and defaults are kept, beside the Fiotes' settings.
+const PREFERENCES: &str = "accounts.json";
+/// The most models one account keeps starred.
+const MAX_FAVORITES: usize = 256;
+/// The most connections one Fiote keeps, as [`Profiles::validate`] allows.
+const MAX_PROFILES: usize = 16;
+
+/// Starred models and the default of each account, by [`Account::id`].
+#[derive(Default, Serialize, Deserialize)]
+struct Preferences {
+    #[serde(default)]
+    accounts: BTreeMap<String, Choices>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Choices {
+    #[serde(default)]
+    favorites: Vec<String>,
+    #[serde(default)]
+    default_model: Option<String>,
+}
+
+/// One account while the list is gathered.
+struct Gathered {
+    account: Account,
+    /// A connection another Fiote can copy to use the account.
+    connection: Connection,
+    /// The identifier and name of the saved connection it came from.
+    profile: Option<(String, String)>,
+    /// The newest check of it, with when it was made.
+    checked: Option<(SystemTime, Check)>,
+    /// A browser sign-in for it waits to finish.
+    pending: bool,
+    /// Found on this computer and used by no Fiote yet.
+    found: bool,
+}
+
+/// The account a connection uses: its credential slot for a model, its executable for an agent
+/// program. Neither holds a secret: a slot is the provider, sign-in method, endpoint and account
+/// identifier, and a valid endpoint carries no credentials.
+fn account_id(connection: &Connection) -> String {
+    match connection {
+        Connection::Model { settings } => credentials::slot(settings),
+        Connection::Harness { config } => format!("harness:{}", config.command.display()),
+        Connection::External => "external".into(),
+    }
+}
+
+/// The connection a Fiote's own configuration uses, when it has one.
+fn configured(config: &Configuration) -> Option<Connection> {
+    match &config.agent {
+        Some(agent) => Some(Connection::Harness {
+            config: agent.clone(),
+        }),
+        None if !config.settings.provider.0.is_empty() => Some(Connection::Model {
+            settings: config.settings.clone(),
+        }),
+        None => None,
+    }
+}
+
+/// A catalog model as the Providers page and the model picker show it. No catalog says yet
+/// whether a model can use the workspace, so that stays unknown.
+pub(super) fn model_choice(model: fiote::provider::Model) -> ModelChoice {
+    ModelChoice {
+        id: model.id,
+        name: model.name,
+        reasoning: model.reasoning,
+        fast: model.fast,
+        context_bytes: model.context_budget_bytes,
+        ..Default::default()
+    }
+}
+
+/// The models a check listed, when it listed any.
+fn listed(check: &Check) -> Vec<ModelChoice> {
+    serde_json::from_value::<Vec<fiote::provider::Model>>(check.settings["models"].clone())
+        .map(|models| models.into_iter().map(model_choice).collect())
+        .unwrap_or_default()
+}
+
+/// Fits `settings`' thinking, speed and context to `model`, keeping each where the model takes
+/// it. Thinking it does not list becomes Automatic; a model that lists none says nothing about
+/// thinking. Fast mode becomes Normal only when a `native` catalog says the model lacks it, as
+/// other catalogs do not report it. A context limit beyond the model's becomes the model's, and
+/// an unset one takes the model's. Returns what changed, in words.
+pub(super) fn fit_model(settings: &mut Settings, model: &ModelChoice, native: bool) -> Vec<String> {
+    let mut notes = Vec::new();
+    let name = if model.name.is_empty() {
+        &model.id
+    } else {
+        &model.name
+    };
+    if let Some(level) = &settings.reasoning
+        && !model.reasoning.is_empty()
+        && !model.reasoning.contains(level)
+    {
+        notes.push(format!(
+            "Thinking is now Automatic: {name} does not offer {level}."
+        ));
+        settings.reasoning = None;
+    }
+    if settings.fast && native && !model.fast {
+        settings.fast = false;
+        notes.push(format!("Speed is now Normal: {name} has no fast mode."));
+    }
+    let limit = model
+        .context_bytes
+        .filter(|limit| (8 * 1024..=fiote::runtime::MAX_CONTEXT_BYTES).contains(limit));
+    match (settings.context_budget_bytes, limit) {
+        (None, Some(limit)) => settings.context_budget_bytes = Some(limit),
+        (Some(budget), Some(limit)) if budget > limit => {
+            settings.context_budget_bytes = Some(limit);
+            notes.push(format!(
+                "The context limit is now {} KiB, the most {name} takes.",
+                limit / 1024
+            ));
+        }
+        _ => {}
+    }
+    notes
+}
+
+/// A hint of an account that is safe to show: an email keeps its first letter and its domain,
+/// anything else only its last four characters.
+fn masked(value: &str) -> String {
+    match value.rsplit_once('@') {
+        Some((name, domain)) if !name.is_empty() && !domain.is_empty() => {
+            let first: String = name.chars().take(1).collect();
+            format!("{first}…@{domain}")
+        }
+        _ => {
+            let characters: Vec<char> = value.chars().collect();
+            if characters.len() <= 4 {
+                "…".into()
+            } else {
+                let last: String = characters[characters.len() - 4..].iter().collect();
+                format!("…{last}")
+            }
+        }
+    }
+}
+
+/// The host of an endpoint, which tells two services of one provider apart.
+fn host(endpoint: &str) -> String {
+    endpoint
+        .split_once("://")
+        .map_or(endpoint, |(_, rest)| rest)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The name of an agent program's executable.
+fn file_name(command: &Path) -> String {
+    command
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| command.display().to_string())
+}
+
+/// A connection name of 1–80 characters.
+fn profile_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(80)
+        .collect();
+    if name.trim().is_empty() {
+        "Account".into()
+    } else {
+        name
+    }
+}
+
+/// An identifier no connection of `profiles` has: `preferred` when it is free, else one derived
+/// from the account.
+fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &str) -> String {
+    let hash: String = Sha256::digest(account.as_bytes())
+        .iter()
+        .take(4)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let base = format!("account-{hash}");
+    let taken = |id: &str| profiles.entries.iter().any(|profile| profile.id == id);
+    preferred
+        .map(str::to_owned)
+        .into_iter()
+        .chain([base.clone()])
+        .chain((2..).map(|n| format!("{base}-{n}")))
+        .find(|id| !taken(id))
+        .unwrap_or_else(|| base.clone())
+}
+
+impl Host {
+    /// Starred models and defaults. A missing or unreadable file has none.
+    fn preferences(&self) -> Preferences {
+        std::fs::read(self.directory.join(PREFERENCES))
+            .ok()
+            .filter(|bytes| bytes.len() <= 1_048_576)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// The model the person made the default of account `id`, if any.
+    pub(super) fn default_model(&self, id: &str) -> Option<String> {
+        self.preferences()
+            .accounts
+            .remove(id)
+            .and_then(|choices| choices.default_model)
+    }
+
+    /// An account for `connection`, named `name` when it is an agent program or outside app.
+    fn gathered(&self, connection: Connection, name: &str) -> Gathered {
+        let mut account = Account {
+            id: account_id(&connection),
+            ..Default::default()
+        };
+        match &connection {
+            Connection::Model { settings } => {
+                account.route = "model".into();
+                account.provider = settings.provider.0.clone();
+                account.auth_method = settings.auth_method.clone();
+                account.endpoint = settings.endpoint.clone();
+                match self.catalog.descriptor(&settings.provider) {
+                    Ok(descriptor) => {
+                        account.provider_label = descriptor.label.clone();
+                        account.auth_label = descriptor
+                            .auth_methods
+                            .iter()
+                            .find(|method| method.id == settings.auth_method)
+                            .map(|method| method.label.clone())
+                            .unwrap_or_default();
+                    }
+                    Err(_) => account.provider_label = settings.provider.0.clone(),
+                }
+            }
+            Connection::Harness { config } => {
+                account.route = "harness".into();
+                account.provider_label = if name.is_empty() {
+                    file_name(&config.command)
+                } else {
+                    name.into()
+                };
+            }
+            Connection::External => {
+                account.route = "external".into();
+                account.provider_label = if name.is_empty() {
+                    "Outside app".into()
+                } else {
+                    name.into()
+                };
+            }
+        }
+        Gathered {
+            account,
+            connection,
+            profile: None,
+            checked: None,
+            pending: false,
+            found: false,
+        }
+    }
+
+    /// The accounts every Fiote saved or uses, with who uses each and its newest check.
+    async fn saved_accounts(&self) -> Result<BTreeMap<String, Gathered>, String> {
+        let mut found: BTreeMap<String, Gathered> = BTreeMap::new();
+        for choice in self.fiote_choices().await? {
+            let record = choice.record;
+            // A Fiote whose saved connections cannot be read still shows what it uses.
+            let connections = self.profile_status(&record).unwrap_or_default();
+            let checked = connections.check.and_then(|check| {
+                let path = self.path(&record).ok()?.with_extension("check.json");
+                let at = std::fs::metadata(path)
+                    .and_then(|metadata| metadata.modified())
+                    .ok()?;
+                Some((at, check))
+            });
+            let mut using = None;
+            for profile in connections.profiles.entries {
+                let id = account_id(&profile.connection);
+                if connections.profiles.selected.as_ref() == Some(&profile.id) {
+                    using = Some(id.clone());
+                }
+                let entry = found.entry(id).or_insert_with(|| {
+                    let mut gathered = self.gathered(profile.connection.clone(), &profile.name);
+                    gathered.profile = Some((profile.id.clone(), profile.name.clone()));
+                    gathered
+                });
+                if let Some((at, check)) = &checked
+                    && check.profile == profile.id
+                    && entry.checked.as_ref().is_none_or(|(newest, _)| newest < at)
+                {
+                    entry.checked = Some((*at, check.clone()));
+                }
+            }
+            // What the Fiote uses now, also when it saved no connection for it.
+            if let Some(connection) = self
+                .load(&record)
+                .ok()
+                .flatten()
+                .as_ref()
+                .and_then(configured)
+            {
+                let id = account_id(&connection);
+                found
+                    .entry(id.clone())
+                    .or_insert_with(|| self.gathered(connection, ""));
+                if using.is_none() {
+                    using = Some(id);
+                }
+            }
+            if let Some(id) = using
+                && let Some(entry) = found.get_mut(&id)
+                && !entry.account.used_by.contains(&record)
+            {
+                entry.account.used_by.push(record);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Every account: those the Fiotes saved or use, one whose browser sign-in waits, and agent
+    /// programs found on this computer.
+    async fn gather(&self) -> Result<BTreeMap<String, Gathered>, String> {
+        let mut found = self.saved_accounts().await?;
+        let pending = self
+            .login
+            .lock()
+            .await
+            .as_ref()
+            .map(|login| login.settings.clone());
+        if let Some(settings) = pending {
+            let connection = Connection::Model { settings };
+            found
+                .entry(account_id(&connection))
+                .or_insert_with(|| self.gathered(connection, ""))
+                .pending = true;
+        }
+        let discovery: Option<Discovery> = std::fs::read(self.directory.join("discovery.json"))
+            .ok()
+            .filter(|bytes| bytes.len() <= 2_097_152)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        for candidate in discovery
+            .map(|discovery| discovery.candidates)
+            .unwrap_or_default()
+        {
+            if candidate.availability != Availability::Installed {
+                continue;
+            }
+            let Some(config) = candidate.config else {
+                continue;
+            };
+            let connection = Connection::Harness { config };
+            found.entry(account_id(&connection)).or_insert_with(|| {
+                let mut gathered = self.gathered(connection, &candidate.name);
+                gathered.found = true;
+                gathered
+            });
+        }
+        Ok(found)
+    }
+
+    /// The account as the Providers page shows it: its state from its credential, a browser
+    /// sign-in still waiting and its newest check; a safe hint; its models and the person's
+    /// choices among them.
+    async fn describe(&self, gathered: &Gathered, preferences: &Preferences) -> Account {
+        let mut account = gathered.account.clone();
+        // A failed check made before the credential was saved was about an earlier one.
+        let mut saved_at = None;
+        match &gathered.connection {
+            Connection::Model { settings } => {
+                let native = fiote::communication::native::has_native_login(settings);
+                let needs_key = self.catalog.method(settings).map_or(true, |method| {
+                    method.kind != fiote::adapters::AuthKind::None
+                });
+                let slot = credentials::slot(settings);
+                account.state = if needs_key {
+                    saved_at = self.credentials.saved_at(&slot).await.ok().flatten();
+                    match self.credentials.key(&slot).await {
+                        Ok(Some(key)) if native => {
+                            match fiote::communication::auth::Account::decode(&key) {
+                                Ok(signed) => {
+                                    if let Some(email) = &signed.email {
+                                        account.hint = masked(email);
+                                    }
+                                    if signed.enabled() {
+                                        AccountState::Ready
+                                    } else if signed.access_token.0.is_empty() {
+                                        AccountState::SignInAgain
+                                    } else {
+                                        AccountState::PlanUnavailable
+                                    }
+                                }
+                                Err(error) => {
+                                    account.detail = error;
+                                    AccountState::SignInAgain
+                                }
+                            }
+                        }
+                        Ok(Some(_)) => AccountState::Ready,
+                        Ok(None) => AccountState::SignInAgain,
+                        Err(error) => {
+                            account.detail = error;
+                            AccountState::SignInAgain
+                        }
+                    }
+                } else {
+                    AccountState::Ready
+                };
+                if account.hint.is_empty() {
+                    account.hint = if !native && !settings.account.is_empty() {
+                        masked(&settings.account)
+                    } else {
+                        host(&settings.endpoint)
+                    };
+                }
+            }
+            Connection::Harness { config } => {
+                account.hint = file_name(&config.command);
+                account.state = if gathered.found {
+                    AccountState::Found
+                } else {
+                    AccountState::Ready
+                };
+            }
+            Connection::External => account.state = AccountState::Ready,
+        }
+        if gathered.pending {
+            account.state = AccountState::Pending;
+        }
+        if let Some((at, check)) = &gathered.checked {
+            account.checked_at = Some(chrono::DateTime::<chrono::Utc>::from(*at).to_rfc3339());
+            if account.detail.is_empty() {
+                account.detail = check.detail.clone();
+            }
+            account.models = listed(check);
+            let current = saved_at.is_none_or(|saved| saved <= *at);
+            if account.state == AccountState::Ready {
+                // Only a real answer earns "Answered"; a listed catalog proves no entitlement.
+                if check.ready && check.stage == Stage::Inference {
+                    account.state = AccountState::Answered;
+                } else if !check.ready && current {
+                    account.state = match check.stage {
+                        Stage::Configuration => AccountState::Ready,
+                        Stage::Authentication => AccountState::SignInAgain,
+                        _ => AccountState::Unreachable,
+                    };
+                }
+            }
+        }
+        if let Some(choices) = preferences.accounts.get(&account.id) {
+            account.favorites = choices.favorites.clone();
+            account.default_model = choices.default_model.clone();
+        }
+        account
+    }
+
+    /// The models account `id` listed at its newest check, when one did.
+    pub(super) async fn account_models(&self, id: &str) -> Vec<ModelChoice> {
+        match self.saved_accounts().await {
+            Ok(mut found) => found
+                .remove(id)
+                .and_then(|gathered| gathered.checked)
+                .map(|(_, check)| listed(&check))
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    /// Every account on this computer, those in use first and those only found last.
+    pub(super) async fn accounts(&self) -> Result<Vec<Account>, String> {
+        let preferences = self.preferences();
+        let mut accounts = Vec::new();
+        for gathered in self.gather().await?.values() {
+            accounts.push(self.describe(gathered, &preferences).await);
+        }
+        accounts.sort_by(|a, b| {
+            (a.state == AccountState::Found)
+                .cmp(&(b.state == AccountState::Found))
+                .then_with(|| a.provider_label.cmp(&b.provider_label))
+                .then_with(|| a.hint.cmp(&b.hint))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(accounts)
+    }
+
+    /// Gives `record` an account another Fiote already uses, without signing in again: the
+    /// credential belongs to the account, not to a Fiote. The connection is copied into this
+    /// Fiote's connections when missing and selected. An empty `model` keeps this Fiote's model
+    /// when the account offers it, else takes the account's default, its first listed model or
+    /// the model the other Fiote uses. This Fiote keeps its folder, and its On or Off when it
+    /// had a connection; one without starts on. Returns what was saved, read back, in words.
+    pub(super) async fn use_account(
+        &self,
+        record: &str,
+        account: &str,
+        model: &str,
+    ) -> Result<String, String> {
+        self.record(record).await?;
+        let preferences = self.preferences();
+        let gathered = self
+            .gather()
+            .await?
+            .remove(account)
+            .ok_or("This account is no longer on this computer.")?;
+        let described = self.describe(&gathered, &preferences).await;
+        let previous = self.load(record)?;
+        let enabled = previous
+            .as_ref()
+            .filter(|config| config.agent.is_some() || !config.settings.provider.0.is_empty())
+            .is_none_or(|config| config.settings.enabled);
+        let connection = match gathered.connection {
+            Connection::Model { settings: source } => {
+                let current = previous
+                    .as_ref()
+                    .filter(|config| config.agent.is_none())
+                    .map(|config| &config.settings);
+                let offered = |id: &str| described.models.iter().any(|model| model.id == id);
+                let model = if !model.trim().is_empty() {
+                    model.trim().to_owned()
+                } else if let Some(current) = current.filter(|current| {
+                    !current.model.is_empty()
+                        && (offered(&current.model)
+                            || (described.models.is_empty()
+                                && credentials::slot(current) == account))
+                }) {
+                    current.model.clone()
+                } else if let Some(default) = described.default_model.clone() {
+                    default
+                } else if let Some(first) = described.models.first() {
+                    first.id.clone()
+                } else if !source.model.is_empty() {
+                    source.model.clone()
+                } else {
+                    return Err("Check this account to list its models, then choose one.".into());
+                };
+                // Thinking, speed and context stay this Fiote's; configuring fits them to the
+                // model and says what changed.
+                Connection::Model {
+                    settings: Settings {
+                        enabled,
+                        provider: source.provider.clone(),
+                        auth_method: source.auth_method.clone(),
+                        endpoint: source.endpoint.clone(),
+                        account: source.account.clone(),
+                        model,
+                        directory: previous
+                            .as_ref()
+                            .map(|config| config.settings.directory.clone())
+                            .unwrap_or_default(),
+                        reasoning: current.and_then(|current| current.reasoning.clone()),
+                        fast: current.is_some_and(|current| current.fast),
+                        context_budget_bytes: current
+                            .and_then(|current| current.context_budget_bytes),
+                    },
+                }
+            }
+            other => other,
+        };
+        let _profile_lock = self.profile_lock.lock().await;
+        let mut profiles = self.profile_status(record)?.profiles;
+        let existing = profiles
+            .entries
+            .iter()
+            .position(|profile| account_id(&profile.connection) == account);
+        if existing.is_none() && profiles.entries.len() >= MAX_PROFILES {
+            return Err(
+                "This Fiote keeps at most 16 connections. Remove one before adding this account."
+                    .into(),
+            );
+        }
+        let stored = self
+            .apply_connection(record, &connection, None, enabled)
+            .await?;
+        // The connection keeps what the Fiote stored, so both read back the same.
+        let connection = match (connection, &stored) {
+            (Connection::Model { .. }, Some(stored)) => Connection::Model {
+                settings: Settings {
+                    enabled: true,
+                    ..stored.settings.clone()
+                },
+            },
+            (Connection::Harness { config }, _) => Connection::Harness {
+                config: self
+                    .load(record)?
+                    .and_then(|saved| saved.agent)
+                    .unwrap_or(config),
+            },
+            (connection, _) => connection,
+        };
+        let id = match existing {
+            Some(index) => {
+                profiles.entries[index].connection = connection;
+                profiles.entries[index].id.clone()
+            }
+            None => {
+                let (preferred, name) = gathered.profile.clone().map_or_else(
+                    || (None, described.provider_label.clone()),
+                    |(id, name)| (Some(id), name),
+                );
+                let id = free_id(&profiles, preferred.as_deref(), account);
+                profiles.entries.push(Profile {
+                    id: id.clone(),
+                    name: profile_name(&name),
+                    connection,
+                });
+                id
+            }
+        };
+        profiles.selected = Some(id);
+        profiles.validate()?;
+        save(&self.profile_path(record)?, &profiles)?;
+        let label = if described.hint.is_empty() {
+            described.provider_label.clone()
+        } else {
+            format!("{} · {}", described.provider_label, described.hint)
+        };
+        let Some(stored) = stored else {
+            return Ok(format!("Saved: {label}."));
+        };
+        self.stored_matches(record, &stored.settings)
+            .map_err(|reason| format!("Not saved: {reason}"))?;
+        let name = described
+            .models
+            .iter()
+            .find(|model| model.id == stored.settings.model)
+            .map_or_else(|| stored.settings.model.clone(), |model| model.name.clone());
+        let mut words = format!("Saved: {name} with {label}.");
+        for note in &stored.notes {
+            words.push(' ');
+            words.push_str(note);
+        }
+        Ok(words)
+    }
+
+    /// Stars or unstars a model of an account, or makes it the account's default for new
+    /// Fiotes. `default` false leaves the default as it is.
+    pub(super) async fn account_model(
+        &self,
+        account: &str,
+        model: &str,
+        favorite: Option<bool>,
+        default: bool,
+    ) -> Result<(), String> {
+        let model = model.trim();
+        if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
+            return Err("Choose a model identifier of at most 256 bytes.".into());
+        }
+        if !self.gather().await?.contains_key(account) {
+            return Err("This account is no longer on this computer.".into());
+        }
+        let _profile_lock = self.profile_lock.lock().await;
+        let mut preferences = self.preferences();
+        let choices = preferences.accounts.entry(account.to_owned()).or_default();
+        match favorite {
+            Some(true) if !choices.favorites.iter().any(|starred| starred == model) => {
+                if choices.favorites.len() >= MAX_FAVORITES {
+                    return Err("Unstar a model before starring another.".into());
+                }
+                choices.favorites.push(model.to_owned());
+            }
+            Some(false) => choices.favorites.retain(|starred| starred != model),
+            _ => {}
+        }
+        if default {
+            choices.default_model = Some(model.to_owned());
+        }
+        save(&self.directory.join(PREFERENCES), &preferences)
+    }
+}

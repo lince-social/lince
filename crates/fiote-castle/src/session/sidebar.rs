@@ -1,0 +1,1015 @@
+//! The sidebar (Fiote.md, Frame): Search and New thread on one line, then the threads that need
+//! the person, the pinned ones and the recent ones, and Settings at the bottom. In Settings it is
+//! the way back to the thread and the sections. Rows are list rows: only the visible ones are
+//! built, and each one draws again only when its own thread changed.
+use super::*;
+use lince_content::{
+    list::{ListDef, RowBuilder},
+    reactive::Memo,
+    style::Align,
+    text::{face_bits, keys::keysym},
+    vocab::Mods,
+};
+use lince_controls::icon::{self, Icon};
+
+/// How many threads the sidebar asks for at once.
+const LIMIT: usize = 200;
+/// A thread row's height: two lines beside a 24 px face.
+const ROW_H: f32 = 52.;
+
+/// One line of the threads' list.
+#[derive(Clone, PartialEq)]
+enum Entry {
+    Heading(Arc<str>),
+    Thread(Row),
+}
+
+/// What the sidebar's run answered: its rows, unless the pointer is over the list and they would
+/// move under it; then they wait until it leaves.
+struct Arrival {
+    hovered: Cell<bool>,
+    waiting: RefCell<Option<Rc<Vec<Row>>>>,
+}
+
+fn order(rows: &[Row]) -> Vec<&str> {
+    rows.iter().map(|r| r.thread.as_str()).collect()
+}
+
+/// Takes a `ThreadList` status.
+fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
+    let list = &s["thread_list"];
+    if list.is_null() {
+        return;
+    }
+    p.know_me(w, list);
+    let mut rows: Vec<Row> = serde_json::from_value(list["rows"].clone()).unwrap_or_default();
+    // A pin sent and not yet in this answer still shows; one the answer has is done.
+    p.pins.borrow_mut().retain(|thread, pinned| {
+        match rows.iter_mut().find(|r| r.thread == *thread) {
+            Some(r) if r.pinned != *pinned => {
+                r.pinned = *pinned;
+                true
+            }
+            _ => false,
+        }
+    });
+    let total = list["total"].as_u64().unwrap_or(rows.len() as u64) as usize;
+    w.set(p.total, total);
+    w.set(p.listed, true);
+    let rows = Rc::new(rows);
+    let now = w.peek(p.rows).unwrap_or_default();
+    if arrival.hovered.get() && order(&now) != order(&rows) {
+        arrival.waiting.replace(Some(rows));
+        return;
+    }
+    // The shown thread got new messages while it is open: they are read.
+    let shown = p.thread.borrow().clone();
+    if w.peek(p.page) == Some(Page::Conversation)
+        && let Some(row) = rows.iter().find(|r| r.thread == shown)
+    {
+        if row.unread && *p.marking.borrow() != shown {
+            p.mark(w, &shown, None);
+        } else if !row.unread {
+            p.marking.borrow_mut().clear();
+        }
+    }
+    w.set(p.rows, rows);
+}
+
+/// When `at` (RFC 3339) was: the time today, the weekday this week, else the day and month.
+fn when(at: &str) -> String {
+    let Ok(t) = chrono::DateTime::parse_from_rfc3339(at) else {
+        return String::new();
+    };
+    let t = t.with_timezone(&chrono::Local);
+    let now = chrono::Local::now();
+    if t.date_naive() == now.date_naive() {
+        t.format("%H:%M").to_string()
+    } else if (now - t).num_days() < 7 {
+        t.format("%a").to_string()
+    } else {
+        t.format("%-d %b").to_string()
+    }
+}
+
+/// A row's accessible name (Fiote.md, Activity at a glance): its title, what happens now in words
+/// (or its Record when nothing does), a new reply, and when: "Plan · Research asks you · 10:42".
+/// Words, not only bold and the faces' marks.
+fn spoken(r: &Row, title: &str, second: &str, at: &str) -> String {
+    let needs = needs_you(r.activity());
+    let mut parts: Vec<&str> = vec![title];
+    if needs && r.words.is_empty() {
+        parts.push("Needs you");
+    }
+    if !second.is_empty() {
+        parts.push(second);
+    }
+    if r.unread && !needs {
+        parts.push("New reply");
+    }
+    if !at.is_empty() {
+        parts.push(at);
+    }
+    parts.join(" · ")
+}
+
+/// The lines of the list: the threads that need the person (only when some do), the pinned
+/// ones, then the rest, under their Records' titles when grouped.
+fn entries(rows: &[Row], group: bool) -> Vec<Entry> {
+    let out = grouped(rows, group);
+    // A side thread goes right under the thread it was delegated from, when that one is listed.
+    let listed = |id: &str| {
+        out.iter()
+            .any(|e| matches!(e, Entry::Thread(r) if r.thread == id))
+    };
+    let (side, mut main): (Vec<Entry>, Vec<Entry>) = out.iter().cloned().partition(|e| {
+        matches!(e, Entry::Thread(r) if r.parent_thread.as_deref().is_some_and(|p| p != r.thread && listed(p)))
+    });
+    let mut at = 0;
+    while at < main.len() {
+        if let Entry::Thread(parent) = &main[at] {
+            let id = parent.thread.clone();
+            let under: Vec<Entry> = side
+                .iter()
+                .filter(|e| {
+                    matches!(e, Entry::Thread(r) if r.parent_thread.as_deref() == Some(id.as_str()))
+                })
+                .cloned()
+                .collect();
+            let n = under.len();
+            main.splice(at + 1..at + 1, under);
+            at += n;
+        }
+        at += 1;
+    }
+    main
+}
+
+/// [`entries`] before side threads move under their parents.
+fn grouped(rows: &[Row], group: bool) -> Vec<Entry> {
+    let needs: Vec<&Row> = rows.iter().filter(|r| needs_you(r.activity())).collect();
+    let pinned: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.pinned && !needs_you(r.activity()))
+        .collect();
+    let mut recent: Vec<&Row> = rows
+        .iter()
+        .filter(|r| !r.pinned && !needs_you(r.activity()))
+        .collect();
+    let mut out = Vec::new();
+    for (name, list) in [("Needs you", &needs), ("Pinned", &pinned)] {
+        if !list.is_empty() {
+            out.push(Entry::Heading(name.into()));
+            out.extend(list.iter().map(|r| Entry::Thread((*r).clone())));
+        }
+    }
+    if recent.is_empty() {
+        return out;
+    }
+    if !group {
+        out.push(Entry::Heading("Recent".into()));
+        out.extend(recent.into_iter().map(|r| Entry::Thread(r.clone())));
+        return out;
+    }
+    recent.sort_by(|a, b| a.source_title.cmp(&b.source_title));
+    let mut last: Option<&str> = None;
+    for r in recent {
+        if last != Some(r.source_title.as_str()) {
+            let name = if r.source_title.is_empty() {
+                "Fiote threads"
+            } else {
+                r.source_title.as_str()
+            };
+            out.push(Entry::Heading(name.into()));
+            last = Some(r.source_title.as_str());
+        }
+        out.push(Entry::Thread(r.clone()));
+    }
+    out
+}
+
+/// The threads' sidebar under `side`.
+pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
+    let top = w.node(
+        side,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let query = p.query;
+    let initial = w.peek(query).unwrap_or_default().search;
+    let search = look::input(
+        w,
+        top,
+        LayoutStyle::default().w(Sizing::Fill(1.)).min_h(30.),
+        "Search",
+        &initial,
+        256,
+    );
+    w.rows.handlers.entry(search).or_default().tooltip = Some("Search threads · Ctrl+F".into());
+    p.search.set(search);
+    if p.refocus.get() == Refocus::Search {
+        p.refocus.set(Refocus::Nothing);
+        w.set_focus(Some(search));
+    }
+    let panel = p.clone();
+    let new = icon::icon_button(w, top, Icon::Plus, "New thread", move |w| panel.open_new(w));
+    w.rows.handlers.entry(new).or_default().tooltip = Some("New thread · Ctrl+N".into());
+    w.effect(move |w| {
+        let typed = w
+            .field_value(search)
+            .map(|(t, _)| t.trim().to_owned())
+            .unwrap_or_default();
+        w.untrack(|w| {
+            let mut q = w.peek(query).unwrap_or_default();
+            if q.search != typed {
+                q.search = typed;
+                w.set(query, q);
+            }
+        });
+    });
+    filters(p, w, side, search);
+    let arrival = Rc::new(Arrival {
+        hovered: Cell::new(false),
+        waiting: RefCell::new(None),
+    });
+    run(p, w, &arrival);
+    list(p, w, side, &arrival);
+    let panel = p.clone();
+    plain(w, side, "Settings", move |w| {
+        let section = panel.section.get();
+        panel.open_page(w, Page::Settings(section));
+    });
+}
+
+/// The run that keeps the rows current while the sidebar lives.
+fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
+    let panel = p.clone();
+    let arrival = arrival.clone();
+    w.effect(move |w| {
+        let query = Query {
+            limit: LIMIT,
+            offset: 0,
+            ..w.get(panel.query)
+        };
+        let Ok(body) = serde_json::to_string(&query) else {
+            return;
+        };
+        let id = w.run(Some(panel.item), None, &format!("{THREADS}{body}"));
+        let (p, arrival) = (panel.clone(), arrival.clone());
+        w.effect(move |w| {
+            let state = w.run_state(id);
+            w.untrack(|w| match state {
+                Some(RunState::Running(progress)) => {
+                    if let Some(status) = progress
+                        .partial
+                        .as_ref()
+                        .and_then(|r| r.get::<Arc<Status>>())
+                    {
+                        let status = status.clone();
+                        take(&p, w, &arrival, &status.visible);
+                    }
+                }
+                Some(RunState::Failed(e)) => w.set(p.status, e),
+                _ => (),
+            });
+        });
+        w.on_cleanup(move |w| w.forget_run(id));
+    });
+}
+
+/// How the keyboard moves in the list: its lines, the list, and the thread whose row is the
+/// list's one place in the Tab order (the cursor while it is listed, else the first).
+struct Nav {
+    lines: Memo<Vec<Entry>>,
+    list: Cell<NodeIdx>,
+    stop: Memo<String>,
+}
+
+/// The threads of `lines`, with their lines' indices.
+fn listed(lines: &[Entry]) -> Vec<(usize, &str)> {
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Entry::Thread(r) => Some((i, r.thread.as_str())),
+            Entry::Heading(_) => None,
+        })
+        .collect()
+}
+
+/// Moves the keyboard `by` threads from thread `from` (Up, Down, Home, End): to its row when
+/// it is built, else once it is, the list scrolled to it.
+fn step(p: &Rc<Panel>, w: &mut World, nav: &Nav, from: &str, by: isize) -> bool {
+    let lines = w.untrack(|w| w.read(nav.lines));
+    let threads = listed(&lines);
+    let Some(at) = threads.iter().position(|(_, t)| *t == from) else {
+        return false;
+    };
+    let to = (at as isize + by).clamp(0, threads.len() as isize - 1) as usize;
+    let (index, id) = threads[to];
+    w.set(p.cursor, id.to_owned());
+    w.list_scroll_to(nav.list.get(), index as u32);
+    let built = p.built.borrow().get(id).copied();
+    match built.filter(|n| w.rows.is_live(*n)) {
+        Some(n) => w.set_focus(Some(n)),
+        None => {
+            p.want_row.replace(Some(id.to_owned()));
+        }
+    }
+    true
+}
+
+/// The list of threads: headings and rows, only the visible ones built.
+fn list(p: &Rc<Panel>, w: &mut World, side: NodeIdx, arrival: &Rc<Arrival>) {
+    let (rows, query) = (p.rows, p.query);
+    let lines = w.memo(move |w| {
+        let group = w.get(query).group;
+        entries(&w.get(rows), group)
+    });
+    let cursor = p.cursor;
+    let stop = w.memo(move |w| {
+        let cursor = w.get(cursor);
+        let lines = w.read(lines);
+        let threads = listed(&lines);
+        if threads.iter().any(|(_, t)| *t == cursor) {
+            cursor
+        } else {
+            threads
+                .first()
+                .map(|(_, t)| (*t).to_owned())
+                .unwrap_or_default()
+        }
+    });
+    let nav = Rc::new(Nav {
+        lines,
+        list: Cell::new(lince_content::rows::NIL),
+        stop,
+    });
+    let (panel, keys) = (p.clone(), nav.clone());
+    let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+        let entry = w.memo(move |w| {
+            let i = w.get(index) as usize;
+            w.read(lines).get(i).cloned()
+        });
+        let row = w.owner_node(
+            list,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.)),
+            Visual::NONE,
+        );
+        let (p, nav) = (panel.clone(), keys.clone());
+        w.effect(move |w| {
+            let Some(entry) = w.read(entry) else { return };
+            w.untrack(|w| match entry {
+                Entry::Heading(name) => heading(w, row, &name),
+                Entry::Thread(r) => thread(&p, w, row, &r, &nav),
+            });
+        });
+        row
+    });
+    let list = w.list(
+        side,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.)),
+        Visual::NONE,
+        ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        build,
+    );
+    nav.list.set(list);
+    let loaded = p.listed;
+    w.effect(move |w| {
+        let lines = w.read(lines);
+        let n = lines.len() as u32;
+        let threads = listed(&lines).len();
+        // Until the list's first answer it does not claim to be empty.
+        let said = if w.get(loaded) {
+            format!("{threads} thread{}", if threads == 1 { "" } else { "s" })
+        } else {
+            "Loading threads".to_owned()
+        };
+        w.untrack(|w| {
+            w.set_list_count(list, n);
+            w.semantics(
+                list,
+                Semantics {
+                    role: Role::List,
+                    name: Some("Threads".into()),
+                    value: Some(said.into()),
+                    ..Default::default()
+                },
+            );
+        });
+    });
+    let (p, arrival) = (p.clone(), arrival.clone());
+    w.on_hover(list, move |w, _, over| {
+        arrival.hovered.set(over);
+        if !over && let Some(rows) = arrival.waiting.take() {
+            w.set(p.rows, rows);
+        }
+    });
+}
+
+/// A section's name over its rows (Needs you, Pinned, Recent, a Record's title).
+fn heading(w: &mut World, row: NodeIdx, name: &str) {
+    let n = w.label(
+        row,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .pad_xy(4., 8.)
+            .min_h(28.),
+        look::text(look::SMALL, SECONDARY),
+        name,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
+}
+
+/// One thread: its faces, title and time, and one line of words or its Record's title; the
+/// shown one has a slim accent bar at its left edge. A thread that needs the person or has a new
+/// reply has its title in bold.
+fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
+    // A side thread sits indented under the thread it was delegated from.
+    let indent = if r.parent_thread.is_some() { 16. } else { 0. };
+    let line = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [indent, 0., 0., 0.],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fixed(ROW_H))
+                .gap(8.)
+                .align(Align::Start, Align::Centre)
+        },
+        Visual::NONE,
+    );
+    let bar = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fixed(2.))
+            .h(Sizing::Fill(1.)),
+        Visual::NONE,
+    );
+    // Not the person themself, unless they are alone here.
+    let me = w.peek(p.me).unwrap_or_default();
+    let others: Vec<Person> = r
+        .participants
+        .iter()
+        .filter(|x| me.is_empty() || x.id != me)
+        .cloned()
+        .collect();
+    let shown = if others.is_empty() {
+        &r.participants
+    } else {
+        &others
+    };
+    faces::stack(p, w, line, shown, 24., 14., SIDE);
+    let words = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.).clip(),
+        Visual::NONE,
+    );
+    let first = w.node(
+        words,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let attention = r.unread || needs_you(r.activity());
+    if attention {
+        w.node(
+            first,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(6., 6.),
+            Visual {
+                fill: look::ACCENT,
+                radius: 3.,
+                ..Visual::NONE
+            },
+        );
+    }
+    let title = if r.title.is_empty() {
+        "Untitled thread"
+    } else {
+        r.title.as_str()
+    };
+    let name = w.label(
+        first,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::BODY, if attention { look::INK } else { SECONDARY }),
+        title,
+    );
+    if attention {
+        w.set_text_faces(name, Some(Arc::from([(0..title.len(), face_bits::BOLD)])));
+    }
+    let at = when(&r.last_activity);
+    w.label(
+        first,
+        LayoutStyle::default(),
+        look::text(look::SMALL, SECONDARY),
+        &at,
+    );
+    let second = if let Some(talk) = r.talking() {
+        talk
+    } else if r.words.is_empty() {
+        r.source_title.clone()
+    } else {
+        r.words.clone()
+    };
+    w.label(
+        words,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::SMALL, SECONDARY),
+        &second,
+    );
+    let (source, id) = (r.source.clone().unwrap_or_default(), r.thread.clone());
+    let panel = p.clone();
+    look::make_button(w, line, Some(title.into()), move |w| {
+        panel.open_thread(w, &source, &id);
+    });
+    look::hover_visual(
+        w,
+        line,
+        Visual::NONE,
+        Visual {
+            fill: look::HOVER_TINT,
+            ..Visual::NONE
+        },
+    );
+    // Hover or focus shows the last message.
+    let tip: Arc<str> = if r.preview.is_empty() {
+        title.into()
+    } else {
+        format!("{title} · {}", r.preview).into()
+    };
+    w.rows.handlers.entry(line).or_default().tooltip = Some(tip);
+    let said: Arc<str> = spoken(r, title, &second, &at).into();
+    let preview: Option<Arc<str>> = (!r.preview.is_empty()).then(|| r.preview.as_str().into());
+    // Up and Down move between threads, Home and End to the first and last; Enter opens.
+    let (panel, keys, id) = (p.clone(), nav.clone(), r.thread.clone());
+    w.rows.handlers.entry(line).or_default().key_mods = Some(Rc::new(
+        move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {
+            if !bare(mods) {
+                return false;
+            }
+            let by = match ks {
+                keysym::DOWN => 1,
+                keysym::UP => -1,
+                keysym::HOME => isize::MIN / 2,
+                keysym::END => isize::MAX / 2,
+                _ => return false,
+            };
+            step(&panel, w, &keys, &id, by)
+        },
+    ));
+    let id = r.thread.clone();
+    p.built.borrow_mut().insert(id.clone(), line);
+    if p.want_row.borrow().as_deref() == Some(id.as_str()) {
+        p.want_row.take();
+        w.set_focus(Some(line));
+    }
+    // A row built again (its thread changed or moved) keeps the keyboard it had.
+    let panel = p.clone();
+    w.on_cleanup(move |w| {
+        let mut built = panel.built.borrow_mut();
+        if built.get(&id) == Some(&line) {
+            built.remove(&id);
+        }
+        if w.focus.map(|f| f.1) == Some(line) {
+            match built.get(&id).copied() {
+                Some(other) => {
+                    drop(built);
+                    w.set_focus(Some(other));
+                }
+                None => {
+                    panel.want_row.replace(Some(id.clone()));
+                }
+            }
+        }
+    });
+    let (panel, id, stop) = (p.clone(), r.thread.clone(), nav.stop);
+    w.effect(move |w| {
+        w.get(panel.conversation);
+        let shown = w.get(panel.page) == Page::Conversation && *panel.thread.borrow() == id;
+        let tab = w.read(stop) == id;
+        w.untrack(|w| {
+            w.rows.handlers.entry(line).or_default().focusable = tab;
+            w.set_visual(
+                bar,
+                Visual {
+                    fill: if shown { look::ACCENT } else { 0 },
+                    ..Visual::NONE
+                },
+            );
+            w.semantics(
+                line,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(said.clone()),
+                    value: preview.clone(),
+                    selected: Some(shown),
+                    ..Default::default()
+                },
+            );
+        });
+    });
+}
+
+/// Record, participant, open work and grouping, shown once Search has had the keyboard; the
+/// active ones as one line that removes them.
+fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
+    let open = w.signal(false);
+    let item = p.item;
+    w.effect(move |w| {
+        let focus = w.focus_tracked();
+        w.untrack(|w| match focus {
+            Some(n) if n == search => w.set(open, true),
+            Some(n) if w.rows.item.get(n as usize) == Some(&item) && !under(w, n, side) => {
+                w.set(open, false)
+            }
+            _ => (),
+        });
+    });
+    // What the filters can choose: every Record and participant seen in the list.
+    let known: Rc<RefCell<(BTreeMap<String, String>, BTreeMap<String, String>)>> = Rc::default();
+    let rows = p.rows;
+    let seen = known.clone();
+    w.effect(move |w| {
+        let rows = w.get(rows);
+        let mut seen = seen.borrow_mut();
+        for r in rows.iter() {
+            if let Some(source) = &r.source {
+                seen.0
+                    .entry(source.clone())
+                    .or_insert_with(|| r.source_title.clone());
+            }
+            for person in &r.participants {
+                seen.1
+                    .entry(person.id.clone())
+                    .or_insert_with(|| person.name.clone());
+            }
+        }
+    });
+    let slot = w.node(
+        side,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(4.),
+        Visual::NONE,
+    );
+    let query = p.query;
+    let options = known.clone();
+    w.effect(move |w| {
+        if !w.get(open) {
+            return;
+        }
+        w.untrack(|w| {
+            let line = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(4., 4.),
+                Visual::NONE,
+            );
+            for (name, flip) in [
+                (
+                    "Open work",
+                    (|q: &mut Query| q.open_work = !q.open_work) as fn(&mut Query),
+                ),
+                ("Group by Record", |q: &mut Query| q.group = !q.group),
+            ] {
+                let n = plain(w, line, name, move |w| {
+                    let mut q = w.peek(query).unwrap_or_default();
+                    flip(&mut q);
+                    w.set(query, q);
+                });
+                w.effect(move |w| {
+                    let q = w.get(query);
+                    let on = if name == "Open work" {
+                        q.open_work
+                    } else {
+                        q.group
+                    };
+                    w.untrack(|w| {
+                        w.semantics(
+                            n,
+                            Semantics {
+                                role: Role::Button,
+                                name: Some(name.into()),
+                                checked: Some(on),
+                                ..Default::default()
+                            },
+                        )
+                    });
+                });
+            }
+            for record in [true, false] {
+                let (choices, known, chosen) = (options.clone(), options.clone(), options.clone());
+                lince_controls::dropdown(
+                    w,
+                    line,
+                    lince_controls::DropdownDef {
+                        name: if record { "Record" } else { "Participant" },
+                        placeholder: if record { "Any Record" } else { "Anyone" },
+                    },
+                    move |_| {
+                        let k = choices.borrow();
+                        let map = if record { &k.0 } else { &k.1 };
+                        std::iter::once(Arc::from(if record { "Any Record" } else { "Anyone" }))
+                            .chain(map.values().map(|v| Arc::from(v.as_str())))
+                            .collect()
+                    },
+                    move |w| {
+                        let q = w.get(query);
+                        let chosen = if record { q.record } else { q.participant }?;
+                        let k = known.borrow();
+                        let map = if record { &k.0 } else { &k.1 };
+                        map.keys().position(|id| *id == chosen).map(|i| i + 1)
+                    },
+                    {
+                        move |w, i| {
+                            let k = chosen.borrow();
+                            let map = if record { &k.0 } else { &k.1 };
+                            let id = i.checked_sub(1).and_then(|i| map.keys().nth(i)).cloned();
+                            drop(k);
+                            let mut q = w.peek(query).unwrap_or_default();
+                            if record {
+                                q.record = id;
+                            } else {
+                                q.participant = id;
+                            }
+                            w.set(query, q);
+                        }
+                    },
+                );
+            }
+        });
+    });
+    let (total, names, loaded) = (p.total, known, p.listed);
+    w.effect(move |w| {
+        let q = w.get(query);
+        let total = w.get(total);
+        // Before the list's first answer nothing is found or missing yet.
+        if !w.get(loaded) {
+            return;
+        }
+        let mut active: Vec<String> = Vec::new();
+        if q.open_work {
+            active.push("Open work".into());
+        }
+        let k = names.borrow();
+        if let Some(r) = &q.record {
+            active.push(k.0.get(r).cloned().unwrap_or_else(|| "One Record".into()));
+        }
+        if let Some(r) = &q.participant {
+            active.push(k.1.get(r).cloned().unwrap_or_else(|| "One person".into()));
+        }
+        drop(k);
+        if active.is_empty() && q.search.is_empty() {
+            return;
+        }
+        // Nothing found: says where, with the way out; never the first-use page.
+        if total == 0 {
+            let said = if active.is_empty() {
+                format!("No threads match “{}”", q.search)
+            } else {
+                format!("No threads in {}", active.join(" · "))
+            };
+            w.untrack(|w| {
+                let line = look::stack(w, slot);
+                let n = w.label(
+                    line,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(look::SMALL, SECONDARY),
+                    &said,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Threads found".into()),
+                        value: Some(said.into()),
+                        live: Some(lince_content::rows::Live::Polite),
+                        ..Default::default()
+                    },
+                );
+                look::text_button(w, line, "Clear filter", move |w| {
+                    let group = w.peek(query).unwrap_or_default().group;
+                    w.set(
+                        query,
+                        Query {
+                            group,
+                            ..Query::default()
+                        },
+                    );
+                    if w.rows.is_live(search) {
+                        w.set_field_text(search, "");
+                    }
+                });
+            });
+            return;
+        }
+        let said = format!(
+            "{} · {total} thread{}",
+            if active.is_empty() {
+                format!("“{}”", q.search)
+            } else {
+                active.join(" · ")
+            },
+            if total == 1 { "" } else { "s" }
+        );
+        w.untrack(|w| {
+            let line = w.node(
+                slot,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.))
+                    .gap(4.)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
+            let n = w.label(
+                line,
+                LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+                look::text(look::SMALL, SECONDARY),
+                &said,
+            );
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Threads found".into()),
+                    value: Some(said.into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
+            );
+            let clear = plain(w, line, "×", move |w| {
+                let search = w.peek(query).unwrap_or_default().search;
+                w.set(
+                    query,
+                    Query {
+                        search,
+                        ..Query::default()
+                    },
+                );
+            });
+            w.semantics(
+                clear,
+                Semantics {
+                    role: Role::Button,
+                    name: Some("Clear filters".into()),
+                    ..Default::default()
+                },
+            );
+        });
+    });
+}
+
+/// The way back to the thread, then the sections; the open one has a slim accent bar at its left
+/// edge. While Voice is open, the navigation is the operator's (leaving ends a voice session).
+pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
+    let nav = look::stack(w, side);
+    let back = {
+        let thread = p.thread.borrow().clone();
+        let rows = w.peek(p.rows).unwrap_or_default();
+        let before = p.before.get();
+        let name = match before {
+            Page::NewThread | Page::Settings(_) => "New thread".to_owned(),
+            _ => rows
+                .iter()
+                .find(|r| r.thread == thread)
+                .map(|r| r.title.clone())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "Thread".into()),
+        };
+        let panel = p.clone();
+        plain(w, nav, &format!("← {name}"), move |w| {
+            let before = match panel.before.get() {
+                Page::Settings(_) => Page::NewThread,
+                page => page,
+            };
+            panel.open_page(w, before);
+        })
+    };
+    let mut buttons = vec![back];
+    for (section, name) in settings::SECTIONS {
+        let line = w.node(
+            nav,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.))
+                .gap(6.)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let bar = w.node(
+            line,
+            NodeKind::Box,
+            LayoutStyle::default()
+                .w(Sizing::Fixed(2.))
+                .h(Sizing::Fixed(24.)),
+            Visual::NONE,
+        );
+        let panel = p.clone();
+        let n = plain(w, line, name, move |w| {
+            panel.open_page(w, Page::Settings(section))
+        });
+        let page = p.page;
+        w.effect(move |w| {
+            let open = w.get(page) == Page::Settings(section);
+            w.untrack(|w| {
+                w.set_visual(
+                    bar,
+                    Visual {
+                        fill: if open { look::ACCENT } else { 0 },
+                        ..Visual::NONE
+                    },
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(name.into()),
+                        selected: Some(open),
+                        ..Default::default()
+                    },
+                );
+            });
+        });
+        buttons.push(n);
+    }
+    arrows(w, &buttons);
+    settings::keep_nav(p, w, &buttons);
+    let page = p.page;
+    w.effect(move |w| {
+        let voice = w.get(page) == Page::Settings(Section::Voice);
+        w.untrack(|w| {
+            for n in &buttons {
+                if voice {
+                    w.part_key(*n, "geist-authority");
+                } else {
+                    w.rows.part_keys.remove(n);
+                }
+            }
+        });
+    });
+}
+
+/// The button beside a page's title that opens the sidebar as a drawer.
+pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) {
+    let drawer = p.drawer;
+    let n = icon::icon_button(w, parent, Icon::Previous, name, move |w| {
+        w.set(drawer, true)
+    });
+    p.drawer_button.set(n);
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Button,
+            name: Some(name.into()),
+            expanded: Some(false),
+            ..Default::default()
+        },
+    );
+}
+
+/// A row with the drawer's button over a page; the page goes in what it returns.
+pub(super) fn drawer_bar(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str) -> NodeIdx {
+    let bar = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .pad_xy(8., 4.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    drawer_button(p, w, bar, name);
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.)),
+        Visual::NONE,
+    )
+}

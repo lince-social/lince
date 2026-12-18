@@ -192,6 +192,41 @@ fn allow(w: &mut World, key: &Key, choice: Option<&Candidate>) {
     bump(w, &s);
 }
 
+/// The workspace access Fiotes hold on this computer now, for Fiote Settings → Permissions and
+/// a thread's access mark: a tracked read. A Castle of another Cell holds none here.
+pub(crate) fn grants(
+    w: &mut World,
+    item: lince_content::vocab::ItemId,
+) -> Vec<lince_component_hosts::FioteGrant> {
+    let s = state(w);
+    w.get(s.changed);
+    if w.cell_source(item).is_some() {
+        return Vec::new();
+    }
+    let rows = s.rows.borrow();
+    rows.iter()
+        .filter(|(_, b)| b.pending.is_none())
+        .map(|((record, thread), b)| lince_component_hosts::FioteGrant {
+            key: format!("{record}\u{1f}{thread}"),
+            who: record.clone(),
+            thread: thread.clone(),
+            target: b.grant.label.clone(),
+            allows: if b.grant.images.load(Ordering::Acquire) {
+                "edits sketches and sees the shared view".into()
+            } else {
+                "edits sketches".into()
+            },
+        })
+        .collect()
+}
+
+/// Revokes the grant [`grants`] named `key`.
+pub(crate) fn revoke(w: &mut World, key: &str) {
+    if let Some((record, thread)) = key.split_once('\u{1f}') {
+        reject(w, &(record.to_owned(), thread.to_owned()));
+    }
+}
+
 pub(crate) fn controls(w: &mut World, parent: NodeIdx, key: Key) {
     let s = state(w);
     w.effect(move |w| {

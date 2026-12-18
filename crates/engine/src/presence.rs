@@ -10,6 +10,29 @@ const TTL: Duration = Duration::from_secs(20);
 const RECORD_LIMIT: usize = 64;
 const CURSOR_LIMIT: usize = 256;
 
+/// The property of a presence entry that says someone is writing in a thread's message field.
+/// It carries no text: its anchor and focus stay empty.
+pub const WRITING: &str = "writing";
+
+/// Whether `property` may travel as presence, with the text it carries.
+pub fn valid_property(property: &str, anchor: &str, focus: &str) -> bool {
+    match property {
+        "head" | "body" => true,
+        WRITING => anchor.is_empty() && focus.is_empty(),
+        _ => false,
+    }
+}
+
+/// The Record field a peer's sharing scope must include for `property` to reach it. Writing
+/// reveals no text, only that the thread is active, so it travels wherever the title does.
+fn shared_field(property: &str) -> &str {
+    if property == WRITING {
+        "head"
+    } else {
+        property
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cursor {
     pub session: String,
@@ -41,7 +64,11 @@ impl Entry {
                 .as_ref()
                 .is_none_or(|person| nucleus::valid_uid(person, "r"))
             && self.cursor.organ.is_none()
-            && matches!(self.cursor.property.as_str(), "head" | "body")
+            && valid_property(
+                &self.cursor.property,
+                &self.cursor.anchor,
+                &self.cursor.focus,
+            )
             && self.cursor.anchor.len() <= 2048
             && self.cursor.focus.len() <= 2048
             && self.age_ms < TTL.as_millis() as u64
@@ -208,6 +235,24 @@ impl Presence {
         self.notify();
     }
 
+    /// Ends `session`'s writing signal in `record` at once. Its membership and any text cursor
+    /// stay as they were.
+    pub fn stop_writing(&self, record: &str, session: &str) {
+        let mut state = self.state.lock().expect("presence");
+        let key = (record.to_string(), session.to_string());
+        let writing = state
+            .local
+            .get(&key)
+            .is_some_and(|(_, cursor)| cursor.property == WRITING);
+        if writing {
+            state.local.remove(&key);
+        }
+        drop(state);
+        if writing {
+            self.notify();
+        }
+    }
+
     pub fn leave_cursor(&self, record: Option<&str>, session: &str) {
         let mut state = self.state.lock().expect("presence");
         let previous = state.local.len();
@@ -347,6 +392,7 @@ impl crate::Engine {
         if record.kind == "message_draft" {
             return Ok(false);
         }
+        let property = shared_field(property);
         if store::visibility::hidden_from_organ(pool, peer)
             .await?
             .contains(uid)
@@ -524,5 +570,47 @@ mod tests {
             ..entry
         };
         assert!(!oversized.valid());
+    }
+
+    #[test]
+    fn writing_carries_no_text_and_ends_at_once() {
+        let record = nucleus::new_uid("r");
+        let writing = Cursor {
+            session: "composer".into(),
+            person: None,
+            organ: None,
+            property: WRITING.into(),
+            anchor: String::new(),
+            focus: String::new(),
+        };
+        let entry = Entry {
+            record: record.clone(),
+            origin: nucleus::new_uid("r"),
+            cursor: writing.clone(),
+            age_ms: 0,
+        };
+        assert!(entry.valid());
+        let with_text = Entry {
+            cursor: Cursor {
+                anchor: "secret draft".into(),
+                ..writing.clone()
+            },
+            ..entry
+        };
+        assert!(!with_text.valid());
+        let presence = Presence::default();
+        presence.cursor(&record, writing.clone());
+        assert_eq!(presence.cursors(&record), vec![writing.clone()]);
+        presence.stop_writing(&record, "other-session");
+        assert_eq!(presence.cursors(&record).len(), 1);
+        presence.stop_writing(&record, "composer");
+        assert!(presence.cursors(&record).is_empty());
+        let text = Cursor {
+            property: "body".into(),
+            ..writing
+        };
+        presence.cursor(&record, text.clone());
+        presence.stop_writing(&record, "composer");
+        assert_eq!(presence.cursors(&record), vec![text]);
     }
 }

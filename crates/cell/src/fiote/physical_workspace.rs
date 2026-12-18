@@ -3,10 +3,15 @@
 use super::*;
 pub use fiote::provider::{SceneCapabilities, SceneSeed};
 
+/// A physical-workspace request sent to a thread. Every Fiote the message addresses answers it;
+/// a busy one answers once it is free.
 #[derive(Clone, Debug)]
 pub struct Turn {
     request: String,
     thread: String,
+    /// The message that asked.
+    source: String,
+    /// The first reply, when one started at once.
     reply: String,
 }
 
@@ -17,9 +22,17 @@ impl Turn {
     pub fn thread(&self) -> &str {
         &self.thread
     }
+    /// The first reply that started with the request, or empty when every Fiote was busy.
     pub fn reply(&self) -> &str {
         &self.reply
     }
+}
+
+/// One reply to a physical request: its message, author and state.
+struct Answer {
+    message: String,
+    author: String,
+    state: String,
 }
 
 impl Host {
@@ -57,71 +70,138 @@ impl Host {
         let source = outcome
             .created
             .ok_or("The request did not create a source message.")?;
-        let predicate = store::concepts::resolve(&self.engine.store.pool, "reply-to")
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or("Reply relation is unavailable.")?;
-        let replies =
-            store::assertions::subjects_pointing_to(&self.engine.store.pool, &predicate, &source)
-                .await
-                .map_err(|e| e.to_string())?;
-        if replies.len() != 1 {
-            return Err("The request did not create exactly one Fiote reply.".into());
+        let answers = self.physical_answers(&source).await?;
+        if answers.is_empty() && !self.physical_queued(thread, &source).await {
+            return Err("The request did not start a Fiote reply.".into());
         }
         Ok(Turn {
             request: request.into(),
             thread: thread.into(),
-            reply: replies[0].uid.clone(),
+            reply: answers
+                .first()
+                .map(|answer| answer.message.clone())
+                .unwrap_or_default(),
+            source,
         })
     }
 
-    pub async fn physical_reply(&self, turn: &Turn) -> Result<Option<String>, String> {
-        let metadata =
-            store::records::get_extension(&self.engine.store.pool, &turn.reply, "lince.message")
+    /// The replies to `source`, oldest first.
+    async fn physical_answers(&self, source: &str) -> Result<Vec<Answer>, String> {
+        let pool = &self.engine.store.pool;
+        let predicate = store::concepts::resolve(pool, "reply-to")
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or("Reply relation is unavailable.")?;
+        let mut replies = store::assertions::subjects_pointing_to(pool, &predicate, source)
+            .await
+            .map_err(|e| e.to_string())?;
+        replies.sort_by(|a, b| (&a.created_at, &a.uid).cmp(&(&b.created_at, &b.uid)));
+        let mut answers = Vec::new();
+        for reply in replies {
+            let metadata = store::records::get_extension(pool, &reply.uid, "lince.message")
                 .await
                 .map_err(|e| e.to_string())?
                 .ok_or("Reply is unavailable.")?;
-        match metadata["state"].as_str() {
-            Some("writing") => Ok(None),
-            Some("finished") => {
-                let record = self.record(&turn.reply).await?;
-                if record.body.len() > 8192 {
-                    return Err("The reply exceeds the projected answer limit; read it in the conversation.".into());
-                }
-                Ok(Some(record.body))
-            }
-            _ => Err("The Fiote request was interrupted.".into()),
+            answers.push(Answer {
+                author: metadata["author"].as_str().unwrap_or_default().into(),
+                state: metadata["state"].as_str().unwrap_or_default().into(),
+                message: reply.uid,
+            });
         }
+        Ok(answers)
     }
 
-    pub async fn physical_waiting(&self, turn: &Turn) -> Result<bool, String> {
-        let content = store::records::get_extension(
-            &self.engine.store.pool,
-            &turn.reply,
-            "lince.message-content",
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        Ok(content.is_some_and(|content| {
-            content["parts"].as_array().is_some_and(|parts| {
-                parts.iter().any(|part| {
-                    part["kind"] == "question" && part["question"]["state"] == "pending"
-                })
-            })
-        }))
+    /// Whether `source` still waits in `thread` for a busy Fiote.
+    async fn physical_queued(&self, thread: &str, source: &str) -> bool {
+        self.waiting
+            .lock()
+            .await
+            .iter()
+            .any(|entry| entry.thread == thread && entry.messages.iter().any(|m| m == source))
     }
 
-    pub async fn stop_physical_request(&self, turn: &Turn) -> Result<(), String> {
-        let running = self.running.lock().await;
-        let metadata =
-            store::records::get_extension(&self.engine.store.pool, &turn.reply, "lince.message")
-                .await
-                .map_err(|e| e.to_string())?;
-        if metadata.as_ref().is_some_and(|m| m["state"] == "writing")
-            && let Some(active) = running.get(&turn.thread)
+    /// The answer once every Fiote that the request addressed has replied: one reply's text, or
+    /// each finished reply under its author's name. `None` while any still writes or waits.
+    pub async fn physical_reply(&self, turn: &Turn) -> Result<Option<String>, String> {
+        let answers = self.physical_answers(&turn.source).await?;
+        if answers.iter().any(|answer| answer.state == "writing")
+            || self.physical_queued(&turn.thread, &turn.source).await
         {
-            let _ = active.stop.send(true);
+            return Ok(None);
         }
+        let finished: Vec<_> = answers
+            .iter()
+            .filter(|answer| answer.state == "finished")
+            .collect();
+        let text = match finished.as_slice() {
+            [] => return Err("The Fiote request was interrupted.".into()),
+            [answer] => self.record(&answer.message).await?.body,
+            several => {
+                let mut parts = Vec::new();
+                for answer in several {
+                    let name = self.record(&answer.author).await?.head;
+                    let body = self.record(&answer.message).await?.body;
+                    parts.push(format!("{name}:\n{body}"));
+                }
+                parts.join("\n\n")
+            }
+        };
+        if text.len() > 8192 {
+            return Err(
+                "The reply exceeds the projected answer limit; read it in the conversation.".into(),
+            );
+        }
+        Ok(Some(text))
+    }
+
+    /// Whether a reply to the request waits for the person's answer to a question.
+    pub async fn physical_waiting(&self, turn: &Turn) -> Result<bool, String> {
+        for answer in self.physical_answers(&turn.source).await? {
+            let content = store::records::get_extension(
+                &self.engine.store.pool,
+                &answer.message,
+                "lince.message-content",
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            if content.is_some_and(|content| {
+                content["parts"].as_array().is_some_and(|parts| {
+                    parts.iter().any(|part| {
+                        part["kind"] == "question" && part["question"]["state"] == "pending"
+                    })
+                })
+            }) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Stops every reply to the request and drops it where it still waits. Another Fiote's
+    /// reply in the same thread goes on.
+    pub async fn stop_physical_request(&self, turn: &Turn) -> Result<(), String> {
+        let answers = self.physical_answers(&turn.source).await?;
+        let running = self.running.lock().await;
+        for answer in answers.iter().filter(|answer| answer.state == "writing") {
+            // The reply's author is the Fiote that writes it; an author that no run names
+            // stops every reply in the thread, as before.
+            let writer = running
+                .keys()
+                .any(|(thread, fiote)| *thread == turn.thread && *fiote == answer.author);
+            for ((thread, fiote), active) in running.iter() {
+                if *thread == turn.thread && (!writer || *fiote == answer.author) {
+                    let _ = active.stop.send(true);
+                }
+            }
+        }
+        let mut waiting = self.waiting.lock().await;
+        for entry in waiting
+            .iter_mut()
+            .filter(|entry| entry.thread == turn.thread)
+        {
+            entry.messages.retain(|message| *message != turn.source);
+        }
+        waiting.retain(|entry| !entry.messages.is_empty());
         Ok(())
     }
 }

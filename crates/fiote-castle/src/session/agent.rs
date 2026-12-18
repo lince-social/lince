@@ -26,19 +26,76 @@ fn config(p: &Panel, w: &World, existing: &Value) -> Result<Value, String> {
     Ok(c)
 }
 
-pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
-    if p.record.borrow().is_empty() {
-        caption(w, body, "Select a Fiote to configure its agent.");
-        return;
-    }
-    // The executable, environment, authentication and launch controls
-    // are one form. Protect the drafts as well as the action buttons.
+/// Sends an agent request for Fiote `record`; the settings line says what it answered. What a
+/// save of the program said (when it applies) also shows beside its fields.
+fn send(p: &Rc<Panel>, w: &mut World, name: &str, fields: Value) {
+    let note = p.settings.note();
+    let saving = name == "AgentConfigure";
+    let panel = p.clone();
+    w.set(note, "Waiting for the agent program…".into());
+    settings::parts::ask(p, w, name, fields, move |w, reply| {
+        let line: Arc<str> = match &reply {
+            Ok(s) => match (
+                text(&s.visible["agent_info"], "setupError"),
+                text(&s.visible, "saved"),
+            ) {
+                ("", "") => "Done.".into(),
+                ("", saved) => {
+                    if saving && saved.starts_with("Saved") {
+                        settings::parts::tell(&panel, w, "Agent program", saved);
+                    }
+                    saved.into()
+                }
+                (error, _) => error.into(),
+            },
+            Err(e) => e.clone(),
+        };
+        w.set(note, line);
+    });
+}
+
+/// Asks the agent program of Fiote `record` for its choices, with no message sent.
+pub(super) fn load(p: &Rc<Panel>, w: &mut World, record: &str, current: &Value) {
+    let note = p.settings.note();
+    let fields = json!({"record":record,"config":current});
+    settings::parts::ask(p, w, "AgentOptions", fields, move |w, reply| {
+        let error: Arc<str> = match &reply {
+            Ok(s) => text(&s.visible["agent_info"], "setupError").into(),
+            Err(e) => e.clone(),
+        };
+        if !error.is_empty() {
+            w.set(note, error);
+        }
+    });
+}
+
+/// The private login terminal, in place while the agent program signs in through one: its keys
+/// go straight to the Cell that opened it, never into a thread.
+pub(super) fn terminal(w: &mut World, parent: NodeIdx, program: Signal<Arc<Value>>) {
+    let login = w.memo(move |w| {
+        let s = w.get(program);
+        let id = s["agent_info"]["terminalLogin"].as_str()?;
+        Some((text(&s, "record").to_owned(), id.to_owned()))
+    });
+    w.effect(move |w| {
+        let Some((record, id)) = w.read(login) else {
+            return;
+        };
+        w.untrack(|w| {
+            let group = operator_group(w, parent);
+            match w.ext::<lince_component_hosts::FioteLoginTerminal>() {
+                Some(terminal) => (terminal.0)(w, group, &record, &id),
+                None => caption(w, group, "Private agent login terminal unavailable"),
+            }
+        });
+    });
+}
+
+/// An agent program's own fields: what runs, with what, where. With no `current`
+/// configuration it is a new program, saved as the connection of Fiote `record`.
+pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, current: &Value) {
     let body = operator_group(w, body);
-    let current = &s["agent"];
-    for (key, label) in [
-        ("command", "Agent executable"),
-        ("directory", "Agent working directory"),
-    ] {
+    for (key, label) in [("command", "Agent executable"), ("directory", "Folder")] {
         p.input(
             w,
             body,
@@ -52,7 +109,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     for (key, label, default) in [
         ("args", "Arguments (JSON array)", "[]"),
         ("environment", "Environment (JSON object)", "{}"),
-        ("session_meta", "Session metadata (JSON object)", "{}"),
+        ("session_meta", "Session data (JSON object)", "{}"),
         ("options", "Configured options (JSON object)", "{}"),
     ] {
         let value = if current[key].is_null() {
@@ -77,19 +134,66 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         "agent.additional_directories",
         &current["additional_directories"],
     );
-    let row = look::row(w, body, 4.);
+    let row = look::wrap_row(w, body);
+    let note = p.settings.note();
+    if !current.is_object() {
+        let owner = record.to_owned();
+        p.button(w, row, "Discover agent", move |p, w| {
+            match config(p, w, &Value::Null) {
+                Ok(cfg) => send(p, w, "AgentDiscover", json!({"record":owner,"config":cfg})),
+                Err(e) => w.set(note, e.into()),
+            }
+        });
+        let record = record.to_owned();
+        p.button(w, row, "Save agent", move |p, w| match config(p, w, &Value::Null) {
+            Ok(cfg) => {
+                let name = std::path::Path::new(text(&cfg, "command"))
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or("Agent program")
+                    .to_owned();
+                settings::profile(
+                    p,
+                    w,
+                    &record,
+                    json!({"id":"agent-program","name":name,"connection":{"route":"harness","config":cfg}}),
+                );
+            }
+            Err(e) => w.set(note, e.into()),
+        });
+        return;
+    }
     for (label, cmd) in [
         ("Check agent", "AgentCheck"),
-        ("Discover agent", "AgentDiscover"),
         ("Save agent", "AgentConfigure"),
-        ("Load agent options", "AgentOptions"),
     ] {
-        let current = current.clone();
-        p.button(w, row, label, move |p, w| match config(p, w, &current) {
-            Ok(cfg) => p.call(w, cmd, p.fields(json!({"config":cfg}))),
-            Err(e) => w.set(p.status, e.into()),
+        let (prior, record) = (current.clone(), record.to_owned());
+        p.button(w, row, label, move |p, w| match config(p, w, &prior) {
+            Ok(cfg) => send(p, w, cmd, json!({"record":record,"config":cfg})),
+            Err(e) => w.set(note, e.into()),
         });
     }
+    let (prior, record) = (current.clone(), record.to_owned());
+    p.button(
+        w,
+        row,
+        "Reset choices to agent defaults",
+        move |p, w| match config(p, w, &prior) {
+            Ok(mut c) => {
+                c["options"] = json!({});
+                send(p, w, "AgentOptions", json!({"record":record,"config":c}));
+            }
+            Err(e) => w.set(note, e.into()),
+        },
+    );
+    caption(w, body, "A saved program is used from the next reply.");
+    settings::parts::beside(p, w, body, &["Agent program"]);
+}
+
+/// What an agent program says about itself: its sign-in, its check, its choices.
+pub(super) fn info(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, s: &Value) {
+    let body = operator_group(w, body);
     let agent = &s["agent_info"];
     for key in ["name", "setupError", "loginResult"] {
         caption(w, body, text(agent, key));
@@ -116,47 +220,29 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             caption(w, body, text(check, key));
         }
     }
-    let prior = current.clone();
-    p.button(
-        w,
-        body,
-        "Reset choices to agent defaults",
-        move |p, w| match config(p, w, &prior) {
-            Ok(mut c) => {
-                c["options"] = json!({});
-                p.call(w, "AgentOptions", p.fields(json!({"config":c})));
-            }
-            Err(e) => w.set(p.status, e.into()),
-        },
-    );
+    let row = look::wrap_row(w, body);
     for method in array(&agent["authMethods"])
         .iter()
         .chain(array(&agent["auth_methods"]))
     {
-        p.send_button(
-            w,
-            body,
-            text(method, "name"),
-            "AgentAuthenticate",
-            p.fields(json!({"method":text(method,"id")})),
-        );
+        let fields = json!({"record":record,"method":text(method,"id")});
+        p.button(w, row, text(method, "name"), move |p, w| {
+            send(p, w, "AgentAuthenticate", fields.clone())
+        });
     }
-    p.send_button(
-        w,
-        body,
-        "Cancel agent login",
-        "AgentCancelLogin",
-        p.fields(json!({})),
-    );
-    p.confirm(
-        w,
-        body,
-        "Log out of agent",
-        "AgentLogout",
-        p.fields(json!({})),
-    );
+    let fields = json!({"record":record});
+    p.button(w, row, "Cancel agent login", move |p, w| {
+        send(p, w, "AgentCancelLogin", fields.clone())
+    });
+    let (panel, fields) = (p.clone(), json!({"record":record}));
+    settings::parts::confirm(w, row, "Log out of agent", move |w| {
+        send(&panel, w, "AgentLogout", fields.clone())
+    });
     let offered = &agent["configOptions"];
-    options(p, w, body, offered, None);
+    options(p, w, body, offered, None, record);
+    if s.is_null() {
+        return;
+    }
     for (label, hints) in [
         ("Provider", &["provider"][..]),
         ("Model", &["model"][..]),
@@ -179,25 +265,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         }) {
             caption(w, body, &format!("{label} is unavailable from this agent."));
         }
-    }
-    session(p, w, body, s);
-    for activity in array(&s["agent_activity"]) {
-        caption(w, body, text(activity, "title"));
-        let permission = &activity["permission"];
-        if permission.is_null() {
-            continue;
-        }
-        caption(w, body, text(permission, "details"));
-        for opt in array(&permission["options"]) {
-            p.send_button(w,body,text(opt,"label"),"AgentPermission",p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":opt["id"]})));
-        }
-        p.send_button(
-            w,
-            body,
-            "Dismiss permission request",
-            "AgentPermission",
-            p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":null})),
-        );
     }
 }
 
@@ -257,7 +324,15 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         if session["connected"] != true {
             return;
         }
-        options(p, w, body, &session["state"]["options"], Some(thread));
+        let record = p.record.borrow().clone();
+        options(
+            p,
+            w,
+            body,
+            &session["state"]["options"],
+            Some(thread),
+            &record,
+        );
         if session["supports_directories"].as_bool() == Some(true) {
             directories::show(p, w, body, "session.directories", &session["directories"]);
             let thread = thread.to_owned();
@@ -273,7 +348,14 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     }
 }
 
-fn options(p: &Rc<Panel>, w: &mut World, body: NodeIdx, options: &Value, thread: Option<&str>) {
+fn options(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    options: &Value,
+    thread: Option<&str>,
+    record: &str,
+) {
     for option in array(options) {
         look::label(w, body, look::BODY, look::INK, text(option, "name"));
         caption(w, body, text(option, "description"));
@@ -286,6 +368,7 @@ fn options(p: &Rc<Panel>, w: &mut World, body: NodeIdx, options: &Value, thread:
         let id = option["id"].clone();
         let p = p.clone();
         let thread = thread.map(str::to_owned);
+        let record = record.to_owned();
         lince_controls::dropdown::dropdown(
             w,
             body,
@@ -306,10 +389,11 @@ fn options(p: &Rc<Panel>, w: &mut World, body: NodeIdx, options: &Value, thread:
                         json!({"thread":thread,"option":id,"value":value}),
                     );
                 } else {
-                    p.call(
+                    send(
+                        &p,
                         w,
                         "AgentSetOption",
-                        p.fields(json!({"option":id,"value":value})),
+                        json!({"record":record,"option":id,"value":value}),
                     );
                 }
             },

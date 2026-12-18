@@ -1,0 +1,1592 @@
+//! One Fiote's page (Fiote.md "Fiotes", the sketch): who it is, what it uses, what it may touch,
+//! what it is doing, and Advanced. Name and Instructions save as they are typed, into its Record.
+//! Everything else is staged in one draft per Fiote; the save bar shows only while something is
+//! unsaved, names what, and sends the whole staged settings at once. "Saved" is said only when
+//! the Cell said so and the settings it reads back are the ones sent; otherwise the reason, and
+//! the typed values stay.
+use super::fiotes::state;
+use super::parts::{
+    Choice, Choices, Chosen, Row, SECONDARY, action, array, ask, back, beside, buttons, closed,
+    confirm, field, guard, line, note, picker, primary, row, scroll, section, switch, text, watch,
+    words,
+};
+use super::{Leave, Panel, account_label, connect, open_thread, refresh};
+use lince_content::{
+    image::ImageFit,
+    reactive::{Memo, RtExt, Signal},
+    rows::{NodeIdx, NodeKind, Role, Semantics},
+    style::{Align, LayoutStyle, Sizing, Visual},
+    vocab::{FileMode, FileScope},
+    world::{ShellEvent, World},
+};
+use lince_controls::{dropdown, look};
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    rc::Rc,
+    sync::Arc,
+};
+
+/// The staged settings of one Fiote.
+#[derive(Clone, Default)]
+pub(super) struct Draft {
+    /// What was stored when the draft began.
+    base: Value,
+    base_behavior: Value,
+    base_budget: String,
+    /// What is staged.
+    settings: Value,
+    behavior: Value,
+    /// The account of the chosen model, when the model was chosen here.
+    account: Option<String>,
+    /// Context limit as typed, in KiB; empty is the model's own.
+    budget: String,
+    /// What changed by itself when a model was chosen.
+    notes: Vec<String>,
+    /// A folder chosen here and not saved: "name [file:…]" as granted by the picker (the adapter
+    /// resolves it), or empty for the parent's.
+    folder: Option<String>,
+}
+
+fn kib(settings: &Value) -> String {
+    settings["context_budget_bytes"]
+        .as_u64()
+        .map(|b| (b / 1024).to_string())
+        .unwrap_or_default()
+}
+
+impl Draft {
+    fn new(settings: &Value, behavior: &Value) -> Self {
+        Self {
+            base: settings.clone(),
+            base_behavior: behavior.clone(),
+            base_budget: kib(settings),
+            settings: settings.clone(),
+            behavior: behavior.clone(),
+            account: None,
+            budget: kib(settings),
+            notes: Vec::new(),
+            folder: None,
+        }
+    }
+
+    /// What is staged and not saved, named as the page names it.
+    pub(super) fn changes(&self) -> Vec<&'static str> {
+        let differs = |key: &str| self.settings[key] != self.base[key];
+        let mut out = Vec::new();
+        if differs("enabled") {
+            out.push("On");
+        }
+        if self.account.is_some()
+            && (differs("model") || differs("provider") || differs("endpoint"))
+            || differs("model")
+        {
+            out.push("Model");
+        }
+        if differs("reasoning") {
+            out.push("Thinking");
+        }
+        if differs("fast") {
+            out.push("Speed");
+        }
+        if self.folder.is_some() {
+            out.push("Folder");
+        }
+        if self.budget.trim() != self.base_budget {
+            out.push("Context limit");
+        }
+        if self.behavior["prompt_parent"] != self.base_behavior["prompt_parent"] {
+            out.push("Inherits from");
+        }
+        if self.behavior["run_assigned"] != self.base_behavior["run_assigned"] {
+            out.push("Assigned work");
+        }
+        out
+    }
+}
+
+/// The context limit in bytes, or the reason it is not one.
+fn budget(typed: &str) -> Result<Option<u64>, String> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    match typed.parse::<u64>() {
+        Ok(k) if (8..=512).contains(&k) => Ok(Some(k * 1024)),
+        _ => Err("Choose a context limit between 8 and 512 KiB.".into()),
+    }
+}
+
+/// Whether the settings read back are the ones sent.
+fn same(read: &Value, sent: &Value) -> bool {
+    let path = |v: &Value| text(v, "directory").trim_end_matches('/').to_owned();
+    ["enabled", "provider", "model", "context_budget_bytes"]
+        .into_iter()
+        .all(|k| read[k] == sent[k])
+        && path(read) == path(sent)
+}
+
+/// Changes the draft of `record` and tells what reads it.
+fn stage(p: &Panel, w: &mut World, record: &str, f: impl FnOnce(&mut Draft)) {
+    {
+        let mut drafts = p.settings.drafts.borrow_mut();
+        let Some(d) = drafts.get_mut(record) else {
+            return;
+        };
+        f(d);
+    }
+    bump(p, w);
+}
+
+fn bump(p: &Panel, w: &mut World) {
+    let n = w.peek(p.settings.edited).unwrap_or_default();
+    w.set(p.settings.edited, n.wrapping_add(1));
+}
+
+/// Reads the draft of `record` (tracked: it re-runs when a draft changes).
+fn read<R>(p: &Panel, w: &mut World, record: &str, f: impl FnOnce(&Draft) -> R) -> Option<R> {
+    w.get(p.settings.edited);
+    p.settings.drafts.borrow().get(record).map(f)
+}
+
+pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
+    let st = &p.settings;
+    w.set(st.saved, "".into());
+    w.set(st.leave, None);
+    w.set(st.beside, Arc::new(BTreeMap::new()));
+    refresh(p, w);
+    let (fiote, note) = (st.fiote, st.note);
+    watch(p, w, record, true, move |w, reply| match reply {
+        Ok(s) => w.set(fiote, Some(s)),
+        Err(e) => w.set(note, e),
+    });
+    let rec = record.to_owned();
+    let status: Memo<Value> = w.memo(move |w| {
+        w.get(fiote)
+            .filter(|s| text(&s.visible, "record") == rec)
+            .map(|s| s.visible.clone())
+            .unwrap_or(Value::Null)
+    });
+    // A draft that holds nothing unsaved follows what is stored.
+    let stored = w.memo(move |w| {
+        let s = w.read(status);
+        (s["settings"].clone(), s["behavior"].clone())
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let (settings, behavior) = w.read(stored);
+        if !settings.is_object() {
+            return;
+        }
+        w.untrack(|w| {
+            let fresh = {
+                let mut drafts = panel.settings.drafts.borrow_mut();
+                let d = drafts
+                    .entry(rec.clone())
+                    .or_insert_with(|| Draft::new(&settings, &behavior));
+                let clean = d.changes().is_empty();
+                if clean {
+                    *d = Draft::new(&settings, &behavior);
+                }
+                clean
+            };
+            if fresh {
+                bump(&panel, w);
+            }
+        });
+    });
+    let reset = w.signal(0u64);
+    let picking = Rc::new(Cell::new(None));
+    granted(p, w, record, picking.clone());
+    let page = w.node(
+        host,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .align(Align::Stretch, Align::Start),
+        Visual::NONE,
+    );
+    let body = scroll(w, page);
+    let panel = p.clone();
+    back(w, body, "Fiotes", move |w| leave(&panel, w, Leave::Back));
+    header(p, w, body, record, status, &picking);
+    status_line(p, w, body, record, status);
+    who(p, w, body, record, status);
+    uses(p, w, body, record);
+    touches(p, w, body, record, status, &picking);
+    doing(p, w, body, record, status);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    closed(w, body, "Advanced", move |w, body| {
+        advanced(&panel, w, body, &rec, status, reset)
+    });
+    bar(p, w, page, record, reset);
+}
+
+/// Leaving the page asks first when something is unsaved.
+fn leave(p: &Rc<Panel>, w: &mut World, to: Leave) {
+    if super::unsaved(p, w) {
+        w.set(p.settings.leave, Some(to));
+        return;
+    }
+    go(p, w, to);
+}
+
+/// Back to the list of Fiotes (Escape), asking first when something is unsaved.
+pub(super) fn back(p: &Rc<Panel>, w: &mut World) {
+    leave(p, w, Leave::Back);
+}
+
+fn go(p: &Rc<Panel>, w: &mut World, to: Leave) {
+    w.set(p.settings.leave, None);
+    match to {
+        Leave::Back => {
+            // The list gives the keyboard back to this Fiote's row.
+            let open = w.peek(p.settings.open).flatten();
+            p.settings.want.replace(open);
+            w.set(p.settings.open, None);
+        }
+        Leave::Open(record) => w.set(p.settings.open, Some(record)),
+    }
+}
+
+/// The Fiote's dashboard entry, from the list of every Fiote.
+fn entry(p: &Panel, w: &mut World, record: &str) -> Value {
+    w.get(p.settings.list)
+        .and_then(|s| {
+            array(&s.visible["fiotes"])
+                .iter()
+                .find(|f| text(f, "record") == record)
+                .cloned()
+        })
+        .unwrap_or(Value::Null)
+}
+
+/// A picture larger than this is not shown.
+const PICTURE_BYTES: u64 = 4 << 20;
+
+fn header(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    picking: &Rc<Cell<Option<Picking>>>,
+) {
+    let head = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(12.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let name = w.memo(move |w| {
+        let f = entry(&panel, w, &rec);
+        match text(&f, "title") {
+            "" => rec.clone(),
+            t => t.to_owned(),
+        }
+    });
+    // Its picture when it has one (a media reference the Cell gives), else its initials.
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let pictured = w.memo(move |w| {
+        let s = w.read(status);
+        let f = entry(&panel, w, &rec);
+        [&s["picture"], &s["face"]["picture"], &f["picture"]]
+            .into_iter()
+            .find_map(|v| v.as_str().filter(|v| !v.is_empty()).map(str::to_owned))
+    });
+    let face = w.node(head, NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+    let rec = record.to_owned();
+    w.effect(move |w| {
+        let shown = w.read(name);
+        let source = w.read(pictured);
+        w.untrack(|w| match source {
+            Some(source) => {
+                let n = w.image_source(
+                    face,
+                    LayoutStyle::default().fixed(40., 40.),
+                    Visual {
+                        radius: 10.,
+                        ..Visual::NONE
+                    },
+                    &source,
+                    PICTURE_BYTES,
+                    ImageFit::Contain,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some(format!("{shown}'s picture").into()),
+                        ..Default::default()
+                    },
+                );
+            }
+            None => {
+                crate::session::faces::face(w, face, &rec, &shown, "", 0, true, 40.);
+            }
+        });
+    });
+    let title = w.bound_label(
+        head,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::text(look::TITLE, look::INK),
+        move |w| Arc::from(w.read(name).as_str()),
+    );
+    w.semantics(
+        title,
+        Semantics {
+            role: Role::Label,
+            name: Some("Fiote name".into()),
+            ..Default::default()
+        },
+    );
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let (flip, flipped) = (p.clone(), record.to_owned());
+    switch(
+        w,
+        head,
+        "On",
+        move |w| read(&panel, w, &rec, |d| d.settings["enabled"] == true).unwrap_or(false),
+        move |w| {
+            stage(&flip, w, &flipped, |d| {
+                let on = d.settings["enabled"] != true;
+                d.settings["enabled"] = on.into();
+            })
+        },
+    );
+    let row = buttons(w, body);
+    let (panel, pick) = (p.clone(), picking.clone());
+    let b = action(w, row, "Change picture", move |w| {
+        choose(&panel, w, &pick, Picking::Picture)
+    });
+    guard(w, b);
+    let removing = look::row(w, row, 0.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        if w.read(pictured).is_none() {
+            return;
+        }
+        w.untrack(|w| {
+            let (p, r) = (panel.clone(), rec.clone());
+            let b = action(w, removing, "Remove picture", move |w| {
+                picture(&p, w, &r, None)
+            });
+            guard(w, b);
+        });
+    });
+    note(
+        w,
+        body,
+        "On and Off apply from the next reply. Off only stops it answering: everything here stays editable.",
+    );
+    beside(p, w, body, &["On"]);
+}
+
+/// Ready · Working · Off · Needs a provider, and the step that makes it ready.
+fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
+    let line = look::row(w, body, 8.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let words_of = w.memo(move |w| {
+        let f = entry(&panel, w, &rec);
+        let s = w.read(status);
+        let mut state = state(&f);
+        if state.is_empty() && s["settings"].is_object() {
+            state = if !array(&s["running"]).is_empty() {
+                "Working"
+            } else if s["settings"]["enabled"] != true {
+                "Off"
+            } else {
+                ""
+            };
+        }
+        state
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let state = w.read(words_of);
+        w.untrack(|w| {
+            words(w, line, state);
+            match state {
+                "Off" => {
+                    let (p, r) = (panel.clone(), rec.clone());
+                    action(w, line, "Turn on", move |w| {
+                        stage(&p, w, &r, |d| d.settings["enabled"] = true.into())
+                    });
+                }
+                "Needs a provider" => {
+                    let p = panel.clone();
+                    action(w, line, "Connect", move |w| connect(&p, w));
+                }
+                _ => (),
+            }
+        });
+    });
+    super::parts::status(w, body, "Fiote settings status", p.settings.note);
+}
+
+/// Who it is: name and instructions, saved as typed into its Record; what it inherits.
+fn who(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
+    let s = section(w, body, "Who it is");
+    identity(p, w, s, record);
+    let value = line(w, s, "Inherits from");
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let choices: Choices = {
+        let (panel, rec) = (p.clone(), record.to_owned());
+        Rc::new(move |w: &mut World| {
+            let chosen = w
+                .untrack(|w| read(&panel, w, &rec, |d| d.behavior["prompt_parent"].clone()))
+                .unwrap_or(Value::Null);
+            let list = w.untrack(|w| w.get(panel.settings.list));
+            let mut out = vec![Choice {
+                key: String::new(),
+                name: "Nobody".into(),
+                detail: "Only its own instructions".into(),
+                current: chosen.is_null(),
+            }];
+            for f in list
+                .as_ref()
+                .map(|s| array(&s.visible["fiotes"]).to_vec())
+                .unwrap_or_default()
+            {
+                let id = text(&f, "record");
+                if id == rec {
+                    continue;
+                }
+                out.push(Choice {
+                    key: id.into(),
+                    name: text(&f, "title").into(),
+                    detail: String::new(),
+                    current: chosen == id,
+                });
+            }
+            out
+        })
+    };
+    let chosen: Chosen = {
+        let (panel, rec) = (p.clone(), record.to_owned());
+        Rc::new(move |w: &mut World, c: &Choice| {
+            let parent = if c.key.is_empty() {
+                Value::Null
+            } else {
+                c.key.clone().into()
+            };
+            stage(&panel, w, &rec, |d| d.behavior["prompt_parent"] = parent);
+        })
+    };
+    picker(
+        w,
+        value,
+        "Inherits from",
+        move |w| {
+            let parent = read(&panel, w, &rec, |d| d.behavior["prompt_parent"].clone())
+                .unwrap_or(Value::Null);
+            let Some(id) = parent.as_str() else {
+                return "Nobody".into();
+            };
+            let f = entry(&panel, w, id);
+            Arc::from(match text(&f, "title") {
+                "" => id,
+                t => t,
+            })
+        },
+        choices,
+        chosen,
+    );
+    closed(w, s, "All instructions", move |w, body| {
+        let all = look::column(w, body, 8.);
+        w.effect(move |w| {
+            let s = w.read(status);
+            w.untrack(|w| {
+                note(w, all, text(&s, "instruction_error"));
+                for source in array(&s["instructions"]) {
+                    words(w, all, text(source, "title"));
+                    note(w, all, text(source, "body"));
+                }
+                if array(&s["instructions"]).is_empty() {
+                    note(w, all, "No instructions yet.");
+                }
+            });
+        });
+    });
+}
+
+/// Name and Instructions edit the Fiote's Record itself.
+fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+    let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
+        return;
+    };
+    let sub = p.profile_sub.get().unwrap_or_else(|| {
+        let s = w.own_sub();
+        p.profile_sub.set(Some(s));
+        s
+    });
+    let query = json!({ "source": "record", "where": [{ "all": [{ "uid_eq": record }] }], "order": [], "limit": 1 }).to_string();
+    w.open_query(
+        p.item,
+        sub,
+        Arc::from(query),
+        lince_content::bus::SubDemand {
+            live: true,
+            window: 0..1,
+            fields: Arc::from([head, text_field]),
+            keys_only: false,
+        },
+    );
+    let host = look::column(w, body, 8.);
+    w.effect(move |w| {
+        let keys = w.sub_keys(sub);
+        let Some(row) = keys.first().and_then(|k| w.sub_record(sub, *k)) else {
+            return;
+        };
+        w.untrack(|w| {
+            for (field, label, multiline) in
+                [(head, "Name", false), (text_field, "Instructions", true)]
+            {
+                let value = line(w, host, label);
+                let (parent, visual) = if multiline {
+                    let frame = w.node(
+                        value,
+                        NodeKind::Scroll,
+                        LayoutStyle::column()
+                            .w(Sizing::Fill(1.))
+                            .h(Sizing::Fixed(
+                                6. * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD,
+                            ))
+                            .scroll_y(),
+                        Visual {
+                            border: look::EDGE,
+                            border_colour: super::parts::HAIRLINE,
+                            radius: look::RADIUS,
+                            ..Visual::NONE
+                        },
+                    );
+                    (frame, Visual::NONE)
+                } else {
+                    (
+                        value,
+                        Visual {
+                            border: look::EDGE,
+                            border_colour: super::parts::HAIRLINE,
+                            radius: look::RADIUS,
+                            ..Visual::NONE
+                        },
+                    )
+                };
+                let f = w.field(
+                    parent,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.))
+                        .pad(look::INPUT_PAD),
+                    visual,
+                    look::input_text(),
+                    lince_content::world::FieldBinding::Cell { record: row, field },
+                    multiline,
+                );
+                w.semantics(
+                    f,
+                    Semantics {
+                        role: Role::TextInput,
+                        name: Some(label.into()),
+                        ..Default::default()
+                    },
+                );
+                if multiline {
+                    note(w, value, "Saves as you type");
+                }
+            }
+        });
+    });
+}
+
+/// The model the staged settings name, as its account lists it.
+fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
+    let accounts = w.get(p.settings.accounts);
+    let Some((settings, account)) = read(p, w, record, |d| (d.settings.clone(), d.account.clone()))
+    else {
+        return (Value::Null, Value::Null);
+    };
+    let model = text(&settings, "model");
+    let owner = array(&accounts["accounts"])
+        .iter()
+        .find(|a| match &account {
+            Some(id) => text(a, "id") == id,
+            None => array(&a["used_by"]).iter().any(|r| r == record),
+        });
+    let Some(owner) = owner else {
+        return (Value::Null, Value::Null);
+    };
+    let m = array(&owner["models"])
+        .iter()
+        .find(|m| text(m, "id") == model)
+        .cloned()
+        .unwrap_or(Value::Null);
+    (owner.clone(), m)
+}
+
+/// What it uses: one picker of every account's models, then thinking and speed when offered.
+fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+    let s = section(w, body, "What it uses");
+    let value = line(w, s, "Model");
+    let choices: Choices = {
+        let (panel, rec) = (p.clone(), record.to_owned());
+        Rc::new(move |w: &mut World| {
+            let (owner, model) = w.untrack(|w| model_of(&panel, w, &rec));
+            let all = w.untrack(|w| w.get(panel.settings.accounts));
+            let mut out = Vec::new();
+            for a in array(&all["accounts"]) {
+                if matches!(text(a, "state"), "found" | "pending") {
+                    continue;
+                }
+                let label = account_label(a);
+                let favorites = array(&a["favorites"]);
+                let mut models: Vec<&Value> = array(&a["models"]).iter().collect();
+                models.sort_by_key(|m| !favorites.iter().any(|f| f == &m["id"]));
+                for m in models {
+                    let name = match text(m, "name") {
+                        "" => text(m, "id"),
+                        n => n,
+                    };
+                    out.push(Choice {
+                        key: format!("{}\n{}", text(a, "id"), text(m, "id")),
+                        name: format!("{name} · {label}"),
+                        detail: text(m, "id").into(),
+                        current: owner["id"] == a["id"] && model["id"] == m["id"],
+                    });
+                }
+            }
+            out
+        })
+    };
+    let chosen: Chosen = {
+        let (panel, rec) = (p.clone(), record.to_owned());
+        Rc::new(move |w: &mut World, c: &Choice| {
+            let Some((account, model)) = c.key.split_once('\n') else {
+                return;
+            };
+            let all = w.untrack(|w| w.get(panel.settings.accounts));
+            let Some(a) = array(&all["accounts"])
+                .iter()
+                .find(|a| text(a, "id") == account)
+                .cloned()
+            else {
+                return;
+            };
+            let m = array(&a["models"])
+                .iter()
+                .find(|m| text(m, "id") == model)
+                .cloned()
+                .unwrap_or(Value::Null);
+            stage(&panel, w, &rec, |d| {
+                d.account = Some(account.to_owned());
+                for key in ["provider", "auth_method", "endpoint"] {
+                    d.settings[key] = a[key].clone();
+                }
+                d.settings["model"] = model.into();
+                d.notes.clear();
+                let levels = array(&m["reasoning"]);
+                if !d.settings["reasoning"].is_null()
+                    && !levels.iter().any(|l| l == &d.settings["reasoning"])
+                {
+                    d.settings["reasoning"] = Value::Null;
+                    d.notes.push("Thinking is now Automatic.".into());
+                }
+                if d.settings["fast"] == true && m["fast"] != true {
+                    d.settings["fast"] = false.into();
+                    d.notes.push("Speed is now Normal.".into());
+                }
+            });
+        })
+    };
+    let (panel, rec) = (p.clone(), record.to_owned());
+    picker(
+        w,
+        value,
+        "Model",
+        move |w| {
+            let (owner, model) = model_of(&panel, w, &rec);
+            let typed = read(&panel, w, &rec, |d| text(&d.settings, "model").to_owned())
+                .unwrap_or_default();
+            if typed.is_empty() {
+                return "Choose a model".into();
+            }
+            let name = match text(&model, "name") {
+                "" => typed,
+                n => n.to_owned(),
+            };
+            if owner.is_null() {
+                name.into()
+            } else {
+                format!("{name} · {}", account_label(&owner)).into()
+            }
+        },
+        choices,
+        chosen,
+    );
+    let more = look::column(w, s, 8.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let offered = w.memo(move |w| {
+        let (_, m) = model_of(&panel, w, &rec);
+        (
+            array(&m["reasoning"])
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            m["fast"] == true,
+        )
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let (levels, fast) = w.read(offered);
+        w.untrack(|w| {
+            if !levels.is_empty() {
+                let value = line(w, more, "Thinking");
+                let mut names: Vec<Arc<str>> = vec!["Automatic".into()];
+                names.extend(levels.iter().map(|l| Arc::from(capital(l).as_str())));
+                let (p, r, all) = (panel.clone(), rec.clone(), levels.clone());
+                let (q, s, known) = (panel.clone(), rec.clone(), levels.clone());
+                dropdown::dropdown(
+                    w,
+                    value,
+                    dropdown::DropdownDef {
+                        name: "Thinking",
+                        placeholder: "Automatic",
+                    },
+                    move |_| names.clone(),
+                    move |w| {
+                        let now = read(&p, w, &r, |d| d.settings["reasoning"].clone())
+                            .unwrap_or(Value::Null);
+                        Some(
+                            now.as_str()
+                                .and_then(|l| all.iter().position(|x| x == l))
+                                .map_or(0, |i| i + 1),
+                        )
+                    },
+                    move |w, i| {
+                        let level = i
+                            .checked_sub(1)
+                            .and_then(|i| known.get(i))
+                            .map_or(Value::Null, |l| l.as_str().into());
+                        stage(&q, w, &s, |d| d.settings["reasoning"] = level);
+                    },
+                );
+            }
+            if fast {
+                let value = line(w, more, "Speed");
+                let (p, r) = (panel.clone(), rec.clone());
+                let (q, s) = (panel.clone(), rec.clone());
+                dropdown::dropdown(
+                    w,
+                    value,
+                    dropdown::DropdownDef {
+                        name: "Speed",
+                        placeholder: "Normal",
+                    },
+                    |_| vec!["Normal".into(), "Fast".into()],
+                    move |w| {
+                        Some(usize::from(
+                            read(&p, w, &r, |d| d.settings["fast"] == true).unwrap_or(false),
+                        ))
+                    },
+                    move |w, i| stage(&q, w, &s, |d| d.settings["fast"] = (i == 1).into()),
+                );
+            }
+        });
+    });
+    note(w, s, "Used by new threads. Current threads keep theirs.");
+    beside(p, w, s, &["Model", "Thinking", "Speed"]);
+    let notes = look::column(w, s, 4.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let said = read(&panel, w, &rec, |d| d.notes.clone()).unwrap_or_default();
+        w.untrack(|w| {
+            for n in said {
+                words(w, notes, &n);
+            }
+        });
+    });
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// What it may touch: its folder, its own or inherited, and what that allows.
+fn touches(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    picking: &Rc<Cell<Option<Picking>>>,
+) {
+    let s = section(w, body, "What it may touch");
+    let value = line(w, s, "Folder");
+    let shown = look::column(w, value, 4.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let folder = w.memo(move |w| w.read(status)["working_directory"].clone());
+    let pick = picking.clone();
+    w.effect(move |w| {
+        let wd = w.read(folder);
+        let staged = read(&panel, w, &rec, |d| d.folder.clone()).flatten();
+        w.untrack(|w| {
+            let row = buttons(w, shown);
+            let effective = text(&wd, "effective");
+            let source = text(&wd, "source");
+            let said = match (&staged, effective.is_empty()) {
+                (Some(chosen), _) if chosen.is_empty() => {
+                    "The parent's folder, once saved".to_owned()
+                }
+                (Some(chosen), _) => format!("{}, once saved", chosen_name(chosen)),
+                (None, true) => "No folder".to_owned(),
+                (None, false) if source.is_empty() => effective.to_owned(),
+                (None, false) => format!("{effective} · from {source}"),
+            };
+            words(w, row, &said);
+            let (p, k) = (panel.clone(), pick.clone());
+            let b = action(w, row, "Change", move |w| {
+                choose(&p, w, &k, Picking::Folder)
+            });
+            guard(w, b);
+            // Its own folder is stored: the parent's is a change; none stored: nothing to save.
+            let own = !text(&wd, "configured").is_empty();
+            if own || staged.as_deref().is_some_and(|s| !s.is_empty()) {
+                let (p, r) = (panel.clone(), rec.clone());
+                let b = action(w, row, "Use parent's", move |w| {
+                    stage(&p, w, &r, |d| d.folder = own.then(String::new))
+                });
+                guard(w, b);
+            }
+            note(w, shown, text(&wd, "error"));
+        });
+    });
+    note(
+        w,
+        value,
+        "From the next reply, in every thread. It can run commands there as you.",
+    );
+    beside(p, w, value, &["Folder"]);
+}
+
+/// The name a granted file or folder was chosen by, without its grant.
+fn chosen_name(chosen: &str) -> &str {
+    chosen
+        .rsplit_once(" [file:")
+        .map_or(chosen, |(name, _)| name)
+}
+
+/// What this page asked the file picker for.
+#[derive(Clone, Copy)]
+enum Picking {
+    Folder,
+    Picture,
+}
+
+/// Opens the file picker for a folder or for one picture.
+fn choose(p: &Rc<Panel>, w: &mut World, picking: &Cell<Option<Picking>>, what: Picking) {
+    if p.directory_pick.borrow().is_some() || p.entry.pick.get().is_some() {
+        w.set(
+            p.settings.note,
+            "Finish choosing the other file first.".into(),
+        );
+        return;
+    }
+    picking.set(Some(what));
+    let scope = match what {
+        Picking::Folder => FileScope::Folder,
+        Picking::Picture => FileScope::File,
+    };
+    w.pick_file(p.item, FileMode::Read, scope, false);
+}
+
+/// What the picker granted this page: a folder is staged; a picture is saved at once. Both go
+/// to the Cell as "name [file:…]", which the adapter resolves to the granted path.
+fn granted(p: &Rc<Panel>, w: &mut World, record: &str, picking: Rc<Cell<Option<Picking>>>) {
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.on_shell(Rc::new(move |w, event| match event {
+        ShellEvent::FileGranted { item, grants } if *item == panel.item => {
+            let Some(what) = picking.take() else {
+                return;
+            };
+            let Some(g) = grants.first() else {
+                return;
+            };
+            let name = g.name.replace(['\r', '\n', '[', ']'], " ");
+            let chosen = format!("{name} [{}]", g.source);
+            match what {
+                Picking::Folder => stage(&panel, w, &rec, |d| d.folder = Some(chosen)),
+                Picking::Picture if !image(&name) => w.set(
+                    panel.settings.note,
+                    "Choose a picture: a PNG, JPEG, WebP or GIF file.".into(),
+                ),
+                Picking::Picture => picture(&panel, w, &rec, Some(chosen)),
+            }
+        }
+        ShellEvent::FileRefused { item, reason }
+            if *item == panel.item && picking.take().is_some() =>
+        {
+            w.set(panel.settings.note, reason.to_string().into());
+        }
+        _ => (),
+    }));
+}
+
+/// Whether a file by this name is a picture a face can show.
+fn image(name: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    matches!(
+        extension.as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "gif")
+    )
+}
+
+/// Gives the Fiote picture `chosen`, or takes its picture away.
+fn picture(p: &Rc<Panel>, w: &mut World, record: &str, chosen: Option<String>) {
+    let note = p.settings.note;
+    let removed = chosen.is_none();
+    w.set(note, "Saving the picture…".into());
+    ask(
+        p,
+        w,
+        "Picture",
+        json!({"record":record,"picture":chosen}),
+        move |w, reply| match reply {
+            Ok(s) => {
+                let said: Arc<str> = match text(&s.visible, "saved") {
+                    "" if removed => "Picture removed.".into(),
+                    "" => "Picture saved.".into(),
+                    saved => saved.into(),
+                };
+                w.set(note, said);
+            }
+            Err(e) => w.set(note, e),
+        },
+    );
+}
+
+/// What it is doing: one list, newest first, of its runs, its assigned work and what it asked
+/// others; each with its state and the one step it takes.
+fn doing(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
+    let s = section(w, body, "What it is doing");
+    let work = w.memo(move |w| {
+        let s = w.read(status);
+        json!({
+            "activations": s["activations"],
+            "tasks": s["tasks"],
+            "handoffs": s["handoffs"],
+            "running": s["running"],
+        })
+    });
+    let summary = look::row(w, s, 8.);
+    let row_of = buttons(w, s);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    action(w, row_of, "Run now", move |w| {
+        let note = panel.settings.note;
+        ask(
+            &panel,
+            w,
+            "Activate",
+            json!({"record":rec,"value":"1","request_id":""}),
+            move |w, reply| match reply {
+                Ok(_) => w.set(note, "Started.".into()),
+                Err(e) => w.set(note, e),
+            },
+        );
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    confirm(w, row_of, "Stop all its work", move |w| {
+        let note = panel.settings.note;
+        ask(
+            &panel,
+            w,
+            "CancelActivations",
+            json!({"record":rec}),
+            move |w, reply| match reply {
+                Ok(_) => w.set(note, "Stopped its work.".into()),
+                Err(e) => w.set(note, e),
+            },
+        );
+    });
+    let value = line(w, s, "Assigned work");
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let (flip, flipped) = (p.clone(), record.to_owned());
+    switch(
+        w,
+        value,
+        "Assigned work starts by itself",
+        move |w| read(&panel, w, &rec, |d| d.behavior["run_assigned"] == true).unwrap_or(false),
+        move |w| {
+            stage(&flip, w, &flipped, |d| {
+                let on = d.behavior["run_assigned"] != true;
+                d.behavior["run_assigned"] = on.into();
+            })
+        },
+    );
+    let list = look::column(w, s, 2.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let work = w.read(work);
+        w.untrack(|w| items(&panel, w, summary, list, &rec, &work));
+    });
+}
+
+/// A run's or a task's state in words.
+fn said(state: &str) -> &'static str {
+    match state {
+        "queued" | "waiting" | "pending" => "Waiting",
+        "running" | "working" | "started" => "Working",
+        "failed" | "error" => "Failed",
+        "cancelled" | "canceled" | "stopped" => "Stopped",
+        "" => "",
+        _ => "Done",
+    }
+}
+
+fn items(
+    p: &Rc<Panel>,
+    w: &mut World,
+    summary: NodeIdx,
+    list: NodeIdx,
+    record: &str,
+    work: &Value,
+) {
+    struct Item {
+        title: String,
+        detail: String,
+        state: &'static str,
+        thread: String,
+        stop: Option<(&'static str, Value)>,
+        retry: Option<Value>,
+    }
+    let mut all = Vec::new();
+    for a in array(&work["activations"]) {
+        let cause = &a["cause"];
+        let title = ["title", "label", "name", "kind"]
+            .into_iter()
+            .map(|k| text(cause, k))
+            .find(|s| !s.is_empty())
+            .unwrap_or("Run")
+            .to_owned();
+        let state = said(text(a, "state"));
+        let thread = text(a, "thread").to_owned();
+        all.push(Item {
+            title,
+            detail: text(a, "detail").into(),
+            state,
+            stop: (state == "Working" && !thread.is_empty())
+                .then(|| ("Stop", json!({"thread":thread}))),
+            thread,
+            retry: None,
+        });
+    }
+    for t in array(&work["tasks"]) {
+        let state = said(text(t, "state"));
+        let thread = text(t, "thread").to_owned();
+        all.push(Item {
+            title: text(t, "title").into(),
+            detail: text(t, "detail").into(),
+            state,
+            stop: (state == "Working").then(|| ("Stop", json!({"thread":thread}))),
+            retry: (state == "Failed").then(|| json!({"record":record,"thread":thread})),
+            thread,
+        });
+    }
+    for h in array(&work["handoffs"]) {
+        let state = said(text(h, "state"));
+        let thread = text(h, "thread").to_owned();
+        all.push(Item {
+            title: format!("Asked {}", text(h, "target")),
+            detail: text(h, "detail").into(),
+            state,
+            stop: (state == "Working" && !thread.is_empty())
+                .then(|| ("StopChild", json!({"record":record,"thread":thread}))),
+            thread,
+            retry: None,
+        });
+    }
+    let working = all.iter().filter(|i| i.state == "Working").count();
+    let waiting = all.iter().filter(|i| i.state == "Waiting").count();
+    words(
+        w,
+        summary,
+        &match (working, waiting) {
+            (0, 0) => "Nothing in progress".to_owned(),
+            (n, 0) => format!("{n} in progress"),
+            (0, m) => format!("{m} waiting"),
+            (n, m) => format!("{n} in progress, {m} waiting"),
+        },
+    );
+    if all.is_empty() {
+        return;
+    }
+    for item in all.into_iter().take(50) {
+        let open = (!item.thread.is_empty()).then(|| {
+            let (panel, rec, thread) = (p.clone(), record.to_owned(), item.thread.clone());
+            Rc::new(move |w: &mut World| open_thread(&panel, w, &rec, &thread))
+                as Rc<dyn Fn(&mut World)>
+        });
+        let r = row(
+            w,
+            list,
+            &Row {
+                title: item.title,
+                detail: item.detail,
+                state: item.state.into(),
+                ..Default::default()
+            },
+            open,
+        );
+        let note = p.settings.note;
+        if let Some((name, fields)) = item.stop {
+            let panel = p.clone();
+            action(w, r, "Stop", move |w| {
+                ask(
+                    &panel,
+                    w,
+                    name,
+                    fields.clone(),
+                    move |w, reply| match reply {
+                        Ok(_) => w.set(note, "Stopped.".into()),
+                        Err(e) => w.set(note, e),
+                    },
+                )
+            });
+        } else if let Some(fields) = item.retry {
+            let panel = p.clone();
+            action(w, r, "Retry", move |w| {
+                ask(
+                    &panel,
+                    w,
+                    "RetryAssignment",
+                    fields.clone(),
+                    move |w, reply| match reply {
+                        Ok(_) => w.set(note, "Started again.".into()),
+                        Err(e) => w.set(note, e),
+                    },
+                )
+            });
+        } else if !item.thread.is_empty() {
+            let (panel, rec, thread) = (p.clone(), record.to_owned(), item.thread.clone());
+            action(w, r, "Open thread", move |w| {
+                open_thread(&panel, w, &rec, &thread)
+            });
+        }
+    }
+}
+
+/// Advanced: the context limit, the identifiers, and Delete with why it cannot happen.
+fn advanced(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    reset: Signal<u64>,
+) {
+    let value = line(w, body, "Context limit");
+    let initial = w
+        .untrack(|w| read(p, w, record, |d| d.budget.clone()))
+        .unwrap_or_default();
+    let limit = field(w, value, "Context limit", &initial, 3);
+    note(w, value, "KiB, between 8 and 512. Empty: the model's own.");
+    beside(p, w, value, &["Context limit"]);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        w.get(reset);
+        w.untrack(|w| {
+            let typed = read(&panel, w, &rec, |d| d.budget.clone()).unwrap_or_default();
+            if w.field_text(limit).is_some_and(|t| t != typed) {
+                w.set_field_text(limit, &typed);
+            }
+        });
+    });
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let typed = w
+            .field_value(limit)
+            .map(|(t, _)| t.to_string())
+            .unwrap_or_default();
+        w.untrack(|w| {
+            let same = read(&panel, w, &rec, |d| d.budget == typed).unwrap_or(true);
+            if !same {
+                stage(&panel, w, &rec, |d| d.budget = typed);
+            }
+        });
+    });
+    let value = line(w, body, "Record");
+    words(w, value, record);
+    let reasons = look::column(w, body, 8.);
+    let (panel, rec) = (p.clone(), record.to_owned());
+    w.effect(move |w| {
+        let s = w.read(status);
+        let list = w.get(panel.settings.list);
+        w.untrack(|w| {
+            let fiotes = list
+                .as_ref()
+                .map(|l| array(&l.visible["fiotes"]).to_vec())
+                .unwrap_or_default();
+            let reason = if fiotes.len() <= 1 {
+                Some("It is the only Fiote, so it cannot be deleted.")
+            } else if fiotes.iter().any(|f| text(f, "parent") == rec) {
+                Some("Other Fiotes inherit from it: delete or move them first.")
+            } else if !array(&s["running"]).is_empty() {
+                Some("It is working: stop its work first.")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                note(w, reasons, reason);
+                return;
+            }
+            let (p, r) = (panel.clone(), rec.clone());
+            confirm(w, reasons, "Delete this Fiote", move |w| {
+                let (note, panel, gone) = (p.settings.note, p.clone(), r.clone());
+                ask(
+                    &p,
+                    w,
+                    "Delete",
+                    json!({"record":r}),
+                    move |w, reply| match reply {
+                        Ok(_) => {
+                            panel.settings.drafts.borrow_mut().remove(&gone);
+                            w.set(panel.settings.open, None);
+                            w.set(note, "Deleted.".into());
+                        }
+                        Err(e) => w.set(note, e),
+                    },
+                );
+            });
+        });
+    });
+}
+
+/// The save bar: only while something is unsaved, naming what; and the question asked before
+/// leaving unsaved changes.
+fn bar(p: &Rc<Panel>, w: &mut World, page: NodeIdx, record: &str, reset: Signal<u64>) {
+    let foot = w.node(
+        page,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [16., 8., 16., 8.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(6.)
+        },
+        Visual::NONE,
+    );
+    let (panel, rec) = (p.clone(), record.to_owned());
+    let (saved, leave_to) = (p.settings.saved, p.settings.leave);
+    w.effect(move |w| {
+        let changes = read(&panel, w, &rec, |d| d.changes()).unwrap_or_default();
+        let line_now = w.get(saved);
+        let leaving = w.get(leave_to);
+        w.untrack(|w| {
+            let shown = !changes.is_empty() || !line_now.is_empty();
+            w.set_visual(
+                foot,
+                Visual {
+                    fill: if shown { super::parts::HAIRLINE } else { 0 },
+                    ..Visual::NONE
+                },
+            );
+            if !shown {
+                return;
+            }
+            let what = changes.join(", ");
+            if !line_now.is_empty() && (changes.is_empty() || line_now.starts_with("Not saved")) {
+                let n = look::paragraph(
+                    w,
+                    foot,
+                    look::SMALL,
+                    if line_now.starts_with("Not saved") {
+                        look::DANGER
+                    } else {
+                        SECONDARY
+                    },
+                    &line_now,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Save state".into()),
+                        value: Some(line_now.clone()),
+                        live: Some(lince_content::rows::Live::Polite),
+                        ..Default::default()
+                    },
+                );
+            }
+            if changes.is_empty() {
+                return;
+            }
+            let row = look::row(w, foot, 8.);
+            if let Some(to) = leaving {
+                w.label(
+                    row,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(look::BODY, look::INK),
+                    &format!("Save changes to {what} before leaving?"),
+                );
+                let (p, r, t) = (panel.clone(), rec.clone(), to.clone());
+                primary(w, row, "Save changes", move |w| {
+                    save(&p, w, &r, Some(t.clone()), reset)
+                });
+                let (p, r, t) = (panel.clone(), rec.clone(), to.clone());
+                action(w, row, "Discard", move |w| {
+                    discard(&p, w, &r, reset);
+                    go(&p, w, t.clone());
+                });
+                let p = panel.clone();
+                action(w, row, "Keep editing", move |w| {
+                    w.set(p.settings.leave, None)
+                });
+                return;
+            }
+            w.label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(look::BODY, look::INK),
+                &format!("Unsaved: {what}"),
+            );
+            let (p, r) = (panel.clone(), rec.clone());
+            action(w, row, "Cancel", move |w| discard(&p, w, &r, reset));
+            let (p, r) = (panel.clone(), rec.clone());
+            primary(w, row, "Save changes", move |w| {
+                save(&p, w, &r, None, reset)
+            });
+        });
+    });
+}
+
+/// Drops what is staged: the page shows what is stored again.
+fn discard(p: &Rc<Panel>, w: &mut World, record: &str, reset: Signal<u64>) {
+    if let Some(d) = p.settings.drafts.borrow_mut().get_mut(record) {
+        *d = Draft::new(&d.base, &d.base_behavior);
+    }
+    w.set(p.settings.saved, "".into());
+    let n = w.peek(reset).unwrap_or_default();
+    w.set(reset, n.wrapping_add(1));
+    bump(p, w);
+}
+
+/// One save of a Fiote's staged settings: the account and model, then every setting at once,
+/// then what it inherits and whether assigned work starts by itself.
+struct Job {
+    panel: Rc<Panel>,
+    record: String,
+    draft: Draft,
+    budget: Option<u64>,
+    then: Option<Leave>,
+    reset: Signal<u64>,
+    /// What the Cell said when it stored the settings, and the folder.
+    configured: RefCell<String>,
+    moved: RefCell<String>,
+}
+
+fn save(p: &Rc<Panel>, w: &mut World, record: &str, then: Option<Leave>, reset: Signal<u64>) {
+    let st = &p.settings;
+    if st.saving.get() {
+        return;
+    }
+    let Some(draft) = st.drafts.borrow().get(record).cloned() else {
+        return;
+    };
+    if draft.changes().is_empty() {
+        return;
+    }
+    let budget = match budget(&draft.budget) {
+        Ok(b) => b,
+        Err(e) => {
+            w.set(st.saved, format!("Not saved: {e}").into());
+            w.set(st.leave, None);
+            return;
+        }
+    };
+    st.saving.set(true);
+    w.set(st.saved, "Saving…".into());
+    let job = Rc::new(Job {
+        panel: p.clone(),
+        record: record.to_owned(),
+        draft,
+        budget,
+        then,
+        reset,
+        configured: RefCell::default(),
+        moved: RefCell::default(),
+    });
+    account_step(job, w);
+}
+
+fn account_step(job: Rc<Job>, w: &mut World) {
+    let d = &job.draft;
+    let Some(account) = d.account.clone().filter(|_| d.changes().contains(&"Model")) else {
+        return configure_step(job, w, None);
+    };
+    let fields = json!({"record":job.record,"account":account,"model":d.settings["model"]});
+    let panel = job.panel.clone();
+    ask(
+        &panel,
+        w,
+        "UseAccount",
+        fields,
+        move |w, reply| match reply {
+            Ok(s) if text(&s.visible, "saved").starts_with("Saved") => {
+                let stored = s.visible["settings"].clone();
+                configure_step(job, w, Some(stored));
+            }
+            Ok(s) => fail(&job, w, text(&s.visible, "saved")),
+            Err(e) => fail(&job, w, &e),
+        },
+    );
+}
+
+fn configure_step(job: Rc<Job>, w: &mut World, after: Option<Value>) {
+    let changes = job.draft.changes();
+    let wanted = ["On", "Model", "Thinking", "Speed", "Context limit"];
+    if !changes.iter().any(|c| wanted.contains(c)) {
+        return folder_step(job, w);
+    }
+    let mut settings = job.draft.settings.clone();
+    if let Some(stored) = after.filter(Value::is_object) {
+        for key in ["provider", "auth_method", "endpoint", "account", "model"] {
+            settings[key] = stored[key].clone();
+        }
+    }
+    settings["context_budget_bytes"] = json!(job.budget);
+    let fields = json!({"record":job.record,"settings":settings,"api_key":null});
+    let panel = job.panel.clone();
+    ask(
+        &panel,
+        w,
+        "Configure",
+        fields,
+        move |w, reply| match reply {
+            Ok(s) => {
+                let saved = text(&s.visible, "saved");
+                if !saved.is_empty() && !saved.starts_with("Saved") {
+                    return fail(&job, w, saved);
+                }
+                if !same(&s.visible["settings"], &settings) {
+                    return fail(&job, w, "The Fiote kept other settings than the ones sent.");
+                }
+                job.configured.replace(saved.to_owned());
+                folder_step(job, w);
+            }
+            Err(e) => fail(&job, w, &e),
+        },
+    );
+}
+
+/// The folder goes on its own: the adapter resolves the picker's grant to its path.
+fn folder_step(job: Rc<Job>, w: &mut World) {
+    let Some(folder) = job.draft.folder.clone() else {
+        return behavior_step(job, w);
+    };
+    let fields = json!({"record":job.record,"directory":folder});
+    let panel = job.panel.clone();
+    ask(
+        &panel,
+        w,
+        "WorkingDirectory",
+        fields,
+        move |w, reply| match reply {
+            Ok(s) => {
+                let saved = text(&s.visible, "saved");
+                if !saved.is_empty() && !saved.starts_with("Saved") {
+                    return fail(&job, w, saved);
+                }
+                let own = text(&s.visible["working_directory"], "configured");
+                if folder.is_empty() != own.is_empty() {
+                    return fail(&job, w, "The Fiote kept the folder it had.");
+                }
+                job.moved.replace(saved.to_owned());
+                behavior_step(job, w);
+            }
+            Err(e) => fail(&job, w, &e),
+        },
+    );
+}
+
+fn behavior_step(job: Rc<Job>, w: &mut World) {
+    let changes = job.draft.changes();
+    if !changes.contains(&"Inherits from") && !changes.contains(&"Assigned work") {
+        return done(&job, w);
+    }
+    let want = job.draft.behavior.clone();
+    let fields = json!({
+        "record": job.record,
+        "prompt_parent": want["prompt_parent"],
+        "run_assigned": want["run_assigned"] == true,
+    });
+    let panel = job.panel.clone();
+    ask(&panel, w, "Behavior", fields, move |w, reply| match reply {
+        Ok(s)
+            if s.visible["behavior"]["prompt_parent"] == want["prompt_parent"]
+                && (s.visible["behavior"]["run_assigned"] == true)
+                    == (want["run_assigned"] == true) =>
+        {
+            done(&job, w)
+        }
+        Ok(_) => fail(&job, w, "The Fiote kept what it inherited before."),
+        Err(e) => fail(&job, w, &e),
+    });
+}
+
+fn done(job: &Job, w: &mut World) {
+    let st = &job.panel.settings;
+    st.saving.set(false);
+    {
+        let mut drafts = st.drafts.borrow_mut();
+        if let Some(d) = drafts.get_mut(&job.record) {
+            let mut settings = d.settings.clone();
+            settings["context_budget_bytes"] = json!(job.budget);
+            *d = Draft::new(&settings, &d.behavior.clone());
+        }
+    }
+    // Beside each field saved: when it applies, when the Cell said more than "Saved".
+    let mut said = BTreeMap::new();
+    for change in job.draft.changes() {
+        let words = if change == "Folder" {
+            job.moved.borrow().clone()
+        } else {
+            job.configured.borrow().clone()
+        };
+        if words.starts_with("Saved") && words.len() > "Saved".len() {
+            said.insert(change, Arc::<str>::from(words.as_str()));
+        }
+    }
+    w.set(st.beside, Arc::new(said));
+    w.set(st.saved, "Saved".into());
+    let n = w.peek(job.reset).unwrap_or_default();
+    w.set(job.reset, n.wrapping_add(1));
+    bump(&job.panel, w);
+    if let Some(to) = job.then.clone() {
+        go(&job.panel, w, to);
+    }
+    let saved = st.saved;
+    w.after(3_000_000_000, move |w| {
+        if w.rt.signal_alive(saved.id) && w.peek(saved).is_some_and(|s| &*s == "Saved") {
+            w.set(saved, "".into());
+        }
+    });
+}
+
+fn fail(job: &Job, w: &mut World, reason: &str) {
+    let st = &job.panel.settings;
+    st.saving.set(false);
+    let line = if reason.starts_with("Not saved") {
+        reason.to_owned()
+    } else {
+        format!("Not saved: {reason}")
+    };
+    w.set(st.saved, line.into());
+    w.set(st.leave, None);
+    bump(&job.panel, w);
+}

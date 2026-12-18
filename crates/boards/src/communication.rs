@@ -173,6 +173,54 @@ pub fn duration(seconds: i64) -> String {
     format!("{}m {}s", s / 60, s % 60)
 }
 
+/// One line under `parent` while a call is live in `thread`: who is in it and "Join call";
+/// nothing otherwise. A hidden line asks for nothing.
+pub fn call_line(w: &mut World, parent: NodeIdx, thread: RecordId) {
+    let sub = w.own_sub();
+    open(w, sub, BoardQuery::Calls { thread });
+    w.on_cleanup(move |w| crate::threads::unsubscribe(w, sub));
+    let line = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .gap(8.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let (scope, name) = (w.current_scope(), w.rt.event_name(OPEN_CALL));
+    w.effect(move |w| {
+        let mut live: Vec<String> = Vec::new();
+        for r in kit::sub_rows(w, sub) {
+            if &*t(w, r, "kind") == "live" {
+                let who = t(w, r, "name");
+                live.push(if who.is_empty() {
+                    "Participant".into()
+                } else {
+                    who.to_string()
+                });
+            }
+        }
+        if live.is_empty() {
+            return;
+        }
+        w.untrack(|w| {
+            let said = format!("In a call · {}", live.join(", "));
+            kit::label(w, line, 13.0, kit::ACCENT, &said);
+            let join = button(w, line, "Join call", move |w| {
+                w.emit(
+                    scope,
+                    name,
+                    Rc::new(CallRequest {
+                        thread,
+                        intent: Intent::Join,
+                    }),
+                )
+            });
+            w.part_key(join, "geist-authority");
+        });
+    });
+}
+
 /// The call bar of `thread`'s page, under `parent` (M1, M4–M8, T86).
 pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
     let sub = w.own_sub();

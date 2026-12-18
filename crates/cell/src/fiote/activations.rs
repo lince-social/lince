@@ -21,7 +21,12 @@ impl Host {
         let completed: Vec<(String, String)> = store::sqlx::query_as("SELECT DISTINCT fiote_uid, thread_uid FROM fiote_activation WHERE state = 'running' AND thread_uid IS NOT NULL").fetch_all(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
         let mut in_flight = !completed.is_empty();
         for (fiote, thread) in completed {
-            if self.running.lock().await.contains_key(&thread) {
+            if self
+                .running
+                .lock()
+                .await
+                .contains_key(&(thread.clone(), fiote.clone()))
+            {
                 continue;
             }
             let author = self.load(&fiote)?.map_or(fiote, |config| config.author);

@@ -50,7 +50,7 @@ impl Host {
         save(&self.profile_path(record)?, &profiles)
     }
 
-    fn profile_path(&self, record: &str) -> Result<PathBuf, String> {
+    pub(super) fn profile_path(&self, record: &str) -> Result<PathBuf, String> {
         Ok(self.path(record)?.with_extension("connections.json"))
     }
 
@@ -98,15 +98,74 @@ impl Host {
             .iter_mut()
             .find(|profile| profile.id == selected)
             .ok_or("The selected connection no longer exists.")?;
+        // Off only stops answering: the connection stays selected and takes every edit. A Fiote
+        // whose settings name no provider has no connection left to keep.
         match (&mut profile.connection, saved.agent) {
             (Connection::Harness { config }, Some(current)) => *config = current,
-            (Connection::Model { settings }, None) if saved.settings.enabled => {
-                *settings = saved.settings
+            (Connection::Model { settings }, None) if !saved.settings.provider.0.is_empty() => {
+                *settings = Settings {
+                    enabled: true,
+                    ..saved.settings
+                }
             }
+            (Connection::External, None) if saved.settings.provider.0.is_empty() => {}
             _ => profiles.selected = None,
         }
         profiles.validate()?;
         save(&self.profile_path(record)?, &profiles)
+    }
+
+    /// Gives `record` the connection `connection`, as choosing it does. A model connection takes
+    /// `enabled` as the Fiote's On or Off and returns what was stored; an agent program keeps
+    /// `enabled` too.
+    pub(super) async fn apply_connection(
+        &self,
+        record: &str,
+        connection: &Connection,
+        api_key: Option<Secret>,
+        enabled: bool,
+    ) -> Result<Option<Stored>, String> {
+        match connection {
+            Connection::Model { settings } => {
+                let mut settings = settings.clone();
+                settings.enabled = enabled;
+                self.configure(record, settings, api_key).await.map(Some)
+            }
+            Connection::Harness { config } => {
+                if api_key.is_some() {
+                    return Err("The harness manages its own authentication.".into());
+                }
+                self.configure_agent(record, config.clone()).await?;
+                if !enabled && let Some(mut configured) = self.load(record)? {
+                    configured.settings.enabled = false;
+                    save(&self.path(record)?, &configured)?;
+                }
+                Ok(None)
+            }
+            Connection::External => {
+                if api_key.is_some() {
+                    return Err(
+                        "External tool connections use their scoped connection credentials.".into(),
+                    );
+                }
+                // A reply being written finishes as it started; the next one uses no connection
+                // of this Cell.
+                let running = self.running.lock().await;
+                self.agents
+                    .close_record_except(record, &runs::replies_of(&running, record))
+                    .await;
+                drop(running);
+                save(
+                    &self.path(record)?,
+                    &Configuration {
+                        settings: Settings::default(),
+                        agent: None,
+                        author: record.into(),
+                    },
+                )?;
+                Ok(None)
+            }
+        }
     }
 
     pub(super) async fn connection_request(
@@ -117,6 +176,8 @@ impl Host {
         let _profile_lock = self.profile_lock.lock().await;
         self.record(record).await?;
         let mut status = self.profile_status(record)?;
+        // A saved connection's outcome, read back from storage.
+        let mut saved = None;
         match request {
             connection::Request::Inspect => {}
             connection::Request::Discover { refresh_registry } => {
@@ -146,21 +207,21 @@ impl Host {
                 status.discovery = Some(discovered);
             }
             connection::Request::Deselect => {
+                // A reply being written finishes as it started; the next one has no connection.
                 let running = self.running.lock().await;
-                if running.values().any(|run| run.record == record) {
-                    return Err("Stop running turns before disconnecting this connection.".into());
-                }
-                self.agents.close_record(record).await;
+                self.agents
+                    .close_record_except(record, &runs::replies_of(&running, record))
+                    .await;
+                drop(running);
                 let removed = {
                     let mut connections = self.connections.lock().await;
-                    let threads: Vec<_> = connections
-                        .iter()
-                        .filter(|(_, open)| open.record == record)
-                        .map(|(thread, _)| thread.clone())
+                    let keys: Vec<_> = connections
+                        .keys()
+                        .filter(|(_, fiote)| fiote == record)
+                        .cloned()
                         .collect();
-                    threads
-                        .into_iter()
-                        .filter_map(|thread| connections.remove(&thread))
+                    keys.into_iter()
+                        .filter_map(|key| connections.remove(&key))
                         .collect::<Vec<_>>()
                 };
                 for open in removed {
@@ -176,16 +237,31 @@ impl Host {
                 )?;
                 status.profiles.selected = None;
                 save(&self.profile_path(record)?, &status.profiles)?;
+                saved = Some("Saved".into());
             }
             connection::Request::Save { mut profile } => {
                 profile.validate()?;
                 if let Connection::Model { settings } = &mut profile.connection {
                     self.catalog.validate(settings)?;
                 }
+                // The connection in use takes the edit at once, On or Off as the Fiote was. A
+                // reply being written finishes with what it started with.
+                let mut applied = None;
                 if status.profiles.selected.as_deref() == Some(&profile.id) {
-                    return Err(
-                        "Disconnect this connection before editing the active profile.".into(),
-                    );
+                    let enabled = self
+                        .load(record)?
+                        .is_none_or(|config| config.settings.enabled);
+                    applied = self
+                        .apply_connection(record, &profile.connection, None, enabled)
+                        .await?;
+                    if let (Connection::Model { settings }, Some(stored)) =
+                        (&mut profile.connection, &applied)
+                    {
+                        *settings = Settings {
+                            enabled: true,
+                            ..stored.settings.clone()
+                        };
+                    }
                 }
                 if let Some(previous) = status
                     .profiles
@@ -199,6 +275,7 @@ impl Host {
                 }
                 status.profiles.validate()?;
                 save(&self.profile_path(record)?, &status.profiles)?;
+                saved = applied.map(|stored| self.read_back(record, &stored));
             }
             connection::Request::Remove { id } => {
                 if status.profiles.selected.as_deref() == Some(&id) {
@@ -213,61 +290,41 @@ impl Host {
                 save(&self.profile_path(record)?, &status.profiles)?;
             }
             connection::Request::Select { id, api_key } => {
-                let profile = status
+                let chosen = status
                     .profiles
                     .entries
                     .iter()
                     .find(|entry| entry.id == id)
-                    .ok_or("This connection no longer exists.")?;
-                match &profile.connection {
-                    Connection::Model { settings } => {
-                        let mut settings = settings.clone();
-                        settings.enabled = true;
-                        self.configure(record, settings, api_key).await?;
-                    }
-                    Connection::Harness { config } => {
-                        if api_key.is_some() {
-                            return Err("The harness manages its own authentication.".into());
-                        }
-                        self.configure_agent(record, config.clone()).await?;
-                    }
-                    Connection::External => {
-                        if api_key.is_some() {
-                            return Err("External tool connections use their scoped connection credentials.".into());
-                        }
-                        if self
-                            .running
-                            .lock()
-                            .await
-                            .values()
-                            .any(|run| run.record == record)
-                        {
-                            return Err("Stop running turns before switching connections.".into());
-                        }
-                        self.agents.close_record(record).await;
-                        save(
-                            &self.path(record)?,
-                            &Configuration {
-                                settings: Settings::default(),
-                                agent: None,
-                                author: record.into(),
-                            },
-                        )?;
-                    }
+                    .ok_or("This connection no longer exists.")?
+                    .connection
+                    .clone();
+                let applied = self
+                    .apply_connection(record, &chosen, api_key, true)
+                    .await?;
+                // The profile keeps what the Fiote stored, so both read back the same.
+                if let Some(stored) = &applied
+                    && let Some(entry) = status
+                        .profiles
+                        .entries
+                        .iter_mut()
+                        .find(|entry| entry.id == id)
+                    && let Connection::Model { settings } = &mut entry.connection
+                {
+                    *settings = Settings {
+                        enabled: true,
+                        ..stored.settings.clone()
+                    };
                 }
                 status.profiles.selected = Some(id);
                 save(&self.profile_path(record)?, &status.profiles)?;
+                // An agent program or an outside connection keeps no settings to read back.
+                saved = Some(
+                    applied
+                        .map_or_else(|| "Saved".into(), |stored| self.read_back(record, &stored)),
+                );
             }
             connection::Request::Logout { id } => {
-                if self
-                    .running
-                    .lock()
-                    .await
-                    .values()
-                    .any(|run| run.record == record)
-                {
-                    return Err("Stop active turns before signing out.".into());
-                }
+                // A reply being written finishes as it started; the next one is signed out.
                 let profile = status
                     .profiles
                     .entries
@@ -298,6 +355,7 @@ impl Host {
                 let key = fiote::communication::auth::CredentialStore::read(&credential).await?;
                 let (key, detail) = fiote::communication::native::logout(settings, &key).await?;
                 self.credentials.put(slot, key).await?;
+                saved = Some("Signed out".into());
                 status.check = Some(connection::Check {
                     profile: id,
                     ready: false,
@@ -452,6 +510,10 @@ impl Host {
         }
         let mut response = self.status(record).await?;
         response.connections = status;
+        if let Some(saved) = saved {
+            response.saved = Some(self.applies(record, saved).await);
+            response.accounts = self.accounts().await?;
+        }
         Ok(response)
     }
 }

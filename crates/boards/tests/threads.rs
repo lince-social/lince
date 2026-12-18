@@ -575,8 +575,8 @@ fn the_tools_add_references_steps_questions_and_commands() {
     d.wait(Wait::Absent(Role::Label, "Draft\nReview".into()), 3)
         .unwrap();
     tool_click(&mut d, Role::Button, "Commands");
-    tool_click(&mut d, Role::Button, "login · Lince");
-    assert_eq!(field_text(&d, "Message"), "/login ");
+    tool_click(&mut d, Role::Button, "connect · Lince");
+    assert_eq!(field_text(&d, "Message"), "/connect ");
     tool_click(&mut d, Role::Button, "Literal text");
     d.wait(Wait::Visible(Role::Button, "Literal text".into()), 3)
         .unwrap();
@@ -602,7 +602,7 @@ fn the_tools_add_references_steps_questions_and_commands() {
     assert!(*literal && body.is_empty());
     let kinds: Vec<&str> = parts.iter().map(|p| p["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["text", "reference", "question"]);
-    assert_eq!(parts[0]["text"], "/login go");
+    assert_eq!(parts[0]["text"], "/connect go");
     let (mut d, b) = common::setup();
     place_with(
         &mut d,
@@ -924,4 +924,160 @@ fn a_streamed_reply_grows_in_place_and_is_made_again_only_when_it_must() {
         "made again outside its own chunk once finished"
     );
     assert_eq!(labels_with(&d, "Let me look"), ["Let me look."]);
+}
+
+/// An agent that counts what the composer asks of it.
+#[derive(Default)]
+struct Asked {
+    stops: std::cell::Cell<u32>,
+    connects: std::cell::Cell<u32>,
+    writing: std::cell::Cell<u32>,
+}
+
+struct FakeAgent(Rc<Asked>);
+
+impl lince_boards::threads::ThreadAgent for FakeAgent {
+    fn watch(&self, _: &mut lince_content::world::World) {}
+    fn controls(&self, _: &mut lince_content::world::World, _: lince_content::rows::NodeIdx) {}
+    fn commands(
+        &self,
+        _: &mut lince_content::world::World,
+    ) -> Vec<(String, String, String, String)> {
+        Vec::new()
+    }
+    fn account(&self, _: &mut lince_content::world::World) {
+        self.0.connects.set(self.0.connects.get() + 1);
+    }
+    fn stop_all(&self, _: &mut lince_content::world::World) {
+        self.0.stops.set(self.0.stops.get() + 1);
+    }
+    fn writing(&self, _: &mut lince_content::world::World, writing: bool) {
+        if writing {
+            self.0.writing.set(self.0.writing.get() + 1);
+        }
+    }
+    fn when(&self, at: &str) -> String {
+        format!("at {at}")
+    }
+    fn tools(&self, w: &mut lince_content::world::World, parent: lince_content::rows::NodeIdx) {
+        lince_boards::kit::button(w, parent, "Voice conversation", |_| ());
+    }
+}
+
+fn with_agent(d: &mut StageDouble) -> Rc<Asked> {
+    let asked = Rc::new(Asked::default());
+    let agent = asked.clone();
+    d.w().set_ext(Rc::new(lince_boards::threads::AgentHost(Rc::new(
+        move |_, _, _, _| -> Option<Rc<dyn lince_boards::threads::ThreadAgent>> {
+            Some(Rc::new(FakeAgent(agent.clone())))
+        },
+    ))));
+    asked
+}
+
+#[test]
+fn stop_all_and_connect_go_to_the_agent_and_post_nothing() {
+    let (mut d, b) = common::setup();
+    let asked = with_agent(&mut d);
+    place(&mut d, &b);
+    d.click(Role::TextInput, "Message").unwrap();
+    d.text("/stop-all");
+    d.press(keysym::RETURN);
+    assert_eq!(asked.stops.get(), 1);
+    assert!(asked.writing.get() >= 1, "typing tells the agent once");
+    assert_eq!(field_text(&d, "Message"), "");
+    for command in ["/connect", "/login"] {
+        d.click(Role::TextInput, "Message").unwrap();
+        d.text(command);
+        d.press(keysym::RETURN);
+    }
+    assert_eq!(asked.connects.get(), 2, "/login is still /connect");
+    assert!(
+        !b.outbox().take().iter().any(|(_, a)| matches!(
+            a,
+            Action::PostMessage { .. } | Action::CreateMessage { .. }
+        )),
+        "a command posts no message"
+    );
+}
+
+#[test]
+fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
+    let (mut d, b) = common::setup();
+    with_agent(&mut d);
+    let (outbox, drafts) = (b.outbox(), b.drafts());
+    let left = Rc::new(std::cell::Cell::new(false));
+    let gone = left.clone();
+    d.w().add_item(
+        1,
+        "Thread",
+        Rc::new(move |w, item, root| {
+            let def = ThreadsDef {
+                record: 7,
+                threads: THREADS,
+                messages: MESSAGES,
+            };
+            let gone = gone.clone();
+            lince_boards::threads::thread_view(
+                w,
+                item,
+                root,
+                def,
+                outbox.clone(),
+                drafts.clone(),
+                201,
+                Rc::new(move |_| gone.set(true)),
+            );
+        }),
+    );
+    d.place(1, [0.0, 0.0], [520.0, 900.0], Lod::Live);
+    d.pump();
+    d.attach();
+    snapshot(&mut d, THREADS, 1, vec![row(201, &[("head", t("Thread 1"))])]);
+    d.pump();
+    snapshot(
+        &mut d,
+        MESSAGES,
+        1,
+        vec![row(
+            301,
+            &[
+                ("body", t("Hello")),
+                ("author_name", t("Ana")),
+                ("message_state", t("finished")),
+                ("created_at", t("2026-12-17T14:05:00Z")),
+            ],
+        )],
+    );
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Hello".into()), 3)
+        .unwrap();
+    // A message's actions wait for the pointer or the keyboard on it.
+    assert!(d.find(Role::Button, "Edit message").is_none());
+    assert!(d.find(Role::Button, "Delete message").is_none());
+    // The author line says when, as the agent words it.
+    d.wait(
+        Wait::Visible(Role::Label, "at 2026-12-17T14:05:00Z".into()),
+        3,
+    )
+    .unwrap();
+    // The agent's own entries are in the message tools.
+    d.click(Role::Button, "Message tools").unwrap();
+    d.wait(Wait::Visible(Role::Button, "Voice conversation".into()), 3)
+        .unwrap();
+    d.click(Role::Button, "Message tools").unwrap();
+    assert!(d.find(Role::TabList, "Threads").is_none());
+    assert!(d.find(Role::Tab, "Thread 1").is_none());
+    assert!(d.find(Role::Button, "New thread").is_none());
+    assert!(d.find(Role::Button, "Fiote conversation settings").is_none());
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: MESSAGES, query, .. } if &**query == "messages of thread 201")));
+    d.click(Role::TextInput, "Message").unwrap();
+    d.text("Hi");
+    d.press(keysym::RETURN);
+    let sent = b.outbox().take();
+    assert!(
+        matches!(&sent.last().unwrap().1, Action::CreateMessage { thread: 201, body } if &**body == "Hi"),
+        "{sent:?}"
+    );
+    assert!(!left.get());
 }

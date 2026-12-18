@@ -100,10 +100,8 @@ impl Host {
             ..Default::default()
         };
         settings.validate()?;
+        // A reply being written keeps the folder it started in; the next one takes this one.
         let running = self.running.lock().await;
-        if running.values().any(|run| run.record == record) {
-            return Err("Stop this Fiote before changing its working directory.".into());
-        }
         let mut config = self.load(record)?.unwrap_or_else(|| Configuration {
             author: record.to_owned(),
             settings: Settings::default(),

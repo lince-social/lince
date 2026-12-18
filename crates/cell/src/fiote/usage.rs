@@ -4,8 +4,9 @@ use super::*;
 use nucleus::operation::Usage;
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(super) fn path(directory: &Path, thread: &str) -> PathBuf {
-    directory.join(format!("usage-{thread}.json"))
+/// Fiote `fiote`'s usage in `thread`.
+pub(super) fn path(directory: &Path, thread: &str, fiote: &str) -> PathBuf {
+    directory.join(format!("usage-{thread}-{fiote}.json"))
 }
 
 pub(super) fn read(path: &Path) -> Result<Vec<Usage>, String> {
@@ -62,7 +63,7 @@ mod tests {
     #[test]
     fn cumulative_reports_replace_and_missing_cost_stays_missing() {
         let root = tempfile::tempdir().unwrap();
-        let path = path(root.path(), "thread");
+        let path = path(root.path(), "thread", "fiote");
         let mut report = Usage {
             id: "session".into(),
             scope: "cumulative session".into(),

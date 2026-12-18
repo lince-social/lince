@@ -76,6 +76,7 @@ pub mod operation_origin;
 pub mod pairing;
 pub mod peer_sync;
 pub mod peers;
+pub mod pictures;
 pub mod plugins;
 pub mod presence;
 pub mod private_admin_catalog;

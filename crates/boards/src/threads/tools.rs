@@ -24,10 +24,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The built-in commands (T63): (name, target, description, inserted).
+/// The built-in commands (T63): (name, target, description, inserted). `/login` is still taken
+/// as `/connect`.
 const COMMANDS: [(&str, &str, &str, &str); 2] = [
-    ("login", "Lince", "Open Fiote account setup", "/login"),
-    ("lock", "Lince", "Lock Fiote credentials", "/lock"),
+    ("connect", "Lince", "Connect a provider", "/connect"),
+    (
+        "stop-all",
+        "Lince",
+        "Stop every Fiote reply and outside access",
+        "/stop-all",
+    ),
 ];
 const FIELD_TYPES: [&str; 5] = [
     "Text",
@@ -141,6 +147,9 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
                     Ok(())
                 }),
             );
+        }
+        if let Some(agent) = w.untrack(|w| w.peek(s.agent).flatten()) {
+            agent.tools(w, p);
         }
         attached(w, p, &s);
         if !private {

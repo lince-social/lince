@@ -5,7 +5,7 @@ use engine::{
     actions::{Action, ActionOutcome},
 };
 use fiote::{
-    config::{Request, Secret, Settings, Status},
+    config::{RecipientMode, Request, Secret, Settings, Status},
     provider::{Message, Provider},
     tools::Registry,
 };
@@ -20,6 +20,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+use runs::{Automatic, InThread, Input, Runs, Target, Waiting};
 use tokio::sync::{Mutex, watch};
 use transport::fiote::Service;
 
@@ -38,7 +39,12 @@ pub mod laboratory;
 mod mentions;
 mod output;
 pub mod physical_workspace;
+mod pictures;
 mod profiles;
+mod accounts;
+mod runs;
+mod talk;
+mod threads_view;
 #[cfg(test)]
 mod tests;
 mod timeline;
@@ -58,6 +64,35 @@ struct Configuration {
 struct Running {
     record: String,
     stop: watch::Sender<bool>,
+}
+
+/// What a configuration stored: the settings as validated, and what the person should know about
+/// them, in words.
+struct Stored {
+    settings: Settings,
+    notes: Vec<String>,
+}
+
+/// The settings `stored` and `expected` disagree on, in words. `switch` compares On or Off too.
+fn differences(stored: &Settings, expected: &Settings, switch: bool) -> Vec<&'static str> {
+    [
+        (switch && stored.enabled != expected.enabled, "On or Off"),
+        (stored.provider != expected.provider, "provider"),
+        (stored.auth_method != expected.auth_method, "sign-in method"),
+        (stored.endpoint != expected.endpoint, "endpoint"),
+        (stored.account != expected.account, "account"),
+        (stored.model != expected.model, "model"),
+        (stored.reasoning != expected.reasoning, "thinking"),
+        (stored.fast != expected.fast, "speed"),
+        (
+            stored.context_budget_bytes != expected.context_budget_bytes,
+            "context limit",
+        ),
+        (stored.directory != expected.directory, "folder"),
+    ]
+    .into_iter()
+    .filter_map(|(differs, field)| differs.then_some(field))
+    .collect()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,13 +119,19 @@ pub struct Host {
     handoff_dispatch: Arc<Mutex<()>>,
     engine: Arc<Engine>,
     directory: PathBuf,
-    running: Arc<Mutex<HashMap<String, Running>>>,
+    /// The replies being written, by thread and Fiote.
+    running: Arc<Mutex<Runs>>,
+    /// Messages waiting for a busy Fiote or for a free run, oldest first.
+    waiting: Arc<Mutex<Vec<Waiting>>>,
+    /// Each thread's Fiote-to-Fiote replies since a person last wrote there.
+    talks: Arc<Mutex<HashMap<String, talk::Talk>>>,
     provider: Option<Arc<dyn Provider>>,
     credentials: Arc<credentials::Store>,
     login: Arc<Mutex<Option<Login>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     catalog: Arc<fiote::adapters::Catalog>,
-    connections: Arc<Mutex<HashMap<String, connections::Opened>>>,
+    /// Open tool connections, by thread and Fiote: one Fiote never uses another's.
+    connections: Arc<Mutex<HashMap<(String, String), connections::Opened>>>,
     /// Wakes the assignment and activation worker for work that announces no change in the data
     /// (an assignment retried or stopped, a connection configured).
     assignment_wake: Arc<tokio::sync::Notify>,
@@ -120,6 +161,8 @@ fn reads(request: &Request) -> bool {
             | Request::Inspect { .. }
             | Request::InspectDashboard { .. }
             | Request::InspectToolHistory { .. }
+            | Request::Accounts
+            | Request::ThreadList { .. }
     )
 }
 
@@ -147,10 +190,20 @@ impl Host {
             .await
             .iter()
             .filter(|(_, run)| run.record == record)
-            .map(|(thread, _)| thread.clone())
+            .map(|((thread, _), _)| thread.clone())
             .collect();
         running.sort();
         running.hash(&mut hasher);
+        let mut waiting: Vec<String> = self
+            .waiting
+            .lock()
+            .await
+            .iter()
+            .filter(|entry| entry.fiote == record)
+            .map(|entry| entry.thread.clone())
+            .collect();
+        waiting.sort();
+        waiting.hash(&mut hasher);
         let login = self
             .login
             .lock()
@@ -197,6 +250,8 @@ impl Host {
             engine,
             directory,
             running: Default::default(),
+            waiting: Default::default(),
+            talks: Default::default(),
             provider: None,
         };
         for entry in std::fs::read_dir(&host.directory).map_err(|e| e.to_string())? {
@@ -320,7 +375,7 @@ impl Host {
             .await
             .iter()
             .filter(|(_, run)| run.record == record)
-            .map(|(thread, _)| thread.clone())
+            .map(|((thread, _), _)| thread.clone())
             .collect();
         running.sort();
         let (login_url, login_pending) = {
@@ -391,6 +446,9 @@ impl Host {
             login_pending,
             settings: config.map(|config| config.settings).unwrap_or_default(),
             running,
+            picture: self.fiote_picture(record),
+            me: Some(self.local_uid().await?),
+            ..Default::default()
         })
     }
 
@@ -399,7 +457,7 @@ impl Host {
         record: &str,
         settings: Settings,
         key: Option<Secret>,
-    ) -> Result<(), String> {
+    ) -> Result<Stored, String> {
         self.engine
             .access_scope(true, async {
                 self.configure_inner(record, settings, key)
@@ -410,31 +468,55 @@ impl Host {
             .map_err(|e| e.to_string())
     }
 
+    /// Validates and stores every field of `record`'s settings, whether it is on or off. Off only
+    /// stops it from answering. A reply being written keeps the settings it started with, so
+    /// saving is never refused because something runs: these apply from the next reply. An empty
+    /// key keeps the credential saved for the account; enabling without one saves and says so.
     async fn configure_inner(
         &self,
         record: &str,
         mut settings: Settings,
         key: Option<Secret>,
-    ) -> Result<(), String> {
+    ) -> Result<Stored, String> {
         self.record(record).await?;
-        let running = self.running.lock().await;
-        if running.values().any(|run| run.record == record) {
-            return Err("Stop this Fiote's running threads before changing its settings.".into());
-        }
         let previous = self.load(record)?;
-        if !settings.enabled {
-            let Some(mut previous) = previous else {
-                return Ok(());
-            };
-            previous.settings.enabled = false;
-            return save(&self.path(record)?, &previous);
-        }
-        if settings.enabled {
+        // An agent program keeps its agent when the request names no provider: its On or Off
+        // and its folder are what such a request carries.
+        let agent = previous
+            .as_ref()
+            .and_then(|previous| previous.agent.clone())
+            .filter(|_| settings.provider.0.is_empty());
+        if agent.is_some() || (!settings.enabled && settings.provider.0.is_empty()) {
+            settings.validate()?;
+        } else {
             self.catalog.validate(&mut settings)?;
         }
-        self.prepare(record).await?;
-        if let Some(key) = key {
-            if key.0.is_empty() || key.0.len() > 65_536 {
+        let mut notes = Vec::new();
+        // Another model keeps the thinking, speed and context it can take, and says what changed.
+        let model_changed = previous.as_ref().is_none_or(|previous| {
+            previous.settings.model != settings.model
+                || credentials::slot(&previous.settings) != credentials::slot(&settings)
+        });
+        if agent.is_none() && !settings.provider.0.is_empty() && model_changed {
+            let native = fiote::communication::native::has_native_login(&settings);
+            if let Some(model) = self
+                .account_models(&credentials::slot(&settings))
+                .await
+                .into_iter()
+                .find(|model| model.id == settings.model)
+            {
+                notes.extend(accounts::fit_model(&mut settings, &model, native));
+            }
+        }
+        let running = self.running.lock().await;
+        if settings.enabled {
+            self.prepare(record).await?;
+        }
+        if let Some(key) = key.filter(|key| !key.0.trim().is_empty()) {
+            if agent.is_some() || settings.provider.0.is_empty() {
+                return Err("Choose a provider before saving its key.".into());
+            }
+            if key.0.len() > 65_536 {
                 return Err("Enter a credential of at most 64 KiB.".into());
             }
             self.credentials
@@ -442,25 +524,95 @@ impl Host {
                 .await?;
             self.assignment_wake.notify_one();
         }
-        if self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::None
-            && self
-                .credentials
-                .key(&credentials::slot(&settings))
-                .await?
-                .is_none()
+        if settings.enabled
+            && agent.is_none()
+            && self.catalog.method(&settings)?.kind != fiote::adapters::AuthKind::None
         {
-            return Err("Use /login to save a credential for this provider.".into());
+            match self.credentials.key(&credentials::slot(&settings)).await {
+                Ok(Some(_)) => {}
+                Ok(None) => notes.push(format!(
+                    "Sign in to {} before this Fiote can answer.",
+                    self.catalog.descriptor(&settings.provider)?.label
+                )),
+                Err(error) => notes.push(error),
+            }
         }
-        let author = record.to_string();
-        self.agents.close_record(record).await;
+        // The agent sessions of a reply being written stay open until it finishes.
+        self.agents
+            .close_record_except(record, &runs::replies_of(&running, record))
+            .await;
         save(
             &self.path(record)?,
             &Configuration {
-                settings,
-                author,
-                agent: None,
+                settings: settings.clone(),
+                author: record.to_string(),
+                agent,
             },
         )?;
+        drop(running);
+        Ok(Stored { settings, notes })
+    }
+
+    /// Reads `record`'s configuration back from storage and says, in words, whether it holds what
+    /// a save stored: "Saved", followed by anything the person should know, or "Not saved" with
+    /// the reason.
+    fn read_back(&self, record: &str, stored: &Stored) -> String {
+        match self.stored_matches(record, &stored.settings) {
+            Err(reason) => format!("Not saved: {reason}"),
+            Ok(()) if stored.notes.is_empty() => "Saved".into(),
+            Ok(()) => format!("Saved. {}", stored.notes.join(" ")),
+        }
+    }
+
+    /// The words of a save of Fiote `record`, saying when it applies while the Fiote writes a
+    /// reply: that reply finishes as it started, and the change applies from the next one.
+    async fn applies(&self, record: &str, words: String) -> String {
+        let busy = self
+            .running
+            .lock()
+            .await
+            .values()
+            .any(|run| run.record == record);
+        if !busy || words.starts_with("Not saved") {
+            words
+        } else if words.ends_with('.') {
+            format!("{words} Applies from the next reply.")
+        } else {
+            format!("{words}. Applies from the next reply.")
+        }
+    }
+
+    /// Whether `record`'s stored configuration, and the connection selected for it, hold
+    /// `expected`.
+    fn stored_matches(&self, record: &str, expected: &Settings) -> Result<(), String> {
+        let config = self
+            .load(record)?
+            .ok_or("nothing was stored for this Fiote.")?;
+        let differing = differences(&config.settings, expected, true);
+        if !differing.is_empty() {
+            return Err(format!(
+                "the stored {} differ from what was sent.",
+                differing.join(", ")
+            ));
+        }
+        if config.agent.is_none()
+            && let Ok(connections) = self.profile_status(record)
+            && let Some(selected) = &connections.profiles.selected
+            && let Some(profile) = connections
+                .profiles
+                .entries
+                .iter()
+                .find(|profile| &profile.id == selected)
+            && let fiote::connection::Connection::Model { settings } = &profile.connection
+        {
+            let differing = differences(settings, &config.settings, false);
+            if !differing.is_empty() {
+                return Err(format!(
+                    "the selected connection keeps another {}.",
+                    differing.join(", ")
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -477,6 +629,10 @@ impl Host {
         }
     }
 
+    /// Stop everything: every reply, waiting activation and queued assignment, every agent
+    /// session and its pending questions, every outside access (tool connections, whose tokens
+    /// end with them) and a browser sign-in still waiting. Accounts stay signed in: no credential
+    /// is touched.
     async fn stop_all_inner(&self) {
         if let Err(error) = store::sqlx::query("UPDATE fiote_activation SET state = 'cancelled', detail = 'Stopped by the person' WHERE state IN ('queued','waiting')").execute(&self.engine.store.pool).await {
             tracing::warn!(%error, "Could not stop pending activations");
@@ -488,6 +644,8 @@ impl Host {
         for run in running.values() {
             let _ = run.stop.send(true);
         }
+        self.waiting.lock().await.clear();
+        self.end_all_talk().await;
         self.agents.close_all().await;
         for (_, open) in self.connections.lock().await.drain() {
             open.connection.close().await;
@@ -497,6 +655,18 @@ impl Host {
     }
 
     async fn history(&self, thread: &str, author: &str) -> Result<Vec<Message>, String> {
+        self.history_excluding(thread, author, &[]).await
+    }
+
+    /// The conversation as `author` reads it, without the messages in `exclude` (those its
+    /// next reply answers together) and without another participant's reply still being
+    /// written.
+    async fn history_excluding(
+        &self,
+        thread: &str,
+        author: &str,
+        exclude: &[String],
+    ) -> Result<Vec<Message>, String> {
         let Some(predicate) = store::concepts::resolve(&self.engine.store.pool, "message-in")
             .await
             .map_err(|e| e.to_string())?
@@ -525,16 +695,21 @@ impl Host {
         .into_iter()
         .collect();
         for row in rows.into_iter().rev() {
-            if tool_messages.contains(&row.uid) {
+            if tool_messages.contains(&row.uid) || exclude.contains(&row.uid) {
                 continue;
             }
-            seen.insert(row.uid.clone());
             let metadata =
                 store::records::get_extension(&self.engine.store.pool, &row.uid, "lince.message")
                     .await
                     .map_err(|e| e.to_string())?;
             let assistant =
                 metadata.as_ref().and_then(|value| value["author"].as_str()) == Some(author);
+            if !assistant
+                && metadata.as_ref().and_then(|value| value["state"].as_str()) == Some("writing")
+            {
+                continue;
+            }
+            seen.insert(row.uid.clone());
             let interrupted =
                 metadata.as_ref().and_then(|value| value["state"].as_str()) == Some("interrupted");
             if assistant
@@ -655,7 +830,130 @@ impl Service for Host {
             status.assistant_request = Some(receipt);
             return Ok(status);
         }
+        // The redesigned Castle's requests: accounts of this computer, and the sidebar's threads.
+        // The list is asked often, so it answers with its own part of the status only.
+        match request {
+            Request::ThreadList { query } => {
+                return Ok(Status {
+                    thread_list: Some(self.thread_list(query).await?),
+                    ..Default::default()
+                });
+            }
+            Request::Accounts => {
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    providers: self.catalog.descriptors.clone(),
+                    provider_diagnostics: self.catalog.diagnostics.clone(),
+                    ..Default::default()
+                });
+            }
+            Request::UseAccount {
+                record,
+                account,
+                model,
+            } => {
+                let saved = self.use_account(&record, &account, &model).await?;
+                let mut status = self.status(&record).await?;
+                status.accounts = self.accounts().await?;
+                status.saved = Some(self.applies(&record, saved).await);
+                return Ok(status);
+            }
+            Request::AccountModel {
+                account,
+                model,
+                favorite,
+                default,
+            } => {
+                self.account_model(&account, &model, favorite, default)
+                    .await?;
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    ..Default::default()
+                });
+            }
+            Request::StopAll => {
+                self.stop_all_inner().await;
+                return Ok(Status {
+                    accounts: self.accounts().await?,
+                    ..Default::default()
+                });
+            }
+            Request::ThreadMark {
+                thread,
+                pinned,
+                read,
+            } => {
+                self.thread_mark(&thread, pinned, read).await?;
+                return Ok(Status::default());
+            }
+            Request::NewThread {
+                source,
+                title,
+                recipients,
+                choices,
+            } => {
+                let thread = self.new_thread(source, title, recipients, choices).await?;
+                return Ok(Status {
+                    opened_thread: Some(thread),
+                    ..Default::default()
+                });
+            }
+            Request::Recipients { thread, recipients } => {
+                self.set_recipients(&thread, recipients).await?;
+                return self.thread_status(&thread).await;
+            }
+            Request::ThreadChoose { thread, choice } => {
+                self.thread_choose(&thread, choice).await?;
+                return self.thread_status(&thread).await;
+            }
+            Request::Writing { thread, writing } => {
+                self.writing(&thread, writing).await?;
+                return Ok(Status::default());
+            }
+            request => return self.handle_record(request).await,
+        }
+    }
+
+    async fn send(&self, thread: &str, body: &str) -> Result<Option<ActionOutcome>, String> {
+        self.engine
+            .access_scope(true, async {
+                Box::pin(self.start_turn(thread, body, &[]))
+                    .await
+                    .map_err(engine::EngineError::Consequence)
+            })
+            .await
+            .map_err(|error| error.to_string())
+    }
+    async fn send_content(
+        &self,
+        thread: &str,
+        body: &str,
+        content: &[nucleus::message::MessagePart],
+    ) -> Result<Option<ActionOutcome>, String> {
+        self.engine
+            .access_scope(true, async {
+                Box::pin(self.start_turn(thread, body, content))
+                    .await
+                    .map_err(engine::EngineError::Consequence)
+            })
+            .await
+            .map_err(|error| error.to_string())
+    }
+}
+
+impl Host {
+    /// A thread's status with its recipients, choices and participants.
+    async fn thread_status(&self, thread: &str) -> Result<Status, String> {
+        Box::pin(self.handle_record(Request::InspectThread {
+            thread: thread.into(),
+        }))
+        .await
+    }
+
+    async fn handle_record(&self, request: Request) -> Result<Status, String> {
         let mut assistant_directory = None;
+        // A save's outcome, read back from storage.
+        let mut saved = None;
         let inspected = match &request {
             Request::InspectThread { thread }
             | Request::RefreshInstructions { thread, .. }
@@ -676,7 +974,17 @@ impl Service for Host {
             }
             Request::AssistantSend { .. }
             | Request::AssistantContinue { .. }
-            | Request::AssistantInspect { .. } => unreachable!(),
+            | Request::AssistantInspect { .. }
+            | Request::ThreadList { .. }
+            | Request::Accounts
+            | Request::UseAccount { .. }
+            | Request::AccountModel { .. }
+            | Request::StopAll
+            | Request::ThreadMark { .. }
+            | Request::NewThread { .. }
+            | Request::Recipients { .. }
+            | Request::ThreadChoose { .. }
+            | Request::Writing { .. } => unreachable!(),
             Request::Delete { record } => {
                 if !self
                     .running
@@ -718,6 +1026,7 @@ impl Service for Host {
             Request::Directory => self.directory().await?,
             Request::WorkingDirectory { record, directory } => {
                 self.set_working_directory(&record, directory).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::Create { head } => {
@@ -816,6 +1125,7 @@ impl Service for Host {
             Request::AgentConfigure { record, config } => {
                 self.configure_agent(&record, config).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentCheck { record, config } => {
@@ -829,6 +1139,7 @@ impl Service for Host {
             Request::AgentOptions { record, config } => {
                 self.agent_options(&record, config).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentSetOption {
@@ -838,10 +1149,12 @@ impl Service for Host {
             } => {
                 self.set_agent_option(&record, &option, &value).await?;
                 self.remember_connection_configuration(&record).await?;
+                saved = Some("Saved".into());
                 record
             }
             Request::AgentLogout { record } => {
                 self.logout_agent(&record).await?;
+                saved = Some("Signed out".into());
                 record
             }
             Request::AgentAuthenticate { record, method } => {
@@ -877,17 +1190,11 @@ impl Service for Host {
             }
             Request::CloseTools { record, thread } => {
                 let record = self.session_owner(&record, &thread).await?;
-                let open = {
-                    let mut connections = self.connections.lock().await;
-                    if connections
-                        .get(&thread)
-                        .is_some_and(|connection| connection.record == record)
-                    {
-                        connections.remove(&thread)
-                    } else {
-                        None
-                    }
-                };
+                let open = self
+                    .connections
+                    .lock()
+                    .await
+                    .remove(&(thread.clone(), record.clone()));
                 if let Some(open) = open {
                     open.connection.close().await;
                 }
@@ -967,6 +1274,7 @@ impl Service for Host {
                             return Err("Signed in to ChatGPT; the registration is saved, but plan usage was not granted. Choose Sign in again to enable it.".into());
                         }
                     }
+                    let mut chosen = Vec::new();
                     if fiote::communication::native::has_native_login(&settings)
                         && settings.model.is_empty()
                     {
@@ -979,17 +1287,26 @@ impl Service for Host {
                             })),
                             None,
                         )?;
-                        let model = provider
-                            .models()
-                            .await?
-                            .into_iter()
-                            .next()
+                        let models = provider.models().await?;
+                        // The account's default when it lists it, else its first model. The
+                        // reply names it; thinking, speed and context keep what it can take.
+                        let preferred = self.default_model(&credentials::slot(&settings));
+                        let model = models
+                            .iter()
+                            .find(|model| Some(&model.id) == preferred.as_ref())
+                            .or_else(|| models.first())
+                            .cloned()
+                            .map(accounts::model_choice)
                             .ok_or("No model is available to this ChatGPT account.")?;
-                        settings.model = model.id;
-                        settings.context_budget_bytes = model.context_budget_bytes;
+                        settings.model = model.id.clone();
+                        chosen.push(format!("Signed in; {} is this Fiote's model.", model.name));
+                        chosen.extend(accounts::fit_model(&mut settings, &model, true));
                     }
-                    self.configure(&record, settings.clone(), Some(key)).await?;
-                    self.save_native_profile(&record, &settings).await?;
+                    let mut stored = self.configure(&record, settings, Some(key)).await?;
+                    self.save_native_profile(&record, &stored.settings).await?;
+                    chosen.append(&mut stored.notes);
+                    stored.notes = chosen;
+                    saved = Some(self.read_back(&record, &stored));
                 }
                 record
             }
@@ -1013,17 +1330,43 @@ impl Service for Host {
                 settings,
                 api_key,
             } => {
-                self.configure(&record, settings, api_key).await?;
-                self.remember_connection_configuration(&record).await?;
+                let stored = self.configure(&record, settings, api_key).await?;
+                // The Fiote's settings are stored; a connection that kept the old ones is a
+                // partial save, and the reply says so.
+                saved = Some(
+                    match self.remember_connection_configuration(&record).await {
+                        Ok(()) => self.read_back(&record, &stored),
+                        Err(error) => format!(
+                            "Not saved: this Fiote stored the new settings, but its selected connection kept the old ones. {error}"
+                        ),
+                    },
+                );
                 record
             }
             Request::Stop { thread } => {
-                let running = self.running.lock().await;
-                let run = running
-                    .get(&thread)
-                    .ok_or("No turn is running in this thread.")?;
-                let _ = run.stop.send(true);
-                run.record.clone()
+                // Every reply in the thread ends, and nothing that waited follows by itself.
+                let stopped = self.stop_thread(&thread).await;
+                stopped
+                    .into_iter()
+                    .next()
+                    .ok_or("No turn is running in this thread.")?
+            }
+            Request::StopFiote { thread, fiote } => {
+                if !self.stop_fiote(&thread, &fiote).await {
+                    return Err("This Fiote is not replying in this thread.".into());
+                }
+                fiote
+            }
+            Request::AskAgain { thread, fiote } => {
+                self.ask_again(&thread, &fiote).await?;
+                fiote
+            }
+            Request::Picture { record, picture } => {
+                // A picture shows at once, whatever the Fiote is doing.
+                self.set_picture(&record, picture).await?;
+                let mut status = self.status(&record).await?;
+                status.saved = Some("Saved".into());
+                return Ok(status);
             }
             Request::StopChild { record, thread } => {
                 if !self
@@ -1037,63 +1380,54 @@ impl Service for Host {
                     );
                 }
                 let running = self.running.lock().await;
-                let run = running
-                    .get(&thread)
-                    .ok_or("No turn is running in this child conversation.")?;
-                run.stop
-                    .send(true)
-                    .map_err(|_| "The child conversation has already stopped.")?;
+                if !running.in_thread(&thread) {
+                    return Err("No turn is running in this child conversation.".into());
+                }
+                let mut sent = false;
+                for ((child, _), run) in running.iter() {
+                    if *child == thread {
+                        sent |= run.stop.send(true).is_ok();
+                    }
+                }
+                if !sent {
+                    return Err("The child conversation has already stopped.".into());
+                }
+                drop(running);
+                self.waiting
+                    .lock()
+                    .await
+                    .retain(|entry| entry.thread != thread);
                 record
             }
         };
         let mut status = self.status(&record).await?;
         status.assistant_directory = assistant_directory;
+        if let Some(saved) = saved {
+            status.saved = Some(self.applies(&record, saved).await);
+            status.accounts = self.accounts().await?;
+        }
         if let Some(thread) = inspected {
-            status.agent_session = self.agent_session_status(&thread).await?;
-            status.usage = usage::read(&usage::path(&self.directory, &thread))?;
-            if let Some(snapshot) = self.instruction_snapshot(&thread)? {
+            status.agent_session = self.agent_session_status(&thread, &record).await?;
+            status.usage = usage::read(&usage::path(&self.directory, &thread, &record))?;
+            if let Some(snapshot) = self.instruction_snapshot(&thread, &record)? {
                 let sources: Vec<fiote::config::PromptSource> =
                     serde_json::from_value(snapshot["sources"].clone())
                         .map_err(|e| e.to_string())?;
                 status.session = Some(fiote::config::PromptSession {
-                    context: self.inspect_context(&thread).await?,
-                    thread,
+                    context: self.inspect_context(&thread, &record).await?,
+                    thread: thread.clone(),
                     changed: sources != status.instructions,
                     sources,
                 });
             }
+            let (recipients, choices, participants) = self.thread_people(&thread).await?;
+            status.recipients = recipients;
+            status.thread_choices = choices;
+            status.participants = participants;
         }
         Ok(status)
     }
 
-    async fn send(&self, thread: &str, body: &str) -> Result<Option<ActionOutcome>, String> {
-        self.engine
-            .access_scope(true, async {
-                Box::pin(self.start_turn(thread, body, &[]))
-                    .await
-                    .map_err(engine::EngineError::Consequence)
-            })
-            .await
-            .map_err(|error| error.to_string())
-    }
-    async fn send_content(
-        &self,
-        thread: &str,
-        body: &str,
-        content: &[nucleus::message::MessagePart],
-    ) -> Result<Option<ActionOutcome>, String> {
-        self.engine
-            .access_scope(true, async {
-                Box::pin(self.start_turn(thread, body, content))
-                    .await
-                    .map_err(engine::EngineError::Consequence)
-            })
-            .await
-            .map_err(|error| error.to_string())
-    }
-}
-
-impl Host {
     async fn start_turn(
         &self,
         thread: &str,
@@ -1133,60 +1467,116 @@ impl Host {
             store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-task")
                 .await
                 .map_err(|e| e.to_string())?;
-        let mentioned = if forwarded.is_some() || pin_recipient.is_some() {
-            None
-        } else {
-            self.mentioned_fiote(body).await?
-        };
         let laboratory =
             store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
                 .await
                 .map_err(|error| error.to_string())?;
-        let is_mention = mentioned.is_some();
-        let mut selected = mentioned;
-        for record in parents {
-            if pin_recipient.is_some_and(|target| target != record.uid) {
-                continue;
-            }
-            if is_mention {
-                break;
-            }
-            if task
-                .as_ref()
-                .and_then(|task| task["fiote"].as_str())
-                .is_some_and(|uid| uid != record.uid)
+        // A person's own message is routed; pinned and forwarded work names its recipient.
+        let routed = forwarded.is_none() && pin_recipient.is_none();
+        if routed {
+            // A person wrote: the thread's Fiotes may answer each other again.
+            self.person_wrote(thread).await;
+        }
+        let stored = if routed {
+            self.stored_recipients(thread)?
+        } else {
+            None
+        };
+        let mentioned = if routed {
+            self.mentioned_fiotes(body).await?
+        } else {
+            Vec::new()
+        };
+        let mut warnings = Vec::new();
+        // Fiotes that cannot answer this message, and why: each gets a reply saying so.
+        let mut failed: Vec<(String, String)> = Vec::new();
+        let mut targets: Vec<Target> = Vec::new();
+        let mut automatic = false;
+        if let Some(recipients) = &stored {
+            // Who answers by default, each once.
+            for recipient in recipients
+                .iter()
+                .filter(|recipient| recipient.mode == RecipientMode::Always)
             {
-                continue;
-            }
-            if let Some(config) = self.load(&record.uid)?
-                && (config.settings.enabled
-                    || laboratory
-                        .as_ref()
-                        .is_some_and(|policy| policy["record"] == record.uid))
-            {
-                if selected.is_some() {
-                    return Err("This thread belongs to more than one enabled Fiote.".into());
+                if recipient.id == "automatic" {
+                    automatic = true;
+                    continue;
                 }
-                selected = Some((record, config));
+                if !nucleus::valid_uid(&recipient.id, "r")
+                    || targets
+                        .iter()
+                        .any(|target| target.record.uid == recipient.id)
+                {
+                    continue;
+                }
+                let Some(config) = self.load(&recipient.id)? else {
+                    continue;
+                };
+                let Ok(record) = self.record(&recipient.id).await else {
+                    continue;
+                };
+                if !config.settings.enabled
+                    && laboratory
+                        .as_ref()
+                        .is_none_or(|policy| policy["record"] != record.uid)
+                {
+                    warnings.push(format!("{} is off and will not answer.", record.head));
+                    continue;
+                }
+                targets.push(Target { record, config });
+            }
+        } else if mentioned.is_empty() {
+            // A thread without standing recipients and with no mention answers as it always
+            // did: with its own Fiote.
+            let mut selected = None;
+            for record in parents {
+                if pin_recipient.is_some_and(|target| target != record.uid) {
+                    continue;
+                }
+                if task
+                    .as_ref()
+                    .and_then(|task| task["fiote"].as_str())
+                    .is_some_and(|uid| uid != record.uid)
+                {
+                    continue;
+                }
+                if let Some(config) = self.load(&record.uid)?
+                    && (config.settings.enabled
+                        || laboratory
+                            .as_ref()
+                            .is_some_and(|policy| policy["record"] == record.uid))
+                {
+                    if selected.is_some() {
+                        return Err("This thread belongs to more than one enabled Fiote.".into());
+                    }
+                    selected = Some(Target { record, config });
+                }
+            }
+            targets.extend(selected);
+        }
+        // Every Fiote the message mentions answers it too, each once.
+        for (record, config) in mentioned {
+            if !targets.iter().any(|target| target.record.uid == record.uid) {
+                targets.push(Target { record, config });
             }
         }
-        let Some((record, mut config)) = selected else {
-            return Ok(None);
-        };
-        if let Some(policy) = &laboratory {
-            if policy["record"] != record.uid {
-                return Err("Laboratory thread belongs to another Fiote.".into());
+        // "Automatic" asks the Fiote the hierarchy picks, when nobody else answers.
+        let mut nobody = false;
+        if automatic && targets.is_empty() {
+            match self.automatic_target().await? {
+                Automatic::Picked(target) => targets.push(target),
+                Automatic::Unable(picked, reason) => failed.push((picked, reason)),
+                Automatic::Nobody(reason) => {
+                    nobody = true;
+                    warnings.push(format!("Nobody answered this message: {reason}"));
+                }
             }
-            config.settings = serde_json::from_value(policy["settings"].clone())
-                .map_err(|_| "Invalid Laboratory connection settings.")?;
-            config.agent = None;
-            self.catalog.validate(&mut config.settings)?;
+        }
+        if targets.is_empty() && failed.is_empty() && !nobody {
+            return Ok(None);
         }
         if self.record(thread).await?.kind != RecordKind::Thread.as_str() {
             return Err("Choose a thread for this conversation.".into());
-        }
-        if self.record(&config.author).await?.kind != RecordKind::Person.as_str() {
-            return Err("Fiote's author must be a Person or Agent Record.".into());
         }
         if body.trim_start().starts_with("/login") {
             return Err(
@@ -1196,16 +1586,145 @@ impl Host {
         if (body.trim().is_empty() && content.is_empty()) || body.len() > 65_536 {
             return Err("Write a message of at most 64 KiB.".into());
         }
-        if running.contains_key(thread) {
-            return Err(
-                "Fiote is already working in this thread. Wait for its reply or press Stop.".into(),
-            );
+        if !routed {
+            // Its caller needs the reply now: a busy Fiote refuses it instead of waiting.
+            let target = targets.remove(0);
+            if running.contains_key(&(thread.to_string(), target.record.uid.clone())) {
+                return Err(
+                    "Fiote is already working in this thread. Wait for its reply or press Stop."
+                        .into(),
+                );
+            }
+            if running.len() >= 8 {
+                return Err("Eight Fiote threads are already running.".into());
+            }
+            return Box::pin(self.start_run(
+                &mut running,
+                target,
+                thread,
+                body,
+                content,
+                forwarded,
+                Input::Create,
+            ))
+            .await
+            .map(Some);
         }
-        if running.len() >= 8 {
-            return Err("Eight Fiote threads are already running.".into());
+        // One message, one run per addressed Fiote. The first run that starts saves the
+        // message; the others answer it. A busy Fiote, or one past the eight runs, waits.
+        let addressed: Vec<String> = targets
+            .iter()
+            .map(|target| target.record.uid.clone())
+            .collect();
+        let single = targets.len() == 1 && failed.is_empty();
+        let mut outcome: Option<ActionOutcome> = None;
+        let mut later = Vec::new();
+        for target in targets {
+            let fiote = target.record.uid.clone();
+            if running.contains_key(&(thread.to_string(), fiote.clone())) || running.len() >= 8 {
+                later.push(fiote);
+                continue;
+            }
+            let message = outcome.as_ref().and_then(|outcome| outcome.created.clone());
+            let input = match &message {
+                Some(message) => Input::Posted(vec![message.clone()]),
+                None => Input::Create,
+            };
+            match Box::pin(self.start_run(
+                &mut running,
+                target,
+                thread,
+                body,
+                content,
+                None,
+                input,
+            ))
+            .await
+            {
+                Ok(started) if message.is_none() => outcome = Some(started),
+                Ok(mut started) => {
+                    if let Some(outcome) = outcome.as_mut() {
+                        outcome.warnings.append(&mut started.warnings);
+                    }
+                }
+                Err(error) if single => return Err(error),
+                Err(error) => failed.push((fiote, error)),
+            }
         }
-        self.prepare_mentioned_session(&record.uid, thread, is_mention)
-            .await?;
+        let mut outcome = match outcome {
+            Some(outcome) => outcome,
+            None => self
+                .engine
+                .act(
+                    Action::CreateMessage {
+                        content: content.to_vec(),
+                        thread: thread.into(),
+                        body: body.into(),
+                        author: None,
+                        state: MessageState::Finished,
+                        parent: None,
+                        references: Vec::new(),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|error| error.to_string())?,
+        };
+        outcome.warnings.append(&mut warnings);
+        let message = outcome.created.clone();
+        if let Some(message) = &message {
+            for fiote in later {
+                self.wait_for(thread, &fiote, vec![message.clone()]).await;
+            }
+            if let Err(error) = self.remember_addressed(message, &addressed) {
+                tracing::warn!(%error, "Could not keep who a message addressed");
+            }
+        }
+        for (fiote, error) in failed {
+            self.failed_reply(thread, &fiote, message.as_ref(), &error)
+                .await;
+            outcome.warnings.push(error);
+        }
+        Ok(Some(outcome))
+    }
+
+    /// Starts Fiote `target`'s reply in `thread` with its thread's choices, its own files and its
+    /// own entry in `running`. Fails before saving anything it was asked to save.
+    async fn start_run(
+        &self,
+        running: &mut Runs,
+        target: Target,
+        thread: &str,
+        body: &str,
+        content: &[nucleus::message::MessagePart],
+        forwarded: Option<handoff::Forwarded>,
+        input: Input,
+    ) -> Result<ActionOutcome, String> {
+        let Target { record, mut config } = target;
+        let task =
+            store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-task")
+                .await
+                .map_err(|e| e.to_string())?;
+        let laboratory =
+            store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
+                .await
+                .map_err(|error| error.to_string())?;
+        if let Some(policy) = &laboratory {
+            if policy["record"] != record.uid {
+                return Err("Laboratory thread belongs to another Fiote.".into());
+            }
+            config.settings = serde_json::from_value(policy["settings"].clone())
+                .map_err(|_| "Invalid Laboratory connection settings.")?;
+            config.agent = None;
+            self.catalog.validate(&mut config.settings)?;
+        } else {
+            self.apply_thread_choice(thread, &record.uid, &mut config)
+                .await?;
+        }
+        if self.record(&config.author).await?.kind != RecordKind::Person.as_str() {
+            return Err("Fiote's author must be a Person or Agent Record.".into());
+        }
+        self.adopt_run_files(thread, &record.uid)?;
         if let Some(agent) = config.agent {
             return Box::pin(self.start_agent_turn(
                 record,
@@ -1215,12 +1734,18 @@ impl Host {
                 body,
                 content,
                 forwarded,
-                &mut running,
+                input,
+                running,
             ))
-            .await
-            .map(Some);
+            .await;
         }
-        let mut messages = self.history(thread, &config.author).await?;
+        let posted = match &input {
+            Input::Create => Vec::new(),
+            Input::Posted(messages) => messages.clone(),
+        };
+        let mut messages = self
+            .history_excluding(thread, &config.author, &posted)
+            .await?;
         messages.push(if content.is_empty() {
             Message::User(body.into())
         } else {
@@ -1239,7 +1764,7 @@ impl Host {
         let native = transport::Session::local(
             self.engine.clone(),
             Arc::new(transport::LaneHub::new()),
-            format!("fiote-{thread}"),
+            format!("fiote-{thread}-{}", record.uid),
         )
         .into_native_tools(transport::native::Context {
             agent: config.author.clone(),
@@ -1310,7 +1835,12 @@ impl Host {
             }
         };
         let original_messages = messages.clone();
-        let messages = self.summarized_history(thread, &messages, provider.replay_provider())?;
+        let messages = self.summarized_history(
+            thread,
+            &record.uid,
+            &messages,
+            provider.replay_provider(),
+        )?;
         for message in &messages {
             if let Message::RichUser { content, .. } | Message::RichAssistant { content, .. } =
                 message
@@ -1318,25 +1848,31 @@ impl Host {
                 provider.validate_content(content)?;
             }
         }
-        let mut outcome = self
-            .engine
-            .act(
-                Action::CreateMessage {
-                    content: forwarded
-                        .as_ref()
-                        .map(|source| source.content(content))
-                        .unwrap_or_else(|| content.to_vec()),
-                    thread: thread.into(),
-                    body: body.into(),
-                    author: forwarded.as_ref().map(|source| source.author.clone()),
-                    state: MessageState::Finished,
-                    parent: None,
-                    references: Vec::new(),
-                },
-                None,
-            )
-            .await
-            .map_err(|e| e.to_string())?;
+        let mut outcome = match input {
+            Input::Create => self
+                .engine
+                .act(
+                    Action::CreateMessage {
+                        content: forwarded
+                            .as_ref()
+                            .map(|source| source.content(content))
+                            .unwrap_or_else(|| content.to_vec()),
+                        thread: thread.into(),
+                        body: body.into(),
+                        author: forwarded.as_ref().map(|source| source.author.clone()),
+                        state: MessageState::Finished,
+                        parent: None,
+                        references: Vec::new(),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|e| e.to_string())?,
+            Input::Posted(_) => ActionOutcome {
+                created: posted.last().cloned(),
+                ..Default::default()
+            },
+        };
         let reply = self
             .engine
             .act(
@@ -1359,17 +1895,17 @@ impl Host {
                     outcome
                         .warnings
                         .push("Message saved, but Fiote's reply could not be created.".into());
-                    return Ok(Some(outcome));
+                    return Ok(outcome);
                 }
             },
             Err(error) => {
                 outcome
                     .warnings
                     .push(format!("Message saved, but Fiote could not start: {error}"));
-                return Ok(Some(outcome));
+                return Ok(outcome);
             }
         };
-        let pending = self.directory.join(format!("turn-{thread}.json"));
+        let pending = self.run_path("turn", thread, &record.uid);
         if let Err(error) = save(
             &pending,
             &Pending {
@@ -1394,7 +1930,7 @@ impl Host {
             {
                 tracing::error!(%error, "Could not save Fiote's startup failure");
             }
-            return Ok(Some(outcome));
+            return Ok(outcome);
         }
         let source_message = outcome.created.clone();
         let journal_path = history::path(&self.directory, &reply);
@@ -1418,25 +1954,27 @@ impl Host {
                 )
                 .await
                 .map_err(|e| e.to_string())?;
-            return Ok(Some(outcome));
+            return Ok(outcome);
         }
-        let summary_path = self.directory.join(format!("summary-{thread}.json"));
+        let summary_path = self.run_path("summary", thread, &record.uid);
+        let usage_path = usage::path(&self.directory, thread, &record.uid);
+        let context_path = self.run_path("context", thread, &record.uid);
         let (stop, receiver) = watch::channel(false);
+        let this_run = stop.clone();
+        let run = (thread.to_string(), record.uid.clone());
         running.insert(
-            thread.into(),
+            run.clone(),
             Running {
                 record: record.uid,
                 stop,
             },
         );
-        let active = self.running.clone();
+        let host = self.clone();
         let thread = thread.to_string();
         let credentials = self.credentials.clone();
         let slot = credentials::slot(&config.settings);
         let attached = native.attach_message(&reply).await;
         let timeline_engine = self.engine.clone();
-        let usage_path = usage::path(&self.directory, &thread);
-        let context_path = self.directory.join(format!("context-{thread}.json"));
         native.set_source_message(outcome.created.as_deref());
         tokio::spawn(async move {
             let output = output::Output {
@@ -1504,15 +2042,28 @@ impl Host {
             if let Err(error) = refreshed {
                 body.push_str(&format!("\n\nLogin could not be saved: {error}"));
             }
-            match output.finish(&body, state).await {
+            let finished = match output.finish(&body, state).await {
                 Ok(_) => {
                     let _ = std::fs::remove_file(pending);
+                    state == MessageState::Finished
                 }
-                Err(error) => tracing::error!(%error, "Could not save Fiote's reply"),
-            }
+                Err(error) => {
+                    tracing::error!(%error, "Could not save Fiote's reply");
+                    false
+                }
+            };
+            // The reply's text ends in its last message, after any tool steps.
+            let last = match &output.timeline {
+                Some(timeline) => timeline.state.lock().await.message.clone(),
+                None => reply.clone(),
+            };
             native.close().await;
-            active.lock().await.remove(&thread);
+            host.run_ended(&run, &this_run).await;
+            // A finished reply that mentions other Fiotes asks them in turn.
+            if finished {
+                host.talk_after(&thread, &run.1, &last, &body).await;
+            }
         });
-        Ok(Some(outcome))
+        Ok(outcome)
     }
 }

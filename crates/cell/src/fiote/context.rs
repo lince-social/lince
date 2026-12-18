@@ -71,21 +71,20 @@ impl Host {
         if serde_json::to_vec(&value).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
             return Err("Context inspection exceeds 1 MiB".into());
         }
-        save(
-            &self.directory.join(format!("context-{thread}.json")),
-            &value,
-        )
+        save(&self.run_path("context", thread, record), &value)
     }
 
+    /// What Lince supplied to Fiote `fiote` in `thread`, and the child conversations it opened.
     pub(super) async fn inspect_context(
         &self,
         thread: &str,
+        fiote: &str,
     ) -> Result<Option<serde_json::Value>, String> {
-        if !nucleus::valid_uid(thread, "r") {
+        if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(fiote, "r") {
             return Err("Invalid context thread".into());
         }
-        let mut context = match std::fs::read(self.directory.join(format!("context-{thread}.json")))
-        {
+        self.adopt_run_files(thread, fiote)?;
+        let mut context = match std::fs::read(self.run_path("context", thread, fiote)) {
             Ok(bytes) if bytes.len() <= 1024 * 1024 => {
                 serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|e| e.to_string())?
             }
@@ -97,6 +96,12 @@ impl Host {
         };
         let rows: Vec<(String, String)> = store::sqlx::query_as("SELECT r.uid, e.fds FROM record_extension e JOIN record r ON r.uid = e.record_uid WHERE e.namespace = 'lince.fiote-child' AND json_extract(e.fds, '$.parent') = ? AND r.deleted_at IS NULL ORDER BY r.uid LIMIT 128").bind(thread).fetch_all(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
         let receipts = self.handoff_receipts(Some(thread), None).await?;
+        let mut owners = HashMap::new();
+        for (uid, _) in &rows {
+            if let Ok(owner) = self.thread_fiote(uid).await {
+                owners.insert(uid.clone(), owner);
+            }
+        }
         let running = self.running.lock().await;
         let mut children = Vec::new();
         for (uid, value) in rows {
@@ -104,8 +109,12 @@ impl Host {
                 serde_json::from_str(&value).map_err(|e| e.to_string())?;
             child["thread"] = serde_json::json!(uid);
             child["source"] = serde_json::json!("reported child session");
-            child["context_available"] =
-                serde_json::json!(self.directory.join(format!("context-{uid}.json")).is_file());
+            child["context_available"] = serde_json::json!(
+                self.directory.join(format!("context-{uid}.json")).is_file()
+                    || owners
+                        .get(&uid)
+                        .is_some_and(|owner| self.run_path("context", &uid, owner).is_file())
+            );
             if let Some(receipt) = receipts
                 .iter()
                 .find(|receipt| receipt.thread.as_deref() == Some(&uid))
@@ -113,7 +122,7 @@ impl Host {
                 child["state"] = serde_json::json!(receipt.state);
                 child["source"] = serde_json::json!("Lince handoff receipt");
             }
-            if running.contains_key(&uid) {
+            if running.in_thread(&uid) {
                 child["state"] = serde_json::json!("working");
                 child["source"] = serde_json::json!("Lince runtime");
             }

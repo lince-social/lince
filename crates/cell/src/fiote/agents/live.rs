@@ -30,7 +30,7 @@ pub(super) fn configured(mut config: acp::Config, path: &Path) -> Result<acp::Co
 }
 
 pub(super) async fn runtime(
-    sessions: &Mutex<HashMap<String, Arc<Runtime>>>,
+    sessions: &Mutex<HashMap<(String, String), Arc<Runtime>>>,
     engine: &Arc<Engine>,
     record: &str,
     author: &str,
@@ -39,10 +39,11 @@ pub(super) async fn runtime(
     system: &str,
     saved_session: &Path,
 ) -> Result<Arc<Runtime>, String> {
+    let key = (thread.to_string(), record.to_string());
     if let Some(runtime) = sessions
         .lock()
         .await
-        .get(thread)
+        .get(&key)
         .filter(|runtime| !runtime.connection.is_closed())
         .cloned()
     {
@@ -53,7 +54,7 @@ pub(super) async fn runtime(
             return Ok(runtime);
         }
     }
-    let previous = sessions.lock().await.remove(thread);
+    let previous = sessions.lock().await.remove(&key);
     if let Some(previous) = previous {
         previous.connection.close();
         previous._server.close().await;
@@ -122,7 +123,7 @@ pub(super) async fn runtime(
         tools: external,
         _server: server,
     });
-    sessions.lock().await.insert(thread.into(), runtime.clone());
+    sessions.lock().await.insert(key, runtime.clone());
     Ok(runtime)
 }
 
@@ -182,13 +183,14 @@ pub(super) async fn apply_pending(
 impl Host {
     pub(in crate::fiote) async fn reset_session(&self, thread: &str) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
+        self.adopt_run_files(thread, &record)?;
         let running = self.running.lock().await;
-        if running.contains_key(thread) {
+        if running.contains_key(&(thread.to_string(), record.clone())) {
             return Err("Stop the current reply before resetting conversation choices.".into());
         }
-        self.agents.close_thread(thread).await;
+        self.agents.close_thread(thread, &record).await;
         for prefix in ["agent-options", "agent-session", "agent-state"] {
-            match std::fs::remove_file(self.directory.join(format!("{prefix}-{thread}.json"))) {
+            match std::fs::remove_file(self.run_path(prefix, thread, &record)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.to_string()),
@@ -204,8 +206,10 @@ impl Host {
         directories: Vec<PathBuf>,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
+        self.adopt_run_files(thread, &record)?;
+        let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
-        if running.contains_key(thread) {
+        if running.contains_key(&key) {
             return Err("Stop the current reply before changing directories.".into());
         }
         let runtime = self
@@ -213,7 +217,7 @@ impl Host {
             .sessions
             .lock()
             .await
-            .get(thread)
+            .get(&key)
             .cloned()
             .ok_or("Load this conversation first.")?;
         let mut config = runtime.config.clone();
@@ -223,16 +227,16 @@ impl Host {
         if !runtime.connection.info.agent_capabilities.load_session {
             return Err("This agent cannot reload the conversation with changed directories. Set defaults before starting a new conversation.".into());
         }
-        let path = self.directory.join(format!("agent-options-{thread}.json"));
+        let path = self.run_path("agent-options", thread, &record);
         let mut saved = choices(&path)?;
         saved.directories = Some(config.additional_directories.clone());
         config.options.extend(saved.values.clone());
         save(&path, &saved)?;
         save(
-            &self.directory.join(format!("agent-session-{thread}.json")),
+            &self.run_path("agent-session", thread, &record),
             &json!({"config":config,"session":runtime.session}),
         )?;
-        self.agents.sessions.lock().await.remove(thread);
+        self.agents.sessions.lock().await.remove(&key);
         runtime.connection.close();
         runtime._server.close().await;
         drop(running);
@@ -240,12 +244,21 @@ impl Host {
         Ok(record)
     }
 
+    /// Fiote `fiote`'s agent session in `thread`, live or as last saved.
     pub(in crate::fiote) async fn agent_session_status(
         &self,
         thread: &str,
+        fiote: &str,
     ) -> Result<Option<fiote::config::AgentSession>, String> {
-        let runtime = self.agents.sessions.lock().await.get(thread).cloned();
-        let state_path = self.directory.join(format!("agent-state-{thread}.json"));
+        self.adopt_run_files(thread, fiote)?;
+        let runtime = self
+            .agents
+            .sessions
+            .lock()
+            .await
+            .get(&(thread.to_string(), fiote.to_string()))
+            .cloned();
+        let state_path = self.run_path("agent-state", thread, fiote);
         let Some(runtime) = runtime else {
             let saved = std::fs::read(state_path)
                 .ok()
@@ -272,7 +285,7 @@ impl Host {
                     .unwrap_or("agent")
             ),
         ) {
-            usage::record(&usage::path(&self.directory, thread), report)?;
+            usage::record(&usage::path(&self.directory, thread, fiote), report)?;
         }
         let session = fiote::config::AgentSession {
             prompt_capabilities: serde_json::to_value(
@@ -293,7 +306,7 @@ impl Host {
                 .is_some(),
             thread: thread.into(),
             state,
-            pending: choices(&self.directory.join(format!("agent-options-{thread}.json")))?.pending,
+            pending: choices(&self.run_path("agent-options", thread, fiote))?.pending,
             connected: !runtime.connection.is_closed(),
         };
         save(&state_path, &session)?;
@@ -305,8 +318,9 @@ impl Host {
         thread: &str,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
+        self.adopt_run_files(thread, &record)?;
         let running = self.running.lock().await;
-        if running.contains_key(thread) {
+        if running.contains_key(&(thread.to_string(), record.clone())) {
             return Ok(record);
         }
         let saved = self.load(&record)?.ok_or("Configure this Fiote first.")?;
@@ -316,7 +330,7 @@ impl Host {
                 saved.agent.ok_or("This Fiote does not use an ACP agent.")?,
             )
             .await?,
-            &self.directory.join(format!("agent-options-{thread}.json")),
+            &self.run_path("agent-options", thread, &record),
         )?;
         let system = self.session_instructions(&record, thread).await?;
         runtime(
@@ -327,7 +341,7 @@ impl Host {
             thread,
             &config,
             &system,
-            &self.directory.join(format!("agent-session-{thread}.json")),
+            &self.run_path("agent-session", thread, &record),
         )
         .await?;
         Ok(record)
@@ -340,13 +354,15 @@ impl Host {
         value: &Value,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
+        self.adopt_run_files(thread, &record)?;
+        let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
         let runtime = self
             .agents
             .sessions
             .lock()
             .await
-            .get(thread)
+            .get(&key)
             .filter(|runtime| runtime.record == record && !runtime.connection.is_closed())
             .cloned()
             .ok_or("Load this conversation's choices first.")?;
@@ -355,10 +371,10 @@ impl Host {
             options: runtime.connection.state(&runtime.session).await.options,
         };
         session.option_value(option, value)?;
-        let path = self.directory.join(format!("agent-options-{thread}.json"));
+        let path = self.run_path("agent-options", thread, &record);
         let _settings = runtime.settings.lock().await;
         let mut saved = choices(&path)?;
-        if running.contains_key(thread) {
+        if running.contains_key(&key) {
             saved.pending.insert(option.into(), value.clone());
         } else {
             apply(
@@ -366,7 +382,7 @@ impl Host {
                 &mut saved,
                 option,
                 value,
-                &self.directory.join(format!("agent-session-{thread}.json")),
+                &self.run_path("agent-session", thread, &record),
             )
             .await?;
         }

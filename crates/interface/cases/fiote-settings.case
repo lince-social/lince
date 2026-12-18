@@ -1,0 +1,102 @@
+# Fiote Settings (Fiote.md, Pages): Providers, Fiotes, Threads, Voice, Permissions and Advanced,
+# beside the sidebar's sections. The case runs in a Cell of its own, with no Fiote and no
+# account: each page says what it has, or what is missing, and offers the next step.
+case fiote_settings
+tags fiote design
+output 1600x900
+timeout 60
+
+# 1. Providers: Add opens Connect a provider; its way back returns to the list. Opening
+#    Settings gives the keyboard to the open section; a page opened from a button that went
+#    away gives it to its way back, and Escape goes back to the Add that opened it.
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Settings" in "Fiote Castle"
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle"
+expect button "Providers" in "Fiote Castle" focused
+click button "Providers" in "Fiote Castle"
+wait for button "Add" in "Fiote Castle"
+click button "Add" in "Fiote Castle"
+wait for field "Search providers" in "Fiote Castle"
+wait for button "More ways" in "Fiote Castle"
+expect button "Back to providers" in "Fiote Castle" focused
+key Escape
+wait for button "Add" in "Fiote Castle" focused
+click button "Add" in "Fiote Castle"
+wait for button "Back to providers" in "Fiote Castle"
+click button "Back to providers" in "Fiote Castle"
+wait for button "Add" in "Fiote Castle"
+
+# 2. Fiotes: a new Cell lists its own Fiotes. Add asks only for a name and opens the new
+#    Fiote's page.
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+# The list is one keyboard stop and nothing hidden takes one. Escape on a Fiote's page goes
+# back with the keyboard on its row; Up and Down move between the rows; Escape again goes to
+# the section, then to "←".
+expect field "Search Fiotes" in "Fiote Castle" absent
+click button "Lince Fiote" in "Fiote Castle"
+wait for button "Back to fiotes" in "Fiote Castle"
+key Escape
+wait for button "Lince Fiote" in "Fiote Castle" focused
+key Up
+expect button "Development Fiote" in "Fiote Castle" focused
+key Down
+expect button "Lince Fiote" in "Fiote Castle" focused
+key Escape
+expect button "Fiotes" in "Fiote Castle" focused
+key Escape
+expect button "← New thread" in "Fiote Castle" focused
+click button "Add" in "Fiote Castle"
+wait for field "Name" in "Fiote Castle"
+click field "Name" in "Fiote Castle"
+type "Reviewer"
+click button "Create" in "Fiote Castle"
+wait for button "Back to fiotes" in "Fiote Castle"
+wait rest
+settle 0.5
+# Its face can take a picture; with none there is nothing to remove. Its folder is chosen in
+# the file picker, never typed.
+expect button "Change picture" in "Fiote Castle"
+expect button "Remove picture" in "Fiote Castle" absent
+expect button "Change" in "Fiote Castle"
+expect field "Folder path" in "Fiote Castle" absent
+
+# 3. One edit, one outcome: a context limit stages a draft and the save bar; Cancel puts the
+#    stored value back and the bar goes.
+expect button "Advanced" #2 in "Fiote Castle" collapsed
+click button "Advanced" #2 in "Fiote Castle"
+wait for field "Context limit" in "Fiote Castle"
+click field "Context limit" in "Fiote Castle"
+type "100"
+wait for button "Save changes" in "Fiote Castle"
+click button "Cancel" in "Fiote Castle"
+wait gone button "Save changes" in "Fiote Castle"
+# A new Fiote has no context limit of its own, so the field is empty again.
+expect field "Context limit" in "Fiote Castle" value ""
+
+# 4. Threads: the defaults of a new thread, and whether others see you writing.
+click button "Threads" in "Fiote Castle"
+wait for combo "Include" in "Fiote Castle"
+wait for combo "When I choose Automatic" in "Fiote Castle"
+expect check "Show others when I'm writing" in "Fiote Castle" checked
+
+# 5. Voice: devices and Hey Fiote; listening never starts here.
+click button "Voice" in "Fiote Castle"
+wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait for button "Import wake reference" in "Fiote Castle"
+expect button "Listen for Hey Fiote" in "Fiote Castle" absent
+expect button "End voice conversation" in "Fiote Castle" absent
+
+# 6. Permissions: only what is true now, and one voice action behind a closed section.
+click button "Permissions" in "Fiote Castle"
+wait for any "No Fiote can touch anything right now." in "Fiote Castle"
+wait for button "Allow one voice action" in "Fiote Castle" collapsed
+
+# 7. Advanced: Stop everything asks once more before it acts.
+click button "Advanced" in "Fiote Castle"
+wait for button "Stop everything" in "Fiote Castle"
+click button "Stop everything" in "Fiote Castle"
+wait for button "Confirm Stop everything" in "Fiote Castle"
+tree

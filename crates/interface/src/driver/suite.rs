@@ -280,6 +280,42 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "fiote-request.case",
         include_str!("../../cases/fiote-request.case"),
     ),
+    (
+        "fiote-frame.case",
+        include_str!("../../cases/fiote-frame.case"),
+    ),
+    (
+        "fiote-settings.case",
+        include_str!("../../cases/fiote-settings.case"),
+    ),
+    (
+        "fiote-quiet.case",
+        include_str!("../../cases/fiote-quiet.case"),
+    ),
+    (
+        "fiote-history.case",
+        include_str!("../../cases/fiote-history.case"),
+    ),
+    (
+        "fiote-steps.case",
+        include_str!("../../cases/fiote-steps.case"),
+    ),
+    (
+        "fiote-steps-reopen.case",
+        include_str!("../../cases/fiote-steps-reopen.case"),
+    ),
+    (
+        "fiote-back.case",
+        include_str!("../../cases/fiote-back.case"),
+    ),
+    (
+        "fiote-keys.case",
+        include_str!("../../cases/fiote-keys.case"),
+    ),
+    (
+        "fiote-sand.case",
+        include_str!("../../cases/fiote-sand.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.

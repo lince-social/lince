@@ -170,7 +170,7 @@ impl Agents {
                 .await
                 .iter()
                 .filter(|(_, runtime)| runtime.record == record)
-                .map(|(thread, runtime)| (Some(thread.clone()), runtime.connection.clone())),
+                .map(|((thread, _), runtime)| (Some(thread.clone()), runtime.connection.clone())),
         );
         let mut result = Vec::new();
         for (thread, connection) in connections {

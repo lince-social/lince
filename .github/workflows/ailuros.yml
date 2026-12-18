@@ -12,6 +12,11 @@ name: Ailuros tests
 # workers from their own manifests in Ubuntu 26.04 (whose OCCT has TKDESTEP) and runs the ignored
 # 04 qualification test `lince-laboratory --test ailuros_cad_workers` against them.
 #
+# `firmware-target` is a job of its own too: it installs the C3 project's pinned toolchain beside
+# the repository's, builds espflash 3.3.0 and the bounded-worker shim, and runs the ignored 14 test
+# `lince-ailuros --test firmware_chain` (host test, RISC-V library, board image through isolated
+# jobs, stale and S3 images refused before any device).
+#
 # `build_root` builds at that absolute path instead of the runner's workspace, so paths the
 # binaries were compiled with (`env!("CARGO_MANIFEST_DIR")`) also hold in a checkout there.
 
@@ -51,6 +56,7 @@ jobs:
       matrix: ${{ steps.select.outputs.matrix }}
       tests: ${{ steps.select.outputs.tests }}
       cad: ${{ steps.select.outputs.cad }}
+      firmware: ${{ steps.select.outputs.firmware }}
     steps:
       - id: select
         env:
@@ -72,14 +78,14 @@ jobs:
               "cell": ("lince-cell", "--test geist_coverage", ""),
               "interface": ("lince-interface", "--lib", "ffmpeg"),
               # The checked-in bench ELF rebuilds byte for byte from its Rust source.
-              "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source firmware_target_runs_the_host_test_and_builds_the_same_source_for_risc_v", ""),
+              "riscv": ("lince-ailuros", "--test ailuros_c3 -- --ignored bench_firmware_rebuilds_from_its_rust_source", ""),
               # The null host: the runners' llvmpipe lacks the Vulkan fences the headless Stage
               # needs, so `painted` checks run only on a machine with a GPU.
               "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
           # Groups that are jobs of their own, outside the matrix.
-          separate = {"cad-workers"}
+          separate = {"cad-workers", "firmware-target"}
           wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or [*groups, *sorted(separate)]
           unknown = sorted(set(wanted) - set(groups) - separate)
           if unknown:
@@ -95,6 +101,7 @@ jobs:
               print(f"matrix={json.dumps({'include': include})}", file=out)
               print(f"tests={'true' if include else 'false'}", file=out)
               print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
+              print(f"firmware={'true' if 'firmware-target' in wanted else 'false'}", file=out)
 
   test:
     needs: plan
@@ -348,4 +355,72 @@ jobs:
         with:
           name: ailuros-logs-cad-workers
           path: target/cad-workers.log
+          retention-days: 14
+
+  # Ailuros 14: "Test `firmware_target` with the host test below, a RISC-V library build and a
+  # separately linked board image. Change a pin after compilation and reject the stale image. Feed
+  # an S3 artifact to the C3 selection and require refusal before any device write."
+  # The `riscv` group's targets are added to the repository toolchain; this test needs the C3
+  # project's own pin, so that toolchain is installed beside it.
+  firmware-target:
+    needs: plan
+    if: ${{ needs.plan.outputs.firmware == 'true' }}
+    name: firmware-target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      # The toolchain the generated C3 project pins (`rust-toolchain.toml`, 1.93.0) with the C3's
+      # target. The chain's build job is given the `rustc` beside this `cargo`.
+      - name: Install the C3 project's pinned toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.93.0 --profile minimal --target riscv32imc-unknown-none-elf
+          cargo_path=$(rustup which --toolchain 1.93.0 cargo)
+          echo "LINCE_C3_TOOLCHAIN=$(dirname "$(dirname "$cargo_path")")" >> "$GITHUB_ENV"
+      # Before linux-build sets the workspace RUSTFLAGS: espflash is built as a builder installs it.
+      # 3.3.0: the 4.x releases refuse an esp-hal program without an ESP-IDF app descriptor. Built
+      # here, its loader and libudev live under /lib and /usr/lib, which the confined job grants.
+      - name: Build espflash 3.3.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/actions/linux-build/ubuntu.sh pkg-config libudev-dev
+          cargo +1.93.0 install --locked espflash --version 3.3.0 --root "$RUNNER_TEMP/espflash"
+          echo "LINCE_ESPFLASH=$RUNNER_TEMP/espflash/bin/espflash" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/linux-build
+      # The confined jobs unshare a user and a network namespace; Ubuntu 24.04's AppArmor denies
+      # an unprivileged process those unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        shell: bash
+        run: |
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Build the bounded-worker shim
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince-worker --bin lince-bounded-worker
+          echo "LINCE_BOUNDED_WORKER=$PWD/target/debug/lince-bounded-worker" >> "$GITHUB_ENV"
+      # Network stays on: the chain's one `cargo.vendor` job fetches the locked dependencies.
+      - name: Run firmware_target
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          cargo test --locked -p lince-ailuros --test firmware_chain -- --ignored --nocapture \
+            2>&1 | tee "$RUNNER_TEMP/out/firmware-target.log"
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-firmware-target
+          path: ${{ runner.temp }}/out/firmware-target.log
           retention-days: 14

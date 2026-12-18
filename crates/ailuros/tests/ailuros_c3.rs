@@ -879,63 +879,6 @@ fn bench_firmware_rebuilds_from_its_rust_source() {
     assert_eq!(fs::read(&output).unwrap(), counter::ELF);
 }
 
-/// "In a scratch directory with the target installed, run the host test and compile the same
-/// source as a RISC-V library. Neither action starts a device."
-#[test]
-#[ignore = "needs rustup's riscv32imc-unknown-none-elf target for the repository toolchain"]
-fn firmware_target_runs_the_host_test_and_builds_the_same_source_for_risc_v() {
-    let scratch = tempfile::tempdir().unwrap();
-    // The plan's sample.rs: the C3 project's file under `#![no_std]`.
-    let generated = c3::controller_source()
-        .into_iter()
-        .find(|(name, _)| *name == "src/sample.rs")
-        .unwrap()
-        .1;
-    fs::write(
-        scratch.path().join("sample.rs"),
-        format!("#![no_std]\n{generated}"),
-    )
-    .unwrap();
-    let rustc = |arguments: &[&str]| {
-        let output = std::process::Command::new("rustc")
-            .args(arguments)
-            .current_dir(scratch.path())
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "rustc {arguments:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    };
-    rustc(&["--edition=2024", "--test", "sample.rs", "-o", "sample-test"]);
-    let run = std::process::Command::new(scratch.path().join("sample-test"))
-        .output()
-        .unwrap();
-    let report = String::from_utf8(run.stdout).unwrap();
-    assert!(run.status.success(), "{report}");
-    assert!(
-        report.contains("test tests::sample_boundaries ... ok"),
-        "{report}"
-    );
-    assert!(report.contains("1 passed; 0 failed"), "{report}");
-
-    rustc(&[
-        "--edition=2024",
-        "--crate-type=lib",
-        "--target",
-        "riscv32imc-unknown-none-elf",
-        "sample.rs",
-    ]);
-    // The library holds a RISC-V ELF32 object: e_machine 243.
-    let library = fs::read(scratch.path().join("libsample.rlib")).unwrap();
-    let object = library
-        .windows(7)
-        .position(|window| window == b"\x7fELF\x01\x01\x01")
-        .expect("the rlib carries an ELF object");
-    assert_eq!(&library[object + 18..object + 20], &243_u16.to_le_bytes());
-}
-
 /// The S3's ESP-IDF worker never takes a C3 request, and the C3's Cargo chain never takes an S3
 /// project. A C3 image has no emulator, and that leaves its sources and its host test usable.
 #[test]

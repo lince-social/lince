@@ -208,7 +208,45 @@ struct Lamp {
     trace: Vec<u64>,
     /// A trace being replayed: the intervals between its changes and the next one to use.
     replay: Option<(Vec<u64>, usize)>,
+    /// Its scope (Workbench): each interval's start and the model active in it, and the battery
+    /// current sampled while the circuit was solved, newest last.
+    intervals: Vec<(u64, Model)>,
+    samples: Vec<(u64, f64)>,
 }
+
+/// The model a scope interval was run by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Model {
+    Detailed,
+    Timed,
+    Unpowered,
+    Stopped,
+}
+
+impl Model {
+    fn name(self) -> &'static str {
+        match self {
+            Model::Detailed => "detailed circuit",
+            Model::Timed => "timed light",
+            Model::Unpowered => "unpowered",
+            Model::Stopped => "stopped",
+        }
+    }
+
+    /// What the scope cannot show in an interval of this model, and why.
+    fn unavailable(self) -> Option<&'static str> {
+        match self {
+            Model::Detailed => None,
+            Model::Timed => Some("current unavailable: only light timing is retained"),
+            Model::Unpowered => Some("current 0 by the cut supply, not solved"),
+            Model::Stopped => Some("current unavailable: nothing is solved"),
+        }
+    }
+}
+
+/// The intervals and samples a scope keeps.
+const SCOPE_INTERVALS: usize = 64;
+const SCOPE_SAMPLES: usize = 512;
 
 /// The light changes a lamp's trace keeps.
 const TRACE: usize = 64;
@@ -356,8 +394,94 @@ impl Lamps {
             frozen: None,
             trace: Vec::new(),
             replay: None,
+            intervals: Vec::new(),
+            samples: Vec::new(),
         });
+        self.mark(index, now, Model::Detailed);
         Ok(index)
+    }
+
+    /// Lamp `index`'s scope starts a new interval at `at` under `model`.
+    fn mark(&mut self, index: usize, at: u64, model: Model) {
+        let Some(lamp) = self.lamps.get_mut(index) else {
+            return;
+        };
+        if lamp.intervals.last().map(|(_, m)| *m) == Some(model) {
+            return;
+        }
+        if lamp.intervals.len() == SCOPE_INTERVALS {
+            lamp.intervals.remove(0);
+        }
+        lamp.intervals.push((at, model));
+    }
+
+    /// `Lamp scope`: each interval of lamp `index` with its active model, the current where it
+    /// was solved and why not elsewhere, and its light changes throughout. A current trace that
+    /// resumes after an interval without one starts at its first newly solved sample, and the gap
+    /// is said, never bridged.
+    pub(crate) fn scope_text(&self, index: usize) -> String {
+        let Some(lamp) = self.lamps.get(index) else {
+            return format!("there is no lamp {}", index + 1);
+        };
+        let s = |ns: u64| format!("{:.3}", ns as f64 / 1e9);
+        let mut parts = Vec::new();
+        let mut gap_from: Option<u64> = None;
+        for (i, (start, model)) in lamp.intervals.iter().enumerate() {
+            let end = lamp
+                .intervals
+                .get(i + 1)
+                .map_or(self.at_ns, |(next, _)| *next);
+            let open = i + 1 == lamp.intervals.len();
+            let edges = lamp
+                .trace
+                .iter()
+                .filter(|t| **t >= *start && (open || **t < end))
+                .count();
+            let span = if open {
+                format!("{} s on", s(*start))
+            } else {
+                format!("{}–{} s", s(*start), s(end))
+            };
+            let current = match model.unavailable() {
+                Some(why) => {
+                    gap_from.get_or_insert(*start);
+                    why.to_owned()
+                }
+                None => {
+                    let within: Vec<&(u64, f64)> = lamp
+                        .samples
+                        .iter()
+                        .filter(|(t, _)| *t > *start && (open || *t <= end))
+                        .collect();
+                    let first = within.first().map(|(t, _)| *t);
+                    let resumed = match (gap_from.take(), first) {
+                        (Some(gap), Some(at)) => format!(
+                            " · resumed at the first newly solved sample, {} s; no current from \
+                             {} s to {} s",
+                            s(at),
+                            s(gap),
+                            s(*start)
+                        ),
+                        (Some(gap), None) => format!(
+                            " · no sample solved yet; no current from {} s",
+                            s(gap)
+                        ),
+                        _ => String::new(),
+                    };
+                    let peak = within.iter().map(|(_, a)| *a).fold(0.0_f64, f64::max);
+                    format!(
+                        "current {} sample(s), peak {:.3} mA{resumed}",
+                        within.len(),
+                        peak * 1e3
+                    )
+                }
+            };
+            parts.push(format!(
+                "{span} {} · {current} · {edges} light change(s)",
+                model.name()
+            ));
+        }
+        format!("copy {} · {}", index + 1, parts.join(" | "))
     }
 
     /// A new lamp on the timed behavior at `now`: on, with its first edge one half-period later.
@@ -375,8 +499,11 @@ impl Lamps {
             frozen: None,
             trace: Vec::new(),
             replay: None,
+            intervals: Vec::new(),
+            samples: Vec::new(),
         });
         self.arm(index, now.saturating_add(self.half_ns));
+        self.mark(index, now, Model::Timed);
         // A copy placed timed is the interval model's from its start: counted once, no load.
         self.accounting.release(&Self::object(index), false);
         let _ = self.interval_takes_over(index);
@@ -664,11 +791,14 @@ impl Lamps {
                 .run_to(group, target)
                 .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
             self.steps += run.steps;
-            let crossings = run
-                .edges
-                .iter()
-                .filter(|e| e.cause == Cause::Crossing)
-                .count() as u32;
+            let mut crossings = 0u32;
+            for edge in run.edges.iter().filter(|e| e.cause == Cause::Crossing) {
+                crossings += 1;
+                if lamp.trace.len() == TRACE {
+                    lamp.trace.remove(0);
+                }
+                lamp.trace.push(origin_ns.saturating_add(edge.at_ns));
+            }
             lamp.edges += crossings;
             emitted += u64::from(crossings);
             lamp.on = trigger::lit(
@@ -676,6 +806,13 @@ impl Lamps {
                     .amps(LED)
                     .map_err(|e| format!("the LED cannot be read: {e:?}"))?,
             );
+            // One newly solved sample of the battery's current, for the scope.
+            if let Ok(amps) = group.amps(BATTERY) {
+                if lamp.samples.len() == SCOPE_SAMPLES {
+                    lamp.samples.remove(0);
+                }
+                lamp.samples.push((origin_ns.saturating_add(group.time_ns()), amps.abs()));
+            }
         }
         self.at_ns = self.at_ns.max(reached);
         let backlog = if early {
@@ -717,6 +854,7 @@ impl Lamps {
         let remaining = self.circuit.remaining_ns(sense, high);
         self.lamps[index].on = high;
         self.arm(index, now.saturating_add(remaining.round() as u64));
+        self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
     }
 
@@ -768,6 +906,7 @@ impl Lamps {
             trigger: Box::new(trigger),
             origin_ns: now,
         };
+        self.mark(index, now, Model::Detailed);
         Ok(sense)
     }
 
@@ -791,9 +930,11 @@ impl Lamps {
         let lamp = &mut self.lamps[index];
         if lamp.on {
             lamp.edges += 1;
+            lamp.trace.push(now);
         }
         lamp.on = false;
         lamp.behavior = Behavior::Unpowered;
+        self.mark(index, now, Model::Unpowered);
         Ok(())
     }
 
@@ -810,7 +951,9 @@ impl Lamps {
         let lamp = &mut self.lamps[index];
         lamp.on = true;
         lamp.edges += 1;
+        lamp.trace.push(now);
         self.arm(index, now.saturating_add(self.half_ns));
+        self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
     }
 
@@ -841,6 +984,7 @@ impl Lamps {
         let lamp = &mut self.lamps[index];
         lamp.behavior = Behavior::Stopped;
         lamp.replay = None;
+        self.mark(index, now, Model::Stopped);
         Ok(())
     }
 
@@ -854,6 +998,7 @@ impl Lamps {
             None => return Err(format!("there is no lamp {}", index + 1)),
         }
         self.arm(index, now.saturating_add(self.half_ns));
+        self.mark(index, now, Model::Timed);
         self.interval_takes_over(index)
     }
 
@@ -1689,5 +1834,42 @@ mod tests {
         lamps.stop(c, 4_200 * MS).unwrap();
         assert_eq!(lamps.solvers(), 0, "stopping releases the circuit");
         assert!(lamps.detail(c, 4_300 * MS).unwrap_err().contains("Start it"));
+    }
+
+    /// Workbench line 36: the scope marks each interval with its model. The circuit's current
+    /// ends where only light timing is retained, the light changes go on being shown, and on
+    /// return the current resumes at the first newly solved sample with the gap said.
+    #[test]
+    fn the_scope_marks_each_interval_and_leaves_the_current_gap_visible() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let lamp = lamps.add(0).unwrap();
+        lamps.advance(250 * MS).unwrap();
+        lamps.time(lamp, 250 * MS).unwrap();
+        lamps.advance(3_750 * MS).unwrap();
+        lamps.detail(lamp, 3_750 * MS).unwrap();
+        lamps.advance(3_990 * MS).unwrap();
+        lamps.advance(4_010 * MS).unwrap();
+        let scope = lamps.scope_text(lamp);
+        assert!(scope.contains("0.000–0.250 s detailed circuit · current 1 sample(s)"), "{scope}");
+        assert!(
+            scope.contains(
+                "0.250–3.750 s timed light · current unavailable: only light timing is retained \
+                 · 7 light change(s)"
+            ),
+            "{scope}"
+        );
+        assert!(
+            scope.contains(
+                "3.750 s on detailed circuit · current 2 sample(s), peak"
+            ),
+            "{scope}"
+        );
+        assert!(
+            scope.contains(
+                "resumed at the first newly solved sample, 3.990 s; no current from 0.250 s to \
+                 3.750 s · 1 light change(s)"
+            ),
+            "{scope}"
+        );
     }
 }

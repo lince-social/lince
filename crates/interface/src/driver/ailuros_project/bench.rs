@@ -667,6 +667,22 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // Workbench: the acted-on copy's scope, interval by interval with its model.
+        let v = view.clone();
+        super::value(w, section, "Lamp scope", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            let lamps = shared.work.lamps.borrow();
+            Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
+                Some(index) => lamps.scope_text(index),
+                None => "no copy entered or selected".to_owned(),
+            })
+        });
+    }
+    {
         // 12: what the room's power accounting can say, counted once per lamp.
         let v = view.clone();
         super::value(w, section, "Lamp power", move |w| {

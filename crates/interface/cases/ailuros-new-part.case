@@ -78,6 +78,14 @@ wait for label "Preview volume" in "Ailuros Project" number 25600 within 0.01
 click button "Accept change" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
 
+# Kernels are qualified on this part only once it is the shape the trials build: a plate with no
+# bore yet has no closed form, and is refused by name.
+wait for label "Kernel comparison" in "Ailuros Project" value "no comparison run"
+click button "Compare kernels" in "Ailuros Project"
+wait for label "Kernel comparison" in "Ailuros Project" value "Refused for mechanical/carrier.json: the part has 0 hole feature(s): a plain plate has exactly one."
+click button "Cancel kernel comparison" in "Ailuros Project"
+wait for label "Kernel comparison" in "Ailuros Project" value "no kernel comparison is running"
+
 # Cut a Ø10 mm hole through the top face at the centre: the preview names the mount it adds.
 click field "Hole face" in "Ailuros Project"
 key Ctrl+A
@@ -144,6 +152,16 @@ click button "Undo" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
 click button "Redo" in "Ailuros Project"
 wait for label "Part volume" in "Ailuros Project" number 31371.6815 within 0.01
+
+# The 100 × 40 × 8 mm plate with its central Ø10 mm bore is a trial shape now. Every kernel reads
+# a STEP of it back, so one must be named, and one that does not exist is refused by its path.
+click button "Compare kernels" in "Ailuros Project"
+wait for label "Kernel comparison" in "Ailuros Project" value "Refused: name a STEP file of this part in Part STEP*"
+click field "Part STEP" in "Ailuros Project"
+key Ctrl+A
+type "~/no-such-part.step"
+click button "Compare kernels" in "Ailuros Project"
+wait for label "Kernel comparison" in "Ailuros Project" value "Refused: ~/no-such-part.step cannot be read*"
 
 # Save. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"

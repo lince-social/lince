@@ -227,6 +227,9 @@ impl Brepkit {
                     return Ok(result(ResultKind::Refused("No STEP solids".into()), ""));
                 }
                 let mut repairs = 0;
+                // The read-back solid's volume, with the same two-deflection and area × tolerance
+                // estimate as the bored plate: what the STEP readback is qualified on.
+                let (mut volume, mut coarse, mut area) = (0_f64, 0_f64, 0_f64);
                 for &body in &bodies {
                     let report = heal::heal_solid(&mut input, body, TOL)?;
                     repairs += report.vertices_merged
@@ -236,8 +239,18 @@ impl Brepkit {
                         + report.small_faces_removed
                         + report.duplicate_faces_removed;
                     validated(&input, body)?;
+                    volume += measure::solid_volume(&mut input, body, 0.001)?;
+                    coarse += measure::solid_volume(&mut input, body, 0.01)?;
+                    area += measure::solid_surface_area(&mut input, body, 0.001)?;
                 }
-                answer.detail = format!("{} imported solids · {repairs} repairs", bodies.len());
+                if !volume.is_finite() || volume <= 0. || !coarse.is_finite() || !area.is_finite() {
+                    return Err("Invalid read-back volume".into());
+                }
+                answer.mass = Some((volume, (volume - coarse).abs() + TOL * area));
+                answer.detail = format!(
+                    "{} imported solids · {repairs} repairs · {volume} mm³ read back",
+                    bodies.len()
+                );
                 return Ok(answer);
             }
             Operation::Loft => {

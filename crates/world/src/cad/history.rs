@@ -1521,6 +1521,87 @@ pub fn plate_volume_mm3(width_mm: f64, depth_mm: f64, height_mm: f64, bore_mm: f
     (width_mm * depth_mm - PI * (bore_mm / 2.).powi(2)) * height_mm
 }
 
+/// The dimensions of a part that is exactly a plain plate with one central through bore: the one
+/// family of shapes the kernel trials build natively and measure against a closed form.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlainPlate {
+    pub width_mm: f64,
+    pub depth_mm: f64,
+    pub height_mm: f64,
+    pub bore_mm: f64,
+}
+
+/// A part read as a [`PlainPlate`], from its rebuilt solid, so named dimensions count as resolved.
+///
+/// Refused, with the reason, for a part whose features fail, for any live feature other than
+/// planes, one sketch, one extrusion and one hole (a cut, fillet, chamfer, shell, pattern or
+/// mirror has no closed form in the trials), and for a blind hole or one off the part's axis by
+/// more than 04's 0.001 mm length limit.
+pub fn plain_plate(history: &History) -> Result<PlainPlate, Error> {
+    let refuse = |reason: String| Error::Refused { reason };
+    let mut counts = BTreeMap::new();
+    for feature in history.features.iter().filter(|f| !f.suppressed) {
+        match feature.kind {
+            FeatureKind::Plane => {}
+            FeatureKind::Sketch | FeatureKind::Extrude | FeatureKind::Hole => {
+                *counts.entry(feature.kind.word()).or_insert(0usize) += 1;
+            }
+            other => {
+                return Err(refuse(format!(
+                    "feature {} is a {}: only a plain plate with one central through bore has a \
+                     closed form for the kernel trials",
+                    feature.id.0,
+                    other.word()
+                )));
+            }
+        }
+    }
+    for word in ["sketch", "extrude", "hole"] {
+        let n = counts.get(word).copied().unwrap_or(0);
+        if n != 1 {
+            return Err(refuse(format!(
+                "the part has {n} {word} feature(s): a plain plate has exactly one"
+            )));
+        }
+    }
+    let built = rebuild(history).map_err(|failures| refuse(describe(&failures)))?;
+    let [[x0, x1], [y0, y1], [z0, z1]] = built.solid.extent_mm;
+    let height = z1 - z0;
+    let [hole] = built.solid.holes.as_slice() else {
+        return Err(refuse(format!(
+            "the part has {} holes: a plain plate has exactly one",
+            built.solid.holes.len()
+        )));
+    };
+    const LENGTH_MM: f64 = 0.001;
+    if (hole.depth_mm - height).abs() > LENGTH_MM {
+        return Err(refuse(format!(
+            "the hole is {} mm deep in a {} mm plate: only a through bore has a closed form",
+            number_text(hole.depth_mm),
+            number_text(height)
+        )));
+    }
+    if hole.centre_mm.iter().any(|c| c.abs() > LENGTH_MM) {
+        return Err(refuse(format!(
+            "the hole is at x = {} mm, y = {} mm: the trials bore the plate on its axis",
+            number_text(hole.centre_mm[0]),
+            number_text(hole.centre_mm[1])
+        )));
+    }
+    Ok(PlainPlate {
+        width_mm: x1 - x0,
+        depth_mm: y1 - y0,
+        height_mm: height,
+        bore_mm: hole.diameter_mm,
+    })
+}
+
+/// A length for a message, without float noise.
+fn number_text(value: f64) -> String {
+    let rounded = (value * 1e6).round() / 1e6;
+    format!("{rounded}")
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WireHistory {
@@ -1644,6 +1725,76 @@ mod tests {
             from_json(&serde_json::to_vec(&unknown).unwrap()),
             Err(Error::Decode { .. })
         ));
+    }
+
+    /// Ailuros 04 box 2: a builder's own part qualifies kernels only when it is the shape the
+    /// trials build, and is refused by name otherwise.
+    #[test]
+    fn a_plain_plate_is_read_back_from_its_features_and_other_parts_are_refused() {
+        let history = plate(100., 40., 8., 10.).expect("a plate");
+        assert_eq!(
+            plain_plate(&history).expect("a plain plate"),
+            PlainPlate {
+                width_mm: 100.,
+                depth_mm: 40.,
+                height_mm: 8.,
+                bore_mm: 10.,
+            }
+        );
+        // The width is the named dimension, so the plate follows it.
+        let mut wide = history.clone();
+        wide.parameters
+            .insert("width_mm".into(), Parameter::of(120., "mm").unwrap());
+        assert_eq!(plain_plate(&wide).unwrap().width_mm, 120.);
+
+        let hole = history
+            .features
+            .iter()
+            .find(|f| f.kind == FeatureKind::Hole)
+            .unwrap()
+            .id;
+        let extrude = history
+            .features
+            .iter()
+            .find(|f| f.kind == FeatureKind::Extrude)
+            .unwrap()
+            .id;
+        let mut off = history.clone();
+        off.features
+            .iter_mut()
+            .find(|f| f.id == hole)
+            .unwrap()
+            .parameters
+            .insert("x_mm".into(), Parameter::of(5., "mm").unwrap());
+        let why = plain_plate(&off).unwrap_err().to_string();
+        assert!(why.contains("on its axis"), "{why}");
+
+        let mut blind = history.clone();
+        blind
+            .features
+            .iter_mut()
+            .find(|f| f.id == hole)
+            .unwrap()
+            .parameters
+            .insert("depth_mm".into(), Parameter::of(4., "mm").unwrap());
+        let why = plain_plate(&blind).unwrap_err().to_string();
+        assert!(why.contains("through bore"), "{why}");
+
+        let mut rounded = history.clone();
+        rounded
+            .push(
+                FeatureKind::Fillet,
+                vec![Reference::new(extrude, "edge", "left-front")],
+                BTreeMap::from([("radius_mm".into(), Parameter::of(4., "mm").unwrap())]),
+            )
+            .unwrap();
+        let why = plain_plate(&rounded).unwrap_err().to_string();
+        assert!(why.contains("is a fillet"), "{why}");
+
+        let mut bare = history.clone();
+        bare.features.iter_mut().find(|f| f.id == hole).unwrap().suppressed = true;
+        let why = plain_plate(&bare).unwrap_err().to_string();
+        assert!(why.contains("0 hole feature(s)"), "{why}");
     }
 
     #[test]

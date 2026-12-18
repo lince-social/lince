@@ -2,9 +2,17 @@
 //! reference. Qualify topology, precision, STEP readback and redistribution before selecting a
 //! kernel for release", with the workers CI builds.
 //!
-//! Prerequisite: the `lince-cad-brepkit` and `lince-cad-occt` programs of the CI job "CAD
-//! comparison worker" (`.github/workflows/stage-checks.yml`), unpacked into one directory named
-//! by `LINCE_CAD_WORKERS`; the OCCT one needs OCCT 7.9 on `LD_LIBRARY_PATH`.
+//! Prerequisite: the `lince-cad-brepkit` and `lince-cad-occt` programs, built from their own
+//! manifests under `cad-workers/` (as the CI job "CAD comparison worker" builds them), in one
+//! directory named by `LINCE_CAD_WORKERS`; the OCCT one needs the OCCT data-exchange libraries it
+//! was built against. The `cad-workers` job of `.github/workflows/ailuros.yml` does all of this
+//! and runs this test.
+//!
+//! Two analytical shapes are compared. The carrier plate's STEP is read back as the carrier plate
+//! itself, so every verdict is decided against its closed form. The same STEP under a wider plate
+//! is a second analytical shape: each adapter builds and bores that wider plate natively, so its
+//! precision is decided against the wider closed form, while its STEP readback must fail, because
+//! the solid read back is the carrier plate, not the wider one.
 //!
 //! The STEP input is `data/carrier-plate.step`: the carrier plate of 04 (80 × 40 × 8 mm with a
 //! 10 mm through bore on its axis) written by Open CASCADE 7.6's own STEP processor, a tool
@@ -21,9 +29,10 @@
 
 use std::path::PathBuf;
 
+use lince_laboratory::bracket::Sketch;
 use lince_laboratory::bracket::history::BRACKET;
 use lince_laboratory::bracket::kernels::{
-    BRACKET_SHAPE, Verdict, analytic_plate, compare_shapes_in,
+    BRACKET_SHAPE, Shape, Verdict, analytic_of, analytic_plate, compare_shapes_in,
 };
 use lince_worker::Cancel;
 
@@ -46,17 +55,37 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         );
     }
     let cancel = Cancel::new().expect("a cancel handle");
-    let comparison = compare_shapes_in(&workers, &[(BRACKET_SHAPE, STEP)], &cancel)
-        .expect("the comparison runs");
+    let wide = Sketch {
+        width: 100.,
+        ..BRACKET
+    };
+    let comparison = compare_shapes_in(
+        &workers,
+        &[
+            Shape {
+                name: BRACKET_SHAPE,
+                step: STEP,
+                plate: BRACKET,
+            },
+            Shape {
+                name: "wide",
+                step: STEP,
+                plate: wide,
+            },
+        ],
+        &cancel,
+    )
+    .expect("the comparison runs");
     for line in &comparison.lines {
         println!("{line}");
     }
     let plate = analytic_plate(BRACKET.width, BRACKET.depth, BRACKET.height, BRACKET.bore);
+    let wider = analytic_of(wide).expect("the wide plate's closed form");
 
     // The reference reaches the closed form on its own: (3200 − 25π) × 8 mm³.
     let occt = comparison
         .records
-        .get("occt")
+        .get("bracket/occt")
         .expect("the OCCT reference ran");
     let reference = occt
         .volume_mm3
@@ -67,15 +96,25 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         plate.volume_mm3
     );
     assert!(
-        !comparison.candidates().contains_key("occt"),
+        (occt.readback_mm3.expect("OCCT reads the STEP back") - plate.volume_mm3).abs()
+            <= VOLUME_MM3,
+        "OCCT read the carrier plate back as {:?} mm³",
+        occt.readback_mm3
+    );
+    let candidates = comparison.candidates();
+    assert!(
+        !candidates.contains_key("bracket/occt") && !candidates.contains_key("wide/occt"),
         "the reference is never a candidate"
     );
 
     // brepkit ran every operation, and each of its four verdicts was decided on evidence: none
     // is left untested. Whether each passed is the finding this check reports.
-    let brepkit = comparison.records.get("brepkit").expect("brepkit ran");
+    let brepkit = comparison
+        .records
+        .get("bracket/brepkit")
+        .expect("brepkit ran");
     assert_eq!(brepkit.driver, "brepkit");
-    let q = &comparison.qualifications["brepkit"];
+    let q = &comparison.qualifications["bracket/brepkit"];
     println!("brepkit qualification: {q:?}");
     for (name, verdict) in [
         ("topology", &q.topology),
@@ -102,5 +141,39 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         "{:?} for {:?} mm³",
         q.precision,
         brepkit.volume_mm3
+    );
+
+    // The wider plate: brepkit's precision is decided against the wider closed form, and its
+    // readback fails, because the solid it read back is the carrier plate.
+    let wide_brepkit = comparison
+        .records
+        .get("wide/brepkit")
+        .expect("brepkit ran the wide plate");
+    let wide_q = &comparison.qualifications["wide/brepkit"];
+    println!("brepkit wide-plate qualification: {wide_q:?}");
+    assert!(!matches!(wide_q.precision, Verdict::Untested));
+    let wide_within = wide_brepkit.volume_mm3.is_some_and(|volume| {
+        (volume - wider.volume_mm3).abs() <= VOLUME_MM3
+            && wide_brepkit
+                .volume_error_mm3
+                .is_some_and(|e| (volume - wider.volume_mm3).abs() <= e)
+    });
+    let wide_occt = comparison
+        .records
+        .get("wide/occt")
+        .and_then(|r| r.volume_mm3)
+        .expect("OCCT bored the wide plate");
+    assert!((wide_occt - wider.volume_mm3).abs() <= VOLUME_MM3);
+    assert_eq!(
+        wide_q.precision.passed(),
+        wide_within && wide_brepkit.volume_mm3.is_some_and(|v| (v - wide_occt).abs() <= VOLUME_MM3),
+        "{:?} for {:?} mm³",
+        wide_q.precision,
+        wide_brepkit.volume_mm3
+    );
+    assert!(
+        matches!(&wide_q.step_readback, Verdict::Failed(_)),
+        "a STEP of another plate must not pass the readback: {:?}",
+        wide_q.step_readback
     );
 }

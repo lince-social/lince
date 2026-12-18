@@ -4,21 +4,23 @@
 //!
 //! The reusable parts are no longer here: the per-operation face correspondence is
 //! [`lince_world::cad_history::Correspondence`] (re-exported as [`History`], the same name, fields
-//! and encoding as before), and the ordered features with their united parameters and persistent
-//! references are [`lince_world::cad::history`]. This module is a client of both: it keeps only
-//! what is specific to the bounded bracket — its patches, their facet ranges and the fixture
-//! [`BRACKET`] — and [`carrier`] expresses one bracket sketch as a native feature history.
+//! and encoding as before), the transactional feature chain with its bounded checkpoints is
+//! [`lince_world::cad_history::Rebuild`], the check that a worker's reply maps exactly the faces it
+//! was given onto the faces it returned is [`History::accounts_for`], and the ordered features with
+//! their united parameters and persistent references are [`lince_world::cad::history`]. This
+//! module is a client of all of them: it keeps only what is specific to the bounded bracket — its
+//! patches, their facet ranges, the fixture [`BRACKET`] and the worker that applies one bracket
+//! operation — and [`carrier`] expresses one bracket sketch as a native feature history.
 use super::{Sketch, Solid, TOL_MM};
 use lince_worker::{Cancel, Launcher};
 use lince_world::cad::history::{
     self as part, FeatureKind, Parameter, Placement, Reference as PartReference,
 };
-use lince_world::cad_history::{Cache, Error, Face, Key, Product};
+use lince_world::cad_history::{self as chain, Error, Face, Key, Product};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
-    sync::Arc,
 };
 
 /// What one bracket operation did to the faces it was given (`lince-world`).
@@ -353,31 +355,26 @@ pub fn method(input: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> {
 
 /// Cache only complete feature products. A failed dispatch, corrupt response,
 /// cancelled solve or crashed process cannot replace the accepted geometry.
+///
+/// The bracket's chain is [`lince_world::cad_history::Rebuild`] over [`Build`] products: this
+/// wrapper only names the worker method and checks each reply against the bracket it came from.
 #[derive(Clone)]
 pub struct Rebuild {
-    cache: Cache<Build>,
-    base: Arc<Product<Build>>,
-    accepted: Arc<Product<Build>>,
+    chain: chain::Rebuild<Build>,
 }
 impl Rebuild {
     pub fn new(base: Sketch) -> Result<Self, String> {
-        let base = Arc::new(Build::first(base)?.product());
         let limit = lince_worker::Limits::CAD_KERNEL.memory as usize / 4;
+        let first = Build::first(base)?.product();
         Ok(Self {
-            cache: Cache::new(limit, 3),
-            accepted: base.clone(),
-            base,
+            chain: chain::Rebuild::new(source_key(base), first, limit, 3),
         })
     }
     pub fn accepted(&self) -> &Build {
-        &self.accepted.shape
+        self.chain.accepted()
     }
     pub fn stats(&self) -> (usize, usize, usize) {
-        (
-            self.cache.stride(),
-            self.cache.checkpoints(),
-            self.cache.bytes(),
-        )
+        self.chain.stats()
     }
     pub fn rebuild(
         &mut self,
@@ -395,46 +392,34 @@ impl Rebuild {
         cancel: &Cancel,
         mut dispatch: impl FnMut(&[u8], &[u8]) -> Result<Vec<u8>, String>,
     ) -> Result<usize, String> {
-        let source = source_key(self.base.shape.solid.sketch);
-        let (product, count) = self
-            .cache
+        self.chain
             .rebuild(
-                source,
-                self.base.clone(),
                 ops,
                 || cancel.is_cancelled(),
-                |before, op| {
+                |before: &Build, op: &[u8]| {
                     let input = serde_json::to_vec(before).map_err(|e| e.to_string())?;
                     let answer = dispatch(&input, op)?;
                     let after: Build =
                         serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
                     after.check()?;
+                    let given: BTreeSet<Face> =
+                        before.faces.values().map(|f| f.handle).collect();
+                    let returned: BTreeSet<Face> =
+                        after.faces.values().map(|f| f.handle).collect();
                     if after.solid.sketch != before.update(op)?
                         || after.revision != before.revision + 1
-                        || after.history.map.keys().copied().collect::<BTreeSet<_>>()
-                            != before.faces.values().map(|f| f.handle).collect()
-                        || after
-                            .history
-                            .map
-                            .values()
-                            .flatten()
-                            .chain(after.history.generated.iter())
-                            .copied()
-                            .collect::<BTreeSet<_>>()
-                            != after.faces.values().map(|f| f.handle).collect()
+                        || after.history.accounts_for(&given, &returned).is_err()
                     {
                         return Err("feature worker returned an unrelated product".to_owned());
                     }
-                    Ok(after.product())
+                    Ok::<Product<Build>, String>(after.product())
                 },
             )
             .map_err(|e| match e {
                 Error::Cancelled => "cancelled, retained accepted geometry".to_owned(),
                 Error::Adapter(reason) => reason,
                 Error::TooManyFeatures => "feature limit".to_owned(),
-            })?;
-        self.accepted = product;
-        Ok(count)
+            })
     }
 }
 

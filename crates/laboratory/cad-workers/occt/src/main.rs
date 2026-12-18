@@ -151,7 +151,7 @@ impl KernelAdapter for Reference {
             return Ok(result);
         }
         result.detail = detail;
-        if op == BoreBoolean {
+        if op == BoreBoolean || op == HealStep {
             result.mass = Some((answer.volume, answer.error));
         }
         if op == Resize && answer.bore != 0 && answer.top != 0 {

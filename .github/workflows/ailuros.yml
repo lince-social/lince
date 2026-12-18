@@ -8,6 +8,10 @@ name: Ailuros tests
 # The `cases` and `scale` groups build the application and run its Ailuros `.case` files through
 # `lince-interface drive` instead of `cargo test`.
 #
+# `cad-workers` is a job of its own, outside the matrix: it builds the brepkit and OCCT kernel
+# workers from their own manifests in Ubuntu 26.04 (whose OCCT has TKDESTEP) and runs the ignored
+# 04 qualification test `lince-laboratory --test ailuros_cad_workers` against them.
+#
 # `build_root` builds at that absolute path instead of the runner's workspace, so paths the
 # binaries were compiled with (`env!("CARGO_MANIFEST_DIR")`) also hold in a checkout there.
 
@@ -45,6 +49,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      tests: ${{ steps.select.outputs.tests }}
+      cad: ${{ steps.select.outputs.cad }}
     steps:
       - id: select
         env:
@@ -72,20 +78,28 @@ jobs:
               "cases": ("lince-interface", "", "ffmpeg", "--suite ailuros --host null", ""),
               "scale": ("lince-interface", "", "ffmpeg", "--suite ailuros-scale --host null --limit 900", "test-clock"),
           }
-          wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or list(groups)
-          unknown = sorted(set(wanted) - set(groups))
+          # Groups that are jobs of their own, outside the matrix.
+          separate = {"cad-workers"}
+          wanted = [g.strip() for g in os.environ["GROUPS"].split(",") if g.strip()] or [*groups, *sorted(separate)]
+          unknown = sorted(set(wanted) - set(groups) - separate)
           if unknown:
-              raise SystemExit(f"Unknown groups: {unknown}; known: {sorted(groups)}")
+              raise SystemExit(f"Unknown groups: {unknown}; known: {sorted([*groups, *separate])}")
           include = []
           for g in wanted:
+              if g in separate:
+                  continue
               packages, args, apt, *drive = groups[g]
               drive, features = drive or ("", "")
               include.append({"group": g, "packages": packages, "args": args, "apt": apt, "drive": drive, "features": features})
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"matrix={json.dumps({'include': include})}", file=out)
+              print(f"tests={'true' if include else 'false'}", file=out)
+              print(f"cad={'true' if 'cad-workers' in wanted else 'false'}", file=out)
 
   test:
     needs: plan
+    # An empty matrix is an error, so a run of only separate jobs skips this one.
+    if: ${{ needs.plan.outputs.tests == 'true' }}
     name: ${{ matrix.group }}
     strategy:
       fail-fast: false
@@ -277,3 +291,61 @@ jobs:
         run: |
           status=$RUNNER_TEMP/out/status.txt
           [[ -s $status ]] && ! grep -qv ' 0$' "$status"
+
+  # Ailuros 04: "Evaluate the brepkit adapter against analytical shapes and the optional OCCT
+  # reference. Qualify topology, precision, STEP readback and redistribution before selecting a
+  # kernel for release." The workers are built exactly as stage-checks.yml's "CAD comparison
+  # worker" builds them, then the ignored test runs the comparison against them.
+  cad-workers:
+    needs: plan
+    if: ${{ needs.plan.outputs.cad == 'true' }}
+    name: cad-workers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # The OCCT adapter uses TKDESTEP, available from 7.8 onward.
+    container: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install compiler prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          # sudo: the shared linux-build action installs through it, and the container is root.
+          apt-get install -y --no-install-recommends sudo ca-certificates curl git build-essential \
+            pkg-config python3 libocct-data-exchange-dev
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      # Before linux-build sets the workspace RUSTFLAGS: the workers are separate workspaces built
+      # as stage-checks.yml builds them.
+      - name: Build the brepkit and OCCT workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for adapter in brepkit occt; do
+            cargo build --release --manifest-path "crates/laboratory/cad-workers/$adapter/Cargo.toml" \
+              --target-dir "$PWD/target/cad"
+          done
+          ls -l target/cad/release/lince-cad-brepkit target/cad/release/lince-cad-occt
+      # lince-laboratory's own build inputs, as the `laboratory` group installs them.
+      - uses: ./.github/actions/linux-build
+      - name: Qualify brepkit against the closed forms and the OCCT reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The log stays in the workspace: runner.temp names a host path inside a container job.
+          export LINCE_CAD_WORKERS="$PWD/target/cad/release"
+          cargo test --locked -p lince-laboratory --test ailuros_cad_workers -- --ignored --nocapture \
+            2>&1 | tee target/cad-workers.log
+      - name: Upload the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ailuros-logs-cad-workers
+          path: target/cad-workers.log
+          retention-days: 14

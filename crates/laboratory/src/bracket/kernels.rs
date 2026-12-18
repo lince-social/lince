@@ -3,15 +3,20 @@
 //! No candidate is selected automatically, including the OCCT reference.
 //!
 //! The comparison is not tied to the bracket: [`compare_shapes`] runs the same protocol over any
-//! set of STEP payloads, and [`compare_approved`] is the bracket case of it. A kernel is also
-//! evaluated against a closed form, not only against another kernel: [`Analytic`] states what the
-//! geometry *is* ([`analytic_plate`] for the plate of 04), and [`Evidence::qualify`] returns four
-//! separate verdicts — [`Qualification::topology`], [`Qualification::precision`],
-//! [`Qualification::step_readback`] and [`Qualification::redistribution`] — all of which must pass
-//! before a kernel is selected for release. The OCCT reference stays distinguishable from the
-//! brepkit adapter throughout: it is recorded under its own slug `occt`, it is the only driver
-//! whose volume becomes the cross-check for the others, and
-//! [`Comparison::candidates`] never offers it as a candidate.
+//! set of [`Shape`]s — a STEP payload and the plate it is meant to be — and [`compare_approved`] is
+//! the bracket case of it. Each trial is derived from its shape's own dimensions ([`trial_for`]),
+//! so every adapter builds that plate natively while it reads that STEP back. A kernel is evaluated
+//! against a closed form, not only against another kernel: [`Analytic`] states what the geometry
+//! *is* ([`analytic_of`] for any plain plate with one through bore, [`analytic_plate`] its formula),
+//! and [`Evidence::qualify`] returns four separate verdicts — [`Qualification::topology`],
+//! [`Qualification::precision`], [`Qualification::step_readback`] and
+//! [`Qualification::redistribution`] — all of which must pass before a kernel is selected for
+//! release. The STEP readback is the volume of the solid the adapter read back from the STEP,
+//! against the same closed form; the redistribution is [`History::redistributed`] from
+//! `lince-world`, the check every face history shares. The OCCT reference stays distinguishable
+//! from the brepkit adapter throughout: it is recorded under its own slug `occt`, it is the only
+//! driver whose volume becomes the cross-check for the others, and [`Comparison::candidates`] never
+//! offers it as a candidate.
 use super::{
     Sketch, TOL_MM,
     history::{BRACKET, History},
@@ -124,7 +129,8 @@ const OPERATIONS: [Operation; 15] = {
 
 /// Every driver receives the same sealed third-party STEP and this JSON
 /// metadata. Fillet, shell, loft and near-tolerance trials start from the
-/// plain bored bracket. SplitTop starts from the widened bracket.
+/// plain bored plate `bracket`. SplitTop starts from the widened plate. Every
+/// field but `driver` and `source` follows from `bracket` ([`trial_for`]).
 #[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Trial {
@@ -165,6 +171,12 @@ pub struct Evidence {
     /// Bored bracket mass properties, before the finish operations.
     pub volume_mm3: Option<f64>,
     pub volume_error_mm3: Option<f64>,
+    /// The volume of the solid the adapter read back from the STEP in [`Operation::HealStep`],
+    /// and its absolute error estimate. Absent when the adapter measured none.
+    #[serde(default)]
+    pub readback_mm3: Option<f64>,
+    #[serde(default)]
+    pub readback_error_mm3: Option<f64>,
     pub bore: Option<Face>,
     pub top: Option<Face>,
     pub rim: Option<Face>,
@@ -172,7 +184,7 @@ pub struct Evidence {
 }
 
 impl Evidence {
-    fn lines(&self, reference: Option<f64>) -> Vec<String> {
+    fn lines(&self, analytic: Option<&Analytic>, reference: Option<f64>) -> Vec<String> {
         let mut lines = vec![format!(
             "{} {} · absolute tolerance {} mm · IFC {}",
             self.driver, self.version, self.tolerance_mm, self.ifc_limits
@@ -205,14 +217,35 @@ impl Evidence {
         }
         match (self.volume_mm3, self.volume_error_mm3) {
             (Some(v), Some(e)) if v.is_finite() && v > 0. && e.is_finite() && e >= 0. => {
-                let deviation = (v - (3200. - 25. * std::f64::consts::PI) * 8.).abs();
                 let occt = reference.map_or_else(
                     || "OCCT reference unavailable".into(),
                     |r| format!("OCCT Δ {:.6e} mm³", (v - r).abs()),
                 );
-                lines.push(format!("Volume {v} mm³ · analytic Δ {deviation:.6e} mm³ · estimate {e:.6e} mm³ · {} · {occt}",if deviation<=e{"within estimate"}else{"outside estimate"}));
+                let analytic = analytic.map_or_else(
+                    || "no closed form".to_owned(),
+                    |a| {
+                        let deviation = (v - a.volume_mm3).abs();
+                        let within = if deviation <= e {
+                            "within estimate"
+                        } else {
+                            "outside estimate"
+                        };
+                        format!("analytic Δ {deviation:.6e} mm³ · {within}")
+                    },
+                );
+                lines.push(format!(
+                    "Volume {v} mm³ · estimate {e:.6e} mm³ · {analytic} · {occt}"
+                ));
             }
             _ => lines.push("Mass properties or error estimate unavailable".into()),
+        }
+        match (self.readback_mm3, analytic) {
+            (Some(v), Some(a)) => lines.push(format!(
+                "STEP read back {v} mm³ · analytic Δ {:.6e} mm³",
+                (v - a.volume_mm3).abs()
+            )),
+            (Some(v), None) => lines.push(format!("STEP read back {v} mm³")),
+            (None, _) => lines.push("STEP read back without a measured volume".into()),
         }
         lines.push(self.history_description());
         lines
@@ -336,8 +369,9 @@ impl Evidence {
         Verdict::Passed
     }
 
-    /// Reading the exchanged solid back: the heal, the section and the hidden lines, and the bore
-    /// axis when the host measured one. A triangulation inside the volume limit proves none of it.
+    /// Reading the exchanged solid back: the heal, the section and the hidden lines, the volume of
+    /// the solid read back from the STEP against the closed form, and the bore axis when the host
+    /// measured one. A triangulation inside the volume limit proves none of it.
     fn readback_verdict(&self, reference: Option<&Analytic>, axis: Option<[f64; 3]>) -> Verdict {
         let supported = self.supported(&[
             Operation::HealStep,
@@ -347,13 +381,27 @@ impl Evidence {
         if !supported.passed() {
             return supported;
         }
-        match (reference, axis) {
-            (Some(analytic), Some(measured)) if !analytic.axis_matches(measured) => {
-                Verdict::Failed(format!(
-                    "the bore axis read back as {measured:?}, not {:?}",
-                    analytic.bore_axis
-                ))
-            }
+        let Some(analytic) = reference else {
+            return Verdict::Untested;
+        };
+        let Some(volume) = self.readback_mm3 else {
+            return Verdict::Failed("the STEP solid was read back without a measured volume".into());
+        };
+        if !volume.is_finite() || volume <= 0. {
+            return Verdict::Failed(format!("the STEP solid read back as {volume} mm³"));
+        }
+        let deviation = (volume - analytic.volume_mm3).abs();
+        if deviation > ANALYTIC_VOLUME_MM3 {
+            return Verdict::Failed(format!(
+                "the STEP solid read back {deviation:.6e} mm³ from the analytic {} mm³, over the {ANALYTIC_VOLUME_MM3} mm³ limit",
+                analytic.volume_mm3
+            ));
+        }
+        match axis {
+            Some(measured) if !analytic.axis_matches(measured) => Verdict::Failed(format!(
+                "the bore axis read back as {measured:?}, not {:?}",
+                analytic.bore_axis
+            )),
             _ => Verdict::Passed,
         }
     }
@@ -373,24 +421,8 @@ impl Evidence {
                 return Verdict::Failed(format!("{op:?} reported no face history"));
             };
             seen = true;
-            for (source, targets) in &history.map {
-                let accounted = if targets.is_empty() {
-                    history.deleted.contains(source)
-                } else {
-                    history.modified.get(source) == Some(targets)
-                };
-                if !accounted {
-                    return Verdict::Failed(format!(
-                        "{op:?} left the face {source} neither modified nor deleted"
-                    ));
-                }
-            }
-            for target in history.map.values().flatten() {
-                if history.generated.contains(target) {
-                    return Verdict::Failed(format!(
-                        "{op:?} reports the face {target} as both generated and inherited"
-                    ));
-                }
+            if let Err(why) = history.redistributed() {
+                return Verdict::Failed(format!("{op:?}: {why}"));
             }
         }
         if seen { Verdict::Passed } else { Verdict::Untested }
@@ -432,6 +464,17 @@ impl Analytic {
                 .all(|(a, b)| (a - b).abs() <= ANALYTIC_LENGTH_MM)
         })
     }
+}
+
+/// The closed form of the plate a trial builds: the sketch's rectangle, its height and its one
+/// central through bore. Refused for a rounded, shelled or lofted sketch, which every adapter's
+/// bored plate leaves out, and for a sketch the bracket itself refuses.
+pub fn analytic_of(plate: Sketch) -> Result<Analytic, String> {
+    plate.validate()?;
+    if plate.fillet != 0. || plate.shell != 0. || plate.top_scale != 1. {
+        return Err("Only a plain plate with one through bore has a closed form here".into());
+    }
+    Ok(analytic_plate(plate.width, plate.depth, plate.height, plate.bore))
 }
 
 /// The plate of 04: a rectangular prism with one central through bore. Unrounded closed forms,
@@ -507,20 +550,33 @@ impl Comparison {
     }
 }
 
+/// One shape to compare: the STEP every adapter reads back, under the caller's name, and the plain
+/// plate it is meant to be, which every adapter also builds natively and whose closed form
+/// ([`analytic_of`]) decides the precision and readback verdicts.
+#[derive(Clone, Copy)]
+pub struct Shape<'a> {
+    pub name: &'a str,
+    pub step: &'a [u8],
+    pub plate: Sketch,
+}
+
 /// Run only following an explicit owner action. This never persists a choice.
 /// Unsupported operations and absent drivers stay visible in the report.
 pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, String> {
-    compare_shapes(&[(BRACKET_SHAPE, step)], cancel)
+    compare_shapes(
+        &[Shape {
+            name: BRACKET_SHAPE,
+            step,
+            plate: BRACKET,
+        }],
+        cancel,
+    )
 }
 
-/// The same protocol over arbitrary STEP payloads, each under the name the caller gave it. With
-/// one shape the records are keyed by the driver's slug, exactly as [`compare_approved`] has
-/// always keyed them; with several they are keyed `<shape>/<slug>`.
-///
-/// Only [`BRACKET_SHAPE`] has a closed form here, so only its precision verdict is decided against
-/// [`analytic_plate`]; another shape's precision stays [`Verdict::Untested`] until its own closed
-/// form is supplied.
-pub fn compare_shapes(shapes: &[(&str, &[u8])], cancel: &Cancel) -> Result<Comparison, String> {
+/// The same protocol over several shapes, each under the name the caller gave it. With one shape
+/// the records are keyed by the driver's slug, exactly as [`compare_approved`] has always keyed
+/// them; with several they are keyed `<shape>/<slug>`.
+pub fn compare_shapes(shapes: &[Shape<'_>], cancel: &Cancel) -> Result<Comparison, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let root = exe.parent().ok_or("application directory unavailable")?;
     compare_shapes_in(root, shapes, cancel)
@@ -530,15 +586,16 @@ pub fn compare_shapes(shapes: &[(&str, &[u8])], cancel: &Cancel) -> Result<Compa
 /// beside the running program: what a check of released workers runs.
 pub fn compare_shapes_in(
     workers: &Path,
-    shapes: &[(&str, &[u8])],
+    shapes: &[Shape<'_>],
     cancel: &Cancel,
 ) -> Result<Comparison, String> {
     if shapes.is_empty() || shapes.len() > 32 {
         return Err("Supply between 1 and 32 shapes to compare".into());
     }
-    for (name, step) in shapes {
-        if name.trim().is_empty() || name.contains('/') {
-            return Err("Name each shape without a path separator".into());
+    let mut names = std::collections::BTreeSet::new();
+    for Shape { name, step, plate } in shapes {
+        if name.trim().is_empty() || name.contains('/') || !names.insert(*name) {
+            return Err("Name each shape once, without a path separator".into());
         }
         if step.len() > 32 * 1024 * 1024
             || !step.starts_with(b"ISO-10303-21;")
@@ -548,6 +605,7 @@ pub fn compare_shapes_in(
                 "Supply a third-party STEP document of at most 32 MiB for {name}"
             ));
         }
+        analytic_of(*plate).map_err(|e| format!("{name}: {e}"))?;
     }
     let one = shapes.len() == 1;
     let root = workers;
@@ -555,10 +613,13 @@ pub fn compare_shapes_in(
     let mut lines = Vec::new();
     let mut records = BTreeMap::new();
     let mut qualifications = BTreeMap::new();
-    for (shape, step) in shapes {
-        let analytic = (*shape == BRACKET_SHAPE).then(|| {
-            analytic_plate(BRACKET.width, BRACKET.depth, BRACKET.height, BRACKET.bore)
-        });
+    for &Shape {
+        name: shape,
+        step,
+        plate,
+    } in shapes
+    {
+        let analytic = analytic_of(plate)?;
         lines.push(if one {
             format!(
                 "STEP {} · kernel choice pending owner review",
@@ -583,7 +644,7 @@ pub fn compare_shapes_in(
                 continue;
             }
             let started = Instant::now();
-            match evaluate(&path, scratch.path(), driver, step, cancel) {
+            match evaluate(&path, scratch.path(), driver, step, plate, cancel) {
                 Ok(record) => {
                     if slug == REFERENCE_DRIVER {
                         reference = record.volume_mm3.filter(|v| {
@@ -595,13 +656,13 @@ pub fn compare_shapes_in(
                                     .is_some_and(|r| matches!(r.outcome, ResultKind::Supported))
                         });
                     }
-                    lines.extend(record.lines(reference));
+                    lines.extend(record.lines(Some(&analytic), reference));
                     let key = if one {
                         slug.to_owned()
                     } else {
                         format!("{shape}/{slug}")
                     };
-                    let qualification = record.qualify(analytic.as_ref(), reference, None);
+                    let qualification = record.qualify(Some(&analytic), reference, None);
                     lines.push(format!("{driver} · {qualification:?}"));
                     qualifications.insert(key.clone(), qualification);
                     records.insert(key, record);
@@ -626,20 +687,24 @@ pub fn compare_shapes_in(
     })
 }
 
-fn fixed_trial(driver: &str, step: &[u8]) -> Trial {
+/// The one trial a driver accepts for `step` and `plate`. Every operation's size follows from the
+/// plate, so a plate of other dimensions is a trial of its own, never a tampered one. For the 04
+/// bracket these are a conflicting width of 81 mm, a 4 mm fillet, a 2 mm shell, a resize to
+/// 100 mm and a section at 4 mm.
+pub fn trial_for(driver: &str, step: &[u8], plate: Sketch) -> Trial {
     Trial {
         driver: driver.to_owned(),
         source: *blake3::hash(step).as_bytes(),
         operations: OPERATIONS.to_vec(),
-        bracket: BRACKET,
-        conflict_width: 81.,
+        bracket: plate,
+        conflict_width: plate.width + 1.,
         tolerance_mm: TOL_MM,
         near_bore_mm: TOL_MM * 0.5,
-        fillet_mm: 4.,
-        shell_mm: 2.,
+        fillet_mm: plate.width.min(plate.depth) / 10.,
+        shell_mm: plate.height / 4.,
         loft_scale: 1.1,
-        resize_mm: 100.,
-        section_z_mm: 4.,
+        resize_mm: plate.width * 1.25,
+        section_z_mm: plate.height / 2.,
     }
 }
 
@@ -648,10 +713,11 @@ fn evaluate(
     scratch: &Path,
     driver: &str,
     step: &[u8],
+    plate: Sketch,
     cancel: &Cancel,
 ) -> Result<Evidence, String> {
     let launcher = Launcher::new(path, vec![lince_worker::CHILD_COMMAND.into()], scratch);
-    let trial = fixed_trial(driver, step);
+    let trial = trial_for(driver, step, plate);
     let args = serde_json::to_vec(&trial).map_err(|e| e.to_string())?;
     let answer = dispatch(&launcher, METHOD, step, &args, cancel)?;
     let e: Evidence = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
@@ -686,7 +752,8 @@ pub struct OperationResult {
     pub outcome: ResultKind,
     pub detail: String,
     pub history: Option<History>,
-    /// Only BoreBoolean reports (volume mm³, absolute error estimate mm³).
+    /// BoreBoolean reports the bored plate's (volume mm³, absolute error estimate mm³), and
+    /// HealStep the same for the solid it read back from the STEP.
     pub mass: Option<(f64, f64)>,
     /// Only Resize reports the input (bore, top) references.
     pub selected: Option<(Face, Face)>,
@@ -706,7 +773,8 @@ pub fn adapter_method(
     let (name, version) = driver.identity();
     if !DRIVERS.iter().any(|&(n, _)| n == name)
         || !step.starts_with(b"ISO-10303-21;")
-        || trial != fixed_trial(name, step)
+        || analytic_of(trial.bracket).is_err()
+        || trial != trial_for(name, step, trial.bracket)
     {
         return Err("candidate, sketch, operations or STEP digest mismatch".into());
     }
@@ -722,6 +790,8 @@ pub fn adapter_method(
         rim: None,
         volume_mm3: None,
         volume_error_mm3: None,
+        readback_mm3: None,
+        readback_error_mm3: None,
     };
     for op in OPERATIONS {
         let start = Instant::now();
@@ -741,6 +811,12 @@ pub fn adapter_method(
                             if let Some((bore, top)) = result.selected {
                                 record.bore = Some(bore);
                                 record.top = Some(top);
+                            }
+                        }
+                        Operation::HealStep => {
+                            if let Some((volume, error)) = result.mass {
+                                record.readback_mm3 = Some(volume);
+                                record.readback_error_mm3 = Some(error);
                             }
                         }
                         Operation::SplitTop => record.rim = result.rim,
@@ -838,7 +914,7 @@ mod tests {
                 operations: Vec::new(),
             };
             for tamper in ["digest", "operations", "dimensions", "tolerance"] {
-                let mut trial = fixed_trial(driver, step);
+                let mut trial = trial_for(driver, step, BRACKET);
                 match tamper {
                     "digest" => trial.source[0] ^= 1,
                     "operations" => trial.operations.swap(0, 1),
@@ -850,19 +926,21 @@ mod tests {
                 );
                 assert!(probe.operations.is_empty());
             }
-            let trial = fixed_trial(driver, step);
+            let trial = trial_for(driver, step, BRACKET);
             let bytes =
                 adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
             assert_eq!(probe.operations, OPERATIONS);
             let mut evidence: Evidence = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(evidence.source, trial.source);
             assert_eq!(evidence.version, "protocol fixture");
-            let lines = evidence.lines(None).join("\n");
+            let plate = analytic_of(BRACKET).unwrap();
+            let lines = evidence.lines(Some(&plate), None).join("\n");
             for expected in [
                 "NearTolerance · refused",
                 "Section · failed",
                 "CrashRecovery · unavailable",
                 "within estimate",
+                "STEP read back",
             ] {
                 assert!(lines.contains(expected), "{lines}");
             }
@@ -894,7 +972,7 @@ mod tests {
             driver,
             operations: Vec::new(),
         };
-        let trial = fixed_trial(driver, step);
+        let trial = trial_for(driver, step, BRACKET);
         let bytes =
             adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
         serde_json::from_slice(&bytes).unwrap()
@@ -953,10 +1031,27 @@ mod tests {
             "{:?}",
             q.step_readback
         );
-        // With the heal, the section and the hidden lines supported, all four pass and only then
-        // is the kernel ready.
         support(&mut evidence, Operation::Section);
         support(&mut evidence, Operation::HiddenLines);
+        // Supported operations are not yet a readback: the solid read back from the STEP must
+        // also have a volume, and that volume must be the closed form's.
+        let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
+        assert!(
+            matches!(&q.step_readback, Verdict::Failed(why) if why.contains("without a measured volume")),
+            "{:?}",
+            q.step_readback
+        );
+        evidence.readback_mm3 = Some(plate.volume_mm3 + 0.02);
+        let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
+        assert!(
+            matches!(&q.step_readback, Verdict::Failed(why) if why.contains("read back")),
+            "{:?}",
+            q.step_readback
+        );
+        assert!(q.precision.passed(), "the bored plate's own volume is still exact");
+        evidence.readback_mm3 = Some(plate.volume_mm3 + 0.005);
+        // With the heal, the section and the hidden lines supported and the read-back solid
+        // within the limit, all four pass and only then is the kernel ready.
         let q = evidence.qualify(Some(&plate), None, Some([0., 0., 1.]));
         assert!(q.release_ready(), "{q:?}");
         // A bore axis read back crooked fails the readback, and nothing else.
@@ -1009,6 +1104,70 @@ mod tests {
             q.redistribution
         );
         assert!(q.precision.passed(), "the other verdicts stand on their own evidence");
+    }
+
+    /// Ailuros 04: "Generalize the worker comparison". A trial follows from its plate, so a plate
+    /// of other dimensions is evaluated as a trial of its own against its own closed form, while a
+    /// plate whose operation sizes were left stale is refused before any operation runs.
+    #[test]
+    fn every_plain_plate_is_a_trial_with_its_own_closed_form() {
+        // The bracket's trial is the one every adapter has always received.
+        let step = b"ISO-10303-21;synthetic protocol input";
+        let bracket = trial_for("brepkit", step, BRACKET);
+        assert_eq!(
+            (
+                bracket.conflict_width,
+                bracket.fillet_mm,
+                bracket.shell_mm,
+                bracket.resize_mm,
+                bracket.section_z_mm
+            ),
+            (81., 4., 2., 100., 4.)
+        );
+        assert_eq!(analytic_of(BRACKET), Ok(analytic_plate(80., 40., 8., 10.)));
+        // A rounded, shelled or lofted sketch has no closed form for the bored plate.
+        for other in [
+            Sketch { fillet: 4., ..BRACKET },
+            Sketch { shell: 2., ..BRACKET },
+            Sketch { top_scale: 1.1, ..BRACKET },
+        ] {
+            assert!(analytic_of(other).is_err());
+        }
+
+        let wide = Sketch {
+            width: 120.,
+            depth: 60.,
+            height: 10.,
+            bore: 12.,
+            ..BRACKET
+        };
+        let closed = analytic_of(wide).unwrap();
+        assert!((closed.volume_mm3 - (7200. - 36. * std::f64::consts::PI) * 10.).abs() < 1e-9);
+        let mut probe = ProtocolProbe {
+            driver: "brepkit",
+            operations: Vec::new(),
+        };
+        let mut stale = trial_for("brepkit", step, BRACKET);
+        stale.bracket = wide;
+        assert!(adapter_method(&mut probe, step, &serde_json::to_vec(&stale).unwrap()).is_err());
+        assert!(probe.operations.is_empty());
+        let rounded = trial_for("brepkit", step, Sketch { fillet: 4., ..BRACKET });
+        assert!(adapter_method(&mut probe, step, &serde_json::to_vec(&rounded).unwrap()).is_err());
+        assert!(probe.operations.is_empty());
+
+        let trial = trial_for("brepkit", step, wide);
+        let bytes = adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
+        assert_eq!(probe.operations, OPERATIONS);
+        let evidence: Evidence = serde_json::from_slice(&bytes).unwrap();
+        // The fixture bores the plate it was given, so its volume is the wide plate's closed
+        // form, not the bracket's.
+        let q = evidence.qualify(Some(&closed), None, None);
+        assert!(q.precision.passed(), "{:?}", q.precision);
+        let bracket_form = analytic_of(BRACKET).unwrap();
+        assert!(matches!(
+            evidence.qualify(Some(&bracket_form), None, None).precision,
+            Verdict::Failed(_)
+        ));
     }
 
     /// The OCCT reference is recorded under its own slug and is never offered as a candidate.

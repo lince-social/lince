@@ -19,6 +19,13 @@
 //! bore, the same typed dimension fields and the same `Solid properties` line, now driven by the
 //! project's own feature history instead of the fixed bracket.
 //!
+//! **Kernels qualified on the builder's own part.** `Compare kernels` reads the open part's
+//! features as a plain plate ([`cad::plain_plate`]), derives the kernel trial and its closed form
+//! from them ([`kernels::analytic_of`]) and runs the comparison over the STEP named in `Part STEP`,
+//! which every installed kernel worker reads back. Each driver's four release verdicts are shown;
+//! a part that is not a plain plate with one central through bore is refused by name, and nothing
+//! selects a kernel.
+//!
 //! **One owner of the bytes.** The source is the session's staged `mechanical/` document; this
 //! editor keeps only which part is open, the chosen plane and the pending preview. [`writer`] is
 //! the Mechanical discipline's writer the session calls: it re-reads the history, evaluates it and
@@ -26,6 +33,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -39,6 +47,9 @@ use lince_content::rows::{NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
+use lince_laboratory::bracket::Sketch;
+use lince_laboratory::bracket::kernels::{self, Analytic, Comparison, Shape, Verdict};
+use lince_worker::Cancel;
 use lince_world::cad::edit::{self as part_edit, Change, MountChange, Preview, number};
 use lince_world::cad::history::{self as cad, Built, FeatureId, FeatureKind, History, Parameter};
 
@@ -59,6 +70,10 @@ struct Editor {
     proposal: RefCell<Option<Proposal>>,
     /// Moves whenever this editor's own state changes, so its lines follow.
     tick: Signal<u64>,
+    /// The last kernel comparison's summary, or why it was refused.
+    kernels: Signal<Arc<str>>,
+    /// The comparison running now, so `Cancel kernel comparison` can stop it.
+    comparing: RefCell<Option<Cancel>>,
 }
 
 /// A previewed change and the exact part bytes it was previewed against.
@@ -148,6 +163,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         plane: Cell::new(None),
         proposal: RefCell::default(),
         tick: w.signal(0u64),
+        kernels: w.signal(Arc::<str>::from("no comparison run")),
+        comparing: RefCell::default(),
     });
 
     // New part, and which part is open.
@@ -567,6 +584,201 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+
+    // Kernels qualified on this part.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Part STEP");
+    // A path, so longer than the other fields allow.
+    let step_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Part STEP",
+        "",
+        1024,
+    );
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Compare kernels", move |w| {
+            compare_kernels(w, &v, &e, step_field)
+        });
+    }
+    {
+        let e = editor.clone();
+        look::button(w, row, "Cancel kernel comparison", move |w| {
+            let running = e.comparing.borrow().clone();
+            match running {
+                Some(cancel) => {
+                    cancel.cancel();
+                    w.set(e.kernels, Arc::from("cancelling the kernel comparison…"));
+                }
+                None => w.set(e.kernels, Arc::from("no kernel comparison is running")),
+            }
+        });
+    }
+    {
+        let e = editor.clone();
+        look::status(w, section, "Kernel comparison", move |w| w.get(e.kernels));
+    }
+}
+
+/// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and
+/// every installed kernel worker, off the Content thread. Refusals land in `Kernel comparison`.
+fn compare_kernels(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, step_field: NodeIdx) {
+    let refuse = |w: &mut World, why: String| w.set(editor.kernels, Arc::from(why));
+    let Some(shared) = view.shared(w) else {
+        return refuse(w, "Refused: open or start a project first.".into());
+    };
+    let Some((path, history, _)) = current(&shared, editor) else {
+        return refuse(w, "Refused: press New part first: there is no part to compare.".into());
+    };
+    if editor.comparing.borrow().is_some() {
+        return refuse(
+            w,
+            "A kernel comparison is already running: wait for it or cancel it.".into(),
+        );
+    }
+    let (plate, analytic) = match trial_plate(&history) {
+        Ok(found) => found,
+        Err(why) => return refuse(w, format!("Refused for {path}: {why}.")),
+    };
+    let step = match read_step(&look::field_text(w, step_field)) {
+        Ok(step) => step,
+        Err(why) => return refuse(w, format!("Refused: {why}.")),
+    };
+    let cancel = match Cancel::new() {
+        Ok(cancel) => cancel,
+        Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
+    };
+    *editor.comparing.borrow_mut() = Some(cancel.clone());
+    w.set(
+        editor.kernels,
+        Arc::from(format!(
+            "comparing kernels on {path} · {} · under the worker limits…",
+            plate_text(&plate, &analytic)
+        )),
+    );
+    let name = shape_name(&path);
+    let e = editor.clone();
+    crate::study_waiter::wait(
+        w,
+        move || {
+            let shape = Shape {
+                name: &name,
+                step: &step,
+                plate,
+            };
+            kernels::compare_shapes(&[shape], &cancel).map(|c| summary(&c, &plate, &analytic))
+        },
+        move |w, outcome: Result<String, String>| {
+            e.comparing.borrow_mut().take();
+            let text = match outcome {
+                Ok(text) => format!("{path} · {text}"),
+                Err(why) => format!("{path} · no comparison: {why}"),
+            };
+            w.set(e.kernels, Arc::from(text));
+        },
+    );
+}
+
+/// The open part as the kernel trial's plate, with its closed form: refused by name unless the
+/// part is a plain plate with one central through bore.
+fn trial_plate(history: &History) -> Result<(Sketch, Analytic), String> {
+    let found = cad::plain_plate(history).map_err(|e| e.to_string())?;
+    let plate = Sketch {
+        width: found.width_mm,
+        depth: found.depth_mm,
+        height: found.height_mm,
+        bore: found.bore_mm,
+        fillet: 0.,
+        shell: 0.,
+        top_scale: 1.,
+    };
+    let analytic = kernels::analytic_of(plate)?;
+    Ok((plate, analytic))
+}
+
+/// The STEP named in `Part STEP`, at most 32 MiB.
+fn read_step(text: &str) -> Result<Vec<u8>, String> {
+    if text.trim().is_empty() {
+        return Err("name a STEP file of this part in Part STEP: every kernel reads it back".into());
+    }
+    let file = std::fs::File::open(crate::place_form::path(text))
+        .map_err(|e| format!("{} cannot be read: {e}", text.trim()))?;
+    let mut step = Vec::new();
+    file.take(32 * 1024 * 1024 + 1)
+        .read_to_end(&mut step)
+        .map_err(|e| format!("{} cannot be read: {e}", text.trim()))?;
+    if !step.starts_with(b"ISO-10303-21;") {
+        return Err(format!("{} is not a STEP document", text.trim()));
+    }
+    Ok(step)
+}
+
+/// The comparison's shape name: the part's file name without its folder or extension.
+fn shape_name(path: &str) -> String {
+    path.strip_prefix(MECHANICAL)
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .unwrap_or("part")
+        .to_owned()
+}
+
+fn plate_text(plate: &Sketch, analytic: &Analytic) -> String {
+    format!(
+        "plate {} × {} × {} mm, Ø{} mm bore · closed form {} mm³",
+        number(plate.width),
+        number(plate.depth),
+        number(plate.height),
+        number(plate.bore),
+        number(analytic.volume_mm3)
+    )
+}
+
+fn verdict_text(verdict: &Verdict) -> String {
+    match verdict {
+        Verdict::Passed => "passed".to_owned(),
+        Verdict::Failed(why) => format!("failed ({why})"),
+        Verdict::Untested => "untested".to_owned(),
+    }
+}
+
+/// One line for the builder: the plate and its closed form, then each driver that ran with its
+/// four verdicts, the reference marked as such. Nothing here selects a kernel.
+fn summary(comparison: &Comparison, plate: &Sketch, analytic: &Analytic) -> String {
+    let mut parts = vec![plate_text(plate, analytic)];
+    if comparison.records.is_empty() {
+        parts.push(format!(
+            "no kernel worker of the {} is installed beside the application: nothing is qualified",
+            kernels::DRIVERS.len()
+        ));
+        return parts.join(" · ");
+    }
+    for (key, record) in &comparison.records {
+        let volume = record
+            .volume_mm3
+            .map_or("no volume".to_owned(), |v| format!("{} mm³", number(v)));
+        if key.ends_with(kernels::REFERENCE_DRIVER) {
+            parts.push(format!("{key}: reference {volume}, never a candidate"));
+            continue;
+        }
+        let Some(q) = comparison.qualifications.get(key) else {
+            parts.push(format!("{key}: {volume}, not qualified"));
+            continue;
+        };
+        parts.push(format!(
+            "{key}: {volume} · topology {} · precision {} · STEP readback {} · redistribution {} · {}",
+            verdict_text(&q.topology),
+            verdict_text(&q.precision),
+            verdict_text(&q.step_readback),
+            verdict_text(&q.redistribution),
+            if q.release_ready() {
+                "release-ready, pending owner review"
+            } else {
+                "not release-ready"
+            }
+        ));
+    }
+    parts.join(" | ")
 }
 
 /// `New part`: a new `mechanical/<name>.json` holding the part's base plane, as one guarded edit.
@@ -1066,5 +1278,66 @@ mod tests {
         assert_eq!(feature_number("feature 4"), Some(FeatureId(4)));
         assert_eq!(feature_number("2"), Some(FeatureId(2)));
         assert_eq!(feature_number("plane"), None);
+    }
+
+    /// Ailuros 04 box 2 from the Part group: the open part's own features give the kernel trial
+    /// and its closed form, a part of another shape is refused by name, and the comparison runs
+    /// over the named STEP with whatever kernel workers are installed (here none).
+    #[test]
+    fn compare_kernels_uses_the_open_part_and_refuses_other_shapes() {
+        let carrier = cad::plate(100., 40., 8., 10.).expect("a plate part");
+        let (plate, analytic) = trial_plate(&carrier).expect("a plain plate");
+        assert_eq!(
+            (plate.width, plate.depth, plate.height, plate.bore),
+            (100., 40., 8., 10.)
+        );
+        // (4000 − 25π) × 8 mm³, from 04's formula, not from the editor.
+        let expected = (4000. - 25. * std::f64::consts::PI) * 8.;
+        assert!((analytic.volume_mm3 - expected).abs() < 1e-9);
+
+        let mut bare = carrier.clone();
+        for f in bare.features.iter_mut() {
+            if f.kind == FeatureKind::Hole {
+                f.suppressed = true;
+            }
+        }
+        let why = trial_plate(&bare).err().expect("no bore, no closed form");
+        assert!(why.contains("0 hole feature(s)"), "{why}");
+        let blank = part_edit::new_part("blank").expect("a new part");
+        assert!(trial_plate(&blank).is_err());
+
+        assert!(read_step("").unwrap_err().contains("Part STEP"));
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let text = scratch.path().join("not.step");
+        std::fs::write(&text, b"solid ascii").expect("written");
+        assert!(read_step(text.to_str().unwrap()).unwrap_err().contains("not a STEP"));
+        let step_path = scratch.path().join("carrier.step");
+        std::fs::write(
+            &step_path,
+            include_bytes!("../../../../laboratory/data/carrier-plate.step"),
+        )
+        .expect("written");
+        let step = read_step(step_path.to_str().unwrap()).expect("the carrier plate STEP");
+
+        let workers = tempfile::tempdir().expect("an empty worker folder");
+        let cancel = Cancel::new().expect("a cancel handle");
+        let comparison = kernels::compare_shapes_in(
+            workers.path(),
+            &[Shape {
+                name: &shape_name("mechanical/carrier.json"),
+                step: &step,
+                plate,
+            }],
+            &cancel,
+        )
+        .expect("the comparison runs with no worker installed");
+        assert!(comparison.records.is_empty());
+        assert_eq!(comparison.lines.iter().filter(|l| l.contains("adapter absent")).count(), 6);
+        let text = summary(&comparison, &plate, &analytic);
+        assert!(
+            text.starts_with("plate 100 × 40 × 8 mm, Ø10 mm bore · closed form 31371.68"),
+            "{text}"
+        );
+        assert!(text.contains("nothing is qualified"), "{text}");
     }
 }

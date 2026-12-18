@@ -14,6 +14,7 @@
 //! | [`selected`] | **New experiment** on a terminal of the session's own sheet: a chosen reference, a virtual source and a meter, native runs kept as traces and compared, parasitics only when selected from 12, and a separate reference run |
 //! | [`study`] | Operating point, transient, frequency response and noise studies of the compiled design at a stated temperature, with the characterized devices of [`model`], everything they assume and run under, each solved here as a session result with its evidence and compared with ngspice |
 //! | [`instruments`] | Probes, a triggered scope, its spectrum, sweeps, assertions and stimuli of `lince-network-instruments` on the compiled design, each meter compared with an ideal observer, and the experiment, its clock, tolerances, model choices and results kept with the circuit revision |
+//! | [`trial`] | An open, a short or a drift injected into a trial of those instruments with the working design untouched, incomplete captures, cancellation, missed convergence and unsupported models marked apart, and a drift accepted into the sheet only after its base revision is checked again |
 //!
 //! **The prepared RC case stays a regression.** [`bench`]'s status line is unchanged: revision 1
 //! of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment whose supply is held at 0 V,
@@ -32,6 +33,7 @@ pub mod hierarchy;
 pub mod instruments;
 pub mod model;
 pub mod recipe;
+pub mod trial;
 // The fixture divider's hand-written reference deck, which only the tests compare against.
 #[cfg(test)]
 pub mod reference;

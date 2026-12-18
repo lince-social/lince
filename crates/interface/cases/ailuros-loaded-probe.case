@@ -78,10 +78,15 @@ click button "Request battery current" in "Ailuros Project"
 wait for label "Experiment notice" in "Ailuros Project" value "battery current 2.500000 mA at open circuit, from the original circuit · the output-only equivalent supplies only the terminal voltage and current*"
 
 # R2 to 2 kΩ: one guarded edit of the sheet. Every earlier trace stays, stale for the new input.
+# The value is typed SI with its unit; the first press shows the quantity and the sheet Value it
+# writes, the second commits only that, and the written Value is read back.
 click field "Part value" in "Ailuros Project"
-type "2k"
+type "2 kΩ"
 click button "Change part value" in "Ailuros Project"
-wait for label "Experiment notice" in "Ailuros Project" value "R2 is now 2k on the sheet*"
+wait for label "Experiment notice" in "Ailuros Project" value "R2: 2 kΩ is 2000 Ω, written to the sheet as Value 2k · shown, not committed*"
+expect label "Trace" #1 in "Ailuros Project" value "*· current"
+click button "Change part value" in "Ailuros Project"
+wait for label "Experiment notice" in "Ailuros Project" value "R2 is now 2k on the sheet · its Value 2k reads back as 2000 Ω*"
 wait for label "Trace" #3 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
 expect label "Trace" #1 in "Ailuros Project" value "*stale for the present inputs, kept with its own"
 expect label "Equivalent comparison" in "Ailuros Project" value "*· stale: the sheet changed since it was taken"

@@ -65,7 +65,7 @@ use lince_worker::tool::ngspice::{self, Command};
 use serde::{Deserialize, Serialize};
 
 use super::checked::{self, Checked, Fed, Map};
-use super::circuit::{Declared, declared};
+use super::circuit::{Declared, Device, declared};
 use super::compiled::Compiled;
 use super::equivalent::Comparison;
 use super::hierarchy::Hierarchy;
@@ -1727,8 +1727,8 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// `Reference result` and `Experiment notice`; and the values `Experiment reading`, `Equivalent
 /// comparison`, `Equivalent coverage`, `Solve groups`, `Compile findings`, `Compiled run`,
 /// `Circuit study`, `Study exposure`, `Study reference` and one `Trace` per signal of each kept
-/// trace ([`signals`]) ([`super::study`]), and the instruments' inputs and values
-/// ([`super::instruments`]).
+/// trace ([`signals`]) ([`super::study`]), the instruments' inputs and values
+/// ([`super::instruments`]), and the fault trial's ([`super::trial`]).
 ///
 /// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
 /// dispatched through it and nowhere else.
@@ -1871,23 +1871,59 @@ pub(crate) fn view(
 
         // A part of the sheet changed from the experiment: one guarded edit of the project's own
         // sheet, through the Castle like every other editor's. Earlier traces stay, stale.
+        //
+        // The value is typed as the Lince value field reads it, SI with its unit (`2 kΩ`). Enter
+        // or `Change part value` first shows the quantity and the sheet `Value` it would write;
+        // the next press, with the same part, text and draft, commits only what was shown, and
+        // the written `Value` is read back from the sheet.
         let row = look::wrap_row(w, body);
         let part_field = field(w, row, "Part", "R2", 70.);
         let value_field = field(w, row, "Part value", "", 80.);
         {
             let shared = shared.clone();
-            look::button(w, row, "Change part value", move |w| {
-                let part = look::field_text(w, part_field);
-                let value = look::field_text(w, value_field);
+            let shown: Rc<RefCell<Option<ShownValue>>> = Rc::default();
+            let change = move |w: &mut World| {
+                let part = look::field_text(w, part_field).trim().to_owned();
+                let typed = look::field_text(w, value_field).trim().to_owned();
+                let generation = shared.session.borrow().generation();
+                let ready = {
+                    let session = shared.session.borrow();
+                    typed_part_value(&session, &part, &typed).and_then(
+                        |(quantity, unit, written)| {
+                            let edit = part_value_edit(&session, &part, &written)?;
+                            Ok((quantity, unit, written, edit))
+                        },
+                    )
+                };
+                let (quantity, unit, written, edit) = match ready {
+                    Ok(ready) => ready,
+                    Err(why) => {
+                        shown.replace(None);
+                        return finish(w, &shared, notice, Err(why));
+                    }
+                };
+                let now = (part.clone(), typed.clone(), generation);
+                if shown.borrow().as_ref() != Some(&now) {
+                    shown.replace(Some(now));
+                    return finish(
+                        w,
+                        &shared,
+                        notice,
+                        Ok(format!(
+                            "{part}: {typed} is {quantity} {unit}, written to the sheet as Value \
+                             {written} · shown, not committed: press Enter or Change part value \
+                             again to commit"
+                        )),
+                    );
+                }
+                shown.replace(None);
                 let sheet_now = || Sheet::of(&shared.session.borrow()).map(|s| s.digest);
                 let before = sheet_now();
-                let edit = part_value_edit(&shared.session.borrow(), &part, &value);
                 let castle = crate::driver::ailuros_project::view_of(w, item);
-                let said = match (edit, castle) {
-                    (Err(why), _) => Err(why),
-                    (Ok(_), None) => Err("this view is not mounted in a Castle".to_owned()),
-                    (Ok(edit), Some(castle)) => {
-                        let what = format!("{} is now {}", part.trim(), value.trim());
+                let said = match castle {
+                    None => Err("this view is not mounted in a Castle".to_owned()),
+                    Some(castle) => {
+                        let what = format!("{part} is now {written}");
                         crate::driver::ailuros_project::apply_edit(w, &castle, &shared, &what, edit);
                         if sheet_now() == before {
                             Err(format!(
@@ -1895,15 +1931,33 @@ pub(crate) fn view(
                                  was asked)"
                             ))
                         } else {
-                            Ok(format!(
-                                "{what} on the sheet · every earlier trace stays, stale for the \
-                                 new input"
-                            ))
+                            match written_value(&shared.session.borrow(), &part) {
+                                Some((text, read))
+                                    if text == written && same_value(read, quantity) =>
+                                {
+                                    Ok(format!(
+                                        "{what} on the sheet · its Value {text} reads back as \
+                                         {read} {unit} · every earlier trace stays, stale for \
+                                         the new input"
+                                    ))
+                                }
+                                found => Err(format!(
+                                    "the sheet changed but {part}'s Value does not read back as \
+                                     {written} ({quantity} {unit}): it is {}",
+                                    found.map_or_else(
+                                        || "unreadable".to_owned(),
+                                        |(text, _)| text
+                                    )
+                                )),
+                            }
                         }
                     }
                 };
                 finish(w, &shared, notice, said);
-            });
+            };
+            let submitted = change.clone();
+            look::on_submit(w, value_field, move |w| submitted(w));
+            look::button(w, row, "Change part value", change);
         }
 
         let row = look::wrap_row(w, body);
@@ -2233,6 +2287,8 @@ pub(crate) fn view(
             temperature: temperature_field,
         };
         super::instruments::controls(w, body, &shared, fields, notice, &instruments);
+        // An open, a short or a drift injected into a trial of those instruments.
+        super::trial::controls(w, body, item, &shared, notice, &instruments);
     }
 
     {
@@ -2417,6 +2473,7 @@ pub(crate) fn view(
     }
     super::study::values(w, body, &shared, &studied);
     super::instruments::values(w, body, &shared, &instruments);
+    super::trial::values(w, body, &shared, &instruments);
     look::status(w, body, "Experiment notice", move |w| w.get(notice));
     body
 }
@@ -2563,6 +2620,186 @@ fn held(w: &mut World) -> Rc<Held> {
     held
 }
 
+/// What `Change part value` showed before it commits: the part, the text typed and the draft it
+/// was read against.
+type ShownValue = (String, String, lince_ailuros_project::Generation);
+
+/// Whether two readings of one value are the same number, to the last few bits.
+fn same_value(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 4. * f64::EPSILON * a.abs().max(b.abs())
+}
+
+/// A value typed in the Lince value field, with its unit, and the sheet `Value` text it is written
+/// as: the convention of the bench's `Component value`.
+///
+/// The field's convention is SI: `1 MΩ` is one megohm, `1 mΩ` one milliohm, and the unit is
+/// required. The sheet's `Value` is a different dialect, the one [`super::circuit::value`] reads
+/// (`2k`, `4.7u`, no unit), so the written text is chosen and then read back with that reader: it
+/// is kept only when it reads as the same number, and otherwise the plain decimal is written.
+/// Neither convention is ever read as the other.
+pub(super) fn sheet_value(text: &str, unit: &str) -> Result<(f64, String), String> {
+    let q = lince_ailuros_project::bench::parse_quantity(text).map_err(|e| e.to_string())?;
+    if q.unit != unit {
+        return Err(format!("{text} is in {}, not {unit}", q.unit));
+    }
+    if !q.value.is_finite() || (unit != "V" && q.value <= 0.) {
+        return Err(format!("{text} is not a positive value in {unit}"));
+    }
+    let reads_back =
+        |written: &str| super::circuit::value(written).is_some_and(|v| same_value(v, q.value));
+    let scaled = engineering(q.value);
+    let written = if reads_back(&scaled) {
+        scaled
+    } else {
+        format!("{}", q.value)
+    };
+    if !reads_back(&written) {
+        return Err(format!(
+            "{text} has no sheet Value that reads back as {}",
+            q.value
+        ));
+    }
+    Ok((q.value, written))
+}
+
+/// `value` with the scale letter of [`super::circuit::value`]: `2000` is `2k`, `4.7e-6` is
+/// `4.7u`. The digits are moved as text, from the shortest decimal that reads back as `value`,
+/// so no division adds a rounding of its own.
+fn engineering(value: f64) -> String {
+    if value == 0. {
+        return "0".to_owned();
+    }
+    let sci = format!("{:e}", value.abs());
+    let Some((digits, exponent)) = sci.split_once('e') else {
+        return format!("{value}");
+    };
+    let Ok(exponent) = exponent.parse::<i32>() else {
+        return format!("{value}");
+    };
+    let scaled = (exponent.div_euclid(3) * 3).clamp(-12, 12);
+    let letter = match scaled {
+        12 => "T",
+        9 => "G",
+        6 => "M",
+        3 => "k",
+        0 => "",
+        -3 => "m",
+        -6 => "u",
+        -9 => "n",
+        _ => "p",
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let all = format!("{whole}{fraction}");
+    // Where the decimal point falls in `all` once the exponent is the scaled one.
+    let point = whole.len() as i32 + exponent - scaled;
+    let mantissa = if point <= 0 {
+        format!("0.{}{all}", "0".repeat(point.unsigned_abs() as usize))
+    } else {
+        let point = point as usize;
+        let padded = format!("{all:0<point$}");
+        let (int, frac) = padded.split_at(point);
+        let frac = frac.trim_end_matches('0');
+        if frac.is_empty() {
+            int.to_owned()
+        } else {
+            format!("{int}.{frac}")
+        }
+    };
+    let sign = if value < 0. { "-" } else { "" };
+    format!("{sign}{mantissa}{letter}")
+}
+
+/// One placed part of the project's sheet: its instance path and symbol UUID.
+fn placed(sheet: &Sheet, part: &str) -> Result<(String, String), String> {
+    match sheet.hierarchy.by_reference(part).as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!("{part} is not placed on {}", sheet.path)),
+        many => Err(format!(
+            "{part} names {} parts of the design; annotate it so each part has its own designator",
+            many.len()
+        )),
+    }
+}
+
+/// `text` typed for `part`'s value: the quantity in the part's unit, the unit, and the sheet
+/// `Value` it is written as ([`sheet_value`]). A part that states its quantity in `Sim.Params`,
+/// or states none this field writes, is refused: writing its `Value` would change nothing the
+/// experiment reads.
+pub fn typed_part_value(
+    session: &Session,
+    part: &str,
+    text: &str,
+) -> Result<(f64, &'static str, String), String> {
+    let part = part.trim();
+    let sheet = Sheet::of(session)?;
+    let (path, uuid) = placed(&sheet, part)?;
+    let symbol = sheet
+        .hierarchy
+        .symbol(&path, &uuid)
+        .ok_or_else(|| format!("{part} is not placed on {}", sheet.path))?;
+    let field = |key: &str| {
+        symbol
+            .properties
+            .iter()
+            .find(|p| p.key == key)
+            .map(|p| p.value.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .or_else(|| {
+                sheet
+                    .hierarchy
+                    .library(&path, &uuid)
+                    .and_then(|l| l.property(key))
+                    .map(|p| p.value.trim().to_owned())
+                    .filter(|v| !v.is_empty())
+            })
+    };
+    let (unit, key) = match field("Sim.Device").map(|d| d.to_ascii_uppercase()).as_deref() {
+        Some("R") => ("Ω", "r"),
+        Some("C") => ("F", "c"),
+        Some("L") => ("H", "l"),
+        Some("V") => ("V", "dc"),
+        Some("I") => ("A", "dc"),
+        Some(other) => {
+            return Err(format!(
+                "{part} is a Sim.Device {other}; its value is not one quantity this field writes"
+            ));
+        }
+        None => match super::circuit::device(&symbol.lib_id) {
+            Some(Device::Resistor) => ("Ω", "r"),
+            Some(Device::Capacitor) => ("F", "c"),
+            Some(Device::Inductor) => ("H", "l"),
+            Some(Device::Voltage) => ("V", "dc"),
+            Some(Device::Terminals) | None => {
+                return Err(format!(
+                    "{part} ({}) states no value the experiment reads",
+                    symbol.lib_id
+                ));
+            }
+        },
+    };
+    let in_params = field("Sim.Params").is_some_and(|params| {
+        params
+            .split_whitespace()
+            .any(|pair| pair.split_once('=').is_some_and(|(k, _)| k.eq_ignore_ascii_case(key)))
+    });
+    if in_params {
+        return Err(format!(
+            "{part} states its value in Sim.Params {key}=, which this field does not write"
+        ));
+    }
+    let (quantity, written) = sheet_value(text, unit).map_err(|why| format!("{part}: {why}"))?;
+    Ok((quantity, unit, written))
+}
+
+/// The `Value` `part` states on the project's sheet now, and what the sheet dialect reads it as.
+fn written_value(session: &Session, part: &str) -> Option<(String, f64)> {
+    let sheet = Sheet::of(session).ok()?;
+    let (path, uuid) = placed(&sheet, part).ok()?;
+    let text = sheet.hierarchy.symbol(&path, &uuid)?.value.trim().to_owned();
+    let read = super::circuit::value(&text)?;
+    Some((text, read))
+}
+
 /// The edit that sets `part`'s value on the project's sheet, as one typed KiCad change through the
 /// session. A value the experiment could not read is refused before anything is written.
 pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edit, String> {
@@ -2572,6 +2809,19 @@ pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edi
             "{value:?} is not a value the experiment reads; write it as 2k or 2.2k"
         ));
     }
+    part_property_edit(session, part, "Value", value)
+}
+
+/// The edit that sets the property `key` of `part` on the project's sheet to `text`, as one
+/// typed KiCad change through the session. The part is one placed symbol of a sheet the design
+/// places once.
+pub fn part_property_edit(
+    session: &Session,
+    part: &str,
+    key: &str,
+    text: &str,
+) -> Result<Edit, String> {
+    let part = part.trim();
     let sheet = Sheet::of(session)?;
     let found = sheet.hierarchy.by_reference(part);
     let (path, uuid) = match found.as_slice() {
@@ -2608,10 +2858,10 @@ pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edi
         file: file.to_owned(),
         target: Target::SymbolProperty {
             uuid,
-            key: "Value".to_owned(),
+            key: key.to_owned(),
         },
         change: Change::SetProperty {
-            value: value.to_owned(),
+            value: text.to_owned(),
         },
     }))
 }
@@ -3555,5 +3805,28 @@ pub(super) mod tests {
             let printed = ngspice::printed(observed, &asked.vectors[0]).expect("printed");
             close(printed, volts, VOLT_TOLERANCE, "ngspice's own reading");
         }
+    }
+
+    /// A part value typed as the Lince value field reads it, SI with its unit, written in the
+    /// sheet's own dialect and read back: the field's `1 MΩ` is never the sheet's `1m`.
+    #[test]
+    fn a_typed_part_value_is_written_in_the_sheet_dialect_and_read_back() {
+        assert_eq!(sheet_value("2 kΩ", "Ω"), Ok((2000., "2k".to_owned())));
+        assert_eq!(sheet_value("1 MΩ", "Ω"), Ok((1e6, "1M".to_owned())));
+        assert_eq!(sheet_value("1 mΩ", "Ω"), Ok((1e-3, "1m".to_owned())));
+        assert!(sheet_value("2k", "Ω").is_err(), "the unit is required");
+        assert!(sheet_value("5 V", "Ω").is_err(), "another unit");
+
+        let mut session = opened(std::path::Path::new(ARCHIVE));
+        let (quantity, unit, written) =
+            typed_part_value(&session, "R2", "2 kΩ").expect("R2 takes ohms");
+        assert_eq!((quantity, unit, written.as_str()), (2000., "Ω", "2k"));
+        assert!(typed_part_value(&session, "R2", "2 µF").is_err(), "R2 is in ohms");
+        assert!(typed_part_value(&session, "R9", "2 kΩ").is_err(), "no R9");
+        assert_eq!(written_value(&session, "R2"), Some(("1k".to_owned(), 1000.)));
+        let edit = part_value_edit(&session, "R2", &written).expect("the edit");
+        let preview = session.preview(&edit).expect("the edit previews");
+        session.apply(preview).expect("the edit applies");
+        assert_eq!(written_value(&session, "R2"), Some(("2k".to_owned(), 2000.)));
     }
 }

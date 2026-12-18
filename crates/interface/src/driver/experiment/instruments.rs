@@ -64,7 +64,7 @@ pub const SCHEMA: &str = "ailuros.circuit-instruments/1";
 /// The schema of a kept result.
 pub const RECORD_SCHEMA: &str = "ailuros.circuit-instruments-results/1";
 /// The solver authority of the scope's group.
-const AUTHORITY: u64 = 133;
+pub(super) const AUTHORITY: u64 = 133;
 
 /// The recipe's package path: a source.
 pub fn recipe_path(id: &str) -> String {
@@ -261,6 +261,62 @@ pub struct Built {
     pub scope: Option<Setup>,
     /// The spectrum's channel by probe index, and its window.
     pub spectrum: Option<(usize, Window)>,
+    /// The sheet it was built from.
+    pub sheet: String,
+    /// The sources of these instruments, by name, as elements of the solved circuit.
+    pub sources: Vec<(String, ElementId)>,
+}
+
+impl Built {
+    /// A part or a source by its name: one two-terminal element of the solved circuit.
+    pub fn target(&self, name: &str) -> Result<ElementId, String> {
+        target_in(&self.compiled, &self.sources, &self.revision, &self.sheet, name)
+    }
+}
+
+/// A part of `compiled` or a source of `added` by its name: one two-terminal element of the
+/// solved circuit `revision`.
+fn target_in(
+    compiled: &Compiled,
+    added: &[(String, ElementId)],
+    revision: &Revision,
+    sheet: &str,
+    name: &str,
+) -> Result<ElementId, String> {
+    if let Some((_, id)) = added.iter().find(|(n, _)| n == name) {
+        return Ok(*id);
+    }
+    let of: Vec<ElementId> = compiled
+        .checked
+        .elements
+        .iter()
+        .filter(|e| {
+            compiled
+                .checked
+                .map
+                .part_of(e.id)
+                .is_some_and(|p| p.reference == name)
+        })
+        .map(|e| e.id)
+        .collect();
+    match of.as_slice() {
+        [] => Err(format!(
+            "{name} is neither a modelled part of {sheet} nor a source of these instruments"
+        )),
+        [id] if compiled.is_device(*id) => Err(format!(
+            "{name} is a characterized device; a probe, a stimulus or a sweep acts on a \
+             two-terminal part with a stated value"
+        )),
+        [id] if revision.element(*id).is_none() => Err(format!(
+            "{name} is not on the solved circuit: nothing joins it to the reference"
+        )),
+        [id] => Ok(*id),
+        many => Err(format!(
+            "{name} is modelled by {} elements; a probe, a stimulus or a sweep acts on a \
+             two-terminal part",
+            many.len()
+        )),
+    }
 }
 
 /// One run of the instruments.
@@ -334,7 +390,7 @@ fn list(text: &str, unit: &str) -> Result<Vec<f64>, String> {
 }
 
 /// A parameter by its word.
-fn parameter_of(word: &str) -> Result<Parameter, String> {
+pub(super) fn parameter_of(word: &str) -> Result<Parameter, String> {
     let word = word.trim();
     Parameter::ALL
         .into_iter()
@@ -346,7 +402,7 @@ fn parameter_of(word: &str) -> Result<Parameter, String> {
 }
 
 /// A time as the builder reads it.
-fn time(ns: u64) -> String {
+pub(super) fn time(ns: u64) -> String {
     format!("{} µs", ns as f64 / 1e3)
 }
 
@@ -510,6 +566,16 @@ impl Instruments {
             .iter()
             .find(|p| p.name == name)
             .ok_or_else(|| format!("there is no probe named {name}"))
+    }
+
+    /// The assertion of index `i` as the builder reads it: its probe and its check.
+    pub(super) fn assertion(&self, i: usize) -> Option<String> {
+        let a = self.assertions.get(i)?;
+        Some(format!(
+            "{} {}",
+            a.probe,
+            a.check.said(self.unit_of(&a.probe).unwrap_or(""))
+        ))
     }
 
     fn unit_of(&self, probe: &str) -> Result<&'static str, String> {
@@ -981,6 +1047,15 @@ impl Instruments {
     /// assertions, tolerances, clock and model choices as a `lince-network-instruments`
     /// experiment on it.
     pub fn build(&self, sheet: &Sheet) -> Result<Built, String> {
+        match self.assemble(sheet)? {
+            Ok(built) => Ok(built),
+            Err(compiled) => Err(format!("nothing is solved: {}", compiled.unsolved.join("; "))),
+        }
+    }
+
+    /// [`Instruments::build`], or the compiled design when it solves nothing: its `unsolved`
+    /// says why, a part with no model on the solved circuit among them.
+    pub fn assemble(&self, sheet: &Sheet) -> Result<Result<Built, Box<Compiled>>, String> {
         if sheet.path != self.sheet {
             return Err(format!(
                 "these instruments read {} but the project's sheet is now {}",
@@ -1015,7 +1090,7 @@ impl Instruments {
             Ok(())
         })?;
         if !compiled.unsolved.is_empty() {
-            return Err(format!("nothing is solved: {}", compiled.unsolved.join("; ")));
+            return Ok(Err(Box::new(compiled)));
         }
         let group = match compiled.groups.as_slice() {
             [one] => one,
@@ -1044,43 +1119,10 @@ impl Instruments {
         };
 
         // A part or a source by its name: one two-terminal element of the solved circuit.
-        let target = |name: &str| -> Result<ElementId, String> {
-            if let Some((_, id)) = added.iter().find(|(n, _)| n == name) {
-                return Ok(*id);
-            }
-            let of: Vec<ElementId> = compiled
-                .checked
-                .elements
-                .iter()
-                .filter(|e| {
-                    compiled
-                        .checked
-                        .map
-                        .part_of(e.id)
-                        .is_some_and(|p| p.reference == name)
-                })
-                .map(|e| e.id)
-                .collect();
-            match of.as_slice() {
-                [] => Err(format!(
-                    "{name} is neither a modelled part of {} nor a source of these instruments",
-                    sheet.path
-                )),
-                [id] if compiled.is_device(*id) => Err(format!(
-                    "{name} is a characterized device; a probe, a stimulus or a sweep acts on a \
-                     two-terminal part with a stated value"
-                )),
-                [id] if revision.element(*id).is_none() => Err(format!(
-                    "{name} is not on the solved circuit: nothing joins it to the reference"
-                )),
-                [id] => Ok(*id),
-                many => Err(format!(
-                    "{name} is modelled by {} elements; a probe, a stimulus or a sweep acts on a \
-                     two-terminal part",
-                    many.len()
-                )),
-            }
-        };
+        let target =
+            |name: &str| -> Result<ElementId, String> {
+                target_in(&compiled, &added, &revision, &sheet.path, name)
+            };
         let node = |t: &Terminal| -> Result<Node, String> {
             let n = compiled
                 .checked
@@ -1308,13 +1350,16 @@ impl Instruments {
                 },
             )),
         };
-        Ok(Built {
+        let sheet = sheet.path.clone();
+        Ok(Ok(Built {
             compiled,
             revision,
             experiment,
             scope,
             spectrum,
-        })
+            sheet,
+            sources: added,
+        }))
     }
 
     /// Build and run: every candidate of the sweep with its assertions, the same with every meter
@@ -1365,6 +1410,7 @@ impl Instruments {
                     &built.experiment,
                     &built.experiment.probes,
                     setup,
+                    None,
                 )?;
                 let ideal = if metered {
                     Some(scope(
@@ -1372,6 +1418,7 @@ impl Instruments {
                         &built.experiment,
                         &ideal_probes,
                         setup,
+                        None,
                     )?)
                 } else {
                     None
@@ -1468,11 +1515,15 @@ fn spectrum_line(s: &SpectrumSpec) -> String {
 /// attached in order (a meter's input resistance entering the circuit), armed with `setup` and
 /// advanced to the stop time with the experiment's timeline applied, each change on the next
 /// microstep after a sample due at its time, as the experiment's own runs apply it.
-fn scope(
+///
+/// With `cancel`, the bench advances one sample period at a time and stops where `cancel` first
+/// says so, its capture as far as it got; without, it advances from change to change.
+pub(super) fn scope(
     revision: &Revision,
     experiment: &Experiment,
     probes: &[Probe],
     setup: &Setup,
+    cancel: Option<&dyn Fn() -> bool>,
 ) -> Result<Capture, String> {
     let mut parts = revision.elements.clone();
     for o in &experiment.overrides {
@@ -1502,11 +1553,28 @@ fn scope(
     bench
         .arm(setup.clone())
         .map_err(|f| format!("the scope could not be armed: {f}"))?;
-    for c in changes.iter().filter(|c| c.time_ns <= experiment.stop_ns) {
-        bench.advance_to(c.time_ns);
-        if bench.fault().is_some() {
-            break;
+    changes.retain(|c| c.time_ns <= experiment.stop_ns);
+    let mut next = 0;
+    let mut at = bench.now();
+    while bench.fault().is_none() {
+        let goal = changes.get(next).map_or(experiment.stop_ns, |c| c.time_ns);
+        let reach = match cancel {
+            None => goal,
+            Some(cancelled) => {
+                if cancelled() {
+                    break;
+                }
+                at.saturating_add(experiment.period_ns.max(1)).min(goal)
+            }
+        };
+        bench.advance_to(reach);
+        at = reach.max(at);
+        if bench.fault().is_some() || at < goal {
+            continue;
         }
+        let Some(c) = changes.get(next) else {
+            break;
+        };
         let model = models
             .get(&c.element)
             .and_then(|m| c.parameter.set(*m, c.value))
@@ -1515,9 +1583,7 @@ fn scope(
         bench
             .edit(c.element, model)
             .map_err(|f| format!("a stimulus was refused at {}: {f}", time(c.time_ns)))?;
-    }
-    if bench.fault().is_none() {
-        bench.advance_to(experiment.stop_ns);
+        next += 1;
     }
     bench
         .capture()
@@ -1647,7 +1713,84 @@ pub struct Record {
     pub spectrum: Option<Result<SpectrumRecord, String>>,
 }
 
-fn phase_word(phase: Phase) -> String {
+/// Each candidate's run as kept: its verdicts by assertion, and every probe at its last sample.
+pub(super) fn run_records(
+    setup: &Instruments,
+    probes: &[Probe],
+    results: &Results,
+) -> Vec<RunRecord> {
+    results
+        .runs
+        .iter()
+        .map(|run| RunRecord {
+            candidate: run.candidate,
+            passed: run.passed(),
+            stop: run.stop.map(|s| format!("{s:?}")),
+            verdicts: setup
+                .assertions
+                .iter()
+                .zip(&run.verdicts)
+                .map(|(a, v)| VerdictRecord {
+                    assertion: format!(
+                        "{} {}",
+                        a.probe,
+                        a.check.said(setup.unit_of(&a.probe).unwrap_or(""))
+                    ),
+                    word: v.word().to_owned(),
+                    observed: match *v {
+                        Verdict::Pass(x) | Verdict::Fail(x) => Some(x),
+                        _ => None,
+                    },
+                })
+                .collect(),
+            end: probes
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| {
+                    let at_ns = run.end_ns()?;
+                    Some(Reading {
+                        probe: p.name.clone(),
+                        at_ns,
+                        value: run.value(i, at_ns)?,
+                        unit: p.unit().to_owned(),
+                    })
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// A capture as kept: its phase, its trigger, and each channel measured over the whole record.
+pub(super) fn scope_record(c: &Capture, probes: &[Probe]) -> ScopeRecord {
+    let setup = c.setup();
+    let before = i64::try_from(setup.pre as u64 * setup.period_ns).unwrap_or(i64::MAX);
+    let after = i64::try_from(setup.post as u64 * setup.period_ns).unwrap_or(i64::MAX);
+    ScopeRecord {
+        phase: phase_word(c.phase()),
+        trigger_ns: c.trigger_ns(),
+        samples: c.len(),
+        events: c.events().len(),
+        channels: setup
+            .channels
+            .iter()
+            .filter_map(|&channel| {
+                let m = c.measure(channel, (-before, after))?;
+                Some(Measured {
+                    probe: probes.get(channel)?.name.clone(),
+                    min: m.min,
+                    max: m.max,
+                    mean: m.mean,
+                    peak_to_peak: m.peak_to_peak,
+                    rise_ns: m.rise_ns,
+                    fall_ns: m.fall_ns,
+                    unit: m.unit.to_owned(),
+                })
+            })
+            .collect(),
+    }
+}
+
+pub(super) fn phase_word(phase: Phase) -> String {
     match phase {
         Phase::Armed => "armed, not triggered by the stop time".to_owned(),
         Phase::Triggered => "triggered, incomplete at the stop time".to_owned(),
@@ -1673,46 +1816,7 @@ impl Record {
                 p.circuit == experiment.circuit && p.fingerprint() == experiment.fingerprint()
             })
             .map(|p| ran.results.reproduces(p));
-        let runs = ran
-            .results
-            .runs
-            .iter()
-            .map(|run| RunRecord {
-                candidate: run.candidate,
-                passed: run.passed(),
-                stop: run.stop.map(|s| format!("{s:?}")),
-                verdicts: setup
-                    .assertions
-                    .iter()
-                    .zip(&run.verdicts)
-                    .map(|(a, v)| VerdictRecord {
-                        assertion: format!(
-                            "{} {}",
-                            a.probe,
-                            a.check.said(setup.unit_of(&a.probe).unwrap_or(""))
-                        ),
-                        word: v.word().to_owned(),
-                        observed: match *v {
-                            Verdict::Pass(x) | Verdict::Fail(x) => Some(x),
-                            _ => None,
-                        },
-                    })
-                    .collect(),
-                end: probes
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, p)| {
-                        let at_ns = run.end_ns()?;
-                        Some(Reading {
-                            probe: p.name.clone(),
-                            at_ns,
-                            value: run.value(i, at_ns)?,
-                            unit: p.unit().to_owned(),
-                        })
-                    })
-                    .collect(),
-            })
-            .collect();
+        let runs = run_records(setup, probes, &ran.results);
 
         let trigger = |c: &Option<Capture>| c.as_ref().and_then(Capture::trigger_ns);
         let mut loading = Vec::new();
@@ -1751,34 +1855,7 @@ impl Record {
             }
         }
 
-        let scope = ran.capture.as_ref().map(|c| {
-            let setup = c.setup();
-            let before = i64::try_from(setup.pre as u64 * setup.period_ns).unwrap_or(i64::MAX);
-            let after = i64::try_from(setup.post as u64 * setup.period_ns).unwrap_or(i64::MAX);
-            ScopeRecord {
-                phase: phase_word(c.phase()),
-                trigger_ns: c.trigger_ns(),
-                samples: c.len(),
-                events: c.events().len(),
-                channels: setup
-                    .channels
-                    .iter()
-                    .filter_map(|&channel| {
-                        let m = c.measure(channel, (-before, after))?;
-                        Some(Measured {
-                            probe: probes.get(channel)?.name.clone(),
-                            min: m.min,
-                            max: m.max,
-                            mean: m.mean,
-                            peak_to_peak: m.peak_to_peak,
-                            rise_ns: m.rise_ns,
-                            fall_ns: m.fall_ns,
-                            unit: m.unit.to_owned(),
-                        })
-                    })
-                    .collect(),
-            }
-        });
+        let scope = ran.capture.as_ref().map(|c| scope_record(c, probes));
 
         let spectrum = ran.spectrum.as_ref().map(|found| -> Result<SpectrumRecord, String> {
             let found = found.as_ref().map_err(Clone::clone)?;
@@ -2110,6 +2187,11 @@ impl Held {
             current: RefCell::new(ids(session).pop()),
         }
     }
+
+    /// The instruments the view shows, if any.
+    pub(super) fn current(&self) -> Option<String> {
+        self.current.borrow().clone()
+    }
 }
 
 /// The inputs beside `Compile circuit` the instruments read.
@@ -2398,7 +2480,7 @@ pub(super) fn values(w: &mut World, body: NodeIdx, shared: &Rc<Shared>, held: &R
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
@@ -2408,19 +2490,24 @@ mod tests {
     use std::f64::consts::PI;
 
     /// The divider the plan publishes: J1 (VIN, SENSE, RET), R1 and R2 of 1 kΩ, no source.
-    const ARCHIVE: &str = concat!(
+    pub(in crate::driver::experiment) const ARCHIVE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../institute/trails/ailuros/examples/Divider.ailuros"
     );
 
-    fn opened(path: &std::path::Path) -> Session {
+    pub(in crate::driver::experiment) fn opened(path: &std::path::Path) -> Session {
         let mut archive = Archive::open_path(path).expect("the archive opens");
         Session::open(&mut archive, Limits::DEFAULT)
             .expect("the archive opens as a project")
             .0
     }
 
-    fn close(found: f64, expected: f64, tolerance: f64, what: &str) {
+    pub(in crate::driver::experiment) fn close(
+        found: f64,
+        expected: f64,
+        tolerance: f64,
+        what: &str,
+    ) {
         assert!(
             (found - expected).abs() <= tolerance,
             "{what}: {found} is not within {tolerance} of {expected}"
@@ -2659,7 +2746,7 @@ mod tests {
     }
 
     /// A two-pin library symbol: pin 1 at its top, pin 2 at its bottom.
-    fn library(lib_id: &str) -> String {
+    pub(in crate::driver::experiment) fn library(lib_id: &str) -> String {
         let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
         format!(
             "    (symbol \"{lib_id}\" (pin_names (hide yes)) (in_bom yes) (on_board yes)\n      \
@@ -2670,12 +2757,12 @@ mod tests {
         )
     }
 
-    fn uuid(n: u32) -> String {
+    pub(in crate::driver::experiment) fn uuid(n: u32) -> String {
         format!("00000000-0000-4000-8000-{n:012x}")
     }
 
     /// One drawn two-pin part with a label naming the net on each pin.
-    fn draw(
+    pub(in crate::driver::experiment) fn draw(
         n: u32,
         (lib, reference, value): (&str, &str, &str),
         nets: [&str; 2],
@@ -2704,6 +2791,11 @@ mod tests {
     /// A drawn RC divider: V1 5 V on VIN, R1 1 kΩ from VIN to S, R2 1 kΩ and C1 1 µF from S to
     /// GND, written through the editor's whole-source route.
     fn drawn_rc() -> Session {
+        drawn(&[], "")
+    }
+
+    /// [`drawn_rc`] with `libraries` and `extra` drawn beside it.
+    pub(in crate::driver::experiment) fn drawn(libraries: &[&str], extra: &str) -> Session {
         let (mut session, _) = Session::new_project("Scope", Seed::Sheet).expect("a blank project");
         let root = Sheet::of(&session).expect("the blank sheet").path;
         let uuid_of = SheetFile::parse(&root, session.bytes_of(&root).expect("the root"))
@@ -2712,6 +2804,7 @@ mod tests {
             .to_owned();
         let libraries: String = ["Lince:C", "Lince:R", "Lince:VDC"]
             .iter()
+            .chain(libraries)
             .map(|l| library(l))
             .collect();
         let body = [
@@ -2733,6 +2826,7 @@ mod tests {
                 ["S", "GND"],
                 &[("Sim.Device", "C"), ("Sim.Params", "c=1u")],
             ),
+            extra.to_owned(),
         ]
         .concat();
         let text = format!(

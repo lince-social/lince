@@ -4,8 +4,10 @@
 //!
 //! **The project is the `.ailuros`.** `Add Rust firmware` stages a `no_std` Cargo project for the
 //! ESP32-C3 under `firmware/<folder>/` ([`lince_ailuros::firmware::members`]) as editable sources,
-//! and records which placement it belongs to in `firmware/controllers.json`. Nothing already there
-//! is overwritten, and nothing is compiled, run, installed or enrolled.
+//! and records which placement it belongs to in `firmware/controllers.json`. Only a controller
+//! takes one: a placement whose design carries a connector with a `gpio` contact (Ailuros 02,
+//! [`lince_ailuros_project::connectors::is_controller`]). Nothing already there is overwritten, and
+//! nothing is compiled, run, installed or enrolled.
 //!
 //! **Target and pins.** `Select target` rewrites `target.json` and `board.json` for a catalogue
 //! board; an S3 profile is listed with the reason it keeps its ESP-IDF path. `Wired build` and
@@ -25,6 +27,8 @@ use lince_ailuros::firmware::{self as fw, Controller, Controllers, Results, Stag
 use lince_ailuros::profile::{self, Chip};
 use lince_ailuros::project::c3::{PinBindings, TargetDescriptor};
 use lince_ailuros_project::ProjectId;
+use lince_ailuros_project::connectors::{self, Connectors};
+use lince_ailuros_project::objects::ObjectKey;
 use lince_ailuros_project::session::Session;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -35,6 +39,7 @@ use lince_controls::look;
 use super::{Castle, Shared, caption, describe, group, row_button};
 
 mod knob;
+mod on_circuit;
 
 /// The results this window holds for each firmware project, by project and folder. The jobs
 /// that produce them record here; the Inspector only reads.
@@ -98,10 +103,24 @@ fn stage_in(session: &mut Session, files: Vec<(String, Vec<u8>)>, what: &str) ->
     Ok(())
 }
 
-/// Gives placement `id`, described as `described`, a new Rust firmware project in `session`: the
-/// whole of what `Add Rust firmware` does to the project. Refused, with nothing staged, when the
-/// placement has one or any of its files already exists.
-fn add_in(session: &mut Session, id: &str, described: &str) -> Result<Controller, String> {
+/// Gives placement `slot`, named `id` and described as `described`, a new Rust firmware project in
+/// `session`: the whole of what `Add Rust firmware` does to the project. Refused, with nothing
+/// staged, when the placement is not a controller (its design carries no connector with a `gpio`
+/// contact, Ailuros 02), already has a project, or any of its files already exists.
+fn add_in(
+    session: &mut Session,
+    slot: lince_scene::ids::SlotId,
+    id: &str,
+    described: &str,
+) -> Result<Controller, String> {
+    let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH))
+        .map_err(|e| super::refusal("Add Rust firmware", &e))?;
+    if !connectors::is_controller(session.scene(), &set, slot) {
+        return Err(format!(
+            "{described} is not a controller: no connector of its design has a gpio contact. \
+             Define one with Define connector first"
+        ));
+    }
     let mut all = controllers(session)?;
     let controller = all.add(id, described)?.clone();
     let files = fw::members(&controller, profile::C3_BOARD)?;
@@ -153,7 +172,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 Ok(found) => found,
                 Err(why) => return v.say(w, why),
             };
-            let added = add_in(&mut shared.session.borrow_mut(), &id, &describe(&object));
+            let ObjectKey::Placement(slot) = object.key else {
+                return v.say(w, format!("{} is not a placement", describe(&object)));
+            };
+            let added = add_in(&mut shared.session.borrow_mut(), slot, &id, &describe(&object));
             match added {
                 Ok(controller) => {
                     *shared.work.contents.borrow_mut() =
@@ -183,6 +205,32 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let said = set_transport(&shared, transport);
             shared.changed(w);
             v.say(w, said);
+        });
+    }
+    {
+        // The project's entry point as an IDE tab read from this project, with no file grant;
+        // saving there stages it here (`members`).
+        let v = view.clone();
+        look::button(w, row, "Edit in IDE", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (_, controller) = match current(&shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, why),
+            };
+            let path = controller.path("src/main.rs");
+            if let Err(why) = member(&shared.session.borrow(), &controller, "src/main.rs") {
+                return v.say(w, format!("Nothing was opened: {why}"));
+            }
+            crate::ide::open_tab(w, &super::members::key(&shared.project, &path), "main.rs");
+            v.say(
+                w,
+                format!(
+                    "Opened {path} in the IDE, read from this project with no file grant. Saving \
+                     there stages it here; Save revision writes it."
+                ),
+            );
         });
     }
     let info = look::wrap_row(w, section);
@@ -217,6 +265,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     pin_map(w, section, view);
     results(w, section, view);
     knob::controls(w, body, view);
+    on_circuit::controls(w, body, view);
 }
 
 /// `Wired build` and `Radio build`: the transport of the selected controller's target.
@@ -488,16 +537,70 @@ mod tests {
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_package::write::Expectation;
     use lince_ailuros_project::session::{SaveOutcome, Seed};
+    use lince_scene::ids::SlotId;
 
-    /// Ailuros 14, Add Rust firmware on a controller placement: the Cargo project is staged under
-    /// `firmware/head/` as editable sources, a second add and an existing folder are refused with
-    /// nothing staged, the target and pin edits stage only what they change, and the whole project
-    /// saves and reopens byte for byte with its controller record.
+    /// Two real placements of one part design, through `placements::place_in` (`Place in
+    /// Workspace`), and their slots.
+    fn two_placements(session: &mut Session) -> (lince_scene::ids::RevisionId, [SlotId; 2]) {
+        let project = session.project().clone();
+        let (design, placed) =
+            super::super::placements::place_in(session, &project, None, "Head", 2)
+                .expect("the placements are published");
+        let ObjectKey::Definition(design) = design.key else {
+            panic!("a design reference")
+        };
+        let slot = |object: &lince_ailuros_project::objects::ObjectRef| match object.key {
+            ObjectKey::Placement(slot) => slot,
+            _ => panic!("a placement reference"),
+        };
+        (design, [slot(&placed[0]), slot(&placed[1])])
+    }
+
+    /// `Define connector` on `design`, as Ailuros 02 records it: J1 with a GPIO contact, which
+    /// makes every placement of the design a controller.
+    fn give_gpio(session: &mut Session, design: lince_scene::ids::RevisionId) {
+        use lince_ailuros_project::connectors::{Change, Connector, Evidence, Exact, Frame, Gender};
+        let zero = Exact(lince_scene::doc::Decimal {
+            mantissa: 0,
+            scale: 0,
+        });
+        let evidence = Evidence {
+            source: "controller datasheet".to_owned(),
+            revision: 1,
+        };
+        let edit = lince_ailuros_project::session::Edit::Connector(Change::Define(Connector {
+            design,
+            name: "J1".to_owned(),
+            gender: Gender::Plug,
+            keyed: true,
+            frame: Frame {
+                origin: [zero; 3],
+                turn: [zero; 3],
+            },
+            contacts: connectors::parse_contacts("1 IO9 gpio; 2 GND return", &evidence)
+                .expect("the contacts read"),
+        }));
+        let preview = session.preview(&edit).expect("the edit previews");
+        session.apply(preview).expect("the connector is defined");
+    }
+
+    /// Ailuros 14, Add Rust firmware on a controller placement: a placement whose design has no
+    /// GPIO contact is refused with nothing staged; once its design has one (02, `Define
+    /// connector`) the Cargo project is staged under `firmware/head/` as editable sources, a
+    /// second add and an existing folder are refused with nothing staged, the target and pin edits
+    /// stage only what they change, and the whole project saves and reopens byte for byte with its
+    /// controller record.
     #[test]
     fn firmware_add_rust_project() {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
-        let placement = lince_scene::ids::SlotId::generate().to_string();
-        let controller = add_in(&mut session, &placement, "Head").expect("firmware is added");
+        let (design, [slot, other_slot]) = two_placements(&mut session);
+        let placement = slot.to_string();
+        let plain = add_in(&mut session, slot, &placement, "Head").expect_err("not a controller");
+        assert!(plain.contains("is not a controller"), "{plain}");
+        assert!(session.bytes_of(fw::PATH).is_none(), "nothing staged");
+        give_gpio(&mut session, design);
+        let controller =
+            add_in(&mut session, slot, &placement, "Head").expect("firmware is added");
         assert_eq!(controller.folder, "head");
         for file in ["Cargo.toml", "Cargo.lock", "src/main.rs", "target.json", "pins.json"] {
             let staged = session
@@ -506,16 +609,18 @@ mod tests {
                 .unwrap_or_else(|| panic!("{file} is staged"));
             assert_eq!(staged.role, lince_ailuros_package::Role::Source, "{file}");
         }
-        let again = add_in(&mut session, &placement, "Head").expect_err("one project a placement");
+        let again =
+            add_in(&mut session, slot, &placement, "Head").expect_err("one project a placement");
         assert!(again.contains("already has"), "{again}");
 
         // An existing folder is never overwritten, and a refused add stages nothing.
-        let other = lince_scene::ids::SlotId::generate().to_string();
+        let other = other_slot.to_string();
         session
             .stage_source("firmware/head-2/Cargo.toml", b"[package]\n".to_vec(), lince_ailuros_package::Role::Source)
             .expect("a hand-made file");
         let before = session.bytes_of(fw::PATH).map(<[u8]>::to_vec);
-        let refused = add_in(&mut session, &other, "Head").expect_err("head-2 is taken");
+        let refused =
+            add_in(&mut session, other_slot, &other, "Head").expect_err("head-2 is taken");
         assert!(refused.contains("never overwritten"), "{refused}");
         assert_eq!(session.bytes_of(fw::PATH).map(<[u8]>::to_vec), before);
         assert!(session.bytes_of("firmware/head-2/pins.json").is_none());

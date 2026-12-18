@@ -263,7 +263,7 @@ impl Session {
         // The exported revision and the journal head are tracked apart: the head moves with
         // every edit, the export only here.
         self.exported_at = self.prepared_at.take();
-        let outcome = match self.review.releasable(&revision) {
+        let outcome = match self.verified_review().releasable(&revision) {
             Ok(()) => {
                 self.base = Some(revision.clone());
                 SaveOutcome::Saved {
@@ -457,7 +457,7 @@ impl Session {
             .clone()
             .unwrap_or_else(|| revision_of(&self.project, &self.entry, &self.staged));
         let shared = self.review.shareable();
-        let blocked = match self.review.releasable(&revision) {
+        let blocked = match self.verified_review().releasable(&revision) {
             Ok(()) => Vec::new(),
             Err(blocked) => blocked,
         };

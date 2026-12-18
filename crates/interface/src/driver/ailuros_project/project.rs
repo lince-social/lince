@@ -190,12 +190,49 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(unavailable_line(&shared.unavailable.borrow()))
         });
     }
+    {
+        // Each physical implementation compared with the sheet on its own (01-project line 37):
+        // a lead moved on the protoboard changes its line and no board's. Read on every turn.
+        let v = view.clone();
+        look::status(w, section, "Implementations", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from(super::NO_PROJECT);
+            };
+            let _ = w.get(shared.turn);
+            let answered = shared.session.borrow().implementations();
+            Arc::from(match answered {
+                Ok(all) => implementation_lines(&all),
+                Err(e) => refusal("Comparing the implementations", &e),
+            })
+        });
+    }
     lists(w, section, view);
     saves(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));
     }
+}
+
+/// One line per implementation: `kind · source · passed`, or its differences, each naming the
+/// terminals involved.
+pub(crate) fn implementation_lines(
+    all: &[lince_ailuros_project::session::Implementation],
+) -> String {
+    if all.is_empty() {
+        return "no physical implementation yet: add a protoboard or a board".to_owned();
+    }
+    all.iter()
+        .map(|one| {
+            let answer = if one.passed() {
+                "passed".to_owned()
+            } else {
+                one.differences.join(" · ")
+            };
+            format!("{} · {} · {answer}", one.kind, one.source)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The opened snapshot's unavailable capabilities in words: each member or dependency with why.
@@ -1384,6 +1421,8 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
                 .join("; ")
         ))
     });
+    // The review a builder decides in: terms, decisions and the evidence that holds now.
+    super::openness::controls(w, section, view);
     section
 }
 
@@ -1413,6 +1452,13 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
             let id = lince_ailuros_project::RevisionId(revision.clone());
             // One row per revision, so the list keeps its order when a revision is added.
             let line = look::wrap_row(w, parent);
+            {
+                // The revision written into a folder, for KiCad, Cargo and other tools.
+                let (v, id) = (built.clone(), id.clone());
+                row_button(w, line, "Unpack revision to folder…", revision, move |w| {
+                    super::unpack::ask(w, &v, id.clone());
+                });
+            }
             {
                 // An earlier revision another builder needs, as an archive of its own.
                 let (v, id) = (built.clone(), id.clone());
@@ -1445,6 +1491,23 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
             line
         },
     );
+    {
+        // The revision the draft is based on, unpacked the same way.
+        let v = view.clone();
+        look::button(w, section, "Unpack current revision to folder…", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before unpacking a revision.");
+            };
+            let current = shared.session.borrow().base().cloned();
+            match current {
+                Some(revision) => super::unpack::ask(w, &v, revision),
+                None => v.say(
+                    w,
+                    "This draft has no saved revision yet: press Save revision, then unpack it.",
+                ),
+            }
+        });
+    }
     let v = view.clone();
     look::status(w, section, "Project history", move |w| {
         let Some(shared) = v.shared(w) else {
@@ -1530,4 +1593,39 @@ mod tests {
         assert_eq!(session.stale_results().contains(&tracked), results_stale);
     }
 
+}
+
+#[cfg(test)]
+mod implementation_tests {
+    use super::*;
+    use lince_ailuros_project::session::Implementation;
+
+    #[test]
+    fn each_implementation_is_one_line_with_its_own_answer() {
+        let one = |kind, source: &str, differences: Vec<String>| Implementation {
+            kind,
+            source: source.to_owned(),
+            sheet: "electronics/divider.kicad_sch".to_owned(),
+            sheet_digest: "d".to_owned(),
+            revision: None,
+            differences,
+        };
+        let lines = implementation_lines(&[
+            one(
+                "protoboard",
+                "bench/contacts.csv",
+                vec!["R1.2 is joined to nothing the sheet joins it to".to_owned()],
+            ),
+            one("board", "electronics/divider.kicad_pcb", Vec::new()),
+        ]);
+        assert_eq!(
+            lines,
+            "protoboard · bench/contacts.csv · R1.2 is joined to nothing the sheet joins it to\n\
+             board · electronics/divider.kicad_pcb · passed"
+        );
+        assert_eq!(
+            implementation_lines(&[]),
+            "no physical implementation yet: add a protoboard or a board"
+        );
+    }
 }

@@ -223,7 +223,7 @@ impl Session {
         };
 
         let mut findings = self.check(None)?.findings;
-        if let Err(blocked) = self.review.adoptable(dependencies::Phase::Custom) {
+        if let Err(blocked) = self.verified_review().adoptable(dependencies::Phase::Custom) {
             for one in blocked {
                 findings.push(Finding::plain(
                     "board.custom-review.blocked",

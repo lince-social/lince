@@ -268,14 +268,24 @@ pub struct Blocked {
     pub operation: String,
     /// Why, in a builder's words.
     pub reason: String,
+    /// The terms the item is offered under, as declared: shown beside the operation before
+    /// anyone adopts it, so the cost of keeping it is read where the decision is made.
+    pub terms: String,
     /// How to remove it, substitute a different part or run the missing comparison.
     pub replacement: Option<String>,
 }
 
 impl fmt::Display for Blocked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {} ({})", self.operation, self.reason, self.item)?;
-        if let Some(replacement) = &self.replacement {
+        let Blocked {
+            item,
+            operation,
+            reason,
+            terms,
+            replacement,
+        } = self;
+        write!(f, "{operation}: {reason} ({item}, terms: {terms})")?;
+        if let Some(replacement) = replacement {
             write!(f, "; replacement: {replacement}")?;
         }
         Ok(())
@@ -621,6 +631,30 @@ impl Review {
         }
     }
 
+    /// The item whose recorded decision permits including a payload with these exact bytes.
+    ///
+    /// A payload is authorized only by content: an item declared at this SHA-256 whose current
+    /// decision accepts incorporating it and whose bytes travel ([`ItemStatus::included`] is
+    /// [`Tri::Yes`]). A name, a licence label or a decision for other bytes authorizes nothing.
+    pub fn authorizes_payload(&self, sha256: &str) -> Option<&str> {
+        self.at
+            .iter()
+            .find(|(item, at)| at.as_str() == sha256 && self.status(item).included == Tri::Yes)
+            .map(|(item, _)| item.as_str())
+    }
+
+    /// This review with each decision's evidence narrowed to the references `holds` accepts.
+    ///
+    /// A reference is not a result: what adoption and release may count is evidence that exists
+    /// and still passes now, which only the session holding the project can say.
+    pub fn with_evidence_that(&self, holds: impl Fn(&ObjectRef) -> bool) -> Review {
+        let mut review = self.clone();
+        for decision in review.decisions.values_mut() {
+            decision.evidence.retain(|evidence| holds(evidence));
+        }
+        review
+    }
+
     /// Check adoption before applying a Custom choice.
     ///
     /// [`Phase::Commodity`] blocks nothing: the equipment and software are used under their terms
@@ -674,6 +708,7 @@ impl Review {
                     item: key.item.clone(),
                     operation: key.operation.clone(),
                     reason,
+                    terms: entry.license.clone(),
                     replacement: entry
                         .alternative
                         .clone()
@@ -710,6 +745,7 @@ impl Review {
                         "revision {revision} ships {item} at {at} but the decision was recorded at \
                          {recorded}; revisit it before releasing"
                     ),
+                    terms: self.terms(item).unwrap_or("undeclared").to_owned(),
                     replacement: self
                         .entry_of(item)
                         .and_then(|entry| entry.alternative.clone()),

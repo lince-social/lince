@@ -370,16 +370,46 @@ fn an_item_outside_the_inventory_has_nothing_to_decide_about() {
 
 /// 01-project: a draft whose required check depends on a subscription stays editable, saves, and
 /// is blocked from adoption with the missing independent test named beside the operation; the
-/// recorded decision survives a reopen; once the subscription is gone and a verified alternative
-/// answers the same check, the same draft is adopted.
+/// recorded decision survives a reopen; with the subscription service gone, citing a comparison
+/// that never ran still blocks, and only the current result of the native alternative, run on
+/// the same check, adopts the same draft.
 #[test]
 fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verified() {
+    use std::collections::BTreeMap;
+
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::manifest::Role;
     use lince_ailuros_package::read::Archive;
     use lince_ailuros_package::write::Expectation;
     use lince_ailuros_project::dependencies::Change;
-    use lince_ailuros_project::session::{Edit, SaveOutcome, Seed, Session};
+    use lince_ailuros_project::jobs::{self, Capability, JobKind, JobSpec, Jobs, Landed, Running};
+    use lince_ailuros_project::session::{Edit, Local, SaveOutcome, Seed, Session};
+
+    /// The runners left once the vendor service is removed: only the native heat solve.
+    struct NativeOnly;
+
+    impl Jobs for NativeOnly {
+        fn capabilities(&self) -> Vec<Capability> {
+            jobs::KINDS
+                .into_iter()
+                .map(|kind| {
+                    if kind == JobKind::SteadyHeat {
+                        Capability::available(kind.id())
+                    } else {
+                        Capability::unavailable(kind.id(), "the vendor service was removed")
+                    }
+                })
+                .collect()
+        }
+
+        fn dispatch(&self, _spec: &JobSpec) -> Result<Running, Error> {
+            Err(Error::Refused("this check is solved here".to_owned()))
+        }
+
+        fn cancel(&self, _running: &Running) -> Result<(), Error> {
+            Ok(())
+        }
+    }
 
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
@@ -410,6 +440,15 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         Some("native insulated-body comparison in stage 17")
     );
     assert_eq!(session.review().terms(&one.item), Some("proprietary"));
+    assert_eq!(one.terms, "proprietary");
+    let shown = one.to_string();
+    for beside in [
+        "repeat the housing temperature run",
+        "terms: proprietary",
+        "replacement: native insulated-body comparison in stage 17",
+    ] {
+        assert!(shown.contains(beside), "{beside} is not beside the operation: {shown}");
+    }
 
     let subscription = Obligation::new(
         ObligationKind::Subscription,
@@ -444,6 +483,12 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
         .find(|one| one.operation == "repeat the housing temperature run")
         .expect("the affected operation is named");
     assert!(one.reason.contains("subscription"), "{}", one.reason);
+    assert!(
+        one.reason
+            .contains("no independent procedure has been shown to pass without it"),
+        "the missing independent test is named: {}",
+        one.reason
+    );
     assert_eq!(
         one.replacement.as_deref(),
         Some("native insulated-body comparison in stage 17")
@@ -476,17 +521,62 @@ fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verifi
             .any(|one| one.reason.contains("subscription"))
     );
 
-    // The subscription service is removed; a verified alternative answers the same check.
-    let preview = session
-        .preview(&Edit::Dependency(Change::Record(Box::new(Decision {
-            item: "vendor-thermal".to_owned(),
-            obligations: vec![subscription],
-            accepted: true,
-            recorded_by: "builder".to_owned(),
-            evidence: vec![evidence(&project, "insulated-body-comparison")],
-        }))))
-        .expect("recording the replacement previews");
-    session.apply(preview).expect("the replacement is recorded");
+    // The subscription service is removed. A cited comparison that never ran verifies nothing.
+    session.offer(&NativeOnly);
+    let unverified = scratch.path().join("Head-unverified.ailuros");
+    let record = |session: &mut Session, evidence: ObjectRef| {
+        let preview = session
+            .preview(&Edit::Dependency(Change::Record(Box::new(Decision {
+                item: "vendor-thermal".to_owned(),
+                obligations: vec![subscription.clone()],
+                accepted: true,
+                recorded_by: "builder".to_owned(),
+                evidence: vec![evidence],
+            }))))
+            .expect("recording the replacement previews");
+        session.apply(preview).expect("the replacement is recorded");
+    };
+    record(&mut session, evidence(&project, "insulated-body-comparison"));
+    match session
+        .save_revision(&unverified, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Blocked { blocked, .. } => assert!(
+            blocked.iter().any(|one| {
+                one.operation == "repeat the housing temperature run"
+                    && one.reason.contains("no independent procedure")
+            }),
+            "a reference to a missing comparison still blocks: {blocked:?}"
+        ),
+        other => panic!("an unrun alternative must not adopt, got {other:?}"),
+    }
+    assert_eq!(session.base(), None, "nothing was adopted");
+
+    // The native alternative runs on the same check here, and its current result is cited.
+    let read = BTreeMap::from([(
+        "experiments/housing.json".to_owned(),
+        session.read_set()["experiments/housing.json"].clone(),
+    )]);
+    let spec = JobSpec::new(
+        JobKind::SteadyHeat,
+        read,
+        serde_json::json!({ "experiment": "housing" }),
+    );
+    let result = match session
+        .run_local(spec, |inputs| {
+            assert!(inputs.contains_key("experiments/housing.json"));
+            Ok(JobKind::SteadyHeat
+                .outputs()
+                .iter()
+                .map(|name| ((*name).to_owned(), b"insulated body within limits\n".to_vec()))
+                .collect())
+        })
+        .expect("the native alternative solves")
+    {
+        Local::Landed(Landed::Current { result }) => result,
+        other => panic!("the alternative lands current, got {other:?}"),
+    };
+    record(&mut session, result);
     let adopted = scratch.path().join("Head-adopted.ailuros");
     match session
         .save_revision(&adopted, Expectation::absent())

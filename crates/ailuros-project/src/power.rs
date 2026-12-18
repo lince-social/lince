@@ -31,7 +31,13 @@
 //! the layer and via data of 11. Each traced path is kept as a derived member ([`saved`]) that
 //! 13 can select as an experiment's parasitics. An experiment keeps its timing limits and source
 //! schedule beside its recipe ([`schedule`]).
+//!
+//! **Every supply and return is accounted for** ([`account`]): from an external supply or a
+//! removable battery through converters, connectors and conductors to each load, with usable
+//! energy, conversion losses, idle draw, startup peaks, temperature dependence and limits, each
+//! with its evidence, and every unknown limit kept visible.
 
+pub mod account;
 pub mod board;
 pub mod record;
 pub mod route;

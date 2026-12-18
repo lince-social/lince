@@ -29,6 +29,15 @@
 //!
 //! **An experiment keeps its timing limits and source schedule** ([`schedule`]): beside its recipe,
 //! with each link's rise against its limit and the schedule's energy.
+//!
+//! **Every supply and return is accounted for** ([`account_in`]). `State removable battery`
+//! makes the source a battery; `Set … source limits` states its current limit and usable energy;
+//! `State … converter` states a regulator or switching module between the source and its loads;
+//! `Set … load draws` states the selected load's idle draw and startup peak. Each figure carries
+//! its basis and source, and the temperature factors typed beside it, with their own source.
+//! `Account for every supply and return`, at the typed ambient, follows power from the source
+//! through every converter, connector and conductor to each load; `Power tree`, `Energy and
+//! losses`, `Limits` and `Unknown` show the result, an unknown limit said as unknown.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -37,8 +46,12 @@ use std::sync::Arc;
 
 use lince_ailuros_project::check::Status;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
+use lince_ailuros_project::power::account::{self, Account};
 use lince_ailuros_project::power::board::{self, BoardInput};
-use lince_ailuros_project::power::record::{self, ConductorKind, Pin, PowerRecord, Stated};
+use lince_ailuros_project::power::record::{
+    self, ConductorKind, Converter, ConverterKind, Figure, Pin, PowerRecord, SourceKind, Stated,
+    Thermal,
+};
 use lince_ailuros_project::power::route::{self, Compiled};
 use lince_ailuros_project::power::saved::{self, SavedPath};
 use lince_ailuros_project::power::schedule::{self, ExperimentPower, TimingLimit};
@@ -233,9 +246,22 @@ fn selected_pin(session: &Session, key: &ObjectKey) -> Result<Pin, String> {
     }
 }
 
-/// States the supply: its leads and voltage, with where the voltage was read.
+/// States an external supply: its leads and voltage, with where the voltage was read.
 pub(crate) fn state_supply(
     session: &mut Session,
+    plus: &str,
+    minus: &str,
+    volts: f64,
+    source: &str,
+) -> Result<String, String> {
+    state_source(session, SourceKind::External, plus, minus, volts, source)
+}
+
+/// States the source, an external supply or a removable battery: its leads and voltage, with
+/// where the voltage was read.
+pub(crate) fn state_source(
+    session: &mut Session,
+    kind: SourceKind,
     plus: &str,
     minus: &str,
     volts: f64,
@@ -248,10 +274,14 @@ pub(crate) fn state_supply(
     );
     let said = {
         let s = power
-            .set_supply(plus, minus, volts, source)
+            .set_source(kind, plus, minus, volts, source)
             .map_err(|e| e.to_string())?;
         format!(
-            "Supply stated: {} V from {} back to {} ({}, revision {}).",
+            "{} stated: {} V from {} back to {} ({}, revision {}).",
+            match s.kind {
+                SourceKind::External => "Supply",
+                SourceKind::Battery => "Removable battery",
+            },
             s.volts,
             s.plus.label(),
             s.minus.label(),
@@ -291,6 +321,139 @@ pub(crate) fn state_load(
     };
     stage(session, record::PATH, power.bytes().map_err(|e| e.to_string())?, "State load")?;
     Ok(said)
+}
+
+/// States the source's current limit and a battery's usable energy; `None` keeps what is stated.
+pub(crate) fn set_source_limits_in(
+    session: &mut Session,
+    max_amps: Option<Figure>,
+    usable_wh: Option<Figure>,
+) -> Result<String, String> {
+    let mut power = power_of(session)?;
+    let said = {
+        let s = power
+            .set_source_limits(max_amps, usable_wh)
+            .map_err(|e| e.to_string())?;
+        let or_unknown = |f: &Option<Figure>, unit: &str| {
+            f.as_ref()
+                .map_or_else(|| "unknown".to_owned(), |f| f.text(unit))
+        };
+        format!(
+            "{} limits stated (revision {}): current at most {}; usable energy {}.",
+            s.kind.label(),
+            s.revision,
+            or_unknown(&s.max_amps, "A"),
+            match s.kind {
+                SourceKind::External => "none, it stores no energy".to_owned(),
+                SourceKind::Battery => or_unknown(&s.usable_wh, "Wh"),
+            }
+        )
+    };
+    let bytes = power.bytes().map_err(|e| e.to_string())?;
+    stage(session, record::PATH, bytes, "Set source limits")?;
+    Ok(said)
+}
+
+/// States a converter between the source and its loads.
+pub(crate) fn state_converter_in(
+    session: &mut Session,
+    converter: Converter,
+) -> Result<String, String> {
+    let mut power = power_of(session)?;
+    let said = {
+        let c = power.set_converter(converter).map_err(|e| e.to_string())?;
+        format!(
+            "Converter {} stated ({} {} V, revision {}): in at {} back by {}, out at {} back by              {}; efficiency {}.",
+            c.part,
+            c.kind.label(),
+            c.volts,
+            c.revision,
+            c.input.label(),
+            c.input_return.label(),
+            c.output.label(),
+            c.output_return.label(),
+            c.efficiency
+                .as_ref()
+                .map_or_else(|| "follows from its input voltage".to_owned(), |e| e.text(""))
+        )
+    };
+    let bytes = power.bytes().map_err(|e| e.to_string())?;
+    stage(session, record::PATH, bytes, "State converter")?;
+    Ok(said)
+}
+
+/// States `part`'s idle draw and startup peak; `None` keeps what is stated.
+pub(crate) fn set_load_draws_in(
+    session: &mut Session,
+    part: &str,
+    idle_amps: Option<Figure>,
+    startup_amps: Option<Figure>,
+) -> Result<String, String> {
+    let mut power = power_of(session)?;
+    let said = {
+        let l = power
+            .set_load_draws(part, idle_amps, startup_amps)
+            .map_err(|e| e.to_string())?;
+        let or_unknown = |f: &Option<Figure>| {
+            f.as_ref()
+                .map_or_else(|| "unknown".to_owned(), |f| f.text("A"))
+        };
+        format!(
+            "Load {part} (revision {}): idle {}; startup peak {}.",
+            l.revision,
+            or_unknown(&l.idle_amps),
+            or_unknown(&l.startup_amps)
+        )
+    };
+    let bytes = power.bytes().map_err(|e| e.to_string())?;
+    stage(session, record::PATH, bytes, "Set load draws")?;
+    Ok(said)
+}
+
+/// Every supply and return of `session`'s bench, followed from its source, with each figure read
+/// at `ambient_c` °C when one is given.
+pub(crate) fn account_in(session: &Session, ambient_c: Option<f64>) -> Result<Account, String> {
+    let power = power_of(session)?;
+    let (layout, contacts) =
+        circuit::bench(session)?.ok_or("the project has no bench to follow power through")?;
+    account::account(session.project(), &layout, &contacts, &power, ambient_c)
+        .map_err(|e| e.to_string())
+}
+
+/// A temperature table typed beside a figure, or none when its factors are left empty.
+fn thermal_of(factors: &str, source: &str) -> Result<Option<Thermal>, String> {
+    if factors.trim().is_empty() {
+        return Ok(None);
+    }
+    record::parse_thermal(factors, source)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+/// A typed figure times `scale`, with its evidence and temperature table; none when left empty.
+fn figure_of(
+    text: &str,
+    name: &str,
+    scale: f64,
+    stated: (Stated, &str),
+    thermal: &Option<Thermal>,
+) -> Result<Option<Figure>, String> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Figure::new(
+        number(text, name)? * scale,
+        stated,
+        thermal.clone(),
+    )))
+}
+
+/// The ambient typed for the account, or none when left empty.
+fn ambient_of(text: &str) -> Result<Option<f64>, String> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    number(text, "Ambient (°C)").map(Some)
 }
 
 /// The board `session` holds, when it places `part`: its member path, parsed file and revision.
@@ -776,6 +939,107 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             done(w, &v, &shared, said);
         });
     }
+    {
+        let v = view.clone();
+        look::button(w, row, "State removable battery", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let said = number(&look::field_text(w, volts), "Supply (V)").and_then(|volts| {
+                state_source(
+                    &mut shared.session.borrow_mut(),
+                    SourceKind::Battery,
+                    &look::field_text(w, plus),
+                    &look::field_text(w, minus),
+                    volts,
+                    &look::field_text(w, supply_source),
+                )
+            });
+            done(w, &v, &shared, said);
+        });
+    }
+
+    // The source's limits. The temperature factors apply to each figure typed in this press;
+    // a figure left empty keeps what is stated.
+    let row = look::wrap_row(w, section);
+    let max_amps = field(w, row, "Source current limit (A)", "", 70.);
+    let usable = field(w, row, "Usable energy (Wh)", "", 70.);
+    let limits_source = field(w, row, "Limits source", "", 160.);
+    let limits_factors = field(w, row, "Temperature factors", "", 160.);
+    let limits_thermal = field(w, row, "Temperature source", "", 160.);
+    for (label, basis) in [
+        ("Set measured source limits", Stated::Measured),
+        ("Set estimated source limits", Stated::Estimated),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = [max_amps, usable, limits_source, limits_factors, limits_thermal]
+                .map(|f| look::field_text(w, f));
+            let said = limits_here(&shared, basis, &typed);
+            done(w, &v, &shared, said);
+        });
+    }
+
+    // A converter between the source and its loads.
+    let row = look::wrap_row(w, section);
+    let converter_fields = [
+        ("Converter", 60.),
+        ("Converter input", 60.),
+        ("Input return", 60.),
+        ("Converter output", 60.),
+        ("Output return", 60.),
+        ("Output (V)", 50.),
+        ("Efficiency (%) (empty: linear)", 60.),
+        ("Converter idle draw (A)", 60.),
+        ("Converter startup peak (A)", 60.),
+        ("Output limit (A)", 60.),
+        ("Converter source", 160.),
+        ("Converter temperature factors", 160.),
+        ("Converter temperature source", 160.),
+    ]
+    .map(|(name, width)| field(w, row, name, "", width));
+    for (label, basis) in [
+        ("State measured converter", Stated::Measured),
+        ("State estimated converter", Stated::Estimated),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = converter_fields.map(|f| look::field_text(w, f));
+            let said = converter_here(&shared, basis, &typed);
+            done(w, &v, &shared, said);
+        });
+    }
+
+    // The selected load's idle draw and startup peak.
+    let row = look::wrap_row(w, section);
+    let draw_fields = [
+        ("Idle draw (A)", 60.),
+        ("Startup peak (A)", 60.),
+        ("Draw source", 160.),
+        ("Draw temperature factors", 160.),
+        ("Draw temperature source", 160.),
+    ]
+    .map(|(name, width)| field(w, row, name, "", width));
+    for (label, basis) in [
+        ("Set measured load draws", Stated::Measured),
+        ("Set estimated load draws", Stated::Estimated),
+    ] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = draw_fields.map(|f| look::field_text(w, f));
+            let said = draws_here(&shared, basis, &typed);
+            done(w, &v, &shared, said);
+        });
+    }
 
     // A load, at the selected pin.
     let row = look::wrap_row(w, section);
@@ -950,6 +1214,108 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Arc::from(experiment_line(&shared.session.borrow(), &id))
         });
     }
+
+    // Every supply and return, followed from the source.
+    let row = look::wrap_row(w, section);
+    let ambient = field(w, row, "Ambient (°C)", "", 50.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Account for every supply and return", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let said = ambient_of(&look::field_text(w, ambient))
+                .and_then(|t| account_in(&shared.session.borrow(), t))
+                .map(|a| format!("Accounted: {}", a.energy_line()));
+            done(w, &v, &shared, said);
+        });
+    }
+    let accounted = |w: &mut World, name: &str, line: fn(&Account) -> String| {
+        let v = view.clone();
+        look::status(w, section, name, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let said = ambient_of(&look::field_text(w, ambient))
+                .and_then(|t| account_in(&shared.session.borrow(), t));
+            match said {
+                Ok(a) => Arc::from(line(&a)),
+                Err(why) => Arc::from(format!("not accounted: {why}")),
+            }
+        });
+    };
+    accounted(w, "Power tree", Account::tree_line);
+    accounted(w, "Energy and losses", Account::energy_line);
+    accounted(w, "Limits", Account::limits_line);
+    accounted(w, "Unknown", Account::unknown_line);
+}
+
+/// `Set … source limits` from the typed current limit, usable energy, source and temperature
+/// table.
+fn limits_here(
+    shared: &Shared,
+    basis: Stated,
+    [max_amps, usable, source, factors, thermal]: &[String; 5],
+) -> Result<String, String> {
+    let thermal = thermal_of(factors, thermal)?;
+    let stated = (basis, source.as_str());
+    let max_amps = figure_of(max_amps, "Source current limit (A)", 1.0, stated, &thermal)?;
+    let usable = figure_of(usable, "Usable energy (Wh)", 1.0, stated, &thermal)?;
+    if max_amps.is_none() && usable.is_none() {
+        return Err("Type a current limit or a usable energy to state.".to_owned());
+    }
+    set_source_limits_in(&mut shared.session.borrow_mut(), max_amps, usable)
+}
+
+/// `State … converter` from the typed part, pins, voltage, efficiency, figures and evidence.
+fn converter_here(shared: &Shared, basis: Stated, typed: &[String; 13]) -> Result<String, String> {
+    let [part, input, input_return, output, output_return, volts, efficiency, idle, startup, max, source, factors, thermal] =
+        typed;
+    let thermal = thermal_of(factors, thermal)?;
+    let stated = (basis, source.as_str());
+    let pin = |text: &str| Pin::parse(text).map_err(|e| e.to_string());
+    let efficiency = figure_of(efficiency, "Efficiency (%)", 0.01, stated, &thermal)?;
+    let converter = Converter {
+        part: part.trim().to_owned(),
+        kind: if efficiency.is_some() {
+            ConverterKind::Switching
+        } else {
+            ConverterKind::Linear
+        },
+        input: pin(input)?,
+        input_return: pin(input_return)?,
+        output: pin(output)?,
+        output_return: pin(output_return)?,
+        volts: number(volts, "Output (V)")?,
+        efficiency,
+        idle_amps: figure_of(idle, "Converter idle draw (A)", 1.0, stated, &thermal)?,
+        startup_amps: figure_of(startup, "Converter startup peak (A)", 1.0, stated, &thermal)?,
+        max_amps: figure_of(max, "Output limit (A)", 1.0, stated, &thermal)?,
+        source: source.clone(),
+        revision: 0,
+    };
+    state_converter_in(&mut shared.session.borrow_mut(), converter)
+}
+
+/// `Set … load draws` at the selected pin, from the typed idle draw, startup peak and evidence.
+fn draws_here(
+    shared: &Shared,
+    basis: Stated,
+    [idle, startup, source, factors, thermal]: &[String; 5],
+) -> Result<String, String> {
+    let selected = shared
+        .selected()
+        .ok_or("Select a load's pin on the sheet, or the contact its lead is in.")?;
+    let part = selected_pin(&shared.session.borrow(), &selected.key)?.part;
+    let thermal = thermal_of(factors, thermal)?;
+    let stated = (basis, source.as_str());
+    let idle = figure_of(idle, "Idle draw (A)", 1.0, stated, &thermal)?;
+    let startup = figure_of(startup, "Startup peak (A)", 1.0, stated, &thermal)?;
+    if idle.is_none() && startup.is_none() {
+        return Err("Type an idle draw or a startup peak to state.".to_owned());
+    }
+    set_load_draws_in(&mut shared.session.borrow_mut(), &part, idle, startup)
 }
 
 /// `State load` at the selected pin, from the typed return pin, demand, least rail voltage and
@@ -1141,6 +1507,11 @@ mod tests {
     /// A project of the builder's own with the six-strip bench of [`CONTACTS`] staged, and the
     /// supply stated at J1.1 and J1.2.
     fn bench_project() -> Session {
+        bench_project_with(CONTACTS)
+    }
+
+    /// As [`bench_project`], with the contact table `table`.
+    fn bench_project_with(table: &str) -> Session {
         let (mut session, _) =
             Session::new_project("Divider", Seed::Experiment).expect("a project");
         let mut layout = LayoutDoc::strips("power", 6, "ABCDE", 2_540_000).unwrap();
@@ -1157,7 +1528,7 @@ mod tests {
             .stage_source("bench/layout.json", layout.write().unwrap(), source)
             .unwrap();
         session
-            .stage_source("bench/contacts.csv", CONTACTS.as_bytes().to_vec(), source)
+            .stage_source("bench/contacts.csv", table.as_bytes().to_vec(), source)
             .unwrap();
         state_supply(&mut session, "J1.1", "J1.2", 5.0, "bench supply display").unwrap();
         session
@@ -1452,5 +1823,132 @@ mod tests {
         assert!(traced.open.is_none());
         assert_eq!(traced.path.verdict(), Status::Passed);
         assert!(round_line(&traced).contains("4.8000 V at the load"));
+    }
+
+    /// 12, "Follow power from an external supply or removable battery through converters,
+    /// connectors, conductors and return paths to each load. Capture usable energy, conversion
+    /// losses, idle draw, startup peaks, temperature dependence and source limits with their
+    /// evidence. Keep unknown limits visible."
+    ///
+    /// The builder's route on their own bench: State supply, then State removable battery at the
+    /// same leads; Set measured source limits with a temperature table; a measured resistance
+    /// for each contact and jumper; State load at U1 and U3; State measured converter U2, a
+    /// switching module of 90 % efficiency and 2 mA idle draw; Set measured load draws at U1;
+    /// then Account for every supply and return at 25 °C.
+    ///
+    /// Worked by hand with Kirchhoff's laws (every contact and jumper 10 mΩ, the battery 5 V, U1
+    /// 0.5 A, U3 0.2 A at U2's 3.3 V). U2's input current x and voltage meet where
+    /// `V = 4.962 − 0.1·x` (the shared supply A1, B1, W1, B3 and return B5, W2, B6, A6 carry
+    /// 0.5 + x; D3 carries x; D5 carries x − 0.2) and `x = 3.3·0.2 / (0.9·V) + 0.002`: the
+    /// smaller root of `0.1·x² − 4.9622·x + (0.009924 + 0.66/0.9) = 0`.
+    #[test]
+    fn follow_power_from_a_battery_through_a_converter_to_each_load() {
+        let table = format!("{CONTACTS}U2,1,D3\nU2,2,D5\nU2,3,D4\nU3,1,E4\nU3,2,E5\n");
+        let mut session = bench_project_with(&table);
+        for hole in [
+            "A1", "B1", "B3", "C3", "D3", "C5", "D5", "B5", "B6", "A6", "D4", "E4", "E5",
+        ] {
+            set_contact(&mut session, hole, 0.01, Stated::Measured, "four-wire meter").unwrap();
+        }
+        for part in ["W1", "W2"] {
+            set_conductor_in(&mut session, part, None, 0.01, MEASURED).unwrap();
+        }
+        let u1 = selected_pin(&session, &contact("C3")).unwrap();
+        state_load(&mut session, u1, "U1.2", 0.5, None, "datasheet").unwrap();
+        let u3 = selected_pin(&session, &contact("E4")).unwrap();
+        state_load(&mut session, u3, "U3.2", 0.2, Some(3.2), "datasheet").unwrap();
+
+        // An external supply stores nothing that runs out.
+        let a = account_in(&session, None).unwrap();
+        assert!(a.energy_line().contains("an external supply stores no energy"));
+        // U3's supply pin is on strip 4, which no source reaches until U2 is stated.
+        assert!(close(a.source_amps, 0.5));
+        assert!(a.unfed.iter().any(|(part, _)| part == "U3"));
+
+        let said = state_source(
+            &mut session,
+            SourceKind::Battery,
+            "J1.1",
+            "J1.2",
+            5.0,
+            "pack label",
+        );
+        assert!(said.unwrap().starts_with("Removable battery stated: 5 V"));
+        let thermal = thermal_of("0 C 0.8, 25 C 1", "pack datasheet, fig. 3").unwrap();
+        let stated = (Stated::Measured, "pack datasheet");
+        let max = figure_of("1.5", "Source current limit (A)", 1.0, stated, &None).unwrap();
+        let usable = figure_of("10", "Usable energy (Wh)", 1.0, stated, &thermal).unwrap();
+        set_source_limits_in(&mut session, max, usable).unwrap();
+        let stated = (Stated::Measured, "module datasheet");
+        let pin = |label: &str| Pin::parse(label).unwrap();
+        let converter = Converter {
+            part: "U2".to_owned(),
+            kind: ConverterKind::Switching,
+            input: pin("U2.1"),
+            input_return: pin("U2.2"),
+            output: pin("U2.3"),
+            output_return: pin("U2.2"),
+            volts: 3.3,
+            efficiency: figure_of("90", "Efficiency (%)", 0.01, stated, &None).unwrap(),
+            idle_amps: figure_of("0.002", "idle", 1.0, stated, &None).unwrap(),
+            startup_amps: None,
+            max_amps: None,
+            source: "module datasheet".to_owned(),
+            revision: 0,
+        };
+        let said = state_converter_in(&mut session, converter).unwrap();
+        assert!(said.contains("switching 3.3 V"), "{said}");
+        let idle = figure_of("0.01", "Idle draw (A)", 1.0, stated, &None).unwrap();
+        let start = figure_of("1.2", "Startup peak (A)", 1.0, stated, &None).unwrap();
+        set_load_draws_in(&mut session, "U1", idle, start).unwrap();
+
+        let a = account_in(&session, Some(25.0)).unwrap();
+        let p = 3.3 * 0.2 / 0.9;
+        let b = 4.9622_f64;
+        let x = (b - (b * b - 0.4 * (0.009924 + p)).sqrt()) / 0.2;
+        let v_in = 4.962 - 0.1 * x;
+        let u2 = &a.converters[0];
+        assert!(close(u2.in_amps, x) && close(u2.in_volts, v_in), "{x} {v_in} {u2:?}");
+        assert!(close(u2.loss_w, v_in * x - 0.66));
+        assert!(close(u2.idle_w.unwrap(), v_in * 0.002));
+        assert!(close(a.source_amps, 0.5 + x));
+        assert!(close(a.source_watts, 5.0 * (0.5 + x)));
+        let load = |part: &str| a.loads.iter().find(|l| l.part == part).unwrap();
+        assert!(close(load("U1").volts, 5.0 - 0.08 * (0.5 + x) - 0.02 * 0.5));
+        assert!(close(load("U3").volts, 3.294 + 0.01 * (x - 0.2)));
+        assert_eq!(load("U3").chain, ["U2 (switching 3.3 V)", "removable battery J1"]);
+        // At 25 °C the pack's table gives all of its 10 Wh.
+        assert!(close(a.usable_j.unwrap(), 36_000.0));
+        assert!(close(a.runtime_s.unwrap(), 36_000.0 / (5.0 * (0.5 + x))));
+        // What is not stated stays visible: U3's draws, U2's peak and limit, U1's least rail.
+        let energy = a.energy_line();
+        assert!(energy.contains("idle at the source unknown until U3's idle draw"), "{energy}");
+        assert!(energy.contains("startup peak at the source unknown until U2's startup peak, \
+                                 U3's startup peak"), "{energy}");
+        let limits = a.limits_line();
+        assert!(limits.contains("U1 rail: 4.9") && limits.contains("U2 output current"), "{limits}");
+        assert!(limits.contains("against at most 1.5 A (pack datasheet)"), "{limits}");
+        assert!(limits.contains("U3 rail: 3.2") && limits.contains("against at least 3.2 V"));
+        let unknown = a.unknown_line();
+        for said in [
+            "U1 rail: its limit is unknown",
+            "U2 output current: its limit is unknown",
+            "removable battery J1's current limit: its temperature dependence is unknown",
+        ] {
+            assert!(unknown.contains(said), "{said} in {unknown}");
+        }
+        assert!(a.tree_line().contains("U3 ← U2 (switching 3.3 V) ← removable battery J1"));
+
+        // Saved with the project: the record reads back with every figure and its evidence.
+        let kept = PowerRecord::read(session.bytes_of(record::PATH)).unwrap();
+        let supply = kept.supply.as_ref().unwrap();
+        assert_eq!(supply.kind, SourceKind::Battery);
+        assert_eq!(supply.usable_wh.as_ref().unwrap().temperature, thermal);
+        assert!(close(kept.converter("U2").unwrap().efficiency.as_ref().unwrap().value, 0.9));
+        assert_eq!(kept.load_of("U1").unwrap().startup_amps.as_ref().unwrap().value, 1.2);
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
     }
 }

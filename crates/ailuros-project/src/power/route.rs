@@ -342,12 +342,12 @@ pub fn route(
 }
 
 /// The revision a contact's stated resistance is taken at.
-fn revision(hole: &str, n: u32) -> RevisionId {
+pub(crate) fn revision(hole: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} contact {hole} revision {n}", super::record::PATH))
 }
 
 /// The revision a jumper's or cable's stated resistance is taken at.
-fn conductor_revision(part: &str, n: u32) -> RevisionId {
+pub(crate) fn conductor_revision(part: &str, n: u32) -> RevisionId {
     RevisionId(format!("{} conductor {part} revision {n}", super::record::PATH))
 }
 

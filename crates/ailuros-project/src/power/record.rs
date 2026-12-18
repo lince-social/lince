@@ -11,7 +11,17 @@
 //! - **each jumper's and cable's resistance** ([`Conductor`]): a bench jumper by the part its two
 //!   contact rows use, or a cable that carries one of the supply's leads;
 //! - **routed copper replaced by a measured or extracted value** ([`CopperOhms`]), by the board
-//!   and the identity the board stores for the track or via.
+//!   and the identity the board stores for the track or via;
+//! - **what the source is and its limits** ([`SourceKind`]): an external supply or a removable
+//!   battery, the most current it may deliver and a battery's usable energy;
+//! - **each converter** ([`Converter`]) between the source and a load: its input and output pins,
+//!   the voltage it holds, its efficiency, idle draw, startup peak and output limit;
+//! - **each load's idle draw and startup peak** beside its active demand.
+//!
+//! A figure that is not a resistance ([`Figure`]) carries its evidence — measured or estimated,
+//! and where it came from — and, when stated, how it changes with temperature ([`Thermal`]),
+//! with that table's own evidence. A figure nobody stated is `None`: an unknown limit, kept
+//! visible by [`super::account`] rather than read as zero or as no limit.
 //!
 //! Every value carries where it came from and its own revision, bumped each time it is changed,
 //! so a prediction names the exact values it rests on. Nothing here is inferred: a contact with no
@@ -83,7 +93,216 @@ impl Stated {
     }
 }
 
-/// The external supply: where its two leads are and its open-circuit voltage.
+/// The most points one temperature table may state.
+const MAX_POINTS: usize = 32;
+
+/// One point of a temperature table: at `celsius`, the figure is its stated value times `factor`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TempPoint {
+    pub celsius: f64,
+    pub factor: f64,
+}
+
+/// How a figure changes with temperature, with where the table came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thermal {
+    /// In rising temperature.
+    pub points: Vec<TempPoint>,
+    pub source: String,
+}
+
+impl Thermal {
+    /// The factor at `celsius`, straight between the two stated points around it. `None` outside
+    /// the stated range: the table says nothing there, so the figure is unknown there.
+    pub fn factor(&self, celsius: f64) -> Option<f64> {
+        let first = self.points.first()?;
+        let last = self.points.last()?;
+        if !(celsius >= first.celsius && celsius <= last.celsius) {
+            return None;
+        }
+        if let Some(exact) = self.points.iter().find(|p| p.celsius == celsius) {
+            return Some(exact.factor);
+        }
+        self.points.windows(2).find_map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            (celsius > a.celsius && celsius < b.celsius).then(|| {
+                a.factor + (b.factor - a.factor) * (celsius - a.celsius) / (b.celsius - a.celsius)
+            })
+        })
+    }
+
+    /// The table in a builder's words: `0 °C ×0.8, 25 °C ×1 (datasheet fig. 7)`.
+    pub fn text(&self) -> String {
+        let points: Vec<String> = self
+            .points
+            .iter()
+            .map(|p| format!("{} °C ×{}", p.celsius, p.factor))
+            .collect();
+        format!("{} ({})", points.join(", "), self.source)
+    }
+
+    fn validate(&self, what: &str) -> Result<(), Error> {
+        if self.points.is_empty() || self.points.len() > MAX_POINTS {
+            return Err(refuse(format!(
+                "{what}: a temperature table states 1 to {MAX_POINTS} points"
+            )));
+        }
+        for pair in self.points.windows(2) {
+            if !(pair[0].celsius < pair[1].celsius) {
+                return Err(refuse(format!(
+                    "{what}: a temperature table rises, each temperature once"
+                )));
+            }
+        }
+        for p in &self.points {
+            let sane = p.celsius.is_finite() && (-273.15..=1000.0).contains(&p.celsius);
+            if !sane || !(p.factor.is_finite() && p.factor > 0.0) {
+                return Err(refuse(format!(
+                    "{what}: {} °C ×{} is not a temperature and a positive factor",
+                    p.celsius, p.factor
+                )));
+            }
+        }
+        source_text(&self.source).map(|_| ())
+    }
+}
+
+/// A temperature table typed as `0 C 0.8, 25 C 1, 45 C 0.95`: points separated by commas, each a
+/// temperature in °C (`C` or `°C`) and the factor the stated value is multiplied by there.
+pub fn parse_thermal(text: &str, source: &str) -> Result<Thermal, Error> {
+    let points = text
+        .split(',')
+        .filter(|part| !part.trim().is_empty())
+        .map(|part| {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            let [celsius, "C" | "°C", factor] = words.as_slice() else {
+                return Err(refuse(format!(
+                    "{:?} is not a temperature point: write a temperature and a factor, such as \
+                     0 C 0.8",
+                    part.trim()
+                )));
+            };
+            let number = |s: &str| {
+                s.parse::<f64>()
+                    .map_err(|_| refuse(format!("{s} is not a number")))
+            };
+            Ok(TempPoint {
+                celsius: number(celsius)?,
+                factor: number(factor)?,
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let thermal = Thermal {
+        points,
+        source: source_text(source)?,
+    };
+    thermal.validate("the table")?;
+    Ok(thermal)
+}
+
+/// A stated figure that is not a resistance, with its evidence: a current, an energy, an
+/// efficiency.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Figure {
+    /// In the unit the field that holds it names.
+    pub value: f64,
+    pub basis: Stated,
+    /// Where it came from: the meter, the datasheet, the estimate.
+    pub source: String,
+    /// How it changes with temperature; `None` when nobody stated it, which is unknown.
+    #[serde(default)]
+    pub temperature: Option<Thermal>,
+}
+
+impl Figure {
+    /// A figure with its evidence and, when stated, its temperature table.
+    pub fn new(value: f64, (basis, source): (Stated, &str), temperature: Option<Thermal>) -> Figure {
+        Figure {
+            value,
+            basis,
+            source: source.trim().to_owned(),
+            temperature,
+        }
+    }
+
+    /// The figure at `ambient` °C.
+    ///
+    /// With no ambient it is the stated value. With an ambient inside its table it is the
+    /// stated value times the table's factor there. With an ambient and no table the stated value
+    /// is answered with a note saying its temperature dependence is unknown. With an ambient
+    /// outside its table it is unknown: `Err` says why.
+    pub fn at(&self, ambient: Option<f64>, what: &str) -> Result<(f64, Option<String>), String> {
+        let Some(celsius) = ambient else {
+            return Ok((self.value, None));
+        };
+        match &self.temperature {
+            None => Ok((
+                self.value,
+                Some(format!(
+                    "{what}: its temperature dependence is unknown, so its stated value is used \
+                     at {celsius} °C"
+                )),
+            )),
+            Some(table) => table.factor(celsius).map(|f| (self.value * f, None)).ok_or_else(|| {
+                format!(
+                    "{what} is unknown at {celsius} °C: its temperature table covers {} °C to {} \
+                     °C",
+                    table.points.first().map_or(f64::NAN, |p| p.celsius),
+                    table.points.last().map_or(f64::NAN, |p| p.celsius)
+                )
+            }),
+        }
+    }
+
+    /// The figure with its evidence, in a builder's words.
+    pub fn text(&self, unit: &str) -> String {
+        let basis = match self.basis {
+            Stated::Measured => "measured",
+            Stated::Estimated => "estimated",
+        };
+        let temperature = self.temperature.as_ref().map_or_else(
+            || "temperature dependence unknown".to_owned(),
+            |t| format!("with temperature {}", t.text()),
+        );
+        format!("{} {unit} ({basis}, {}; {temperature})", self.value, self.source)
+    }
+
+    fn validate(&self, what: &str) -> Result<(), Error> {
+        if !(self.value.is_finite() && self.value >= 0.0) {
+            return Err(refuse(format!("{what}: {} is not a figure", self.value)));
+        }
+        source_text(&self.source)?;
+        if let Some(table) = &self.temperature {
+            table.validate(what)?;
+        }
+        Ok(())
+    }
+}
+
+/// What the source of a bench is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SourceKind {
+    /// A bench supply or an adapter: it stores no energy of its own.
+    #[default]
+    External,
+    /// A removable battery: its usable energy runs out.
+    Battery,
+}
+
+impl SourceKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            SourceKind::External => "external supply",
+            SourceKind::Battery => "removable battery",
+        }
+    }
+}
+
+/// The source: where its two leads are, its open-circuit voltage and its limits.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Supply {
@@ -93,6 +312,65 @@ pub struct Supply {
     pub minus: Pin,
     pub volts: f64,
     /// Where the voltage was read: a datasheet, a meter, a setting.
+    pub source: String,
+    pub revision: u32,
+    /// An external supply or a removable battery.
+    #[serde(default)]
+    pub kind: SourceKind,
+    /// The most current it may deliver, amperes; `None` is an unknown limit.
+    #[serde(default)]
+    pub max_amps: Option<Figure>,
+    /// A battery's usable energy, watt-hours; `None` is unknown. An external supply has none.
+    #[serde(default)]
+    pub usable_wh: Option<Figure>,
+}
+
+/// How a converter turns its input into its output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConverterKind {
+    /// A linear regulator: its input current is its output current plus its idle draw.
+    Linear,
+    /// A switching converter: its input power is its output power over its efficiency, plus its
+    /// idle draw.
+    Switching,
+}
+
+impl ConverterKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ConverterKind::Linear => "linear",
+            ConverterKind::Switching => "switching",
+        }
+    }
+}
+
+/// One converter between the source and a load: a regulator or a switching module.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Converter {
+    /// Its part; every one of its four pins is a pin of this part.
+    pub part: String,
+    pub kind: ConverterKind,
+    pub input: Pin,
+    pub input_return: Pin,
+    pub output: Pin,
+    pub output_return: Pin,
+    /// The voltage it holds between its output and its output return, volts.
+    pub volts: f64,
+    /// A switching converter's efficiency, a fraction of one. A linear one has none.
+    #[serde(default)]
+    pub efficiency: Option<Figure>,
+    /// What it draws at its input with nothing at its output, amperes; `None` is unknown.
+    #[serde(default)]
+    pub idle_amps: Option<Figure>,
+    /// Its own input peak as it starts, amperes, beside what its loads add; `None` is unknown.
+    #[serde(default)]
+    pub startup_amps: Option<Figure>,
+    /// The most current its output may deliver, amperes; `None` is an unknown limit.
+    #[serde(default)]
+    pub max_amps: Option<Figure>,
+    /// Where the output voltage came from.
     pub source: String,
     pub revision: u32,
 }
@@ -173,6 +451,12 @@ pub struct Load {
     pub min_volts: Option<f64>,
     pub source: String,
     pub revision: u32,
+    /// What it draws while idle, amperes; `None` is unknown.
+    #[serde(default)]
+    pub idle_amps: Option<Figure>,
+    /// Its peak as it starts, amperes; `None` is unknown.
+    #[serde(default)]
+    pub startup_amps: Option<Figure>,
 }
 
 /// `bench/power.json`.
@@ -194,6 +478,9 @@ pub struct PowerRecord {
     /// In board and identity order.
     #[serde(default)]
     pub copper: Vec<CopperOhms>,
+    /// In part order.
+    #[serde(default)]
+    pub converters: Vec<Converter>,
 }
 
 impl Default for PowerRecord {
@@ -205,6 +492,7 @@ impl Default for PowerRecord {
             loads: Vec::new(),
             conductors: Vec::new(),
             copper: Vec::new(),
+            converters: Vec::new(),
         }
     }
 }
@@ -264,8 +552,14 @@ impl PowerRecord {
     /// Every value is finite and of its sign, every row names what it is about once, and every
     /// value cites a source.
     pub fn validate(&self) -> Result<(), Error> {
-        if [self.contacts.len(), self.loads.len(), self.conductors.len(), self.copper.len()]
-            .into_iter()
+        if [
+            self.contacts.len(),
+            self.loads.len(),
+            self.conductors.len(),
+            self.copper.len(),
+            self.converters.len(),
+        ]
+        .into_iter()
             .any(|n| n > MAX_ROWS)
         {
             return Err(refuse(format!(
@@ -282,6 +576,20 @@ impl PowerRecord {
                 ));
             }
             source_text(&s.source)?;
+            if let Some(max) = &s.max_amps {
+                max.validate("the source's current limit")?;
+            }
+            match (s.kind, &s.usable_wh) {
+                (SourceKind::External, Some(_)) => {
+                    return Err(refuse(
+                        "an external supply stores no energy of its own; state a removable \
+                         battery to give a usable energy"
+                            .to_owned(),
+                    ));
+                }
+                (_, Some(energy)) => energy.validate("the battery's usable energy")?,
+                (_, None) => (),
+            }
         }
         let mut holes = std::collections::BTreeSet::new();
         for c in &self.contacts {
@@ -328,6 +636,11 @@ impl PowerRecord {
                 )));
             }
             source_text(&l.source)?;
+            for (figure, what) in [(&l.idle_amps, "idle draw"), (&l.startup_amps, "startup peak")] {
+                if let Some(figure) = figure {
+                    figure.validate(&format!("load {}: its {what}", l.supply.part))?;
+                }
+            }
         }
         let mut names = std::collections::BTreeSet::new();
         for c in &self.conductors {
@@ -376,7 +689,157 @@ impl PowerRecord {
             }
             source_text(&c.source)?;
         }
+        let mut converters = std::collections::BTreeSet::new();
+        for c in &self.converters {
+            let name = c.part.trim();
+            if name.is_empty() || name.chars().any(char::is_control) || !converters.insert(name) {
+                return Err(refuse(format!(
+                    "converter {:?} is stated twice or has no name",
+                    c.part
+                )));
+            }
+            if parts.contains(name) {
+                return Err(refuse(format!(
+                    "{name} is stated as a load and as a converter; a converter's input is \
+                     followed as its own consumer"
+                )));
+            }
+            let pins = [&c.input, &c.input_return, &c.output, &c.output_return];
+            if pins.iter().any(|p| !pin_ok(p) || p.part != name) {
+                return Err(refuse(format!(
+                    "converter {name}: its input, input return, output and output return are \
+                     pins of {name}"
+                )));
+            }
+            if c.input == c.input_return || c.output == c.output_return || c.input == c.output {
+                return Err(refuse(format!(
+                    "converter {name}: its input, its output and their returns are different pins"
+                )));
+            }
+            if !(c.volts.is_finite() && c.volts > 0.0) {
+                return Err(refuse(format!(
+                    "converter {name}: {} V is not an output voltage",
+                    c.volts
+                )));
+            }
+            match (c.kind, &c.efficiency) {
+                (ConverterKind::Switching, None) => {
+                    return Err(refuse(format!(
+                        "switching converter {name}: state its efficiency; its conversion loss \
+                         follows from it"
+                    )));
+                }
+                (ConverterKind::Switching, Some(e)) => {
+                    e.validate(&format!("converter {name}: its efficiency"))?;
+                    if !(e.value > 0.0 && e.value <= 1.0) {
+                        return Err(refuse(format!(
+                            "converter {name}: an efficiency of {} is not a fraction of one",
+                            e.value
+                        )));
+                    }
+                }
+                (ConverterKind::Linear, Some(_)) => {
+                    return Err(refuse(format!(
+                        "linear converter {name}: its loss follows from its input voltage and \
+                         its current, so it states no efficiency"
+                    )));
+                }
+                (ConverterKind::Linear, None) => (),
+            }
+            for (figure, what) in [
+                (&c.idle_amps, "idle draw"),
+                (&c.startup_amps, "startup peak"),
+                (&c.max_amps, "output limit"),
+            ] {
+                if let Some(figure) = figure {
+                    figure.validate(&format!("converter {name}: its {what}"))?;
+                }
+            }
+            source_text(&c.source)?;
+        }
         Ok(())
+    }
+
+    /// The converter stated for `part`.
+    pub fn converter(&self, part: &str) -> Option<&Converter> {
+        self.converters.iter().find(|c| c.part == part)
+    }
+
+    /// States `converter`, a new revision of the one for the same part.
+    pub fn set_converter(&mut self, converter: Converter) -> Result<&Converter, Error> {
+        let part = converter.part.trim().to_owned();
+        let revision = self
+            .converter(&part)
+            .map_or(1, |c| c.revision.saturating_add(1));
+        let mut next = self.clone();
+        next.converters.retain(|c| c.part != part);
+        next.converters.push(Converter {
+            part: part.clone(),
+            source: source_text(&converter.source)?,
+            revision,
+            ..converter
+        });
+        next.converters.sort_by(|a, b| a.part.cmp(&b.part));
+        next.validate()?;
+        *self = next;
+        self.converter(&part)
+            .ok_or_else(|| refuse(format!("converter {part} was not kept")))
+    }
+
+    /// States the source's limits, a new revision of the source: the most current it may
+    /// deliver and a battery's usable energy. `None` keeps what is stated.
+    pub fn set_source_limits(
+        &mut self,
+        max_amps: Option<Figure>,
+        usable_wh: Option<Figure>,
+    ) -> Result<&Supply, Error> {
+        let mut next = self.clone();
+        let supply = next.supply.as_mut().ok_or_else(|| {
+            refuse("no source is stated: state the supply or battery first".to_owned())
+        })?;
+        if max_amps.is_some() {
+            supply.max_amps = max_amps;
+        }
+        if usable_wh.is_some() {
+            supply.usable_wh = usable_wh;
+        }
+        supply.revision = supply.revision.saturating_add(1);
+        next.validate()?;
+        *self = next;
+        self.supply
+            .as_ref()
+            .ok_or_else(|| refuse("the source was not kept".to_owned()))
+    }
+
+    /// States `part`'s idle draw and startup peak, a new revision of its load. `None` keeps what
+    /// is stated.
+    pub fn set_load_draws(
+        &mut self,
+        part: &str,
+        idle_amps: Option<Figure>,
+        startup_amps: Option<Figure>,
+    ) -> Result<&Load, Error> {
+        let mut next = self.clone();
+        let load = next
+            .loads
+            .iter_mut()
+            .find(|l| l.supply.part == part)
+            .ok_or_else(|| {
+                refuse(format!(
+                    "{part} is no stated load: state its pins and demand first"
+                ))
+            })?;
+        if idle_amps.is_some() {
+            load.idle_amps = idle_amps;
+        }
+        if startup_amps.is_some() {
+            load.startup_amps = startup_amps;
+        }
+        load.revision = load.revision.saturating_add(1);
+        next.validate()?;
+        *self = next;
+        self.load_of(part)
+            .ok_or_else(|| refuse(format!("load {part} was not kept")))
     }
 
     /// The resistance stated for the jumper or cable `part`.
@@ -467,7 +930,7 @@ impl PowerRecord {
         self.loads.iter().find(|l| l.supply.part == part)
     }
 
-    /// States the supply, a new revision of it.
+    /// States an external supply, a new revision of the source.
     pub fn set_supply(
         &mut self,
         plus: Pin,
@@ -475,7 +938,25 @@ impl PowerRecord {
         volts: f64,
         source: &str,
     ) -> Result<&Supply, Error> {
+        self.set_source(SourceKind::External, plus, minus, volts, source)
+    }
+
+    /// States the source, an external supply or a removable battery, a new revision of it. Its
+    /// limits are kept while it stays the same kind of source and dropped when it changes kind:
+    /// a battery's usable energy says nothing about a bench supply.
+    pub fn set_source(
+        &mut self,
+        kind: SourceKind,
+        plus: Pin,
+        minus: Pin,
+        volts: f64,
+        source: &str,
+    ) -> Result<&Supply, Error> {
         let revision = self.supply.as_ref().map_or(1, |s| s.revision.saturating_add(1));
+        let (max_amps, usable_wh) = match &self.supply {
+            Some(s) if s.kind == kind => (s.max_amps.clone(), s.usable_wh.clone()),
+            _ => (None, None),
+        };
         let mut next = self.clone();
         next.supply = Some(Supply {
             plus,
@@ -483,6 +964,9 @@ impl PowerRecord {
             volts,
             source: source_text(source)?,
             revision,
+            kind,
+            max_amps,
+            usable_wh,
         });
         next.validate()?;
         *self = next;
@@ -528,7 +1012,11 @@ impl PowerRecord {
         source: &str,
     ) -> Result<&Load, Error> {
         let part = supply.part.clone();
-        let revision = self.load_of(&part).map_or(1, |l| l.revision.saturating_add(1));
+        let before = self.load_of(&part);
+        let revision = before.map_or(1, |l| l.revision.saturating_add(1));
+        // Its idle draw and startup peak stay as stated until they are stated again.
+        let idle_amps = before.and_then(|l| l.idle_amps.clone());
+        let startup_amps = before.and_then(|l| l.startup_amps.clone());
         let mut next = self.clone();
         next.loads.retain(|l| l.supply.part != part);
         next.loads.push(Load {
@@ -538,6 +1026,8 @@ impl PowerRecord {
             min_volts,
             source: source_text(source)?,
             revision,
+            idle_amps,
+            startup_amps,
         });
         next.loads.sort_by(|a, b| a.supply.part.cmp(&b.supply.part));
         next.validate()?;
@@ -560,6 +1050,9 @@ pub static BENCH_POWER: Family = Family {
         "declare-load",
         "set-conductor-resistance",
         "replace-copper-estimate",
+        "set-source-limits",
+        "state-converter",
+        "set-load-draws",
     ],
 };
 

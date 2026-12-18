@@ -2700,8 +2700,8 @@ async fn preparing_a_fiote_seeds_a_numbered_thread_once_and_preserves_custom_pro
         store::assertions::subjects_pointing_to(&host.engine.store.pool, &predicate, &fresh)
             .await
             .unwrap();
-    assert_eq!(threads.len(), 1);
-    assert_eq!(threads[0].head, "Thread 1");
+    // A thread begins with its first message: preparing makes none.
+    assert!(threads.is_empty());
 }
 
 #[cfg(unix)]
@@ -2789,19 +2789,7 @@ done
         .await
         .unwrap();
     assert!(status.settings.enabled && status.has_key && !status.login_pending);
-    let predicate = store::concepts::resolve(&host.engine.store.pool, "thread-of")
-        .await
-        .unwrap()
-        .unwrap();
-    let threads =
-        store::assertions::subjects_pointing_to(&host.engine.store.pool, &predicate, &record)
-            .await
-            .unwrap();
-    let thread = &threads
-        .iter()
-        .find(|thread| thread.head == "Thread 1")
-        .unwrap()
-        .uid;
+    let thread = &host.fiote_thread(&record, "Thread 1").await.unwrap();
     host.send(thread, "create a file").await.unwrap();
     wait(&host).await;
     assert_eq!(
@@ -2932,9 +2920,22 @@ async fn preparing_plain_fiote_preserves_identity_text_and_numbers_threads() {
     assert_eq!(row.kind, "person");
     assert_eq!(row.body, "My private workflow");
     assert_eq!(row.head, "My agent");
-    let first = host.record_threads(&record).await.unwrap();
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0].head, "Thread 1");
+    // A thread begins with its first message: preparing makes none.
+    assert!(host.record_threads(&record).await.unwrap().is_empty());
+    let first = host
+        .engine
+        .act(
+            Action::CreateThread {
+                target: record.clone(),
+                head: String::new(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    assert_eq!(host.record(&first).await.unwrap().head, "Thread 1");
     let second = host
         .engine
         .act(

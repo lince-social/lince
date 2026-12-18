@@ -1315,13 +1315,17 @@ impl Ext {
                             .collect(),
                     );
                 }
-                Job::Add(request, at) => self.carry_out(stage, request, at),
+                Job::Add(request, at) => {
+                    self.carry_out(stage, request, at);
+                }
                 Job::AddNear(request, near) => {
                     let at = stage.item_row(near).map(|row| {
                         let pose = stage.shell().placements.resolved[row as usize];
                         [pose.pos[0], pose.pos[1]]
                     });
-                    self.carry_out(stage, request, at);
+                    let view = request.view;
+                    let placed = self.carry_out(stage, request, at);
+                    bring_into_view(stage, view, near, &placed);
                 }
                 Job::Gallery {
                     items,
@@ -2138,7 +2142,14 @@ impl Ext {
         }
     }
 
-    fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request, at: Option<[f64; 2]>) {
+    /// Adds `request`'s items at `at` (else at its view's centre): the item ids in order, `None`
+    /// where the Stage made none.
+    fn carry_out<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        request: Request,
+        at: Option<[f64; 2]>,
+    ) -> Vec<Option<ItemId>> {
         let Request {
             mut items,
             groups,
@@ -2243,7 +2254,81 @@ impl Ext {
                 sink.push(Batch { group, ops });
             }
         }
+        let out = placed.clone();
         poster.post(move |w: &mut World| done(w, &placed));
+        out
+    }
+}
+
+/// Pans view `view` by the least that shows `items` whole, with item `near` too when both fit:
+/// what is added beside the work (Fiote's Place on canvas and ⤢) never lands off the output.
+fn bring_into_view<H: Host>(
+    stage: &mut Stage<H>,
+    view: u32,
+    near: ItemId,
+    items: &[Option<ItemId>],
+) {
+    let Some((centre, zoom)) = stage.view_camera(view) else {
+        return;
+    };
+    let Some(v) = stage.shell().views.get(view as usize) else {
+        return;
+    };
+    // Device px per world unit; 16 logical px kept free at the edges.
+    let scale = zoom * f64::from(v.px_per_logical);
+    if !(scale.is_finite() && scale > 0.0) {
+        return;
+    }
+    let margin = 16.0 / zoom;
+    let half = [
+        (f64::from(v.target.x1 - v.target.x0) / scale / 2.0 - margin).max(0.0),
+        (f64::from(v.target.y1 - v.target.y0) / scale / 2.0 - margin).max(0.0),
+    ];
+    let pl = &stage.shell().placements;
+    let bounds = |item: ItemId| -> Option<[f64; 4]> {
+        let row = stage.item_row(item)? as usize;
+        let (pose, ext) = (pl.resolved.get(row)?, pl.half_ext.get(row)?);
+        let s = f64::from(pose.scale);
+        let (hx, hy) = (f64::from(ext[0]) * s, f64::from(ext[1]) * s);
+        Some([
+            pose.pos[0] - hx,
+            pose.pos[1] - hy,
+            pose.pos[0] + hx,
+            pose.pos[1] + hy,
+        ])
+    };
+    let union = |a: [f64; 4], b: [f64; 4]| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    };
+    let Some(added) = items
+        .iter()
+        .flatten()
+        .filter_map(|&i| bounds(i))
+        .reduce(union)
+    else {
+        return;
+    };
+    let fits = |b: [f64; 4]| b[2] - b[0] <= 2.0 * half[0] && b[3] - b[1] <= 2.0 * half[1];
+    let shown = bounds(near)
+        .map(|n| union(added, n))
+        .filter(|&b| fits(b))
+        .unwrap_or(added);
+    let mut to = centre;
+    for axis in 0..2 {
+        let (lo, hi) = (shown[axis], shown[axis + 2]);
+        if hi - lo > 2.0 * half[axis] || lo < to[axis] - half[axis] {
+            to[axis] = lo + half[axis];
+        } else if hi > to[axis] + half[axis] {
+            to[axis] = hi - half[axis];
+        }
+    }
+    if to != centre && to.iter().all(|c| c.is_finite()) {
+        stage.set_camera(view, to, zoom);
     }
 }
 

@@ -96,6 +96,8 @@ pub(super) struct State {
     for_fiote: RefCell<Option<String>>,
     /// The Fiote whose page opens with On staged: Turn on from its row in the list.
     turn_on: RefCell<Option<String>>,
+    /// The Fiote whose page opens with its Model picker open: Choose from its row in the list.
+    choose_model: RefCell<Option<String>>,
 }
 
 impl State {
@@ -123,6 +125,7 @@ impl State {
             stop: RefCell::default(),
             for_fiote: RefCell::default(),
             turn_on: RefCell::default(),
+            choose_model: RefCell::default(),
         }
     }
     /// The line that says what the last settings action did.
@@ -153,10 +156,14 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, section: Secti
         // and focus). Ctrl+F keeps the Search it asked for.
         let panel = p.clone();
         w.on_cleanup(move |w| {
-            if w.peek(panel.page) == Some(Page::Conversation)
-                && panel.refocus.get() != super::Refocus::Search
-            {
+            let now = w.peek(panel.page);
+            if now == Some(Page::Conversation) && panel.refocus.get() != super::Refocus::Search {
                 panel.focus_composer();
+            }
+            // Leaving Providers (for another section or out of Settings): it opens at its list
+            // next time, and Connect's way back is forgotten.
+            if section == Section::Providers && now != Some(Page::Settings(Section::Providers)) {
+                root(&panel, w, Section::Providers);
             }
         });
         // A section's page starts with no row waiting for the keyboard.
@@ -330,7 +337,7 @@ fn open_thread(p: &Rc<Panel>, w: &mut World, record: &str, thread: &str) {
 }
 
 /// The Fiote that provider actions are for: the one Connect was opened for, else the one in
-/// use, else the first one listed.
+/// use, else the one the Cell names first (a fresh Cell has Lince Fiote).
 fn target(p: &Panel, w: &mut World) -> String {
     if let Some(record) = p.settings.for_fiote.borrow().clone() {
         return record;
@@ -339,10 +346,35 @@ fn target(p: &Panel, w: &mut World) -> String {
     if !record.is_empty() {
         return record;
     }
-    w.peek(p.settings.list)
+    let known = [w.peek(p.settings.list).flatten(), p.data.borrow().clone()];
+    known
+        .iter()
         .flatten()
-        .map(|s| text(&s.visible, "record").to_owned())
+        .find_map(|s| {
+            let named = text(&s.visible, "record");
+            let first = parts::array(&s.visible["fiotes"])
+                .first()
+                .map_or("", |f| text(f, "record"));
+            [named, first].into_iter().find(|r| !r.is_empty()).map(str::to_owned)
+        })
         .unwrap_or_default()
+}
+
+/// Returns `section` to its first page: Providers to its list, with Connect's way back
+/// forgotten; Fiotes to its list, asking first when a Fiote's page has unsaved changes. The
+/// navigation's button of the open section calls it.
+pub(super) fn root(p: &Rc<Panel>, w: &mut World, section: Section) {
+    match section {
+        Section::Providers => {
+            p.settings.back.set(None);
+            p.settings.for_fiote.replace(None);
+            if w.peek(p.settings.providers) != Some(Providers::List) {
+                w.set(p.settings.providers, Providers::List);
+            }
+        }
+        Section::Fiotes if w.peek(p.settings.open).flatten().is_some() => fiote::escape(p, w),
+        _ => (),
+    }
 }
 
 /// The stored settings of `record`, as far as this panel knows them.

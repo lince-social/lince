@@ -308,11 +308,10 @@ fn mounted() -> StageDouble {
     click(&mut d, "Settings");
     click(&mut d, "Voice");
     no_audio(d.w());
+    // Save and Discard wake examples appear once an example is recorded.
     for label in [
         "Check microphone (3 seconds)",
         "Record wake example",
-        "Save wake examples",
-        "Discard wake examples",
         "Import wake reference",
         "Check wake reference",
         "Clear wake reference",

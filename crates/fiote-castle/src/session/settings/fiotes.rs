@@ -20,6 +20,8 @@ const SEARCH_FROM: usize = 10;
 
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     dashboard(p, w);
+    // The accounts, so a Fiote without a model says Choose a model, not Needs a provider.
+    super::refresh(p, w);
     let host = w.node(
         page,
         NodeKind::Box,
@@ -64,8 +66,9 @@ pub(super) fn dashboard(p: &Rc<Panel>, w: &mut World) {
     });
 }
 
-/// A Fiote's state in the shared words: Ready, Working, Off, Needs a provider.
-pub(super) fn state(f: &Value) -> &'static str {
+/// A Fiote's state in the shared words: Ready, Working, Off, Choose a model (an account is
+/// connected and it has no model), Needs a provider. `accounts`: an account is connected.
+pub(super) fn state(f: &Value, accounts: bool) -> &'static str {
     let d = &f["dashboard"];
     if d.is_null() {
         ""
@@ -73,12 +76,24 @@ pub(super) fn state(f: &Value) -> &'static str {
         "Working"
     } else if d["ready"] == true {
         "Ready"
-    } else if d["enabled"] != true && !d["model"].is_null() {
-        // Off with a model: turning it on is the next step. Without one, connecting is.
+    } else if d["model"].is_null() {
+        // Without a model the next step is choosing one, or connecting where to get it.
+        if accounts { "Choose a model" } else { "Needs a provider" }
+    } else if d["enabled"] != true {
         "Off"
     } else {
         "Needs a provider"
     }
+}
+
+/// Whether an account is connected that a Fiote can take a model from (tracked).
+pub(super) fn connected_any(p: &Panel, w: &mut World) -> bool {
+    let mine = w.get(p.settings.accounts);
+    let shared = w.get(p.accounts);
+    array(&mine["accounts"])
+        .iter()
+        .chain(array(&shared))
+        .any(|a| !matches!(text(a, "state"), "found" | "pending"))
 }
 
 /// The Fiote a Fiote inherits from, as the Cell names it in its list (`parent`, only when it
@@ -189,11 +204,9 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
         }
         w.untrack(|w| {
             let search = hinted(w, searching, "Search Fiotes", "Search Fiotes", 256);
+            let query = super::parts::typed(w, search);
             w.effect(move |w| {
-                let query = w
-                    .field_value(search)
-                    .map(|(t, _)| t.trim().to_lowercase())
-                    .unwrap_or_default();
+                let query = w.read(query);
                 w.untrack(|w| w.set(typed, query));
             });
         });
@@ -203,6 +216,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
     w.effect(move |w| {
         let all = w.get(shown);
         let query = w.get(typed);
+        let accounts = connected_any(&panel, w);
         w.untrack(|w| {
             let fiotes = all
                 .as_ref()
@@ -218,7 +232,6 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 empty(w, words, "There is no Fiote yet.");
                 return;
             }
-            let current = panel.record.borrow().clone();
             let mut keys = Vec::new();
             for (f, depth) in tree(&fiotes) {
                 let name = text(&f, "title").to_owned();
@@ -233,7 +246,7 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                 } else {
                     name
                 };
-                let now = state(&f);
+                let now = state(&f, accounts);
                 let (n, slot) = row(
                     w,
                     rows,
@@ -248,7 +261,8 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                         } else {
                             0.
                         },
-                        selected: record == current,
+                        // Nothing here is open: the list opens pages.
+                        selected: false,
                     },
                     Some(Rc::new(move |w: &mut World| open_fiote(&p, w, &open))),
                 );
@@ -274,6 +288,18 @@ fn roster(p: &Rc<Panel>, w: &mut World, host: NodeIdx) {
                             "Connect",
                             &format!("Connect {shown_name}"),
                             move |w| connect_for(&p, w, &r),
+                        );
+                    }
+                    "Choose a model" => {
+                        action_named(
+                            w,
+                            slot,
+                            "Choose",
+                            &format!("Choose a model for {shown_name}"),
+                            move |w| {
+                                p.settings.choose_model.replace(Some(r.clone()));
+                                open_fiote(&p, w, &r);
+                            },
                         );
                     }
                     _ => (),

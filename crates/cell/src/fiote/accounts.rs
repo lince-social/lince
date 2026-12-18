@@ -11,7 +11,7 @@ use fiote::{
         check::Stage,
         discovery::{Availability, Discovery},
     },
-    config::{Account, AccountState, ModelChoice},
+    config::{Account, AccountState, ModelChoice, ThreadChoice},
     connection::{Check, Connection, Profile, Profiles},
 };
 use sha2::{Digest, Sha256};
@@ -224,6 +224,33 @@ fn free_id(profiles: &Profiles, preferred: Option<&str>, account: &str) -> Strin
 }
 
 impl Host {
+    /// Fiote `fiote`'s own account, model, thinking and speed now, as a thread keeps them from
+    /// its start. `None` when it has no connection yet: the thread then follows what it gets.
+    pub(super) fn own_choice(&self, fiote: &str) -> Result<Option<ThreadChoice>, String> {
+        let Some(config) = self.load(fiote)? else {
+            return Ok(None);
+        };
+        let Some(connection) = configured(&config) else {
+            return Ok(None);
+        };
+        let model = match &config.agent {
+            Some(agent) => agent
+                .options
+                .get("model")
+                .and_then(|model| model.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            None => config.settings.model.clone(),
+        };
+        Ok(Some(ThreadChoice {
+            fiote: fiote.into(),
+            account: account_id(&connection),
+            model,
+            reasoning: config.settings.reasoning.clone(),
+            fast: config.settings.fast,
+        }))
+    }
+
     /// Starred models and defaults. A missing or unreadable file has none.
     fn preferences(&self) -> Preferences {
         std::fs::read(self.directory.join(PREFERENCES))

@@ -1048,7 +1048,25 @@ impl Host {
         choices: Vec<ThreadChoice>,
     ) -> Result<String, String> {
         let recipients = distinct(recipients)?;
-        let choices = self.checked_choices(choices).await?;
+        let mut choices = self.checked_choices(choices).await?;
+        // A thread keeps what each Fiote it addresses starts with, until someone changes it in
+        // the thread: later changes to the Fiote leave it alone.
+        for recipient in &recipients {
+            if recipient.id == "automatic"
+                || choices.iter().any(|choice| choice.fiote == recipient.id)
+                || !self.is_fiote(&recipient.id).await?
+            {
+                continue;
+            }
+            if let Some(own) = self.own_choice(&recipient.id)? {
+                choices.push(own);
+            }
+        }
+        if choices.len() > PEOPLE {
+            return Err(format!(
+                "A thread keeps choices for at most {PEOPLE} Fiotes."
+            ));
+        }
         let target = match source {
             Some(source) => {
                 if !nucleus::valid_uid(&source, "r") {

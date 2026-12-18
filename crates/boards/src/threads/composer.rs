@@ -699,6 +699,9 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
             };
             let s2 = s.clone();
             let b = kit::button(w, list, &shown, move |w| take(w, &s2, i));
+            // A press keeps the keyboard in the message: taking it would close the suggestions
+            // before the release reaches the choice (the keyboard picks from the field).
+            w.rows.handlers.entry(b).or_default().focusable = false;
             w.semantics(
                 b,
                 Semantics {
@@ -1045,8 +1048,8 @@ pub(super) mod single {
     pub const ADD: &str = "Add to message";
     /// Secondary ink: the Sand background thirteen fifteenths of the way to Ink (Fiote's).
     const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
-    /// A field's quiet edge at rest (Fiote's): the keyboard's focus ring is the accent.
-    const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
+    /// A field's edge at rest (Fiote's, 3:1 on the page): the keyboard's focus ring is the accent.
+    const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
     /// Under the pointer: a neutral tint, never the accent.
     const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
 

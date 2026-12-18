@@ -29,7 +29,8 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let page = scroll_page(w, body);
     // The way back on its own line above the title, as on Settings' pages.
     let panel = p.clone();
-    let back = w.node(page, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    // Its words on the text column, as Settings' buttons.
+    let back = settings::parts::buttons(w, page);
     plain(w, back, "← Conversation", move |w| {
         panel.open_page(w, Page::Conversation)
     });
@@ -40,16 +41,20 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         return;
     }
     p.ask_accounts(w);
-    let note = p.status;
-    look::status(w, page, "Fiote conversation status", move |w| w.get(note));
+    // Each Fiote's own model, for those this thread has no choice for.
+    new_thread::dashboards(p, w);
     let panel = p.clone();
     let id = thread.clone();
     let shown = w.memo(move |w| {
         w.get(panel.redraw);
+        let dashboards = w.get(panel.dashboards);
         let data = panel.data.borrow().clone()?;
         let mut visible = serde_json::Map::new();
         for key in SHOWN {
             visible.insert(key.into(), data.visible[key].clone());
+        }
+        if let Some(d) = dashboards.filter(|d| d.visible["fiotes"].is_array()) {
+            visible.insert("fiotes".into(), d.visible["fiotes"].clone());
         }
         Some(Status {
             visible: Value::Object(visible),
@@ -67,6 +72,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         LayoutStyle::column().w(Sizing::Fill(1.)).gap(24.),
         Visual::NONE,
     );
+    // Under the sections: an empty status line keeps no room between the title and them.
+    let note = p.status;
+    look::status(w, page, "Fiote conversation status", move |w| w.get(note));
     let panel = p.clone();
     w.effect(move |w| {
         let Some(s) = w.read(shown) else {
@@ -194,21 +202,43 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value) {
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
+    // An answer that is missing reads as the others' secondary words.
+    let ink = if effective.is_empty() {
+        SECONDARY
+    } else {
+        look::INK
+    };
     words(
         w,
         line,
         LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
-        look::text(look::BODY, look::INK),
+        look::text(look::BODY, ink),
         &said,
     );
     let record = text(s, "record").to_owned();
     if !record.is_empty() {
         let q = p.clone();
+        let fiote = record.clone();
         let n = plain(w, line, "Change folder", move |w| {
-            settings::open_fiote(&q, w, &record)
+            settings::open_fiote(&q, w, &fiote)
         });
         w.rows.handlers.entry(n).or_default().tooltip =
             Some("On the Fiote's page: from its next reply, in every thread".into());
+    }
+    // The Fiote's own folder (not one it takes from an ancestor) can go from here.
+    if !record.is_empty() && !text(wd, "configured").is_empty() {
+        p.operator_button(w, line, "Remove folder", move |p, w| {
+            p.quiet(
+                w,
+                "WorkingDirectory",
+                json!({"record":record,"directory":""}),
+                |p, w, reply| {
+                    if reply.is_some() {
+                        w.notify(p.redraw.id);
+                    }
+                },
+            );
+        });
     }
     caption(w, part, text(wd, "error"));
     agent::folders(p, w, part, s);
@@ -466,9 +496,10 @@ pub(super) fn outside(p: &Rc<Panel>, w: &mut World, body: NodeIdx, data: &Status
             body,
             "Closed. Another app can reach this thread once you open it.",
         );
+        let row = settings::parts::buttons(w, body);
         p.send_button(
             w,
-            body,
+            row,
             "Open a connection for another app",
             "OpenTools",
             p.fields(json!({"thread":thread})),

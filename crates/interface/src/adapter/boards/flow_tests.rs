@@ -23,6 +23,7 @@ use crate::fields;
 struct Flow {
     runtime: tokio::runtime::Runtime,
     engine: Arc<Engine>,
+    fiote: Option<Arc<cell::fiote::Host>>,
     link: AdapterLink,
     interner: Arc<Mutex<Interner>>,
     rx: rtrb::Consumer<Envelope>,
@@ -35,6 +36,11 @@ struct Flow {
 
 impl Flow {
     fn new() -> Flow {
+        Flow::open(false)
+    }
+
+    /// A Flow whose Cell has its Fiote host, as the interface's own Cell does.
+    fn open(with_fiote: bool) -> Flow {
         let dir = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -57,6 +63,16 @@ impl Flow {
                 .unwrap();
             engine
         });
+        let fiote = with_fiote.then(|| {
+            Arc::new(
+                runtime
+                    .block_on(cell::fiote::Host::open(
+                        Arc::clone(&engine),
+                        dir.path().join("fiote"),
+                    ))
+                    .unwrap(),
+            )
+        });
         let cell = cell::CellRuntime {
             engine: Arc::clone(&engine),
             store: engine.store.clone(),
@@ -65,7 +81,7 @@ impl Flow {
             speech: None,
             commands: Default::default(),
             information: None,
-            fiote: None,
+            fiote: fiote.clone(),
         };
         let (tx, rx) = rtrb::RingBuffer::new(4_096);
         let interner = Arc::new(Mutex::new(Interner::default()));
@@ -78,6 +94,7 @@ impl Flow {
         Flow {
             runtime,
             engine,
+            fiote,
             link,
             interner,
             rx,
@@ -107,6 +124,13 @@ impl Flow {
 
     fn send(&self, req: Request) {
         self.link.requests.send(req).unwrap();
+    }
+
+    /// One request to the Cell's Fiote host.
+    fn fiote(&self, request: fiote::config::Request) -> fiote::config::Status {
+        use transport::fiote::Service as _;
+        let host = self.fiote.as_ref().expect("a Flow with its Fiote host");
+        self.runtime.block_on(host.handle(request)).unwrap()
     }
 
     fn act(&self, id: u64, action: &BoardAction) {
@@ -253,6 +277,59 @@ fn a_message_sent_arrives_in_its_thread_with_its_mention_linked() {
         } => assert_eq!(&*bytes, b"hello"),
         other => panic!("{other:?}"),
     }
+}
+
+/// A person's message in a thread reaches the Fiote host, as the Cell's local session hands it
+/// over: here the one Fiote it addresses is off, and the message is kept with that warning.
+#[test]
+fn a_message_sent_in_a_fiote_thread_reaches_the_fiote_host() {
+    let mut f = Flow::open(true);
+    let design = f
+        .fiote(fiote::config::Request::Create {
+            head: "Design".into(),
+        })
+        .record;
+    f.fiote(fiote::config::Request::Configure {
+        record: design.clone(),
+        settings: fiote::config::Settings {
+            enabled: false,
+            provider: fiote::config::ProviderKind("openai".into()),
+            auth_method: "none".into(),
+            model: "test-model".into(),
+            endpoint: "http://127.0.0.1:1/v1/".into(),
+            ..Default::default()
+        },
+        api_key: None,
+    });
+    let thread = f
+        .fiote(fiote::config::Request::NewThread {
+            source: None,
+            title: "Plans".into(),
+            recipients: vec![fiote::config::Recipient {
+                id: design.clone(),
+                mode: fiote::config::RecipientMode::Always,
+            }],
+            choices: Vec::new(),
+        })
+        .opened_thread
+        .expect("the thread it made");
+    let thread = f.interner.lock().unwrap().id(&thread);
+    f.act(
+        1,
+        &BoardAction::PostMessage {
+            thread,
+            body: Arc::from("Hello"),
+            mentions: Vec::new(),
+            parts: Vec::new(),
+            literal: false,
+        },
+    );
+    let sent = f.accepted(1);
+    assert!(sent.created.is_some());
+    assert_eq!(
+        sent.warnings,
+        vec![Arc::<str>::from("Design is off and will not answer.")]
+    );
 }
 
 #[test]

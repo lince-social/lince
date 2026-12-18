@@ -306,6 +306,8 @@ pub struct Panel {
     defaults: Signal<Value>,
     /// This computer's accounts (`Status::accounts`), asked when a page needs them.
     accounts: Signal<Rc<Value>>,
+    /// Every Fiote's dashboard (`fiotes[].dashboard`: ready, its model) while New thread is open.
+    dashboards: Signal<Option<Arc<Status>>>,
     /// The compact Sand of one thread: no sidebar.
     compact: Cell<bool>,
     /// Below 680 px the sidebar is a drawer over the page.
@@ -338,6 +340,9 @@ pub struct Panel {
     /// The sidebar's Search and New thread's message field while they are built.
     search: Cell<NodeIdx>,
     message: Cell<NodeIdx>,
+    /// The shown thread's title as its header last showed it: Settings' way back names it while
+    /// its row is not listed yet.
+    title: RefCell<String>,
     /// The button that opened the drawer: it takes the keyboard back when the drawer closes.
     drawer_button: Cell<NodeIdx>,
     /// What takes the keyboard once its page is built again.
@@ -382,13 +387,10 @@ const HOVER: u32 = look::mixed(
     lince_controls::theme::Token::Ink,
     2,
 );
-/// A field's and a popover's edge at rest: a quiet hairline. The accent marks only the selected
-/// row's bar, the keyboard's focus ring and the page's main button.
-const QUIET_EDGE: u32 = look::mixed(
-    lince_controls::theme::Token::SandBackground,
-    lince_controls::theme::Token::Ink,
-    3,
-);
+/// A field's edge at rest, one strength everywhere: Settings' (the ground nine fifteenths of the
+/// way to Ink, 3:1 on the page in every preset). The accent marks only the selected row's bar,
+/// the keyboard's focus ring and the page's main button.
+const QUIET_EDGE: u32 = settings::parts::EDGE;
 /// A popover's edge: the hairline on the panel the popover is drawn on.
 const POPOVER_EDGE: u32 = look::mixed(
     lince_controls::theme::Token::Surface,
@@ -396,6 +398,8 @@ const POPOVER_EDGE: u32 = look::mixed(
     3,
 );
 
+/// A picker's ▾, in px.
+const MARKER: f32 = 18.;
 /// A field in Fiote: the quiet hairline and the controls' roundness, as Settings' fields.
 fn field_look() -> Visual {
     Visual {
@@ -416,14 +420,15 @@ fn popover_look() -> Visual {
         shadow: None,
     }
 }
-/// A combo in Fiote's look: a field's quiet edge, its ▾ in secondary ink.
+/// A combo in Fiote's look: a field's quiet edge, its ▾ in secondary ink, large enough to read
+/// as the way to open it.
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
     if let Some(marker) = w.rows.children(toggle).last() {
         let scope = w.styles.scope_of(w.rows.item[toggle as usize]);
         let style = w
             .styles
-            .intern_text_in(scope, look::text(look::BODY, SECONDARY));
+            .intern_text_in(scope, look::text(MARKER, SECONDARY));
         w.set_text_style(marker, style);
     }
 }
@@ -978,6 +983,7 @@ impl Panel {
             query: w.signal(Query::default()),
             defaults: w.signal(Value::Null),
             accounts: w.signal(Rc::new(Value::Null)),
+            dashboards: w.signal(None),
             compact: Cell::new(false),
             drawer: w.signal(false),
             before: Cell::new(Page::NewThread),
@@ -996,6 +1002,7 @@ impl Panel {
             want_row: Default::default(),
             search: Cell::new(lince_content::rows::NIL),
             message: Cell::new(lince_content::rows::NIL),
+            title: RefCell::default(),
             drawer_button: Cell::new(lince_content::rows::NIL),
             refocus: Cell::new(Refocus::Nothing),
             settings: settings::State::new(w),
@@ -1312,6 +1319,7 @@ impl Panel {
             self.record.replace(record.into());
         }
         self.know_me(w, &snapshot.visible);
+        faces::know_fiotes(w, &snapshot.visible);
         self.spoken(
             w,
             &snapshot.visible["assistant_request"],

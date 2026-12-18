@@ -1,8 +1,8 @@
 //! Advanced (Fiote.md "Advanced"): stop everything, the agent programs found here and their
 //! updates, provider diagnostics, Fiote appearance, licenses and credits.
 use super::parts::{
-    Row, action, array, ask, buttons, closed, confirm_main, head, in_list, list, note, row,
-    scroll, section, status, text, title, words,
+    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, list, main_buttons,
+    note, row, scroll, section, status, text, title, words,
 };
 use super::{Panel, profile, refresh, target};
 use crate::credits;
@@ -24,7 +24,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
         s,
         "Stops every Fiote's replies, waiting runs and outside access. Accounts stay signed in.",
     );
-    let row_of = buttons(w, s);
+    let row_of = main_buttons(w, s);
     let panel = p.clone();
     confirm_main(w, row_of, "Stop everything", move |w| {
         let note = panel.settings.note;
@@ -47,7 +47,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     appearance(w, body);
     let s = section(w, body, "Licenses and credits");
     for (name, author, notice) in credits::ENTRIES {
-        closed(w, s, name, move |w, body| {
+        closed_row(w, s, name, move |w, body| {
             note(w, body, author);
             note(w, body, notice);
         });
@@ -84,18 +84,14 @@ fn discover(p: &Rc<Panel>, w: &mut World, registry: bool) {
 }
 
 /// An agent program's state and its one line, in plain words.
+/// Its state, and what the line under its name adds when no button is the next step (the
+/// state is never said twice).
 fn availability(state: &str) -> (&'static str, &'static str) {
     match state {
-        "installed" => ("Installed", "Ready to use"),
-        "bridge-missing" => (
-            "Needs its connector",
-            "Installed. Fiote needs its connector to talk to it.",
-        ),
-        "runtime-missing" => (
-            "Needs another program",
-            "Installed. It needs a program this computer does not have.",
-        ),
-        "runtime-unsupported" => ("Not supported", "Fiote cannot start this kind of program yet."),
+        "installed" => ("Installed", ""),
+        "bridge-missing" => ("Needs its connector", "Fiote has no way to install it yet."),
+        "runtime-missing" => ("Needs another program", "That program is not on this computer."),
+        "runtime-unsupported" => ("Not supported", "Fiote cannot start Node.js programs."),
         _ => ("Not installed", ""),
     }
 }
@@ -146,7 +142,7 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             let absent: Vec<Value> = absent.into_iter().cloned().collect();
             let panel = panel.clone();
             let more = in_list(w, rows);
-            closed(
+            closed_row(
                 w,
                 more,
                 &format!("{} more not installed", absent.len()),
@@ -164,18 +160,31 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 /// One agent program: its name, one plain line, its state, and Use it or its install steps.
 fn program(p: &Rc<Panel>, w: &mut World, rows: NodeIdx, c: &Value) {
     let (state, line) = availability(text(c, "availability"));
+    let steps = c["installation"]
+        .as_str()
+        .filter(|s| !s.starts_with("npm ") && !s.starts_with("npx "));
+    let usable = c["config"].is_object() && c["availability"] != "runtime-unsupported";
+    // With a button the button is the next step; without one, the line says why not.
+    let detail = if usable || steps.is_some() {
+        match text(c, "registry_version") {
+            "" => String::new(),
+            v => format!("Version {v}"),
+        }
+    } else {
+        line.to_owned()
+    };
     let (_, slot) = row(
         w,
         rows,
         &Row {
             title: text(c, "name").into(),
-            detail: line.into(),
+            detail,
             state: state.into(),
             ..Default::default()
         },
         None,
     );
-    if c["config"].is_object() && c["availability"] != "runtime-unsupported" {
+    if usable {
         let (p, chosen) = (p.clone(), c.clone());
         action(w, slot, "Use it", move |w| {
             let record = target(&p, w);
@@ -187,10 +196,7 @@ fn program(p: &Rc<Panel>, w: &mut World, rows: NodeIdx, c: &Value) {
                     "connection":{"route":"harness","config":chosen["config"]}}),
             );
         });
-    } else if let Some(steps) = c["installation"]
-        .as_str()
-        .filter(|s| !s.starts_with("npm ") && !s.starts_with("npx "))
-    {
+    } else if let Some(steps) = steps {
         let steps = steps.to_owned();
         action(w, slot, "Copy install steps", move |w| w.copy_text(&steps));
     }

@@ -7,6 +7,7 @@ use lince_content::image::ImageFit;
 use lince_content::style::{Align, Dir};
 use lince_content::world::{Spin, Stroke};
 use lince_controls::theme::Token;
+use std::collections::HashMap;
 
 /// The six tints a face takes, mixed from the theme so every theme keeps them apart: a third of
 /// the way from the Sand background, so initials keep 4.5:1 on each in every preset (`tests`).
@@ -91,6 +92,44 @@ fn sha256_first(data: &[u8]) -> u8 {
         }
     }
     h[0].to_be_bytes()[0]
+}
+
+/// Each known Fiote's tint (Fiote.md, Faces: one of six, chosen by the hash): in the order the
+/// Cell lists the Fiotes, root first, each keeps its hash's tint unless an earlier one has it,
+/// then takes the next free one, so up to six Fiotes never share a tint.
+#[derive(Default)]
+struct FioteTints(RefCell<HashMap<String, u8>>);
+
+/// Takes the Fiotes a status lists (`fiotes[].record`): their tints from now on.
+pub(super) fn know_fiotes(w: &mut World, status: &Value) {
+    let fiotes = array(&status["fiotes"]);
+    if fiotes.is_empty() {
+        return;
+    }
+    let mut used = [false; TINTS.len()];
+    let mut tints = HashMap::new();
+    for f in fiotes {
+        let id = text(f, "record");
+        if id.is_empty() || tints.contains_key(id) {
+            continue;
+        }
+        let first = usize::from(sha256_first(id.as_bytes())) % TINTS.len();
+        let tint = (0..TINTS.len())
+            .map(|step| (first + step) % TINTS.len())
+            .find(|&t| !used[t])
+            .unwrap_or(first);
+        used[tint] = true;
+        tints.insert(id.to_owned(), tint as u8);
+    }
+    let known = w.ext::<FioteTints>();
+    match known {
+        Some(known) => {
+            known.0.borrow_mut().extend(tints);
+        }
+        None => {
+            w.set_ext(Rc::new(FioteTints(RefCell::new(tints))));
+        }
+    }
 }
 
 /// Initials and a tint for a face the Cell did not describe, as `fiote::config::face` makes
@@ -183,6 +222,14 @@ fn draw(
     } else {
         (initials.to_owned(), tint)
     };
+    // A known Fiote's tint is its own among the Fiotes ([`FioteTints`]).
+    let known = w.ext::<FioteTints>().filter(|_| fiote);
+    let tint = known
+        .and_then(|known| {
+            let own = known.0.borrow().get(id).copied();
+            own
+        })
+        .unwrap_or(tint);
     let picture = picture.map(str::trim).filter(|s| !s.is_empty());
     let centred = LayoutStyle::row()
         .fixed(size, size)
@@ -622,7 +669,7 @@ pub(super) fn author(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name: &str, 
 #[cfg(test)]
 mod tests {
     use super::TINTS;
-    use crate::session::{HOVER, SECONDARY, SIDE};
+    use crate::session::{HOVER, QUIET_EDGE, SECONDARY, SIDE};
     use lince_controls::look;
     use lince_controls::theme::{self, ColorScheme, SandStyleKind, ThemeSettings};
 
@@ -653,7 +700,13 @@ mod tests {
     /// named at once, with its measure; `--nocapture` prints them all.
     #[test]
     fn faces_and_thread_rows_keep_their_contrast_in_every_preset() {
-        let fixed: [(&str, u32, u32, f64); 12] = [
+        let fixed: [(&str, u32, u32, f64); 13] = [
+            (
+                "a field's edge on the page",
+                QUIET_EDGE,
+                look::SAND_FILL,
+                3.0,
+            ),
             ("bold title on the sidebar", look::INK, SIDE, 4.5),
             ("words on the sidebar", SECONDARY, SIDE, 4.5),
             ("title on a row under the pointer", look::INK, HOVER, 4.5),

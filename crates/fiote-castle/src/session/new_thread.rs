@@ -118,22 +118,62 @@ fn ready(s: &Value, id: &str) -> Option<bool> {
         .and_then(|f| f["dashboard"]["ready"].as_bool())
 }
 
+/// Fiote `id`'s own account and model, as this computer's accounts and its dashboard say:
+/// (account, model), what its lines show while no other is chosen for this thread.
+fn own(accounts: &Value, dashboards: Option<&Status>, id: &str) -> Option<(String, String)> {
+    let model = array(&dashboards?.visible["fiotes"])
+        .iter()
+        .find(|f| text(f, "record") == id)
+        .map(|f| text(&f["dashboard"], "model").to_owned())
+        .filter(|m| !m.is_empty())?;
+    let account = array(accounts)
+        .iter()
+        .find(|a| array(&a["used_by"]).iter().any(|r| r == id))
+        .map(|a| text(a, "id").to_owned())
+        .filter(|a| !a.is_empty())?;
+    Some((account, model))
+}
+
+/// Keeps every Fiote's dashboard while New thread is open: whether each can answer, and its
+/// model. Of the Fiote in use, or of the first one the Cell names.
+pub(super) fn dashboards(p: &Rc<Panel>, w: &mut World) {
+    let first = p.record.borrow().clone();
+    let root = w.signal(first);
+    let panel = p.clone();
+    w.effect(move |w| {
+        let record = w.get(root);
+        let (asked, dashboards) = (record.clone(), panel.dashboards);
+        w.untrack(|w| {
+            settings::parts::watch(&panel, w, &record, false, move |w, reply| {
+                if let Ok(s) = reply {
+                    let named = text(&s.visible, "record").to_owned();
+                    w.set(dashboards, Some(s));
+                    if asked.is_empty() && !named.is_empty() {
+                        w.set(root, named);
+                    }
+                }
+            });
+        });
+    });
+}
+
 /// The New thread page under `body`.
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<bool>) {
     fill(p, w);
     p.ask_accounts(w);
+    dashboards(p, w);
     let page = scroll_page(w, body);
+    // No gap of its own: the title starts at the content's left edge without the drawer.
     let top = w.node(
         page,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .gap(8.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
     let compact = p.compact.get();
-    let drawer = w.node(top, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let drawer = sidebar::drawer_slot(w, top);
     let panel = p.clone();
     w.effect(move |w| {
         if w.read(narrow) && !compact {
@@ -197,16 +237,23 @@ fn within(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         Visual::NONE,
     );
     look::label(w, line, look::SMALL, SECONDARY, "In");
-    // Whose own threads: the Fiote this Castle is for, when the status names it.
+    // Whose own threads: the Fiote this Castle is for, else the one the status names, else the
+    // first it lists (the root).
     let record = p.record.borrow().clone();
     let own = p
         .data
         .borrow()
         .as_ref()
         .and_then(|s| {
-            array(&s.visible["fiotes"])
+            let named = match record.as_str() {
+                "" => text(&s.visible, "record"),
+                record => record,
+            };
+            let fiotes = array(&s.visible["fiotes"]);
+            fiotes
                 .iter()
-                .find(|f| !record.is_empty() && text(f, "record") == record)
+                .find(|f| !named.is_empty() && text(f, "record") == named)
+                .or(fiotes.first())
                 .map(|f| text(f, "title").to_owned())
         })
         .filter(|t| !t.is_empty())
@@ -329,13 +376,24 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
             .w(Sizing::Fill(1.))
             .gap(6.)
             .min_h(30.)
+            .pad_xy(8., 0.)
             .align(Align::Start, Align::Centre),
-        Visual::NONE,
+        field_look(),
     );
     // Who answers is the person's own choice: the operator's.
     w.part_key(line, "geist-authority");
     let panel = p.clone();
     pressable(w, line, "To", move |w| picker(&panel, w, line, changed));
+    // A picker's look: a field's quiet edge, its ▾ at the end, a tint under the pointer.
+    look::hover_visual(
+        w,
+        line,
+        field_look(),
+        Visual {
+            fill: HOVER,
+            ..field_look()
+        },
+    );
     w.rows.handlers.entry(line).or_default().tooltip = Some("Choose who answers".into());
     let panel = p.clone();
     w.effect(move |w| {
@@ -374,6 +432,12 @@ fn to_line(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                 LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
                 look::text(look::SMALL, look::INK),
                 &said,
+            );
+            w.label(
+                line,
+                LayoutStyle::default(),
+                look::text(MARKER, SECONDARY),
+                "▾",
             );
             // The picker may be open while its choices change what To says.
             let open = w.rows.semantics.get(&line).and_then(|s| s.expanded);
@@ -419,6 +483,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
         w.effect(move |w| {
             w.get(changed);
             w.get(p.redraw);
+            let dashboards = w.get(p.dashboards);
             let data = p.data.borrow().clone();
             let roster = data
                 .as_ref()
@@ -445,7 +510,7 @@ fn picker(p: &Rc<Panel>, w: &mut World, anchor: NodeIdx, changed: Signal<()>) {
                 )];
                 for (id, name) in &roster {
                     let on = chosen.iter().any(|(c, _)| c == id);
-                    let state = match data.as_ref().and_then(|s| ready(&s.visible, id)) {
+                    let state = match dashboards.as_ref().and_then(|s| ready(&s.visible, id)) {
                         Some(false) => "Can't answer yet",
                         _ => "",
                     };
@@ -596,6 +661,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
     let (panel, accounts, defaults) = (p.clone(), p.accounts, p.defaults);
     w.effect(move |w| {
         let accounts = w.get(accounts);
+        let dashboards = w.get(panel.dashboards);
         w.get(changed);
         w.get(panel.redraw);
         let local = w.get(defaults)["automatic"] == "local";
@@ -620,6 +686,17 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                         "Lince picks who answers"
                     },
                 );
+                // Nobody can answer: said before sending, with the repair.
+                let ready = |id: &str| dashboards.as_ref().and_then(|s| ready(&s.visible, id));
+                if no_account
+                    || (!roster.is_empty()
+                        && roster
+                            .iter()
+                            .all(|(id, _)| ready(id.as_str()) == Some(false)))
+                {
+                    let first = roster.first().map(|(id, _)| id.clone()).unwrap_or_default();
+                    nobody_answers(&panel, w, lines, &first, no_account);
+                }
                 return;
             }
             for id in &fresh.to {
@@ -648,7 +725,12 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     &name,
                 );
                 let choice = fresh.choices.get(id);
-                let model = choice.map(|c| text(c, "model")).unwrap_or("");
+                // Until another is chosen for this thread, the Fiote's own.
+                let own = own(&accounts, dashboards.as_deref(), id);
+                let model = choice
+                    .map(|c| text(c, "model"))
+                    .or(own.as_ref().map(|(_, m)| m.as_str()))
+                    .unwrap_or("");
                 let thinking = choice
                     .and_then(|c| c["reasoning"].as_str())
                     .unwrap_or("Automatic");
@@ -667,10 +749,14 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                 } else {
                     let names: Vec<Arc<str>> =
                         all.iter().map(|(.., n)| Arc::from(n.as_str())).collect();
-                    let at = choice.and_then(|c| {
-                        all.iter()
-                            .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m)
-                    });
+                    let at = match choice {
+                        Some(c) => all
+                            .iter()
+                            .position(|(a, m, _)| text(c, "account") == a && text(c, "model") == m),
+                        None => own.as_ref().and_then(|(oa, om)| {
+                            all.iter().position(|(a, m, _)| a == oa && m == om)
+                        }),
+                    };
                     let (q, fiote, list) = (panel.clone(), id.clone(), all.clone());
                     let combo = lince_controls::dropdown(
                         w,
@@ -728,7 +814,7 @@ fn answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, changed: Signal<()>) {
                     );
                 }
                 // A Fiote that cannot answer is marked before sending, with its repair.
-                if data.as_ref().and_then(|s| ready(&s.visible, id)) == Some(false) {
+                if dashboards.as_ref().and_then(|s| ready(&s.visible, id)) == Some(false) {
                     cannot_answer(&panel, w, one, id, &name, no_account);
                 }
             }
@@ -797,6 +883,52 @@ fn cannot_answer(
             ..Default::default()
         },
     );
+}
+
+/// With Automatic, no Fiote can answer yet: what is missing and its repair, Connect a provider
+/// when this computer has no account, else the first Fiote's page (`first`), where its model is
+/// chosen.
+fn nobody_answers(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, first: &str, no_account: bool) {
+    let line = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .gap(8.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let said = if no_account {
+        "No Fiote can answer yet: no provider is connected."
+    } else {
+        "No Fiote can answer yet: none has a working model."
+    };
+    let n = w.label(
+        line,
+        LayoutStyle::default().w(Sizing::Fill(1.)).clip(),
+        look::text(look::SMALL, look::DANGER),
+        said,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some("No Fiote can answer".into()),
+            value: Some(said.into()),
+            ..Default::default()
+        },
+    );
+    let (q, record) = (p.clone(), first.to_owned());
+    let b = if no_account {
+        plain(w, line, "Connect a provider", move |w| {
+            settings::connect(&q, w)
+        })
+    } else {
+        plain(w, line, "Choose a model", move |w| {
+            settings::open_fiote(&q, w, &record)
+        })
+    };
+    w.part_key(b, "geist-authority");
 }
 
 /// The message, as in a conversation's composer: "Message…" until something is typed, then +

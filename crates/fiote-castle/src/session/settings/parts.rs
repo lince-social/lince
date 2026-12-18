@@ -7,7 +7,7 @@
 //! shared look of `lince_controls`.
 use crate::session::{PREFIX, Panel, Status, WATCH, Watch};
 use lince_content::{
-    reactive::{RtExt, Signal},
+    reactive::{Memo, RtExt, Signal},
     rows::{NIL, NodeIdx, NodeKind, Role, Semantics, dirty},
     runs::RunState,
     style::{Align, Dir, LayoutStyle, Sizing, Visual},
@@ -31,17 +31,26 @@ use std::{
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
 /// A hairline: the Castle's ground moved a little toward Ink.
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
-/// A field's quiet edge at rest: neutral, the ground two fifths of the way to Ink, so it shows
-/// in the light presets too. Keyboard focus adds the accent ring around it.
-pub(in crate::session) const EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 6);
+/// A field's edge at rest, the one strength for every field of the Castle (Settings and the
+/// conversation's): neutral, the ground three fifths of the way to Ink, so it keeps 3:1 on the
+/// page in every preset (Comfy Pink's is the lowest, 3.1). Keyboard focus adds the accent ring.
+pub(in crate::session) const EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
 /// What a row or a secondary button takes under the pointer: neutral, never the accent.
 const HOVER: u32 = look::mixed(Token::SandBackground, Token::Ink, 2);
-/// A switch's track while it is off.
-const TRACK_OFF: u32 = look::mixed(Token::SandBackground, Token::Ink, 7);
+/// A switch's track while it is off: as strong as a field's edge, 3:1 on the page.
+const TRACK_OFF: u32 = EDGE;
+/// While it is on: near Ink, not the accent, which marks only the selected row, keyboard focus
+/// and the page's main button.
+const TRACK_ON: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
 /// The caption column of a setting line, the gap after the caption included.
 const CAPTION: f32 = 112.;
 /// Between a caption and its value.
 const CAPTION_GAP: f32 = 8.;
+/// A field's text from its left and right edges, as the composer's message.
+const FIELD_PAD: f32 = 10.;
+/// A value's control height (a picker's, a short list's): a caption and words beside one sit
+/// on its middle, so their text shares the control's line.
+const VALUE_H: f32 = 34.;
 /// Below this width a page puts each value under its caption (Fiote.md, Width).
 const NARROW: f32 = 420.;
 /// A section title.
@@ -320,6 +329,17 @@ pub(in crate::session) fn closed_named(
     closed_with(w, parent, shown, name, |_| "".into(), build)
 }
 
+/// [`closed`] as one row of a list (a license, "38 more not installed"): its title at the
+/// rows' size, not a section's.
+pub(in crate::session) fn closed_row(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    build: impl Fn(&mut World, NodeIdx) + 'static,
+) -> NodeIdx {
+    closed_as(w, parent, name, name, look::BODY, |_| "".into(), build)
+}
+
 /// [`closed_named`] that shows its current answer beside its title while it is closed ("Closed
 /// sections show their current answer").
 pub(in crate::session) fn closed_with(
@@ -327,6 +347,18 @@ pub(in crate::session) fn closed_with(
     parent: NodeIdx,
     shown: &str,
     name: &str,
+    answer: impl FnMut(&mut World) -> Arc<str> + 'static,
+    build: impl Fn(&mut World, NodeIdx) + 'static,
+) -> NodeIdx {
+    closed_as(w, parent, shown, name, SECTION, answer, build)
+}
+
+fn closed_as(
+    w: &mut World,
+    parent: NodeIdx,
+    shown: &str,
+    name: &str,
+    size: f32,
     mut answer: impl FnMut(&mut World) -> Arc<str> + 'static,
     build: impl Fn(&mut World, NodeIdx) + 'static,
 ) -> NodeIdx {
@@ -347,7 +379,7 @@ pub(in crate::session) fn closed_with(
     w.bound_label(
         head,
         LayoutStyle::default(),
-        look::text(SECTION, look::INK),
+        look::text(size, look::INK),
         move |w| format!("{shown} {}", if w.get(open) { "▾" } else { "›" }).into(),
     );
     live_words(w, head, look::SMALL, SECONDARY, move |w| {
@@ -421,7 +453,7 @@ pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) ->
             } else {
                 Sizing::Fixed(CAPTION - CAPTION_GAP)
             })
-            .min_h(if narrow { 0. } else { 32. })
+            .min_h(if narrow { 0. } else { VALUE_H })
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
@@ -480,6 +512,17 @@ pub(in crate::session) fn live_words(
         });
     });
     n
+}
+
+/// What is typed in a search field, trimmed and in lower case. Only typing changes it: a press
+/// on a row it filters moves the focus out of the field, and the rows must stay the same nodes
+/// until the release chooses.
+pub(in crate::session) fn typed(w: &mut World, search: NodeIdx) -> Memo<String> {
+    w.memo(move |w| {
+        w.field_value(search)
+            .map(|(t, _)| t.trim().to_lowercase())
+            .unwrap_or_default()
+    })
 }
 
 /// Secondary text, 13 px.
@@ -596,13 +639,30 @@ pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
 }
 
 /// A row that starts with words and ends with buttons, the buttons as wide as their words.
+/// A row that starts with a main button: its edge, not its words, lines up with the page's
+/// text, so it is not drawn back as [`buttons`] are.
+pub(in crate::session) fn main_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.))
+            .gaps(8., 6.)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
+}
+
+/// The words and the buttons are two groups, 16 apart; the line is as high as a value's
+/// control, so its words sit on the caption's line.
 pub(in crate::session) fn words_and_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::wrap()
             .w(Sizing::Fill(1.))
-            .gaps(8., 4.)
+            .gaps(16., 4.)
+            .min_h(VALUE_H)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     )
@@ -755,6 +815,18 @@ pub(in crate::session) fn switch(
     switch_as(w, parent, name, None, on, flip)
 }
 
+/// A switch that shows its name, not "On" or "Off": the line beside it says the state (a
+/// Fiote's "On ◉", its state under its name).
+pub(in crate::session) fn switch_named(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    on: impl FnMut(&mut World) -> bool + 'static,
+    flip: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    switch_as(w, parent, name, Some(name), on, flip)
+}
+
 /// A switch whose words are its name ("Read replies aloud"), for a switch with no caption.
 pub(in crate::session) fn toggle(
     w: &mut World,
@@ -767,6 +839,7 @@ pub(in crate::session) fn toggle(
     switch_as(w, row, name, Some(name), on, flip)
 }
 
+/// `words`: fixed words, or none for "On" or "Off".
 fn switch_as(
     w: &mut World,
     parent: NodeIdx,
@@ -836,7 +909,7 @@ fn switch_as(
             w.set_visual(
                 track,
                 Visual {
-                    fill: if checked { look::ACCENT } else { TRACK_OFF },
+                    fill: if checked { TRACK_ON } else { TRACK_OFF },
                     radius: 10.,
                     ..Visual::NONE
                 },
@@ -866,7 +939,10 @@ pub(in crate::session) fn field(
     let f = look::input(
         w,
         parent,
-        LayoutStyle::default().w(Sizing::Fill(1.)),
+        LayoutStyle {
+            padding: [FIELD_PAD, look::INPUT_PAD, FIELD_PAD, look::INPUT_PAD],
+            ..LayoutStyle::default().w(Sizing::Fill(1.))
+        },
         name,
         initial,
         max,
@@ -906,11 +982,11 @@ pub(in crate::session) fn hinted_with(
     );
     let f = field(w, over, name, "", max);
     // Where the field's own text starts: its padding and a one-pixel edge.
-    let edge = look::INPUT_PAD + 1.;
+    let edge = [FIELD_PAD + 1., look::INPUT_PAD + 1.];
     w.bound_label(
         over,
         LayoutStyle {
-            free_pos: [edge, edge],
+            free_pos: edge,
             ..LayoutStyle::default()
         },
         look::text(look::INPUT, SECONDARY),
@@ -971,7 +1047,7 @@ pub(in crate::session) fn list(w: &mut World, parent: NodeIdx) -> NodeIdx {
             padding: [-INSET, 0., -INSET, 0.],
             ..LayoutStyle::column()
                 .w(Sizing::Fill(1.))
-                .gap(2.)
+                .gap(0.)
                 .align(Align::Stretch, Align::Start)
         },
         Visual::NONE,
@@ -1008,8 +1084,9 @@ pub(in crate::session) fn row(
     let n = w.node(
         parent,
         NodeKind::Box,
+        // 32 high with one line, 44 with two (Fiote.md, Row): a button in it fits inside.
         LayoutStyle {
-            padding: [0., 4., INSET, 4.],
+            padding: [0., 1., INSET, 1.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
                 .min_h(height)
@@ -1215,7 +1292,7 @@ fn picker_as(
         parent,
         NodeKind::Box,
         LayoutStyle {
-            padding: [10., 5., 10., 5.],
+            padding: [10., 7., 10., 7.],
             ..LayoutStyle::row()
                 .w(Sizing::Fill(1.))
                 .min_h(look::BUTTON_MIN_H)
@@ -1240,7 +1317,7 @@ fn picker_as(
     let open: Rc<Cell<Option<ItemId>>> = Rc::default();
     let title: Arc<str> = name.into();
     let slot = open.clone();
-    look::make_button(w, toggle, Some(name.into()), move |w| {
+    let opener: Rc<dyn Fn(&mut World)> = Rc::new(move |w: &mut World| {
         if let Some(id) = slot.take() {
             popup::close(w, id);
             return;
@@ -1283,6 +1360,11 @@ fn picker_as(
         slot.set(id);
         expanded(w, toggle, id.is_some());
     });
+    OPENERS.with(|o| o.borrow_mut().insert(toggle, opener.clone()));
+    w.on_cleanup(move |_| {
+        OPENERS.with(|o| o.borrow_mut().remove(&toggle));
+    });
+    look::make_button(w, toggle, Some(name.into()), move |w| opener(w));
     w.semantics(
         toggle,
         Semantics {
@@ -1304,6 +1386,21 @@ fn showing(w: &mut World, toggle: NodeIdx, value: Arc<str>) {
     if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
         sem.value = Some(value);
         w.sem_dirty.insert(toggle);
+    }
+}
+
+thread_local! {
+    /// What opens each picker shown now, by its control: a next step may open one.
+    static OPENERS: RefCell<std::collections::HashMap<NodeIdx, Rc<dyn Fn(&mut World)>>> = RefCell::default();
+}
+
+/// Opens the picker whose control is `toggle`, with the caret in its search, as pressing it
+/// does. Nothing when it is not shown.
+pub(in crate::session) fn open_picker(w: &mut World, toggle: NodeIdx) {
+    let opener = OPENERS.with(|o| o.borrow().get(&toggle).cloned());
+    if let Some(open) = opener {
+        w.set_focus(Some(toggle));
+        open(w);
     }
 }
 
@@ -1371,11 +1468,11 @@ fn menu(
     };
     let shown = rows.clone();
     let choose = pick.clone();
+    // Only the typed text: a press on a row moves the focus out of the search, and the rows
+    // must stay the same nodes until its release chooses.
+    let query = typed(w, search);
     w.effect(move |w| {
-        let query = w
-            .field_value(search)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+        let query = w.read(query);
         if let Some(follow) = &follow {
             follow(w);
         }
@@ -1561,9 +1658,9 @@ impl Step {
     }
 }
 
-/// A local model's row: its name, its size and state, one of Download, Cancel or Check, and
-/// Import. `state` says the words and the step; `act` takes the step. Each button is named with
-/// the model ("Download English voice").
+/// A local model's row: its name, its size and state, and one of Download, Cancel or Check;
+/// under it, importing a folder instead. `state` says the words and the step; `act` takes the
+/// step. Each button is named with the model ("Download English voice").
 pub(in crate::session) fn download(
     w: &mut World,
     parent: NodeIdx,
@@ -1572,8 +1669,32 @@ pub(in crate::session) fn download(
     act: impl Fn(&mut World, Step) + 'static,
     import: impl Fn(&mut World) + 'static,
 ) -> NodeIdx {
-    let n = w.node(
+    let shown: Arc<str> = name.into();
+    download_titled(w, parent, name, move |_| shown.clone(), state, act, import)
+}
+
+/// [`download`] whose row is titled with what is chosen now ("Phonon-2"), its buttons still
+/// named with `name`.
+pub(in crate::session) fn download_titled(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    title: impl FnMut(&mut World) -> Arc<str> + 'static,
+    state: impl FnMut(&mut World) -> (Arc<str>, Step) + 'static,
+    act: impl Fn(&mut World, Step) + 'static,
+    import: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let whole = w.node(
         parent,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .gap(0.)
+            .align(Align::Stretch, Align::Start),
+        Visual::NONE,
+    );
+    let n = w.node(
+        whole,
         NodeKind::Box,
         LayoutStyle::wrap()
             .w(Sizing::Fill(1.))
@@ -1591,13 +1712,7 @@ pub(in crate::session) fn download(
             .gap(2.),
         Visual::NONE,
     );
-    let caption = w.label(
-        texts,
-        LayoutStyle::default(),
-        look::text(look::BODY, look::INK),
-        name,
-    );
-    readable(w, caption, name);
+    live_words(w, texts, look::BODY, look::INK, title);
     let now = w.memo(state);
     let words = w.bound_label(
         texts,
@@ -1640,15 +1755,14 @@ pub(in crate::session) fn download(
         });
     });
     guard(w, b);
-    let i = action(w, n, "Import", move |w| import(w));
-    w.semantics(
-        i,
-        Semantics {
-            role: Role::Button,
-            name: Some(format!("Import {name}").into()),
-            ..Default::default()
-        },
+    let other = buttons(w, whole);
+    let i = action_named(
+        w,
+        other,
+        "Import a folder instead",
+        &format!("Import {name}"),
+        move |w| import(w),
     );
     guard(w, i);
-    n
+    whole
 }

@@ -159,9 +159,9 @@ wait for combo "Model" in "Fiote"
 expect button "Save changes" in "Fiote" absent
 click combo "Model" in "Fiote"
 wait for field "Search Model" in "Model choices" focused
-expect button "Scripted Brisk*" in "Model choices" shown
-expect button "Scripted Careful*" in "Model choices" shown
-click button "*areful*" in "Model choices"
+expect row "Scripted Brisk*" in "Model choices" shown
+expect row "Scripted Careful*" in "Model choices" shown
+click row "*areful*" in "Model choices"
 wait gone field "Search Model"
 wait for combo "Model" in "Fiote" value "Scripted Careful*"
 wait for button "Save changes" in "Fiote"
@@ -196,8 +196,8 @@ wait for combo "Model" in "Fiote"
 click combo "Model" in "Fiote"
 wait for field "Search Model" in "Model choices" focused
 type "brisk"
-wait gone button "*areful*" in "Model choices"
-click button "*risk*" in "Model choices"
+wait gone row "*areful*" in "Model choices"
+click row "*risk*" in "Model choices"
 wait for combo "Model" in "Fiote" value "Scripted Brisk*"
 click button "Turn on" in "Fiote"
 wait for button "Save changes" in "Fiote"

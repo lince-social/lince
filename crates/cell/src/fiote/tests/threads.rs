@@ -3,7 +3,8 @@
 
 use super::*;
 use fiote::config::{
-    Activity, Failure, ParticipantKind, Recipient, Repair, ThreadList, ThreadQuery, ThreadRow,
+    Activity, Failure, ParticipantKind, Recipient, Repair, ThreadChoice, ThreadList, ThreadQuery,
+    ThreadRow,
 };
 
 pub(super) fn always(id: &str) -> Recipient {
@@ -803,6 +804,29 @@ async fn new_threads_keep_recipients_and_leave_their_source_unchanged() {
         .await
         .unwrap();
     assert_eq!(status.recipients, vec![always(&design)]);
+    // The thread keeps the account, model, thinking and speed Design started it with.
+    let mut config = host.load(&design).unwrap().unwrap();
+    let started = ThreadChoice {
+        fiote: design.clone(),
+        account: credentials::slot(&config.settings),
+        model: config.settings.model.clone(),
+        reasoning: config.settings.reasoning.clone(),
+        fast: config.settings.fast,
+    };
+    assert!(!started.model.is_empty());
+    assert_eq!(status.thread_choices, vec![started.clone()]);
+    // Changing Design's own model afterwards leaves the thread's choice alone.
+    config.settings.model = "another-model".into();
+    save(&host.path(&design).unwrap(), &config).unwrap();
+    let status = host
+        .handle(Request::InspectThread {
+            thread: thread.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.thread_choices, vec![started.clone()]);
+    config.settings.model = started.model.clone();
+    save(&host.path(&design).unwrap(), &config).unwrap();
     host.send(&thread, "hello").await.unwrap().unwrap();
     settle(&host).await;
     assert_eq!(count(&authors(&host, &thread).await, &design), 1);

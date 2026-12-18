@@ -295,6 +295,33 @@ impl Character {
     }
 }
 
+/// The lynx alone, as the empty states show it (Fiote.md, Faces: "The lynx … appears in the
+/// empty state"): the shared palette, else the theme's, still or moving as the preferences say;
+/// false where no portrait is installed.
+pub fn portrait(w: &mut World, parent: NodeIdx) -> bool {
+    let Some(character) = w.ext::<Character>() else {
+        return false;
+    };
+    w.effect(move |w| {
+        let palette = w
+            .get(character.palette)
+            .unwrap_or_else(|| Character::theme(w, parent));
+        let preferences = w.get(character.preferences);
+        let image = character
+            .host
+            .draw(w, parent, palette, preferences.animated());
+        w.semantics(
+            image,
+            Semantics {
+                role: Role::Image,
+                name: Some("Fiote".into()),
+                ..Default::default()
+            },
+        );
+    });
+    true
+}
+
 pub fn bubble(w: &mut World, parent: NodeIdx, contents: impl FnOnce(&mut World, NodeIdx)) {
     let panel = balloon(w, parent);
     contents(w, panel);

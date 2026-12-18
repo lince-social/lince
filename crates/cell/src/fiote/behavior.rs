@@ -274,10 +274,7 @@ impl Host {
                 save(&self.path(record)?, &config)?;
             }
         }
-        let threads = self.record_threads(record).await?;
-        if threads.is_empty() {
-            self.fiote_thread(record, "Thread 1").await?;
-        }
+        // A thread begins with its first message: preparing a Fiote makes none.
         Ok(())
     }
 

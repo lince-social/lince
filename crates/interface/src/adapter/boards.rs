@@ -555,6 +555,10 @@ impl super::Adapter {
                 };
                 self.receipt(id, result);
             }
+            message @ (A::CreateMessage { .. } | A::PostMessage { .. }) => {
+                let result = self.send_message(session, message).await;
+                self.receipt(id, result);
+            }
             other => {
                 let result = self.board_act(other).await;
                 self.receipt(id, result);
@@ -576,47 +580,6 @@ impl super::Adapter {
                 self.act(E::CreateThread {
                     target,
                     head: title.to_string(),
-                })
-                .await
-            }
-            A::CreateMessage { thread, body } => {
-                let thread = self
-                    .board_uid(thread)
-                    .map_err(|_| Arc::<str>::from("unknown thread"))?;
-                self.act(E::CreateMessage {
-                    thread,
-                    body: body.to_string(),
-                    content: Vec::new(),
-                    author: None,
-                    state: nucleus::MessageState::Finished,
-                    parent: None,
-                    references: Vec::new(),
-                })
-                .await
-            }
-            A::PostMessage {
-                thread,
-                body,
-                mentions,
-                parts,
-                literal: _,
-            } => {
-                let thread = self
-                    .board_uid(thread)
-                    .map_err(|_| Arc::<str>::from("unknown thread"))?;
-                let body = {
-                    let interner = lock(&self.interner);
-                    threads::post_body(&body, &mentions, |r| interner.uid(r).map(|u| u.to_string()))
-                };
-                let content = threads::message_parts(parts).map_err(Arc::<str>::from)?;
-                self.act(E::CreateMessage {
-                    thread,
-                    body,
-                    content,
-                    author: None,
-                    state: nucleus::MessageState::Finished,
-                    parent: None,
-                    references: Vec::new(),
                 })
                 .await
             }
@@ -924,6 +887,76 @@ impl super::Adapter {
             A::Assert { .. } | A::Retract { .. } | A::Number { .. } | A::Stop { .. } => {
                 Err(Arc::from("this action goes through the edit journal"))
             }
+            A::CreateMessage { .. } | A::PostMessage { .. } => {
+                Err(Arc::from("a message goes through the local session"))
+            }
+        }
+    }
+
+    /// A person's message as the engine's action: its body with its mentions as links, and its
+    /// parts.
+    fn message_action(
+        &self,
+        action: lince_boards::outbox::Action,
+    ) -> Result<engine::actions::Action, Arc<str>> {
+        use lince_boards::outbox::Action as A;
+        let (thread, body, content) = match action {
+            A::CreateMessage { thread, body } => (thread, body.to_string(), Vec::new()),
+            A::PostMessage {
+                thread,
+                body,
+                mentions,
+                parts,
+                literal: _,
+            } => {
+                let body = {
+                    let interner = lock(&self.interner);
+                    threads::post_body(&body, &mentions, |r| interner.uid(r).map(|u| u.to_string()))
+                };
+                let content = threads::message_parts(parts).map_err(Arc::<str>::from)?;
+                (thread, body, content)
+            }
+            _ => return Err(Arc::from("this action is not a message")),
+        };
+        let thread = self
+            .board_uid(thread)
+            .map_err(|_| Arc::<str>::from("unknown thread"))?;
+        Ok(engine::actions::Action::CreateMessage {
+            thread,
+            body,
+            content,
+            author: None,
+            state: nucleus::MessageState::Finished,
+            parent: None,
+            references: Vec::new(),
+        })
+    }
+
+    /// A person's message, sent as the local session sends one: the Fiotes it addresses start
+    /// their replies, once, and the message is saved with the first of them, or alone when none
+    /// answers.
+    async fn send_message(
+        &mut self,
+        session: &mut transport::Session,
+        action: lince_boards::outbox::Action,
+    ) -> Result<MutationOk, Arc<str>> {
+        let action = self.message_action(action)?;
+        let replies = session
+            .handle(transport::ClientMessage::Act {
+                id: nucleus::new_uid("act"),
+                action,
+            })
+            .await;
+        match replies.into_iter().next() {
+            Some(transport::ServerMessage::ActionOk {
+                created, warnings, ..
+            }) => Ok(MutationOk {
+                record_rev: 0,
+                warnings: warnings.into_iter().map(Arc::from).collect(),
+                created: created.as_deref().map(|uid| lock(&self.interner).id(uid)),
+            }),
+            Some(transport::ServerMessage::Error { message, .. }) => Err(Arc::from(message)),
+            _ => Err(Arc::from("the message was not saved")),
         }
     }
 

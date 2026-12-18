@@ -3,7 +3,8 @@
 //! Settings → Voice ([`mount`]) sets devices, dictation, Hey Fiote and spoken replies; listening
 //! and dictating start and stop in the conversation (+ in a thread), never there.
 use super::settings::parts::{
-    Choice, Choices, Chosen, Step, action, action_named, buttons, combo, download, field, guard,
+    Choice, Choices, Chosen, Step, action, action_named, buttons, combo, download,
+    download_titled, field, guard,
     line, live_words, note, only_when, picker_following, secret, section, status as status_line,
     toggle, words_and_buttons,
 };
@@ -660,10 +661,18 @@ fn on_this_computer(p: &Rc<Panel>, w: &mut World, local: NodeIdx, summary: Memo<
     let panel = p.clone();
     let state = move |w: &mut World| row_state(&panel, w, "local");
     let (get, import) = (p.clone(), p.clone());
-    download(
+    download_titled(
         w,
         value,
         "Speech model",
+        move |w| {
+            let now = w.read(summary);
+            let name = MODELS
+                .iter()
+                .find(|(m, _)| now["local_selection"] == *m)
+                .map_or(MODELS[0].1, |(_, n)| *n);
+            Arc::from(name)
+        },
         state,
         move |w, step| match step {
             Step::Download => get.speech(w, json!({"InstallLocal":{"job":"","source":null}})),
@@ -766,6 +775,8 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         s,
         "Record three examples of you saying “Hey Fiote”, then save them.",
     );
+    // Each value: its words on the caption's line, its buttons under them, so the buttons of
+    // both lines start at one edge.
     let value = line(w, s, "Examples");
     let row = words_and_buttons(w, value);
     let panel = p.clone();
@@ -774,16 +785,26 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         let n = panel.voice.borrow().examples;
         format!("Recorded examples · {n} of 3").into()
     });
-    let acts = buttons(w, row);
+    let acts = buttons(w, value);
+    let panel = p.clone();
+    let recorded = w.memo(move |w| {
+        w.get(panel.voice_changed);
+        panel.voice.borrow().examples > 0
+    });
     for (label, name, op) in [
         ("Record", "Record wake example", Operation::Example),
         ("Save", "Save wake examples", Operation::SaveExamples),
         ("Discard", "Discard wake examples", Operation::Forget),
     ] {
         let panel = p.clone();
-        action_named(w, acts, label, name, move |w| {
+        let saving = !matches!(op, Operation::Example);
+        let b = action_named(w, acts, label, name, move |w| {
             panel.voice_job(w, op.clone())
         });
+        // Save and Discard once something is recorded.
+        if saving {
+            only_when(w, b, move |w| w.read(recorded));
+        }
     }
     let value = line(w, s, "Reference");
     let row = words_and_buttons(w, value);
@@ -793,7 +814,7 @@ fn wake(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         let has = panel.voice.borrow().summary["has_wake_profile"] == true;
         Arc::from(if has { "Set" } else { "None yet" })
     });
-    let acts = buttons(w, row);
+    let acts = buttons(w, value);
     let panel = p.clone();
     action_named(w, acts, "Import", "Import wake reference", move |w| {
         panel.pick(w, assistant::Pick::Wake(None))

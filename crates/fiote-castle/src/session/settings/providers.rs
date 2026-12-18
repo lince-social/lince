@@ -2,8 +2,10 @@
 //! shared words and at most one button, the next step; Connect a provider; one account's page.
 use super::parts::{
     Row, action, array, ask, back, buttons, clock, closed, closed_named, confirm, empty, field,
-    head, hinted, hinted_with, in_list, line, list_keys, note, only_when, primary, row, scroll,
-    secret, section, status, text, title, title_line, wanted, watch, words, words_and_buttons,
+    head, hinted, hinted_with, in_list, line, list_keys, main_buttons, note, only_when, primary,
+    row, scroll,
+    secret, section, status, text, title, title_line, typed, wanted, watch, words,
+    words_and_buttons,
 };
 use super::{
     ADD, Providers, account_label, connected, names, profile, refresh, said, service,
@@ -22,6 +24,8 @@ use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
 pub(super) fn show(p: &Rc<Panel>, w: &mut World, page: NodeIdx) {
     let body = scroll(w, page);
     refresh(p, w);
+    // The Fiotes, for "used by" and for the Fiote a connection is for when none is in use.
+    super::fiotes::dashboard(p, w);
     let panel = p.clone();
     w.effect(move |w| {
         let which = w.get(panel.settings.providers);
@@ -578,12 +582,10 @@ fn models(p: &Rc<Panel>, w: &mut World, body: NodeIdx, acct: Memo<Value>) {
     let search = hinted(w, s, "Search models", "Search models", 256);
     let list = super::parts::list(w, s);
     let panel = p.clone();
+    let query = typed(w, search);
     w.effect(move |w| {
         let a = w.read(acct);
-        let query = w
-            .field_value(search)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+        let query = w.read(query);
         w.untrack(|w| model_rows(&panel, w, list, &a, &query));
     });
     let failed = w.memo(move |w| {
@@ -865,7 +867,7 @@ fn chatgpt(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             let Some((record, url)) = pending else {
                 let p = panel.clone();
                 // The page's main button, as wide as its words.
-                let row = buttons(w, s);
+                let row = main_buttons(w, s);
                 primary(w, row, "Continue with ChatGPT", move |w| {
                     let record = target(&p, w);
                     let mut settings = settings_of(&p, w, &record);
@@ -931,12 +933,12 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
     let list = super::parts::list(w, s);
     let chosen = w.signal(None::<Value>);
+    let query = typed(w, search);
+    // Nothing typed, nothing listed: the list takes no room.
+    only_when(w, list, move |w| !w.read(query).is_empty());
     w.effect(move |w| {
         let all = w.get(accounts);
-        let query = w
-            .field_value(search)
-            .map(|(t, _)| t.trim().to_lowercase())
-            .unwrap_or_default();
+        let query = w.read(query);
         let picked = w.get(chosen);
         w.untrack(|w| {
             if query.is_empty() {

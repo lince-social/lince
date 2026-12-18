@@ -1639,7 +1639,9 @@ impl Host {
                 }
             }
         }
-        if targets.is_empty() && failed.is_empty() && !nobody {
+        // A message only to Fiotes that are off is saved here, so its sender learns why
+        // nobody answers.
+        if targets.is_empty() && failed.is_empty() && !nobody && warnings.is_empty() {
             return Ok(None);
         }
         if self.record(thread).await?.kind != RecordKind::Thread.as_str() {

@@ -7,14 +7,15 @@
 use super::fiotes::state;
 use super::parts::{
     Choice, Choices, Chosen, EDGE, Row, SECONDARY, action, array, ask, back, beside, buttons,
-    closed, closed_named, combo, confirm, field, guard, head, line, list, note, only_when, picker,
-    primary, readable, row, scroll, section, switch, text, watch, words, words_and_buttons,
+    closed, closed_named, combo, confirm, field, guard, head, line, list, note, only_when,
+    open_picker, picker, primary, readable, row, scroll, section, switch, switch_named, text, watch,
+    words, words_and_buttons,
 };
 use super::{Leave, Panel, account_label, connect_for, open_thread, refresh};
 use lince_content::{
     image::ImageFit,
     reactive::{Memo, RtExt, Signal},
-    rows::{NodeIdx, NodeKind, Role, Semantics},
+    rows::{NIL, NodeIdx, NodeKind, Role, Semantics},
     style::{Align, LayoutStyle, Sizing, Visual},
     vocab::{FileMode, FileScope},
     world::{ShellEvent, World},
@@ -219,10 +220,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, host: NodeIdx, record: &str) {
     let panel = p.clone();
     back(w, top, "Fiotes", move |w| leave(&panel, w, Leave::Back));
     let pictured = picture_of(p, w, record, status);
-    header(p, w, top, record, status, pictured);
+    // The Model picker's control, for Choose beside the state.
+    let model_at = Rc::new(Cell::new(NIL));
+    header(p, w, top, record, status, pictured, model_at.clone());
     super::parts::status(w, top, "Fiote settings status", p.settings.note);
     who(p, w, body, record, status, pictured, &picking);
-    uses(p, w, body, record);
+    uses(p, w, body, record, &model_at);
+    // Choose from its row in the list: the page opens at its Model picker.
+    if p.settings.choose_model.borrow().as_deref() == Some(record) {
+        p.settings.choose_model.replace(None);
+        open_picker(w, model_at.get());
+    }
     touches(p, w, body, record, status, &picking);
     doing(p, w, body, record, status);
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -302,6 +310,7 @@ fn header(
     record: &str,
     status: Memo<Value>,
     pictured: Memo<Option<String>>,
+    model_at: Rc<Cell<NodeIdx>>,
 ) {
     let head = w.node(
         body,
@@ -375,7 +384,7 @@ fn header(
             ..Default::default()
         },
     );
-    status_line(p, w, named, record, status);
+    status_line(p, w, named, record, status, model_at);
     let on = w.node(
         head,
         NodeKind::Box,
@@ -384,7 +393,7 @@ fn header(
     );
     let (panel, rec) = (p.clone(), record.to_owned());
     let (flip, flipped) = (p.clone(), record.to_owned());
-    let b = switch(
+    let b = switch_named(
         w,
         on,
         "On",
@@ -417,15 +426,25 @@ fn header(
 
 /// Ready · Working · Off · Needs a provider, the same words as its row in the list, and the
 /// step that makes it ready.
-fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status: Memo<Value>) {
+fn status_line(
+    p: &Rc<Panel>,
+    w: &mut World,
+    body: NodeIdx,
+    record: &str,
+    status: Memo<Value>,
+    model_at: Rc<Cell<NodeIdx>>,
+) {
     let line = words_and_buttons(w, body);
     let (panel, rec) = (p.clone(), record.to_owned());
+    // One statement with the switch beside it: what is staged speaks first (no model, or Off),
+    // then what the Cell says of the saved Fiote.
     let words_of = w.memo(move |w| {
         let f = entry(&panel, w, &rec);
         let s = w.read(status);
-        let mut state = state(&f);
-        if state.is_empty() && s["settings"].is_object() {
-            state = if !array(&s["running"]).is_empty() {
+        let accounts = super::fiotes::connected_any(&panel, w);
+        let mut saved = state(&f, accounts);
+        if saved.is_empty() && s["settings"].is_object() {
+            saved = if !array(&s["running"]).is_empty() {
                 "Working"
             } else if s["settings"]["enabled"] != true {
                 "Off"
@@ -433,16 +452,28 @@ fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status
                 ""
             };
         }
-        // A model chosen here and not saved yet: Turn on beside it, as for a saved one; turned
-        // on too, the Save bar says what is left.
-        let (model, on) = read(&panel, w, &rec, |d| {
-            (!text(&d.settings, "model").is_empty(), d.settings["enabled"] == true)
-        })
-        .unwrap_or_default();
-        match state {
-            "" | "Off" | "Needs a provider" if model && !on => "Off",
-            "Off" | "Needs a provider" if model && on => "",
-            state => state,
+        let staged = read(&panel, w, &rec, |d| {
+            let changed = d.changes();
+            (
+                !text(&d.settings, "model").is_empty(),
+                d.settings["enabled"] == true,
+                changed.contains(&"On") || changed.contains(&"Model"),
+            )
+        });
+        let Some((model, on, changed)) = staged else {
+            return saved;
+        };
+        if matches!(saved, "Working" | "Ready") && !changed {
+            saved
+        } else if !model {
+            if accounts { "Choose a model" } else { "Needs a provider" }
+        } else if !on {
+            "Off"
+        } else if changed {
+            // On, with a model, not saved yet: the Save bar says what is left.
+            ""
+        } else {
+            saved
         }
     });
     let (panel, rec) = (p.clone(), record.to_owned());
@@ -470,6 +501,11 @@ fn status_line(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, status
                     let (p, r) = (panel.clone(), rec.clone());
                     let steps = buttons(w, line);
                     action(w, steps, "Connect", move |w| connect_for(&p, w, &r));
+                }
+                "Choose a model" => {
+                    let at = model_at.clone();
+                    let steps = buttons(w, line);
+                    action(w, steps, "Choose", move |w| open_picker(w, at.get()));
                 }
                 _ => (),
             }
@@ -591,6 +627,11 @@ fn who(
 }
 
 /// Name and Instructions edit the Fiote's Record itself.
+/// The height of `n` lines of a field's text, with its padding.
+fn lines(n: f32) -> f32 {
+    n * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD
+}
+
 fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
     let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else {
         return;
@@ -627,12 +668,15 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     let frame = w.node(
                         value,
                         NodeKind::Scroll,
-                        LayoutStyle::column()
-                            .w(Sizing::Fill(1.))
-                            .h(Sizing::Fixed(
-                                6. * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD,
-                            ))
-                            .scroll_y(),
+                        // As tall as its text, from three lines up to ten, then it scrolls:
+                        // a larger text size never cuts its last line.
+                        LayoutStyle {
+                            max: [f32::INFINITY, lines(10.)],
+                            ..LayoutStyle::column()
+                                .w(Sizing::Fill(1.))
+                                .min_h(lines(3.))
+                                .scroll_y()
+                        },
                         Visual {
                             border: look::EDGE,
                             border_colour: EDGE,
@@ -704,7 +748,7 @@ fn model_of(p: &Panel, w: &mut World, record: &str) -> (Value, Value) {
 }
 
 /// What it uses: one picker of every account's models, then thinking and speed when offered.
-fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
+fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str, model_at: &Cell<NodeIdx>) {
     let s = section(w, body, "What it uses");
     let value = line(w, s, "Model");
     let choices: Choices = {
@@ -778,7 +822,7 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
         })
     };
     let (panel, rec) = (p.clone(), record.to_owned());
-    picker(
+    let model = picker(
         w,
         value,
         "Model",
@@ -802,6 +846,7 @@ fn uses(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
         choices,
         chosen,
     );
+    model_at.set(model);
     let more = look::column(w, s, 8.);
     let (panel, rec) = (p.clone(), record.to_owned());
     let offered = w.memo(move |w| {

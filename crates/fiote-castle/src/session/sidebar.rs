@@ -938,28 +938,40 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
 /// edge. While Voice is open, the navigation is the operator's (leaving ends a voice session).
 pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let nav = look::stack(w, side);
-    let back = {
-        let thread = p.thread.borrow().clone();
-        let rows = w.peek(p.rows).unwrap_or_default();
-        let before = p.before.get();
-        let name = match before {
-            Page::NewThread | Page::Settings(_) => "New thread".to_owned(),
-            _ => rows
-                .iter()
-                .find(|r| r.thread == thread)
-                .map(|r| r.title.clone())
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| "Thread".into()),
+    let panel = p.clone();
+    let back = plain(w, nav, "← Thread", move |w| {
+        let before = match panel.before.get() {
+            Page::Settings(_) => Page::NewThread,
+            page => page,
         };
-        let panel = p.clone();
-        plain(w, nav, &format!("← {name}"), move |w| {
-            let before = match panel.before.get() {
-                Page::Settings(_) => Page::NewThread,
-                page => page,
-            };
-            panel.open_page(w, before);
-        })
-    };
+        panel.open_page(w, before);
+    });
+    // The way back names the thread as its row says once the row arrives, else as its header
+    // last showed it.
+    let panel = p.clone();
+    w.effect(move |w| {
+        let rows = w.get(panel.rows);
+        let name = match panel.before.get() {
+            Page::NewThread | Page::Settings(_) => "New thread".to_owned(),
+            _ => {
+                let thread = panel.thread.borrow().clone();
+                rows.iter()
+                    .find(|r| r.thread == thread)
+                    .map(|r| r.title.clone())
+                    .filter(|t| !t.is_empty())
+                    .or_else(|| Some(panel.title.borrow().clone()).filter(|t| !t.is_empty()))
+                    .unwrap_or_else(|| "Thread".into())
+            }
+        };
+        let said: Arc<str> = format!("← {name}").into();
+        w.untrack(|w| {
+            w.set_text(back, said.clone());
+            if let Some(sem) = w.rows.semantics.get_mut(&back) {
+                sem.name = Some(said);
+                w.sem_dirty.insert(back);
+            }
+        });
+    });
     let mut buttons = vec![back];
     for (section, name) in settings::SECTIONS {
         // The whole line is the target (Fiote.md, Look): the button, its hover and its name are
@@ -991,6 +1003,10 @@ pub(super) fn sections(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
         );
         let panel = p.clone();
         look::make_button(w, n, Some(name.into()), move |w| {
+            // The open section's own button returns it to its first page.
+            if w.peek(panel.page) == Some(Page::Settings(section)) {
+                settings::root(&panel, w, section);
+            }
             panel.open_page(w, Page::Settings(section))
         });
         look::hover_visual(
@@ -1051,6 +1067,15 @@ pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name:
         w.set(drawer, true)
     });
     p.drawer_button.set(n);
+    // The heading after it starts 8 px on (its row has no gap of its own).
+    if w.rows.children(parent).count() == 1 {
+        w.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle::default().fixed(8., 0.),
+            Visual::NONE,
+        );
+    }
     w.semantics(
         n,
         Semantics {
@@ -1060,6 +1085,17 @@ pub(super) fn drawer_button(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, name:
             ..Default::default()
         },
     );
+}
+
+/// Where a page's heading puts the drawer's button ([`drawer_button`]): it keeps 8 px after the
+/// button, and nothing while it is empty.
+pub(super) fn drawer_slot(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row().align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
 }
 
 /// A row with the drawer's button over a page; the page goes in what it returns.

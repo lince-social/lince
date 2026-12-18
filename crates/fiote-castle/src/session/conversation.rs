@@ -28,17 +28,18 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             .gap(8.),
         Visual::NONE,
     );
+    // No gap of its own: the title starts at the content's left edge while the drawer's
+    // button is not there (an empty child would add one).
     let header = w.node(
         col,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
-            .gap(8.)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     );
     let compact = p.compact.get();
-    let drawer = w.node(header, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let drawer = sidebar::drawer_slot(w, header);
     let panel = p.clone();
     w.effect(move |w| {
         if w.read(narrow) && !compact {
@@ -48,7 +49,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
     let heading = w.node(
         header,
         NodeKind::Box,
-        LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.),
+        LayoutStyle {
+            padding: [0., 0., 8., 0.],
+            ..LayoutStyle::column().w(Sizing::Fill(1.)).gap(2.)
+        },
         Visual::NONE,
     );
     let view = w.node(
@@ -99,7 +103,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
         Some(head) => {
             let field = w.field(
                 heading,
-                LayoutStyle::default().w(Sizing::Fill(1.)).pad(2.),
+                LayoutStyle {
+                    padding: [0., 2., 2., 2.],
+                    ..LayoutStyle::default().w(Sizing::Fill(1.))
+                },
                 Visual::NONE,
                 look::text(look::TITLE, look::INK),
                 FieldBinding::Cell {
@@ -126,6 +133,17 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
             None
         }
     };
+    // Settings' way back names the thread as its header shows it, while its row is not listed.
+    p.title.borrow_mut().clear();
+    if let Some(field) = field {
+        let panel = p.clone();
+        w.effect(move |w| {
+            let shown = w.field_value(field).map(|(t, _)| t.trim().to_owned());
+            if let Some(t) = shown.filter(|t| !t.is_empty()) {
+                panel.title.replace(t);
+            }
+        });
+    }
     // The source Record under the title, once the list has the thread's row: after sending, on
     // reopening and after ⤢ the page is built before it does.
     let slot = w.node(heading, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
@@ -149,9 +167,10 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, narrow: Memo<boo
                 name.as_str()
             };
             // Secondary words that open the Record: the accent is kept for the main button.
+            // At the title's left edge: no inset of its own.
             let n = w.label(
                 slot,
-                look::button_layout(),
+                LayoutStyle::default().pad_xy(0., 2.),
                 look::text(look::SMALL, SECONDARY),
                 name,
             );
@@ -249,21 +268,10 @@ fn no_account(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                     .gap(8.),
                 Visual::NONE,
             );
-            let record = p.record.borrow().clone();
-            let name = p
-                .data
-                .borrow()
-                .as_ref()
-                .and_then(|s| {
-                    array(&s.visible["fiotes"])
-                        .iter()
-                        .find(|f| text(f, "record") == record)
-                        .map(|f| text(f, "title").to_owned())
-                })
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| "Fiote".into());
-            let id = if record.is_empty() { "fiote" } else { &record };
-            faces::face(w, moment, id, &name, "", 0, true, 48.);
+            // The lynx, the same whichever Fiote the Castle is for.
+            if !crate::character::portrait(w, moment) {
+                faces::face(w, moment, "fiote", "Fiote", "", 0, true, 48.);
+            }
             look::paragraph(
                 w,
                 moment,
@@ -312,7 +320,6 @@ fn place(p: &Rc<Panel>, w: &mut World, compact: bool) {
 const MENU_W: f32 = 200.;
 const CALL_W: f32 = 320.;
 /// A line of a menu: a button at least 30 high.
-const MENU_LINE: f32 = 30.;
 
 /// The "…" menu: Rename, Pin, Open task (with a task), Call, Place on canvas, Thread details,
 /// Delete thread. It opens under "…" with its right edge at "…"'s (`under`), inside the Castle,
@@ -406,16 +413,28 @@ fn menu(
             );
         }
     };
+    let height = menu_height(w, p.item, lines);
     let popup = popover_at(
         w,
         anchor,
         under[0],
         "Thread menu",
-        [MENU_W, 10. + MENU_LINE * lines as f32],
+        [MENU_W, height],
         build,
         Some(Rc::new(move |w: &mut World| set(w, false))),
     );
     set(w, popup.is_some());
+}
+
+/// How tall a menu of `lines` lines is in item `item`'s theme: each line a button's (its text and
+/// padding, at least 30), with the menu's 4 px padding, as the theme's text size and padding
+/// scale them, so the last line is never cut.
+fn menu_height(w: &World, item: ItemId, lines: usize) -> f32 {
+    let theme = w.theme_of(item);
+    let (font, pad) = (theme.font(), theme.padding());
+    let line = (look::BODY * font * look::LINE_HEIGHT + 2. * look::BUTTON_PAD[1] * pad)
+        .max(look::BUTTON_MIN_H);
+    line * lines as f32 + 2. * 4. * pad + 2.
 }
 
 /// A line of a menu: a button with no edge as wide as the menu, so its whole line is the target.

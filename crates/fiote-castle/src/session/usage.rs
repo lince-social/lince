@@ -31,7 +31,12 @@ pub(super) fn doing(w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
 pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value, thread: &str) {
     let prompt = &s["session"];
     if text(prompt, "thread") != thread {
-        caption(w, body, "Not reported");
+        // Nothing was sent yet: the thread takes its Fiotes' instructions at its first reply.
+        caption(
+            w,
+            body,
+            "Taken from its Fiotes' instructions, ancestor first, when it first answers.",
+        );
         return;
     }
     let sources = array(&prompt["sources"]);
@@ -87,20 +92,20 @@ pub(super) fn instructions(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Valu
             }
             let context = &prompt["context"];
             if !context.is_null() {
-                for key in [
-                    "scope",
-                    "tools",
-                    "task",
-                    "activation",
-                    "messages",
-                    "children",
+                for (key, said) in [
+                    ("scope", "Scope"),
+                    ("tools", "What it may use"),
+                    ("task", "Task"),
+                    ("activation", "Started by"),
+                    ("messages", "Messages"),
+                    ("children", "Side threads"),
                 ] {
                     if let Some(value) = context.get(key).filter(|v| !v.is_null()) {
                         let shown = value
                             .as_str()
                             .map(str::to_owned)
                             .unwrap_or_else(|| value.to_string());
-                        caption(w, more, &format!("{key} · {shown}"));
+                        caption(w, more, &format!("{said} · {shown}"));
                     }
                 }
             }

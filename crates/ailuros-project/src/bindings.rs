@@ -740,7 +740,7 @@ pub fn of_project(staged: &BTreeMap<String, crate::session::Staged>) -> Result<B
 }
 
 /// [`of_project`], with the file each record was read from.
-fn project_records(
+pub(crate) fn project_records(
     staged: &BTreeMap<String, crate::session::Staged>,
 ) -> Result<(Bindings, BTreeMap<(String, String), String>), Error> {
     let single = staged.get(ONE_PATH).filter(|one| {

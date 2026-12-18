@@ -24,6 +24,14 @@ const CARD: &str = concat!(
     "/../../institute/trails/ailuros/examples/Divider.ailuros"
 );
 const BOARD: &str = "electronics/divider.kicad_pcb";
+/// J1.2's binding record, which names the card board's footprint and pad.
+const BINDING: &str = "assembly/bindings.json";
+
+/// What the board proposal restages on the card without its board: the board, and J1.2's
+/// binding, rebound to it in the same edit.
+fn board_and_binding() -> Vec<String> {
+    vec![BINDING.to_owned(), BOARD.to_owned()]
+}
 
 fn card_board() -> Vec<u8> {
     use lince_ailuros_package::read::Source as _;
@@ -222,11 +230,12 @@ fn board_from_sheet() {
         .expect("the sheet")
         .to_vec();
 
-    // Add the board: one new source, the bench map retained as the earlier implementation.
+    // Add the board: one new source and J1.2's binding rebound to it, the bench map retained as
+    // the earlier implementation.
     let preview = session
         .add_board_from_sheet_with(&record_plan())
         .expect("the board is proposed");
-    assert_eq!(preview.sources, vec![BOARD.to_owned()]);
+    assert_eq!(preview.sources, board_and_binding());
     assert!(
         preview
             .findings
@@ -240,6 +249,37 @@ fn board_from_sheet() {
         .bytes_of(BOARD)
         .expect("the board is staged")
         .to_vec();
+
+    // The binding follows the new board: the card's footprint and pad UUIDs are gone, and J1.2's
+    // sheet binding now reaches J1's new footprint and its pad 2, found through the symbol.
+    let rebound = session
+        .bytes_of(BINDING)
+        .expect("J1.2's binding")
+        .to_vec();
+    let record = lince_ailuros_project::bindings::Binding::read(&rebound).expect("it reads");
+    let before = lince_ailuros_project::bindings::Binding::read(&binding).expect("it reads");
+    let new_board = BoardFile::parse("divider.kicad_pcb", &proposed).expect("the board parses");
+    let j1 = new_board
+        .placements()
+        .iter()
+        .find(|p| p.reference() == Some("J1"))
+        .expect("J1 is placed");
+    let pad2 = j1
+        .footprint
+        .pads
+        .iter()
+        .find(|pad| pad.number == "2")
+        .and_then(|pad| pad.uuid.clone())
+        .expect("pad 2 has a UUID");
+    assert_eq!(record.board.as_deref(), Some("divider.kicad_pcb"));
+    assert_eq!(record.footprint_uuid.as_deref(), Some(j1.uuid.as_str()));
+    assert_eq!(record.pad_uuids, vec![pad2]);
+    assert_ne!(record.footprint_uuid, before.footprint_uuid, "no stale UUID is kept");
+    assert_eq!(
+        (&record.sheet_path, &record.symbol_uuid, &record.pin),
+        (&before.sheet_path, &before.symbol_uuid, &before.pin),
+        "the sheet binding is unchanged"
+    );
 
     // Before routing, every pin is its own island: nets are attributes, not copper.
     assert_eq!(
@@ -333,7 +373,7 @@ fn board_from_sheet() {
     );
     assert_eq!(
         reopened.bytes_of("assembly/bindings.json"),
-        Some(binding.as_slice())
+        Some(rebound.as_slice())
     );
     assert_eq!(
         reopened.bytes_of("electronics/divider.kicad_sch"),
@@ -382,7 +422,7 @@ fn a_board_is_not_proposed_from_what_the_sheet_does_not_say() {
     let preview = session
         .add_board_from_sheet()
         .expect("a starting layout is proposed");
-    assert_eq!(preview.sources, vec![BOARD.to_owned()]);
+    assert_eq!(preview.sources, board_and_binding());
 }
 
 /// PCB presence is optional, and a sheet with nothing placed yet still gets its board: the
@@ -682,7 +722,15 @@ fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
     let preview = session
         .add_board_from_sheet_with(&plan)
         .expect("the hierarchy is proposed");
-    assert_eq!(preview.sources, vec![BOARD.to_owned()]);
+    // J1's symbol is not on the new hierarchy, so J1.2's binding cannot follow the board: it is
+    // reported by name and its layout fields are cleared rather than left naming the card's pad.
+    assert_eq!(preview.sources, board_and_binding());
+    let lost = preview
+        .findings
+        .iter()
+        .find(|finding| finding.id == "board.binding.lost")
+        .expect("the lost binding is reported");
+    assert!(lost.text.contains("head-test.sense"), "{}", lost.text);
     session.apply(preview).expect("it is adopted");
     let bytes = session.bytes_of(BOARD).expect("the board").to_vec();
 

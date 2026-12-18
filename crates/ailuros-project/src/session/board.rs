@@ -22,6 +22,13 @@
 //! ([`ProjectSheet::project`]): a labelled group by its label, any other `Net-<group>`, the names
 //! the board view gives them.
 //!
+//! **Every layout binding follows the new board in the same edit.** The board's footprints and
+//! pads get fresh UUIDs, so a binding record (`assembly/bindings.json`, `assembly/bindings/`)
+//! that named a footprint and pads of an earlier board would point at nothing. Each record bound
+//! to a sheet symbol and pin is rebound to the footprint placed for that symbol and the pads
+//! numbered as that pin ([`rebind`]); one that cannot be found keeps its sheet binding, loses
+//! its layout fields and is reported by name, never left stale.
+//!
 //! Tracks and vias are not invented. Routing is the builder's next edit ([`Edit::Sheet`] with
 //! `AddSegment` and `AddVia`), and the islands the routed copper actually forms are what the
 //! board review compares against the sheet.
@@ -38,6 +45,7 @@ use lince_ecad::kicad::footprint::{FootprintFile, Pad};
 use lince_ecad::kicad::library_table::LibraryTable;
 use lince_ecad::kicad::sexpr::{Atom, Node, Source};
 use lince_ecad::kicad::sheet::{PinId, SheetFile};
+use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::{BOARD_VERSION, Identities, Side};
 
 use super::edit::{PendingEdit, Preview};
@@ -262,7 +270,44 @@ impl Session {
                 .ok_or_else(|| refuse("the codec staged no board".to_owned()))?
         };
 
+        // 3. Every layout binding, rebound to the new footprints and pads in this same edit.
+        let (records, held) = crate::bindings::project_records(&self.staged)?;
+        let placed = BoardFile::parse(&board_name, &bytes).map_err(refuse)?;
+        let mut rebound: BTreeMap<String, Staged> = BTreeMap::new();
+        let mut lost: Vec<Finding> = Vec::new();
+        for record in records.records() {
+            let Some(path) = held.get(&record.key()) else {
+                continue;
+            };
+            let next = match rebind(&placed, &board_name, record) {
+                Ok(Some(next)) => next,
+                Ok(None) => continue,
+                Err(why) => {
+                    lost.push(Finding::plain(
+                        "board.binding.lost",
+                        Severity::Warning,
+                        vec![ObjectRef::source(&self.project, path)?],
+                        &format!(
+                            "{}.{}: {why}; its board fields are cleared, so bind it to a pad of \
+                             {board_name} explicitly",
+                            record.occurrence, record.port
+                        ),
+                    ));
+                    let mut cleared = record.clone();
+                    cleared.board = None;
+                    cleared.footprint_uuid = None;
+                    cleared.pad_uuids.clear();
+                    cleared
+                }
+            };
+            if next != *record {
+                let role = self.registry.role_of(path);
+                rebound.insert(path.clone(), Staged::new(next.write(), role));
+            }
+        }
+
         let mut findings = self.check(None)?.findings;
+        findings.extend(lost);
         if let Some(contacts) = self.first_under("bench/", "contacts.csv") {
             findings.push(Finding::plain(
                 "board.bench-map.passed",
@@ -271,7 +316,7 @@ impl Session {
                 &format!("{contacts} is retained as the earlier physical implementation"),
             ));
         }
-        let targets = vec![
+        let mut targets = vec![
             ObjectRef::source(&self.project, &sheet_path)?,
             ObjectRef::new(
                 self.project.clone(),
@@ -282,8 +327,22 @@ impl Session {
                 },
             )?,
         ];
+        for path in rebound.keys() {
+            targets.push(ObjectRef::source(&self.project, path)?);
+        }
         let role = self.registry.role_of(&board_path);
-        let bytes = BTreeMap::from([(board_path.clone(), Staged::new(bytes, role))]);
+        // Every binding file this edit rewrites must still be the one the preview read.
+        let read_bindings: BTreeMap<String, String> = rebound
+            .keys()
+            .filter_map(|path| {
+                self.staged
+                    .get(path)
+                    .map(|staged| (path.clone(), staged.digest.clone()))
+            })
+            .collect();
+        let mut bytes = BTreeMap::from([(board_path.clone(), Staged::new(bytes, role))]);
+        bytes.extend(rebound);
+        let sources: Vec<String> = bytes.keys().cloned().collect();
         let stale = self.stale_after(&bytes, &[]);
         let token = self.next_token.get();
         self.next_token.set(token + 1);
@@ -299,6 +358,7 @@ impl Session {
                     .iter()
                     .filter(|(path, _)| path.starts_with(prefix) && path.ends_with(".kicad_sch"))
                     .map(|(path, staged)| (path.clone(), staged.digest.clone()))
+                    .chain(read_bindings)
                     .collect(),
                 targets: targets.clone(),
                 stale: stale.clone(),
@@ -318,7 +378,7 @@ impl Session {
                 })
                 .collect(),
             targets,
-            sources: vec![board_path],
+            sources,
             stale,
             findings,
             conflicts: Vec::new(),
@@ -676,4 +736,82 @@ fn blank_board(plan: &BoardPlan, ids: &mut Identities) -> Result<String, Error> 
         out.push('\n');
     }
     Ok(out)
+}
+
+/// `record` bound to the footprint `board` places for its sheet symbol and to the pads numbered
+/// as its pin: `Ok(None)` for a record with no sheet binding and no layout fields (nothing to
+/// follow), `Err` with why for one whose symbol or pin the board does not carry.
+///
+/// The footprint is the one whose instance path is the record's sheet path and symbol, else the
+/// only footprint placed for that symbol UUID: the flattened root sheet is `/`, while a record
+/// written against KiCad's instance path names the root sheet's own UUID. Several placements of
+/// one symbol, none at the record's path, are ambiguous and reported, never guessed.
+fn rebind(
+    board: &BoardFile,
+    board_name: &str,
+    record: &crate::bindings::Binding,
+) -> Result<Option<crate::bindings::Binding>, String> {
+    let (Some(sheet_path), Some(symbol), Some(pin)) =
+        (&record.sheet_path, &record.symbol_uuid, &record.pin)
+    else {
+        return if record.board.is_some()
+            || record.footprint_uuid.is_some()
+            || !record.pad_uuids.is_empty()
+        {
+            Err("it names no sheet symbol and pin to find on the new board".to_owned())
+        } else {
+            Ok(None)
+        };
+    };
+    let exact = format!("{}/{symbol}", sheet_path.trim_end_matches('/'));
+    let candidates: Vec<_> = board
+        .placements()
+        .iter()
+        .filter(|placed| {
+            placed
+                .path
+                .as_deref()
+                .and_then(|path| path.rsplit('/').next())
+                == Some(symbol.as_str())
+        })
+        .collect();
+    let placed = match candidates
+        .iter()
+        .find(|placed| placed.path.as_deref() == Some(exact.as_str()))
+    {
+        Some(one) => *one,
+        None => match candidates.as_slice() {
+            [one] => *one,
+            [] => return Err(format!("symbol {symbol} has no footprint on {board_name}")),
+            many => {
+                return Err(format!(
+                    "symbol {symbol} is placed {} times on {board_name} and none at {sheet_path}",
+                    many.len()
+                ));
+            }
+        },
+    };
+    let mut pads = Vec::new();
+    for pad in placed.footprint.pads.iter().filter(|pad| pad.number == *pin) {
+        let uuid = pad.uuid.clone().ok_or_else(|| {
+            format!(
+                "pad {pin} of footprint {} on {board_name} has no UUID",
+                placed.uuid
+            )
+        })?;
+        if !pads.contains(&uuid) {
+            pads.push(uuid);
+        }
+    }
+    if pads.is_empty() {
+        return Err(format!(
+            "footprint {} on {board_name} has no pad {pin} for symbol {symbol}",
+            placed.uuid
+        ));
+    }
+    let mut next = record.clone();
+    next.board = Some(board_name.to_owned());
+    next.footprint_uuid = Some(placed.uuid.clone());
+    next.pad_uuids = pads;
+    Ok(Some(next))
 }

@@ -13,11 +13,12 @@ use std::path::Path;
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::Error;
-use lince_ailuros_project::bindings::{Association, Bindings, Change};
+use lince_ailuros_project::bindings::{self, Association, Bindings, Change, Requirement};
 use lince_ailuros_project::endpoints::{self, BoardPads, Editors, Link};
 use lince_ailuros_project::scene;
-use lince_ailuros_project::session::{Edit, Session};
+use lince_ailuros_project::session::{Edit, Expectation, Session};
 use lince_ailuros_project::units;
+use lince_ecad::kicad::edit::{Change as SheetChange, Edit as SheetEdit, Target};
 use lince_kernel::ports::{self as kernel, Data, DeviceId, End};
 use lince_network_solver::domains::Domain;
 use lince_scene::doc::{
@@ -27,6 +28,7 @@ use lince_scene::doc::{
 use lince_scene::ids::{ObjectId, PortId, RevisionId, SlotId};
 use lince_scene::model::Text;
 use serde_json::{Value, json};
+use tempfile::tempdir;
 
 const KEY: &str = "head-test";
 
@@ -509,8 +511,9 @@ const J1: &str = "9a510d2b-744a-40a6-aaeb-000000000002";
 const J1_FOOTPRINT: &str = "9a510d2b-744a-40a6-aaeb-000000000100";
 const J1_PAD_2: &str = "9a510d2b-744a-40a6-aaeb-000000000111";
 
-#[test]
-fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
+/// The Divider card with a device keyed `head-test` placed in its scene: the occurrence its
+/// `assembly/bindings.json` names, with the one terminal port `sense`.
+fn card_with_head() -> (Session, SlotId, PortId) {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
     let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
     let device = RevisionId::generate();
@@ -543,6 +546,12 @@ fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
         .preview(&Edit::Scene(ops))
         .expect("the keyed device previews");
     session.apply(preview).expect("it applies");
+    (session, slot, sense)
+}
+
+#[test]
+fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
+    let (session, slot, sense) = card_with_head();
 
     let resolved = session.endpoints().expect("the card's binding resolves");
     let one = resolved.get(KEY, "sense").expect("head-test.sense");
@@ -639,5 +648,133 @@ fn the_cards_binding_resolves_its_symbol_socket_and_pad() {
             Link::Lost(why) if why.contains("other.kicad_pcb")
         ),
         "a board the project lacks is lost"
+    );
+}
+
+const SHEET: &str = "electronics/divider.kicad_sch";
+/// The symbol drawn again where J1 stood, with a fresh identity.
+const REDRAWN: &str = "9a510d2b-744a-40a6-aaeb-0000000009aa";
+
+/// 02's contact followed through the editors: J1 renamed as KiCad writes it, saved and reopened,
+/// resolves to the same symbol, pin and pad; deleted and drawn again under the old label, it
+/// resolves to nothing and requires explicit rebinding. The record is never rewritten.
+#[test]
+fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
+    let (mut session, slot, sense) = card_with_head();
+    let binding = session
+        .bytes_of(bindings::ONE_PATH)
+        .expect("the card's binding")
+        .to_vec();
+    let at_start = session.endpoints().expect("it resolves");
+    let start = at_start.get(KEY, "sense").expect("head-test.sense");
+    let pads = start.pads.clone();
+    assert!(matches!(pads, Link::Found(_)), "{pads:?}");
+
+    // Rename J1 to J5 as KiCad writes a rename: the Reference field and the instance's
+    // reference together, each written once in the card's sheet.
+    let text = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
+        .expect("UTF-8");
+    let field = "(property \"Reference\" \"J1\"";
+    let instance = "(reference \"J1\")";
+    assert_eq!(
+        (text.matches(field).count(), text.matches(instance).count()),
+        (1, 1),
+        "J1 is written once as a field and once as an instance"
+    );
+    let renamed = text
+        .replace(field, "(property \"Reference\" \"J5\"")
+        .replace(instance, "(reference \"J5\")");
+    let preview = session
+        .preview(&Edit::Source {
+            path: SHEET.to_owned(),
+            bytes: renamed.into_bytes(),
+        })
+        .expect("the renamed sheet previews");
+    session.apply(preview).expect("it applies");
+
+    // Save and reopen.
+    let scratch = tempdir().expect("a scratch directory");
+    let destination = scratch.path().join("Divider.ailuros");
+    session
+        .save_revision(&destination, Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt");
+    drop(session);
+    let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
+    let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+
+    // The same contact: the same placement, port and kernel endpoint, the same symbol and pin
+    // now read as J5, the same pad; and the record is the bytes it was.
+    let after = reopened.endpoints().expect("it resolves after the reopen");
+    let same = after.get(KEY, "sense").expect("head-test.sense");
+    assert_eq!((same.slot, same.port_id, same.end), (slot, sense, start.end));
+    let pin = same.sheet.found().expect("the renamed symbol is the bound one");
+    assert_eq!(
+        (&*pin.reference, &*pin.symbol_uuid, &*pin.pin),
+        ("J5", J1, "2")
+    );
+    assert_eq!(same.pads, pads);
+    assert_eq!(
+        reopened.bytes_of(bindings::ONE_PATH),
+        Some(binding.as_slice())
+    );
+
+    // Delete the symbol and draw a new one where it stood, under the old label J1.
+    let remove = reopened
+        .preview(&Edit::Sheet(SheetEdit {
+            file: "divider.kicad_sch".to_owned(),
+            target: Target::Symbol {
+                uuid: J1.to_owned(),
+            },
+            change: SheetChange::RemoveSymbol,
+        }))
+        .expect("the removal previews");
+    reopened.apply(remove).expect("the symbol is deleted");
+    let draw = reopened
+        .preview(&Edit::Sheet(SheetEdit {
+            file: "divider.kicad_sch".to_owned(),
+            target: Target::Root,
+            change: SheetChange::AddSymbol {
+                lib_id: "Ailuros:J1_Test".to_owned(),
+                reference: "J1".to_owned(),
+                value: "J1_Test".to_owned(),
+                at: [30_480_000, 50_800_000],
+                rotation_mdeg: 0,
+                unit: 1,
+                uuid: REDRAWN.to_owned(),
+            },
+        }))
+        .expect("the new J1 previews");
+    reopened.apply(draw).expect("the new J1 is drawn");
+
+    // The label is J1 again, and nothing follows it: the contact is lost by name, no socket is
+    // read for it, and the record still names the deleted symbol, unchanged.
+    let redrawn = reopened.endpoints().expect("it resolves");
+    let lost = redrawn.get(KEY, "sense").expect("head-test.sense");
+    let named = |why: &str| why.contains(J1) && why.contains("bound explicitly");
+    assert!(
+        matches!(&lost.sheet, Link::Lost(why) if named(why)),
+        "{:?}",
+        lost.sheet
+    );
+    assert_eq!(lost.socket, None);
+    assert_eq!(
+        reopened.bytes_of(bindings::ONE_PATH),
+        Some(binding.as_slice()),
+        "drawing a symbol rewrites no binding"
+    );
+    let set = bindings::of_project(reopened.sources()).expect("the records");
+    match set.recreated(REDRAWN) {
+        Requirement::ExplicitRebinding { symbol_uuid, .. } => assert_eq!(symbol_uuid, REDRAWN),
+        other => panic!("expected explicit rebinding, found {other:?}"),
+    }
+    assert_eq!(
+        set.recreated(J1),
+        Requirement::Resolved {
+            occurrence: KEY.to_owned(),
+            port: "sense".to_owned(),
+        },
+        "the record still names the symbol that was deleted"
     );
 }

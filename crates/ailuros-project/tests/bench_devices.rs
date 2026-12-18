@@ -3,10 +3,10 @@
 //! stack and in the journal, and undo and redo take it out and put it back. The reader refuses,
 //! by file name, every record the binder's own rules refuse.
 //!
-//! The valid record is written out by hand in the form `lince_ailuros::bench::Bindings::bytes`
-//! gives; each broken one changes one rule.
+//! The valid records, one of each schema, are written out by hand in the form
+//! `lince_ailuros::bench::Bindings::bytes` gives; each broken one changes one rule.
 
-use lince_ailuros_project::bench_devices::{self, PATH};
+use lince_ailuros_project::bench_devices::{self, Kind, PATH, Profile};
 use lince_ailuros_project::session::{Edit, Seed, Session};
 use lince_ailuros_project::sources::Registry;
 use serde_json::{Value, json};
@@ -40,7 +40,11 @@ fn the_reader_keeps_the_binders_rules() {
     assert!(bench_devices::read(PATH, &bytes(&empty)).is_ok());
 
     let broken: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
-        ("schema", Box::new(|v: &mut Value| v["schema"] = "lince.bench-devices/2".into())),
+        ("schema", Box::new(|v: &mut Value| v["schema"] = "lince.bench-devices/3".into())),
+        (
+            "profile in schema 1",
+            Box::new(|v: &mut Value| v["bindings"][0]["profile"] = "esp32c3".into()),
+        ),
         ("unknown field", Box::new(|v: &mut Value| v["token"] = "secret".into())),
         ("blank unit", Box::new(|v: &mut Value| v["bindings"][0]["unit"] = " ".into())),
         ("session 0", Box::new(|v: &mut Value| v["bindings"][0]["session"] = 0.into())),
@@ -83,6 +87,172 @@ fn the_reader_keeps_the_binders_rules() {
     ];
     for (rule, change) in broken {
         let mut value = record();
+        change(&mut value);
+        let why = bench_devices::read(PATH, &bytes(&value))
+            .expect_err(rule)
+            .to_string();
+        assert!(why.contains(PATH), "{rule}: the refusal names the file: {why}");
+    }
+}
+
+/// A schema 2 record as the binder writes it: a USB camera of the Workspace computer at `cam`, an
+/// ESP32-C3 scalar head at `head`, each with the interface `Interface::expected` states.
+fn record_2() -> Value {
+    json!({
+        "schema": "lince.bench-devices/2",
+        "bindings": [
+            {
+                "placement": "cam", "profile": "usb-camera", "camera": "USB Camera", "unit": "A",
+                "kind": "camera", "session": 1, "retention": "nothing"
+            },
+            {
+                "placement": "head", "profile": "esp32c3", "device": "e_1", "signal": "r_e_1",
+                "unit": "T", "kind": "scalar", "session": 1, "retention": "nothing"
+            }
+        ],
+        "interfaces": [
+            {
+                "placement": "cam", "kind": "camera", "content_type": "image/jpeg",
+                "max_age_ms": 100, "max_frame": [1920, 1080]
+            },
+            {
+                "placement": "head", "kind": "scalar", "content_type": "text/decimal",
+                "max_age_ms": 2000
+            }
+        ]
+    })
+}
+
+#[test]
+fn a_schema_1_record_still_reads_as_the_camera_board() {
+    let devices = bench_devices::read(PATH, &bytes(&record())).expect("the /1 record reads");
+    let binding = &devices.bindings[0];
+    assert_eq!(binding.profile, Profile::GoouuuEsp32S3Cam, "no profile means goouuu");
+    assert_eq!(binding.kind, Kind::Camera);
+    assert_eq!(binding.device.as_deref(), Some("e_1"));
+    assert_eq!(binding.signal.as_deref(), Some("r_e_1"));
+    assert_eq!(binding.camera, None);
+    assert_eq!(devices.interfaces[0].max_frame, Some([1920, 1080]));
+}
+
+#[test]
+fn schema_2_bindings_follow_their_profile() {
+    let devices = bench_devices::read(PATH, &bytes(&record_2())).expect("the /2 record reads");
+    let [cam, head] = devices.bindings.as_slice() else {
+        panic!("two bindings: {:?}", devices.bindings);
+    };
+    assert_eq!(cam.profile, Profile::UsbCamera);
+    assert_eq!(cam.camera.as_deref(), Some("USB Camera"));
+    assert_eq!((cam.device.as_deref(), cam.signal.as_deref()), (None, None));
+    assert_eq!(head.profile, Profile::Esp32C3);
+    assert_eq!(head.kind, Kind::Scalar);
+    assert_eq!(head.device.as_deref(), Some("e_1"));
+    assert_eq!(devices.interfaces[1].max_frame, None, "a scalar states no frame");
+
+    // Every profile reads with the kind and sources it observes through.
+    for (profile, kind, camera) in [
+        ("usb-camera", "camera", true),
+        ("esp32c3", "scalar", false),
+        ("esp32s3", "scalar", false),
+        ("goouuu-esp32s3-cam-v1.5", "camera", false),
+    ] {
+        let mut value = record_2();
+        let mut one = json!({
+            "placement": "p", "profile": profile, "unit": "U", "kind": kind, "session": 1
+        });
+        if camera {
+            one["camera"] = "Camera".into();
+        } else {
+            one["device"] = "e_9".into();
+            one["signal"] = "r_e_9".into();
+        }
+        let mut interface = if kind == "camera" {
+            value["interfaces"][0].clone()
+        } else {
+            value["interfaces"][1].clone()
+        };
+        interface["placement"] = "p".into();
+        value["bindings"].as_array_mut().expect("a list").push(one);
+        value["interfaces"].as_array_mut().expect("a list").push(interface);
+        bench_devices::read(PATH, &bytes(&value)).unwrap_or_else(|e| panic!("{profile}: {e}"));
+    }
+
+    // Two cameras of the Workspace computer name no device, so they are not compared as one.
+    let mut value = record_2();
+    let mut second = value["bindings"][0].clone();
+    second["placement"] = "cam2".into();
+    let mut interface = value["interfaces"][0].clone();
+    interface["placement"] = "cam2".into();
+    value["bindings"].as_array_mut().expect("a list").push(second);
+    value["interfaces"].as_array_mut().expect("a list").push(interface);
+    assert!(bench_devices::read(PATH, &bytes(&value)).is_ok(), "no device, no uniqueness");
+
+    let broken: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
+        (
+            "no profile",
+            Box::new(|v: &mut Value| {
+                v["bindings"][1].as_object_mut().expect("a binding").remove("profile");
+            }),
+        ),
+        (
+            "unknown profile",
+            Box::new(|v: &mut Value| v["bindings"][1]["profile"] = "esp8266".into()),
+        ),
+        (
+            "camera with a device",
+            Box::new(|v: &mut Value| v["bindings"][0]["device"] = "e_2".into()),
+        ),
+        (
+            "camera with no camera",
+            Box::new(|v: &mut Value| {
+                v["bindings"][0].as_object_mut().expect("a binding").remove("camera");
+            }),
+        ),
+        ("blank camera", Box::new(|v: &mut Value| v["bindings"][0]["camera"] = " ".into())),
+        (
+            "controller with a camera",
+            Box::new(|v: &mut Value| v["bindings"][1]["camera"] = "C".into()),
+        ),
+        (
+            "controller with no signal",
+            Box::new(|v: &mut Value| {
+                v["bindings"][1].as_object_mut().expect("a binding").remove("signal");
+            }),
+        ),
+        (
+            "kind against the profile",
+            Box::new(|v: &mut Value| {
+                v["bindings"][1]["profile"] = "goouuu-esp32s3-cam-v1.5".into();
+            }),
+        ),
+        (
+            "camera with no frame",
+            Box::new(|v: &mut Value| {
+                v["interfaces"][0].as_object_mut().expect("an interface").remove("max_frame");
+            }),
+        ),
+        (
+            "scalar with a frame",
+            Box::new(|v: &mut Value| v["interfaces"][1]["max_frame"] = json!([320, 240])),
+        ),
+        (
+            "zero frame",
+            Box::new(|v: &mut Value| v["interfaces"][0]["max_frame"] = json!([1920, 0])),
+        ),
+        (
+            "device twice",
+            Box::new(|v: &mut Value| {
+                let mut second = v["bindings"][1].clone();
+                second["placement"] = "head2".into();
+                let mut interface = v["interfaces"][1].clone();
+                interface["placement"] = "head2".into();
+                v["bindings"].as_array_mut().expect("a list").push(second);
+                v["interfaces"].as_array_mut().expect("a list").push(interface);
+            }),
+        ),
+    ];
+    for (rule, change) in broken {
+        let mut value = record_2();
         change(&mut value);
         let why = bench_devices::read(PATH, &bytes(&value))
             .expect_err(rule)

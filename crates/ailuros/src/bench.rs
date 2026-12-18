@@ -10,10 +10,12 @@
 //!
 //! ```json
 //! {
-//!   "schema": "lince.bench-devices/1",
+//!   "schema": "lince.bench-devices/2",
 //!   "bindings": [
-//!     { "placement": "…", "device": "e_…", "unit": "A", "signal": "r_…", "kind": "camera",
-//!       "session": 1, "retention": "nothing" }
+//!     { "placement": "…", "profile": "usb-camera", "camera": "USB Camera", "unit": "A",
+//!       "kind": "camera", "session": 1, "retention": "nothing" },
+//!     { "placement": "…", "profile": "esp32c3", "device": "e_…", "signal": "r_…",
+//!       "unit": "T", "kind": "scalar", "session": 1, "retention": "nothing" }
 //!   ]
 //! }
 //! ```
@@ -23,9 +25,22 @@
 //! refused rather than accepted late. A new session retains nothing until the operator chooses: a
 //! unit never inherits its predecessor's retention, access or calibration.
 //!
-//! **Begin with a camera.** A device is bound when Karma lists a memory-only JPEG stream for its
-//! Signal. A device publishing scalar readings is the separate Rust sensor head, which arrives
-//! with the firmware of stage 14, and is refused here with that reason.
+//! **A binding names its profile** ([`Profile`]): a purchased USB camera, the separate RISC-V
+//! scalar head of stage 14 (`esp32c3`), or one of the two ESP32-S3 boards kept as migration cases
+//! (`esp32s3`, `goouuu-esp32s3-cam-v1.5`). The profile decides what the unit observes and which
+//! source it may be ([`Profile::admit`]).
+//!
+//! **The computer running the Workspace is kept apart from the microcontroller** ([`Host`]). A USB
+//! camera is attached to that computer: its binding names the camera as the computer lists it,
+//! and never a Karma device or Signal. A microcontroller produces its own readings: its binding
+//! names the Karma device and Signal it publishes to, and never a camera of the computer.
+//!
+//! **A migration case transfers nothing.** An S3 board keeps its pins, its firmware images and its
+//! Karma access: the new controller standing where it stood is enrolled as its own device, and
+//! the S3's device is refused under the new controller's profile ([`Bindings::bind`]).
+//!
+//! A record of schema 1, written before profiles, bound only memory-only JPEG Signal cameras,
+//! which only the ESP32-S3 camera board produced: it reads as that migration case.
 //!
 //! **The expected interface is design data.** Beside the bindings the file keeps, per placement,
 //! the [`Interface`] whatever unit stands there must offer: what it observes, the content type,
@@ -46,21 +61,190 @@ use crate::Result;
 
 /// Where a project keeps its bound devices.
 pub const PATH: &str = "bench/devices.json";
-/// The schema this build reads and writes.
-pub const SCHEMA: &str = "lince.bench-devices/1";
+/// The schema this build writes, and reads with [`SCHEMA_V1`].
+pub const SCHEMA: &str = "lince.bench-devices/2";
+/// The schema written before bindings named a profile: every binding a memory-only JPEG Signal
+/// camera, read as the [`Profile::GoouuuEsp32S3Cam`] migration case.
+pub const SCHEMA_V1: &str = "lince.bench-devices/1";
 
 /// What a bound device observes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// A camera whose frames arrive as JPEG on a memory-only Signal stream.
+    /// A camera: frames.
     Camera,
+    /// A sensor head: one decimal reading per observation.
+    Scalar,
 }
 
 impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Camera => "camera",
+            Kind::Scalar => "scalar",
+        }
+    }
+}
+
+/// Where a bound unit's observations are produced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Host {
+    /// The computer running the Workspace, which a purchased USB camera is attached to.
+    Workspace,
+    /// A microcontroller of its own, publishing to the Karma Signal it is enrolled for.
+    Controller,
+}
+
+impl Host {
+    /// The host in a builder's words.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Host::Workspace => "attached to the computer running the Workspace",
+            Host::Controller => "a microcontroller of its own, publishing to its Karma Signal",
+        }
+    }
+}
+
+/// The device profile a person selects when binding a unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Profile {
+    /// A purchased USB camera attached to the computer running the Workspace.
+    #[serde(rename = "usb-camera")]
+    UsbCamera,
+    /// The separate RISC-V scalar head of stage 14: the purchased ESP32-C3 board.
+    #[serde(rename = "esp32c3")]
+    Esp32C3,
+    /// The ESP32-S3 of the existing ESP-IDF project, publishing scalar readings. A migration case.
+    #[serde(rename = "esp32s3")]
+    Esp32S3,
+    /// The ESP32-S3 camera board of the existing iroh project, streaming JPEG frames. A migration
+    /// case.
+    #[serde(rename = "goouuu-esp32s3-cam-v1.5")]
+    GoouuuEsp32S3Cam,
+}
+
+impl Profile {
+    /// Every profile, in the order a choice offers them: the two to begin with, then the two
+    /// migration cases.
+    pub const ALL: [Profile; 4] = [
+        Profile::UsbCamera,
+        Profile::Esp32C3,
+        Profile::Esp32S3,
+        Profile::GoouuuEsp32S3Cam,
+    ];
+
+    /// The stored identifier: a controller's is its board profile's id ([`crate::profile`]).
+    pub fn id(self) -> &'static str {
+        match self {
+            Profile::UsbCamera => "usb-camera",
+            Profile::Esp32C3 => "esp32c3",
+            Profile::Esp32S3 => "esp32s3",
+            Profile::GoouuuEsp32S3Cam => "goouuu-esp32s3-cam-v1.5",
+        }
+    }
+
+    /// The profile `id` names.
+    pub fn parse(id: &str) -> Result<Profile> {
+        Profile::ALL
+            .into_iter()
+            .find(|p| p.id() == id)
+            .ok_or_else(|| {
+                format!(
+                    "{id:?} is no device profile; choose one of {}",
+                    Profile::ALL.map(Profile::id).join(", ")
+                )
+            })
+    }
+
+    /// The profile in a builder's words.
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::UsbCamera => "purchased USB camera",
+            Profile::Esp32C3 => "ESP32-C3 RISC-V scalar head",
+            Profile::Esp32S3 => "ESP32-S3 (migration case)",
+            Profile::GoouuuEsp32S3Cam => "Goouuu ESP32-S3-CAM v1.5 (migration case)",
+        }
+    }
+
+    /// What a unit of this profile observes.
+    pub fn kind(self) -> Kind {
+        match self {
+            Profile::UsbCamera | Profile::GoouuuEsp32S3Cam => Kind::Camera,
+            Profile::Esp32C3 | Profile::Esp32S3 => Kind::Scalar,
+        }
+    }
+
+    /// Where a unit of this profile produces its observations.
+    pub fn host(self) -> Host {
+        match self {
+            Profile::UsbCamera => Host::Workspace,
+            Profile::Esp32C3 | Profile::Esp32S3 | Profile::GoouuuEsp32S3Cam => Host::Controller,
+        }
+    }
+
+    /// Whether this is an existing ESP32-S3 profile, kept so its units still bind.
+    pub fn migration(self) -> bool {
+        matches!(self, Profile::Esp32S3 | Profile::GoouuuEsp32S3Cam)
+    }
+
+    /// The board profile of a controller ([`crate::profile::builtin`]); `None` for a USB camera.
+    pub fn board(self) -> Option<&'static str> {
+        match self.host() {
+            Host::Workspace => None,
+            Host::Controller => Some(self.id()),
+        }
+    }
+
+    /// The line a profile choice shows.
+    pub fn line(self) -> String {
+        let observes = match self.kind() {
+            Kind::Camera => "frames",
+            Kind::Scalar => "decimal readings",
+        };
+        format!("{} · {observes} · {}", self.name(), self.host().describe())
+    }
+
+    /// What stays with a unit of profile `from` when a unit of profile `to` takes its placement:
+    /// `Some` when `from` is a migration case and `to` is not.
+    pub fn left_behind(from: Profile, to: Profile) -> Option<String> {
+        (from.migration() && !to.migration()).then(|| {
+            format!(
+                "The {} is a migration case: its pins (board profile {}), its firmware images and \
+                 its Karma access stay with it and were not transferred to the {}",
+                from.name(),
+                from.id(),
+                to.name()
+            )
+        })
+    }
+
+    /// What a unit of this profile can be bound as when `candidate` is the source chosen for it,
+    /// or why it cannot.
+    pub fn admit(self, candidate: &Candidate) -> Result<Kind> {
+        match (self.host(), candidate) {
+            (Host::Workspace, Candidate::Workspace(camera)) => {
+                named("camera name", &camera.name)?;
+                Ok(Kind::Camera)
+            }
+            (Host::Workspace, Candidate::Karma(device)) => Err(format!(
+                "{} is a Karma device, a microcontroller publishing to Signal {}. A {} is \
+                 attached to the computer running the Workspace and is no Karma device: add it \
+                 from this computer's cameras",
+                device.name,
+                device.signal,
+                self.name()
+            )),
+            (Host::Controller, Candidate::Workspace(camera)) => Err(format!(
+                "{} is a camera of the computer running the Workspace. The {} is a \
+                 microcontroller of its own that publishes to a Karma Signal: enroll it in Karma \
+                 Castle and add that device",
+                camera.name,
+                self.name()
+            )),
+            (Host::Controller, Candidate::Karma(device)) => match self.kind() {
+                Kind::Camera => device.camera(),
+                Kind::Scalar => device.scalar(self),
+            },
         }
     }
 }
@@ -76,8 +260,9 @@ pub struct Interface {
     /// The oldest an observation may be, on the receiver's clock and with its whole bound, when
     /// a consumer of this placement takes it. Milliseconds.
     pub max_age_ms: u64,
-    /// The largest frame it may deliver, width and height in pixels.
-    pub max_frame: [u32; 2],
+    /// The largest frame a camera may deliver, width and height in pixels; `None` for a scalar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_frame: Option<[u32; 2]>,
 }
 
 impl Interface {
@@ -85,6 +270,9 @@ impl Interface {
     pub const CAMERA_MAX_AGE_MS: u64 = 100;
     /// The largest frame the Cell's receiver decodes.
     pub const CAMERA_MAX_FRAME: [u32; 2] = [1920, 1080];
+    /// A scalar head publishes at most one reading a second (Karma's shortest cooldown), so a
+    /// reading is fresh for two of those periods.
+    pub const SCALAR_MAX_AGE_MS: u64 = 2_000;
 
     /// The interface a placement first bound to a unit of `kind` expects.
     pub fn expected(placement: &str, kind: Kind) -> Interface {
@@ -94,7 +282,15 @@ impl Interface {
                 kind,
                 content_type: "image/jpeg".into(),
                 max_age_ms: Interface::CAMERA_MAX_AGE_MS,
-                max_frame: Interface::CAMERA_MAX_FRAME,
+                max_frame: Some(Interface::CAMERA_MAX_FRAME),
+            },
+            // The content type the Signal streams of scalar values carry.
+            Kind::Scalar => Interface {
+                placement: placement.to_owned(),
+                kind,
+                content_type: "text/decimal".into(),
+                max_age_ms: Interface::SCALAR_MAX_AGE_MS,
+                max_frame: None,
             },
         }
     }
@@ -200,17 +396,25 @@ impl Binding {
     /// key epoch a live frame must be signed under. Access, Signal and enrolment are decided
     /// here, on this Cell, every time; nothing in the project grants them.
     pub fn resolve(&self, found: Option<&Enrolled>) -> Result<i64> {
-        let Some(found) = found.filter(|f| f.device == self.device) else {
+        let (Some(device), Some(signal)) = (self.device.as_deref(), self.signal.as_deref()) else {
             return Err(format!(
-                "Device {} ({}) is not enrolled in this Cell, so the binding cannot resolve here. \
-                 Enroll a unit in Karma Castle and bind it to this placement",
-                self.device, self.unit
+                "{} is a {} {}: it is no Karma device, so it has no enrolment to resolve",
+                self.unit,
+                self.profile.name(),
+                Host::Workspace.describe()
             ));
         };
-        if found.signal != self.signal {
+        let Some(found) = found.filter(|f| f.device == device) else {
             return Err(format!(
-                "{} now publishes to Signal {}, not the bound {}; bind it again",
-                self.unit, found.signal, self.signal
+                "Device {device} ({}) is not enrolled in this Cell, so the binding cannot resolve \
+                 here. Enroll a unit in Karma Castle and bind it to this placement",
+                self.unit
+            ));
+        };
+        if found.signal != signal {
+            return Err(format!(
+                "{} now publishes to Signal {}, not the bound {signal}; bind it again",
+                self.unit, found.signal
             ));
         }
         if !found.enabled {
@@ -228,14 +432,21 @@ impl Binding {
     /// Whether a frame signed by `device` under `key_epoch` belongs to this binding's session,
     /// whose device resolved to `resolved_epoch`. A frame with no stated source is refused.
     pub fn source(&self, device: Option<&str>, key_epoch: i64, resolved_epoch: i64) -> Result<()> {
+        let Some(bound) = self.device.as_deref() else {
+            return Err(format!(
+                "{} is {}, and no signed frame is one of its observations",
+                self.unit,
+                Host::Workspace.describe()
+            ));
+        };
         match device {
             None => Err(
                 "the frame names no enrolled device, so it is not an observation of the bound unit"
                     .into(),
             ),
-            Some(device) if device != self.device => Err(format!(
-                "the frame comes from device {device}, not the bound unit {} ({})",
-                self.unit, self.device
+            Some(device) if device != bound => Err(format!(
+                "the frame comes from device {device}, not the bound unit {} ({bound})",
+                self.unit
             )),
             Some(_) if key_epoch != resolved_epoch => Err(format!(
                 "the frame is signed under key epoch {key_epoch}, and {} resolved to epoch \
@@ -245,27 +456,157 @@ impl Binding {
             Some(_) => Ok(()),
         }
     }
+
+    /// Where the bound unit's observations come from, in a builder's words: the camera of the
+    /// computer running the Workspace, or the microcontroller's Karma device and Signal.
+    pub fn source_line(&self) -> String {
+        match (&self.camera, &self.device, &self.signal) {
+            (Some(camera), _, _) => format!(
+                "{} · camera {camera:?} {} · no Karma device",
+                self.profile.name(),
+                Host::Workspace.describe()
+            ),
+            (None, Some(device), Some(signal)) => format!(
+                "{} · Karma device {device} · {} on Signal {signal}",
+                self.profile.name(),
+                self.kind.name()
+            ),
+            _ => format!("{} · no source", self.profile.name()),
+        }
+    }
+
+    /// Where its observations are produced.
+    pub fn host(&self) -> Host {
+        self.profile.host()
+    }
 }
 
 /// One placement and the unit standing in it.
+///
+/// A microcontroller names its Karma `device` and `signal` and no `camera`; a camera of the
+/// computer running the Workspace names its `camera` and neither of the others.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
     /// The placement, as the project's scene names its slot.
     pub placement: String,
-    /// The Karma device the unit was enrolled as.
-    pub device: String,
+    /// The device profile selected for the unit.
+    pub profile: Profile,
+    /// The Karma device a microcontroller was enrolled as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// The Signal the microcontroller publishes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<String>,
+    /// A USB camera's name, as the computer running the Workspace lists it. Never an index or a
+    /// device path, which are local to one computer: the camera is found by name where the
+    /// project is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
     /// The serial of the physical unit installed at the placement when it was bound: the same
     /// serial Physical units records for that installation (`lince_ailuros_project::units`).
     /// Observations name it; a recording row of another unit is the wrong unit.
     pub unit: String,
-    /// The Signal the device publishes to.
-    pub signal: String,
     pub kind: Kind,
     /// Counted from 1 per placement; every rebinding starts the next.
     pub session: u32,
     #[serde(default)]
     pub retention: Retention,
+}
+
+/// A binding as either schema stores it: schema 1 names no profile.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stored {
+    placement: String,
+    #[serde(default)]
+    profile: Option<Profile>,
+    #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
+    signal: Option<String>,
+    #[serde(default)]
+    camera: Option<String>,
+    unit: String,
+    kind: Kind,
+    session: u32,
+    #[serde(default)]
+    retention: Retention,
+}
+
+impl Stored {
+    /// The binding, checked against its profile: a profile is required from schema 2, and a
+    /// schema 1 binding is the camera board's migration case.
+    fn binding(self, schema: &str) -> Result<Binding> {
+        let profile = match (self.profile, schema == SCHEMA_V1) {
+            (Some(_), true) => {
+                return Err(format!(
+                    "placement {} names a profile, which schema {SCHEMA_V1} does not have",
+                    self.placement
+                ));
+            }
+            (None, true) => Profile::GoouuuEsp32S3Cam,
+            (Some(profile), false) => profile,
+            (None, false) => {
+                return Err(format!("placement {} names no device profile", self.placement));
+            }
+        };
+        let binding = Binding {
+            placement: self.placement,
+            profile,
+            device: self.device,
+            signal: self.signal,
+            camera: self.camera,
+            unit: self.unit,
+            kind: self.kind,
+            session: self.session,
+            retention: self.retention,
+        };
+        binding.check()?;
+        Ok(binding)
+    }
+}
+
+impl Binding {
+    /// Whether this binding is whole for its profile: a camera of the Workspace computer names
+    /// only its camera, a microcontroller only its device and Signal, and the kind is the
+    /// profile's.
+    fn check(&self) -> Result<()> {
+        named("placement", &self.placement)?;
+        named("unit", &self.unit)?;
+        if self.session == 0 {
+            return Err(format!(
+                "placement {} has session 0; sessions are counted from 1",
+                self.placement
+            ));
+        }
+        if self.kind != self.profile.kind() {
+            return Err(format!(
+                "placement {} binds a {} as a {}; that profile observes a {}",
+                self.placement,
+                self.profile.id(),
+                self.kind.name(),
+                self.profile.kind().name()
+            ));
+        }
+        match (self.profile.host(), &self.camera, &self.device, &self.signal) {
+            (Host::Workspace, Some(camera), None, None) => named("camera name", camera),
+            (Host::Controller, None, Some(device), Some(signal)) => {
+                named("device", device)?;
+                named("signal", signal)
+            }
+            (Host::Workspace, ..) => Err(format!(
+                "placement {} binds a camera of the computer running the Workspace, which names \
+                 its camera and no Karma device or Signal",
+                self.placement
+            )),
+            (Host::Controller, ..) => Err(format!(
+                "placement {} binds a microcontroller, which names its Karma device and Signal \
+                 and no camera of the computer running the Workspace",
+                self.placement
+            )),
+        }
+    }
 }
 
 /// The stream Karma lists for a device's Signal.
@@ -287,13 +628,61 @@ pub struct Device {
     pub stream: Option<Stream>,
 }
 
+/// A purchased camera attached to the computer running the Workspace, as that computer lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalCamera {
+    pub name: String,
+}
+
+/// The source chosen for a placement's unit: an enrolled Karma device, or a camera of the
+/// computer running the Workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Candidate {
+    Karma(Device),
+    Workspace(LocalCamera),
+}
+
+impl Candidate {
+    /// Its name, as Karma or the computer gives it.
+    pub fn name(&self) -> &str {
+        match self {
+            Candidate::Karma(device) => &device.name,
+            Candidate::Workspace(camera) => &camera.name,
+        }
+    }
+}
+
 impl Device {
-    /// What the device can be bound as, or why it cannot be bound yet.
-    pub fn kind(&self) -> Result<Kind> {
+    /// Whether this device can be bound as a scalar head of `profile`: its Signal takes its
+    /// readings from the device itself, configured as no stream or as a scalar stream.
+    fn scalar(&self, profile: Profile) -> Result<Kind> {
+        match &self.stream {
+            None => Ok(Kind::Scalar),
+            Some(stream) if stream.upstream => Err(format!(
+                "Signal {} of {} reads from an upstream URL, so its readings do not come from the \
+                 device; bind a device whose readings it signs itself",
+                self.signal, self.name
+            )),
+            Some(stream) if stream.value_type == "scalar" => Ok(Kind::Scalar),
+            Some(stream) => Err(format!(
+                "{} streams {:?} values on Signal {}, and the {} publishes decimal readings; \
+                 choose the profile of the board it is",
+                self.name,
+                stream.value_type,
+                self.signal,
+                profile.name()
+            )),
+        }
+    }
+
+    /// Whether this device can be bound as a camera board: its Signal streams JPEG frames from
+    /// the device itself.
+    fn camera(&self) -> Result<Kind> {
         let Some(stream) = &self.stream else {
             return Err(format!(
-                "{} publishes to Signal {}, for which Karma lists no stream. Begin with a camera: \
-                 give the device a memory-only JPEG Signal in Karma Castle, then bind it",
+                "{} publishes to Signal {}, for which Karma lists no stream. A camera board \
+                 streams its frames: give the device a memory-only JPEG Signal in Karma Castle, \
+                 then bind it",
                 self.name, self.signal
             ));
         };
@@ -307,26 +696,34 @@ impl Device {
         match stream.value_type.as_str() {
             "jpeg" => Ok(Kind::Camera),
             "scalar" => Err(format!(
-                "{} publishes scalar readings: it is the separate Rust sensor head, which is \
-                 bound after stage 14 gives it its firmware. Begin with a camera",
+                "{} publishes scalar readings: it is a scalar head, so choose the ESP32-C3 RISC-V \
+                 scalar head (or the ESP32-S3 migration case) as its profile",
                 self.name
             )),
             other => Err(format!(
-                "{} publishes {other:?} values, which this build cannot observe; begin with a \
-                 camera",
+                "{} publishes {other:?} values, which this build cannot observe as a camera",
                 self.name
             )),
         }
     }
 }
 
-#[derive(Serialize, Deserialize)]
+/// The file as either schema stores it.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     schema: String,
-    bindings: Vec<Binding>,
+    bindings: Vec<Stored>,
     #[serde(default)]
     interfaces: Vec<Interface>,
+}
+
+/// The file as this build writes it.
+#[derive(Serialize)]
+struct Written<'a> {
+    schema: &'static str,
+    bindings: &'a [Binding],
+    interfaces: &'a [Interface],
 }
 
 /// Every bound placement of one project, in placement order, and the interface each placement
@@ -352,39 +749,30 @@ impl Bindings {
         };
         let file: File = serde_json::from_slice(bytes)
             .map_err(|e| format!("{PATH} is not a bench device record: {e}"))?;
-        if file.schema != SCHEMA {
+        if file.schema != SCHEMA && file.schema != SCHEMA_V1 {
             return Err(format!(
-                "{PATH} declares the schema {:?}; this build reads {SCHEMA}",
+                "{PATH} declares the schema {:?}; this build reads {SCHEMA} and {SCHEMA_V1}",
                 file.schema
             ));
         }
         let mut list: Vec<Binding> = Vec::with_capacity(file.bindings.len());
-        for binding in file.bindings {
-            for (what, value) in [
-                ("placement", &binding.placement),
-                ("device", &binding.device),
-                ("unit", &binding.unit),
-                ("signal", &binding.signal),
-            ] {
-                named(what, value).map_err(|e| format!("{PATH}: {e}"))?;
-            }
-            if binding.session == 0 {
-                return Err(format!(
-                    "{PATH}: placement {} has session 0; sessions are counted from 1",
-                    binding.placement
-                ));
-            }
+        for stored in file.bindings {
+            let binding = stored
+                .binding(&file.schema)
+                .map_err(|e| format!("{PATH}: {e}"))?;
             if list.iter().any(|b| b.placement == binding.placement) {
                 return Err(format!(
                     "{PATH} binds placement {} twice; a placement holds one unit",
                     binding.placement
                 ));
             }
-            if let Some(other) = list.iter().find(|b| b.device == binding.device) {
+            if let Some(device) = &binding.device
+                && let Some(other) = list.iter().find(|b| b.device.as_ref() == Some(device))
+            {
                 return Err(format!(
-                    "{PATH} binds device {} to placements {} and {}; a unit stands in one \
+                    "{PATH} binds device {device} to placements {} and {}; a unit stands in one \
                      placement at a time",
-                    binding.device, other.placement, binding.placement
+                    other.placement, binding.placement
                 ));
             }
             list.push(binding);
@@ -394,12 +782,27 @@ impl Bindings {
         for interface in file.interfaces {
             named("placement", &interface.placement).map_err(|e| format!("{PATH}: {e}"))?;
             named("content type", &interface.content_type).map_err(|e| format!("{PATH}: {e}"))?;
-            if interface.max_age_ms == 0 || interface.max_frame.contains(&0) {
+            if interface.max_age_ms == 0 || interface.max_frame.is_some_and(|f| f.contains(&0)) {
                 return Err(format!(
                     "{PATH}: placement {} expects observations no older than 0 ms or frames of \
                      no size; nothing could meet it",
                     interface.placement
                 ));
+            }
+            match (interface.kind, interface.max_frame) {
+                (Kind::Camera, Some(_)) | (Kind::Scalar, None) => {}
+                (Kind::Camera, None) => {
+                    return Err(format!(
+                        "{PATH}: placement {} expects a camera and states no largest frame",
+                        interface.placement
+                    ));
+                }
+                (Kind::Scalar, Some(_)) => {
+                    return Err(format!(
+                        "{PATH}: placement {} expects scalar readings and states a frame size",
+                        interface.placement
+                    ));
+                }
             }
             if interfaces.iter().any(|i| i.placement == interface.placement) {
                 return Err(format!(
@@ -434,10 +837,10 @@ impl Bindings {
 
     /// The bytes of `bench/devices.json`: the same bindings always give the same bytes.
     pub fn bytes(&self) -> Result<Vec<u8>> {
-        let mut bytes = serde_json::to_vec_pretty(&File {
-            schema: SCHEMA.to_owned(),
-            bindings: self.list.clone(),
-            interfaces: self.interfaces.clone(),
+        let mut bytes = serde_json::to_vec_pretty(&Written {
+            schema: SCHEMA,
+            bindings: &self.list,
+            interfaces: &self.interfaces,
         })
         .map_err(|e| format!("{PATH} could not be written: {e}"))?;
         bytes.push(b'\n');
@@ -477,10 +880,18 @@ impl Bindings {
                 binding.session
             ));
         }
-        if sample.device != binding.device {
+        let (Some(device), Some(signal)) = (binding.device.as_deref(), binding.signal.as_deref())
+        else {
             return Err(format!(
-                "The sample comes from device {}, not the bound unit {} ({})",
-                sample.device, binding.unit, binding.device
+                "{} is {}: this record keeps only samples a Karma device signed",
+                binding.unit,
+                Host::Workspace.describe()
+            ));
+        };
+        if sample.device != device {
+            return Err(format!(
+                "The sample comes from device {}, not the bound unit {} ({device})",
+                sample.device, binding.unit
             ));
         }
         if sample.content_type != interface.content_type {
@@ -508,7 +919,7 @@ impl Bindings {
             unit: &binding.unit,
             device: sample.device,
             key_epoch: sample.key_epoch,
-            signal: &binding.signal,
+            signal,
             session: binding.session,
             sequence: sample.sequence,
             captured_at_ms: sample.captured_at_ms,
@@ -534,37 +945,69 @@ impl Bindings {
         ])
     }
 
-    /// Binds `device`, enrolled for the physical unit `unit` (its serial), to `placement` under a
-    /// new session.
+    /// Binds `candidate`, selected as a unit of `profile` and standing as the physical unit `unit`
+    /// (its serial), to `placement` under a new session.
     ///
     /// The session is the placement's next one: 1 the first time, one more than its current
     /// session on every rebinding, even of the same unit. The new session retains nothing. A
-    /// device already standing in another placement is refused rather than moved silently.
-    pub fn bind(&mut self, placement: &str, device: &Device, unit: &str) -> Result<&Binding> {
+    /// device already standing in another placement is refused rather than moved silently. The
+    /// device of an ESP32-S3 migration case is refused under a profile that is not one: its Karma
+    /// access belongs to the S3 and is never transferred to the new controller.
+    pub fn bind(
+        &mut self,
+        placement: &str,
+        profile: Profile,
+        candidate: &Candidate,
+        unit: &str,
+    ) -> Result<&Binding> {
         named("placement", placement)?;
-        named("device", &device.uid)?;
         named("unit serial", unit)?;
-        named("Signal", &device.signal)?;
-        let kind = device.kind()?;
+        let kind = profile.admit(candidate)?;
         if let Some(expected) = self.interface(placement)
             && expected.kind != kind
         {
             return Err(format!(
                 "Placement {placement} expects a {}, and {} is a {}",
                 expected.kind.name(),
-                device.name,
+                candidate.name(),
                 kind.name()
             ));
         }
-        if let Some(other) = self
-            .list
-            .iter()
-            .find(|b| b.device == device.uid && b.placement != placement)
+        let (device, signal, camera) = match candidate {
+            Candidate::Karma(device) => {
+                named("device", &device.uid)?;
+                named("Signal", &device.signal)?;
+                (Some(device.uid.clone()), Some(device.signal.clone()), None)
+            }
+            Candidate::Workspace(camera) => (None, None, Some(camera.name.trim().to_owned())),
+        };
+        if let Some(uid) = &device
+            && let Some(other) = self
+                .list
+                .iter()
+                .find(|b| b.device.as_ref() == Some(uid) && b.placement != placement)
         {
             return Err(format!(
                 "{} already stands in placement {}; a unit stands in one placement at a time, so \
                  bind another unit here or rebind that placement first",
-                device.name, other.placement
+                candidate.name(),
+                other.placement
+            ));
+        }
+        if let Some(current) = self.of(placement)
+            && current.device.is_some()
+            && current.device == device
+            && current.profile != profile
+            && current.profile.migration()
+            && !profile.migration()
+        {
+            return Err(format!(
+                "{} was bound here as the {}. Its pins, firmware images and Karma access stay \
+                 with that board and cannot be transferred to the {}: enroll the new controller \
+                 in Karma Castle as its own device, give it its own firmware, then add it",
+                candidate.name(),
+                current.profile.name(),
+                profile.name()
             ));
         }
         let session = match self.of(placement) {
@@ -575,13 +1018,16 @@ impl Bindings {
         };
         let binding = Binding {
             placement: placement.to_owned(),
-            device: device.uid.clone(),
+            profile,
+            device,
+            signal,
+            camera,
             unit: unit.trim().to_owned(),
-            signal: device.signal.clone(),
             kind,
             session,
             retention: Retention::Nothing,
         };
+        binding.check()?;
         self.list.retain(|b| b.placement != placement);
         let at = self
             .list
@@ -615,8 +1061,8 @@ impl Bindings {
 mod tests {
     use super::*;
 
-    fn camera(uid: &str, name: &str) -> Device {
-        Device {
+    fn camera(uid: &str, name: &str) -> Candidate {
+        Candidate::Karma(Device {
             uid: uid.into(),
             name: name.into(),
             signal: format!("r_{uid}"),
@@ -624,13 +1070,31 @@ mod tests {
                 value_type: "jpeg".into(),
                 upstream: false,
             }),
-        }
+        })
     }
+
+    fn head(uid: &str, name: &str, stream: Option<&str>) -> Candidate {
+        Candidate::Karma(Device {
+            uid: uid.into(),
+            name: name.into(),
+            signal: format!("r_{uid}"),
+            stream: stream.map(|value_type| Stream {
+                value_type: value_type.into(),
+                upstream: false,
+            }),
+        })
+    }
+
+    fn usb(name: &str) -> Candidate {
+        Candidate::Workspace(LocalCamera { name: name.into() })
+    }
+
+    const CAM: Profile = Profile::GoouuuEsp32S3Cam;
 
     #[test]
     fn a_record_that_binds_one_unit_twice_or_a_placement_twice_is_refused() {
         let mut bindings = Bindings::default();
-        bindings.bind("p1", &camera("e_1", "A"), "A").unwrap();
+        bindings.bind("p1", CAM, &camera("e_1", "A"), "A").unwrap();
         let mut file: serde_json::Value = serde_json::from_slice(&bindings.bytes().unwrap()).unwrap();
         let first = file["bindings"][0].clone();
         file["bindings"].as_array_mut().unwrap().push(first.clone());
@@ -641,7 +1105,7 @@ mod tests {
         file["bindings"].as_array_mut().unwrap()[1] = moved;
         let shared = serde_json::to_vec(&file).unwrap();
         assert!(Bindings::read(Some(&shared)).unwrap_err().contains("one placement at a time"));
-        file["schema"] = "lince.bench-devices/2".into();
+        file["schema"] = "lince.bench-devices/3".into();
         let newer = serde_json::to_vec(&file).unwrap();
         assert!(Bindings::read(Some(&newer)).unwrap_err().contains("this build reads"));
     }
@@ -652,7 +1116,7 @@ mod tests {
     #[test]
     fn a_binding_resolves_locally_and_only_a_consented_sample_of_its_unit_is_evidence() {
         let mut bindings = Bindings::default();
-        bindings.bind("p1", &camera("e_1", "A"), "A").unwrap();
+        bindings.bind("p1", CAM, &camera("e_1", "A"), "A").unwrap();
         let binding = bindings.of("p1").unwrap().clone();
         let here = Enrolled {
             device: "e_1".into(),
@@ -716,7 +1180,7 @@ mod tests {
 
         // A new unit in the placement keeps the interface the placement expects.
         let before = bindings.interface("p1").unwrap().clone();
-        bindings.bind("p1", &camera("e_2", "B"), "B").unwrap();
+        bindings.bind("p1", CAM, &camera("e_2", "B"), "B").unwrap();
         assert_eq!(bindings.interface("p1"), Some(&before));
         let back = Bindings::read(Some(&bindings.bytes().unwrap())).unwrap();
         assert_eq!(back, bindings);
@@ -724,5 +1188,109 @@ mod tests {
         file["interfaces"] = serde_json::json!([]);
         let bare = serde_json::to_vec(&file).unwrap();
         assert!(Bindings::read(Some(&bare)).unwrap_err().contains("states no interface"));
+    }
+
+    /// 03, the shortest usable path: each profile names a board this crate builds or a USB
+    /// camera; the camera of the computer running the Workspace and a microcontroller are bound
+    /// as different sources; the S3 device is refused under the C3's profile; and a record of
+    /// schema 1 reads as the camera board's migration case.
+    #[test]
+    fn profiles_keep_the_workspace_computer_apart_and_transfer_nothing_from_an_s3() {
+        for profile in Profile::ALL {
+            assert_eq!(Profile::parse(profile.id()), Ok(profile));
+            if let Some(board) = profile.board() {
+                let built = crate::profile::builtin(board).unwrap();
+                let chip = crate::profile::Chip::parse(&built.chip).unwrap();
+                let expected = if profile == Profile::Esp32C3 {
+                    crate::profile::Chip::Esp32C3
+                } else {
+                    crate::profile::Chip::Esp32S3
+                };
+                assert_eq!(chip, expected, "{}", profile.id());
+                assert_eq!(profile.migration(), chip == crate::profile::Chip::Esp32S3);
+            }
+        }
+        assert_eq!(Profile::UsbCamera.board(), None);
+        assert_eq!(Profile::Esp32C3.host(), Host::Controller);
+        assert_eq!(Profile::UsbCamera.host(), Host::Workspace);
+
+        let mut bindings = Bindings::default();
+        // A USB camera is no Karma device, and a microcontroller is no camera of the computer.
+        let karma = Profile::UsbCamera.admit(&camera("e_1", "A")).unwrap_err();
+        assert!(karma.contains("is no Karma device"), "{karma}");
+        let local = Profile::Esp32C3.admit(&usb("USB Camera")).unwrap_err();
+        assert!(local.contains("enroll it in Karma Castle"), "{local}");
+        let jpeg = Profile::Esp32C3.admit(&camera("e_1", "A")).unwrap_err();
+        assert!(jpeg.contains("publishes decimal readings"), "{jpeg}");
+        assert_eq!(Profile::Esp32C3.admit(&head("e_t", "T", None)), Ok(Kind::Scalar));
+        assert_eq!(
+            Profile::Esp32C3.admit(&head("e_t", "T", Some("scalar"))),
+            Ok(Kind::Scalar)
+        );
+
+        let cam = bindings
+            .bind("p1", Profile::UsbCamera, &usb(" USB Camera "), "A")
+            .unwrap()
+            .clone();
+        assert_eq!(
+            (cam.camera.as_deref(), cam.device.as_deref(), cam.signal.as_deref()),
+            (Some("USB Camera"), None, None)
+        );
+        assert_eq!((cam.kind, cam.session), (Kind::Camera, 1));
+        assert!(cam.resolve(None).unwrap_err().contains("no Karma device"));
+        let s3 = bindings
+            .bind("p2", Profile::Esp32S3, &head("e_s3", "S", Some("scalar")), "S")
+            .unwrap()
+            .clone();
+        assert_eq!((s3.kind, s3.signal.as_deref()), (Kind::Scalar, Some("r_e_s3")));
+        assert_eq!(bindings.interface("p2").unwrap().max_frame, None);
+        assert_eq!(bindings.interface("p2").unwrap().content_type, "text/decimal");
+
+        // The S3's device is refused under the C3's profile; the C3 enrolled as its own device
+        // binds, as the next session, and is told what stayed with the S3.
+        let moved = bindings
+            .bind("p2", Profile::Esp32C3, &head("e_s3", "S", Some("scalar")), "C")
+            .unwrap_err();
+        assert!(moved.contains("cannot be transferred"), "{moved}");
+        let c3 = bindings
+            .bind("p2", Profile::Esp32C3, &head("e_c3", "C", None), "C")
+            .unwrap()
+            .clone();
+        assert_eq!((c3.device.as_deref(), c3.session), (Some("e_c3"), 2));
+        assert_eq!(c3.retention, Retention::Nothing);
+        let note = Profile::left_behind(Profile::Esp32S3, Profile::Esp32C3).unwrap();
+        assert!(note.contains("pins") && note.contains("firmware images"), "{note}");
+        assert_eq!(Profile::left_behind(Profile::Esp32C3, Profile::Esp32C3), None);
+        // A camera placement takes no scalar head.
+        let scalar = bindings
+            .bind("p1", Profile::Esp32C3, &head("e_x", "X", None), "X")
+            .unwrap_err();
+        assert!(scalar.contains("expects a camera"), "{scalar}");
+
+        // Written as schema 2, read back as written; nothing local to this computer is kept.
+        let bytes = bindings.bytes().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(text.contains(SCHEMA));
+        for local in ["/dev/", "index", "token", "public_key"] {
+            assert!(!text.contains(local), "the record keeps no {local}");
+        }
+        assert_eq!(Bindings::read(Some(&bytes)).unwrap(), bindings);
+        let mut file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        file["bindings"][0]["device"] = "e_1".into();
+        let both = serde_json::to_vec(&file).unwrap();
+        assert!(
+            Bindings::read(Some(&both))
+                .unwrap_err()
+                .contains("no Karma device or Signal")
+        );
+
+        // Schema 1, as the first Bind device wrote it, is the camera board's migration case.
+        let old = br#"{"schema": "lince.bench-devices/1", "bindings": [{"placement": "p1",
+            "device": "e_1", "unit": "A", "signal": "r_e_1", "kind": "camera", "session": 1,
+            "retention": "nothing"}], "interfaces": [{"placement": "p1", "kind": "camera",
+            "content_type": "image/jpeg", "max_age_ms": 100, "max_frame": [1920, 1080]}]}"#;
+        let read = Bindings::read(Some(old)).unwrap();
+        assert_eq!(read.of("p1").unwrap().profile, Profile::GoouuuEsp32S3Cam);
+        assert!(String::from_utf8(read.bytes().unwrap()).unwrap().contains(SCHEMA));
     }
 }

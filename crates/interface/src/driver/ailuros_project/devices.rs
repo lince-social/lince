@@ -14,8 +14,16 @@
 //! with no unit installed, or one inside a composition, where Physical units installs nothing, is
 //! refused with that reason.
 //!
-//! **Begin with a camera.** Only a device whose Signal streams JPEG frames from the device itself
-//! is bound; the separate Rust sensor is refused with the reason that it arrives with stage 14.
+//! **A binding names the device profile selected for it** ([`file::Profile`]): `Bind device` here
+//! binds under the profile chosen in this view, and Karma Castle adds a device or a USB camera of
+//! this computer to an open project's placement under the profile chosen there ([`from_karma`]).
+//! A purchased USB camera and the separate RISC-V scalar head are the two to begin with; the two
+//! ESP32-S3 profiles are migration cases, whose device is never carried over to the new
+//! controller.
+//!
+//! **The live view is a Karma camera's.** `Watch live` attaches to a camera board's Signal; a USB
+//! camera of the computer running the Workspace and a scalar head are bound and answered here, and
+//! their live observation is refused with that reason.
 //!
 //! **The live view is the camera feed's own** ([`crate::driver::camera_feeds::live`]): `Watch live`
 //! runs that session for the placement's Signal, with the placement as the sensor occurrence, the
@@ -45,7 +53,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros::bench::{self as file, Binding, Bindings, Device, Retention, Stream};
+use lince_ailuros::bench::{
+    self as file, Binding, Bindings, Candidate, Device, Host, Kind, Profile, Retention, Stream,
+};
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Session;
@@ -62,6 +72,8 @@ use tokio::sync::mpsc;
 use super::{Castle, Shared, caption, describe, row_button};
 use crate::driver::camera_feeds::live;
 
+mod from_karma;
+
 /// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
 /// consumer requiring samples at most 100 ms old").
 pub(crate) const FRESH_MS: u64 = 100;
@@ -76,6 +88,10 @@ struct Bench {
     replays: std::cell::RefCell<Vec<Replay>>,
     asked: std::cell::RefCell<Vec<(ItemId, ProjectId, String, String)>>,
     live: std::cell::RefCell<Vec<Live>>,
+    /// The views mounted in this window, through which Karma Castle reaches the open projects.
+    views: std::cell::RefCell<Vec<ItemId>>,
+    /// The device profile each view selected for its next `Select device`.
+    profiles: std::cell::RefCell<Vec<(ItemId, Profile)>>,
 }
 
 /// One recording replayed against one placement.
@@ -215,8 +231,8 @@ fn restage(shared: &Shared, bindings: &Bindings, what: &str) -> Result<(), Strin
 }
 
 /// The device a Karma choice names, with the stream its Signal is configured as.
-fn device_of(choice: &karma::Choice) -> Device {
-    Device {
+fn device_of(choice: &karma::Choice) -> Candidate {
+    Candidate::Karma(Device {
         uid: choice.uid.clone(),
         name: choice.name.clone(),
         signal: choice.signal.clone(),
@@ -227,22 +243,56 @@ fn device_of(choice: &karma::Choice) -> Device {
                 value_type,
                 upstream,
             }),
-    }
+    })
 }
 
-/// Binds `device` to the unit installed at placement `object` of `session` under a new session
-/// number and stages the project's `bench/devices.json`: the whole of what choosing a device does
-/// to the project.
-fn bind_in(session: &mut Session, object: &ObjectRef, device: &Device) -> Result<Binding, String> {
+/// Binds `candidate`, selected as a unit of `profile`, to the unit installed at placement
+/// `object` of `session` under a new session number and stages the project's
+/// `bench/devices.json`: the whole of what choosing a device does to the project.
+fn bind_in(
+    session: &mut Session,
+    object: &ObjectRef,
+    profile: Profile,
+    candidate: &Candidate,
+) -> Result<Binding, String> {
     let ObjectKey::Placement(slot) = &object.key else {
         return Err(format!("{} is not a placement", describe(object)));
     };
     let id = id_of(object, slot);
     let unit = installed_unit(session, object)?;
     let mut all = Bindings::read(session.bytes_of(file::PATH))?;
-    let bound = all.bind(&id, device, &unit)?.clone();
+    let bound = all.bind(&id, profile, candidate, &unit)?.clone();
     stage(session, &all, "Bind device")?;
     Ok(bound)
+}
+
+/// What a new binding of `placement` ends, in every view: the previous session's live view and
+/// its replay. Lists the staged member in Project contents and moves every view's labels.
+fn bound_anew(w: &mut World, shared: &Shared, placement: &str) {
+    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
+    let bench = bench(w);
+    stop_placement(&bench, &shared.project, placement);
+    bench
+        .replays
+        .borrow_mut()
+        .retain(|r| !(r.project == shared.project && r.placement == placement));
+    shared.changed(w);
+}
+
+/// What a person is told once `binding` stands at `object` in place of a unit of `previous`.
+fn bound_words(binding: &Binding, object: &ObjectRef, previous: Option<Profile>) -> String {
+    format!(
+        "Bound {} ({}) to {} as session {}. The binding is present and inactive: nothing was \
+         enabled, and observations of any earlier session are refused from now on.{}",
+        binding.unit,
+        binding.source_line(),
+        describe(object),
+        binding.session,
+        previous
+            .and_then(|from| Profile::left_behind(from, binding.profile))
+            .map(|note| format!(" {note}."))
+            .unwrap_or_default()
+    )
 }
 
 /// The selected placement and its binding, for a label: `Err` says what to show instead.
@@ -322,6 +372,51 @@ fn stop_placement(bench: &Bench, project: &ProjectId, placement: &str) {
 /// The stage 03 controls and answers, mounted in the Inspector group.
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Bench devices");
+    // Karma Castle reaches the open projects through the views mounted here.
+    from_karma::register(w);
+    {
+        let bench = bench(w);
+        let mut views = bench.views.borrow_mut();
+        if !views.contains(&view.item) {
+            views.push(view.item);
+        }
+    }
+    let row = look::wrap_row(w, section);
+    for profile in Profile::ALL {
+        let v = view.clone();
+        look::button(w, row, profile.name(), move |w| {
+            {
+                let bench = bench(w);
+                let mut chosen = bench.profiles.borrow_mut();
+                chosen.retain(|(item, _)| *item != v.item);
+                chosen.push((v.item, profile));
+            }
+            if let Some(shared) = v.shared(w) {
+                shared.changed(w);
+            }
+            v.say(
+                w,
+                format!(
+                    "Device profile: {}. Select device binds the chosen unit under it.",
+                    profile.line()
+                ),
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Device profile", move |w| {
+            if let Some(shared) = v.shared(w) {
+                let _ = w.get(shared.turn);
+            }
+            match chosen_profile(&bench(w), v.item) {
+                Some(profile) => Arc::from(profile.line()),
+                None => Arc::from(
+                    "none chosen · choose the profile of the unit before selecting its device",
+                ),
+            }
+        });
+    }
     let row = look::wrap_row(w, section);
     {
         let v = view.clone();
@@ -414,6 +509,17 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
                 Err(why) => return v.say(w, why),
             };
+            if binding.host() != Host::Controller || binding.kind != Kind::Camera {
+                return v.say(
+                    w,
+                    format!(
+                        "Watch live shows a camera board's frames from its Karma Signal, and {} is \
+                         bound as a {}. It stays bound and inactive.",
+                        binding.unit,
+                        binding.profile.name()
+                    ),
+                );
+            }
             let bench = bench(w);
             if bench
                 .live
@@ -562,8 +668,19 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 l.item != item
             });
             bench.asked.borrow_mut().retain(|(asked, ..)| *asked != item);
+            bench.views.borrow_mut().retain(|view| *view != item);
+            bench.profiles.borrow_mut().retain(|(view, _)| *view != item);
         }
     });
+}
+
+/// The device profile view `item` chose, if any.
+fn chosen_profile(bench: &Bench, item: ItemId) -> Option<Profile> {
+    bench
+        .profiles
+        .borrow()
+        .iter()
+        .find_map(|(view, profile)| (*view == item).then_some(*profile))
 }
 
 /// The enrolled devices, once `Bind device` has opened the list; choosing one binds it.
@@ -694,6 +811,13 @@ fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
         Ok(found) => found,
         Err(why) => return view.say(w, why),
     };
+    let Some(profile) = chosen_profile(&bench(w), view.item) else {
+        return view.say(
+            w,
+            "Choose the device profile first: a purchased USB camera, the ESP32-C3 scalar head, or \
+             an ESP32-S3 migration case.",
+        );
+    };
     let Some(sub) = view.devices.get() else {
         return view.say(w, "Press Bind device to read Karma's enrolled devices first.");
     };
@@ -707,32 +831,29 @@ fn choose(w: &mut World, view: &Rc<Castle>, record: u64) {
             "That device is no longer in Karma's list. Press Bind device to read it again.",
         );
     };
-    let bound = match bind_in(&mut shared.session.borrow_mut(), &object, &device_of(&choice)) {
+    let previous = bindings(&shared)
+        .ok()
+        .and_then(|all| all.of(&id).map(|b| b.profile));
+    let bound = match bind_in(
+        &mut shared.session.borrow_mut(),
+        &object,
+        profile,
+        &device_of(&choice),
+    ) {
         Ok(bound) => bound,
         Err(why) => return view.say(w, format!("{} was not bound: {why}", choice.name)),
     };
-    *shared.work.contents.borrow_mut() = super::project::staged_contents(&shared.session.borrow());
     // The previous session ends here: its live view stops and its replay no longer applies.
-    let bench = bench(w);
-    stop_placement(&bench, &shared.project, &id);
-    bench
-        .replays
-        .borrow_mut()
-        .retain(|r| !(r.project == shared.project && r.placement == id));
-    shared.changed(w);
+    bound_anew(w, &shared, &id);
     view.say(
         w,
         format!(
-            "Bound {} ({}) to {} as session {}. The binding is present and inactive: nothing was \
-             enabled, and observations of any earlier session are refused from now on.{}",
-            bound.unit,
-            bound.kind.name(),
-            describe(&object),
-            bound.session,
+            "{}{}",
+            bound_words(&bound, &object, previous),
             if choice.enabled && !choice.expired {
                 ""
             } else {
-                " Its access in Karma is not enabled, so no frame will arrive until it is."
+                " Its access in Karma is not enabled, so nothing will arrive until it is."
             }
         ),
     );
@@ -774,12 +895,10 @@ fn answers(
                 reason.as_deref(),
             );
             Arc::from(format!(
-                "{} · Karma device {} · {} on Signal {} · {state} · a second unit inherits neither \
-                 this one's access nor its calibration",
+                "{} · {} · {state} · a second unit inherits neither this one's access nor its \
+                 calibration",
                 binding.unit,
-                binding.device,
-                binding.kind.name(),
-                binding.signal
+                binding.source_line()
             ))
         });
     }
@@ -819,7 +938,8 @@ fn answers(
                 return Arc::from(format!(
                     "live · frames of Signal {} from unit {}, through the Cell's receiver · \
                      reaches the view beside the feed",
-                    binding.signal, binding.unit
+                    binding.signal.as_deref().unwrap_or("none"),
+                    binding.unit
                 ));
             }
             let replays = bench.replays.borrow();
@@ -934,13 +1054,15 @@ fn answers(
             };
             match bindings(&shared).map(|all| all.interface(&id).cloned()) {
                 Ok(Some(i)) => Arc::from(format!(
-                    "{} · {} · at most {} ms old · frames up to {}×{} · design data of {}, kept \
-                     when the unit changes",
+                    "{} · {} · at most {} ms old · {} · design data of {}, kept when the unit \
+                     changes",
                     i.kind.name(),
                     i.content_type,
                     i.max_age_ms,
-                    i.max_frame[0],
-                    i.max_frame[1],
+                    match i.max_frame {
+                        Some([width, height]) => format!("frames up to {width}×{height}"),
+                        None => "one decimal reading per observation".to_owned(),
+                    },
                     describe(&object)
                 )),
                 Ok(None) => Arc::from(format!(
@@ -1179,6 +1301,9 @@ mod tests {
     use lince_av::feed::observation::Verdict;
     use serde_json::{Value as J, json};
 
+    /// The camera board's profile, the one Karma's JPEG Signal cameras A and B bind under.
+    const CAM: Profile = Profile::GoouuuEsp32S3Cam;
+
     /// Authoring 50, a lost device: a live session of this view, placement and session that
     /// closed without Stop live view says it ended, with the reason the session reported, and
     /// how to attach again; a running one is watching; another view, another session or a
@@ -1223,7 +1348,7 @@ mod tests {
     }
 
     /// A row of Karma's live device list, as `form::rows` hands it to the device choice.
-    fn row(id: u64, data: J) -> form::Row {
+    pub(super) fn row(id: u64, data: J) -> form::Row {
         form::Row {
             id,
             name: data
@@ -1241,7 +1366,7 @@ mod tests {
     /// The list as the product writes it (`crate::adapter::life::karma::device_row` and the
     /// audience row after it): camera A on a memory-only JPEG Signal, camera B likewise, and the
     /// separate Rust sensor T on a scalar Signal.
-    fn karma_rows() -> Vec<form::Row> {
+    pub(super) fn karma_rows() -> Vec<form::Row> {
         let device = |uid: &str, name: &str, signal: &str| {
             json!({"name": name, "revision": 1, "uid": uid, "public_key": "", "signal_uid": signal,
                 "enabled": false, "expired": false, "credential_epoch": 1, "cooldown_seconds": 1,
@@ -1284,7 +1409,7 @@ mod tests {
     /// `count` real placements of one new part design in `session`'s scene, through
     /// `placements::place_in`, the edit `Place in Workspace` publishes (a new part definition
     /// and a placement of it per copy, each with no physical unit).
-    fn place(session: &mut Session, count: usize) -> Vec<ObjectRef> {
+    pub(super) fn place(session: &mut Session, count: usize) -> Vec<ObjectRef> {
         let project = session.project().clone();
         super::super::placements::place_in(session, &project, None, "Camera pod", count as u64)
             .expect("the placements are published")
@@ -1292,7 +1417,7 @@ mod tests {
     }
 
     /// Physical units' `Install unit`: the unit `serial` installed at `object` from instant `at`.
-    fn install(session: &mut Session, object: &ObjectRef, serial: &str, at: u64) {
+    pub(super) fn install(session: &mut Session, object: &ObjectRef, serial: &str, at: u64) {
         let ObjectKey::Placement(slot) = &object.key else {
             panic!("not a placement")
         };
@@ -1333,22 +1458,27 @@ mod tests {
         let [here, other, empty] = <[ObjectRef; 3]>::try_from(place(&mut session, 3))
             .expect("three placements");
         let placement = named(&here);
-        let bare = bind_in(&mut session, &empty, &a).expect_err("no unit stands there");
+        let bare = bind_in(&mut session, &empty, CAM, &a).expect_err("no unit stands there");
         assert!(bare.contains("no physical unit is installed"), "{bare}");
         install(&mut session, &here, "A", 1);
         install(&mut session, &other, "C", 1);
 
-        let refused = bind_in(&mut session, &here, &t).expect_err("the Rust sensor waits");
-        assert!(refused.contains("after stage 14"), "{refused}");
+        let refused = bind_in(&mut session, &here, CAM, &t).expect_err("T is no camera board");
+        assert!(refused.contains("it is a scalar head"), "{refused}");
         assert!(
             session.bytes_of(file::PATH).is_none(),
             "a refused binding stages nothing"
         );
 
-        let first = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let first = bind_in(&mut session, &here, CAM, &a).expect("camera A binds");
         assert_eq!(
-            (first.unit.as_str(), first.device.as_str(), first.signal.as_str(), first.session),
-            ("A", "e_a", "r_camera_a", 1)
+            (
+                first.unit.as_str(),
+                first.device.as_deref(),
+                first.signal.as_deref(),
+                first.session
+            ),
+            ("A", Some("e_a"), Some("r_camera_a"), 1)
         );
         assert_eq!(first.placement, placement);
         // The bound unit is the serial Physical units installed there.
@@ -1357,7 +1487,8 @@ mod tests {
             Some(placement.clone())
         );
         assert_eq!(first.retention, Retention::Nothing);
-        let elsewhere = bind_in(&mut session, &other, &a).expect_err("A stands in one placement");
+        let elsewhere =
+            bind_in(&mut session, &other, CAM, &a).expect_err("A stands in one placement");
         assert!(elsewhere.contains("one placement at a time"), "{elsewhere}");
 
         // Saved with the project and read back from the reopened archive alone.
@@ -1407,12 +1538,12 @@ mod tests {
             "Retain consented samples",
         )
         .expect("the choice stages");
-        let second = bind_in(&mut reopened, &here, &a).expect("A binds again");
+        let second = bind_in(&mut reopened, &here, CAM, &a).expect("A binds again");
         assert_eq!(second.session, 2);
         assert_eq!(second.retention, Retention::Nothing);
         // B is installed where A stood; binding B's device names B's serial.
         install(&mut reopened, &here, "B", 2);
-        let swapped = bind_in(&mut reopened, &here, &b).expect("B replaces A");
+        let swapped = bind_in(&mut reopened, &here, CAM, &b).expect("B replaces A");
         assert_eq!((swapped.unit.as_str(), swapped.session), ("B", 3));
         let two = recording::rehearse("rehearsal.csv", &rows, &bound(&second));
         assert_eq!(two.accepted(), 1, "row 5 is session 2's first fresh row");
@@ -1465,7 +1596,7 @@ mod tests {
         let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
         let [here] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("a placement");
         install(&mut session, &here, "A", 1);
-        let bound = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let bound = bind_in(&mut session, &here, CAM, &a).expect("camera A binds");
         let placement = named(&here);
         let project = session.project().clone();
         let bench = Bench::default();
@@ -1485,8 +1616,8 @@ mod tests {
             let read = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
             assert_eq!(read.of(&placement), Some(&bound), "{when}");
             let enrolled = |enabled| Enrolled {
-                device: bound.device.clone(),
-                signal: bound.signal.clone(),
+                device: bound.device.clone().expect("a Karma device"),
+                signal: bound.signal.clone().expect("its Signal"),
                 key_epoch: 4,
                 enabled,
                 expired: false,
@@ -1575,7 +1706,7 @@ mod tests {
         let here = place(&mut session, 1).remove(0);
         install(&mut session, &here, "A", 1);
         let placement = named(&here);
-        let bound = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let bound = bind_in(&mut session, &here, CAM, &a).expect("camera A binds");
         let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
         let interface = all.interface(&placement).expect("binding states it").clone();
         assert_eq!(
@@ -1666,7 +1797,7 @@ mod tests {
         let here = place(&mut session, 1).remove(0);
         install(&mut session, &here, "A", 1);
         let placement = named(&here);
-        let first = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let first = bind_in(&mut session, &here, CAM, &a).expect("camera A binds");
         assert_eq!(first.session, 1, "only head A, session 1, is selected");
         let dir = tempfile::tempdir().expect("a scratch directory");
         let path = dir.path().join("Bench.ailuros");
@@ -1732,7 +1863,7 @@ mod tests {
 
         // Change the session: rebinding A starts session 2, and session 1's delayed rows are
         // refused as unbound. Row 5, session 2's own, is the one that qualifies now.
-        let second = bind_in(&mut reopened, &here, &a).expect("A binds again");
+        let second = bind_in(&mut reopened, &here, CAM, &a).expect("A binds again");
         assert_eq!(second.session, 2);
         let two = rehearse_in(&reopened, &placement, "A placement", "bench.csv", RECORDING.as_bytes())
             .expect("the recording replays again");

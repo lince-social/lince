@@ -195,9 +195,13 @@ impl Camera {
         let Some(bound) = &self.bound else {
             return Ok(None);
         };
+        // A camera of the computer running the Workspace has no enrolment: its own refusal.
+        let Some(device) = bound.binding.device.as_deref() else {
+            return bound.binding.resolve(None).map(Some);
+        };
         let found = self
             .handle
-            .block_on(self.engine.ailuros_enrolled(&bound.binding.device))
+            .block_on(self.engine.ailuros_enrolled(device))
             .map_err(err)?
             .map(|e| lince_ailuros::bench::Enrolled {
                 device: e.device,
@@ -665,13 +669,20 @@ pub(crate) fn start(
         return Err("Waiting for the Cell to open; try again once it has".into());
     };
     let binding = &target.bound.binding;
-    if !nucleus::valid_uid(&binding.signal, "r") {
-        return Err(format!("{} is not a Signal UID", binding.signal));
+    let Some(signal) = binding.signal.as_deref() else {
+        return Err(format!(
+            "{} publishes to no Signal: it is {}",
+            binding.unit,
+            binding.host().describe()
+        ));
+    };
+    if !nucleus::valid_uid(signal, "r") {
+        return Err(format!("{signal} is not a Signal UID"));
     }
     let camera = Camera {
         engine,
         handle,
-        signal: binding.signal.clone(),
+        signal: signal.to_owned(),
         // A project placement is no Workspace place: the descriptor names none.
         place: 0,
         occurrence: target.occurrence,

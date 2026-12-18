@@ -250,7 +250,7 @@ wait for label "Circuit study" in "Ailuros Project" value "operating point at * 
 wait for label "Bound unit" in "Ailuros Project" other ""
 expect label "Observation source" in "Ailuros Project" value "replay"
 expect label "Observation source" in "Ailuros Project" other "live"
-expect button "Enable device" in "Ailuros Project" enabled
+expect button "Watch live" in "Ailuros Project" enabled
 expect label "What supports it?" in "Ailuros Project" value "*recording*"
 wait for label "Tool availability" in "Ailuros Project" other ""
 tree

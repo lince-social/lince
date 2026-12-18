@@ -82,6 +82,7 @@ pub(crate) mod workload;
 mod lamps;
 mod library;
 mod members;
+mod operating;
 pub(crate) mod kept;
 mod openness;
 pub(crate) mod opening;

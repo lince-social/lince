@@ -36,9 +36,69 @@ use super::{Castle, describe, group, row_button};
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Inspector");
     pins(w, section, view);
+    attach(w, section, view);
     trust(w, section, view);
     super::devices::controls(w, section, view);
     super::power::controls(w, section, view);
+}
+
+/// `Attach operating point` and `Attached result` (Package, J1.2): the last reading kept on the
+/// selected terminal with what it read, and what later edits did to it.
+fn attach(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    {
+        let v = view.clone();
+        look::button(w, row, "Attach operating point", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(at) = shared.selected() else {
+                return v.say(w, "Select the terminal first, such as J1.2.");
+            };
+            let Some(reading) = shared.work.reading.borrow().clone() else {
+                return v.say(w, "Nothing has been predicted yet: run the circuit first.");
+            };
+            let which = w.get(shared.work.experiment.which());
+            let read = super::operating::Digests::of(shared.session.borrow().sources());
+            let key = format!("{}|{}|{}|{}", at.to_text(), reading.text, which.name(), read.sheet);
+            let result = match lince_ailuros_project::objects::ObjectRef::result(
+                &shared.project,
+                "operating-point",
+                &lince_ailuros_project::session::sha256_hex(key.as_bytes()),
+            ) {
+                Ok(r) => r,
+                Err(why) => return v.say(w, format!("Attach operating point refused: {why}")),
+            };
+            let said = format!(
+                "Attached {} to {} ({}).",
+                reading.text,
+                at.label(),
+                which.name()
+            );
+            *shared.work.attached.borrow_mut() = Some(super::operating::Attached {
+                at,
+                result,
+                reading,
+                which,
+                read,
+            });
+            shared.changed(w);
+            v.say(w, said);
+        });
+    }
+    let v = view.clone();
+    look::status(w, section, "Attached result", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let attached = shared.work.attached.borrow();
+        let Some(attached) = attached.as_ref() else {
+            return Arc::from("no operating point attached");
+        };
+        let now = super::operating::Digests::of(shared.session.borrow().sources());
+        Arc::from(super::operating::text(attached, &now).as_str())
+    });
 }
 
 /// `Pin view` and `Unpin view`: two views compared without either losing the other.

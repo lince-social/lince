@@ -2,38 +2,38 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 206. Open `[ ]`: 159. Validated `[x]`: 0 (counted again after the third round of 20).
+- Boxes: 365. Coded `[/]`: 214. Open `[ ]`: 151. Validated `[x]`: 0 (counted again after the round of 10, which coded 8).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
 
-- 17-simulation.lingua: 16 — lines 6,7,8,12,13,14,15,16,51,53,59,60,61,65,69,70
+- 17-simulation.lingua: 15 — lines 6,7,8,12,13,14,15,16,51,53,60,61,65,69,70
 - FMI.lingua: 12 — lines 8,9,10,31,32,33,37,38,39,40,41,42
 - 15-computing.lingua: 9 — lines 7,8,19,20,24,25,26,27,31
 - 18-control.lingua: 9 — lines 6,7,8,12,13,14,18,19,34
-- Openness.lingua: 9 — lines 77,78,79,80,84,85,86,87,88
 - 07-structures.lingua: 8 — lines 6,7,8,12,13,14,15,16
 - 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
 - 21-endurance.lingua: 8 — lines 6,7,8,12,13,14,18,19
 - 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
+- Openness.lingua: 8 — lines 77,78,80,84,85,86,87,88
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
-- Behavior.lingua: 6 — lines 18,21,39,66,93,96
 - 06-materials.lingua: 5 — lines 13,14,15,19,20
+- Behavior.lingua: 5 — lines 18,39,66,93,96
 - 05-assembly.lingua: 4 — lines 14,15,19,20
 - 16-sensing.lingua: 4 — lines 15,21,22,23
 - Commodity.lingua: 4 — lines 39,43,44,45
 - Package.lingua: 4 — lines 153,154,155,174
-- 10-schematics.lingua: 3 — lines 42,47,48
-- 12-power.lingua: 3 — lines 15,27,28
-- Ailuros.lingua: 3 — lines 94,96,97
-- Verification.lingua: 3 — lines 6,57,58
 - 09-components.lingua: 2 — lines 52,56
+- 12-power.lingua: 2 — lines 27,28
+- Ailuros.lingua: 2 — lines 96,97
 - Authoring.lingua: 2 — lines 73,99
 - Potentiometer.lingua: 2 — lines 59,61
+- Verification.lingua: 2 — lines 6,57
 - Workbench.lingua: 2 — lines 34,35
 - 02-interfaces.lingua: 1 — lines 42
+- 10-schematics.lingua: 1 — lines 42
 - 11-boards.lingua: 1 — lines 42
 - Blink.lingua: 1 — lines 77
 - Custom.lingua: 1 — lines 24
@@ -80,11 +80,14 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Case coordinates guessed: the slider drag in `ailuros-bench-clock`, holes A10/A11 in `ailuros-bench-timing`.
 - Third round, unbuilt: let-chains in `power.rs` `Accounting::recheck` and `detail.rs` `detail_text`; `impl extract::Material` placed in `routing.rs`; `Run: Default`; serde derives on lamps' `Circuit`, `Fork` and `Comparison`; `ElectricalType` must be `Copy` and comparable in `erc.rs` (it derives both).
 - `Lamps::restore` is the power restore; the room checkpoint's constructor is `Lamps::from_checkpoint` (renamed to avoid the clash).
+- `Session::affected_by` (Behavior 21's update review) passes the symbol library and footprint as touched, so it may over-report verdicts that read the library but not the updated symbol.
+- The `bench-cables` family made the exhaustive family tests 29 (`tests/sources.rs`, `tests/writers.rs`).
+- 12 line 15 adds limit quantities `source`, `unpowered`, `isolation` (`SWAP_QUANTITIES`), kept out of the ordinary limit loop; check that the host-window-unstated loop does not raise them.
+- Openness 79 `recipient_copy` withholds by payload digest (`Review::item_at`); a member staged with bytes that differ from the declared digest is not withheld.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
 
-- 12 line 15: the connector trial checks polarity, contact order, voltage windows and budgets; shared reference, isolation and backfeed through a signal pin need data the connector model lacks (a candidate's own source, isolation ratings).
 - 17 line 51: `motor::Stand` is now on the Castle (`Drive stand`), but the losses go to no 07 heat study and the rail warning leads to no waveform view.
 - Blink 77: the room is saved and resumed now, but the case still needs building the lamp from loose parts and a new-process reopen.
 - Fidelity 39: the LED's split of power into light and heat has no model, so heat cannot be counted once.
@@ -98,3 +101,15 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 19 line 21: the delivery has no paste or silkscreen layers.
 - Verification 6: `crates/interface/verification/ailuros.json` maps 46 of 365 items.
 - Openness 78: unclear what "preserve the two example entries as incomplete inventories" requires.
+- Package 154: derived members record input paths, not input digests; the fix changes the v1 manifest.
+- Potentiometer 61: needs a second installation and a personal library model.
+- Openness 80: the `ailuros-independent-build` case uses controls ("Compare wiring", "Component value", "Start run") that may not be in the Ailuros panel.
+- Openness 84: no bill of materials exists yet (19 is open).
+- 12 line 27: needs reference-plane gap analysis.
+- Custom 24 and Ailuros 96: the `ailuros-custom` case is hollow; its thermal study is a generic run and 07 is open.
+- Ailuros 97: the case does not cover "a simulation leaves physical validation open".
+- Authoring 73: specialized geometry workers and FMI under the same constraints are planned; FMI 8 and 9 are open.
+- 10 line 42: no hierarchical sheet authoring (selection into a sheet, fork, sheet path trace).
+- 02 line 42: unit installs are scene edits, so undo moves the record; no fresh-identification or return-to-service step.
+- 21 line 19: no reassignment of a bound unit with access removal and recalibration.
+- 09 lines 52 and 56: too wide to verify in one round.

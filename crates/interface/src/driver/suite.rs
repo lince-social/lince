@@ -633,6 +633,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-material-evidence.case"),
     ),
     (
+        "ailuros-coupon-assignment.case",
+        include_str!("../../cases/ailuros-coupon-assignment.case"),
+    ),
+    (
+        "ailuros-coupon-assignment-reopen.case",
+        include_str!("../../cases/ailuros-coupon-assignment-reopen.case"),
+    ),
+    (
         "ailuros-design-authority.case",
         include_str!("../../cases/ailuros-design-authority.case"),
     ),
@@ -2209,6 +2217,8 @@ mod tests {
             "ailuros_bench_staging",
             "ailuros_material_assign",
             "ailuros_material_evidence",
+            "ailuros_coupon_assignment",
+            "ailuros_coupon_assignment_reopen",
             "ailuros_board_edit",
             "ailuros_narrow_layout",
             "ailuros_component_behavior",
@@ -2393,6 +2403,7 @@ mod tests {
             ("ailuros_new_component_reopen", "ailuros_new_component"),
             ("ailuros_loaded_probe_reopen", "ailuros_loaded_probe"),
             ("ailuros_new_part_reopen", "ailuros_new_part"),
+            ("ailuros_coupon_assignment_reopen", "ailuros_coupon_assignment"),
             ("ailuros_project_reopen", "ailuros_project_round_trip"),
             ("ailuros_native_bench_reopen", "ailuros_native_bench"),
             ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),

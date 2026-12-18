@@ -44,6 +44,16 @@
 //! answer` gives the value the open part's material holds there, or exactly why it holds none.
 //! [`property_of`] is that same query for 07, 08 and 12.
 //!
+//! **Check the evidence; remove a property.** `Density test band` (`2475–2525 kg/m3`) and `Check
+//! density`: `Density check` reads the coupon table and metadata behind the part's measured
+//! density back from `evidence/` and states the coupons' volume, density and outward-rounded band,
+//! and whether the band fits the test band, only overlaps it (uncertain, no pass) or misses it.
+//! `Thermal study` states what the part's steady heat study reads from its material at the
+//! operating temperature, or names the input it lacks ([`lince_world::study::inputs`]). `Removed
+//! property` and `New revision`, then `Remove property`: the part's revision without that property
+//! becomes the new revision and is assigned in its place, in one guarded edit; the old revision is
+//! untouched and Undo restores it.
+//!
 //! **Read by delivery.** [`material_of`] is the one reading of a region's assignment.
 
 use std::cell::RefCell;
@@ -61,7 +71,9 @@ use lince_content::world::World;
 use lince_controls::look;
 use lince_laboratory::material_import;
 use lince_specimen::properties::library::{self, Assigned, Change, Library, PropertyOf};
-use lince_specimen::properties::material::{Imported, MaterialRevision, OperatingPoint, Source};
+use lince_specimen::properties::material::{
+    Imported, MaterialRevision, OperatingPoint, Source, Standing,
+};
 use lince_specimen::properties::pack::Pack;
 use lince_world::cad::history as cad;
 
@@ -79,6 +91,8 @@ struct Materials {
     samples: RefCell<Vec<String>>,
     samples_text: Signal<Arc<str>>,
     answer: Signal<Arc<str>>,
+    /// The last density check against a test band.
+    check: Signal<Arc<str>>,
     /// The previewed assignment: the part, the revision and the document it was previewed on.
     pending: RefCell<Option<(String, Assigned, Option<Vec<u8>>)>>,
     effect: Signal<Arc<str>>,
@@ -317,6 +331,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         samples: RefCell::default(),
         samples_text: w.signal(Arc::<str>::from("no sample entered")),
         answer: w.signal(Arc::<str>::from("no property asked")),
+        check: w.signal(Arc::<str>::from("no density checked")),
         pending: RefCell::default(),
         effect: w.signal(Arc::<str>::from("no material previewed")),
         draft_text: w.signal(Arc::<str>::from("no material entered")),
@@ -679,10 +694,7 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
             return "no project opened".to_owned();
         };
         // Tracked, so the line follows the part named as it is typed.
-        let typed = w
-            .field_value(part_field)
-            .map(|(text, _)| text.to_string())
-            .unwrap_or_default();
+        let typed = tracked_text(w, part_field);
         let path = match target(&shared, e, &typed) {
             Ok(path) => path,
             Err(_) if typed.trim().is_empty() => return "no part".to_owned(),
@@ -706,6 +718,221 @@ pub(super) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, edito
         };
         format!("{path} · {} · {mass}", assigned.identity())
     });
+
+    // The steady heat study's material inputs for the part, at the operating temperature: each
+    // resolved, or the one it lacks named.
+    let v = view.clone();
+    status(w, section, view, editor, "Thermal study", move |w, e, _| {
+        let Some(shared) = v.shared(w) else {
+            return "no project opened".to_owned();
+        };
+        let part = tracked_text(w, part_field);
+        let at = tracked_text(w, at_field);
+        let path = match target(&shared, e, &part) {
+            Ok(path) => path,
+            Err(_) if part.trim().is_empty() => return "no part".to_owned(),
+            Err(why) => return why,
+        };
+        let at_k = match kelvin(&at) {
+            Ok(k) => k,
+            Err(why) => return format!("Refused: {why}."),
+        };
+        thermal_study(&shared.session.borrow(), &path, at_k)
+    });
+
+    // The coupon evidence behind the part's density, against a test band.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Density test band");
+    let band_field = field(w, row, "Density test band", "2475–2525 kg/m3", 130.);
+    {
+        let (v, e, m) = (view.clone(), editor.clone(), m.clone());
+        look::button(w, row, "Check density", move |w| {
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let checked = (|| -> Result<String, String> {
+                let shared = v.shared(w).ok_or("open or start a project first")?;
+                let path = target(&shared, &e, &text(w, part_field))?;
+                let band = test_band(&text(w, band_field))?;
+                density_check(&shared.session.borrow(), &path, band)
+            })();
+            let said = checked.unwrap_or_else(|why| format!("Refused: {why}."));
+            w.set(m.check, Arc::from(said.as_str()));
+        });
+    }
+    {
+        let m = m.clone();
+        look::status(w, section, "Density check", move |w| w.get(m.check));
+    }
+
+    // A property removed from the part's material: a new revision without it, assigned in its
+    // place in one guarded edit, which Undo takes back whole.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Removed property");
+    let removed_field = field(w, row, "Removed property", "thermal_conductivity", 150.);
+    caption(w, row, "New revision");
+    let next_field = field(w, row, "New revision", "2", 50.);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Remove property", move |w| {
+            let text = |w: &World, f: NodeIdx| look::field_text(w, f);
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (part, property, next) = (
+                text(w, part_field),
+                text(w, removed_field),
+                text(w, next_field),
+            );
+            let made = (|| -> Result<(String, Vec<Change>), String> {
+                let path = target(&shared, &e, &part)?;
+                let session = shared.session.borrow();
+                let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+                let assigned = library
+                    .assigned(&path)
+                    .ok_or_else(|| format!("{path} has no material to remove a property from"))?
+                    .clone();
+                let without = library.without(&assigned, &property, &next)?;
+                let what = format!(
+                    "Remove {property} from {path}: {} → {}",
+                    assigned.identity(),
+                    without.identity()
+                );
+                let assign = Change::Assign {
+                    region: path,
+                    assigned: Assigned {
+                        material: without.id.clone(),
+                        revision: without.revision.clone(),
+                    },
+                };
+                Ok((what, vec![Change::Revise(without), assign]))
+            })();
+            match made {
+                Ok((what, changes)) => {
+                    publish_with(w, &v, &shared, &what, &changes, &[]);
+                }
+                Err(why) => v.say(w, format!("Refused: {why}. Nothing changed.")),
+            }
+        });
+    }
+}
+
+/// A field's text, tracked: a status line that reads it follows it as it is typed.
+fn tracked_text(w: &mut World, f: NodeIdx) -> String {
+    w.field_value(f)
+        .map(|(text, _)| text.to_string())
+        .unwrap_or_default()
+}
+
+/// The steady heat study of the part at `path`, at `at_k`: each material input it reads, or the
+/// first one the assigned revision lacks, named ([`lince_world::study::inputs`]).
+fn thermal_study(session: &Session, path: &str, at_k: f64) -> String {
+    let library = match Library::read_or_empty(session.bytes_of(library::PATH)) {
+        Ok(library) => library,
+        Err(why) => return format!("{} does not read: {why}", library::PATH),
+    };
+    let Some(assigned) = library.assigned(path) else {
+        return format!("steady heat study of {path} cannot run: {path} has no material assigned");
+    };
+    let Some(m) = library.revision(assigned) else {
+        return format!("{path} is assigned {}, which is not held", assigned.identity());
+    };
+    match lince_world::study::inputs(m, &lince_world::study::HEAT_INPUTS, at_k) {
+        Ok(found) => format!(
+            "steady heat study of {path} has its inputs from {} at {at_k} K: {}",
+            assigned.identity(),
+            found
+                .iter()
+                .map(|(name, value)| {
+                    let unit = m.properties.get(name).map_or("", |p| p.unit.as_str());
+                    format!("{name} {value} {unit}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Err(missing) => format!(
+            "steady heat study of {path} cannot run on {}: {missing}",
+            assigned.identity()
+        ),
+    }
+}
+
+/// A test band as typed: `2475–2525 kg/m3` (an en dash or a hyphen; kg/m³ may be left out).
+fn test_band(text: &str) -> Result<(f64, f64), String> {
+    let t = text.trim();
+    let t = t
+        .strip_suffix("kg/m3")
+        .or_else(|| t.strip_suffix("kg/m³"))
+        .unwrap_or(t)
+        .trim();
+    let (lo, hi) = t
+        .split_once('–')
+        .or_else(|| t.split_once('-'))
+        .ok_or_else(|| format!("{text:?} is no band: write low–high kg/m3, such as 2475–2525"))?;
+    let number = |s: &str| {
+        s.trim()
+            .replace(',', "")
+            .parse::<f64>()
+            .map_err(|_| format!("{text:?} is no band: {s:?} is no number"))
+    };
+    let (lo, hi) = (number(lo)?, number(hi)?);
+    if !(lo.is_finite() && hi.is_finite() && 0. < lo && lo < hi) {
+        return Err(format!("{text:?} is no band: the low end must be positive and below the high"));
+    }
+    Ok((lo, hi))
+}
+
+/// The coupon table behind the density of the part at `path`, read again from `evidence/` and
+/// set against `band`: the coupons' volume and density, the band rounded outwards, and whether it
+/// fits the test band, overlaps it (uncertain: no pass) or misses it.
+fn density_check(session: &Session, path: &str, band: (f64, f64)) -> Result<String, String> {
+    let library = Library::read_or_empty(session.bytes_of(library::PATH))?;
+    let assigned = library
+        .assigned(path)
+        .ok_or_else(|| format!("{path} has no material assigned"))?;
+    let m = library
+        .revision(assigned)
+        .ok_or_else(|| format!("{path} is assigned {}, which is not held", assigned.identity()))?;
+    let density = m
+        .properties
+        .get("density")
+        .ok_or_else(|| format!("{} states no density", assigned.identity()))?;
+    let Source::Measured { coupon } = &density.source else {
+        return Err(format!(
+            "the density of {} is a {} value, not measured on a coupon table: nothing to check",
+            assigned.identity(),
+            density.source.word()
+        ));
+    };
+    let stem = coupon.strip_suffix(".csv").ok_or_else(|| {
+        format!("the density of {} cites {coupon}, which is no coupon table", assigned.identity())
+    })?;
+    let table = session
+        .bytes_of(coupon)
+        .ok_or_else(|| format!("{coupon} is no longer in this project"))?;
+    let table = std::str::from_utf8(table).map_err(|_| format!("{coupon} is not UTF-8 text"))?;
+    let metadata = session
+        .bytes_of(&format!("{stem}.json"))
+        .ok_or_else(|| format!("{stem}.json, the table's metadata, is not in this project"))?;
+    let read =
+        material_import::import_coupons(table, metadata, coupon, density.valid_k, &density.revision)?;
+    let (lo, hi) = band;
+    let b = read.band;
+    let standing = match b.against(lo, hi) {
+        Standing::Inside => format!("inside the test band {lo}–{hi} kg/m³"),
+        Standing::Uncertain => format!(
+            "uncertain against the test band {lo}–{hi} kg/m³: report the uncertainty, no pass"
+        ),
+        Standing::Outside => format!("outside the test band {lo}–{hi} kg/m³"),
+    };
+    Ok(format!(
+        "{coupon} for {}: {} coupon(s), {:.3} cm³, {:.1} kg/m³, band {}–{} kg/m³ · {standing} · \
+         physical validation stays open until a separate coupon is measured",
+        assigned.identity(),
+        read.coupons,
+        b.volume_cm3,
+        b.nominal_kg_m3,
+        b.low_kg_m3,
+        b.high_kg_m3
+    ))
 }
 
 /// Applies `change` to the project's material document as one guarded edit. Whether it landed.
@@ -716,7 +943,7 @@ fn publish(
     what: &str,
     change: &Change,
 ) -> bool {
-    publish_with(w, view, shared, what, change, &[])
+    publish_with(w, view, shared, what, std::slice::from_ref(change), &[])
 }
 
 /// The largest evidence file read, bytes: the bound of an offline pack.
@@ -956,21 +1183,22 @@ fn publish_draft(
         Ok(kept) => kept,
         Err(why) => return view.say(w, format!("Refused: {why}. Nothing changed.")),
     };
-    if publish_with(w, view, shared, what, change, &kept) {
+    if publish_with(w, view, shared, what, std::slice::from_ref(change), &kept) {
         m.draft.borrow_mut().take();
         m.evidence.borrow_mut().clear();
         w.set(m.draft_text, Arc::from("no material entered"));
     }
 }
 
-/// Applies `change` to the project's material document, with each piece of `evidence` written as
-/// its own new member, as one guarded edit. Whether it landed.
+/// Applies `changes` in order to the project's material document, with each piece of `evidence`
+/// written as its own new member, as one guarded edit: all of it or, on the first refusal,
+/// nothing. Whether it landed.
 fn publish_with(
     w: &mut World,
     view: &Rc<Castle>,
     shared: &Rc<Shared>,
     what: &str,
-    change: &Change,
+    changes: &[Change],
     evidence: &[(String, Vec<u8>)],
 ) -> bool {
     let read = Library::read_or_empty(shared.session.borrow().bytes_of(library::PATH));
@@ -981,9 +1209,11 @@ fn publish_with(
             return false;
         }
     };
-    if let Err(why) = library.apply(change) {
-        view.say(w, format!("Refused: {why}. Nothing changed."));
-        return false;
+    for change in changes {
+        if let Err(why) = library.apply(change) {
+            view.say(w, format!("Refused: {why}. Nothing changed."));
+            return false;
+        }
     }
     let bytes = library.write();
     let document = Edit::Source {

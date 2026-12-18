@@ -377,6 +377,23 @@ pub fn property(
     }
 }
 
+/// The material inputs a steady heat study of a part reads from the part's material, by name:
+/// [`crate::steady_heat::solve_region`] takes the conductivity and nothing else of the material.
+pub const HEAT_INPUTS: [&str; 1] = ["thermal_conductivity"];
+
+/// Each input `names` a study reads from `material` at `at_k`, in SI, or the first one the
+/// revision cannot supply, named with why. A study with a missing input does not run on a zero.
+pub fn inputs(
+    material: &MaterialRevision,
+    names: &[&str],
+    at_k: f64,
+) -> Result<Vec<(String, f64)>, Error> {
+    names
+        .iter()
+        .map(|name| property(material, name, None, at_k).map(|v| ((*name).to_owned(), v)))
+        .collect()
+}
+
 /// Generates a study mesh from accepted geometry. Every outer face of the body and every bore the
 /// history drilled keeps its persistent reference, so a region picked on a face resolves to the
 /// entities on that face after any rebuild.
@@ -510,5 +527,35 @@ mod tests {
                 name: "radiating enclosure".into()
             })
         );
+    }
+
+    #[test]
+    fn a_heat_study_reads_its_conductivity_or_names_it_missing() {
+        use lince_specimen::properties::material::{Property, Source};
+        let mut m = MaterialRevision::new("fixture-alloy", "1").expect("a material");
+        m.accept(
+            Property::new(
+                "thermal_conductivity",
+                "W/(m K)",
+                150.,
+                5.,
+                (273.15, 373.15),
+                Source::Supplier {
+                    reference: "sheet".into(),
+                },
+                "1",
+            )
+            .expect("a conductivity"),
+        )
+        .expect("accepted");
+        assert_eq!(
+            inputs(&m, &HEAT_INPUTS, 293.15),
+            Ok(vec![("thermal_conductivity".to_owned(), 150.)])
+        );
+        m.remove("thermal_conductivity");
+        match inputs(&m, &HEAT_INPUTS, 293.15) {
+            Err(Error::Material { property, .. }) => assert_eq!(property, "thermal_conductivity"),
+            other => panic!("the missing input is named: {other:?}"),
+        }
     }
 }

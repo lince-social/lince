@@ -242,6 +242,47 @@ impl Library {
             .find(|m| m.revision == assigned.revision)
     }
 
+    /// The revision `assigned` names without `property`, as the new revision `revision` of the
+    /// same material: every other property, relation, direction and original carried over, each
+    /// property now accepted for the new revision. `assigned` itself is never changed. Refused when
+    /// the revision states no such property, when `revision` already exists, or when nothing would
+    /// be left.
+    pub fn without(
+        &self,
+        assigned: &Assigned,
+        property: &str,
+        revision: &str,
+    ) -> Result<MaterialRevision> {
+        let from = self.revision(assigned).ok_or_else(|| {
+            format!("the project holds no material revision {}", assigned.identity())
+        })?;
+        let revision = revision.trim();
+        if revision.is_empty() {
+            return Err("name the new revision the removal makes".into());
+        }
+        if self.revision(&Assigned {
+            material: assigned.material.clone(),
+            revision: revision.to_owned(),
+        })
+        .is_some()
+        {
+            return Err(format!(
+                "{}@{revision} already exists: a revision is never rewritten, so name a new one",
+                assigned.material
+            ));
+        }
+        let mut next = from.clone();
+        if next.remove(property).is_none() {
+            return Err(format!("{} states no {property} to remove", assigned.identity()));
+        }
+        next.revision = revision.to_owned();
+        for p in next.properties.values_mut() {
+            p.revision = revision.to_owned();
+        }
+        check_revision(&next)?;
+        Ok(next)
+    }
+
     /// The revision assigned to `region`, if any.
     pub fn assigned(&self, region: &str) -> Option<&Assigned> {
         self.assignments.get(region)
@@ -792,6 +833,27 @@ mod tests {
         assert!(negative.answer.value().is_none());
         // The document keeps both revisions through a save.
         assert_eq!(Library::read(&library.write()).expect("reads"), library);
+
+        // Revision 1 without its conductivity, as revision 3: the density stays, revision 1 is
+        // untouched, and a missing property, an existing revision or an empty result is refused.
+        let steel_1 = Assigned::parse("steel@1").expect("an identity");
+        let third = library
+            .without(&steel_1, "thermal_conductivity", "3")
+            .expect("removed");
+        assert_eq!(third.identity(), "steel@3");
+        assert_eq!(third.properties["density"].value, 7850.);
+        assert_eq!(third.properties["density"].revision, "3");
+        assert!(!third.properties.contains_key("thermal_conductivity"));
+        assert_eq!(library.revision(&steel_1), Some(&steel()));
+        assert!(library.without(&steel_1, "resistivity", "3").is_err());
+        assert!(library.without(&steel_1, "thermal_conductivity", "2").is_err());
+        let steel_2 = Assigned::parse("steel@2").expect("an identity");
+        assert!(
+            library
+                .without(&steel_2, "density", "4")
+                .expect_err("nothing left")
+                .contains("no property")
+        );
     }
 
     #[test]

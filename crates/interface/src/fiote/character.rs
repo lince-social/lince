@@ -214,7 +214,8 @@ impl Portrait for Host {
             tx.send(Job::Stream(palette, animated, writer)).ok()?;
             wake.notify();
             Some(source)
-        });
+        })
+        .transparent();
         w.media(parent, size, Visual::NONE, &source, ImageFit::Contain)
     }
 

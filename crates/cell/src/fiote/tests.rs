@@ -892,6 +892,56 @@ async fn the_change_counter_marks_changes_and_not_reads() {
     assert!(host.running.lock().await.is_empty());
 }
 
+/// Threads the Fiote host makes outside a request, and the files that list them, wake the lists
+/// that read before them: the Development Fiote's seeded thread, a thread made for a Fiote, its
+/// recipients, its choices and its marks.
+#[tokio::test]
+async fn threads_made_outside_a_request_mark_a_change() {
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let root = tempfile::tempdir().unwrap();
+    let host = Host::open(engine.clone(), root.path().join("settings"))
+        .await
+        .unwrap();
+    let mut changes = host.changes();
+    host.seed_hierarchy().await.unwrap();
+    assert!(
+        changes.has_changed().unwrap(),
+        "the seeded thread marked none"
+    );
+    let development: String = serde_json::from_slice(
+        &std::fs::read(root.path().join("settings/development-fiote.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(host.record_threads(&development).await.unwrap().len(), 1);
+    changes.borrow_and_update();
+    let thread = host.fiote_thread(&development, "Plans").await.unwrap();
+    assert!(
+        changes.has_changed().unwrap(),
+        "a Fiote's new thread marked none"
+    );
+    changes.borrow_and_update();
+    host.set_recipients(&thread, Vec::new()).await.unwrap();
+    assert!(changes.has_changed().unwrap(), "new recipients marked none");
+    changes.borrow_and_update();
+    host.thread_choose(
+        &thread,
+        fiote::config::ThreadChoice {
+            fiote: development.clone(),
+            model: "another-model".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        changes.has_changed().unwrap(),
+        "a thread's choice marked none"
+    );
+    changes.borrow_and_update();
+    host.thread_mark(&thread, Some(true), false).await.unwrap();
+    assert!(changes.has_changed().unwrap(), "a pin marked none");
+}
+
 async fn wait(host: &Host) {
     tokio::time::timeout(std::time::Duration::from_secs(15), async {
         while !host.running.lock().await.is_empty() {

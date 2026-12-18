@@ -182,6 +182,7 @@ impl World {
                 slot: Some(slot),
                 size,
                 fit: ImageFit::Fill,
+                transparent: false,
             },
         );
         self.rows

@@ -1058,7 +1058,9 @@ impl Host {
                 }
             }
             Ok(())
-        })
+        })?;
+        self.changes.bump();
+        Ok(())
     }
 
     pub(super) async fn new_thread(
@@ -1131,6 +1133,10 @@ impl Host {
             }
             Ok(())
         })?;
+        // The thread is listed with its recipients only now: wake the lists that read it before
+        // they were saved. A thread made outside a request (a seed, a handoff) marks no change
+        // otherwise.
+        self.changes.bump();
         Ok(thread)
     }
 
@@ -1203,7 +1209,9 @@ impl Host {
         change(&self.standing_path(), |standing: &mut Standing| {
             standing.threads.insert(thread.into(), recipients);
             Ok(())
-        })
+        })?;
+        self.changes.bump();
+        Ok(())
     }
 
     pub(super) async fn thread_choose(
@@ -1233,7 +1241,9 @@ impl Host {
                 standing.choices.remove(thread);
             }
             Ok(())
-        })
+        })?;
+        self.changes.bump();
+        Ok(())
     }
 
     /// Says through presence that the local person is writing in `thread`, with no text. Only

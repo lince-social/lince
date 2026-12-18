@@ -20,13 +20,15 @@ use lince_wire::media::StreamSource;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
-/// What a media node shows before its first frame, and around a picture that does not fill it.
+/// What a media node shows before its first frame, and around a picture that does not fill it;
+/// a [`MediaSource::transparent`] stream's node shows nothing there.
 pub const BACKDROP: u32 = crate::style::rgba(12, 14, 18, 255);
 
 /// A stream a node can show. Cheap to clone; made by the Program, held by a component.
 #[derive(Clone)]
 pub struct MediaSource {
     size: [u32; 2],
+    transparent: bool,
     attach: Arc<dyn Fn() -> Option<StreamSource> + Send + Sync>,
 }
 
@@ -34,6 +36,7 @@ impl std::fmt::Debug for MediaSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MediaSource")
             .field("size", &self.size)
+            .field("transparent", &self.transparent)
             .finish_non_exhaustive()
     }
 }
@@ -49,8 +52,16 @@ impl MediaSource {
     ) -> MediaSource {
         MediaSource {
             size,
+            transparent: false,
             attach: Arc::new(attach),
         }
+    }
+
+    /// The same stream, whose pictures have a transparent ground (a character, a sticker): its
+    /// node draws no backdrop, so what is behind the node shows through the picture's alpha.
+    pub fn transparent(mut self) -> MediaSource {
+        self.transparent = true;
+        self
     }
 
     /// The size of its pictures.
@@ -66,6 +77,8 @@ pub struct MediaNode {
     pub slot: Option<u32>,
     pub size: [u32; 2],
     pub fit: ImageFit,
+    /// The node draws no [`BACKDROP`]: its stream's pictures have a transparent ground.
+    pub transparent: bool,
 }
 
 /// Counters.
@@ -114,6 +127,7 @@ impl crate::world::World {
                 slot,
                 size: source.size,
                 fit,
+                transparent: source.transparent,
             },
         );
         self.rows
@@ -152,7 +166,8 @@ impl crate::world::World {
         Some(self.media.nodes.get(&n)?.size[0] as f32)
     }
 
-    /// Prims of a media node: the backdrop over its box, then the picture fitted into it.
+    /// Prims of a media node: the backdrop over its box (none for a transparent stream), then the
+    /// picture fitted into it.
     pub(crate) fn media_prims(
         &self,
         n: NodeIdx,
@@ -179,15 +194,17 @@ impl crate::world::World {
             }
             ImageFit::Fill => [x, y, w, h],
         };
-        out.push(lince_wire::Prim::rect(
-            lince_wire::Kind::Rect,
-            [x, y, w, h],
-            BACKDROP,
-            lince_wire::prim_flags::OPAQUE,
-            lince_wire::StyleId(0),
-            node,
-            clip,
-        ));
+        if !m.transparent {
+            out.push(lince_wire::Prim::rect(
+                lince_wire::Kind::Rect,
+                [x, y, w, h],
+                BACKDROP,
+                lince_wire::prim_flags::OPAQUE,
+                lince_wire::StyleId(0),
+                node,
+                clip,
+            ));
+        }
         if let Some(slot) = m.slot {
             out.push(lince_wire::Prim::surface(
                 lince_wire::Kind::Image,
@@ -222,6 +239,7 @@ impl crate::world::World {
                 slot: None,
                 size,
                 fit: ImageFit::Fill,
+                transparent: false,
             },
         );
         n
@@ -269,5 +287,41 @@ impl crate::world::World {
                 }
             }),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A transparent stream's node draws its picture alone, so its alpha shows what is behind the
+    /// node (the Fiote portrait sat on an opaque near-black square); any other keeps its backdrop.
+    #[test]
+    fn a_transparent_stream_draws_no_backdrop_and_an_opaque_one_keeps_it() {
+        let mut w = crate::world::tests::world();
+        let source = MediaSource::new([64, 64], || None);
+        assert!(!source.transparent && source.clone().transparent().transparent);
+        for (n, transparent) in [(1, false), (2, true)] {
+            w.media.nodes.insert(
+                n,
+                MediaNode {
+                    slot: Some(7),
+                    size: [64, 64],
+                    fit: ImageFit::Contain,
+                    transparent,
+                },
+            );
+        }
+        let kinds = |n| {
+            w.media_prims(n, [0.0, 0.0], [56.0, 56.0], 0, 0)
+                .iter()
+                .map(|p| (p.kind_bits(), p.colour))
+                .collect::<Vec<_>>()
+        };
+        let rect = lince_wire::Kind::Rect as u32;
+        let image = lince_wire::Kind::Image as u32;
+        assert_eq!(kinds(1).iter().map(|k| k.0).collect::<Vec<_>>(), [rect, image]);
+        assert_eq!(kinds(1)[0].1, BACKDROP);
+        assert_eq!(kinds(2).iter().map(|k| k.0).collect::<Vec<_>>(), [image]);
     }
 }

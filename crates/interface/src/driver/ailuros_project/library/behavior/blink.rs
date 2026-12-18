@@ -13,7 +13,7 @@
 //! circuit` with no display frame, a 60 Hz frame and a 1 ms frame. No timer drives the run: every
 //! edge is a crossing the solver located.
 
-use lince_ailuros_project::session::{Edit, Seed, Session};
+use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
 use lince_ecad::kicad::SHEET_VERSION;
 use lince_ecad::kicad::sheet::SheetFile;
 use lince_mixed_signal::behavior;
@@ -23,7 +23,9 @@ use lince_network_solver::Crossing;
 use super::starting::{Started, start};
 use super::{Authored, Family, author};
 use crate::driver::experiment::checked::Checked;
-use crate::driver::experiment::compiled::{Compiled, Ran, Reading, compile};
+use crate::driver::experiment::compiled::{
+    Compiled, Limit, RATING_CAVEAT, Ran, Reading, compile, keep_limits, kept_limits,
+};
 use crate::driver::experiment::selected::Sheet;
 use crate::driver::experiment::study::{operating_point, temperature};
 
@@ -227,8 +229,12 @@ fn lamp() -> Session {
 
 /// The lamp drawn and compiled at RET, at 27 °C: `Compile circuit`.
 fn compiled_lamp() -> (Sheet, Compiled) {
-    let session = lamp();
-    let sheet = Sheet::of(&session).expect("the drawn lamp reads");
+    compiled_of(&lamp())
+}
+
+/// `session`'s design compiled at RET, at 27 °C.
+fn compiled_of(session: &Session) -> (Sheet, Compiled) {
+    let sheet = Sheet::of(session).expect("the drawn lamp reads");
     let ret = sheet.resolve("RET").expect("RET");
     let compiled = compile(&sheet, &ret, temperature("27 °C").expect("a temperature"))
         .expect("Compile circuit");
@@ -453,4 +459,119 @@ fn blink_high_and_low_readings() {
     let (delivered, drawn) = supply(&low);
     close(delivered, 0., 1e-6, "the battery while low");
     close(drawn, 0., 1e-9, "the trigger draws nothing while low");
+}
+
+/// Blink, "Apply a synthetic continuous limit of 25 mW for 10 ms to R2. Require a breach at 10
+/// ms. Change only the test rating to 50 mW and repeat from reset. Keep both results. A rating
+/// check alone cannot predict the temperature or failure of a real LED."
+///
+/// `Run compiled circuit` with `Limit part` R2, `Limit watts` 25 mW and `Limit for` 10 ms, then
+/// again with 50 mW; each run starts from the drawn initial state and is kept with the project.
+/// By hand: Q is high from the drawn initial state, so R2 takes (5 − 2) V × 10 mA = 30 mW from
+/// t = 0 until the first edge at τ ln 2 ≈ 500 ms (`blink_high_and_low_readings`). Above 25 mW
+/// without a break from 0, the breach is at 0 + 10 ms; 30 mW never exceeds 50 mW, so no breach.
+/// A 600 ms limit, longer than a high interval, places the locator: above from 0 back within at
+/// the first edge, τ ln 2, and above again from the second, 2 τ ln 2, without a breach.
+#[test]
+fn blink_power_limit() {
+    const SPAN_NS: u64 = 1_250_000_000;
+    let half = R1_OHMS * C1_FARADS * std::f64::consts::LN_2;
+    let mut session = lamp();
+    let (sheet, mut compiled) = compiled_of(&session);
+    let limit = |part: &str, watts: f64, for_ns: u64| Limit {
+        part: part.to_owned(),
+        watts,
+        for_ns,
+    };
+
+    // 25 mW for 10 ms: a breach at 10 ms.
+    let first = compiled
+        .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.025, 10_000_000)])
+        .expect("the run with a 25 mW limit");
+    assert_eq!(first.limits.len(), 1);
+    let check = &first.limits[0];
+    let breach = check.breach.as_ref().expect("25 mW for 10 ms is breached");
+    assert_eq!(breach.started_ns, 0, "above from the drawn initial state");
+    close(breach.breached_ns as f64, 10e6, 1e3, "the breach at 10 ms");
+    close(breach.peak_watts, 0.030, 1e-4, "30 mW in R2 while above");
+    assert_eq!(check.watched_to_ns, breach.breached_ns);
+    let lines = first.lines().join(" · ");
+    assert!(
+        lines.contains("breach at 10.000 ms") && lines.contains(RATING_CAVEAT),
+        "{lines}"
+    );
+    // A limit changes nothing the solver solves: the same edges as the run without one.
+    let plain = compiled.run(&sheet, SPAN_NS, None).expect("the run without a limit");
+    let instants = |ran: &Ran| -> Vec<(u64, Option<Level>)> {
+        ran.edges.iter().map(|(_, e)| (e.at_ns, e.output)).collect()
+    };
+    assert_eq!(plain.edges.len(), 2, "two edges in 1.25 s: {:?}", plain.edges);
+    assert_eq!(instants(&first), instants(&plain));
+    assert_eq!(keep_limits(&mut session, &sheet, &compiled, &first), Ok(1));
+
+    // Only the rating changed, to 50 mW, from reset: no breach.
+    let second = compiled
+        .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.050, 10_000_000)])
+        .expect("the run with a 50 mW limit");
+    let check = &second.limits[0];
+    assert_eq!(check.breach, None, "30 mW never exceeds 50 mW");
+    assert!(check.excursions.is_empty(), "{:?}", check.excursions);
+    close(check.peak_watts, 0.030, 1e-4, "the largest power in R2");
+    assert_eq!(check.watched_to_ns, SPAN_NS);
+    assert!(check.line().contains("no breach") && check.line().contains(RATING_CAVEAT));
+    assert_eq!(instants(&second), instants(&plain), "repeated from reset");
+    assert_eq!(keep_limits(&mut session, &sheet, &compiled, &second), Ok(2));
+
+    // The locator: back within at the first edge, above again from the second, no breach.
+    let located = compiled
+        .run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0.025, 600_000_000)])
+        .expect("the run with a 600 ms limit");
+    let check = &located.limits[0];
+    assert_eq!(check.breach, None, "no high interval lasts 600 ms");
+    assert_eq!(check.excursions.len(), 1, "{:?}", check.excursions);
+    let (from, to) = check.excursions[0];
+    assert_eq!(from, 0);
+    close(to as f64 * 1e-9, half, 1e-3, "back within at τ ln 2");
+    close(to as f64, plain.edges[0].1.at_ns as f64, 1e3, "back within at the first edge");
+
+    // Refused by name: a part the design does not have, a limit that is no power.
+    match compiled.run_limited(&sheet, SPAN_NS, None, None, &[limit("R9", 0.025, 1)]) {
+        Err(why) => assert!(why.contains("R9"), "{why}"),
+        Ok(_) => panic!("a limit on R9 is refused"),
+    }
+    match compiled.run_limited(&sheet, SPAN_NS, None, None, &[limit("R2", 0., 1)]) {
+        Err(why) => assert!(why.contains("positive"), "{why}"),
+        Ok(_) => panic!("a 0 W limit is refused"),
+    }
+
+    // Saved, closed and reopened: both results, differing only in the rating.
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let to = scratch.path().join("Blink.ailuros");
+    let outcome = session
+        .save_revision(&to, Expectation::absent())
+        .expect("the save runs");
+    assert!(outcome.receipt().is_some(), "{outcome:?}");
+    assert!(!matches!(outcome, SaveOutcome::Conflicted(_)), "{outcome:?}");
+    let mut archive =
+        lince_ailuros_package::read::Archive::open_path(&to).expect("the archive opens");
+    let (reopened, _) = Session::open(&mut archive, lince_ailuros_package::Limits::DEFAULT)
+        .expect("the saved lamp opens");
+    let kept = kept_limits(&reopened).expect("the kept checks read");
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    let digest = Sheet::of(&reopened).expect("the reopened lamp reads").digest;
+    for (k, ran) in kept.iter().zip([&first, &second]) {
+        assert_eq!((k.digest.as_str(), k.span_ns), (digest.as_str(), SPAN_NS));
+        assert_eq!(k.caveat, RATING_CAVEAT);
+        assert_eq!(k.check.breach.is_some(), ran.limits[0].breach.is_some());
+        assert_eq!(k.check.watched_to_ns, ran.limits[0].watched_to_ns);
+        assert!(k.line().contains(RATING_CAVEAT));
+    }
+    assert_eq!(
+        kept[0].check.breach.as_ref().map(|b| (b.started_ns, b.breached_ns)),
+        Some((0, breach.breached_ns))
+    );
+    let (a, b) = (&kept[0].check.limit, &kept[1].check.limit);
+    assert_eq!((a.part.as_str(), a.for_ns), (b.part.as_str(), b.for_ns), "only the rating");
+    close(a.watts, 0.025, 1e-12, "the first rating");
+    close(b.watts, 0.050, 1e-12, "the second rating");
 }

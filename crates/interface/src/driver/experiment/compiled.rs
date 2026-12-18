@@ -11,6 +11,7 @@
 //! | Into solve groups | [`compile`]: the part of the design that reaches the chosen reference, through `lince_network_solver::groups` |
 //! | Small circuit, the filter, the powered lamp | [`Compiled::run`]: any drawn network, its watched terminal and threshold crossing, every source's current, every part's voltage, current and power ([`Reading`]) and every lamp's power and brightness |
 //! | A part whose model carries a trigger | [`Compiled::run_framed`]: the blinking lamp's Schmitt trigger (`Blink.lingua`) attached to its solve group, each crossing located by the solver and the drive switched on the next microstep, every edge kept; its draw from its supply, counted once in that supply's current, and what its model leaves out; read at a display's frames, which move no edge |
+//! | A synthetic continuous limit on a part (`Blink.lingua`) | [`Compiled::run_limited`]: the part's power watched through the same run, checked every [`Policy::check_ns`] of simulated time, each change of side located to the nanosecond by bisection from the last check with the triggers carried, and a breach exactly where the power has stayed above the limit without a break for its duration ([`LimitCheck`]); each check kept with the project ([`keep_limits`], [`LIMITS_PATH`]) and read back after reopening ([`kept_limits`]). A rating check alone cannot predict the temperature or failure of a real LED ([`RATING_CAVEAT`]) |
 //! | Floating references, contradictory sources, missing models | [`Compiled::floating`], [`Compiled::contradictory`], [`Compiled::missing`]: `lince-network-instruments`' design check and the part models, each said at the parts as drawn (`R3 on Stage B`) and their terminals |
 //!
 //! **Nothing is solved that is not the drawn circuit.** A part with no model on the solved
@@ -19,8 +20,9 @@
 //! floating reference and the rest is solved without it.
 //!
 //! In the Castle: `Compile circuit` (at the typed `Reference terminal`), `Run compiled circuit`
-//! (`Run span`, `Watch terminal`, `Crossing volts`, `Display frame`), and the values `Solve
-//! groups`, `Compile findings` and `Compiled run`.
+//! (`Run span`, `Watch terminal`, `Crossing volts`, `Display frame`, `Limit part`, `Limit
+//! watts`, `Limit for`), and the values `Solve groups`, `Compile findings`, `Compiled run` and
+//! `Rating checks`.
 //!
 //! **A trigger is solved only by a run.** [`compile`] keeps every trigger a linked behavior model
 //! declares ([`Checked::triggers`]) and attaches it to its group at its initial level, so the
@@ -30,16 +32,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lince_mixed_signal::trigger::{Edge, Level, Trigger, run_together};
-use lince_network_instruments::diagnosis::{self, Kind, Severity};
+use lince_ailuros_project::session::Session;
+use lince_mixed_signal::trigger::{Edge, Joint, Level, Trigger, run_together};
+use lince_network_instruments::Policy;
+use lince_network_instruments::diagnosis::{self, Kind, Severity, duration, si};
 use lince_network_solver::devices::Conditions;
 use lince_network_solver::{
     Crossing, Element, ElementId, Group, Model, Monitor, Node, State, Threshold,
 };
+use serde::{Deserialize, Serialize};
 
 use super::checked::Checked;
 use super::model::brightness;
-use super::selected::{Sheet, Terminal};
+use super::selected::{PRODUCER, Sheet, Terminal};
 
 /// The solver authority of a compiled design.
 pub const AUTHORITY: u64 = 132;
@@ -47,6 +52,223 @@ pub const AUTHORITY: u64 = 132;
 /// The longest simulated span one run takes, nanoseconds: two minutes, so the blinking lamp's
 /// one-minute checks (`Blink.lingua`) run through their last edge.
 pub const MAX_SPAN_NS: u64 = 120_000_000_000;
+
+/// What every rating check says beside its verdict (`Blink.lingua`).
+pub const RATING_CAVEAT: &str = "a rating check alone cannot predict the temperature or failure \
+                                 of a real LED";
+
+/// The schema of the rating checks kept with the project.
+pub const LIMITS_SCHEMA: &str = "ailuros.rating-checks/1";
+
+/// The package path of the rating checks kept with the project: derived from the sheets the
+/// design was read from.
+pub const LIMITS_PATH: &str = "experiments/compiled.rating-checks.json";
+
+/// The most rating checks the project keeps; the oldest goes first.
+pub const MAX_KEPT_CHECKS: usize = 64;
+
+/// A synthetic continuous power limit on one part of the compiled design: the power it takes,
+/// either sign, above `watts` without a break for `for_ns` of simulated time is a breach, at
+/// exactly the instant it went above plus `for_ns`. A limit is a test rating, not a property
+/// of the part: it changes nothing the solver solves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limit {
+    /// The part as [`Ran::parts`] reads it: its designator, or `<designator> element k` for a
+    /// part of several elements.
+    pub part: String,
+    /// The limit, watts.
+    pub watts: f64,
+    /// How long the power must stay above it, nanoseconds; zero breaches at the first instant
+    /// above.
+    pub for_ns: u64,
+}
+
+impl Limit {
+    /// The same part, duration and limit; the watts as a kept check reads them back, to a part
+    /// in 10¹².
+    pub fn same(&self, other: &Limit) -> bool {
+        self.part == other.part
+            && self.for_ns == other.for_ns
+            && (self.watts - other.watts).abs() <= 1e-12 * self.watts.abs().max(other.watts.abs())
+    }
+}
+
+/// A breach of a [`Limit`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Breach {
+    /// When the power went above the limit and stayed there.
+    pub started_ns: u64,
+    /// `started_ns + for_ns`: when the limit was breached.
+    pub breached_ns: u64,
+    /// The largest power seen at a check while it stayed above, watts.
+    pub peak_watts: f64,
+}
+
+/// What a run found for one [`Limit`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitCheck {
+    pub limit: Limit,
+    /// The simulated time between checks: an excursion shorter than this can go unseen; one
+    /// that is seen is located to the nanosecond.
+    pub check_ns: u64,
+    /// The breach, or `None` when the power never stayed above the limit for its duration.
+    pub breach: Option<Breach>,
+    /// Each excursion above the limit that came back within it before its duration was out:
+    /// from, to.
+    pub excursions: Vec<(u64, u64)>,
+    /// The largest power seen at a check, watts.
+    pub peak_watts: f64,
+    /// Until when it was watched: the breach, or the end of the run.
+    pub watched_to_ns: u64,
+}
+
+impl LimitCheck {
+    /// The check in one line, its caveat included.
+    pub fn line(&self) -> String {
+        let limit = &self.limit;
+        let verdict = match &self.breach {
+            Some(b) => format!(
+                "breach at {}: above the limit from {} without a break for {} (largest {})",
+                duration(b.breached_ns),
+                duration(b.started_ns),
+                duration(limit.for_ns),
+                si(b.peak_watts, "W")
+            ),
+            None => format!(
+                "no breach through {} (largest {}; {} excursion(s) back within it sooner)",
+                duration(self.watched_to_ns),
+                si(self.peak_watts, "W"),
+                self.excursions.len()
+            ),
+        };
+        format!(
+            "{}: synthetic continuous limit of {} for {} · {verdict} · checked every {}, each \
+             change located to the nanosecond, so an excursion shorter than a check can go \
+             unseen · {RATING_CAVEAT}",
+            limit.part,
+            si(limit.watts, "W"),
+            duration(limit.for_ns),
+            duration(self.check_ns)
+        )
+    }
+}
+
+/// Where a watched limit stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Held {
+    Below,
+    Above { since: u64, peak: f64 },
+    Breached,
+}
+
+/// One limit watched through a run: the group and element it reads.
+struct Watched {
+    group: usize,
+    element: ElementId,
+    held: Held,
+    check: LimitCheck,
+}
+
+impl Watched {
+    /// Whether the power is on the other side of the limit than the watch holds, and which.
+    fn changed(&self, watts: f64) -> Option<bool> {
+        let above = watts.abs() > self.check.limit.watts;
+        match self.held {
+            Held::Below if above => Some(true),
+            Held::Above { .. } if !above => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The rule at `now`: an onset, a return within the limit, or a breach once it has stayed
+    /// above for its duration.
+    fn observe(&mut self, now: u64, watts: f64) {
+        let magnitude = watts.abs();
+        let above = magnitude > self.check.limit.watts;
+        if self.held != Held::Breached {
+            self.check.peak_watts = self.check.peak_watts.max(magnitude);
+        }
+        let for_ns = self.check.limit.for_ns;
+        self.held = match self.held {
+            Held::Below if above => Held::Above {
+                since: now,
+                peak: magnitude,
+            },
+            Held::Above { since, .. } if !above => {
+                self.check.excursions.push((since, now));
+                Held::Below
+            }
+            Held::Above { since, peak } => Held::Above {
+                since,
+                peak: peak.max(magnitude),
+            },
+            held => held,
+        };
+        if let Held::Above { since, peak } = self.held
+            && since.saturating_add(for_ns) <= now
+        {
+            let breached_ns = since.saturating_add(for_ns);
+            self.check.breach = Some(Breach {
+                started_ns: since,
+                breached_ns,
+                peak_watts: peak,
+            });
+            self.check.watched_to_ns = breached_ns;
+            self.held = Held::Breached;
+        }
+    }
+
+    /// The instant its next check, or its duration's end, falls due after `now`.
+    fn due(&self, now: u64) -> Option<u64> {
+        let check = now.saturating_add(self.check.check_ns);
+        match self.held {
+            Held::Below => Some(check),
+            Held::Above { since, .. } => {
+                Some(check.min(since.saturating_add(self.check.limit.for_ns)))
+            }
+            Held::Breached => None,
+        }
+    }
+}
+
+/// A run's failure at the group's present time.
+fn stopped(group: &Group, e: lince_network_solver::Error) -> String {
+    format!(
+        "the run stopped at {} ms: {e:?}",
+        group.time_ns() as f64 / 1e6
+    )
+}
+
+/// The first instant in (`t0`, `t1`] at which `element`'s power is on the `above` side of
+/// `watts`, by bisection from the group's state at `t0` with its triggers as they stood there, on
+/// a group of that state alone: the run itself is not touched.
+fn locate(
+    state: &State,
+    triggers: &[Trigger],
+    (t0, t1): (u64, u64),
+    element: ElementId,
+    watts: f64,
+    above: bool,
+) -> Result<u64, String> {
+    let mut scratch = Group::from_state(state).map_err(|e| format!("{e:?}"))?;
+    let (mut lo, mut hi) = (t0, t1);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        scratch.set_state(state).map_err(|e| format!("{e:?}"))?;
+        let mut probe = triggers.to_vec();
+        run_together(&mut probe, &mut scratch, mid, &[]).map_err(|e| stopped(&scratch, e))?;
+        let magnitude = scratch.watts(element).map_err(|e| format!("{e:?}"))?.abs();
+        if (magnitude > watts) == above {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Ok(hi)
+}
 
 /// The design compiled once, at one reference.
 pub struct Compiled {
@@ -110,6 +332,8 @@ pub struct Ran {
     /// run is read once, at its end.
     pub frame_ns: Option<u64>,
     pub frames: u64,
+    /// What the run found for each synthetic limit it watched ([`Compiled::run_limited`]).
+    pub limits: Vec<LimitCheck>,
 }
 
 /// One element of a part, read at the end of a run.
@@ -198,6 +422,7 @@ impl Ran {
                 frame as f64 / 1e6
             ));
         }
+        out.extend(self.limits.iter().map(LimitCheck::line));
         out
     }
 }
@@ -501,6 +726,80 @@ impl Compiled {
         ))
     }
 
+    /// The solve group and element a limit reads, named as [`Ran::parts`] names it; refused when
+    /// the limit is not a positive power or names no such element.
+    fn limited(&self, limit: &Limit) -> Result<(usize, ElementId), String> {
+        if !(limit.watts.is_finite() && limit.watts > 0.) {
+            return Err(format!(
+                "a power limit is a positive number of watts, not {} W",
+                limit.watts
+            ));
+        }
+        let typed = limit.part.trim();
+        let (reference, element) = match typed.split_once(" element ") {
+            Some((reference, k)) => {
+                let k = k
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|k| *k >= 1)
+                    .ok_or_else(|| format!("{typed}: an element is counted from 1"))?;
+                (reference.trim(), Some(k))
+            }
+            None => (typed, None),
+        };
+        if reference.is_empty() {
+            return Err("type the part the limit is on".to_owned());
+        }
+        let drives: BTreeSet<ElementId> = self
+            .checked
+            .triggers
+            .iter()
+            .flat_map(|t| [t.drive, t.mirror])
+            .collect();
+        for (index, group) in self.groups.iter().enumerate() {
+            // Its elements in this group, in the order the run reads them.
+            let of: Vec<ElementId> = group
+                .elements()
+                .iter()
+                .filter(|e| {
+                    self.checked
+                        .map
+                        .part_of(e.id)
+                        .is_some_and(|p| p.reference == reference)
+                })
+                .map(|e| e.id)
+                .collect();
+            if of.is_empty() {
+                continue;
+            }
+            let id = match element {
+                Some(k) => *of.get(k - 1).ok_or_else(|| {
+                    format!("{reference} has {} element(s), not {k}", of.len())
+                })?,
+                None if of.len() == 1 => of[0],
+                None => {
+                    return Err(format!(
+                        "{reference} has {} elements; type `{reference} element k` as Compiled \
+                         run reads it",
+                        of.len()
+                    ));
+                }
+            };
+            if drives.contains(&id) {
+                return Err(format!(
+                    "{typed} is a trigger's drive, which the run reads as its supply's current; \
+                     limit a part it drives"
+                ));
+            }
+            return Ok((index, id));
+        }
+        Err(format!(
+            "{reference} is in no solve group of the compiled design; type a designator as \
+             Compiled run reads it"
+        ))
+    }
+
     /// Run every solve group from its drawn initial state for `span_ns`, watching `watch` and,
     /// when a level is given, its first crossing of it.
     pub fn run(
@@ -524,6 +823,28 @@ impl Compiled {
         span_ns: u64,
         watch: Option<(&Terminal, Option<f64>)>,
         frame_ns: Option<u64>,
+    ) -> Result<Ran, String> {
+        self.run_limited(sheet, span_ns, watch, frame_ns, &[])
+    }
+
+    /// [`Compiled::run_framed`], watching each of `limits` through the run ([`Ran::limits`]).
+    ///
+    /// Each run starts from the drawn initial state, so a second run with another limit repeats
+    /// the first from reset. A limit is read at the drawn initial state, then at every
+    /// [`Policy::check_ns`] of simulated time (the instruments' own watch interval) and at the
+    /// instant its duration runs out. Where a check finds the power on the other side of the
+    /// limit, the instant it changed side is located to the nanosecond by bisection from the last
+    /// check, the triggers carried as they stood there, and the run goes on from that instant. A
+    /// breach is exactly the instant the power went above plus the limit's duration, once the
+    /// power has stayed above throughout. A limit changes nothing the solver solves; a breach is a
+    /// report about the limit, and a breached limit is watched no further.
+    pub fn run_limited(
+        &mut self,
+        sheet: &Sheet,
+        span_ns: u64,
+        watch: Option<(&Terminal, Option<f64>)>,
+        frame_ns: Option<u64>,
+        limits: &[Limit],
     ) -> Result<Ran, String> {
         if sheet.path != self.path || sheet.digest != self.digest {
             return Err(
@@ -570,6 +891,28 @@ impl Compiled {
                 Some((terminal, index, node, level))
             }
         };
+        // Each limit on the element it reads, observed at the drawn initial state.
+        let check_ns = Policy::default().check_ns.max(1);
+        let mut limited: Vec<Watched> = Vec::with_capacity(limits.len());
+        for limit in limits {
+            let (group, element) = self.limited(limit)?;
+            let mut w = Watched {
+                group,
+                element,
+                held: Held::Below,
+                check: LimitCheck {
+                    limit: limit.clone(),
+                    check_ns,
+                    breach: None,
+                    excursions: Vec::new(),
+                    peak_watts: 0.,
+                    watched_to_ns: span_ns,
+                },
+            };
+            let g = &self.groups[group];
+            w.observe(g.time_ns(), g.watts(element).map_err(|e| format!("{e:?}"))?);
+            limited.push(w);
+        }
         let mut crossed = None;
         let mut edges: Vec<(String, Edge)> = Vec::new();
         let frame = frame_ns.unwrap_or(span_ns.max(1));
@@ -579,26 +922,64 @@ impl Compiled {
             at = at.saturating_add(frame).min(span_ns);
             frames += 1;
             for (index, group) in self.groups.iter_mut().enumerate() {
-                let monitors: Vec<Monitor> = match watched {
-                    Some((_, on, node, Some(volts))) if on == index && node != 0 => crossed
-                        .is_none()
-                        .then(|| Monitor::from(Threshold { node, volts }))
-                        .into_iter()
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                let ran = run_together(&mut triggers[index], group, at, &monitors);
-                let joint = ran.map_err(|e| {
-                    format!(
-                        "the run stopped at {} ms: {e:?}",
-                        group.time_ns() as f64 / 1e6
-                    )
-                })?;
-                if let Some(f) = joint.watched.first() {
-                    crossed = Some((f.at_ns, f.edge));
-                }
-                for (which, edge) in joint.edges {
-                    edges.push((triggers[index][which].bound().occurrence.clone(), edge));
+                while group.time_ns() < at {
+                    let now = group.time_ns();
+                    let stop = limited
+                        .iter()
+                        .filter(|l| l.group == index)
+                        .filter_map(|l| l.due(now))
+                        .fold(at, u64::min)
+                        .max(now + 1);
+                    let monitors: Vec<Monitor> = match watched {
+                        Some((_, on, node, Some(volts))) if on == index && node != 0 => crossed
+                            .is_none()
+                            .then(|| Monitor::from(Threshold { node, volts }))
+                            .into_iter()
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    // Where a limit is still watched, the state to locate a change from.
+                    let before = limited
+                        .iter()
+                        .any(|l| l.group == index && l.held != Held::Breached)
+                        .then(|| (group.get_state(), triggers[index].clone()));
+                    let ran = run_together(&mut triggers[index], group, stop, &monitors);
+                    let mut joint: Joint = ran.map_err(|e| stopped(group, e))?;
+                    if let Some((state, kept)) = &before {
+                        let mut earliest: Option<u64> = None;
+                        for l in limited.iter().filter(|l| l.group == index) {
+                            let watts = group.watts(l.element).map_err(|e| format!("{e:?}"))?;
+                            if let Some(above) = l.changed(watts) {
+                                let t = locate(
+                                    state,
+                                    kept,
+                                    (now, stop),
+                                    l.element,
+                                    l.check.limit.watts,
+                                    above,
+                                )?;
+                                earliest = Some(earliest.map_or(t, |e| e.min(t)));
+                            }
+                        }
+                        // Back to the earliest change, run again from the same state to it.
+                        if let Some(t) = earliest.filter(|&t| t < stop) {
+                            group.set_state(state).map_err(|e| format!("{e:?}"))?;
+                            triggers[index] = kept.clone();
+                            let ran = run_together(&mut triggers[index], group, t, &monitors);
+                            joint = ran.map_err(|e| stopped(group, e))?;
+                        }
+                        let reached = group.time_ns();
+                        for l in limited.iter_mut().filter(|l| l.group == index) {
+                            let watts = group.watts(l.element).map_err(|e| format!("{e:?}"))?;
+                            l.observe(reached, watts);
+                        }
+                    }
+                    if let Some(f) = joint.watched.first() {
+                        crossed = Some((f.at_ns, f.edge));
+                    }
+                    for (which, edge) in joint.edges {
+                        edges.push((triggers[index][which].bound().occurrence.clone(), edge));
+                    }
                 }
             }
         }
@@ -623,6 +1004,7 @@ impl Compiled {
             assumed: Vec::new(),
             frame_ns,
             frames,
+            limits: limited.into_iter().map(|l| l.check).collect(),
         };
         if let Some((terminal, _, _, level)) = watched {
             ran.watched = Some((sheet.display(terminal), self.volts(terminal)?));
@@ -702,6 +1084,110 @@ impl Compiled {
         }
         Ok(ran)
     }
+}
+
+/// The rating checks kept with the project, oldest first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptChecks {
+    pub schema: String,
+    pub checks: Vec<KeptCheck>,
+}
+
+/// One rating check as the project keeps it: the run it watched and what it found.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptCheck {
+    /// The root sheet and the design digest it was compiled at.
+    pub sheet: String,
+    pub digest: String,
+    /// The reference it was compiled at.
+    pub reference: String,
+    /// The span run from the drawn initial state, nanoseconds.
+    pub span_ns: u64,
+    pub check: LimitCheck,
+    /// [`RATING_CAVEAT`], kept with the verdict it qualifies.
+    pub caveat: String,
+}
+
+impl KeptCheck {
+    /// The kept check in one line.
+    pub fn line(&self) -> String {
+        format!(
+            "{} · run of {} from reset at {} on {}",
+            self.check.line(),
+            duration(self.span_ns),
+            self.reference,
+            self.sheet
+        )
+    }
+}
+
+/// Keep each limit `ran` watched with the project ([`LIMITS_PATH`]), beside the checks kept
+/// before: a check of the same design, reference, span and limit is replaced, every other is
+/// kept, so a second run that changes only the rating keeps both. Derived from every sheet the
+/// design is read from. Returns how many checks the project keeps.
+pub fn keep_limits(
+    session: &mut Session,
+    sheet: &Sheet,
+    compiled: &Compiled,
+    ran: &Ran,
+) -> Result<usize, String> {
+    if ran.limits.is_empty() {
+        return Err("the run watched no limit".to_owned());
+    }
+    if sheet.path != compiled.path || sheet.digest != compiled.digest {
+        return Err("the design changed since it was compiled; press Compile circuit again".into());
+    }
+    let mut kept = kept_limits(session)?;
+    for check in &ran.limits {
+        let entry = KeptCheck {
+            sheet: compiled.path.clone(),
+            digest: compiled.digest.clone(),
+            reference: compiled.reference.clone(),
+            span_ns: ran.span_ns,
+            check: check.clone(),
+            caveat: RATING_CAVEAT.to_owned(),
+        };
+        kept.retain(|k| {
+            (&k.sheet, &k.digest, &k.reference, k.span_ns) != (
+                &entry.sheet,
+                &entry.digest,
+                &entry.reference,
+                entry.span_ns,
+            ) || !k.check.limit.same(&entry.check.limit)
+        });
+        kept.push(entry);
+    }
+    let excess = kept.len().saturating_sub(MAX_KEPT_CHECKS);
+    kept.drain(..excess);
+    let count = kept.len();
+    let record = KeptChecks {
+        schema: LIMITS_SCHEMA.to_owned(),
+        checks: kept,
+    };
+    let bytes = serde_json::to_vec_pretty(&record)
+        .map_err(|e| format!("the rating checks could not be written: {e}"))?;
+    session
+        .stage_derived(LIMITS_PATH, bytes, sheet.members(), PRODUCER.to_owned())
+        .map_err(|e| e.to_string())?;
+    Ok(count)
+}
+
+/// The rating checks the project keeps, oldest first; none before the first.
+pub fn kept_limits(session: &Session) -> Result<Vec<KeptCheck>, String> {
+    let Some(bytes) = session.bytes_of(LIMITS_PATH) else {
+        return Ok(Vec::new());
+    };
+    let read: KeptChecks = serde_json::from_slice(bytes)
+        .map_err(|e| format!("{LIMITS_PATH} could not be read: {e}"))?;
+    if read.schema != LIMITS_SCHEMA {
+        return Err(format!(
+            "{LIMITS_PATH} is {}, not {LIMITS_SCHEMA}",
+            read.schema
+        ));
+    }
+    Ok(read.checks)
 }
 
 #[cfg(test)]

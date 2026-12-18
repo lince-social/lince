@@ -49,7 +49,7 @@ use std::time::Duration;
 use lince_ailuros_package::Role;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, Landed, Outcome, Reply, Running};
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef, Quantity};
-use lince_ailuros_project::power::PathGraph;
+use lince_ailuros_project::power::{PathGraph, saved};
 use lince_ailuros_project::session::{Edit, Session, Started, sha256_hex};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -428,11 +428,6 @@ impl Parasitics {
     ///
     /// A path with no return is refused here, as 12 refuses it: a supply that never comes back is
     /// not a circuit.
-    #[allow(
-        dead_code,
-        reason = "called by the Include parasitics control once 12 saves traced paths and the \
-                  Session offers them (Ailuros 12, routed by the manager)"
-    )]
     pub fn from_path(name: &str, path: &PathGraph) -> Result<Parasitics, String> {
         if path.returns.is_empty() {
             return Err(format!(
@@ -468,6 +463,96 @@ impl Parasitics {
             self.returns.len(),
             sum(&self.returns)
         )
+    }
+}
+
+/// A kept path's short name: the traced load, `R2` for `bench/paths/R2.trace.json`.
+fn path_name(path: &str) -> &str {
+    path.strip_prefix(saved::DIRECTORY)
+        .and_then(|p| p.strip_suffix(saved::SUFFIX))
+        .unwrap_or(path)
+}
+
+/// The traced paths the project keeps from 12, by short name, for the builder to choose from.
+pub fn traced_names(session: &Session) -> Vec<String> {
+    session
+        .traced_paths()
+        .iter()
+        .map(|(path, _)| path_name(path).to_owned())
+        .collect()
+}
+
+/// **Include parasitics**: the supply and return path 12 traced and the project keeps, chosen by
+/// its load (`R2`) or its package path, as this experiment's parasitics. Empty picks the only
+/// one kept. Refused: nothing kept yet, a name 12 does not keep, an empty name among several, a
+/// path with no return.
+pub fn select_parasitics(session: &Session, typed: &str) -> Result<Parasitics, String> {
+    let kept = session.traced_paths();
+    let typed = typed.trim();
+    let names = || {
+        kept.iter()
+            .map(|(path, _)| path_name(path))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if kept.is_empty() {
+        return Err(
+            "12 keeps no traced path yet: Trace supply and return on a load, and its closed round \
+             trip is kept for an experiment to select"
+                .to_owned(),
+        );
+    }
+    let (path, graph) = if typed.is_empty() {
+        match kept.as_slice() {
+            [one] => one,
+            _ => {
+                return Err(format!(
+                    "12 keeps {} traced paths; type the one to include: {}",
+                    kept.len(),
+                    names()
+                ));
+            }
+        }
+    } else {
+        kept.iter()
+            .find(|(path, _)| path == typed || path_name(path) == typed)
+            .ok_or_else(|| format!("12 keeps no traced path {typed}; it keeps {}", names()))?
+    };
+    Parasitics::from_path(path, graph)
+}
+
+/// What the recipe's parasitics are, said against what 12 keeps now: ideal wires, the selected
+/// path, or the selected path with a note that 12 retraced it or no longer keeps it, so the
+/// builder includes it again rather than reading an old path as current.
+pub fn parasitics_status(session: &Session, setup: &Setup) -> String {
+    let Some(selected) = &setup.parasitics else {
+        let names = traced_names(session);
+        return if names.is_empty() {
+            "none selected · ideal wires; 12 keeps no traced path yet".to_owned()
+        } else {
+            format!(
+                "none selected · ideal wires; 12 keeps {} · Include parasitics enters one in the \
+                 circuit",
+                names.join(", ")
+            )
+        };
+    };
+    let now = session
+        .traced_paths()
+        .into_iter()
+        .find(|(path, _)| *path == selected.path)
+        .map(|(path, graph)| Parasitics::from_path(&path, &graph));
+    match now {
+        Some(Ok(now)) if now == *selected => format!("selected from 12 · {}", selected.line()),
+        Some(_) => format!(
+            "selected from 12 · {} · 12 has traced it again since; Include parasitics again to \
+             use the new path",
+            selected.line()
+        ),
+        None => format!(
+            "selected from 12 · {} · 12 no longer keeps this path",
+            selected.line()
+        ),
     }
 }
 
@@ -1741,14 +1826,15 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// compiled circuit`, and the studies' `Operating point`, `Transient`, `Frequency response`,
 /// `Noise` and `Compare study with ngspice`, and the instruments' buttons ([`super::instruments`]);
 /// the inputs `Experiment terminal`, `Reference
-/// terminal`, `Source terminal`, `Source volts`, `Meter input resistance`, `Part`, `Part value`,
+/// terminal`, `Source terminal`, `Source volts`, `Meter input resistance`, `Parasitics path`, `Part`,
+/// `Part value`,
 /// `Equivalent meter`, `Held-out load`, `Lamp copy`, `Temperature`, `Run span`, `Watch terminal`,
-/// `Crossing volts`, `Drive source`, `Study output`, `From frequency`, `To frequency`, `Points` and
+/// `Crossing volts`, `Display frame`, `Limit part`, `Limit watts`, `Limit for`, `Drive source`, `Study output`, `From frequency`, `To frequency`, `Points` and
 /// `Agreement`; the
 /// labels `Experiment setup`, `Checked circuit`, `Physical parasitics`, `Reference availability`,
 /// `Reference result` and `Experiment notice`; and the values `Experiment reading`, `Equivalent
 /// comparison`, `Equivalent coverage`, `Solve groups`, `Compile findings`, `Compiled run`,
-/// `Circuit study`, `Study exposure`, `Study reference` and one `Trace` per signal of each kept
+/// `Rating checks` ([`super::compiled::kept_limits`]), `Circuit study`, `Study exposure`, `Study reference` and one `Trace` per signal of each kept
 /// trace ([`signals`]) ([`super::study`]), the instruments' inputs and values
 /// ([`super::instruments`]), and the fault trial's ([`super::trial`]).
 ///
@@ -1886,6 +1972,40 @@ pub(crate) fn view(
                 let said = edit(&shared, &current, |setup, _| {
                     setup.meter = None;
                     Ok("the meter and any load it added are gone from the circuit".to_owned())
+                });
+                finish(w, &shared, notice, said);
+            });
+        }
+
+        // Physical parasitics only when selected from 12: a kept supply and return path enters
+        // the circuit, one element per segment; Ideal wires takes it out again. Earlier traces
+        // stay, marked as asking another question.
+        let row = look::wrap_row(w, body);
+        let path_field = field(w, row, "Parasitics path", "", 110.);
+        {
+            let (shared, current) = (shared.clone(), current.clone());
+            look::button(w, row, "Include parasitics", move |w| {
+                let typed = look::field_text(w, path_field);
+                let chosen = select_parasitics(&shared.session.borrow(), &typed);
+                let said = chosen.and_then(|path| {
+                    edit(&shared, &current, |setup, _| {
+                        let said = format!(
+                            "{} · each segment is one element in series with the source's leads",
+                            path.line()
+                        );
+                        setup.parasitics = Some(path);
+                        Ok(said)
+                    })
+                });
+                finish(w, &shared, notice, said);
+            });
+        }
+        {
+            let (shared, current) = (shared.clone(), current.clone());
+            look::button(w, row, "Ideal wires", move |w| {
+                let said = edit(&shared, &current, |setup, _| {
+                    setup.parasitics = None;
+                    Ok("ideal wires: no segment of a traced path is in the circuit".to_owned())
                 });
                 finish(w, &shared, notice, said);
             });
@@ -2255,6 +2375,12 @@ pub(crate) fn view(
         // The rate a display reads the run at: empty reads it once, at its end. A trigger's
         // edges are located by the solver, so no frame moves one.
         let frame_field = field(w, row, "Display frame", "", 80.);
+        // A synthetic continuous power limit watched through the run (`Blink.lingua`): the part as
+        // Compiled run reads it, the limit and how long the power must stay above it. Each run
+        // with a limit is kept with the project beside the ones before.
+        let limit_part_field = field(w, row, "Limit part", "", 70.);
+        let limit_watts_field = field(w, row, "Limit watts", "", 80.);
+        let limit_for_field = field(w, row, "Limit for", "", 80.);
         {
             let (shared, compiled, last_run) = (shared.clone(), compiled.clone(), last_run.clone());
             look::button(w, row, "Run compiled circuit", move |w| {
@@ -2262,6 +2388,9 @@ pub(crate) fn view(
                 let watch = look::field_text(w, watch_field);
                 let crossing = look::field_text(w, crossing_field);
                 let frame = look::field_text(w, frame_field);
+                let limit_part = look::field_text(w, limit_part_field);
+                let limit_watts = look::field_text(w, limit_watts_field);
+                let limit_for = look::field_text(w, limit_for_field);
                 let said = (|| -> Result<String, String> {
                     let seconds = quantity(&span, "s")?;
                     if !(seconds.is_finite() && seconds >= 0.) {
@@ -2281,8 +2410,24 @@ pub(crate) fn view(
                     } else {
                         Some(quantity(&crossing, "V")?)
                     };
-                    let session = shared.session.borrow();
-                    let sheet = Sheet::of(&session)?;
+                    let limits = if limit_part.trim().is_empty() {
+                        if !(limit_watts.trim().is_empty() && limit_for.trim().is_empty()) {
+                            return Err("a limit is on a part; type Limit part".to_owned());
+                        }
+                        Vec::new()
+                    } else {
+                        let watts = quantity(&limit_watts, "W")?;
+                        let for_s = quantity(&limit_for, "s")?;
+                        if !(for_s.is_finite() && for_s >= 0.) {
+                            return Err(format!("{limit_for} is not a span of time"));
+                        }
+                        vec![super::compiled::Limit {
+                            part: limit_part.trim().to_owned(),
+                            watts,
+                            for_ns: (for_s * 1e9).round() as u64,
+                        }]
+                    };
+                    let sheet = Sheet::of(&shared.session.borrow())?;
                     let watched = if watch.trim().is_empty() {
                         None
                     } else {
@@ -2294,15 +2439,28 @@ pub(crate) fn view(
                     let mut slot = compiled.borrow_mut();
                     let c = slot.as_mut().ok_or("press Compile circuit first")?;
                     let span_ns = (seconds * 1e9).round() as u64;
-                    let ran = c.run_framed(
+                    let ran = c.run_limited(
                         &sheet,
                         span_ns,
                         watched.as_ref().map(|t| (t, level)),
                         frame_ns,
+                        &limits,
                     )?;
                     let lines = ran.lines();
-                    let said = format!("ran the compiled circuit · {}", lines.join(" · "));
+                    let mut said = format!("ran the compiled circuit · {}", lines.join(" · "));
                     *last_run.borrow_mut() = Some((c.digest.clone(), lines));
+                    if !ran.limits.is_empty() {
+                        let count = super::compiled::keep_limits(
+                            &mut shared.session.borrow_mut(),
+                            &sheet,
+                            c,
+                            &ran,
+                        )?;
+                        said.push_str(&format!(
+                            " · kept with the project, {count} rating check(s) in {}",
+                            super::compiled::LIMITS_PATH
+                        ));
+                    }
                     Ok(said)
                 })();
                 finish(w, &shared, notice, said);
@@ -2418,17 +2576,12 @@ pub(crate) fn view(
             let _ = w.get(shared.turn);
             let id = current.borrow().clone();
             let session = shared.session.borrow();
-            Arc::from(
-                match id.and_then(|id| open(&session, &id).ok()) {
-                    Some(Setup {
-                        parasitics: Some(path),
-                        ..
-                    }) => format!("selected from 12 · {}", path.line()),
-                    _ => "none selected · ideal wires; a path traced in 12 enters the circuit \
-                          only when it is selected"
-                        .to_owned(),
-                },
-            )
+            Arc::from(match id.and_then(|id| open(&session, &id).ok()) {
+                Some(setup) => parasitics_status(&session, &setup),
+                None => "none selected · ideal wires; a path traced in 12 enters the circuit \
+                         only when it is selected"
+                    .to_owned(),
+            })
         });
     }
     {
@@ -2508,6 +2661,35 @@ pub(crate) fn view(
                     format!("{} · stale for the present design", lines.join("; "))
                 }
                 Some((_, lines)) => lines.join("; "),
+            })
+        });
+    }
+    {
+        // Every rating check the project keeps, read from the project itself, so a reopened
+        // project shows each one; a check of another design is said stale.
+        let shared = shared.clone();
+        crate::driver::ailuros_project::value(w, body, "Rating checks", move |w| {
+            let _ = w.get(shared.turn);
+            let session = shared.session.borrow();
+            let now = Sheet::of(&session).map(|s| s.digest).ok();
+            Arc::from(match super::compiled::kept_limits(&session) {
+                Err(why) => format!("unreadable · {why}"),
+                Ok(kept) if kept.is_empty() => format!(
+                    "none kept · type Limit part, Limit watts and Limit for, then press Run \
+                     compiled circuit · {}",
+                    super::compiled::RATING_CAVEAT
+                ),
+                Ok(kept) => kept
+                    .iter()
+                    .map(|k| {
+                        if now.as_deref() != Some(k.digest.as_str()) {
+                            format!("{} · stale for the present design", k.line())
+                        } else {
+                            k.line()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; "),
             })
         });
     }

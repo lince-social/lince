@@ -12,8 +12,9 @@ use serde_json::Value;
 use crate::{acp, adapters, assistant, connection};
 
 pub use people::{
-    Account, AccountState, Activity, ModelChoice, Participant, ParticipantKind, Recipient,
-    RecipientMode, ThreadChoice, ThreadList, ThreadQuery, ThreadRow, face,
+    Account, AccountState, Activity, Failure, ModelChoice, Participant, ParticipantKind,
+    ProteinChoice, Recipient, RecipientMode, Repair, ThreadChoice, ThreadList, ThreadQuery,
+    ThreadRow, face,
 };
 pub use settings::{ProviderKind, Secret, Settings};
 
@@ -182,6 +183,18 @@ pub enum Request {
         record: String,
         account: String,
         model: String,
+    },
+    /// Connect an account to `record`: a provider with its sign-in method, its endpoint (empty
+    /// for the provider's own) and its key, when it takes one. No model is needed: the account's
+    /// models are listed at once and the Fiote takes one it offers, keeping its On or Off. The
+    /// reply's `saved` says which, starting with "Saved"; any other words say why it has no
+    /// model yet, with the account kept.
+    Connect {
+        record: String,
+        provider: String,
+        auth_method: String,
+        endpoint: String,
+        api_key: Option<Secret>,
     },
     /// Star or unstar a model of an account, or make it the default for new Fiotes.
     AccountModel {
@@ -379,6 +392,10 @@ pub struct PromptSource {
 pub struct FioteChoice {
     pub record: String,
     pub title: String,
+    /// The Fiote whose prompt this one's continues, when it is one of the Fiotes offered: the
+    /// list shows children under their parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dashboard: Option<DashboardState>,
 }
@@ -389,6 +406,9 @@ pub struct DashboardState {
     pub ready: bool,
     pub model: Option<String>,
     pub working: bool,
+    /// The Fiote's saved On or Off. Off only stops it from answering.
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 /// The designated intake Fiote and the state of its routing queue.

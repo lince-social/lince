@@ -442,3 +442,272 @@ fn another_model_keeps_the_thinking_speed_and_context_it_can_take() {
     assert!(settings.fast);
     assert_eq!(settings.context_budget_bytes, None);
 }
+
+/// An OpenAI-compatible endpoint on 127.0.0.1 that lists three models, two with human names, as
+/// the interface's scripted provider does, for as long as the test runs. Returns its address as
+/// a person types it, ending in `/v1/`.
+async fn named_endpoint() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut bytes = Vec::new();
+                while !bytes.windows(4).any(|part| part == b"\r\n\r\n") {
+                    let mut chunk = [0; 4096];
+                    match socket.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => bytes.extend_from_slice(&chunk[..read]),
+                    }
+                }
+                let (status, body) = if bytes.starts_with(b"GET /v1/models ") {
+                    (
+                        "200 OK",
+                        r#"{"object":"list","data":[{"id":"brisk-1","object":"model","name":"Scripted Brisk"},{"id":"careful-2","object":"model","display_name":"Scripted Careful"},{"id":"plain-3","object":"model"}]}"#,
+                    )
+                } else {
+                    ("404 Not Found", r#"{"error":"not_found"}"#)
+                };
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            });
+        }
+    });
+    format!("http://{address}/v1/")
+}
+
+/// What a custom endpoint's account is called: "Custom endpoint · 127.0.0.1:PORT".
+fn endpoint_label(endpoint: &str) -> String {
+    format!(
+        "Custom endpoint · {}",
+        endpoint
+            .trim_start_matches("http://")
+            .trim_end_matches("/v1/")
+    )
+}
+
+async fn connect(host: &Host, record: &str, endpoint: &str) -> Status {
+    host.handle(Request::Connect {
+        record: record.into(),
+        provider: "openai".into(),
+        auth_method: "none".into(),
+        endpoint: endpoint.into(),
+        api_key: None,
+    })
+    .await
+    .unwrap()
+}
+
+/// Plan F1: an account is connected first and its models are discovered after. Connecting needs
+/// no model, lists the account's models with their human names, gives the Fiote the first and
+/// never turns it off; the account is named by what it is and where, never by the protocol it
+/// speaks, and stays one of the Fiote's connections, so Check finds it.
+#[tokio::test]
+async fn connecting_an_endpoint_needs_no_model_and_keeps_the_fiote_on() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let own = host
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|account| account.used_by.contains(&record))
+        .unwrap();
+    assert!(
+        !own.provider_label.starts_with("Custom endpoint"),
+        "{own:?}"
+    );
+    let endpoint = named_endpoint().await;
+    let label = endpoint_label(&endpoint);
+    let status = connect(&host, &record, &endpoint).await;
+    assert_eq!(
+        status.saved.as_deref(),
+        Some(format!("Saved: Scripted Brisk with {label}.").as_str())
+    );
+    assert!(status.settings.enabled);
+    assert_eq!(status.settings.model, "brisk-1");
+    assert_eq!(status.settings.endpoint, endpoint);
+    let account = status
+        .accounts
+        .iter()
+        .find(|account| account.provider_label == label)
+        .unwrap_or_else(|| panic!("{label} in {:?}", status.accounts));
+    assert_eq!(account.provider, "openai");
+    assert_eq!(account.hint, "");
+    assert_eq!(account.used_by, [record.clone()]);
+    assert_eq!(account.state, AccountState::Ready);
+    let named: Vec<(&str, &str)> = account
+        .models
+        .iter()
+        .map(|model| (model.id.as_str(), model.name.as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("brisk-1", "Scripted Brisk"),
+            ("careful-2", "Scripted Careful"),
+            ("plain-3", "plain-3")
+        ]
+    );
+    let profiles = host.profile_status(&record).unwrap().profiles;
+    let selected = profiles
+        .entries
+        .iter()
+        .find(|profile| Some(&profile.id) == profiles.selected.as_ref())
+        .unwrap();
+    assert_eq!(selected.name, label);
+    let checked = connections(
+        &host,
+        &record,
+        ConnectionRequest::Check {
+            id: selected.id.clone(),
+        },
+    )
+    .await;
+    let check = checked.connections.check.unwrap();
+    assert!(check.ready, "{}", check.detail);
+    // A Fiote without a connection starts on with the account; one that is off stays off.
+    let second = create_fiote(&host, "Development").await;
+    let status = connect(&host, &second, &endpoint).await;
+    assert_eq!(
+        status.saved.as_deref(),
+        Some(format!("Saved: Scripted Brisk with {label}.").as_str())
+    );
+    assert!(status.settings.enabled);
+    let mut off = status.settings.clone();
+    off.enabled = false;
+    configure(&host, &second, off).await;
+    let status = connect(&host, &second, &endpoint).await;
+    assert!(
+        status
+            .saved
+            .unwrap()
+            .starts_with("Saved: Scripted Brisk with ")
+    );
+    assert!(!status.settings.enabled);
+    // Both use one account, listed once.
+    let listed: Vec<_> = status
+        .accounts
+        .iter()
+        .filter(|account| account.provider_label == label)
+        .collect();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+}
+
+/// An endpoint that cannot list models is kept for the Fiote to use later; the Fiote keeps what
+/// it had, and the words say why, without starting with "Saved".
+#[tokio::test]
+async fn an_endpoint_that_lists_no_models_is_kept_and_the_fiote_keeps_its_model() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/v1/", closed.local_addr().unwrap());
+    drop(closed);
+    let label = endpoint_label(&endpoint);
+    let status = connect(&host, &record, &endpoint).await;
+    let saved = status.saved.unwrap();
+    assert!(
+        saved.starts_with(&format!(
+            "{label} is kept, but its models could not be listed: "
+        )),
+        "{saved}"
+    );
+    assert!(status.settings.enabled);
+    assert_eq!(status.settings.model, "test-model");
+    let account = status
+        .accounts
+        .iter()
+        .find(|account| account.provider_label == label)
+        .unwrap();
+    assert!(account.used_by.is_empty() && account.models.is_empty());
+    assert!(
+        host.profile_status(&record)
+            .unwrap()
+            .profiles
+            .entries
+            .iter()
+            .any(|profile| profile.name == label)
+    );
+}
+
+/// What a person reads never carries the engine's kind of error: "consequence: Enter a model
+/// name." showed after connecting. Logs keep the whole error.
+#[tokio::test]
+async fn refusals_read_without_the_engine_prefix() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let error = host
+        .handle(Request::Configure {
+            record,
+            settings: Settings {
+                enabled: true,
+                provider: fiote::config::ProviderKind("openai".into()),
+                ..Default::default()
+            },
+            api_key: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Enter a model name.");
+    let error = host.send("not-a-thread", "Hello").await.unwrap_err();
+    assert_eq!(error, "Choose a valid thread identifier.");
+    assert_eq!(
+        words(engine::EngineError::Consequence("It stopped.".into())),
+        "It stopped."
+    );
+    assert_eq!(
+        words(engine::EngineError::Forbidden(
+            "Choose an active Person".into()
+        )),
+        "Choose an active Person"
+    );
+    assert_eq!(
+        words(engine::EngineError::UnknownRecord("r-1".into())),
+        "unknown record `r-1`"
+    );
+}
+
+/// The Fiotes list shows each child under its prompt parent and says truthfully whether each is
+/// on, from its saved setting.
+#[tokio::test]
+async fn the_fiotes_list_names_each_parent_and_whether_it_is_on() {
+    let (host, _, _root, record, _) = fixture(false).await;
+    let parent = host.behavior(&record).await.unwrap().prompt_parent.unwrap();
+    let listed = |status: &Status, record: &str| {
+        status
+            .fiotes
+            .iter()
+            .find(|choice| choice.record == record)
+            .cloned()
+            .unwrap()
+    };
+    let status = host
+        .handle(Request::InspectDashboard {
+            record: record.clone(),
+        })
+        .await
+        .unwrap();
+    let choice = listed(&status, &record);
+    assert_eq!(choice.parent.as_deref(), Some(parent.as_str()));
+    assert!(choice.dashboard.unwrap().enabled);
+    assert!(listed(&status, &parent).parent.as_deref() != Some(record.as_str()));
+    let mut settings = host.load(&record).unwrap().unwrap().settings;
+    settings.enabled = false;
+    configure(&host, &record, settings).await;
+    let status = host
+        .handle(Request::InspectDashboard {
+            record: record.clone(),
+        })
+        .await
+        .unwrap();
+    let dashboard = listed(&status, &record).dashboard.unwrap();
+    assert!(!dashboard.enabled && !dashboard.ready);
+    let wire = serde_json::to_value(listed(&status, &record)).unwrap();
+    assert_eq!(wire["parent"], parent.as_str());
+    assert_eq!(wire["dashboard"]["enabled"], false);
+}

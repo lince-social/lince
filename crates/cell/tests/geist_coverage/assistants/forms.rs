@@ -57,6 +57,7 @@ pub(super) fn samples() -> Vec<(&'static str,Value)> {
         json!({"AskAgain":{"thread":"thread","fiote":"agent"}}),
         json!("Accounts"),
         json!({"UseAccount":{"record":"agent","account":"local:default:http://127.0.0.1:1/:","model":"fixture"}}),
+        json!({"Connect":{"record":"agent","provider":"openai","auth_method":"none","endpoint":"http://127.0.0.1:1/v1/","api_key":null}}),
         json!({"AccountModel":{"account":"local:default:http://127.0.0.1:1/:","model":"fixture","favorite":true,"default":false}}),
         json!("StopAll"),
         json!({"ThreadList":{"query":{"search":"","offset":0,"limit":8}}}),

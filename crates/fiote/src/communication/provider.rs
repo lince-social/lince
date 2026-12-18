@@ -214,8 +214,58 @@ pub trait Provider: Send + Sync {
 
 pub struct GenaiProvider {
     client: genai::Client,
+    /// The connection the model list is read through: the model library's own keeps only
+    /// identifiers.
+    http: reqwest::Client,
     target: genai::ServiceTarget,
     budget: usize,
+}
+
+/// The most bytes a model list may take.
+const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
+
+/// A model list in OpenAI's shape (`data[]`, each with an `id`) as models, each named by its
+/// `display_name` or `name` when the service gives one, else by its identifier. A context window
+/// it states in tokens (`context_length` or `context_window`) becomes a context limit, as the
+/// ChatGPT catalog's does.
+pub fn listed_models(value: &Value) -> Result<Vec<Model>, String> {
+    let items = value["data"]
+        .as_array()
+        .ok_or("The endpoint returned no model list.")?;
+    if items.len() > 4096 {
+        return Err("The model catalog exceeds its limits.".into());
+    }
+    items
+        .iter()
+        .map(|item| -> Result<Model, String> {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control))
+                .ok_or("The endpoint listed an invalid model identifier.")?;
+            let name = ["display_name", "name"]
+                .iter()
+                .filter_map(|field| item[*field].as_str())
+                .map(str::trim)
+                .find(|name| !name.is_empty() && !name.chars().any(char::is_control))
+                .unwrap_or(id);
+            let context_budget_bytes = item["context_length"]
+                .as_u64()
+                .or_else(|| item["context_window"].as_u64())
+                .filter(|tokens| *tokens >= 4096)
+                .map(|tokens| {
+                    tokens
+                        .saturating_mul(3)
+                        .min(crate::runtime::MAX_CONTEXT_BYTES as u64) as usize
+                });
+            Ok(Model {
+                id: id.into(),
+                name: name.chars().take(256).collect(),
+                reasoning: Vec::new(),
+                fast: false,
+                context_budget_bytes,
+            })
+        })
+        .collect()
 }
 
 impl GenaiProvider {
@@ -241,6 +291,60 @@ impl GenaiProvider {
         Ok(models)
     }
 
+    /// The models the endpoint lists, with the human names the model library drops. A service
+    /// that lists them in OpenAI's shape is asked here, `GET …/models` with the account's key when
+    /// it has one (Anthropic's takes it as `x-api-key`); any other is listed through the model
+    /// library and named by its identifiers.
+    async fn named_models(&self) -> Result<Vec<Model>, String> {
+        use genai::adapter::AdapterKind::*;
+        let key = self
+            .target
+            .auth
+            .single_key_value()
+            .ok()
+            .filter(|key| !key.is_empty());
+        let request = self
+            .http
+            .get(format!("{}models", self.target.endpoint.base_url()));
+        let request = match self.target.model.adapter_kind {
+            Anthropic => {
+                let request = request.header("anthropic-version", "2023-06-01");
+                match key {
+                    Some(key) => {
+                        let mut value = reqwest::header::HeaderValue::from_str(&key)
+                            .map_err(|_| "The saved key cannot be sent to this provider.")?;
+                        value.set_sensitive(true);
+                        request.header("x-api-key", value)
+                    }
+                    None => request,
+                }
+            }
+            OpenAI | OpenAIResp | Fireworks | Together | Groq | Aihubmix | Mimo | Moonshot
+            | Nebius | Xai | DeepSeek | Zai | BigModel | GithubCopilot | OpenCodeGo
+            | OpenRouter => match key {
+                Some(key) => request.bearer_auth(key),
+                None => request,
+            },
+            _ => {
+                return self.check_models().await.map(|models| {
+                    models
+                        .into_iter()
+                        .map(|id| Model {
+                            name: id.clone(),
+                            id,
+                            reasoning: Vec::new(),
+                            fast: false,
+                            context_budget_bytes: None,
+                        })
+                        .collect()
+                });
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), read_list(request))
+            .await
+            .map_err(|_| "Model discovery timed out.".to_string())?
+    }
+
     pub fn new(settings: &Settings, key: &Secret) -> Result<Self, String> {
         let adapter = genai::adapter::AdapterKind::from_lower_str(&settings.provider.0)
             .ok_or("This provider adapter is unavailable.")?;
@@ -254,7 +358,8 @@ impl GenaiProvider {
             budget: settings
                 .context_budget_bytes
                 .unwrap_or(crate::runtime::MAX_CONTEXT_BYTES),
-            client: genai::Client::builder().with_reqwest(http).build(),
+            client: genai::Client::builder().with_reqwest(http.clone()).build(),
+            http,
             target: genai::ServiceTarget {
                 endpoint: genai::resolver::Endpoint::from_owned(settings.endpoint.clone()),
                 auth: genai::resolver::AuthData::from_single(key.0.clone()),
@@ -262,6 +367,63 @@ impl GenaiProvider {
             },
         })
     }
+}
+
+/// The words for a request the provider refused for its sign-in, HTTP 401 or 403, which a
+/// failed reply's repair reads (`config::Failure`); `None` for any other failure.
+fn refused(error: &genai::Error) -> Option<String> {
+    let status = match error {
+        genai::Error::WebModelCall { webc_error, .. }
+        | genai::Error::WebAdapterCall { webc_error, .. } => match webc_error {
+            genai::webc::Error::ResponseFailedStatus { status, .. } => status.as_u16(),
+            _ => return None,
+        },
+        genai::Error::HttpError { status, .. } => status.as_u16(),
+        // A stream refused at its start carries the HTTP error inside.
+        genai::Error::WebStream { error, cause, .. } => {
+            if let Some(inner) = error.downcast_ref::<genai::Error>() {
+                return refused(inner);
+            }
+            if cause.contains("Status: 401") {
+                401
+            } else if cause.contains("Status: 403") {
+                403
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    match status {
+        401 => Some("Authentication failed. Reconnect this account. (HTTP 401)".into()),
+        403 => Some("The account or workspace does not authorize this request. (HTTP 403)".into()),
+        _ => None,
+    }
+}
+
+/// The models a `GET …/models` lists, read up to [`MAX_LIST_BYTES`].
+async fn read_list(request: reqwest::RequestBuilder) -> Result<Vec<Model>, String> {
+    let response = request
+        .send()
+        .await
+        .map_err(|_| "This connection could not list models; check its endpoint.")?;
+    let status = response.status();
+    let mut bytes = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| "The model list was interrupted.")?;
+        if bytes.len() + chunk.len() > MAX_LIST_BYTES {
+            return Err("The model catalog exceeds its limits.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !status.is_success() {
+        let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        return Err(super::native::http_error(status, &value));
+    }
+    let value: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "The endpoint returned an invalid model list.")?;
+    listed_models(&value)
 }
 
 fn message(value: &Message) -> Result<ChatMessage, String> {
@@ -364,18 +526,7 @@ impl Provider for GenaiProvider {
         self.budget
     }
     async fn models(&self) -> Result<Vec<Model>, String> {
-        self.check_models().await.map(|models| {
-            models
-                .into_iter()
-                .map(|id| Model {
-                    name: id.clone(),
-                    id,
-                    reasoning: Vec::new(),
-                    fast: false,
-                    context_budget_bytes: None,
-                })
-                .collect()
-        })
+        self.named_models().await
     }
     fn validate_content(&self, content: &[nucleus::message::MessagePart]) -> Result<(), String> {
         nucleus::message::validate(content)?;
@@ -446,7 +597,7 @@ impl Provider for GenaiProvider {
             options = options.with_seed(seed);
         }
         let response = self.client.exec_chat(self.target.clone(), request, Some(&options)).await
-            .map_err(|_| "Provider request failed. Check the endpoint, model, API key and provider availability.".to_string())?;
+            .map_err(|error| refused(&error).unwrap_or_else(|| "Provider request failed. Check the endpoint, model, API key and provider availability.".to_string()))?;
         if matches!(
             response.stop_reason,
             Some(StopReason::MaxTokens(_) | StopReason::ContentFilter(_) | StopReason::Other(_))
@@ -521,7 +672,11 @@ impl Provider for GenaiProvider {
             .client
             .exec_chat_stream(self.target.clone(), request, Some(&options))
             .await
-            .map_err(|_| "Provider request failed. Check the endpoint, model and credentials.")?
+            .map_err(|error| {
+                refused(&error).unwrap_or_else(|| {
+                    "Provider request failed. Check the endpoint, model and credentials.".into()
+                })
+            })?
             .stream;
         let mut text = String::new();
         let mut dirty = false;
@@ -596,7 +751,13 @@ impl Provider for GenaiProvider {
                     });
                 }
                 Some(Ok(_)) => {}
-                Some(Err(_)) | None => {
+                Some(Err(error)) => {
+                    output.update(&text).await?;
+                    return Err(refused(&error).unwrap_or_else(|| {
+                        "The provider stream was interrupted before completion.".into()
+                    }));
+                }
+                None => {
                     output.update(&text).await?;
                     return Err("The provider stream was interrupted before completion.".into());
                 }

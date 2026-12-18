@@ -2,7 +2,9 @@
 //! waiting, stopping and asking again, the sidebar's list, new threads and writing.
 
 use super::*;
-use fiote::config::{Activity, ParticipantKind, Recipient, ThreadQuery, ThreadRow};
+use fiote::config::{
+    Activity, Failure, ParticipantKind, Recipient, Repair, ThreadList, ThreadQuery, ThreadRow,
+};
 
 pub(super) fn always(id: &str) -> Recipient {
     Recipient {
@@ -362,6 +364,24 @@ async fn a_failed_participant_is_asked_again_alone() {
         .unwrap();
     assert_eq!(failed.activity, Activity::Failed);
     assert_eq!(failed.kind, ParticipantKind::Fiote);
+    // Why, in plain words, and what mends it: here, signing in.
+    assert_eq!(
+        failed.failure,
+        Some(Failure {
+            reason: "It isn't signed in.".into(),
+            repair: Repair::SignIn,
+        })
+    );
+    let wire = serde_json::to_value(failed).unwrap();
+    assert_eq!(wire["failure"]["repair"], "sign-in");
+    // Whoever answered has no failure.
+    assert!(
+        listed
+            .participants
+            .iter()
+            .filter(|participant| participant.id != research)
+            .all(|participant| participant.failure.is_none())
+    );
     assert!(
         listed.words.ends_with("couldn't answer"),
         "{}",
@@ -625,6 +645,115 @@ async fn the_list_orders_pins_first_searches_titles_and_sources_and_marks_unread
     settle(&host).await;
     let rows = list(&host, ThreadQuery::default()).await;
     assert!(row(&rows, &thread).unread, "a new reply is unread again");
+}
+
+/// The sidebar's Protein and this-workspace filters keep the threads whose source Record the
+/// Protein selects, or that is placed in the workspace, or both; the list names the Proteins it
+/// can filter by.
+#[tokio::test]
+async fn the_list_keeps_the_threads_a_protein_or_the_workspace_selects() {
+    let (host, _, _root, design, _) = fixture(false).await;
+    let mut sources = Vec::new();
+    let mut threads = Vec::new();
+    for head in ["Groceries", "Garden"] {
+        let source = host
+            .engine
+            .act(
+                Action::CreateRecord {
+                    slug: None,
+                    kind: RecordKind::Plain,
+                    head: head.into(),
+                    body: String::new(),
+                    quantity: 0.0,
+                },
+                None,
+            )
+            .await
+            .unwrap()
+            .created
+            .unwrap();
+        let thread = host
+            .handle(Request::NewThread {
+                source: Some(source.clone()),
+                title: format!("{head} plans"),
+                recipients: vec![always(&design)],
+                choices: Vec::new(),
+            })
+            .await
+            .unwrap()
+            .opened_thread
+            .unwrap();
+        sources.push(source);
+        threads.push(thread);
+    }
+    let groceries = sources[0].clone();
+    let protein = host
+        .engine
+        .act(
+            Action::SaveProtein {
+                slug: "threads.groceries".into(),
+                head: "Groceries only".into(),
+                ast: json!({"source":"record","where":[{"all":[{"uid_eq":groceries}]}]}),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let ask = |query: ThreadQuery| {
+        let host = host.clone();
+        async move {
+            host.handle(Request::ThreadList { query })
+                .await
+                .map(|status| status.thread_list.unwrap())
+        }
+    };
+    let all = ask(ThreadQuery::default()).await.unwrap();
+    assert!(
+        all.proteins
+            .iter()
+            .any(|choice| choice.id == protein && choice.title == "Groceries only"),
+        "{:?}",
+        all.proteins
+    );
+    let kept = |list: &ThreadList| -> Vec<String> {
+        list.rows
+            .iter()
+            .map(|row| row.thread.clone())
+            .filter(|thread| threads.contains(thread))
+            .collect()
+    };
+    assert_eq!(kept(&all).len(), 2);
+    let by_protein = ask(ThreadQuery {
+        protein: Some(protein.clone()),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(kept(&by_protein), [threads[0].clone()]);
+    assert_eq!(by_protein.total, 1);
+    let here = ask(ThreadQuery {
+        workspace: Some(vec![sources[1].clone()]),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(kept(&here), [threads[1].clone()]);
+    let both = ask(ThreadQuery {
+        protein: Some(protein),
+        workspace: Some(vec![sources[1].clone()]),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    assert!(both.rows.is_empty());
+    let unknown = ask(ThreadQuery {
+        protein: Some(sources[0].clone()),
+        ..Default::default()
+    })
+    .await;
+    assert_eq!(unknown.unwrap_err(), "Choose a Protein to filter by.");
 }
 
 #[tokio::test]

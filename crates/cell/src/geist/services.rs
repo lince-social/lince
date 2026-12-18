@@ -131,6 +131,7 @@ fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
                 Fiote::AgentPermission { .. } | Fiote::AgentQuestionAnswer { .. } =>
                     return Err("Answer the outstanding question or permission request directly in the owner session".into()),
                 Fiote::Configure { api_key: Some(_), .. }
+                | Fiote::Connect { api_key: Some(_), .. }
                 | Fiote::Connections { request: Connection::Select { api_key: Some(_), .. }, .. } =>
                     return Err("Store credentials directly with the local provider".into()),
                 Fiote::Connections { request: Connection::Save { profile: ::fiote::connection::Profile {

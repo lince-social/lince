@@ -140,6 +140,107 @@ pub struct Participant {
     pub tint: u8,
     #[serde(default)]
     pub activity: Activity,
+    /// Why their latest reply failed and what mends it, when [`Self::activity`] is
+    /// [`Activity::Failed`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
+}
+
+/// Why a Fiote's reply failed, in plain words, and what mends it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    /// One sentence: "Its sign-in expired."
+    pub reason: String,
+    pub repair: Repair,
+}
+
+/// What mends a failed reply: signing in again, or asking again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Repair {
+    SignIn,
+    Retry,
+}
+
+/// The words a failed reply ends with, before its error: a model's, an agent program's and one
+/// that could not start.
+const FAILED: [&str; 3] = [
+    "Fiote stopped: ",
+    "Fiote could not answer: ",
+    "Fiote could not start: ",
+];
+
+impl Failure {
+    /// The failure a failed reply's text tells: the error after its last "Fiote stopped: " or
+    /// like words, else its last paragraph. An expired or refused sign-in, or a missing one,
+    /// is mended by signing in; anything else by asking again, and its reason is the error's own
+    /// first sentence.
+    pub fn of_reply(body: &str) -> Self {
+        let error = FAILED
+            .iter()
+            .filter_map(|marker| body.rfind(marker).map(|at| at + marker.len()))
+            .max()
+            .map_or_else(
+                || body.trim().rsplit("\n\n").next().unwrap_or_default(),
+                |at| &body[at..],
+            )
+            .trim();
+        let lower = error.to_lowercase();
+        let any = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+        if any(&[
+            "authentication failed",
+            "session expired",
+            "expired or was revoked",
+            "token expired",
+            "token has expired",
+            "credential is invalid",
+            "sign in again",
+            "sign in from lince again",
+            "reconnect this account",
+            "(http 401",
+        ]) {
+            return Self {
+                reason: "Its sign-in expired.".into(),
+                repair: Repair::SignIn,
+            };
+        }
+        if any(&[
+            "save an api key",
+            "browser login",
+            "sign in to ",
+            "authentication required",
+        ]) {
+            return Self {
+                reason: "It isn't signed in.".into(),
+                repair: Repair::SignIn,
+            };
+        }
+        if any(&["does not authorize", "(http 403"]) {
+            return Self {
+                reason: "Its account isn't allowed to do this.".into(),
+                repair: Repair::SignIn,
+            };
+        }
+        let first = error
+            .split_inclusive(". ")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let mut reason: String = first.chars().take(200).collect();
+        if reason.is_empty() {
+            reason = "Its reply was interrupted.".into();
+        } else if !reason.ends_with(['.', '!', '?']) {
+            reason.push('.');
+        }
+        Self {
+            reason,
+            repair: Repair::Retry,
+        }
+    }
 }
 
 /// How a recipient takes the local person's messages in one thread.
@@ -190,10 +291,25 @@ pub struct ThreadQuery {
     /// Only threads that are open work: something is running, waiting or needs you.
     #[serde(default)]
     pub open_work: bool,
+    /// Only threads whose source Record this saved Protein selects: one of
+    /// [`ThreadList::proteins`].
+    #[serde(default)]
+    pub protein: Option<String>,
+    /// Only threads whose source Record is one of these: the Records placed in the workspace
+    /// the person is in, which the interface knows and the Cell does not.
+    #[serde(default)]
+    pub workspace: Option<Vec<String>>,
     #[serde(default)]
     pub offset: usize,
     #[serde(default)]
     pub limit: usize,
+}
+
+/// A saved Protein the thread list can filter by: one that selects Records.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProteinChoice {
+    pub id: String,
+    pub title: String,
 }
 
 /// One row of the sidebar.
@@ -255,6 +371,9 @@ pub struct ThreadList {
     /// The local person's participant id: the author of their own messages.
     #[serde(default)]
     pub me: Option<String>,
+    /// The saved Proteins [`ThreadQuery::protein`] can name, by title.
+    #[serde(default)]
+    pub proteins: Vec<ProteinChoice>,
 }
 
 /// The two characters and tint of a face without a picture.
@@ -290,6 +409,52 @@ pub fn face(id: &str, name: &str) -> (String, u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_reply_says_why_and_what_mends_it() {
+        let failure = |body: &str| Failure::of_reply(body);
+        let expired = failure(
+            "Half a sentence\n\nFiote stopped: Authentication failed. Reconnect this account. (HTTP 401, invalid_api_key)",
+        );
+        assert_eq!(
+            expired,
+            Failure {
+                reason: "Its sign-in expired.".into(),
+                repair: Repair::SignIn
+            }
+        );
+        assert_eq!(
+            failure("Fiote stopped: The ChatGPT session expired or was revoked. Continue with ChatGPT again.").repair,
+            Repair::SignIn
+        );
+        let missing = failure("Fiote could not start: Save an API key for this connection.");
+        assert_eq!(missing.reason, "It isn't signed in.");
+        assert_eq!(missing.repair, Repair::SignIn);
+        let limited = failure(
+            "Fiote stopped: The provider is rate limited. Retry later. (HTTP 429, rate_limit)",
+        );
+        assert_eq!(limited.reason, "The provider is rate limited.");
+        assert_eq!(limited.repair, Repair::Retry);
+        assert_eq!(
+            failure("Fiote could not answer: the model refused").reason,
+            "the model refused."
+        );
+        assert_eq!(failure("").reason, "Its reply was interrupted.");
+        let refused = failure(
+            "Fiote stopped: The account or workspace does not authorize this request. (HTTP 403)",
+        );
+        assert_eq!(refused.reason, "Its account isn't allowed to do this.");
+        assert_eq!(refused.repair, Repair::SignIn);
+        // The wire spells the repair as the Castle reads it.
+        assert_eq!(
+            serde_json::to_value(&expired).unwrap(),
+            serde_json::json!({"reason":"Its sign-in expired.","repair":"sign-in"})
+        );
+        assert_eq!(
+            serde_json::to_value(Repair::Retry).unwrap(),
+            serde_json::json!("retry")
+        );
+    }
 
     #[test]
     fn faces_take_two_initials_then_two_letters_then_the_hash() {

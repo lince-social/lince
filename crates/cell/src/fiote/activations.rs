@@ -11,7 +11,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     /// Settles finished activations and starts queued ones; whether any is running or was started
@@ -109,7 +109,7 @@ impl Host {
                     }
                 }
                 if let Err(error) = allowed {
-                    store::sqlx::query("UPDATE fiote_activation SET state = 'refused', detail = ? WHERE request_id = ?").bind(error.to_string()).bind(&row.1).execute(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
+                    store::sqlx::query("UPDATE fiote_activation SET state = 'refused', detail = ? WHERE request_id = ?").bind(words(error)).bind(&row.1).execute(&self.engine.store.pool).await.map_err(|e| e.to_string())?;
                 } else {
                     valid.push(row);
                 }

@@ -81,6 +81,7 @@ pub fn arguments() -> &'static Value {
             "AskAgain" => AskAgain {thread:String, fiote:String},
             "Accounts" => Accounts,
             "UseAccount" => UseAccount {record:String, account:String, model:String},
+            "Connect" => Connect {record:String, provider:String, auth_method:String, endpoint:String, api_key:Option<Secret>},
             "AccountModel" => AccountModel {account:String, model:String, favorite:Option<bool>, default:bool},
             "StopAll" => StopAll,
             "ThreadList" => ThreadList {query:ThreadQuery},

@@ -33,7 +33,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     async fn open_tools_inner(&self, record: &str, thread: &str) -> Result<(), String> {
@@ -135,7 +135,7 @@ impl Host {
                 })
             })
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(words)?;
         let instructions = self.session_instructions(record, thread).await?;
         let native = transport::Session::local(
             self.engine.clone(),

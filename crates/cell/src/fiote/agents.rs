@@ -266,7 +266,7 @@ impl acp::Output for Output<'_> {
                 target: uid, namespace: "lince.message-content".into(),
                 fds: json!({"parts":nucleus::message::describe(&parts).map_err(engine::EngineError::Consequence)?}),
             }, None).await
-        }).await.map_err(|error| error.to_string())?;
+        }).await.map_err(words)?;
         Ok(())
     }
 
@@ -352,7 +352,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     async fn configure_agent_inner(

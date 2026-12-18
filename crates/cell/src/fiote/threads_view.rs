@@ -7,8 +7,8 @@
 
 use super::*;
 use fiote::config::{
-    Activity, Participant, ParticipantKind, Recipient, ThreadChoice, ThreadList, ThreadQuery,
-    ThreadRow, face,
+    Activity, Failure, Participant, ParticipantKind, ProteinChoice, Recipient, ThreadChoice,
+    ThreadList, ThreadQuery, ThreadRow, face,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +24,10 @@ const SCAN: usize = 1000;
 const SENT: usize = 256;
 /// The most recipients and choices one thread keeps.
 const PEOPLE: usize = 64;
+/// The most saved Proteins the list offers to filter by.
+const PROTEINS: usize = 200;
+/// The most Records a workspace filter names.
+const PLACED: usize = 10_000;
 /// The presence session that says the local person is writing.
 const WRITER: &str = "fiote-writing";
 
@@ -188,6 +192,8 @@ struct Someone {
     activity: Activity,
     /// When their reply was stopped, for the row's words.
     stopped_at: Option<String>,
+    /// Their latest reply, when it failed: its words say why.
+    failed: Option<String>,
 }
 
 impl Host {
@@ -354,6 +360,12 @@ impl Host {
         }
         let with = serde_json::to_string(&with).map_err(|e| e.to_string())?;
         let live = serde_json::to_string(&context.live.threads()).map_err(|e| e.to_string())?;
+        // One thread's row is read without the filters the sidebar offers.
+        let proteins = match only {
+            None => self.protein_choices().await?,
+            Some(_) => Vec::new(),
+        };
+        let kept = self.sources_kept(&query, &proteins).await?;
         let (fetch, offset) = if query.open_work {
             (SCAN, 0)
         } else {
@@ -369,6 +381,7 @@ impl Host {
                 &with,
                 &live,
                 only,
+                kept.as_deref(),
                 fetch,
                 offset,
             )
@@ -385,6 +398,7 @@ impl Host {
                     &with,
                     &live,
                     only,
+                    kept.as_deref(),
                     1,
                     0,
                 )
@@ -406,7 +420,66 @@ impl Host {
             rows,
             total,
             me: Some(context.local.uid),
+            proteins,
         })
+    }
+
+    /// The saved Proteins the list can filter by: those that select Records, by title.
+    async fn protein_choices(&self) -> Result<Vec<ProteinChoice>, String> {
+        let rows: Vec<(String, String)> = store::sqlx::query_as(
+            "SELECT r.uid, r.head FROM record r
+               JOIN record_extension e ON e.record_uid = r.uid AND e.namespace = 'lince.protein'
+              WHERE r.kind = 'protein' AND r.deleted_at IS NULL
+                AND r.quantity_mantissa != '0' AND r.quantity_mantissa NOT LIKE '-%'
+                AND json_extract(e.fds, '$.source') = 'record'
+              ORDER BY r.head, r.uid LIMIT ?",
+        )
+        .bind(i64::try_from(PROTEINS).unwrap_or(i64::MAX))
+        .fetch_all(&self.engine.store.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, title)| ProteinChoice { id, title })
+            .collect())
+    }
+
+    /// The source Records `query` keeps, as a JSON array, when it names a Protein or a
+    /// workspace: those the Protein selects that are also placed in the workspace. `None` keeps
+    /// every thread. The Protein reads as the local interface's own selections do: this Cell's
+    /// Fiote service is its owner's.
+    async fn sources_kept(
+        &self,
+        query: &ThreadQuery,
+        proteins: &[ProteinChoice],
+    ) -> Result<Option<String>, String> {
+        let mut kept: Option<BTreeSet<String>> = None;
+        if let Some(chosen) = &query.protein {
+            if !proteins.iter().any(|choice| &choice.id == chosen) {
+                return Err("Choose a Protein to filter by.".into());
+            }
+            let rows = protein::execute_saved(&self.engine.store, chosen, None)
+                .await
+                .map_err(|error| error.to_string())?;
+            kept = Some(
+                rows.iter()
+                    .filter_map(|row| row["uid"].as_str())
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
+        if let Some(placed) = &query.workspace {
+            if placed.len() > PLACED {
+                return Err("A workspace filter names at most 10,000 Records.".into());
+            }
+            let placed: BTreeSet<String> = placed.iter().cloned().collect();
+            kept = Some(match kept {
+                Some(kept) => kept.intersection(&placed).cloned().collect(),
+                None => placed,
+            });
+        }
+        kept.map(|kept| serde_json::to_string(&kept).map_err(|error| error.to_string()))
+            .transpose()
     }
 
     #[allow(
@@ -423,6 +496,7 @@ impl Host {
         with: &str,
         live: &str,
         only: Option<&str>,
+        kept: Option<&str>,
         limit: usize,
         offset: usize,
     ) -> Result<Vec<(Raw, usize)>, String> {
@@ -499,6 +573,7 @@ impl Host {
                                                       WHERE oc.record_uid = om.uid
                                                         AND oc.namespace = 'lince.message-content'
                                                         AND instr(oc.fds, '"pending"') > 0))))
+                  AND (?14 IS NULL OR th.source IN (SELECT value FROM json_each(?14)))
                 ORDER BY pinned DESC, activity DESC, th.uid DESC
                 LIMIT ?11 OFFSET ?12"#,
         )
@@ -515,6 +590,7 @@ impl Host {
         .bind(i64::try_from(limit).unwrap_or(i64::MAX))
         .bind(i64::try_from(offset).unwrap_or(i64::MAX))
         .bind(only)
+        .bind(kept)
         .fetch_all(&self.engine.store.pool)
         .await
         .map_err(|error| error.to_string())?;
@@ -713,6 +789,7 @@ impl Host {
                 at: Some(at.clone()),
                 activity: Activity::Rest,
                 stopped_at: None,
+                failed: None,
             })
             .collect();
         let live = &context.live;
@@ -759,6 +836,7 @@ impl Host {
                     at: None,
                     activity,
                     stopped_at: None,
+                    failed: None,
                 }),
             }
         }
@@ -775,6 +853,7 @@ impl Host {
             {
                 if *stopped == 0 {
                     someone.activity = someone.activity.min(Activity::Failed);
+                    someone.failed = Some(uid.clone());
                 } else if raw.last.as_ref() == Some(uid) {
                     someone.activity = someone.activity.min(Activity::Stopped);
                     someone.stopped_at = someone.at.clone();
@@ -859,6 +938,20 @@ impl Host {
         let mut participants = Vec::with_capacity(people.len());
         for someone in people {
             let (initials, tint) = face(&someone.id, &someone.name);
+            // A failed reply's last words say why, and what mends it.
+            let failure = match someone.failed.as_deref() {
+                Some(reply) if someone.activity == Activity::Failed => {
+                    let body: Option<String> = store::sqlx::query_scalar(
+                        "SELECT substr(body, -2000) FROM record WHERE uid = ?",
+                    )
+                    .bind(reply)
+                    .fetch_optional(pool)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                    body.map(|body| Failure::of_reply(&body))
+                }
+                _ => None,
+            };
             let picture = if someone.fiote {
                 context.pictures.get(&someone.id).cloned()
             } else {
@@ -876,6 +969,7 @@ impl Host {
                 initials,
                 tint,
                 activity: someone.activity,
+                failure,
             });
         }
         // Fiotes answering each other, while one of them works or waits here.

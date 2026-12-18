@@ -134,9 +134,33 @@ impl Host {
         if rows.len() > 10_000 {
             return Err("Fiote discovery supports up to 10,000 Fiotes. Narrow the local hierarchy before using assistant discovery.".into());
         }
+        // Each Fiote's prompt parent, read at once, when it is one of these Fiotes.
+        let mut parents = match store::vocabulary::feature_read(&self.engine.store.pool, "ancestry")
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            Some(predicate) => {
+                let records: Vec<&str> = rows.iter().map(|(record, _)| record.as_str()).collect();
+                store::assertions::object_uids_from_subjects(
+                    &self.engine.store.pool,
+                    &records,
+                    &predicate,
+                )
+                .await
+                .map_err(|e| e.to_string())?
+            }
+            None => HashMap::new(),
+        };
+        let listed: std::collections::HashSet<String> =
+            rows.iter().map(|(record, _)| record.clone()).collect();
         Ok(rows
             .into_iter()
             .map(|(record, title)| FioteChoice {
+                parent: parents
+                    .remove(&record)
+                    .filter(|parents| parents.len() == 1)
+                    .and_then(|parents| parents.into_iter().next())
+                    .filter(|parent| listed.contains(parent)),
                 record,
                 title,
                 dashboard: None,
@@ -159,6 +183,9 @@ impl Host {
                 continue;
             };
             let mut ready = false;
+            let enabled = config
+                .as_ref()
+                .is_some_and(|config| config.settings.enabled);
             if let Some(config) = &config
                 && config.settings.enabled
             {
@@ -203,6 +230,7 @@ impl Host {
                 ready,
                 model,
                 working: working.contains(&choice.record),
+                enabled,
             });
         }
         Ok(status)
@@ -216,7 +244,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     async fn prepare_inner(&self, record: &str) -> Result<(), String> {
@@ -331,7 +359,7 @@ impl Host {
                     })
             })
             .await
-            .map_err(|error| error.to_string())
+            .map_err(words)
     }
 
     async fn seed_development(&self, root: &str) -> Result<(), String> {
@@ -445,7 +473,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     async fn refresh_instructions_inner(&self, record: &str, thread: &str) -> Result<(), String> {

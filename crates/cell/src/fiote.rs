@@ -333,7 +333,7 @@ impl Host {
                         body: if row.body.is_empty() { note.into() } else { format!("{}\n\n{note}", row.body) },
                         state: MessageState::Interrupted,
                     }, None).await
-                }).await.map_err(|e| e.to_string())?;
+                }).await.map_err(words)?;
                 std::fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
             }
         }
@@ -489,7 +489,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     /// Validates and stores every field of `record`'s settings, whether it is on or off. Off only
@@ -795,6 +795,18 @@ fn save(path: &Path, value: &impl Serialize) -> Result<(), String> {
     Ok(())
 }
 
+/// An engine error in the words a person reads. What the Fiote refused, or the engine forbade or
+/// found in conflict, is already a sentence; its kind ("consequence: …") is for logs, which keep
+/// the whole error. Any other error keeps its kind.
+fn words(error: engine::EngineError) -> String {
+    match error {
+        engine::EngineError::Consequence(message)
+        | engine::EngineError::Forbidden(message)
+        | engine::EngineError::Conflict { message, .. } => message,
+        other => other.to_string(),
+    }
+}
+
 #[async_trait::async_trait]
 impl Service for Host {
     async fn discover(
@@ -883,6 +895,26 @@ impl Service for Host {
                 status.saved = Some(self.applies(&record, saved).await);
                 return Ok(status);
             }
+            Request::Connect {
+                record,
+                provider,
+                auth_method,
+                endpoint,
+                api_key,
+            } => {
+                let saved = self
+                    .connect_account(&record, &provider, &auth_method, &endpoint, api_key)
+                    .await?;
+                let mut status = self.status(&record).await?;
+                status.accounts = self.accounts().await?;
+                // Only a model the Fiote took applies from its next reply.
+                status.saved = Some(if saved.starts_with("Saved") {
+                    self.applies(&record, saved).await
+                } else {
+                    saved
+                });
+                return Ok(status);
+            }
             Request::AccountModel {
                 account,
                 model,
@@ -947,7 +979,7 @@ impl Service for Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|error| error.to_string())
+            .map_err(words)
     }
     async fn send_content(
         &self,
@@ -962,7 +994,7 @@ impl Service for Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|error| error.to_string())
+            .map_err(words)
     }
 }
 
@@ -1003,6 +1035,7 @@ impl Host {
             | Request::ThreadList { .. }
             | Request::Accounts
             | Request::UseAccount { .. }
+            | Request::Connect { .. }
             | Request::AccountModel { .. }
             | Request::StopAll
             | Request::ThreadMark { .. }
@@ -1835,7 +1868,7 @@ impl Host {
             self.credentials
                 .key(&credentials::slot(&config.settings))
                 .await?
-                .ok_or("Use /login to configure this provider.")?
+                .ok_or("Sign in to this Fiote's account before it can answer.")?
         };
         let adapter = driver.map(|driver| {
             Arc::new(fiote::driver::DriverProvider::new(

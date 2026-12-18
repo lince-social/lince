@@ -178,7 +178,10 @@ impl Catalog {
             .ok_or_else(|| "Choose an available login method.".into())
     }
 
-    pub fn validate(&self, settings: &mut Settings) -> Result<(), String> {
+    /// Validates what an account is: its provider, sign-in method and endpoint, taking the
+    /// provider's first method and own endpoint when none is given. An account needs no model:
+    /// its models are listed after it is connected, and each Fiote chooses one.
+    pub fn validate_account(&self, settings: &mut Settings) -> Result<(), String> {
         let descriptor = self.descriptor(&settings.provider)?;
         if settings.auth_method.is_empty() {
             settings.auth_method = descriptor.auth_methods[0].id.clone();
@@ -190,10 +193,28 @@ impl Catalog {
         if descriptor.endpoint.is_empty() && !settings.endpoint.is_empty() {
             return Err("This adapter manages its own endpoint.".into());
         }
-        if settings.model.trim().is_empty() && !descriptor.model_optional {
+        settings.validate()
+    }
+
+    /// Validates a Fiote's settings: its account, as [`Self::validate_account`] does, and the
+    /// model it answers with, which a provider whose model is optional may leave empty.
+    pub fn validate(&self, settings: &mut Settings) -> Result<(), String> {
+        self.validate_account(settings)?;
+        if settings.model.is_empty() && !self.descriptor(&settings.provider)?.model_optional {
             return Err("Enter a model name.".into());
         }
-        settings.validate()
+        Ok(())
+    }
+
+    /// Whether `settings` reach a service of the person's choosing rather than the provider's
+    /// own endpoint: a custom endpoint that speaks the provider's protocol.
+    pub fn custom_endpoint(&self, settings: &Settings) -> bool {
+        self.descriptor(&settings.provider).is_ok_and(|descriptor| {
+            !settings.endpoint.is_empty()
+                && !descriptor.endpoint.is_empty()
+                && settings.endpoint.trim_end_matches('/')
+                    != descriptor.endpoint.trim_end_matches('/')
+        })
     }
 
     pub fn driver(&self, id: &ProviderKind) -> Option<&Driver> {

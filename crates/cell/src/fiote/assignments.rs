@@ -96,7 +96,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|e| e.to_string())
+            .map_err(words)
     }
 
     /// Takes new assignments from the facts after the cursor and moves the queue on; whether work

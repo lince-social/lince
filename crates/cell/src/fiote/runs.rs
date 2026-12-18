@@ -303,7 +303,7 @@ impl Host {
                     .map_err(engine::EngineError::Consequence)
             })
             .await
-            .map_err(|error| error.to_string())
+            .map_err(words)
     }
 
     async fn ask_again_inner(&self, thread: &str, fiote: &str) -> Result<(), String> {

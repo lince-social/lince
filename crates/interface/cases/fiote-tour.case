@@ -126,13 +126,13 @@ click button "Settings" in "Fiote"
 wait for button "← New thread" in "Fiote"
 click button "Providers" in "Fiote"
 wait for button "Providers" in "Fiote" selected
-# The endpoint speaks the OpenAI protocol, so its account is listed under that provider's name.
-wait for button "OpenAI" in "Fiote"
+# A custom endpoint's account is named by what it is: "Custom endpoint · host:port", never a key.
+wait for button "Custom endpoint · 127.0.0.1:*" in "Fiote"
 expect any "No key needed" in "Fiote" shown
 expect any "*used by*" in "Fiote" shown
 expect any "No provider is connected yet." in "Fiote" absent
 expect button "Sign in again" in "Fiote" absent
-click button "OpenAI" in "Fiote"
+click button "Custom endpoint · 127.0.0.1:*" in "Fiote"
 wait for button "Check" in "Fiote"
 click button "Check" in "Fiote"
 wait for button "Scripted Brisk" in "Fiote"

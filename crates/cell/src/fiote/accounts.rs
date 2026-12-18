@@ -160,7 +160,9 @@ fn masked(value: &str) -> String {
     }
 }
 
-/// The host of an endpoint, which tells two services of one provider apart.
+/// The host of an endpoint, with its port when it names one, which tells two services of one
+/// provider apart. Anything before an `@` is left out: a saved endpoint carries no credentials,
+/// and none is ever shown.
 fn host(endpoint: &str) -> String {
     endpoint
         .split_once("://")
@@ -168,7 +170,16 @@ fn host(endpoint: &str) -> String {
         .split('/')
         .next()
         .unwrap_or_default()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
         .to_owned()
+}
+
+/// What an account that reaches a custom endpoint is called: what it is and where, "Custom
+/// endpoint · 127.0.0.1:8080", whichever provider's protocol it speaks.
+fn custom_label(endpoint: &str) -> String {
+    format!("Custom endpoint · {}", host(endpoint))
 }
 
 /// The name of an agent program's executable.
@@ -244,7 +255,11 @@ impl Host {
                 account.endpoint = settings.endpoint.clone();
                 match self.catalog.descriptor(&settings.provider) {
                     Ok(descriptor) => {
-                        account.provider_label = descriptor.label.clone();
+                        account.provider_label = if self.catalog.custom_endpoint(settings) {
+                            custom_label(&settings.endpoint)
+                        } else {
+                            descriptor.label.clone()
+                        };
                         account.auth_label = descriptor
                             .auth_methods
                             .iter()
@@ -428,9 +443,12 @@ impl Host {
                 } else {
                     AccountState::Ready
                 };
+                // A custom endpoint's name already says where it is.
                 if account.hint.is_empty() {
                     account.hint = if !native && !settings.account.is_empty() {
                         masked(&settings.account)
+                    } else if self.catalog.custom_endpoint(settings) {
+                        String::new()
                     } else {
                         host(&settings.endpoint)
                     };
@@ -652,6 +670,96 @@ impl Host {
             words.push_str(note);
         }
         Ok(words)
+    }
+
+    /// Connects an account to Fiote `record`, as Settings → Providers → Add does. No model is
+    /// needed: the key, when one is given, is saved for the account; the account becomes one of
+    /// the Fiote's saved connections, so it can be checked and used; its models are listed at
+    /// once; and the Fiote takes one it offers, as [`Self::use_account`] chooses, keeping its On
+    /// or Off. Returns what was saved, in words starting with "Saved". When the account lists no
+    /// model, it stays saved, the Fiote keeps what it had, and the words say why.
+    pub(super) async fn connect_account(
+        &self,
+        record: &str,
+        provider: &str,
+        auth_method: &str,
+        endpoint: &str,
+        key: Option<Secret>,
+    ) -> Result<String, String> {
+        self.record(record).await?;
+        let mut settings = Settings {
+            provider: fiote::config::ProviderKind(provider.trim().into()),
+            auth_method: auth_method.trim().into(),
+            endpoint: endpoint.trim().into(),
+            ..Settings::default()
+        };
+        self.catalog.validate_account(&mut settings)?;
+        if fiote::communication::native::has_native_login(&settings) {
+            return Err("Continue with ChatGPT to connect this account.".into());
+        }
+        let keyless = self.catalog.method(&settings)?.kind == fiote::adapters::AuthKind::None;
+        if let Some(key) = key.filter(|key| !key.0.trim().is_empty()) {
+            if keyless {
+                return Err("This way of connecting takes no key.".into());
+            }
+            if key.0.len() > 65_536 {
+                return Err("Enter a credential of at most 64 KiB.".into());
+            }
+            self.credentials
+                .put(credentials::slot(&settings), key)
+                .await?;
+            self.assignment_wake.notify_one();
+        }
+        let connection = Connection::Model {
+            settings: settings.clone(),
+        };
+        let account = account_id(&connection);
+        let label = self.gathered(connection.clone(), "").account.provider_label;
+        let profile = {
+            let _profile_lock = self.profile_lock.lock().await;
+            let mut profiles = self.profile_status(record)?.profiles;
+            let index = match profiles
+                .entries
+                .iter()
+                .position(|profile| account_id(&profile.connection) == account)
+            {
+                Some(index) => index,
+                None if profiles.entries.len() >= MAX_PROFILES => {
+                    return Err("This Fiote keeps at most 16 connections. Remove one before adding this account.".into());
+                }
+                None => {
+                    profiles.entries.push(Profile {
+                        id: free_id(&profiles, None, &account),
+                        name: profile_name(&label),
+                        connection,
+                    });
+                    profiles.entries.len() - 1
+                }
+            };
+            profiles.validate()?;
+            save(&self.profile_path(record)?, &profiles)?;
+            profiles.entries.swap_remove(index)
+        };
+        let credential = if keyless {
+            None
+        } else {
+            self.credentials.key(&credentials::slot(&settings)).await?
+        };
+        let check =
+            fiote::communication::check::probe(&profile, &self.catalog, credential.as_ref()).await;
+        save(&self.path(record)?.with_extension("check.json"), &check)?;
+        // An account that listed no model is kept for later; any other refusal is said as is.
+        match self.use_account(record, &account, "").await {
+            Ok(words) => Ok(words),
+            Err(_) if !check.ready => Ok(format!(
+                "{label} is kept, but its models could not be listed: {}",
+                check.detail
+            )),
+            Err(_) if listed(&check).is_empty() => Ok(format!(
+                "{label} is kept, but it listed no models. Choose one on its page."
+            )),
+            Err(error) => Err(error),
+        }
     }
 
     /// Stars or unstars a model of an account, or makes it the account's default for new

@@ -246,7 +246,12 @@ fn folders(p: &Rc<Panel>, w: &mut World, part: NodeIdx, s: &Value, pick: &Folder
     let record = text(s, "record").to_owned();
     if !record.is_empty() {
         // Its own line under the answer, so the answer sits where the other sections' do.
-        let row = settings::parts::buttons(w, part);
+        // The section's last row when no error follows: drawn back to its words' line.
+        let row = if text(wd, "error").is_empty() {
+            settings::parts::last_buttons(w, part)
+        } else {
+            settings::parts::buttons(w, part)
+        };
         let (fiote, pick) = (record.clone(), pick.clone());
         p.operator_button(w, row, "Browse", move |p, w| {
             if pick.borrow().is_some()
@@ -399,6 +404,20 @@ fn choices(
                 ..Default::default()
             },
         );
+        let offered = models(accounts);
+        // Its repair on the text column, as Browse's.
+        if let Some(lacks) = lacks {
+            let row = if !own_choice && offered.is_empty() {
+                settings::parts::last_buttons(w, one)
+            } else {
+                settings::parts::buttons(w, one)
+            };
+            lacks.repairs(p, w, row, fiote, name, false);
+        }
+        // Only when it holds something: an empty line would still take the column's gap.
+        if !own_choice && offered.is_empty() {
+            continue;
+        }
         let line = w.node(
             one,
             NodeKind::Box,
@@ -408,9 +427,6 @@ fn choices(
                 .align(Align::Start, Align::Centre),
             Visual::NONE,
         );
-        if let Some(lacks) = lacks {
-            lacks.repairs(p, w, line, fiote, name, false);
-        }
         // Back to what the Fiote's own settings say: an empty choice.
         if own_choice {
             let (q, thread_id, fiote) = (p.clone(), thread.to_owned(), fiote.to_owned());
@@ -423,7 +439,6 @@ fn choices(
                 );
             });
         }
-        let offered = models(accounts);
         if offered.is_empty() {
             continue;
         }

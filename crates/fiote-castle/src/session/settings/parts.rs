@@ -29,10 +29,10 @@ use std::{
 
 /// Secondary ink: the frame's, Ink mixed into the Castle's ground.
 pub(in crate::session) const SECONDARY: u32 = crate::session::SECONDARY;
-/// A field's placeholder: a step fainter than secondary words, so an empty field never reads as
-/// typed (secondary is close to Ink in the dark presets), and still 4.5:1 on the page in every
-/// preset (Comfy Pink's is the lowest, 5.1).
-pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 12);
+/// A field's placeholder: two thirds of the way to Ink, well apart from typed text (Ink) so an
+/// empty field never reads as filled, and still 3:1 on the page. Against the ground / against
+/// typed text: dark 8.3 / 2.2, light 6.1 / 3.0, Comfy Pink 3.7 / 2.4, moss 6.1 / 1.9.
+pub(in crate::session) const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
 /// A hairline: the Castle's ground moved a little toward Ink.
 pub(in crate::session) const HAIRLINE: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 /// A field's edge at rest, the one strength for every field of the Castle (Settings and the
@@ -467,6 +467,21 @@ fn closed_as(
     body
 }
 
+/// How wide a [`line`]'s value is in the item of node `at` before it is laid out: the item's
+/// width less the page's padding and, beside the caption, the caption's column.
+pub(in crate::session) fn value_width(w: &mut World, at: NodeIdx) -> f32 {
+    let item = w.rows.item[at as usize];
+    let width = w.item_size(item)[0];
+    let theme = w.theme_of(item);
+    let (pad, gap) = (theme.padding(), theme.spacing());
+    let caption = if width < NARROW {
+        0.
+    } else {
+        CAPTION + CAPTION_GAP * gap
+    };
+    (width - 2. * 16. * pad - caption).max(0.)
+}
+
 /// A setting line: the caption in the 112 px column and the value beside it; on a page under
 /// 420 px the value goes under its caption. Returns the value's column.
 pub(in crate::session) fn line(w: &mut World, parent: NodeIdx, caption: &str) -> NodeIdx {
@@ -684,6 +699,35 @@ pub(in crate::session) fn buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
+/// [`buttons`] that end a section: the row's bottom is drawn back to its words, so the next
+/// section starts as far under them as under any words (a 30 px button adds its own space).
+pub(in crate::session) fn last_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let row = buttons(w, parent);
+    let below = drawn_back(w, parent, look::BUTTON_PAD[1]);
+    w.set_layout(
+        row,
+        LayoutStyle {
+            padding: [-INSET, 0., 0., below],
+            ..LayoutStyle::wrap()
+                .w(Sizing::Fill(1.))
+                .gaps(4., 6.)
+                .align(Align::Start, Align::Centre)
+        },
+    );
+    row
+}
+
+/// The bottom padding, as authored (the theme's padding ratio scales it), that draws a box back
+/// from the bottom of a line of 14 px words in a target at least 30 high with `pad_y` above and
+/// below them, to the words' own bottom, in the item of node `at`.
+fn drawn_back(w: &World, at: NodeIdx, pad_y: f32) -> f32 {
+    let theme = w.theme_of(w.rows.item[at as usize]);
+    let (font, pad) = (theme.font(), theme.padding());
+    let words = look::BODY * font * look::LINE_HEIGHT;
+    let target = (words + 2. * pad_y * pad).max(look::BUTTON_MIN_H);
+    -(target - words) / 2. / pad.max(0.01)
+}
+
 /// A row that starts with words and ends with buttons, the buttons as wide as their words.
 /// A row that starts with a main button: its edge, not its words, lines up with the page's
 /// text, so it is not drawn back as [`buttons`] are.
@@ -703,13 +747,14 @@ pub(in crate::session) fn main_buttons(w: &mut World, parent: NodeIdx) -> NodeId
 /// control, so its words sit on the caption's line. Put its buttons in [`trailing`]: words that
 /// fill the line push them to its end.
 pub(in crate::session) fn words_and_buttons(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let high = value_height(w, parent);
     w.node(
         parent,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .gap(16.)
-            .min_h(VALUE_H)
+            .min_h(high)
             .align(Align::Start, Align::Centre),
         Visual::NONE,
     )
@@ -743,12 +788,40 @@ pub(in crate::session) fn trailing(w: &mut World, parent: NodeIdx) -> NodeIdx {
     )
 }
 
-/// A Settings field's box: the width of its parent, its text 10 from the sides, [`VALUE_H`]
+/// A Settings field's box: the width of its parent, its text 10 from the sides, [`value_height`]
 /// high with one line.
-pub(in crate::session) fn field_layout() -> LayoutStyle {
+pub(in crate::session) fn field_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     LayoutStyle {
         padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
-        ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(VALUE_H)
+        ..LayoutStyle::default()
+            .w(Sizing::Fill(1.))
+            .min_h(value_height(w, at))
+    }
+}
+
+/// The one height of every value's control in the item of node `at` (a field, a picker, a
+/// combo, and a line of words beside buttons): a field's line of 16 px text with its padding and
+/// edge at the theme's text size and padding, and never under [`VALUE_H`]. 34 at the default
+/// sizes. The conversation's To, In and Message use it too, so one preset has one height.
+pub(in crate::session) fn value_height(w: &World, at: NodeIdx) -> f32 {
+    let theme = w.theme_of(w.rows.item[at as usize]);
+    let (font, pad) = (theme.font(), theme.padding());
+    let line = look::INPUT * font * look::INPUT_LINE_HEIGHT;
+    (line + 2. * (FIELD_PAD_Y * pad + theme.length(look::EDGE)))
+        .max(VALUE_H)
+        .ceil()
+}
+
+/// A picker's or combo's box: a field's padding and [`value_height`], its words and marker on
+/// one line.
+fn value_box(w: &World, at: NodeIdx) -> LayoutStyle {
+    LayoutStyle {
+        padding: [FIELD_PAD, FIELD_PAD_Y, FIELD_PAD, FIELD_PAD_Y],
+        ..LayoutStyle::row()
+            .w(Sizing::Fill(1.))
+            .min_h(value_height(w, at))
+            .gap(8.)
+            .align(Align::Start, Align::Centre)
     }
 }
 
@@ -1008,14 +1081,8 @@ pub(in crate::session) fn field(
     initial: &str,
     max: usize,
 ) -> NodeIdx {
-    let f = look::input(
-        w,
-        parent,
-        field_layout(),
-        name,
-        initial,
-        max,
-    );
+    let layout = field_layout(w, parent);
+    let f = look::input(w, parent, layout, name, initial, max);
     w.set_visual(f, FIELD);
     f
 }
@@ -1125,11 +1192,23 @@ pub(in crate::session) fn list(w: &mut World, parent: NodeIdx) -> NodeIdx {
 
 /// Words in a [`list`] that are not a row ("There is no Fiote yet."): on the text column.
 pub(in crate::session) fn in_list(w: &mut World, list: NodeIdx) -> NodeIdx {
+    in_list_as(w, list, 0., 0.)
+}
+
+/// The last entry of a list that is not one of its rows ("38 more not installed", a 30 px line):
+/// a group's 8 under the rows, and its bottom drawn back to that line's words, so what follows
+/// the list is as far from them as from any words.
+pub(in crate::session) fn list_end(w: &mut World, list: NodeIdx) -> NodeIdx {
+    let below = drawn_back(w, list, 4.);
+    in_list_as(w, list, 8., below)
+}
+
+fn in_list_as(w: &mut World, list: NodeIdx, above: f32, below: f32) -> NodeIdx {
     w.node(
         list,
         NodeKind::Box,
         LayoutStyle {
-            padding: [INSET, 0., INSET, 0.],
+            padding: [INSET, above, INSET, below],
             ..LayoutStyle::column()
                 .w(Sizing::Fill(1.))
                 .gap(8.)
@@ -1367,19 +1446,8 @@ fn picker_as(
     chosen: Chosen,
     follow: Option<Rc<dyn Fn(&mut World)>>,
 ) -> NodeIdx {
-    let toggle = w.node(
-        parent,
-        NodeKind::Box,
-        LayoutStyle {
-            padding: [10., 7., 10., 7.],
-            ..LayoutStyle::row()
-                .w(Sizing::Fill(1.))
-                .min_h(VALUE_H)
-                .gap(8.)
-                .align(Align::Start, Align::Centre)
-        },
-        FIELD,
-    );
+    let boxed = value_box(w, parent);
+    let toggle = w.node(parent, NodeKind::Box, boxed, FIELD);
     let shown = w.memo(shown);
     w.bound_label(
         toggle,
@@ -1711,17 +1779,8 @@ pub(in crate::session) fn combo(
     });
     w.set_visual(toggle, FIELD);
     // The shared dropdown's own box, as high as every other value.
-    w.set_layout(
-        toggle,
-        LayoutStyle {
-            padding: [10., 7., 10., 7.],
-            ..LayoutStyle::row()
-                .w(Sizing::Fill(1.))
-                .min_h(VALUE_H)
-                .gap(8.)
-                .align(Align::Start, Align::Centre)
-        },
-    );
+    let boxed = value_box(w, toggle);
+    w.set_layout(toggle, boxed);
     // The marker is the toggle's last label: the conversation's ▼, in secondary ink.
     let marker = w.rows.children(toggle).last();
     if let Some(marker) = marker {

@@ -29,14 +29,24 @@ enum Entry {
 struct Arrival {
     hovered: Cell<bool>,
     waiting: RefCell<Option<Rc<Vec<Row>>>>,
+    /// The query the shown rows answer, as sent.
+    answers: RefCell<String>,
 }
 
 fn order(rows: &[Row]) -> Vec<&str> {
     rows.iter().map(|r| r.thread.as_str()).collect()
 }
 
-/// Takes a `ThreadList` status.
-fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
+/// Whether arriving rows wait for the pointer to leave the list: only a new answer to the query
+/// the shown rows answer, when the pointer is over them and they would move under it. The answer
+/// to a changed query (a filter set or cleared, a search) shows at once: the person asked for
+/// it; so does any answer while nothing is listed.
+fn held(hovered: bool, same_query: bool, now: &[Row], next: &[Row]) -> bool {
+    hovered && same_query && !now.is_empty() && order(now) != order(next)
+}
+
+/// Takes a `ThreadList` status that answers `query`, the query as sent.
+fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, query: &str, s: &Value) {
     let list = &s["thread_list"];
     if list.is_null() {
         return;
@@ -64,9 +74,15 @@ fn take(p: &Rc<Panel>, w: &mut World, arrival: &Arrival, s: &Value) {
     w.set(p.listed, true);
     let rows = Rc::new(rows);
     let now = w.peek(p.rows).unwrap_or_default();
-    if arrival.hovered.get() && order(&now) != order(&rows) {
+    let same_query = *arrival.answers.borrow() == query;
+    if held(arrival.hovered.get(), same_query, &now, &rows) {
         arrival.waiting.replace(Some(rows));
         return;
+    }
+    // What waited answered this query or an older one: these rows replace it.
+    arrival.waiting.take();
+    if !same_query {
+        arrival.answers.replace(query.to_owned());
     }
     // The shown thread got new messages while it is open: they are read.
     let shown = p.thread.borrow().clone();
@@ -209,12 +225,13 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let initial = w.peek(query).unwrap_or_default().search;
     let holder = holder(w, top);
     let pad = FIELD_PAD;
+    let high = field_h(w, holder);
     let search = look::input(
         w,
         holder,
         LayoutStyle {
             padding: pad,
-            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(FIELD_H)
+            ..LayoutStyle::default().w(Sizing::Fill(1.)).min_h(high)
         },
         "Search",
         &initial,
@@ -254,6 +271,7 @@ pub(super) fn threads(p: &Rc<Panel>, w: &mut World, side: NodeIdx) {
     let arrival = Rc::new(Arrival {
         hovered: Cell::new(false),
         waiting: RefCell::new(None),
+        answers: RefCell::new(String::new()),
     });
     run(p, w, &arrival);
     list(p, w, side, &arrival);
@@ -287,6 +305,11 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
             return;
         };
         let id = w.run(Some(panel.item), None, &format!("{THREADS}{body}"));
+        // Each query has its own run, and only this run's answers are taken: an answer to a
+        // query left behind never lands. Rows held for an older query are dropped.
+        if *arrival.answers.borrow() != body {
+            arrival.waiting.take();
+        }
         let (p, arrival) = (panel.clone(), arrival.clone());
         w.effect(move |w| {
             let state = w.run_state(id);
@@ -298,7 +321,7 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
                         .and_then(|r| r.get::<Arc<Status>>())
                     {
                         let status = status.clone();
-                        take(&p, w, &arrival, &status.visible);
+                        take(&p, w, &arrival, &body, &status.visible);
                     }
                 }
                 Some(RunState::Failed(e)) => w.set(p.status, e),
@@ -1206,4 +1229,36 @@ fn workspace_records(w: &mut World) -> Vec<String> {
     let mut uids = (host.0)(w);
     uids.truncate(WORKSPACE_MAX);
     uids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(threads: &[&str]) -> Vec<Row> {
+        threads
+            .iter()
+            .map(|thread| Row {
+                thread: (*thread).into(),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    /// fiote-history: "Open work" found nothing, "Clear filter" asked for every thread with the
+    /// pointer over the list. Its answer shows at once; only a reordering of the same query's
+    /// rows waits for the pointer to leave.
+    #[test]
+    fn a_changed_query_or_an_empty_list_takes_its_answer_at_once() {
+        let (none, one, two) = (rows(&[]), rows(&["a"]), rows(&["b", "a"]));
+        assert!(!held(true, false, &none, &one), "a cleared filter waited");
+        assert!(!held(true, true, &none, &one), "an empty list waited");
+        assert!(
+            !held(true, false, &one, &two),
+            "a new query's answer waited"
+        );
+        assert!(held(true, true, &one, &two));
+        assert!(!held(false, true, &one, &two));
+        assert!(!held(true, true, &two, &two));
+    }
 }

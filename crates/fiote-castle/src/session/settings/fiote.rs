@@ -683,7 +683,7 @@ fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str) {
                     };
                     (frame, layout, Visual::NONE)
                 } else {
-                    (value, field_layout(), edge)
+                    (value, field_layout(w, value), edge)
                 };
                 let f = w.field(
                     parent,
@@ -722,13 +722,13 @@ const INSTRUCTIONS_LINES: f32 = 6.;
 const RING: f32 = 4.;
 
 /// The Instructions edge: as tall as their text up to six whole lines at the theme's text size
-/// and padding (with the text box's padding and the edge's own), so the cap never cuts one of
-/// those six lines at its bottom.
+/// and padding (with the text box's padding, the edge's own and its border, which takes room
+/// inside the box), so the cap never cuts one of those six lines at its bottom.
 fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     let theme = w.theme_of(w.rows.item[at as usize]);
     let (font, pad) = (theme.font(), theme.padding());
     let cap = INSTRUCTIONS_LINES * look::INPUT * font * look::INPUT_LINE_HEIGHT
-        + 2. * FIELD_PAD_Y * pad;
+        + 2. * (FIELD_PAD_Y * pad + theme.length(look::EDGE));
     LayoutStyle {
         padding: [RING; 4],
         max: [f32::INFINITY, cap.ceil()],
@@ -736,38 +736,46 @@ fn frame_layout(w: &World, at: NodeIdx) -> LayoutStyle {
     }
 }
 
-/// Sets `more` while the Instructions text is taller than its edge shows: measured once laid
-/// out and again a moment after each change, not on every key.
+/// Sets `more` while the Instructions text has more lines than their edge shows, at once from the
+/// text (each paragraph wrapped at the text box's width at an average glyph's width: the box as
+/// laid out, or as the page will lay it out), and again once the page is laid out.
 fn overflows(w: &mut World, frame: NodeIdx, field: NodeIdx, more: Signal<bool>) {
-    let pending: Rc<Cell<Option<lince_content::world::TimerId>>> = Rc::default();
-    let measure = Rc::new(move |w: &mut World| {
+    let measure = Rc::new(move |w: &mut World, text: &str| {
         if !w.rows.is_live(frame) || !w.rows.is_live(field) {
             return;
         }
-        let shown = w.rows.lbox[frame as usize].h;
-        let over = shown > 0. && w.rows.lbox[field as usize].h + 2. * RING > shown + 0.5;
-        w.set(more, over);
+        let item = w.rows.item[field as usize];
+        let (font, pad) = {
+            let theme = w.theme_of(item);
+            (theme.font(), theme.padding())
+        };
+        let laid = w.rows.lbox[frame as usize].w;
+        let outer = if laid > 0. {
+            laid
+        } else {
+            super::parts::value_width(w, frame)
+        };
+        let width = outer - 2. * FIELD_PAD * pad;
+        // Proportional text averages about half its size per glyph.
+        let per_line = (width / (0.5 * look::INPUT * font)).floor().max(1.);
+        let lines: f32 = text
+            .split('\n')
+            .map(|p| (p.chars().count() as f32 / per_line).ceil().max(1.))
+            .sum();
+        w.set(more, lines > INSTRUCTIONS_LINES);
     });
-    let wait = pending.clone();
+    let again = measure.clone();
     w.effect(move |w| {
-        w.field_value(field);
-        w.untrack(|w| {
-            if let Some(id) = wait.take() {
-                w.cancel_timer(id);
-            }
-            let (m, done) = (measure.clone(), wait.clone());
-            let id = w.after(60_000_000, move |w| {
-                done.set(None);
-                m(w);
-            });
-            wait.set(Some(id));
-        });
+        let text = w.field_value(field).map(|(t, _)| t.to_string());
+        let text = text.unwrap_or_default();
+        w.untrack(|w| measure(w, &text));
     });
-    w.on_cleanup(move |w| {
-        if let Some(id) = pending.take() {
-            w.cancel_timer(id);
-        }
+    // Once the page is laid out, with the text box's real width.
+    let id = w.after(50_000_000, move |w| {
+        let text = w.field_text(field).unwrap_or_default().to_owned();
+        again(w, &text);
     });
+    w.on_cleanup(move |w| w.cancel_timer(id));
 }
 
 /// The model the staged settings name, as its account lists it.

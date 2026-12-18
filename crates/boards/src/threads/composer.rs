@@ -240,11 +240,16 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             },
         );
     });
+    // Fiote's field in a thread shown alone: its height and padding, as its Settings'.
+    let high = if st.single {
+        single::field_height(w, row)
+    } else {
+        32.0
+    };
     let field = w.field(
         row,
         LayoutStyle {
-            // Fiote's field in a thread shown alone: its height and padding, as its Settings'.
-            min: [0.0, if st.single { 34.0 } else { 32.0 }],
+            min: [0.0, high],
             max: [f32::INFINITY, 160.0],
             padding: if st.single {
                 single::FIELD_PAD
@@ -1076,6 +1081,9 @@ pub(super) mod single {
     pub const FIELD_PAD: [f32; 4] = [10.0, 6.0, 10.0, 6.0];
     /// Secondary ink: the Sand background thirteen fifteenths of the way to Ink (Fiote's).
     const SECONDARY: u32 = look::mixed(Token::SandBackground, Token::Ink, 13);
+    /// A placeholder's ink (Fiote's Settings' `PLACEHOLDER`): two thirds of the way to Ink, apart
+    /// from typed text and still 3:1 on the page.
+    const PLACEHOLDER: u32 = look::mixed(Token::SandBackground, Token::Ink, 10);
     /// A field's edge at rest (Fiote's, 3:1 on the page): the keyboard's focus ring is the accent.
     const QUIET_EDGE: u32 = look::mixed(Token::SandBackground, Token::Ink, 9);
     /// Under the pointer: a neutral tint, never the accent.
@@ -1084,6 +1092,18 @@ pub(super) mod single {
     const IDLE_SEND: u32 = look::mixed(Token::SandBackground, Token::Ink, 3);
 
     /// The message field's look: a quiet hairline and the controls' roundness.
+    /// The one height of Fiote's one-line fields in the item of node `at` (Settings'
+    /// `value_height`): a line of 16 px field text with its padding and edge at the theme's
+    /// text size and padding, never under 34. 34 at the default sizes.
+    pub fn field_height(w: &World, at: NodeIdx) -> f32 {
+        let theme = w.theme_of(w.rows.item[at as usize]);
+        let (font, pad) = (theme.font(), theme.padding());
+        let line = look::INPUT * font * look::INPUT_LINE_HEIGHT;
+        (line + 2.0 * (FIELD_PAD[1] * pad + theme.length(look::EDGE)))
+            .max(34.0)
+            .ceil()
+    }
+
     /// The message's text: 16 px on the shared line height, as Fiote's own fields, so the field is
     /// exactly its 34 px at the base text size.
     pub fn field_text() -> TextStyle {
@@ -1103,7 +1123,7 @@ pub(super) mod single {
         }
     }
 
-    /// Field `field`'s placeholder, `said` in secondary ink where its text starts while it is
+    /// Field `field`'s placeholder, `said` in placeholder ink where its text starts while it is
     /// empty: `holder` is the free box the field is the first child of; the words have its
     /// padding and an unseen edge as wide as its own, and take no pointer.
     pub fn placeholder(
@@ -1122,7 +1142,7 @@ pub(super) mod single {
                 ..LayoutStyle::default().w(Sizing::Fill(1.0)).clip()
             },
             TextStyle {
-                colour: SECONDARY,
+                colour: PLACEHOLDER,
                 ..style
             },
             move |w| {

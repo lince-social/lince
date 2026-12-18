@@ -1,8 +1,8 @@
 //! Advanced (Fiote.md "Advanced"): stop everything, the agent programs found here and their
 //! updates, provider diagnostics, Fiote appearance, licenses and credits.
 use super::parts::{
-    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, list,
-    main_buttons, note, row, scroll, section, status, text, title, words,
+    Row, action, array, ask, buttons, closed, closed_row, confirm_main, head, in_list, last_buttons,
+    list, list_end, main_buttons, note, row, scroll, section, status, text, title, words,
 };
 use super::{Panel, profile, refresh, target};
 use crate::credits;
@@ -144,10 +144,7 @@ pub(super) fn programs(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             let absent: Vec<Value> = absent.into_iter().cloned().collect();
             let panel = panel.clone();
             // Its own entry of the list, a group's space under the last program.
-            let more = in_list(w, rows);
-            let mut spaced = w.layout_of(more);
-            spaced.padding[1] = 8.;
-            w.set_layout(more, spaced);
+            let more = list_end(w, rows);
             closed_row(
                 w,
                 more,
@@ -234,7 +231,7 @@ fn diagnostics(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 fn appearance(w: &mut World, body: NodeIdx) {
     let s = section(w, body, "Fiote appearance");
     if let Some(open) = w.ext::<OpenFioteAppearance>() {
-        let row_of = buttons(w, s);
+        let row_of = last_buttons(w, s);
         action(w, row_of, "Open Fiote appearance", move |w| (open.0)(w));
         return;
     }

@@ -205,23 +205,20 @@ impl Lacks {
             None
         }
     }
-    /// What is missing: "Off and needs a provider", "Off", "Needs a model".
+    /// What is missing, in Settings' form: "Off · Needs a provider", "Off · Choose a model",
+    /// "Off", "Needs a provider", "Needs a model".
     fn state(self) -> String {
         match (self.off, self.need()) {
-            (true, Some(need)) => format!("Off and needs {need}"),
+            (true, Some("a provider")) => "Off · Needs a provider".into(),
+            (true, Some(_)) => "Off · Choose a model".into(),
             (true, None) => "Off".into(),
             (false, Some("a model")) => "Needs a model".into(),
             (false, _) => "Needs a provider".into(),
         }
     }
-    /// "Lince Fiote is off and needs a provider", "Lince Fiote is off" (its **Turn on** follows),
-    /// "Lince Fiote · Needs a model".
+    /// The state after the name that leads it: "Lince Fiote · Off · Needs a provider".
     fn said(self, name: &str) -> String {
-        match (self.off, self.need()) {
-            (true, Some(need)) => format!("{name} is off and needs {need}"),
-            (true, None) => format!("{name} is off"),
-            (false, _) => format!("{name} · {}", self.state()),
-        }
+        format!("{name} · {}", self.state())
     }
     /// Its repairs in `line`: **Connect a provider**, **Choose its model** or **Turn on** (its
     /// Fiote page, where On lives), each named for `name`. The first is the main button when
@@ -538,10 +535,13 @@ const SIDE_EDGE: u32 = look::mixed(
 /// any size), 8–9 px wide.
 const MARKER: f32 = 12.;
 const MARKER_GLYPH: &str = "▼";
+/// Every one-line field's and picker's height in the item of node `at`: Search, In, To and the
+/// message, Settings' one height for its preset ([`settings::parts::value_height`]).
+fn field_h(w: &World, at: NodeIdx) -> f32 {
+    settings::parts::value_height(w, at)
+}
 /// A picker's caption's width at its left ("In", "To"), so their fields start together.
 const CAPTION_W: f32 = 24.;
-/// Every one-line field's and picker's height: Search, In, To and the message, as Settings'.
-const FIELD_H: f32 = settings::parts::VALUE_H;
 /// A field's padding, as Settings' ([`settings::parts::field_layout`]): 10 at the sides, 6 above
 /// and below.
 const FIELD_PAD: [f32; 4] = [10., 6., 10., 6.];
@@ -571,7 +571,7 @@ fn popover_look() -> Visual {
 fn quiet_combo(w: &mut World, toggle: NodeIdx) {
     w.set_visual(toggle, field_look());
     let mut layout = w.layout_of(toggle);
-    layout.min[1] = layout.min[1].max(FIELD_H);
+    layout.min[1] = layout.min[1].max(field_h(w, toggle));
     layout.padding = FIELD_PAD;
     w.set_layout(toggle, layout);
     if let Some(marker) = w.rows.children(toggle).last() {
@@ -684,16 +684,17 @@ fn caption_left(w: &mut World, line: NodeIdx, caption: &str) {
 /// The **To** picker in New thread and in a conversation alike, "To" outside it as In's caption:
 /// the field's quiet edge and height, a tint under the pointer, its marker at the end
 /// ([`picker_marker`]). Its content is centred with no padding above and below, so its 20 px
-/// faces never make it taller than [`FIELD_H`]. Returns the picker.
+/// faces never make it taller than [`field_h`]. Returns the picker.
 fn picker_line(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = captioned(w, parent, "To");
+    let high = field_h(w, row);
     let line = w.node(
         row,
         NodeKind::Box,
         LayoutStyle::row()
             .w(Sizing::Fill(1.))
             .gap(6.)
-            .min_h(FIELD_H)
+            .min_h(high)
             .pad_xy(FIELD_PAD[0], 0.)
             .align(Align::Start, Align::Centre),
         field_look(),
@@ -1084,9 +1085,18 @@ fn popover_at(
             popup::close(w, popup);
         }
     });
+    let owner = w.rows.item[anchor as usize];
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let col = build(w, root, &close);
-        w.set_visual(col, popover_look());
+        // Opaque, in the Castle's own colours: the popup's item has the shared theme, whose
+        // grounds may differ from the page it covers or let it show through.
+        let theme = w.theme_of(owner);
+        let ground = Visual {
+            fill: theme.colour(look::SAND_FILL),
+            border_colour: theme.colour(POPOVER_EDGE),
+            ..popover_look()
+        };
+        w.set_visual(col, ground);
         popup::escape_closes(w, col, close.clone());
         w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(
             move |w: &mut World, _: NodeIdx, ks: u32, mods: Mods, _: bool| {

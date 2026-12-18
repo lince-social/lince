@@ -5,7 +5,8 @@
 //! [`sheet`] shows the symbol as the new sheet read it back. Every state is a shape as well as a
 //! colour, so nothing rests on colour alone: a pin with no pad ends in a cross instead of a
 //! square, a pad with no pin is an outline instead of a filled land, a drill is a hole cut through
-//! its land, and two pins the sheet would join are ringed.
+//! its land, and two pins the sheet would join are ringed. An aligned body is a box crossed
+//! corner to corner over the package, and the reserved courtyard a double box around everything.
 
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ const COPPER: [u8; 4] = [196, 140, 72, 255];
 const LINK: [u8; 4] = [90, 173, 189, 255];
 const OUTLINE: [u8; 4] = [120, 120, 128, 255];
 const OPEN: [u8; 4] = [236, 120, 110, 255];
+const RESERVE: [u8; 4] = [150, 120, 200, 255];
 
 /// An opaque picture of `size`, so an image key has a natural size before its first drawing.
 pub(super) fn blank_png(size: [u32; 2]) -> Vec<u8> {
@@ -202,10 +204,28 @@ pub(super) fn component(draft: Option<&ComponentDraft>) -> Arc<[u8]> {
     if let Some(outline) = &draft.outline {
         grow(outline.extent());
     }
+    let body = draft.pose.as_ref().and_then(|pose| pose.footprint());
+    let courtyard = draft.courtyard();
+    for extent in body.iter().chain(courtyard.iter()) {
+        grow(*extent);
+    }
     let package = Fit::new(lo, hi, [180.0, 172.0], [380, 96], false);
+    // The courtyard: a double box, so it is told from the outline by shape as well as colour.
+    if let Some([a, b]) = courtyard {
+        let (a, b) = (package.at(a), package.at(b));
+        canvas.rect(a, b, RESERVE, false);
+        canvas.rect([a[0] + 2, a[1] + 2], [b[0] - 2, b[1] - 2], RESERVE, false);
+    }
     if let Some(outline) = &draft.outline {
         let [a, b] = outline.extent();
         canvas.rect(package.at(a), package.at(b), OUTLINE, false);
+    }
+    // The aligned body: its footprint crossed corner to corner, as a 3D body is marked in plan.
+    if let Some([a, b]) = body {
+        let (a, b) = (package.at(a), package.at(b));
+        canvas.rect(a, b, BODY, false);
+        canvas.line(a, b, BODY);
+        canvas.line([a[0], b[1]], [b[0], a[1]], BODY);
     }
     let mut centres = Vec::new();
     for pad in &draft.pads {

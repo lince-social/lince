@@ -417,6 +417,11 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
     if extent.iter().any(|v| *v <= 0) {
         return refuse("a land has a positive extent on both axes");
     }
+    // A chamfer that names a corner cuts the land; read as its plain shape, it would be copper
+    // that is not on the board.
+    if pad.maybe("chamfer").is_some_and(|c| c.list().len() > 1) {
+        return refuse("chamfered corners are not read; refusing before a lossy edit");
+    }
     let land = match shape {
         "circle" => {
             if extent[0] != extent[1] {

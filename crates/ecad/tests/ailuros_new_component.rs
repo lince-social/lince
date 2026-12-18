@@ -497,3 +497,136 @@ fn local_part() {
     let listed = local_parts(&reopened);
     assert_eq!(listed[0].1.as_ref().err(), Some(&refused), "the editor lists the same finding");
 }
+
+/// 09, the second box of "Turn the parts catalogue into a working library": the package body
+/// from 04 is aligned on the land pattern and space is reserved to place and remove the part.
+/// The body is a plate 7.62 mm wide, 2.54 mm deep and 8.5 mm tall, centred on its own origin as
+/// 04 extrudes a sketch; every expected edge, courtyard corner and height below is worked out by
+/// hand from J1's measured outline (2.54 × 7.62 mm centred at (0, 2.54)) and its lands.
+#[test]
+fn the_body_is_aligned_on_the_measured_outline_and_space_is_reserved_around_it() {
+    let mut j1 = ComponentDraft::new("J1_Test", "J").expect("a plain name and prefix");
+    j1.draw_body("5.08", "10.16").expect("room for three left pins");
+    for (number, name) in [("1", "VIN"), ("2", "SENSE"), ("3", "RET")] {
+        j1.add_pin(number, name, "passive", "left").expect("a pin");
+    }
+    sketch_pads(&mut j1);
+    j1.measure_outline("2.54", "7.62", "0", "2.54")
+        .expect("the measured body");
+    assert_eq!(
+        j1.dimensions(),
+        "1 rect 1.8 × 1.8 mm at (0, 0), 2 circle 1.8 × 1.8 mm at (0, 2.54), \
+         3 circle 1.8 × 1.8 mm at (0, 5.08) · pitch 1→2 2.54 mm, 2→3 2.54 mm · \
+         lands span 1.8 × 6.88 mm"
+    );
+
+    // Nothing to align before a body is linked, and a linked body must be aligned.
+    let body = Some([
+        [mm("-3.81"), mm("3.81")],
+        [mm("-1.27"), mm("1.27")],
+        [0, mm("8.5")],
+    ]);
+    let err = j1
+        .align_body(body, "0", "2.54", "0", "0")
+        .expect_err("no solid is linked");
+    assert!(err.contains("Link solid"), "{err}");
+    j1.link_solid("mechanical/j1-body.json").expect("a 04 part");
+    assert_eq!(
+        j1.findings(),
+        vec![
+            "the body mechanical/j1-body.json is linked but not aligned on the footprint: enter \
+             its place and turn and press Align body"
+                .to_string()
+        ]
+    );
+
+    // Unturned, the 7.62 mm width lies across the 2.54 mm outline: every edge is off.
+    j1.align_body(body, "0", "2.54", "0", "0").expect("a pose");
+    let findings = j1.findings();
+    assert_eq!(findings.len(), 4, "{findings:?}");
+    assert_eq!(
+        findings[0],
+        "the aligned body's left edge is at -3.81 mm and the measured outline's at -1.27 mm, \
+         2.54 mm apart (more than 0.25 mm): move or turn it with Align body"
+    );
+    assert!(findings[1].starts_with("the aligned body's top edge is at 1.27 mm"));
+
+    // A turn that is not a quarter turn is refused and keeps the pose.
+    let err = j1
+        .align_body(body, "0", "2.54", "0", "45")
+        .expect_err("45 degrees");
+    assert!(err.contains("0, 90, 180 or 270"), "{err}");
+
+    // Turned a quarter, it covers the outline exactly; sunk 1 mm, it is said to sink.
+    j1.align_body(body, "0", "2.54", "-1", "90").expect("a pose");
+    assert_eq!(
+        j1.findings(),
+        vec!["the aligned body sinks 1 mm into the board: raise it with Body Z".to_string()]
+    );
+    j1.align_body(body, "0", "2.54", "0", "90").expect("a pose");
+    assert_eq!(j1.findings(), Vec::<String>::new());
+
+    // The removal height must clear the body's 8.5 mm top.
+    assert!(j1.reserve_space("6", "12").is_err(), "a clearance above 5 mm");
+    assert!(j1.reserve_space("0.25", "0").is_err(), "no height kept free");
+    j1.reserve_space("0.25", "5").expect("a reserve");
+    assert_eq!(
+        j1.findings(),
+        vec![
+            "the 5 mm kept free above the board is lower than the body's top at 8.5 mm: the part \
+             cannot be lifted out; reserve at least its height"
+                .to_string()
+        ]
+    );
+    j1.reserve_space("0.25", "12").expect("a reserve");
+    assert_eq!(j1.findings(), Vec::<String>::new());
+
+    // Lands x ±0.9, y -0.9 to 5.98; outline and body x ±1.27, y -1.27 to 6.35; 0.25 mm outside.
+    assert_eq!(
+        j1.courtyard(),
+        Some([[mm("-1.52"), mm("-1.52")], [mm("1.52"), mm("6.6")]])
+    );
+    let footprint = j1.footprint_text();
+    assert!(
+        footprint.contains(
+            "(fp_rect (start -1.52 -1.52) (end 1.52 6.6)\n    (stroke (width 0.05) (type default)) \
+             (fill no) (layer \"F.CrtYd\"))"
+        ),
+        "{footprint}"
+    );
+    assert!(
+        footprint.contains("(property \"Ailuros Body Pose\" \"x 0 y 2.54 z 0 mm, turn 90\""),
+        "{footprint}"
+    );
+    assert!(footprint.contains("(property \"Ailuros Removal\" \"12 mm\""), "{footprint}");
+    assert!(!footprint.contains("(model"), "a 04 part is no KiCad model");
+    assert!(j1.dimensions().ends_with(
+        "body mechanical/j1-body.json turned 90° over (-1.27, -1.27)–(1.27, 6.35) mm, 0 to 8.5 mm \
+         above the board · courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 mm clearance, 12 mm \
+         kept free above"
+    ));
+    // The KiCad codec and the independent bounded reader both take the written footprint.
+    FootprintFile::parse("J1_Test.kicad_mod", footprint.as_bytes())
+        .unwrap_or_else(|why| panic!("{why}"));
+    let symbol_only = import(&j1.manifest(), J1_SYMBOL, &footprint);
+    assert!(symbol_only.is_ok(), "{symbol_only:?}");
+
+    // A STEP body is not measured: linking it starts unaligned, and its pose is KiCad's model
+    // pose, y up.
+    j1.link_solid("mechanical/case.step").expect("a STEP file");
+    assert!(j1.findings()[0].contains("not aligned"));
+    j1.align_body(None, "0", "2.54", "0", "90").expect("a pose");
+    assert_eq!(j1.findings(), Vec::<String>::new());
+    let footprint = j1.footprint_text();
+    assert!(
+        footprint.contains(
+            "(offset (xyz 0 -2.54 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 90)))"
+        ),
+        "{footprint}"
+    );
+    assert!(!footprint.contains("Ailuros Body Pose"));
+    assert!(j1.dimensions().contains(
+        "body mechanical/case.step turned 90° at (0, 2.54, 0) mm as entered; Lince does not \
+         measure a STEP file"
+    ));
+}

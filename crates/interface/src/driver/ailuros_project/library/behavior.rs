@@ -1,0 +1,366 @@
+//! **Behavior** for the component being drawn (09, "Use New component → Behavior to create a
+//! resistor value, a different package for that value and the variable resistor with a wiper").
+//!
+//! The editor writes a real `ailuros.behavior/1` document, read back through
+//! [`lince_mixed_signal::behavior`]'s own reader and checks before anything is kept:
+//!
+//! - **Resistor**: ports `A`, `B`, one resistor of the typed value. Its identity is the value, so
+//!   a second package of the same value selects the same model file, byte for byte.
+//! - **Linear potentiometer**, the variable resistor with a wiper: ports `VIN`, `SENSE`, `RET`,
+//!   the `track` parameter defaulting to the typed value and the `position` control from 1% to
+//!   99%, starting at 50%, exactly as `Potentiometer.lingua` states it.
+//!
+//! **Pin order is checked against the variant, not read from the model.** The variant's terminal
+//! map (`1=VIN,2=SENSE,3=RET`) is written on the component, read against its drawn pins in
+//! pin-number order, and compared with the model's declared ports by
+//! [`Definition::check_terminals`]. A swapped wiper is refused by name before the component
+//! links the model.
+
+use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
+use lince_mixed_signal::behavior::{self, Definition, Limits};
+use serde_json::json;
+
+/// What a component's behavior is a model of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Family {
+    /// A fixed resistor of one value.
+    Resistor,
+    /// The variable resistor with a wiper: a linear track and its position.
+    Potentiometer,
+}
+
+impl Family {
+    /// The family a builder typed, refused by name when this editor has no model for it.
+    pub(crate) fn parse(text: &str) -> Result<Family, String> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "resistor" => Ok(Family::Resistor),
+            "linear potentiometer" | "potentiometer" | "variable resistor" => {
+                Ok(Family::Potentiometer)
+            }
+            other => Err(format!(
+                "Component family {other:?} has no behavior here; use Resistor or Linear \
+                 potentiometer"
+            )),
+        }
+    }
+
+    /// The model's external ports, in the order the model declares them.
+    pub(crate) fn ports(self) -> &'static [&'static str] {
+        match self {
+            Family::Resistor => &["A", "B"],
+            Family::Potentiometer => &["VIN", "SENSE", "RET"],
+        }
+    }
+}
+
+/// A model written and read back: the document, its bytes and where the project keeps it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Authored {
+    pub(crate) definition: Definition,
+    pub(crate) bytes: Vec<u8>,
+    /// `experiments/<id>.json`, where a behavior model lives in a package.
+    pub(crate) file: String,
+}
+
+/// A number as an identifier can carry it: `1000`, `4p7`.
+fn slug(ohms: f64) -> String {
+    format!("{ohms}").replace('.', "p").replace('-', "m")
+}
+
+/// Write the behavior of `family` for the typed `value` (a resistance with its unit, such as
+/// `1 kΩ`) on `evaluator`, and read it back through the model reader and its checks. A value
+/// with another unit, a non-positive value, an evaluator this installation does not run, or a
+/// document the reader refuses is refused by name, and nothing is kept.
+pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Authored, String> {
+    let quantity = super::super::bench::parse(value)?;
+    if quantity.unit != "Ω" {
+        return Err(format!(
+            "{}: a {} is given in ohms, not {}",
+            quantity.text,
+            match family {
+                Family::Resistor => "resistance",
+                Family::Potentiometer => "track resistance",
+            },
+            quantity.unit
+        ));
+    }
+    let ohms = quantity.value;
+    if !(ohms.is_finite() && ohms > 0.) {
+        return Err(format!("{}: a resistance is above zero", quantity.text));
+    }
+    behavior::admit(behavior::SCHEMA, evaluator.trim()).map_err(|e| {
+        format!(
+            "Evaluator {:?}: {e}; this installation runs {}",
+            evaluator.trim(),
+            behavior::EVALUATORS.join(", ")
+        )
+    })?;
+    let provenance = json!({
+        "origin": "authored in New component → Behavior",
+        "validation": "analytic only",
+    });
+    let (id, document) = match family {
+        Family::Resistor => {
+            let id = format!("resistor-{}-ohm", slug(ohms));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "resistor/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Resistor.ports(),
+                "elements": [
+                    {"id": "body", "kind": "resistor", "pins": ["A", "B"],
+                     "ohms": {"value": ohms, "unit": "ohm"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"value": format!("{ohms} ohm"), "temperature": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Potentiometer => {
+            let id = format!("linear-track-{}-ohm", slug(ohms));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "track/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Potentiometer.ports(),
+                "parameters": {
+                    "track": {"unit": "ohm", "min": 100, "max": 1_000_000, "default": ohms}
+                },
+                "controls": {
+                    "position": {"unit": "1", "min": 0.01, "max": 0.99, "initial": 0.5}
+                },
+                "elements": [
+                    {"id": "upper", "kind": "resistor", "pins": ["VIN", "SENSE"],
+                     "ohms": ["mul", "track", ["sub", 1, "position"]]},
+                    {"id": "lower", "kind": "resistor", "pins": ["SENSE", "RET"],
+                     "ohms": ["mul", "track", "position"]}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"taper": "linear", "wiper": "ideal", "temperature": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+    };
+    let mut bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
+    bytes.push(b'\n');
+    let definition = behavior::parse(&bytes).map_err(|e| format!("{id}: {e}"))?;
+    definition
+        .check(&Limits::default())
+        .map_err(|e| format!("{id}: {e}"))?;
+    let missing = definition.missing();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{id}: reads inputs it does not declare: {}",
+            missing.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(Authored {
+        definition,
+        file: format!("experiments/{id}.json"),
+        bytes,
+    })
+}
+
+/// Link `authored` to the variant `draft` draws through the variant's own terminal map `map`
+/// (`pin=port,…`): every drawn pin onto one port, and the ports in pin-number order exactly the
+/// model's declared order. A swapped wiper or a missing pin is refused by name.
+pub(crate) fn link(
+    authored: &Authored,
+    draft: &ComponentDraft,
+    map: &str,
+) -> Result<ModelLink, String> {
+    let ports = draft.variant_ports(map)?;
+    let order: Vec<&str> = ports.iter().map(|(_, port)| port.as_str()).collect();
+    authored
+        .definition
+        .check_terminals(&order)
+        .map_err(|e| format!("{} against {}'s terminal map: {e}", authored.file, draft.name))?;
+    Ok(ModelLink {
+        file: authored.file.clone(),
+        revision: authored.definition.revision.clone(),
+        ports,
+    })
+}
+
+/// What the generated model exposes, for the builder to inspect before publishing.
+pub(crate) fn describe(authored: &Authored) -> String {
+    let d = &authored.definition;
+    let parameters = d
+        .parameters
+        .iter()
+        .map(|(name, p)| match p.default {
+            Some(value) => format!("{name} {value} {} ({}–{})", p.unit, p.min, p.max),
+            None => format!("{name} in {} ({}–{})", p.unit, p.min, p.max),
+        })
+        .collect::<Vec<_>>();
+    let controls = d
+        .controls
+        .iter()
+        .map(|(name, c)| match c {
+            behavior::ControlSpec::Numeric {
+                unit,
+                min,
+                max,
+                initial,
+            } => format!("{name} {initial} {unit} ({min}–{max})"),
+            behavior::ControlSpec::Boolean { initial } => format!("{name} {initial}"),
+        })
+        .collect::<Vec<_>>();
+    format!(
+        "{} revision {} · {} · ports {} · parameters: {} · controls: {} · elements: {}",
+        d.id,
+        d.revision,
+        d.interface,
+        d.ports.join(", "),
+        if parameters.is_empty() {
+            "none".to_owned()
+        } else {
+            parameters.join(", ")
+        },
+        if controls.is_empty() {
+            "none".to_owned()
+        } else {
+            controls.join(", ")
+        },
+        d.elements
+            .iter()
+            .map(|e| format!("{} {} {}", e.id, e.kind, e.pins.join("–")))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey, Origin, Supplied};
+    use lince_network_solver::{Element, Model, groups};
+
+    /// A draft drawing `pins` (number, name) on the left of a body tall enough for them.
+    fn drawn(name: &str, prefix: &str, pins: &[(&str, &str)]) -> ComponentDraft {
+        let mut draft = ComponentDraft::new(name, prefix).expect("a draft");
+        draft.draw_body("5.08", "10.16").expect("a body");
+        for (number, pin) in pins {
+            draft
+                .add_pin(number, pin, "passive", "left")
+                .expect("a pin");
+        }
+        draft
+    }
+
+    /// The SENSE voltage of `definition` at `position` with 5 V across VIN and RET and,
+    /// when given, a meter of `load` ohms from SENSE to RET: the solver's own answer.
+    fn sense(definition: &Definition, position: f64, load: Option<f64>) -> f64 {
+        const RET: u64 = 0;
+        const VIN: u64 = 1;
+        const SENSE: u64 = 2;
+        let inputs = Inputs::new(definition, 1, Analysis::Dc)
+            .with("position", Supplied::number(position, Origin::Stimulus));
+        let expansion = definition
+            .expand(
+                &OccurrenceKey {
+                    occurrence: "RV1".to_owned(),
+                    ports: vec![VIN, SENSE, RET],
+                    first_private_node: 10,
+                    first_element: 100,
+                },
+                &inputs,
+            )
+            .expect("the model expands");
+        let mut elements = expansion.elements;
+        elements.push(Element {
+            id: 1,
+            a: VIN,
+            b: RET,
+            model: Model::Voltage { volts: 5. },
+        });
+        if let Some(ohms) = load {
+            elements.push(Element {
+                id: 2,
+                a: SENSE,
+                b: RET,
+                model: Model::Resistor { ohms },
+            });
+        }
+        groups(1, 1, &elements, &[RET])
+            .expect("one solvable group")
+            .remove(0)
+            .volts(SENSE)
+            .expect("SENSE is solved")
+    }
+
+    /// A resistor value and a second package of the same value select one model, byte for byte;
+    /// the model reads back with one 1 kΩ resistor between its ports, and each package links it
+    /// through its own terminal map. A package whose map reverses the ports is refused.
+    #[test]
+    fn a_resistor_value_serves_two_packages_and_a_reversed_map_is_refused() {
+        let first = author(Family::Resistor, "1 kΩ", behavior::EVALUATORS[0]).expect("authored");
+        let second = author(Family::Resistor, "1000 Ω", behavior::EVALUATORS[0]).expect("again");
+        assert_eq!(first.file, "experiments/resistor-1000-ohm.json");
+        assert_eq!(first.bytes, second.bytes, "one value, one model");
+        let models = first
+            .definition
+            .evaluate(&Inputs::new(&first.definition, 1, Analysis::Dc))
+            .expect("the model evaluates");
+        assert_eq!(models.len(), 1);
+        assert!(matches!(models["body"], Model::Resistor { ohms } if ohms == 1000.));
+
+        let through_hole = drawn("R_1k_Axial", "R", &[("1", "~"), ("2", "~")]);
+        let chip = drawn("R_1k_0805", "R", &[("2", "~"), ("1", "~")]);
+        let a = link(&first, &through_hole, "1=A,2=B").expect("the axial package links");
+        let b = link(&second, &chip, "2=B,1=A").expect("the chip package links");
+        assert_eq!(a.file, b.file);
+        assert_eq!(a.ports, b.ports, "pin-number order, however the pins were drawn");
+        assert_eq!(a.map_text(), "1=A,2=B");
+
+        let reversed = link(&first, &chip, "1=B,2=A").expect_err("ports reversed");
+        assert!(
+            reversed.contains("port 0 is \"A\" in the model and \"B\" in the variant"),
+            "{reversed}"
+        );
+        let unit = author(Family::Resistor, "1 kV", behavior::EVALUATORS[0]).expect_err("volts");
+        assert!(unit.contains("in ohms"), "{unit}");
+        let evaluator = author(Family::Resistor, "1 kΩ", "ngspice/42").expect_err("evaluator");
+        assert!(evaluator.contains("ngspice/42"), "{evaluator}");
+    }
+
+    /// The variable resistor with a wiper, from Potentiometer.lingua: a 10 kΩ track at 25% splits
+    /// into 7.5 kΩ above the wiper and 2.5 kΩ below. With 5 V across the track the solver gives
+    /// the page's own table: 1.250000 V ideal and 1.052632 V under a 10 kΩ meter, so a changed
+    /// load is a new solution. A variant whose map swaps the wiper is refused before linking.
+    #[test]
+    fn the_wiper_track_solves_to_the_pages_table_and_a_swapped_wiper_is_refused() {
+        let pot = author(Family::Potentiometer, "10 kΩ", behavior::EVALUATORS[0]).expect("pot");
+        assert_eq!(pot.file, "experiments/linear-track-10000-ohm.json");
+        let quarter = Inputs::new(&pot.definition, 1, Analysis::Dc)
+            .with("position", Supplied::number(0.25, Origin::Stimulus));
+        let models = pot.definition.evaluate(&quarter).expect("evaluates");
+        assert!(matches!(models["upper"], Model::Resistor { ohms } if (ohms - 7500.).abs() < 1e-9));
+        assert!(matches!(models["lower"], Model::Resistor { ohms } if (ohms - 2500.).abs() < 1e-9));
+
+        let ideal = sense(&pot.definition, 0.25, None);
+        let loaded = sense(&pot.definition, 0.25, Some(10_000.));
+        assert!((ideal - 1.25).abs() < 1e-3, "{ideal}");
+        assert!((loaded - 1.052632).abs() < 1e-3, "{loaded}");
+        let half = sense(&pot.definition, 0.5, Some(10_000.));
+        assert!((half - 2.0).abs() < 1e-3, "{half}");
+
+        let knob = drawn("RV_10k", "RV", &[("1", "VIN"), ("2", "SENSE"), ("3", "RET")]);
+        let linked = link(&pot, &knob, "1=VIN,2=SENSE,3=RET").expect("the wiper on pin 2");
+        assert_eq!(linked.revision, "1");
+        let swapped = link(&pot, &knob, "1=VIN,2=RET,3=SENSE").expect_err("swapped wiper");
+        assert!(
+            swapped.contains("port 1 is \"SENSE\" in the model and \"RET\" in the variant"),
+            "{swapped}"
+        );
+        let short = link(&pot, &knob, "1=VIN,2=SENSE").expect_err("pin 3 unmapped");
+        assert!(short.contains("pin 3 is drawn"), "{short}");
+        assert!(describe(&pot).contains("position 0.5 1 (0.01–0.99)"), "{}", describe(&pot));
+    }
+}

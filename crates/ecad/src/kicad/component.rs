@@ -17,6 +17,13 @@
 //! ([`crate::library::unmapped`]), and a draft with any finding is refused before it can reach the
 //! library: a part with a dangling contact never leaves the editor.
 //!
+//! **The body sits where it was measured.** A linked solid is aligned on the footprint by a place
+//! and a quarter turn ([`ComponentDraft::align_body`]). A 04 part's bounding box is compared edge
+//! by edge with the measured outline, and a body standing more than [`ALIGN_TOLERANCE`] off it, or
+//! sunk into the board, is a finding. [`ComponentDraft::reserve_space`] keeps room to place and
+//! remove the part: a courtyard on `F.CrtYd` around the lands, the outline and the body, and a
+//! height kept free above it that must clear the body's top.
+//!
 //! **Every number is exact.** Lengths are typed in millimetres and read by
 //! [`crate::kicad::mm_to_nm`], which refuses anything finer than a nanometre rather than rounding
 //! it. The body is a whole number of 2.54 mm pin pitches, so every pin's connection point lands on
@@ -222,6 +229,84 @@ impl Outline {
             [self.centre[0] + hw, self.centre[1] + hh],
         ]
     }
+}
+
+/// How far an aligned body may stand off the measured outline at any edge before the two
+/// disagree: 0.25 mm, the courtyard excess IPC-7351 gives a nominal part.
+pub const ALIGN_TOLERANCE: i64 = 250_000;
+/// The largest assembly clearance a courtyard takes around the part: 5 mm.
+pub const MAX_CLEARANCE: i64 = 5_000_000;
+/// The grid a courtyard's corners are rounded outwards to: 0.01 mm.
+pub const COURTYARD_GRID: i64 = 10_000;
+/// The footprint property a 04 part's pose on the footprint is saved under, since KiCad's own
+/// `model` pose belongs to a STEP file it reads.
+pub const BODY_POSE_PROPERTY: &str = "Ailuros Body Pose";
+/// The footprint property the height kept free to fit and remove the part is saved under.
+pub const REMOVAL_PROPERTY: &str = "Ailuros Removal";
+
+/// Where the linked package body sits on the footprint.
+///
+/// The body's own frame has x to the right, y away from the viewer in plan and z up from the
+/// board, as 04 builds a part on its base plane. It is turned about z by whole quarter turns,
+/// anticlockwise seen from above, then moved by `offset`: x and y in footprint coordinates (y
+/// grows downwards, as for pads and the outline) and z up from the board surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyPose {
+    /// The body origin's place relative to the footprint anchor, nm.
+    pub offset: [i64; 3],
+    /// Quarter turns about z, 0 to 3.
+    pub quarter_turns: u8,
+    /// The body's bounding box in its own frame, `[x, y, z]` each `[lo, hi]` nm, when Lince can
+    /// measure the solid (a 04 part rebuilt by `lince-world`). `None` for a STEP file, whose
+    /// extent Lince does not read: its pose is then exactly what the builder entered.
+    pub extent: Option<[[i64; 2]; 3]>,
+}
+impl BodyPose {
+    /// The aligned body's footprint on the board, `[min, max]` in footprint nm, when its extent
+    /// is known.
+    pub fn footprint(&self) -> Option<[Point; 2]> {
+        let [x, y, _] = self.extent?;
+        let mut lo = [i64::MAX; 2];
+        let mut hi = [i64::MIN; 2];
+        for corner in [[x[0], y[0]], [x[0], y[1]], [x[1], y[0]], [x[1], y[1]]] {
+            let [tx, ty] = turn(corner, self.quarter_turns);
+            // The body frame's y points away in plan; the footprint's y grows downwards.
+            let p = [tx + self.offset[0], self.offset[1] - ty];
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        Some([lo, hi])
+    }
+    /// The body's lowest and highest points above the board, nm, when its extent is known.
+    pub fn heights(&self) -> Option<[i64; 2]> {
+        let [_, _, z] = self.extent?;
+        Some([z[0] + self.offset[2], z[1] + self.offset[2]])
+    }
+    /// The turn in degrees.
+    pub fn degrees(&self) -> u16 {
+        u16::from(self.quarter_turns) * 90
+    }
+}
+
+/// `p` turned by `quarter_turns` anticlockwise about the origin, y pointing away in plan.
+fn turn([x, y]: Point, quarter_turns: u8) -> Point {
+    match quarter_turns % 4 {
+        0 => [x, y],
+        1 => [-y, x],
+        2 => [-x, -y],
+        _ => [y, -x],
+    }
+}
+
+/// The space kept free around the part to place it and take it out again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reserve {
+    /// How far the courtyard stands outside the lands, the measured outline and the aligned
+    /// body, nm.
+    pub clearance: i64,
+    /// The height above the board kept free over the courtyard to fit and remove the part, nm:
+    /// the part lifted clear, a mating plug pulled, a tool or a finger reaching it.
+    pub removal: i64,
 }
 
 /// What a package limit bounds.
@@ -446,6 +531,10 @@ pub struct ComponentDraft {
     /// The behavior model this variant selects, with the variant's own terminal map onto its
     /// ports.
     pub model: Option<ModelLink>,
+    /// Where the linked solid sits on the footprint, once aligned ([`ComponentDraft::align_body`]).
+    pub pose: Option<BodyPose>,
+    /// The space kept free for assembly and removal ([`ComponentDraft::reserve_space`]).
+    pub reserve: Option<Reserve>,
 }
 
 /// The symbol property a component's behavior model is saved under: `file#revision`.
@@ -581,6 +670,8 @@ impl ComponentDraft {
             limits: Vec::new(),
             solid: None,
             model: None,
+            pose: None,
+            reserve: None,
         })
     }
 
@@ -852,8 +943,266 @@ impl ComponentDraft {
                  mechanical/<name>.json in this project"
             )
         })?;
+        // A pose belongs to the body it was entered for: another solid starts unaligned.
+        if self.solid.as_deref() != Some(path) {
+            self.pose = None;
+        }
         self.solid = Some(path.to_string());
         Ok(kind)
+    }
+
+    /// Align the linked solid on the footprint: turned by `turn` degrees (0, 90, 180 or 270,
+    /// anticlockwise seen from above) and moved to (`x`, `y`) mm from the anchor, `z` mm above the
+    /// board. `extent` is the body's bounding box in its own frame, nm, when the caller could
+    /// measure the solid; `None` for a STEP file. Refused with no solid linked, and for a body
+    /// that would sit outside the drawable frame.
+    pub fn align_body(
+        &mut self,
+        extent: Option<[[i64; 2]; 3]>,
+        x: &str,
+        y: &str,
+        z: &str,
+        turn: &str,
+    ) -> Result<BodyPose> {
+        let solid = self.solid.as_deref().ok_or(
+            "no solid is linked: link the package body with Link solid before aligning it",
+        )?;
+        let offset = [
+            length("body x", x)?,
+            length("body y", y)?,
+            length("body z", z)?,
+        ];
+        let degrees = turn
+            .trim()
+            .trim_end_matches('°')
+            .trim_end_matches("deg")
+            .trim();
+        let quarter_turns = match degrees {
+            "0" => 0,
+            "90" => 1,
+            "180" => 2,
+            "270" => 3,
+            other => {
+                return Err(format!(
+                    "the body turn {other:?} is not 0, 90, 180 or 270 degrees; a package body \
+                     sits square on its footprint"
+                ));
+            }
+        };
+        if let Some(e) = &extent
+            && e.iter().any(|[lo, hi]| lo >= hi)
+        {
+            return Err(format!("{solid} has an empty bounding box, so it has no body to align"));
+        }
+        let pose = BodyPose {
+            offset,
+            quarter_turns,
+            extent,
+        };
+        let far = |v: &i64| v.abs() > MAX_COORD / 4;
+        if offset.iter().any(far)
+            || pose.footprint().is_some_and(|f| f.iter().flatten().any(far))
+            || pose.heights().is_some_and(|h| h.iter().any(far))
+        {
+            return Err("the aligned body lies outside the drawable frame".to_string());
+        }
+        self.pose = Some(pose);
+        Ok(pose)
+    }
+
+    /// Reserve the space to place and remove the part: a courtyard `clearance` mm outside the
+    /// lands, the measured outline and the aligned body, and `removal` mm above the board kept
+    /// free over it. The courtyard is written on `F.CrtYd`, the removal height as
+    /// [`REMOVAL_PROPERTY`].
+    pub fn reserve_space(&mut self, clearance: &str, removal: &str) -> Result<Reserve> {
+        let clearance = length("assembly clearance", clearance)?;
+        if !(0..=MAX_CLEARANCE).contains(&clearance) {
+            return Err(format!(
+                "an assembly clearance is 0 to {} mm",
+                nm_to_mm(MAX_CLEARANCE)
+            ));
+        }
+        let removal = length("removal height", removal)?;
+        if removal <= 0 || removal > MAX_COORD / 4 {
+            return Err(
+                "the removal height is how far above the board stays free to lift the part out; \
+                 it is above zero and inside the drawable frame"
+                    .to_string(),
+            );
+        }
+        let reserve = Reserve { clearance, removal };
+        self.reserve = Some(reserve);
+        Ok(reserve)
+    }
+
+    /// The courtyard KiCad keeps other parts out of: every land, the measured outline and the
+    /// aligned body, grown by the reserved clearance and rounded outwards to
+    /// [`COURTYARD_GRID`]. `None` until space is reserved or while nothing is drawn.
+    pub fn courtyard(&self) -> Option<[Point; 2]> {
+        let reserve = self.reserve?;
+        let mut boxes: Vec<[Point; 2]> = self.pads.iter().map(SketchedPad::extent).collect();
+        boxes.extend(self.outline.as_ref().map(Outline::extent));
+        boxes.extend(self.pose.as_ref().and_then(BodyPose::footprint));
+        let lo = boxes
+            .iter()
+            .map(|b| b[0])
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])])?;
+        let hi = boxes
+            .iter()
+            .map(|b| b[1])
+            .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])])?;
+        let c = reserve.clearance;
+        let g = COURTYARD_GRID;
+        Some([
+            [(lo[0] - c).div_euclid(g) * g, (lo[1] - c).div_euclid(g) * g],
+            [
+                -((-(hi[0] + c)).div_euclid(g) * g),
+                -((-(hi[1] + c)).div_euclid(g) * g),
+            ],
+        ])
+    }
+
+    /// The land pattern's dimensions in one line: the lands in number order, the step from each
+    /// to the next, the span, and the body and courtyard where they are known.
+    pub fn dimensions(&self) -> String {
+        let mm = nm_to_mm;
+        if self.pads.is_empty() {
+            return "no pads sketched".to_string();
+        }
+        let mut pads: Vec<&SketchedPad> = self.pads.iter().collect();
+        pads.sort_by(|a, b| pin_order(&a.number, &b.number));
+        let mut parts = vec![
+            pads.iter()
+                .map(|p| {
+                    format!(
+                        "{} {} {} × {} mm at ({}, {})",
+                        p.number,
+                        p.shape.name(),
+                        mm(p.size[0]),
+                        mm(p.size[1]),
+                        mm(p.at[0]),
+                        mm(p.at[1])
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
+        ];
+        let steps: Vec<String> = pads
+            .windows(2)
+            .map(|w| {
+                let [dx, dy] = [w[1].at[0] - w[0].at[0], w[1].at[1] - w[0].at[1]];
+                let d = ((dx as f64).powi(2) + (dy as f64).powi(2)).sqrt().round() as i64;
+                format!("{}→{} {} mm", w[0].number, w[1].number, mm(d))
+            })
+            .collect();
+        if !steps.is_empty() {
+            parts.push(format!("pitch {}", steps.join(", ")));
+        }
+        let lo = pads
+            .iter()
+            .map(|p| p.extent()[0])
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])]);
+        let hi = pads
+            .iter()
+            .map(|p| p.extent()[1])
+            .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])]);
+        if let (Some(lo), Some(hi)) = (lo, hi) {
+            parts.push(format!(
+                "lands span {} × {} mm",
+                mm(hi[0] - lo[0]),
+                mm(hi[1] - lo[1])
+            ));
+        }
+        match (&self.solid, &self.pose) {
+            (Some(solid), Some(pose)) => parts.push(match (pose.footprint(), pose.heights()) {
+                (Some([a, b]), Some([z0, z1])) => format!(
+                    "body {solid} turned {}° over ({}, {})–({}, {}) mm, {} to {} mm above the \
+                     board",
+                    pose.degrees(),
+                    mm(a[0]),
+                    mm(a[1]),
+                    mm(b[0]),
+                    mm(b[1]),
+                    mm(z0),
+                    mm(z1)
+                ),
+                _ => format!(
+                    "body {solid} turned {}° at ({}, {}, {}) mm as entered; Lince does not \
+                     measure a STEP file",
+                    pose.degrees(),
+                    mm(pose.offset[0]),
+                    mm(pose.offset[1]),
+                    mm(pose.offset[2])
+                ),
+            }),
+            (Some(solid), None) => parts.push(format!("body {solid} not aligned yet")),
+            (None, _) => {}
+        }
+        if let (Some(reserve), Some([a, b])) = (self.reserve, self.courtyard()) {
+            parts.push(format!(
+                "courtyard ({}, {})–({}, {}) mm with {} mm clearance, {} mm kept free above",
+                mm(a[0]),
+                mm(a[1]),
+                mm(b[0]),
+                mm(b[1]),
+                mm(reserve.clearance),
+                mm(reserve.removal)
+            ));
+        }
+        parts.join(" · ")
+    }
+
+    /// What the aligned body and the reserved space say against each other and against the
+    /// measured outline, as findings.
+    fn body_findings(&self, out: &mut Vec<String>) {
+        let mm = nm_to_mm;
+        if let Some(solid) = &self.solid
+            && self.pose.is_none()
+        {
+            out.push(format!(
+                "the body {solid} is linked but not aligned on the footprint: enter its place and \
+                 turn and press Align body"
+            ));
+        }
+        let Some(pose) = &self.pose else { return };
+        if let (Some(outline), Some([a, b])) = (&self.outline, pose.footprint()) {
+            let [lo, hi] = outline.extent();
+            for (edge, body, measured) in [
+                ("left", a[0], lo[0]),
+                ("top", a[1], lo[1]),
+                ("right", b[0], hi[0]),
+                ("bottom", b[1], hi[1]),
+            ] {
+                if (body - measured).abs() > ALIGN_TOLERANCE {
+                    out.push(format!(
+                        "the aligned body's {edge} edge is at {} mm and the measured outline's at \
+                         {} mm, {} mm apart (more than {} mm): move or turn it with Align body",
+                        mm(body),
+                        mm(measured),
+                        mm((body - measured).abs()),
+                        mm(ALIGN_TOLERANCE)
+                    ));
+                }
+            }
+        }
+        if let Some([bottom, top]) = pose.heights() {
+            if bottom < 0 {
+                out.push(format!(
+                    "the aligned body sinks {} mm into the board: raise it with Body Z",
+                    mm(-bottom)
+                ));
+            }
+            if let Some(reserve) = self.reserve
+                && reserve.removal < top
+            {
+                out.push(format!(
+                    "the {} mm kept free above the board is lower than the body's top at {} mm: \
+                     the part cannot be lifted out; reserve at least its height",
+                    mm(reserve.removal),
+                    mm(top)
+                ));
+            }
+        }
     }
 
     /// The variant's terminal map `pin=port,…` read against the drawn pins, in pin-number order.
@@ -1046,6 +1395,33 @@ impl ComponentDraft {
             self.name,
             mm(bottom + 2_000_000)
         ));
+        // Hidden properties: a 04 body's pose, which KiCad's `model` cannot carry, and the height
+        // kept free above the courtyard.
+        let hidden = |key: &str, value: String| {
+            format!(
+                "  (property \"{key}\" \"{value}\" (at 0 0 0) (layer \"F.Fab\") (hide yes)\n    (effects (font (size 1 1) (thickness 0.15))))\n"
+            )
+        };
+        if let (Some(solid), Some(pose)) = (&self.solid, &self.pose)
+            && solid_kind(solid) == Some(SolidKind::Part)
+        {
+            out.push_str(&hidden(
+                BODY_POSE_PROPERTY,
+                format!(
+                    "x {} y {} z {} mm, turn {}",
+                    mm(pose.offset[0]),
+                    mm(pose.offset[1]),
+                    mm(pose.offset[2]),
+                    pose.degrees()
+                ),
+            ));
+        }
+        if let Some(reserve) = &self.reserve {
+            out.push_str(&hidden(
+                REMOVAL_PROPERTY,
+                format!("{} mm", mm(reserve.removal)),
+            ));
+        }
         out.push_str(if through {
             "  (attr through_hole)\n"
         } else {
@@ -1055,6 +1431,15 @@ impl ComponentDraft {
             let [lo, hi] = outline.extent();
             out.push_str(&format!(
                 "  (fp_rect (start {} {}) (end {} {})\n    (stroke (width 0.1) (type default)) (fill no) (layer \"F.Fab\"))\n",
+                mm(lo[0]),
+                mm(lo[1]),
+                mm(hi[0]),
+                mm(hi[1])
+            ));
+        }
+        if let Some([lo, hi]) = self.courtyard() {
+            out.push_str(&format!(
+                "  (fp_rect (start {} {}) (end {} {})\n    (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n",
                 mm(lo[0]),
                 mm(lo[1]),
                 mm(hi[0]),
@@ -1091,8 +1476,18 @@ impl ComponentDraft {
         if let Some(solid) = &self.solid
             && solid_kind(solid) == Some(SolidKind::Step)
         {
+            // KiCad's model frame has y up, the footprint's y down.
+            let pose = self.pose.unwrap_or(BodyPose {
+                offset: [0, 0, 0],
+                quarter_turns: 0,
+                extent: None,
+            });
             out.push_str(&format!(
-                "  (model \"${{KIPRJMOD}}/../{solid}\"\n    (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n"
+                "  (model \"${{KIPRJMOD}}/../{solid}\"\n    (offset (xyz {} {} {})) (scale (xyz 1 1 1)) (rotate (xyz 0 0 {})))\n",
+                mm(pose.offset[0]),
+                mm(-pose.offset[1]),
+                mm(pose.offset[2]),
+                pose.degrees()
             ));
         }
         // Close the footprint on the last line, as the Record writes it.
@@ -1153,6 +1548,7 @@ impl ComponentDraft {
                     .to_string(),
             );
         }
+        self.body_findings(&mut out);
         if self.pins.is_empty() || self.pads.is_empty() {
             return out;
         }

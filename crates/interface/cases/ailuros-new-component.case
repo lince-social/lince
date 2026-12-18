@@ -117,6 +117,14 @@ wait for label "Pin and pad map" in "Ailuros Project" value "pin 1 VIN → pad 1
 # No solid exists yet, so the measured outline stands for the body.
 wait for label "Solid offer" in "Ailuros Project" value "no solid in this project yet: the measured outline stands for the body until a part from 04 is added"
 
+# Reserve room to place and remove J1: 0.25 mm around it and 12 mm above the board. With no body
+# linked the courtyard is the lands and the outline grown by 0.25 mm, worked out by hand: x ±1.27
+# and y -1.27 to 6.35 mm become (-1.52, -1.52) to (1.52, 6.6) mm.
+click field "Removal height" in "Ailuros Project"
+type "12"
+click button "Reserve space" in "Ailuros Project"
+wait for label "Land pattern" in "Ailuros Project" value "1 rect 1.8 × 1.8 mm at (0, 0), 2 circle 1.8 × 1.8 mm at (0, 2.54), 3 circle 1.8 × 1.8 mm at (0, 5.08) · pitch 1→2 2.54 mm, 2→3 2.54 mm · lands span 1.8 × 6.88 mm · courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 mm clearance, 12 mm kept free above"
+
 # The draft changed since the last preview, so it is not accepted yet.
 click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "empty: no symbol or footprint yet"

@@ -8,7 +8,11 @@
 //! the solids the project already carries: its STEP files and every 04 part (`New part`,
 //! `mechanical/<name>.json`) whose features build a body. A STEP file becomes KiCad's 3D model; a
 //! 04 part is named on the symbol, and the measured outline stays the body KiCad shows until 04
-//! exports accepted solids as STEP. With no solid at all the measured outline stands for the body. The `Component drawing` shows the symbol, the package and one line from every
+//! exports accepted solids as STEP. With no solid at all the measured outline stands for the body. `Align body` turns
+//! the linked solid by a quarter turn and places it on the footprint; a 04 part is measured from
+//! its rebuilt features and compared edge by edge with the measured outline. `Reserve space` keeps
+//! a courtyard around the part and a height above it free to place and remove it, and `Land
+//! pattern` states every land, the pitch, the span, the body and the courtyard in millimetres. The `Component drawing` shows the symbol, the package and one line from every
 //! pin to its pad, so the terminal map is seen, not only listed. `Preview in new sheet` places the
 //! symbol on a new sheet and reads it back; `Accept library edit` publishes the symbol, the
 //! footprint and any missing library table as one guarded journal edit, and only for the draft
@@ -47,8 +51,8 @@ use lince_content::world::World;
 use lince_controls::look;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::component::{
-    ComponentDraft, LibraryFiles, LimitKind, PinSide, SOLID_PROPERTY, SheetPreview, SolidKind,
-    library_contents, local_parts, solid_kind, terminal_line,
+    ALIGN_TOLERANCE, ComponentDraft, LibraryFiles, LimitKind, PinSide, SOLID_PROPERTY,
+    SheetPreview, SolidKind, library_contents, local_parts, solid_kind, terminal_line,
 };
 use lince_world::cad::history as features;
 use lince_ecad::kicad::nm_to_mm;
@@ -215,6 +219,40 @@ fn solids(shared: &Shared) -> Vec<(String, Result<(SolidKind, String), String>)>
         .iter()
         .filter_map(|(path, staged)| offer(path, &staged.bytes).map(|said| (path.clone(), said)))
         .collect()
+}
+
+/// The bounding box of the linked solid at `path`, nm, read from the project as it stands: a 04
+/// part rebuilt by `lince-world`, or `None` for a STEP file, whose extent Lince does not read.
+fn body_extent(shared: &Shared, path: &str) -> Result<Option<[[i64; 2]; 3]>, String> {
+    if solid_kind(path) == Some(SolidKind::Step) {
+        return Ok(None);
+    }
+    let session = shared.session.borrow();
+    let staged = session
+        .sources()
+        .get(path)
+        .ok_or_else(|| format!("{path} is no longer in this project: link a solid it carries"))?;
+    measured(path, &staged.bytes).map(Some)
+}
+
+/// A 04 part's bounding box in its own frame, nm, from its feature history rebuilt.
+fn measured(path: &str, bytes: &[u8]) -> Result<[[i64; 2]; 3], String> {
+    let history =
+        features::from_json(bytes).map_err(|e| format!("{path} is not a 04 part: {e}"))?;
+    let built = features::rebuild(&history).map_err(|failures| {
+        format!(
+            "{path} does not rebuild: {}",
+            features::describe(&failures)
+        )
+    })?;
+    if !built.has_body() {
+        return Err(format!(
+            "{path} has no body yet: extrude its sketch in 04 first"
+        ));
+    }
+    // 04 works in millimetres; the footprint in whole nanometres.
+    let nm = |mm: f64| (mm * 1e6).round() as i64;
+    Ok(built.solid.extent_mm.map(|[lo, hi]| [nm(lo), nm(hi)]))
 }
 
 /// Where the library of this project lives, resolved through its own tables.
@@ -560,6 +598,110 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 ));
             }
             Arc::from(parts.join(" · "))
+        });
+    }
+
+    // Align the linked body on the land pattern, then reserve room to place and remove the part.
+    let row = look::wrap_row(w, section);
+    let body_x = field(w, row, "Body X", "0", 50.);
+    let body_y = field(w, row, "Body Y", "0", 50.);
+    let body_z = field(w, row, "Body Z", "0", 50.);
+    let body_turn = field(w, row, "Body turn", "0", 50.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Align body", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let t = [body_x, body_y, body_z, body_turn].map(|f| look::field_text(w, f));
+            let linked = shared
+                .work
+                .library
+                .component
+                .borrow()
+                .as_ref()
+                .and_then(|d| d.solid.clone());
+            let extent = linked.as_deref().map(|path| body_extent(&shared, path));
+            change(w, &v, |draft| {
+                let extent = match extent {
+                    Some(Err(why)) => return Err(why),
+                    Some(Ok(extent)) => extent,
+                    None => None,
+                };
+                let pose = draft.align_body(extent, &t[0], &t[1], &t[2], &t[3])?;
+                let placed = format!(
+                    "Body aligned: turned {}° at ({}, {}) mm, {} mm above the board.",
+                    pose.degrees(),
+                    nm_to_mm(pose.offset[0]),
+                    nm_to_mm(pose.offset[1]),
+                    nm_to_mm(pose.offset[2])
+                );
+                let off: Vec<String> = draft
+                    .findings()
+                    .into_iter()
+                    .filter(|f| f.contains("aligned body"))
+                    .collect();
+                Ok(match (pose.footprint(), off.first()) {
+                    (_, Some(first)) => format!(
+                        "{placed} It does not sit on the measured outline yet: {first}{}.",
+                        if off.len() > 1 {
+                            format!(" (and {} more)", off.len() - 1)
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    (Some(_), None) => format!(
+                        "{placed} It sits on the measured outline within {} mm.",
+                        nm_to_mm(ALIGN_TOLERANCE)
+                    ),
+                    (None, None) => format!(
+                        "{placed} Lince does not measure a STEP file, so the pose is as entered; \
+                         KiCad's 3D view shows it on the footprint."
+                    ),
+                })
+            });
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let clearance = field(w, row, "Assembly clearance", "0.25", 60.);
+    let removal = field(w, row, "Removal height", "", 60.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Reserve space", move |w| {
+            let t = [clearance, removal].map(|f| look::field_text(w, f));
+            change(w, &v, |draft| {
+                let reserve = draft.reserve_space(&t[0], &t[1])?;
+                let courtyard = draft
+                    .courtyard()
+                    .map(|[a, b]| format!(" The courtyard runs from {} to {}.", point(a), point(b)))
+                    .unwrap_or_default();
+                let short = draft
+                    .findings()
+                    .into_iter()
+                    .find(|f| f.contains("kept free above"))
+                    .map(|f| format!(" But {f}."))
+                    .unwrap_or_default();
+                Ok(format!(
+                    "Reserved {} mm around the part and {} mm above the board to fit and remove \
+                     it.{courtyard}{short}",
+                    nm_to_mm(reserve.clearance),
+                    nm_to_mm(reserve.removal)
+                ))
+            });
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Land pattern", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let draft = shared.work.library.component.borrow();
+            Arc::from(match draft.as_ref() {
+                Some(draft) => draft.dimensions(),
+                None => "no draft · press New component to start one".to_owned(),
+            })
         });
     }
 
@@ -1158,5 +1300,54 @@ mod tests {
                 .footprint_text()
                 .contains("(model \"${KIPRJMOD}/../mechanical/case.step\"")
         );
+    }
+
+    /// `Align body` with a 04 part: the plate is measured from its own rebuilt features, centred
+    /// as 04 extrudes a sketch, and turned a quarter it covers J1's measured outline exactly; a
+    /// part that is not one is refused by name. The edges are worked out by hand: a 7.62 × 2.54 mm
+    /// plate turned 90° and moved to (0, 2.54) covers x ±1.27 and y -1.27 to 6.35 mm.
+    #[test]
+    fn align_body_measures_the_04_part_and_lays_it_on_the_measured_outline() {
+        let plate = features::plate(7.62, 2.54, 8.5, 1.).expect("a plate");
+        let extent = measured("mechanical/j1-body.json", &plate.to_json()).expect("it rebuilds");
+        assert_eq!(
+            extent,
+            [
+                [-3_810_000, 3_810_000],
+                [-1_270_000, 1_270_000],
+                [0, 8_500_000]
+            ]
+        );
+        let unbuilt = part_edit::new_part("lid").expect("a new part");
+        let why = measured("mechanical/lid.json", &unbuilt.to_json()).expect_err("no body");
+        assert!(why.contains("no body yet"), "{why}");
+        assert!(measured("mechanical/x.json", b"{}").is_err());
+
+        let mut draft = ComponentDraft::new("J1_Test", "J").expect("a draft");
+        draft.draw_body("5.08", "10.16").expect("a body");
+        for (n, name, y) in [("1", "VIN", "0"), ("2", "SENSE", "2.54"), ("3", "RET", "5.08")] {
+            draft.add_pin(n, name, "passive", "left").expect("a pin");
+            draft
+                .add_pad(n, "thru_hole", "circle", "0", y, "1.8", "1.8", "1")
+                .expect("a pad");
+        }
+        draft.measure_outline("2.54", "7.62", "0", "2.54").expect("measured");
+        draft.link_solid("mechanical/j1-body.json").expect("a 04 part");
+        draft
+            .align_body(Some(extent), "0", "2.54", "0", "90")
+            .expect("a pose");
+        assert_eq!(draft.findings(), Vec::<String>::new());
+        draft.reserve_space("0.25", "12").expect("a reserve");
+        assert!(
+            draft.dimensions().ends_with(
+                "body mechanical/j1-body.json turned 90° over (-1.27, -1.27)–(1.27, 6.35) mm, 0 \
+                 to 8.5 mm above the board · courtyard (-1.52, -1.52)–(1.52, 6.6) mm with 0.25 \
+                 mm clearance, 12 mm kept free above"
+            ),
+            "{}",
+            draft.dimensions()
+        );
+        // The picture draws the body and the courtyard without failing on either.
+        assert!(!draw::component(Some(&draft)).is_empty());
     }
 }

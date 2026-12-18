@@ -162,6 +162,25 @@ fn r_test_surface_lands() {
     let drilled = R_FOOTPRINT.replace("(size 1.2 1.2) (layers \"F.Cu\"", "(size 1.2 1.2) (drill 1) (layers \"F.Cu\"");
     let err = import(&m, R_SYMBOL, &drilled).expect_err("a surface land takes no drill");
     assert!(err.contains("surface land takes no drill"), "{err}");
+    // A chamfered corner is refused at its pad, before it could be read as a plain square.
+    let chamfered = R_FOOTPRINT.replacen(
+        "(size 1.2 1.2) (layers",
+        "(size 1.2 1.2) (chamfer_ratio 0.2) (chamfer top_left) (layers",
+        1,
+    );
+    let err = import(&m, R_SYMBOL, &chamfered).expect_err("a chamfer is not read");
+    assert!(
+        err.starts_with("pad 1 at line 6 column ")
+            && err.ends_with(": chamfered corners are not read; refusing before a lossy edit"),
+        "{err}"
+    );
+    // The same field naming no corner cuts nothing and is read.
+    let plain = R_FOOTPRINT.replacen(
+        "(size 1.2 1.2) (layers",
+        "(size 1.2 1.2) (chamfer_ratio 0.2) (layers",
+        1,
+    );
+    assert!(import(&m, R_SYMBOL, &plain).is_ok());
 }
 
 /// The schema-1 reader keeps working: B43 loads, validates and gives the same five nets and the

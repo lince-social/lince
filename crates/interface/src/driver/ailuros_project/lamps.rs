@@ -1,0 +1,817 @@
+//! The lamps of the room: the [blinking lamp](../../../../../institute/trails/ailuros/Blink.lingua)
+//! solved as a circuit, and its timed behavior on the kernel's event agenda.
+//!
+//! **A copy is one lamp.** Each copy the room places owns one [`Lamp`]. While it runs **in
+//! detail** the native solver integrates its circuit — an inverting Schmitt trigger whose feedback
+//! through R1 and C1 makes the oscillation — and its light changes when the capacitor crosses a
+//! threshold: nothing but the circuit decides when. While it runs **timed** it is one armed timer
+//! on [`Agenda`]: an edge is processed only when it is due, and between deadlines nothing runs.
+//! `Active solvers` is the number of copies in detail, and `Edge count` the number of light
+//! changes the copies actually emitted — the initial display and the frames drawn are not changes.
+//!
+//! **Phase carries across a switch.** Going timed, the next deadline comes from the capacitor's
+//! actual voltage: `τ ln((5 − V) / (5/3))` while charging and `τ ln(V / (5/3))` while discharging.
+//! Going back to detail, the voltage is rebuilt from the time `u` spent in the current half-cycle:
+//! `5 − (10/3) e^(−u/τ)` while high and `(10/3) e^(−u/τ)` while low, and the timer's pending edge
+//! is retired when the solver takes ownership.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_content::reactive::RtExt;
+use lince_content::world::World;
+use lince_kernel::agenda::{Agenda, Job};
+use lince_network_solver::{Element, Group, Model, Monitor, groups};
+use lince_wire::stepping::Stamp;
+
+use super::Shared;
+
+/// The trigger output: the 5 V rail while high, the return while low.
+const Q: u64 = 1;
+/// The capacitor.
+const SENSE: u64 = 2;
+const ANODE: u64 = 3;
+const RET: u64 = 0;
+const DRIVER: u64 = 0;
+const R1: u64 = 1;
+const C1: u64 = 2;
+const R2: u64 = 3;
+const LED: u64 = 4;
+/// The trigger switches Q low on the rising crossing of 10/3 V…
+const UPPER: f64 = 10. / 3.;
+/// …and high on the falling crossing of 5/3 V.
+const LOWER: f64 = 5. / 3.;
+const RAIL: f64 = 5.;
+/// The agenda source of the lamps' own edges: scheduled, never [`lince_wire::stepping::SOURCE_INPUT`].
+const SOURCE: u32 = 1;
+/// The one timer each lamp arms.
+const TIMER: u16 = 0;
+
+/// The lamp's circuit values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Circuit {
+    pub(crate) r1_ohms: f64,
+    pub(crate) c1_farads: f64,
+    pub(crate) r2_ohms: f64,
+}
+
+impl Circuit {
+    /// The values `Blink.lingua` gives: each half-cycle lasts `τ ln 2`, about 500 ms.
+    pub(crate) const BLINK: Circuit = Circuit {
+        r1_ohms: 72_134.752,
+        c1_farads: 10e-6,
+        r2_ohms: 300.,
+    };
+
+    /// `τ = R1 C1`, ns.
+    fn tau_ns(&self) -> f64 {
+        self.r1_ohms * self.c1_farads * 1e9
+    }
+
+    /// One half-cycle of the circuit, `τ ln 2`, ns.
+    pub(crate) fn half_ns(&self) -> f64 {
+        self.tau_ns() * std::f64::consts::LN_2
+    }
+
+    /// The solved circuit with the capacitor at `sense` volts and Q `high`.
+    fn group(&self, sense: f64, high: bool, authority: u64) -> Result<Group, String> {
+        let parts = [
+            Element {
+                id: DRIVER,
+                a: Q,
+                b: RET,
+                model: Model::Voltage {
+                    volts: if high { RAIL } else { 0. },
+                },
+            },
+            Element {
+                id: R1,
+                a: Q,
+                b: SENSE,
+                model: Model::Resistor {
+                    ohms: self.r1_ohms,
+                },
+            },
+            Element {
+                id: C1,
+                a: SENSE,
+                b: RET,
+                model: Model::Capacitor {
+                    farads: self.c1_farads,
+                    initial_volts: sense,
+                },
+            },
+            Element {
+                id: R2,
+                a: Q,
+                b: ANODE,
+                model: Model::Resistor {
+                    ohms: self.r2_ohms,
+                },
+            },
+            Element {
+                id: LED,
+                a: ANODE,
+                b: RET,
+                model: Model::Diode {
+                    saturation_amps: 0.01 / (20_f64.exp() - 1.),
+                    thermal_volts: 0.10,
+                },
+            },
+        ];
+        groups(authority, 1, &parts, &[RET])
+            .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| "the lamp circuit has no group".to_owned())
+    }
+
+    /// The time left in the current half-cycle when the capacitor is at `sense` volts, ns.
+    fn remaining_ns(&self, sense: f64, high: bool) -> f64 {
+        let ratio = if high {
+            (RAIL - sense) / LOWER
+        } else {
+            sense / LOWER
+        };
+        (self.tau_ns() * ratio.max(1.).ln()).max(0.)
+    }
+
+    /// The capacitor's voltage `elapsed` ns into a half-cycle, on this orbit.
+    fn voltage_after(&self, elapsed_ns: f64, high: bool) -> f64 {
+        let decay = (-elapsed_ns.max(0.) / self.tau_ns()).exp();
+        if high {
+            RAIL - UPPER * decay
+        } else {
+            UPPER * decay
+        }
+    }
+}
+
+/// What runs a lamp now.
+enum Behavior {
+    /// The circuit, solved: its group, whether Q is high, and the program instant the group's own
+    /// time zero stands for.
+    Detailed {
+        group: Box<Group>,
+        high: bool,
+        origin_ns: u64,
+    },
+    /// The timed light: the instant of its next edge and the agenda generation that edge carries.
+    Timed { due_ns: u64, generation: u32 },
+}
+
+/// One copy's lamp.
+struct Lamp {
+    behavior: Behavior,
+    /// Whether the light is on: the LED conducts above 5 mA exactly while Q is high.
+    on: bool,
+    /// Light changes this lamp emitted.
+    edges: u32,
+    /// The instant this lamp started, and the generation its next timer takes.
+    started_ns: u64,
+    generations: u32,
+}
+
+/// Every lamp of one room, one agenda and the counts the Castle shows.
+pub(crate) struct Lamps {
+    circuit: Circuit,
+    /// The timed half-period: the circuit's `τ ln 2` rounded to the millisecond, as the timed
+    /// alternative proposes it.
+    half_ns: u64,
+    lamps: Vec<Lamp>,
+    agenda: Agenda,
+    /// Agenda entries processed: due edges, and retired entries dropped at the head.
+    events: u64,
+    /// Integration steps the solver took for the lamps in detail.
+    steps: u64,
+    /// Where the lamps were last advanced to.
+    at_ns: u64,
+}
+
+impl Lamps {
+    pub(crate) fn new(circuit: Circuit) -> Lamps {
+        Lamps {
+            circuit,
+            half_ns: ((circuit.half_ns() / 1e6).round() * 1e6) as u64,
+            lamps: Vec::new(),
+            agenda: Agenda::default(),
+            events: 0,
+            steps: 0,
+            at_ns: 0,
+        }
+    }
+
+    /// A new lamp in detail at `now`: Q high and the capacitor at 5/3 V, so it begins on.
+    pub(crate) fn add(&mut self, now: u64) -> Result<usize, String> {
+        let index = self.lamps.len();
+        let group = self.circuit.group(LOWER, true, 13 + index as u64)?;
+        self.lamps.push(Lamp {
+            behavior: Behavior::Detailed {
+                group: Box::new(group),
+                high: true,
+                origin_ns: now,
+            },
+            on: true,
+            edges: 0,
+            started_ns: now,
+            generations: 0,
+        });
+        Ok(index)
+    }
+
+    /// A new lamp on the timed behavior at `now`: on, with its first edge one half-period later.
+    pub(crate) fn add_timed(&mut self, now: u64) -> usize {
+        let index = self.lamps.len();
+        self.lamps.push(Lamp {
+            behavior: Behavior::Timed {
+                due_ns: now,
+                generation: 0,
+            },
+            on: true,
+            edges: 0,
+            started_ns: now,
+            generations: 0,
+        });
+        self.arm(index, now.saturating_add(self.half_ns));
+        index
+    }
+
+    /// One more lamp for a copy placed at `now`: timed when the room's behavior is pinned to the
+    /// timed light, and in detail otherwise.
+    pub(crate) fn place_at(&mut self, now: u64, timed: bool) -> Result<usize, String> {
+        if timed {
+            Ok(self.add_timed(now))
+        } else {
+            self.add(now)
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.lamps.len()
+    }
+
+    /// Lamps solved in detail: one electrical group each.
+    pub(crate) fn solvers(&self) -> usize {
+        self.lamps
+            .iter()
+            .filter(|l| matches!(l.behavior, Behavior::Detailed { .. }))
+            .count()
+    }
+
+    /// Whether lamp `index` is solved in detail.
+    pub(crate) fn detailed(&self, index: usize) -> Option<bool> {
+        self.lamps
+            .get(index)
+            .map(|l| matches!(l.behavior, Behavior::Detailed { .. }))
+    }
+
+    pub(crate) fn edges(&self, index: usize) -> Option<u32> {
+        self.lamps.get(index).map(|l| l.edges)
+    }
+
+    pub(crate) fn total_edges(&self) -> u64 {
+        self.lamps.iter().map(|l| u64::from(l.edges)).sum()
+    }
+
+    pub(crate) fn on(&self, index: usize) -> Option<bool> {
+        self.lamps.get(index).map(|l| l.on)
+    }
+
+    pub(crate) fn events(&self) -> u64 {
+        self.events
+    }
+
+    pub(crate) fn steps(&self) -> u64 {
+        self.steps
+    }
+
+    /// Timers with an edge still pending; a retired generation is not one of them.
+    pub(crate) fn live_timers(&self) -> u64 {
+        self.agenda.generations().live
+    }
+
+    /// Timer generations retired when a solver took a lamp over.
+    #[cfg(test)]
+    pub(crate) fn cancelled_timers(&self) -> u64 {
+        self.agenda.generations().cancelled
+    }
+
+    pub(crate) fn at_ns(&self) -> u64 {
+        self.at_ns
+    }
+
+    /// How long the room has run: from the first copy's start to the last advance.
+    pub(crate) fn elapsed_ns(&self) -> u64 {
+        self.lamps
+            .first()
+            .map_or(0, |l| self.at_ns.saturating_sub(l.started_ns))
+    }
+
+    /// The capacitor's voltage of a lamp in detail.
+    pub(crate) fn sense(&self, index: usize) -> Option<f64> {
+        match &self.lamps.get(index)?.behavior {
+            Behavior::Detailed { group, .. } => group.volts(SENSE).ok(),
+            Behavior::Timed { .. } => None,
+        }
+    }
+
+    /// The battery's demand of a lamp in detail, amperes: the driver is the only high-side path,
+    /// so R1's current is counted once beside the LED's.
+    pub(crate) fn supply_amps(&self, index: usize) -> Option<f64> {
+        match &self.lamps.get(index)?.behavior {
+            Behavior::Detailed { group, .. } => group.amps(DRIVER).ok().map(f64::abs),
+            Behavior::Timed { .. } => None,
+        }
+    }
+
+    /// When the next light change of lamp `index` is due, for a timed lamp.
+    pub(crate) fn due(&self, index: usize) -> Option<u64> {
+        match self.lamps.get(index)?.behavior {
+            Behavior::Timed { due_ns, .. } => Some(due_ns),
+            Behavior::Detailed { .. } => None,
+        }
+    }
+
+    /// How far lamp `index`'s next timed edge is from the uninterrupted timed schedule that
+    /// started with it, ns: near zero when the phase continued, up to a half-period when it
+    /// restarted.
+    pub(crate) fn phase_error_ns(&self, index: usize) -> Option<f64> {
+        let lamp = self.lamps.get(index)?;
+        let Behavior::Timed { due_ns, .. } = lamp.behavior else {
+            return None;
+        };
+        let expected = lamp.started_ns as f64 + f64::from(lamp.edges + 1) * self.half_ns as f64;
+        Some((due_ns as f64 - expected).abs())
+    }
+
+    /// The earliest instant a timed lamp is due.
+    pub(crate) fn next_due(&self) -> Option<u64> {
+        self.lamps
+            .iter()
+            .filter_map(|l| match l.behavior {
+                Behavior::Timed { due_ns, .. } => Some(due_ns),
+                Behavior::Detailed { .. } => None,
+            })
+            .min()
+    }
+
+    /// Arms lamp `index`'s timer at `due` with a fresh generation.
+    fn arm(&mut self, index: usize, due: u64) {
+        let lamp = &mut self.lamps[index];
+        lamp.generations = lamp.generations.wrapping_add(1);
+        let generation = lamp.generations;
+        lamp.behavior = Behavior::Timed {
+            due_ns: due,
+            generation,
+        };
+        self.agenda.push(
+            Stamp::new(due, 0, SOURCE),
+            index as u32,
+            Job::Fire {
+                timer: TIMER,
+                generation,
+            },
+            None,
+        );
+    }
+
+    /// Every lamp advanced to `now`; the light changes emitted on the way.
+    pub(crate) fn advance(&mut self, now: u64) -> Result<u64, String> {
+        let mut emitted = 0;
+        for lamp in &mut self.lamps {
+            let Behavior::Detailed {
+                group,
+                high,
+                origin_ns,
+            } = &mut lamp.behavior
+            else {
+                continue;
+            };
+            let target = now.saturating_sub(*origin_ns);
+            while group.time_ns() < target {
+                let monitor = if *high {
+                    Monitor::rising(SENSE, UPPER)
+                } else {
+                    Monitor::falling(SENSE, LOWER)
+                };
+                let advance = group
+                    .advance_edges(target, &[monitor])
+                    .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
+                self.steps += advance.steps;
+                if group.last_fired().is_empty() {
+                    break;
+                }
+                // The trigger switches on the next microstep; the capacitor's charge carries.
+                *high = !*high;
+                group
+                    .edit(
+                        group.revision(),
+                        DRIVER,
+                        Model::Voltage {
+                            volts: if *high { RAIL } else { 0. },
+                        },
+                    )
+                    .map_err(|e| format!("the trigger could not switch: {e:?}"))?;
+                lamp.on = *high;
+                lamp.edges += 1;
+                emitted += 1;
+            }
+        }
+        while let Some(head) = self.agenda.peek().copied() {
+            if head.stamp.time > now {
+                break;
+            }
+            let _ = self.agenda.pop();
+            self.events += 1;
+            let index = head.node as usize;
+            let Job::Fire { generation, .. } = head.job else {
+                continue;
+            };
+            let Some(lamp) = self.lamps.get_mut(index) else {
+                continue;
+            };
+            // A retired or superseded generation is dropped here and changes nothing.
+            let Behavior::Timed {
+                due_ns,
+                generation: live,
+            } = lamp.behavior
+            else {
+                continue;
+            };
+            if live != generation || due_ns != head.stamp.time {
+                continue;
+            }
+            lamp.on = !lamp.on;
+            lamp.edges += 1;
+            emitted += 1;
+            let next = due_ns.saturating_add(self.half_ns);
+            lamp.behavior = Behavior::Timed {
+                due_ns: next,
+                generation,
+            };
+            self.agenda.push(
+                Stamp::new(next, 0, SOURCE),
+                head.node,
+                Job::Fire {
+                    timer: TIMER,
+                    generation,
+                },
+                Some(head.id),
+            );
+        }
+        self.at_ns = self.at_ns.max(now);
+        Ok(emitted)
+    }
+
+    /// Lamp `index` goes timed at `now`, its next deadline derived from the capacitor's actual
+    /// voltage. Its group is released. A lamp already timed is left as it is.
+    pub(crate) fn time(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.advance(now)?;
+        let (sense, high) = match self.lamps.get(index).map(|l| &l.behavior) {
+            Some(Behavior::Detailed { group, high, .. }) => (
+                group
+                    .volts(SENSE)
+                    .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?,
+                *high,
+            ),
+            Some(Behavior::Timed { .. }) => return Ok(()),
+            None => return Err(format!("there is no lamp {}", index + 1)),
+        };
+        let remaining = self.circuit.remaining_ns(sense, high);
+        self.lamps[index].on = high;
+        self.arm(index, now.saturating_add(remaining.round() as u64));
+        Ok(())
+    }
+
+    /// Lamp `index` goes into detail at `now`: the capacitor's voltage is rebuilt from the time
+    /// spent in the current half-cycle and the timer's pending edge is retired. Returns the
+    /// rebuilt voltage. A lamp already in detail is left as it is.
+    pub(crate) fn detail(&mut self, index: usize, now: u64) -> Result<f64, String> {
+        self.advance(now)?;
+        let (due, generation, on) = match self.lamps.get(index) {
+            Some(Lamp {
+                behavior: Behavior::Timed { due_ns, generation },
+                on,
+                ..
+            }) => (*due_ns, *generation, *on),
+            Some(_) => {
+                return self
+                    .sense(index)
+                    .ok_or_else(|| "the capacitor cannot be read".to_owned());
+            }
+            None => return Err(format!("there is no lamp {}", index + 1)),
+        };
+        let remaining = due.saturating_sub(now) as f64;
+        let elapsed = self.circuit.half_ns() - remaining;
+        let sense = self.circuit.voltage_after(elapsed, on);
+        let group = self.circuit.group(sense, on, 13 + index as u64)?;
+        self.agenda.retire_timer(index as u32, TIMER, generation);
+        self.lamps[index].behavior = Behavior::Detailed {
+            group: Box::new(group),
+            high: on,
+            origin_ns: now,
+        };
+        Ok(sense)
+    }
+}
+
+/// How often a lamp in detail is woken to integrate on, ns: a solver integrates continuously,
+/// so it cannot sleep until its next edge the way a timer does.
+const TICK_NS: u64 = 50_000_000;
+
+/// The lamps' clock now: the program's clock less what pausing took out of it, or the instant it
+/// was paused at.
+pub(crate) fn now(shared: &Shared) -> u64 {
+    match shared.work.paused_at.get() {
+        Some(at) => at,
+        None => lince_wire::now_ns().saturating_sub(shared.work.behind_ns.get()),
+    }
+}
+
+/// The lamps advanced to now, the counts written, and the next wake-up asked for.
+pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
+    let at = now(shared);
+    let advanced = shared.work.lamps.borrow_mut().advance(at);
+    if let Err(why) = advanced {
+        w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
+    }
+    publish(w, shared);
+    schedule(w, shared);
+}
+
+/// `Active solvers` and `Edge count` written from what the lamps did.
+pub(crate) fn publish(w: &mut World, shared: &Rc<Shared>) {
+    let (solvers, edges, progress) = {
+        let lamps = shared.work.lamps.borrow();
+        (
+            lamps.solvers() as u32,
+            lamps.total_edges(),
+            lamps.events() + lamps.steps(),
+        )
+    };
+    if w.peek(shared.work.solvers) != Some(solvers) {
+        w.set(shared.work.solvers, solvers);
+    }
+    if w.peek(shared.work.edges) != Some(edges) {
+        w.set(shared.work.edges, edges);
+    }
+    if w.peek(shared.work.progress) != Some(progress) {
+        w.set(shared.work.progress, progress);
+    }
+}
+
+/// One wake-up: at the earliest due edge of a timed lamp, or a tick later while a lamp is in
+/// detail. With nothing due and nothing solving, none, so a room at rest costs nothing.
+fn schedule(w: &mut World, shared: &Rc<Shared>) {
+    if let Some(id) = shared.work.wake.take() {
+        w.cancel_timer(id);
+    }
+    if shared.work.paused_at.get().is_some() {
+        return;
+    }
+    let at = now(shared);
+    let next = {
+        let lamps = shared.work.lamps.borrow();
+        let due = lamps.next_due();
+        if lamps.solvers() > 0 {
+            Some(due.map_or(at + TICK_NS, |d| d.min(at + TICK_NS)))
+        } else {
+            due
+        }
+    };
+    let Some(next) = next else { return };
+    // The work lands after the view that started it may have gone: the session owns its lamps, and
+    // finds them again by its project.
+    let project = shared.project.clone();
+    let id = w.after(next.saturating_sub(at), move |w| {
+        if let Some(shared) = super::shared_of(w, &project) {
+            run(w, &shared);
+        }
+    });
+    shared.work.wake.set(Some(id));
+}
+
+/// `Pause`: the lamps' clock stops where it is; nothing is due while it is stopped.
+pub(crate) fn pause(w: &mut World, shared: &Rc<Shared>) {
+    if shared.work.paused_at.get().is_none() {
+        run(w, shared);
+        shared.work.paused_at.set(Some(now(shared)));
+    }
+    if let Some(id) = shared.work.wake.take() {
+        w.cancel_timer(id);
+    }
+    w.set(shared.work.paused, true);
+    shared.changed(w);
+}
+
+/// `Resume`: the lamps' clock goes on from the instant it was paused at.
+pub(crate) fn resume(w: &mut World, shared: &Rc<Shared>) {
+    if let Some(at) = shared.work.paused_at.take() {
+        shared
+            .work
+            .behind_ns
+            .set(lince_wire::now_ns().saturating_sub(at));
+    }
+    w.set(shared.work.paused, false);
+    run(w, shared);
+    shared.changed(w);
+}
+
+/// `Single step`: the paused lamps' clock moves `ns` on, and only what falls due in that interval
+/// happens. A step that crosses no edge changes no count.
+pub(crate) fn step(w: &mut World, shared: &Rc<Shared>, ns: u64) -> String {
+    if shared.work.paused_at.get().is_none() {
+        pause(w, shared);
+    }
+    let from = now(shared);
+    let to = from.saturating_add(ns);
+    shared.work.paused_at.set(Some(to));
+    let before = shared.work.lamps.borrow().total_edges();
+    let advanced = shared.work.lamps.borrow_mut().advance(to);
+    publish(w, shared);
+    shared.changed(w);
+    match advanced {
+        Ok(_) => format!(
+            "Stepped the paused lamps {} ms, to {:.3} s: {} light change(s) fell due.",
+            ns as f64 / 1e6,
+            to as f64 / 1e9,
+            shared.work.lamps.borrow().total_edges() - before
+        ),
+        Err(why) => format!("The step stopped: {why}"),
+    }
+}
+
+/// Every copy in `indices` goes timed now, its phase carried from its circuit.
+pub(crate) fn time(w: &mut World, shared: &Rc<Shared>, indices: &[usize]) -> Result<(), String> {
+    let at = now(shared);
+    let done = {
+        let mut lamps = shared.work.lamps.borrow_mut();
+        indices.iter().try_for_each(|i| lamps.time(*i, at))
+    };
+    run(w, shared);
+    done
+}
+
+/// Copy `index` goes into detail now, its capacitor rebuilt from its phase; the rebuilt voltage.
+pub(crate) fn detail(w: &mut World, shared: &Rc<Shared>, index: usize) -> Result<f64, String> {
+    let at = now(shared);
+    let done = shared.work.lamps.borrow_mut().detail(index, at);
+    run(w, shared);
+    done
+}
+
+/// The copy the one selection names, by its place in the room.
+pub(crate) fn selected_copy(shared: &Shared) -> Option<usize> {
+    let selected = shared.selected()?;
+    shared
+        .work
+        .room
+        .borrow()
+        .placements
+        .iter()
+        .position(|p| *p == selected)
+}
+
+/// The copy the detail controls act on: the entered one, else the selected one.
+pub(crate) fn acted_on(shared: &Shared) -> Option<usize> {
+    shared
+        .work
+        .detail
+        .entered()
+        .or_else(|| selected_copy(shared))
+}
+
+/// `Lamp phase`: the copy acted on — on or off, its behavior, its next edge and how far that
+/// edge is from the uninterrupted schedule, or its capacitor and supply while in detail.
+pub(crate) fn phase_text(shared: &Shared) -> Arc<str> {
+    let lamps = shared.work.lamps.borrow();
+    let Some(index) = acted_on(shared).filter(|i| *i < lamps.len()) else {
+        return Arc::from(format!(
+            "no copy entered or selected · {} copy(ies), {} in detail",
+            lamps.len(),
+            lamps.solvers()
+        ));
+    };
+    let light = if lamps.on(index) == Some(true) {
+        "on"
+    } else {
+        "off"
+    };
+    let edges = lamps.edges(index).unwrap_or(0);
+    let at = lamps.at_ns();
+    Arc::from(match lamps.detailed(index) {
+        Some(true) => format!(
+            "copy {} · light {light} · {edges} change(s) · detailed circuit · capacitor {:.6} V · \
+             supply {:.3} mA",
+            index + 1,
+            lamps.sense(index).unwrap_or(f64::NAN),
+            lamps.supply_amps(index).unwrap_or(f64::NAN) * 1e3
+        ),
+        _ => {
+            let due = lamps.due(index).unwrap_or(at);
+            let error = lamps.phase_error_ns(index).unwrap_or(f64::INFINITY);
+            format!(
+                "copy {} · light {light} · {edges} change(s) · timed light · next edge in {:.1} ms \
+                 · {} ({:.3} ms from the uninterrupted schedule)",
+                index + 1,
+                due.saturating_sub(at) as f64 / 1e6,
+                if error <= 2e6 {
+                    "phase continuous"
+                } else {
+                    "phase restarted"
+                },
+                error / 1e6
+            )
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MS: u64 = 1_000_000;
+
+    fn close(actual: f64, expected: f64, tolerance: f64) {
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "{actual} vs {expected} (tolerance {tolerance})"
+        );
+    }
+
+    /// `detail_transfer` as `Blink.lingua` tables it: the circuit runs to 250 ms, the timer takes
+    /// over with its deadline from the actual voltage, and at 3.75 s the circuit takes over again
+    /// with the voltage rebuilt from the phase. The expectations are the analytic ones the Record
+    /// states, not values this code computed.
+    #[test]
+    fn a_lamp_carries_its_phase_from_the_circuit_to_the_timer_and_back() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let lamp = lamps.add(0).unwrap();
+        assert_eq!(lamps.solvers(), 1);
+        lamps.advance(250 * MS).unwrap();
+        // 250 ms: light on, capacitor about 2.642977 V, next edge near 500 ms.
+        assert_eq!(lamps.on(lamp), Some(true));
+        close(lamps.sense(lamp).unwrap(), 2.642977, 1e-3);
+        assert_eq!(lamps.edges(lamp), Some(0));
+        lamps.time(lamp, 250 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 0, "the timer releases the group");
+        close(lamps.due(lamp).unwrap() as f64, 500. * MS as f64, 2. * MS as f64);
+        // Between deadlines nothing is processed and nothing is integrated.
+        let (events, steps) = (lamps.events(), lamps.steps());
+        assert_eq!(lamps.advance(499 * MS).unwrap(), 0);
+        assert_eq!((lamps.events(), lamps.steps()), (events, steps));
+        // 3.75 s: light off, seven edges delivered since startup, capacitor rebuilt about
+        // 2.357023 V; the timer's pending edge is retired, not left live.
+        lamps.advance(3_750 * MS).unwrap();
+        assert_eq!(lamps.edges(lamp), Some(7));
+        assert_eq!(lamps.on(lamp), Some(false));
+        assert_eq!(lamps.live_timers(), 1);
+        let rebuilt = lamps.detail(lamp, 3_750 * MS).unwrap();
+        close(rebuilt, 2.357023, 1e-3);
+        assert_eq!(lamps.live_timers(), 0);
+        assert_eq!(lamps.cancelled_timers(), 1);
+        assert_eq!(lamps.solvers(), 1);
+        // 4 s: the eighth edge turns the light on exactly once, located by the solver.
+        lamps.advance(3_990 * MS).unwrap();
+        assert_eq!(lamps.edges(lamp), Some(7));
+        lamps.advance(4_010 * MS).unwrap();
+        assert_eq!(lamps.edges(lamp), Some(8));
+        assert_eq!(lamps.on(lamp), Some(true));
+        // While on, the battery delivers about 10 mA to the LED plus R1's current.
+        let amps = lamps.supply_amps(lamp).unwrap();
+        assert!((0.0095..0.0115).contains(&amps), "{amps} A");
+    }
+
+    /// The room: 256 copies, all on at time zero, each changes 120 times in `0 < t ≤ 60 s` and
+    /// 30,720 in all, with no solver and no integration step; between deadlines with the inputs
+    /// unchanged nothing is processed.
+    #[test]
+    fn a_room_of_timed_lamps_changes_120_times_a_copy_in_a_minute() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        for _ in 0..256 {
+            lamps.add(0).unwrap();
+        }
+        assert_eq!(lamps.solvers(), 256);
+        for lamp in 0..256 {
+            lamps.time(lamp, 0).unwrap();
+        }
+        assert_eq!(lamps.solvers(), 0);
+        assert_eq!(lamps.live_timers(), 256);
+        assert_eq!(lamps.advance(250 * MS).unwrap(), 0);
+        assert_eq!(lamps.events(), 0, "no event between deadlines");
+        assert_eq!(lamps.advance(60_250 * MS).unwrap(), 30_720);
+        assert_eq!(lamps.total_edges(), 30_720);
+        assert!((0..256).all(|lamp| lamps.edges(lamp) == Some(120)));
+        assert_eq!(lamps.events(), 30_720, "one event per change, none between");
+        assert_eq!(lamps.steps(), 0, "no integration step for a timed lamp");
+        let events = lamps.events();
+        assert_eq!(lamps.advance(60_450 * MS).unwrap(), 0);
+        assert_eq!(lamps.events(), events);
+        // A copy added later on the timed behavior starts on and keeps its own count.
+        let late = lamps.add_timed(60_450 * MS);
+        lamps.advance(61_000 * MS).unwrap();
+        assert_eq!(lamps.edges(late), Some(1));
+        assert_eq!(lamps.on(late), Some(false));
+        assert_eq!(lamps.phase_error_ns(late), Some(0.));
+    }
+}

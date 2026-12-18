@@ -14,10 +14,11 @@ data "ailuros-bench"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Bench"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Bench · unsaved draft"
 
 # No network, no external CAD program, no external simulator: the bundled native evaluators only.
 click button "Tools" in "Ailuros Project"

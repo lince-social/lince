@@ -33,41 +33,45 @@ patience 0
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Room"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Room · unsaved draft"
 
-# One definition, 256 powered placements with independent state.
+# One definition, 256 powered placements with independent state: 256 lamps, each solved as its
+# own circuit until the room's behavior changes.
 emit "ailuros-room" number 256
-wait for label "Selected object" in "Ailuros Project" other ""
+wait for label "Room placements" in "Ailuros Project" value "256 copy(ies) of *"
+wait for label "Active solvers" in "Ailuros Project" number 256
 
 # The timed behaviour: no circuit is solved for these lamps from here on.
 click button "Use simpler behavior" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
-wait for label "Active solvers" in "Ailuros Project" number 0
-wait for label "Edge count" in "Ailuros Project" number 0
+wait for label "Simulation detail" in "Ailuros Project" value "all 256 copy(ies) run the timed light *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
+wait for label "Edge count" in "Ailuros Project" value "0 light change(s) emitted across 256 copy(ies)* 0 agenda event(s) processed *"
 
 # Between deadlines, with the inputs unchanged, nothing is processed: a quarter second passes and
 # the count has not moved.
 advance 0.25
-expect label "Edge count" in "Ailuros Project" number 0
+expect label "Edge count" in "Ailuros Project" value "0 light change(s) emitted across 256 copy(ies)* 0 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
 
 # The minute. Edges fall at 0.5 s, 1.0 s … 60.0 s: 120 a copy, 30,720 in all.
 advance 60
-wait for label "Edge count" in "Ailuros Project" number 30720
-expect label "Active solvers" in "Ailuros Project" number 0
+wait for label "Edge count" in "Ailuros Project" value "30720 light change(s) emitted across 256 copy(ies)* 30720 agenda event(s) processed *"
+expect label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 0 integration step(s) taken * 256 live timer(s) *"
 
 # One copy on its own: 120 changes, the same 120 every copy made.
-click button "Inspector" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" other ""
-expect label "Edge count" in "Ailuros Project" number 120
+click field "Copy number" in "Ailuros Project"
+type "17"
+click button "Select copy" in "Ailuros Project"
+wait for label "Edge count" in "Ailuros Project" value "120 light change(s) emitted by copy 17 * 30720 across 256 copy(ies)*"
 
 # Past the last deadline but before the next, with the inputs unchanged: still zero events, and no
 # solver has woken to find out.
 advance 0.2
-expect label "Edge count" in "Ailuros Project" number 120
+expect label "Edge count" in "Ailuros Project" value "120 light change(s) emitted by copy 17 * 30720 across 256 copy(ies)* 30720 agenda event(s) processed *"
 expect label "Active solvers" in "Ailuros Project" number 0
 
 # The cost half, as far as this build can state it: the audit's own record names `--features

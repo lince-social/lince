@@ -113,7 +113,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, tools, "New component", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let name = look::field_text(w, family_field);
@@ -155,7 +155,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, tools, "Behavior", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let library = &shared.work.library;
@@ -201,7 +201,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, tools, "Save draft", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let library = &shared.work.library;
@@ -220,7 +220,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, tools, "Publish revision", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let library = &shared.work.library;
@@ -298,7 +298,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     let v = view.clone();
     look::status(w, section, "Library model", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("no project opened");
         };
         let _ = w.get(shared.turn);

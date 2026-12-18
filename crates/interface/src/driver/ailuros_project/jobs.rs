@@ -29,7 +29,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Check", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let scope = shared.selected();
@@ -68,7 +68,7 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -110,7 +110,7 @@ fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             };
             let v = built.clone();
             row_button(w, parent, "Select finding", &shown, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 let object = shared
                     .work
                     .report

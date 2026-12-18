@@ -1067,6 +1067,21 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     if case.steps.is_empty() {
         return Err(format!("{path}: the case has no steps"));
     }
+    // One case is one process: a `relaunch` after the program has been driven would check a
+    // reopen in the very process that saved, which proves nothing about a relaunch.
+    if let Some(late) = case
+        .steps
+        .iter()
+        .skip_while(|l| l.step == Step::Relaunch)
+        .find(|l| l.step == Step::Relaunch)
+    {
+        return Err(format!(
+            "{path}:{}: relaunch comes before every other step: one case is one process, so a \
+             reopen after the program has been driven belongs to a case of its own that \
+             shares this one's data folder",
+            late.line
+        ));
+    }
     Ok(case)
 }
 
@@ -1306,7 +1321,7 @@ mod tests {
     fn a_journey_reads_its_clock_its_grants_and_its_clean_installation() {
         let case = parse(
             "j.case",
-            "case ailuros_commodity\nclock virtual\nrecipient\ngrant read \"handoff/Head.ailuros\"\ngrant create \"out/Next.ailuros\"\nadvance 60\nwait committed \"Edge count\"\ninterrupt \"before-replacement\"\nrelaunch\nexpect label \"Edge count\" number 30720\nexpect label \"Meter reading\" number 2.5 within 0.001\n",
+            "case ailuros_commodity\nclock virtual\nrecipient\ngrant read \"handoff/Head.ailuros\"\ngrant create \"out/Next.ailuros\"\nrelaunch\nadvance 60\nwait committed \"Edge count\"\ninterrupt \"before-replacement\"\nexpect label \"Edge count\" number 30720\nexpect label \"Meter reading\" number 2.5 within 0.001\n",
         )
         .expect("the case reads");
         assert_eq!((case.clock, case.recipient), (Clock::Virtual, true));
@@ -1330,10 +1345,10 @@ mod tests {
             nth: None,
             within: None,
         };
-        assert_eq!(steps[0], &Step::Advance(60.0));
-        assert_eq!(steps[1], &Step::Committed("Edge count".into()));
-        assert_eq!(steps[2], &Step::Interrupt("before-replacement".into()));
-        assert_eq!(steps[3], &Step::Relaunch);
+        assert_eq!(steps[0], &Step::Relaunch);
+        assert_eq!(steps[1], &Step::Advance(60.0));
+        assert_eq!(steps[2], &Step::Committed("Edge count".into()));
+        assert_eq!(steps[3], &Step::Interrupt("before-replacement".into()));
         assert_eq!(
             steps[4],
             &Step::Expect(label("Edge count"), State::Number(30_720.0, 0.0))
@@ -1341,6 +1356,12 @@ mod tests {
         assert_eq!(
             steps[5],
             &Step::Expect(label("Meter reading"), State::Number(2.5, 0.001))
+        );
+        // A relaunch after the program was driven would reopen in the process that saved.
+        let e = parse("late.case", "relaunch\nkey Tab\nrelaunch\n").expect_err("a late relaunch");
+        assert!(
+            e.starts_with("late.case:3: relaunch comes before every other step"),
+            "{e}"
         );
         // A real clock is the default, and a case is no recipient unless it says so.
         let plain = parse("p.case", "key Tab\n").expect("a case");

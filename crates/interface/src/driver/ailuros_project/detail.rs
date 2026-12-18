@@ -83,8 +83,10 @@ pub(crate) struct Detail {
     basis: RefCell<Option<String>>,
     /// A temporary `Run in detail` override and the policy it suspended.
     temporary: RefCell<Option<(usize, Policy)>>,
-    /// Whether the selected internals are open for inspection.
-    entered: Cell<bool>,
+    /// The override `Run in detail` showed the conflict for, waiting for `Accept for this use`.
+    requested: Cell<bool>,
+    /// The copy whose internals are open for inspection.
+    entered: Cell<Option<usize>>,
 }
 
 impl Detail {
@@ -96,10 +98,19 @@ impl Detail {
             preview: RefCell::default(),
             basis: RefCell::default(),
             temporary: RefCell::default(),
-            entered: Cell::new(false),
+            requested: Cell::new(false),
+            entered: Cell::new(None),
         }
     }
+
+    /// The copy entered for inspection.
+    pub(crate) fn entered(&self) -> Option<usize> {
+        self.entered.get()
+    }
 }
+
+/// The index of the behavior control among [`CONTROLS`]: the one the timed light pins.
+const BEHAVIOR: usize = 2;
 
 /// The Simulation detail group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
@@ -126,7 +137,7 @@ fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             {
                 let v = view.clone();
                 move |w| {
-                    let Some(shared) = v.shared() else {
+                    let Some(shared) = v.shared(w) else {
                         return Arc::from(format!("{name} · no project opened"));
                     };
                     let _ = w.get(shared.turn);
@@ -142,7 +153,7 @@ fn rows(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
             },
             move |w| {
-                let Some(shared) = v.shared() else {
+                let Some(shared) = v.shared(w) else {
                     return v.say(w, "Open or start a project first.");
                 };
                 shared.work.detail.focus.set(index);
@@ -169,11 +180,39 @@ fn policies(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     ] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let detail = &shared.work.detail;
             let at = detail.focus.get();
+            // Inherit on a control a copy overrides drops the copy's override: the copy inherits
+            // the room's setting again, which stays as it was. Pin and Automatic set the room's.
+            let overridden = detail
+                .temporary
+                .borrow()
+                .is_some_and(|(index, _)| index == at);
+            if policy == Policy::Inherit && overridden {
+                let suspended = detail.temporary.borrow_mut().take();
+                if let Some((_, room)) = suspended {
+                    detail.policies.borrow_mut()[at] = room;
+                }
+                let copy = detail.entered.get();
+                let said = match copy {
+                    Some(index) if at == BEHAVIOR => {
+                        match super::lamps::time(w, &shared, &[index]) {
+                            Ok(()) => format!(
+                                "Copy {} inherits the room's timed light again: its phase carries \
+                                 from the capacitor's voltage and its solver is released.",
+                                index + 1
+                            ),
+                            Err(why) => format!("Copy {} could not go timed: {why}", index + 1),
+                        }
+                    }
+                    _ => format!("{} inherits the room's setting again.", CONTROLS[at]),
+                };
+                shared.changed(w);
+                return v.say(w, said);
+            }
             detail.policies.borrow_mut()[at] = policy;
             // Changing the policy ends any temporary override of that control.
             let cleared = detail
@@ -206,33 +245,79 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Use simpler behavior", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let selected = shared
                 .selected()
                 .map(|o| describe(&o))
                 .unwrap_or_else(|| "the whole assembly".to_owned());
+            let half = super::lamps::Circuit::BLINK.half_ns() / 1e6;
             let previewed = format!(
-                "Substitute for {selected}: a timed state with a power input, current phase and \
-                 next edge. Inputs: supply voltage and the control timeline. Retained outputs: \
-                 light state, next edge instant, average power. Lost observations: internal \
-                 currents, capacitor voltage, temperature and battery depletion — a timed blink \
-                 cannot reveal any of them. Cost: one scheduled activity instead of one electrical \
-                 solve. Compare the alternatives on the same input history before accepting."
+                "Substitute for {selected}: a timed light with a power input, current phase and \
+                 next edge, on {half:.3} ms and off {half:.3} ms from the circuit's τ ln 2, \
+                 proposed rounded to 500 ms. Inputs: supply voltage and the control timeline. \
+                 Retained outputs: light state, next edge instant, average power. Lost \
+                 observations: internal currents, capacitor voltage, temperature and battery \
+                 depletion — a timed blink cannot reveal any of them. Cost: one scheduled \
+                 activity instead of one electrical solve."
             );
             *shared.work.detail.preview.borrow_mut() = Some(previewed.clone());
+            // The room's behavior is pinned to the timed light: every copy that does not hold an
+            // override of its own goes timed now, its phase carried from its circuit, and a copy
+            // placed later starts timed.
+            shared.work.room.borrow_mut().timed = true;
+            shared.work.detail.policies.borrow_mut()[BEHAVIOR] = Policy::Pin;
+            let overridden = shared
+                .work
+                .detail
+                .temporary
+                .borrow()
+                .and_then(|_| shared.work.detail.entered.get());
+            let copies: Vec<usize> = (0..shared.work.lamps.borrow().len())
+                .filter(|i| Some(*i) != overridden)
+                .collect();
+            let switched = super::lamps::time(w, &shared, &copies);
             shared.changed(w);
-            v.say(w, previewed);
+            v.say(
+                w,
+                match switched {
+                    Ok(()) => format!(
+                        "{previewed} The room's behavior is pinned to it: {} copy(ies) went \
+                         timed with their phase carried from their circuits.",
+                        copies.len()
+                    ),
+                    Err(why) => format!("{previewed} The switch stopped: {why}"),
+                },
+            );
         });
     }
     {
         let v = view.clone();
         look::button(w, row, "Accept for this use", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let detail = &shared.work.detail;
+            // The temporary override `Run in detail` showed the conflict for: the entered copy
+            // alone goes into detail, its capacitor rebuilt from its phase, and the room's pin
+            // is suspended for it, not lowered.
+            if detail.requested.replace(false)
+                && let Some(index) = detail.entered.get()
+            {
+                *detail.temporary.borrow_mut() = Some((BEHAVIOR, Policy::Pin));
+                let said = match super::lamps::detail(w, &shared, index) {
+                    Ok(volts) => format!(
+                        "Accepted the temporary override for copy {}: its circuit is solved in \
+                         detail from a capacitor rebuilt at {volts:.6} V, and the timer's pending \
+                         edge was retired. Every other copy keeps its timer.",
+                        index + 1
+                    ),
+                    Err(why) => format!("Copy {} could not enter detail: {why}", index + 1),
+                };
+                shared.changed(w);
+                return v.say(w, said);
+            }
             if detail.preview.borrow().is_none() {
                 return v.say(
                     w,
@@ -272,21 +357,75 @@ fn simplify(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             v.say(w, format!("Accepted for this use · {basis}"));
         });
     }
+    lens(w, section, view);
+}
+
+/// The lens shape: the Appearance control alone. A shape changes how the light output is drawn
+/// on every copy and nothing else — the circuit, the copies' behaviors and their next edges are
+/// read before and after and must not move.
+fn lens(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    super::caption(w, row, "Lens shape");
+    let field = look::input(
+        w,
+        row,
+        lince_content::style::LayoutStyle::default()
+            .w(lince_content::style::Sizing::Fixed(140.)),
+        "Lens shape",
+        "",
+        24,
+    );
+    let shape = w.signal(Arc::<str>::from("dome"));
+    let kept = w.signal(Arc::<str>::from("no shape applied yet"));
     {
         let v = view.clone();
-        look::button(w, row, "Place in Workspace shape", move |w| {
-            let Some(shared) = v.shared() else {
+        look::button(w, row, "Apply lens shape", move |w| {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let _ = &shared;
-            v.say(
-                w,
-                "Bound the light output to a simple luminous shape, keeping the path back to the \
-                 assembly and its bench. A duplicate shares the definition and keeps private \
-                 state, so changing one copy's policy leaves every other copy alone.",
+            let typed = look::field_text(w, field).trim().to_owned();
+            if !["dome", "sphere", "disc", "bar"].contains(&typed.as_str()) {
+                return v.say(
+                    w,
+                    format!("Lens shape: {typed} is not one of dome, sphere, disc or bar."),
+                );
+            }
+            // What the shape must leave alone, read before and after.
+            let read = |shared: &super::Shared| {
+                let lamps = shared.work.lamps.borrow();
+                (
+                    (0..lamps.len())
+                        .map(|i| (lamps.detailed(i), lamps.due(i), lamps.edges(i)))
+                        .collect::<Vec<_>>(),
+                    lamps.solvers(),
+                )
+            };
+            let before = read(&shared);
+            w.set(shape, Arc::from(typed.as_str()));
+            let after = read(&shared);
+            let untouched = before == after;
+            w.set(
+                kept,
+                Arc::from(if untouched {
+                    format!(
+                        "the circuit, {} copy(ies)' behaviors and their next edges are unchanged",
+                        after.0.len()
+                    )
+                } else {
+                    "the shape moved a behavior or an edge, which it must never do".to_owned()
+                }),
             );
+            shared.changed(w);
+            v.say(w, format!("The light output is drawn as a {typed} on every copy."));
         });
     }
+    look::status(w, section, "Lens appearance", move |w| {
+        Arc::from(format!(
+            "{} · appearance only · {}",
+            w.get(shape),
+            w.get(kept)
+        ))
+    });
 }
 
 /// `Enter`, `Return` and `Run in detail`.
@@ -295,26 +434,39 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Enter", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            shared.work.detail.entered.set(true);
+            // The selected copy, or the first one: examining it starts no calculation.
+            let copies = shared.work.lamps.borrow().len();
+            let index = super::lamps::selected_copy(&shared).unwrap_or(0);
+            if index >= copies {
+                return v.say(w, "Place a copy in the Workspace before entering one.");
+            }
+            shared.work.detail.entered.set(Some(index));
             shared.changed(w);
             v.say(
                 w,
-                "Entered the selected internals for inspection. Examining the drawing starts no \
-                 calculation; Enter stays available with the solver stopped.",
+                format!(
+                    "Entered copy {} for inspection. Examining the drawing starts no calculation; \
+                     Enter stays available with the solver stopped.",
+                    index + 1
+                ),
             );
         });
     }
     {
         let v = view.clone();
         look::button(w, row, "Run in detail", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let detail = &shared.work.detail;
-            let at = detail.focus.get();
+            let Some(index) = detail.entered.get() else {
+                return v.say(w, "Enter a copy first: Run in detail acts on the copy entered.");
+            };
+            let at = BEHAVIOR;
+            detail.focus.set(at);
             let policy = detail.policies.borrow()[at];
             if policy != Policy::Pin {
                 v.say(
@@ -328,17 +480,18 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 );
                 return;
             }
-            // The conflict is shown, and the override is temporary and explicit.
-            *detail.temporary.borrow_mut() = Some((at, policy));
-            detail.policies.borrow_mut()[at] = Policy::Inherit;
+            // The conflict is shown; the override waits for `Accept for this use`, and is then
+            // temporary and explicit.
+            detail.requested.set(true);
             shared.changed(w);
             v.say(
                 w,
                 format!(
-                    "Conflict: an internal probe needs more detail than the pinned {} allows. \
-                     Running in detail as a temporary explicit override; Return restores the pin if \
-                     its conditions still hold. The pinned study's accuracy is never lowered \
-                     silently.",
+                    "Conflict: an internal probe of copy {} needs more detail than the pinned {} \
+                     allows. Accept for this use runs it in detail as a temporary explicit \
+                     override; Return restores the pin if its conditions still hold. The pinned \
+                     timer is never lowered silently.",
+                    index + 1,
                     CONTROLS[at]
                 ),
             );
@@ -347,11 +500,12 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Return", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let detail = &shared.work.detail;
-            detail.entered.set(false);
+            let entered = detail.entered.take();
+            detail.requested.set(false);
             let restored = detail.temporary.borrow_mut().take();
             let said = match restored {
                 Some((at, policy)) => {
@@ -364,10 +518,19 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         .is_none_or(|basis| basis.starts_with("validated"));
                     if holds {
                         detail.policies.borrow_mut()[at] = policy;
+                        let timed = match entered {
+                            Some(index) if at == BEHAVIOR => {
+                                super::lamps::time(w, &shared, &[index]).err()
+                            }
+                            _ => None,
+                        };
                         format!(
                             "Returned to the previous view and restored the pinned {}: its \
-                             conditions still hold.",
-                            CONTROLS[at]
+                             conditions still hold.{}",
+                            CONTROLS[at],
+                            timed
+                                .map(|why| format!(" The copy could not go timed: {why}"))
+                                .unwrap_or_default()
                         )
                     } else {
                         format!(
@@ -389,7 +552,7 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 
 /// What is running, who consumes it, what is inherited and why.
 fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
-    let Some(shared) = view.shared() else {
+    let Some(shared) = view.shared(w) else {
         return Arc::from("no project opened · no model is active and none is requested");
     };
     let _ = w.get(shared.turn);
@@ -400,7 +563,7 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
     // what this answer can see of its own is an open internal inspection and a pinned study.
     let consumers = {
         let mut each: Vec<&str> = Vec::new();
-        if detail.entered.get() {
+        if detail.entered.get().is_some() {
             each.push("an open internal inspection");
         }
         if detail.policies.borrow().iter().any(|p| *p == Policy::Pin) {
@@ -418,9 +581,26 @@ fn detail_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
         .map(|(index, name)| format!("{name}: {}", policies[index].label()))
         .collect::<Vec<_>>()
         .join(" · ");
+    // The behavior that runs the copy acted on, or the room's when none is.
+    let running = {
+        let lamps = shared.work.lamps.borrow();
+        match super::lamps::acted_on(&shared).and_then(|i| lamps.detailed(i).map(|d| (i, d))) {
+            Some((i, true)) => format!("copy {} runs the detailed circuit", i + 1),
+            Some((i, false)) => format!("copy {} runs the timed light", i + 1),
+            None if lamps.len() == 0 => "no copy placed".to_owned(),
+            None if lamps.solvers() == 0 => {
+                format!("all {} copy(ies) run the timed light", lamps.len())
+            }
+            None => format!(
+                "{} of {} copy(ies) run the detailed circuit",
+                lamps.solvers(),
+                lamps.len()
+            ),
+        }
+    };
     Arc::from(format!(
-        "{effective} · acting on {} · consumed by {consumers} · requested {} · active {} · {} · \
-         basis: {} · cost: {} solve(s) and {} transition(s) measured{}",
+        "{running} · {effective} · acting on {} · consumed by {consumers} · requested {} · active \
+         {} · {} · basis: {} · cost: {} solve(s) and {} transition(s) measured{}",
         CONTROLS[at],
         if detail.preview.borrow().is_some() {
             "a simpler behavior"

@@ -12,6 +12,12 @@
 //! exception is the IPC-D-356A `R` field, which KiCad states clockwise: a pad turned 30°
 //! counter-clockwise is `R330` there, and so it is here.
 //!
+//! IPC-D-356A states a test point to 1 µm. A point between micrometres, which any land off the
+//! origin of a part turned 30° gives, is rounded to the nearest one, as KiCad rounds its own to
+//! 0.0001 in. The export is refused only where rounding would change what a record says: a point
+//! carried off the land it tests, or two distinct points stated as one. Every other length this
+//! profile states in that file, and every placement, must still be whole micrometres.
+//!
 //! [`export`] is the two-layer case and keeps the legacy file set exactly. [`export_stack`] takes
 //! an ordered [`Layers`] stack and emits one Gerber X2 artwork per copper layer with its job
 //! file; [`export_ipc2581`] delivers the same parts, holes and stack as one IPC-2581 revision C
@@ -111,6 +117,20 @@ fn micron(n: i64) -> Result<i64> {
         ));
     }
     Ok(n / 1000)
+}
+/// A test point coordinate at IPC-D-356's resolution of 1 µm, rounded half away from zero, as
+/// KiCad rounds its own test points to its 0.0001 in. A land the board turns to an angle that is
+/// not a quarter turn rarely sits on whole micrometres, and its probe needs no finer point.
+fn micron_rounded(n: i64) -> Result<i64> {
+    let um = if n >= 0 {
+        (n + 500) / 1000
+    } else {
+        -((500 - n) / 1000)
+    };
+    if um.abs() > 999_999 {
+        return Err(format!("coordinate {n} nm exceeds the IPC-D-356 field"));
+    }
+    Ok(um)
 }
 fn csv(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
@@ -417,6 +437,24 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
 
 /// One Gerber per copper layer plus masks, profile, drill, netlist, placement, BOM, job file and
 /// revision note, from one checked revision on the stack `layers`.
+/// Refuses a placed terminal that joins more than one package contact. A repeated ground or an
+/// exposed pad mapped onto a terminal is copper of its own, but these deliveries state one land,
+/// one hole and one test point per terminal, named by its first symbol pin: written as they are,
+/// they would leave that copper off the board without a word.
+fn every_contact_is_delivered(d: &Design) -> Result<()> {
+    for i in d.instances.values() {
+        for t in d.parts[&i.part].terminals.values() {
+            if let Some(c) = t.extra.first() {
+                return Err(format!(
+                    "{} pin {}: package contact {} shares its terminal with pad {}, and a delivery states one land per terminal; refusing rather than leaving its copper off the board",
+                    i.label, t.pin, c.pad, t.pad
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Files> {
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
@@ -426,6 +464,7 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     }
     let d = doc.design();
     d.validate()?;
+    every_contact_is_delivered(d)?;
     for coordinate in d.board.min.into_iter().chain(d.board.max) {
         micron(coordinate)?;
     }
@@ -442,6 +481,9 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     // Routed slots by width: the two ends of each slot's centre line.
     let mut slots: BTreeMap<i64, BTreeSet<[Point; 2]>> = BTreeMap::new();
     let mut ipc = "P  CODE 00\nP  UNITS CUST 1\n".to_owned();
+    // Every stated test point, by its rounded position: the exact board point it rounds from and
+    // the pad it tests.
+    let mut probes: BTreeMap<[i64; 2], (Point, String)> = BTreeMap::new();
     let mut placements = "reference,footprint,x_mm,y_mm,rotation_deg,side\n".to_owned();
     let mut bom = "library,version,symbol,footprint,quantity,references\n".to_owned();
     let mut quantity: BTreeMap<Id, Vec<String>> = BTreeMap::new();
@@ -587,17 +629,44 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
             // land; a surface land at its own centre. KiCad states the drilled point too. A
             // routed slot keeps the land's own point: the record cannot state a slot at all, so
             // the release review refuses the board and names the pad (see the module notes).
-            let probe = up(if t.hole().routed() {
+            let exact = if t.hole().routed() {
                 p
             } else {
                 hole_at.unwrap_or(p)
-            });
+            };
+            let probe = up(exact);
+            let stated = [micron_rounded(probe[0])?, micron_rounded(probe[1])?];
+            // Rounding may move a probe by up to half a micrometre on each axis. That is refused
+            // only where it changes what the record means: a point carried off the land it
+            // tests, or two distinct points stated as one.
+            let tested = format!("{name}.{pin_name}");
+            let on_board = [stated[0] * 1000, -(stated[1] * 1000)];
+            let outline = crate::land_outline(i, t);
+            let inside = |q| crate::routing::physical::inside(&outline, q);
+            if inside(exact) && !inside(on_board) {
+                return Err(format!(
+                    "pad {tested}: its IPC-D-356 test point rounds to ({}, {}) µm, off its land",
+                    stated[0], stated[1]
+                ));
+            }
+            match probes.get(&stated) {
+                Some((other_at, other)) if *other_at != exact => {
+                    return Err(format!(
+                        "pads {other} and {tested}: their IPC-D-356 test points round to the same ({}, {}) µm",
+                        stated[0], stated[1]
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    probes.insert(stated, (exact, tested));
+                }
+            }
             let (xdim, ydim) = if matches!(land, Land::Circle { .. }) {
                 (diam, 0)
             } else {
                 (micron(xd)?, micron(yd)?)
             };
-            writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin_name:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",micron(probe[0])?,micron(probe[1])?).unwrap();
+            writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin_name:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",stated[0],stated[1]).unwrap();
         }
     }
     for (id, labels) in quantity {
@@ -882,6 +951,7 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
     }
     let d = doc.design();
     d.validate()?;
+    every_contact_is_delivered(d)?;
     let frame = AssemblyFrame {
         stack_nm: 1_600_000,
         origin_nm: [0, 0],

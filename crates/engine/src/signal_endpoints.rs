@@ -597,8 +597,22 @@ impl Engine {
             store::exact::difference(value, signal)?,
             Cause::signal(&reading.signal),
         );
-        new.payload = Some(json!({"sample": reading.value, "signal_endpoint": reading.endpoint, "credential_epoch": reading.credential_epoch, "sequence": reading.sequence, "issued_at": reading.issued_at, "fingerprint": fingerprint,
-            "proof": proof}).to_string());
+        let mut payload = json!({"sample": reading.value, "signal_endpoint": reading.endpoint, "credential_epoch": reading.credential_epoch, "sequence": reading.sequence, "issued_at": reading.issued_at, "fingerprint": fingerprint,
+            "proof": proof});
+        // A signed device reading (`/ailuros/readings`) is placed on the receiver's monotonic
+        // clock, with its bounds and any reason it cannot serve control (Ailuros 16).
+        if token_digest.is_none() {
+            payload["receiver"] = self
+                .ailuros_receiver
+                .receive(
+                    &endpoint.uid,
+                    endpoint.credential_epoch,
+                    reading.sequence,
+                    reading.issued_at,
+                )
+                .json();
+        }
+        new.payload = Some(payload.to_string());
         let signer = self.signer.lock().await.clone();
         let fact = crate::append::append_one_in_transaction(&mut tx, new, now, signer.as_ref())
             .await?

@@ -521,6 +521,18 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, Stri
 /// [`analytic_plate`]; another shape's precision stays [`Verdict::Untested`] until its own closed
 /// form is supplied.
 pub fn compare_shapes(shapes: &[(&str, &[u8])], cancel: &Cancel) -> Result<Comparison, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let root = exe.parent().ok_or("application directory unavailable")?;
+    compare_shapes_in(root, shapes, cancel)
+}
+
+/// [`compare_shapes`] with the `lince-cad-<slug>` workers looked for in `workers` rather than
+/// beside the running program: what a check of released workers runs.
+pub fn compare_shapes_in(
+    workers: &Path,
+    shapes: &[(&str, &[u8])],
+    cancel: &Cancel,
+) -> Result<Comparison, String> {
     if shapes.is_empty() || shapes.len() > 32 {
         return Err("Supply between 1 and 32 shapes to compare".into());
     }
@@ -538,8 +550,7 @@ pub fn compare_shapes(shapes: &[(&str, &[u8])], cancel: &Cancel) -> Result<Compa
         }
     }
     let one = shapes.len() == 1;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let root = exe.parent().ok_or("application directory unavailable")?;
+    let root = workers;
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     let mut records = BTreeMap::new();

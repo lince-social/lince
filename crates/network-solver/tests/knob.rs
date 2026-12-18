@@ -6,7 +6,7 @@
 //! current is the current the source delivers, so a solver report defined into the source's
 //! positive terminal is reversed.
 
-use lince_network_solver::{Element, Group, Model, groups, transition::StateMap};
+use lince_network_solver::{Element, Group, Model, Monitor, groups, transition::StateMap};
 
 const VIN: u64 = 1;
 const SENSE: u64 = 2;
@@ -56,7 +56,7 @@ fn reference(above: f64, below: f64, meter: Option<f64>) -> (f64, f64) {
 }
 
 #[test]
-fn knob_sweep_500_static_comparisons() {
+fn knob_sweep() {
     // The 99 integer percentages on a 10 kΩ track, then the fixed divider with A = B = 1000 Ω.
     let mut networks: Vec<(String, f64, f64)> = (1..=99)
         .map(|percent| {
@@ -79,7 +79,8 @@ fn knob_sweep_500_static_comparisons() {
         Some(100_000.),
     ];
     let mut comparisons = 0;
-    let mut first_failure: Option<String> = None;
+    // Every mismatch is recorded with its input, not only the first.
+    let mut mismatches: Vec<String> = Vec::new();
     for (name, above, below) in &networks {
         for load in loads {
             comparisons += 1;
@@ -104,21 +105,21 @@ fn knob_sweep_500_static_comparisons() {
             } else {
                 None
             };
-            // Retain the first failing input, not the last.
-            if let Some(why) = failure
-                && first_failure.is_none()
-            {
+            if let Some(why) = failure {
                 let probe = load.map_or(String::from("ideal probe"), |l| format!("{l} Ω meter"));
-                first_failure = Some(format!(
+                mismatches.push(format!(
                     "{name}, A = {above} Ω, B = {below} Ω, {probe}: {why}"
                 ));
             }
         }
     }
     assert_eq!(comparisons, 500);
-    if let Some(why) = first_failure {
-        panic!("{why}");
-    }
+    assert!(
+        mismatches.is_empty(),
+        "{} of 500 comparisons failed:\n{}",
+        mismatches.len(),
+        mismatches.join("\n")
+    );
 }
 
 #[test]
@@ -145,7 +146,7 @@ fn published_table_rows_at_25_50_and_75_percent() {
 }
 
 #[test]
-fn knob_step_at_ten_milliseconds() {
+fn knob_step() {
     // 50 % on a 10 kΩ track, a 10 kΩ meter and 1 µF from SENSE to RET, in DC equilibrium.
     let parts = [
         element(SUPPLY, VIN, RET, Model::Voltage { volts: 5. }),
@@ -199,24 +200,74 @@ fn knob_step_at_ten_milliseconds() {
     g.advance_to(11_000_000).unwrap();
     assert_eq!(g.get_state(), at_eleven);
 
-    // A different display rate leaves the samples and the event order unchanged.
-    let sample = |g: &mut Group, ticks: &[u64]| -> Vec<(u64, f64)> {
-        g.set_state(&at_event).unwrap();
-        ticks
-            .iter()
-            .map(|&at| {
-                g.advance_to(at).unwrap();
-                (at, g.volts(SENSE).unwrap())
-            })
+    // Samples and events in the order they happen: the rise through 2.5 V is an event, each
+    // display tick a sample. `None` marks the event.
+    let watch = [Monitor::rising(SENSE, 2.5)];
+    let record = |g: &mut Group, ticks: &[u64]| -> Vec<(u64, Option<f64>)> {
+        let mut seen = Vec::new();
+        for &at in ticks {
+            while g.advance_edges(at, &watch).unwrap().crossing.is_some() {
+                seen.push((g.time_ns(), None));
+            }
+            seen.push((at, Some(g.volts(SENSE).unwrap())));
+        }
+        seen
+    };
+    // 60/19 − (22/19)·exp(−t/τ) = 2.5 at t = τ·ln(22/12.5).
+    let crossing = 10_000_000. + tau * (22. / 12.5_f64).ln() * 1e9;
+
+    // Save a checkpoint midway through the rise, restore, and replay the second half.
+    g.set_state(&at_event).unwrap();
+    let first_half = record(&mut g, &[10_500_000]);
+    let saved = g.get_state();
+    let second_half = record(&mut g, &[11_000_000]);
+    g.set_state(&saved).unwrap();
+    assert_eq!(record(&mut g, &[11_000_000]), second_half);
+    let events: Vec<u64> = second_half
+        .iter()
+        .filter(|(_, v)| v.is_none())
+        .map(|&(at, _)| at)
+        .collect();
+    assert_eq!(events.len(), 1, "{second_half:?}");
+    close(events[0] as f64, crossing, 1_000.);
+    assert_eq!(second_half.last().unwrap().0, 11_000_000);
+    assert!(
+        first_half.iter().all(|(_, v)| v.is_some()),
+        "no event before 10.5 ms"
+    );
+
+    // A different display rate: the same event at the same nanosecond, in the same place among
+    // the samples, and the same readings where the two rates share an instant.
+    let fine_ticks = [
+        10_100_000, 10_300_000, 10_500_000, 10_600_000, 10_700_000, 10_900_000, 11_000_000,
+    ];
+    g.set_state(&at_event).unwrap();
+    let fine = record(&mut g, &fine_ticks);
+    let coarse: Vec<_> = first_half.iter().chain(&second_half).copied().collect();
+    for &(at, volts) in fine.iter().chain(&coarse) {
+        if let Some(volts) = volts {
+            close(volts, expected((at - 10_000_000) as f64 * 1e-9), 1e-3);
+        }
+    }
+    let order = |seen: &[(u64, Option<f64>)]| -> Vec<u64> {
+        seen.iter()
+            .filter(|(at, v)| v.is_none() || [10_500_000, 11_000_000].contains(at))
+            .map(|&(at, _)| at)
             .collect()
     };
-    let fine = sample(&mut g, &[10_100_000, 10_300_000, 10_600_000, 11_000_000]);
-    let coarse = sample(&mut g, &[10_500_000, 11_000_000]);
-    for &(at, volts) in fine.iter().chain(&coarse) {
-        close(volts, expected((at - 10_000_000) as f64 * 1e-9), 1e-3);
+    assert_eq!(order(&fine), order(&coarse));
+    assert_eq!(order(&coarse), [10_500_000, events[0], 11_000_000]);
+    let at = |seen: &[(u64, Option<f64>)], t: u64| {
+        seen.iter()
+            .find(|&&(at, v)| at == t && v.is_some())
+            .unwrap()
+            .1
+            .unwrap()
+            .to_bits()
+    };
+    for t in [10_500_000, 11_000_000] {
+        assert_eq!(at(&fine, t), at(&coarse, t), "{t} ns");
     }
-    assert_eq!(fine.last().unwrap().0, coarse.last().unwrap().0);
-    close(fine.last().unwrap().1, coarse.last().unwrap().1, 1e-3);
 
     // Reject a checkpoint whose model digest differs.
     let map = StateMap {

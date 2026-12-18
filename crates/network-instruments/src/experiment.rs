@@ -139,6 +139,7 @@ fn model_words(model: Model) -> (u64, f64, f64, u64) {
             off_ohms,
         } => (6, on_ohms, off_ohms, u64::from(closed)),
         Model::Heat { source } => (7, 0., 0., source),
+        Model::Controlled { source, gain } => (8, gain, 0., source),
     }
 }
 
@@ -1235,7 +1236,9 @@ impl Experiment {
                 cancelled = Some(Stop::Cancelled { at_ns: reached });
                 break;
             }
-            reached = reached.saturating_add(self.period_ns.max(1)).min(self.stop_ns);
+            reached = reached
+                .saturating_add(self.period_ns.max(1))
+                .min(self.stop_ns);
             master.advance_to(reached);
         }
         let wall_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);

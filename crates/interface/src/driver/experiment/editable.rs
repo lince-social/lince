@@ -36,7 +36,7 @@ pub const DECK: &str = "experiments/divider-generated.cir";
 /// the same reason.
 pub const SUBCIRCUIT: &str = "experiments/divider-generated.sub";
 /// The hand-written reference deck of Ailuros 13, which this project never writes.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub const REFERENCE_DECK: &str = "experiments/divider.cir";
 /// The recipe's stable id.
 pub const STUDY: &str = "divider-op";
@@ -47,9 +47,6 @@ pub const PERIOD_NS: u64 = 1_000;
 pub const STOP_NS: u64 = 1_000;
 /// How far a reading may be from the expected value, volts.
 pub const VOLT_TOLERANCE: f64 = 1e-3;
-/// How far a current may be from the expected value, amperes.
-#[allow(dead_code, reason = "no caller yet, not even a test")]
-pub const AMP_TOLERANCE: f64 = 1e-6;
 
 /// The label the meter's reading is shown under.
 pub const METER: &str = "Meter reading";
@@ -72,9 +69,6 @@ pub struct Editable {
     pub scope: bool,
     /// The saved recipe with its generated products and traces.
     pub study: Study,
-    /// The last result that was current for its own input, kept beside a stale or failed one.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub last_valid: Option<String>,
 }
 
 impl Editable {
@@ -92,29 +86,6 @@ impl Editable {
                 STUDY,
                 Recipe::new(Experiment::new("", &empty(), 1, 1), Which::AsDrawn),
             ),
-            last_valid: None,
-        };
-        editable.restate()?;
-        Ok(editable)
-    }
-
-    /// The divider with the bench's W2 on the wrong row. The sheet is identical; only the
-    /// assembly differs.
-    #[allow(dead_code, reason = "no caller yet, not even a test")]
-    pub fn divider_wrong_row() -> Result<Editable, String> {
-        let document = fixture::divider()?;
-        let prototype = Some(fixture::divider_bench_wrong_row(&document)?);
-        let mut editable = Editable {
-            document,
-            prototype,
-            which: Which::AsWired,
-            load_ohms: None,
-            scope: false,
-            study: Study::new(
-                STUDY,
-                Recipe::new(Experiment::new("", &empty(), 1, 1), Which::AsWired),
-            ),
-            last_valid: None,
         };
         editable.restate()?;
         Ok(editable)
@@ -169,7 +140,7 @@ impl Editable {
     }
 
     /// One probe's reading by name.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn reading(&self, name: &str) -> Result<f64, String> {
         self.readings()?
             .into_iter()
@@ -364,7 +335,7 @@ pub fn expected_sense(load_ohms: Option<f64>) -> f64 {
 /// What the supply should deliver on the fixture's nominal arms, positive from its `plus` to its
 /// `minus`: the current flows the other way through an ideal source, so it is negative, which is
 /// the sign the Record's table gives for the current into Vtest's positive terminal.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn expected_supply_amps(load_ohms: Option<f64>) -> f64 {
     let (upper, lower) = (1000., 1000.);
     let lower = match load_ohms {

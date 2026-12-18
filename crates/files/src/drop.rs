@@ -204,7 +204,16 @@ pub enum Choice {
     EditableText,
     /// A dropped address as a Link Sand: the address, with "Open in browser".
     Link,
+    /// A `.ailuros` file as an engineering project: the Ailuros Project Castle is placed over its
+    /// granted place and validates the bytes before anything opens.
+    Project,
 }
+
+/// The suffix of a portable engineering project, which offers the project opener.
+pub const PROJECT_SUFFIX: &str = ".ailuros";
+
+/// What the chooser says of a dropped project.
+pub const PROJECT_EXPLANATION: &str = "Ailuros project · a portable .ailuros archive. The bounded reader validates it before anything opens; saving needs a separate write grant.";
 
 /// What [`PLACE_DROPPED`] carries.
 #[derive(Clone, Debug, PartialEq)]
@@ -229,6 +238,18 @@ pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>)
                 shape(name).map_or_else(|why| why, |s| s.explanation().to_string())
             ),
             Vec::new(),
+        ),
+        // The suffix offers the project opener first; it decides nothing, since the bytes are
+        // validated only when the project opens, and the same file still opens as text.
+        Dropped::File { name, .. } if name.to_ascii_lowercase().ends_with(PROJECT_SUFFIX) => (
+            PROJECT_EXPLANATION.into(),
+            vec![
+                ("Open as Ailuros project".into(), Choice::Project),
+                (
+                    "Display as plain text in the code editor".into(),
+                    Choice::Show(Shape::Text),
+                ),
+            ],
         ),
         Dropped::File { name, .. } => match shape(name) {
             Ok(s) => match s.unavailable(sands, models) {
@@ -655,6 +676,34 @@ mod tests {
             text("hello").is_ok()
                 && text("").is_err()
                 && text(&"x".repeat(MAX_TEXT_BYTES + 1)).is_err()
+        );
+    }
+
+    /// A dropped `.ailuros` is offered as a project before the generic editor, whatever case its
+    /// suffix is in; dropped as data without a file it is offered nothing, and a name that only
+    /// contains the suffix is not a project.
+    #[test]
+    fn a_dropped_project_is_offered_the_project_opener_first() {
+        let file = |place: &str, name: &str| Dropped::File {
+            place: place.into(),
+            name: name.into(),
+        };
+        let granted = "file:0123456789abcdef0123456789abcdef";
+        for name in ["Head.ailuros", "HEAD.AILUROS"] {
+            let (says, o) = offers(&file(granted, name), false, false);
+            assert_eq!(says, PROJECT_EXPLANATION);
+            assert_eq!(
+                o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+                [Choice::Project, Choice::Show(Shape::Text)]
+            );
+            assert_eq!(o[0].0, "Open as Ailuros project");
+        }
+        let (_, o) = offers(&file("", "Head.ailuros"), false, false);
+        assert!(o.is_empty(), "data without a file opens nothing");
+        let (_, o) = offers(&file(granted, "Head.ailuros.txt"), false, false);
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::Show(Shape::Text), Choice::EditableText]
         );
     }
 

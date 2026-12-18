@@ -2186,3 +2186,103 @@ impl Command {
         })
     }
 }
+
+/// `bench/layout.json` and `bench/contacts.csv`, the paths this discipline's writer owns.
+pub const LAYOUT_PATH: &str = "bench/layout.json";
+/// See [`LAYOUT_PATH`].
+pub const CONTACTS_PATH: &str = "bench/contacts.csv";
+/// The hole spacing a layout starts with when the project carries none: 0.1 in.
+pub const DEFAULT_PITCH_NM: i64 = 2_540_000;
+
+/// The bench discipline's writer, for [`crate::session::Session::install_writer`]: every
+/// [`crate::session::Edit::Bench`] command that changes the project's own bench sources, written
+/// through [`Contacts`] and [`LayoutDoc`].
+///
+/// A seating, jumper geometry or solder command acts on placement state the ECAD prototype
+/// editor holds, so it is refused here by name rather than written as something else. A layout
+/// an earlier build seeded with no holes is replaced by a typed one.
+pub fn writer(
+    edit: &crate::session::Edit,
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    use crate::session::Edit;
+    fn collect<'a>(edit: &'a Edit, out: &mut Vec<&'a Command>) {
+        match edit {
+            Edit::Bench(command) => out.push(command),
+            Edit::Batch(each) => {
+                for one in each {
+                    collect(one, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut commands = Vec::new();
+    collect(edit, &mut commands);
+    if commands.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut layout = match staged.get(LAYOUT_PATH) {
+        Some(one)
+            if serde_json::from_slice::<serde_json::Value>(&one.bytes)
+                .ok()
+                .and_then(|value| value.get("schema").cloned())
+                == Some(serde_json::Value::from(LAYOUT_SCHEMA)) =>
+        {
+            LayoutDoc::read(&one.bytes)?
+        }
+        _ => LayoutDoc::new("bench board", DEFAULT_PITCH_NM),
+    };
+    let mut contacts = match staged.get(CONTACTS_PATH) {
+        Some(one) if one.bytes.iter().filter(|b| **b == b'\n').count() > 1 => {
+            Contacts::read(&one.bytes)?
+        }
+        _ => Contacts::new(),
+    };
+    let (mut layout_changed, mut contacts_changed) = (false, false);
+    for command in commands {
+        match command {
+            Command::Occupy { part, pin, socket } => {
+                contacts.occupy(part, pin, socket)?;
+                contacts_changed = true;
+            }
+            Command::Vacate { part, pin } => {
+                contacts.vacate(part, pin)?;
+                contacts_changed = true;
+            }
+            Command::DefineHole {
+                name,
+                group,
+                at,
+                surface,
+            } => {
+                layout.define_hole(name, group, *at, *surface)?;
+                layout_changed = true;
+            }
+            Command::DefineJumper { id, jumper } => {
+                layout.define_jumper(*id, jumper.clone())?;
+                layout_changed = true;
+            }
+            other => {
+                return Err(Error::Unsupported {
+                    what: format!("{other:?}"),
+                    reason: "a seating, jumper geometry or solder command is written by the ECAD \
+                             prototype editor, which holds the placement state it acts on; the \
+                             bench writer writes the contact table and the layout document"
+                        .to_owned(),
+                });
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    if layout_changed {
+        out.insert(LAYOUT_PATH.to_owned(), layout.write()?);
+    }
+    if contacts_changed {
+        out.insert(
+            CONTACTS_PATH.to_owned(),
+            contacts.write(&|object| object.key.to_string()),
+        );
+    }
+    Ok(out)
+}

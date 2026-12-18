@@ -18,11 +18,11 @@ place "Ailuros Project"
 wait for group "Ailuros Project"
 
 # Start empty. A blank design is never populated with example parts.
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Head"
-wait for label "Project revision" in "Ailuros Project" value "unsaved draft"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 
 # One empty, valid source for the chosen editor.
@@ -65,9 +65,17 @@ wait for label "What supports it?" in "Ailuros Project" other ""
 
 # Save. The receipt names the project, revision and digest; the reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Save receipt" in "Ailuros Project" other ""
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-round-trip"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-round-trip"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 # The archive's inventory is read without opening or running anything.
 click button "Project" in "Ailuros Project"

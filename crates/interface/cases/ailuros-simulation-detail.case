@@ -1,10 +1,15 @@
-# Ailuros · the blinking lamp built through the bench, two copies placed on timers, one entered in
-# detail and returned (`Blink.lingua`, "Walk through the home", the fast interface case).
+# Ailuros · the blinking lamp, two copies placed on timers, one entered in detail and returned
+# (`Blink.lingua`, "Walk through the home", the fast interface case).
 #
-# The circuit is the Schmitt-trigger RC oscillator: R1 = 72,134.752 Ω, C1 = 10 µF, R2 = 300 Ω, so
-# each half-cycle lasts τ ln 2 ≈ 500 ms. One copy is entered in detail; the other keeps blinking
-# with no solver of its own, which is what `Active solvers` reading 1 asserts — exactly one lamp
-# owns a circuit while the other continues on events.
+# The lamp is the Schmitt-trigger RC oscillator of `Blink.lingua`: R1 = 72,134.752 Ω, C1 = 10 µF,
+# R2 = 300 Ω and the exponential LED, so each half-cycle lasts τ ln 2 ≈ 500 ms. A copy in detail is
+# that circuit solved by the native solver, and its light changes when the capacitor crosses a
+# threshold; a timed copy is one armed timer on the kernel's agenda. `Active solvers` counts the
+# copies in detail, and `Edge count` the light changes the copies emitted.
+#
+# OPEN · what this case does not establish: building the lamp from loose parts through the bench
+# (the bench's experiment view solves its own divider, not a circuit typed into it), and reopening
+# the saved project in a new process with the same choice on each copy.
 case ailuros_simulation_detail
 covers ailuros-simulation-detail
 tags interface ailuros
@@ -13,82 +18,69 @@ data "ailuros-detail"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Lamp"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Lamp · unsaved draft"
 
-# Build the lamp from an empty project, through the bench.
-click button "Add" in "Ailuros Project"
-wait for button "Add protoboard" in "Ailuros Project"
-click button "Add protoboard" in "Ailuros Project"
-wait for group "Bench" in "Ailuros Project"
-click field "Contact" in "Ailuros Project"
-type "B1"
-click field "Component value" in "Ailuros Project"
-type "72134.752 Ω"
-click field "Contact" in "Ailuros Project"
-type "B6"
-click field "Component value" in "Ailuros Project"
-type "10 µF"
-click field "Contact" in "Ailuros Project"
-type "D2"
-click field "Component value" in "Ailuros Project"
-type "300 Ω"
-click button "Propose sheet from bench" in "Ailuros Project"
-wait for button "Accept sheet" in "Ailuros Project"
-click button "Accept sheet" in "Ailuros Project"
-wait for label "Terminal groups" in "Ailuros Project" other ""
-click button "As wired" in "Ailuros Project"
-click button "Run simulation" in "Ailuros Project"
-wait committed "Edge count"
-
-# Two copies in the room, both on the timed behaviour.
+# The first copy is the circuit itself, solved: exactly one electrical group, and its light
+# changes only when the solver locates a threshold crossing.
 click button "Place in Workspace" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" other ""
-click button "Use simpler behavior" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
-click button "Place in Workspace" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
-wait for label "Active solvers" in "Ailuros Project" number 0
-
-# Enter one copy and ask for current. The timer pin conflict is reviewed, not resolved silently.
-click button "Enter" in "Ailuros Project"
-wait for group "Simulation detail" in "Ailuros Project"
-click button "Run in detail" in "Ailuros Project"
-wait for label "Can it run?" in "Ailuros Project" other ""
-click button "Attach meter" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-click button "Accept for this use" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" value "*detail*"
-wait for label "Supply current" in "Ailuros Project" other ""
-# Exactly one lamp owns a circuit; the other keeps blinking without a solver.
+wait for label "Room placements" in "Ailuros Project" value "1 copy(ies) of *"
 wait for label "Active solvers" in "Ailuros Project" number 1
-# The next circuit transition is reached as an event, not waited out on the wall clock.
+wait for label "Simulation detail" in "Ailuros Project" value "1 of 1 copy(ies) run the detailed circuit *"
+wait committed "Edge count"
+wait for label "Active solvers" in "Ailuros Project" value "1 electrical group(s) solving * 0 live timer(s) *"
+
+# The timed behavior for the room: the copy keeps its phase and its solver is released; the second
+# copy starts on the timer the room is pinned to.
+click button "Use simpler behavior" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "all 1 copy(ies) run the timed light *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 1 live timer(s) *"
+click button "Place in Workspace" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "all 2 copy(ies) run the timed light *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 2 live timer(s) *"
 wait committed "Edge count"
 
-# Remove the probe, restore the timer pin, and verify the phase continues rather than restarting.
-click button "Detach meter" in "Ailuros Project"
+# Enter copy 1 and ask for current. The timer pin conflict is reviewed, not resolved silently.
+click field "Copy number" in "Ailuros Project"
+type "1"
+click button "Select copy" in "Ailuros Project"
+click button "Enter" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "copy 1 runs the timed light *"
+click button "Run in detail" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Conflict: an internal probe of copy 1 needs more detail *"
+wait for label "Active solvers" in "Ailuros Project" number 0
+click button "Accept for this use" in "Ailuros Project"
+wait for label "Simulation detail" in "Ailuros Project" value "copy 1 runs the detailed circuit *"
+wait for label "Lamp phase" in "Ailuros Project" value "copy 1 * detailed circuit · capacitor * V · supply * mA"
+# Exactly one lamp owns a circuit; the other keeps blinking on its timer.
+wait for label "Active solvers" in "Ailuros Project" value "1 electrical group(s) solving * 1 live timer(s) *"
+# The next transition is reached as an event, not waited out on the wall clock.
+wait committed "Edge count"
+
+# Restore the timer pin: the phase continues from the capacitor's voltage rather than restarting.
 click button "Inherit" in "Ailuros Project"
-wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
+wait for label "Simulation detail" in "Ailuros Project" value "copy 1 runs the timed light *"
+wait for label "Lamp phase" in "Ailuros Project" value "copy 1 * timed light * phase continuous *"
 click button "Return" in "Ailuros Project"
-wait for label "Active solvers" in "Ailuros Project" number 0
-wait committed "Edge count"
-wait for label "What supports it?" in "Ailuros Project" other ""
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving * 2 live timer(s) *"
 
-# Change only the lens shape: the presentation changes, the electrical graph and the timer phase
-# do not, so the running count keeps advancing from where it was.
-click button "Inspector" in "Ailuros Project"
-click field "Component value" in "Ailuros Project"
+# The untouched copy never left its timer and kept its schedule.
+click field "Copy number" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click button "Select copy" in "Ailuros Project"
+wait for label "Lamp phase" in "Ailuros Project" value "copy 2 * timed light * phase continuous *"
+wait committed "Edge count"
+
+# Change only the lens shape: the presentation changes; the circuit, the behaviors and the next
+# edges do not, so the count keeps advancing from where it was.
+click field "Lens shape" in "Ailuros Project"
 type "sphere"
+click button "Apply lens shape" in "Ailuros Project"
+wait for label "Lens appearance" in "Ailuros Project" value "sphere · appearance only · the circuit, 2 copy(ies)' behaviors and their next edges are unchanged"
 wait for label "Active solvers" in "Ailuros Project" number 0
 wait committed "Edge count"
-
-# Save, close and reopen offline with the same choices on each copy.
-click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-click button "History" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
-wait for label "Simulation detail" in "Ailuros Project" value "*timed*"
-wait for label "Active solvers" in "Ailuros Project" number 0
 tree

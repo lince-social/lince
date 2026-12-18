@@ -302,9 +302,7 @@ impl Bindings {
     /// absent side is refused; nothing is partially applied.
     pub fn apply(&mut self, change: &Change) -> Result<(), Error> {
         match change {
-            Change::Define { occurrence, port } => {
-                self.insert(Binding::new(occurrence, port))
-            }
+            Change::Define { occurrence, port } => self.insert(Binding::new(occurrence, port)),
             Change::Rename {
                 occurrence,
                 from,
@@ -332,9 +330,10 @@ impl Bindings {
                 to,
             } => {
                 let key = (occurrence.clone(), port.clone());
-                let record = self.records.get_mut(&key).ok_or_else(|| {
-                    Error::Refused(format!("no binding for {occurrence}.{port}"))
-                })?;
+                let record = self
+                    .records
+                    .get_mut(&key)
+                    .ok_or_else(|| Error::Refused(format!("no binding for {occurrence}.{port}")))?;
                 match to {
                     Association::Sheet {
                         sheet_path,
@@ -373,9 +372,10 @@ impl Bindings {
                 what,
             } => {
                 let key = (occurrence.clone(), port.clone());
-                let record = self.records.get_mut(&key).ok_or_else(|| {
-                    Error::Refused(format!("no binding for {occurrence}.{port}"))
-                })?;
+                let record = self
+                    .records
+                    .get_mut(&key)
+                    .ok_or_else(|| Error::Refused(format!("no binding for {occurrence}.{port}")))?;
                 match what {
                     Side::Sheet => {
                         if !record.has_sheet() {
@@ -643,4 +643,61 @@ pub fn try_replacement(host: &Budgets, candidate: &Ratings) -> Comparison {
         }
     }
     comparison
+}
+
+/// The single-contact binding file, and the directory several contacts use instead.
+pub const ONE_PATH: &str = "assembly/bindings.json";
+/// See [`ONE_PATH`].
+pub const DIR_PATH: &str = "assembly/bindings/";
+
+/// The assembly discipline's binding writer, for
+/// [`crate::session::Session::install_writer`]: every [`crate::session::Edit::Binding`] change,
+/// applied to the single-contact `assembly/bindings.json` and written back.
+///
+/// A file the blank assembly seed wrote with no record counts as an empty set. The several-contact
+/// `assembly/bindings/` form is read everywhere but not written by this writer: a change to it is
+/// refused by name rather than leaving a renamed record's old file behind. Growing the single
+/// file to a second record is refused too, by [`Bindings::write_one`].
+pub fn writer(
+    edit: &crate::session::Edit,
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    use crate::session::Edit;
+    fn collect<'a>(edit: &'a Edit, out: &mut Vec<&'a Change>) {
+        match edit {
+            Edit::Binding(change) => out.push(change),
+            Edit::Batch(each) => {
+                for one in each {
+                    collect(one, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut changes = Vec::new();
+    collect(edit, &mut changes);
+    if changes.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    if staged.keys().any(|path| path.starts_with(DIR_PATH)) {
+        return Err(Error::Unsupported {
+            what: DIR_PATH.to_owned(),
+            reason: "the several-contact binding form is read but not written by this writer"
+                .to_owned(),
+        });
+    }
+    let single = staged.get(ONE_PATH).filter(|one| {
+        serde_json::from_slice::<serde_json::Value>(&one.bytes)
+            .ok()
+            .and_then(|value| value.get("schema").cloned())
+            == Some(serde_json::Value::from(SCHEMA))
+    });
+    let mut set = match single {
+        Some(one) => Bindings::read_one(&one.bytes)?,
+        None => Bindings::new(),
+    };
+    for change in changes {
+        set.apply(change)?;
+    }
+    Ok(BTreeMap::from([(ONE_PATH.to_owned(), set.write_one()?)]))
 }

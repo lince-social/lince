@@ -142,7 +142,7 @@ fn bench_scope_recovers_the_half_supply_crossing_at_two_display_rates() {
         triggers.push(trigger);
     }
     // The two display rates recover the same instant, not merely two close ones.
-    close(triggers[0] as f64, triggers[1] as f64, 1_000.);
+    assert_eq!(triggers[0], triggers[1]);
 }
 
 #[test]
@@ -614,7 +614,11 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
     assert_eq!(breach.parts, vec![R2]);
     assert_eq!(exceeded(&breach.kind), (0, None, Some(10_000_000)));
     assert_eq!(breach.limits[0].dwell_ns, Some(10_000_000));
-    close(breach.limits[0].observed.expect("the peak seen"), 0.030, 1e-4);
+    close(
+        breach.limits[0].observed.expect("the peak seen"),
+        0.030,
+        1e-4,
+    );
     assert!(breach.damage.is_none(), "no damage state was authored");
     assert!(tight.faulted());
     let first = tight.log().to_vec();
@@ -648,4 +652,98 @@ fn blink_limits_breach_at_ten_milliseconds_then_hold_at_a_doubled_rating() {
     // Both results are kept: the second run left the first one's record as it was.
     assert_eq!(tight.log(), first.as_slice());
     assert!(tight.faulted());
+}
+
+/// The spectrum of a solved capture, not of a synthetic tone: a 0–5 V, 1 kHz square wave into
+/// 1 kΩ and 0.1 µF, sampled 64 times a period once the filter is in its periodic state. Each
+/// bin is checked against the discrete transform of the analytic waveform, and the odd
+/// harmonics against the Fourier series through the filter's own response.
+#[test]
+fn a_square_wave_through_an_rc_has_the_spectrum_of_its_analytic_waveform() {
+    use lince_network_instruments::spectrum::{Window, analyse};
+    const HALF: u64 = 500_000;
+    const SAMPLE: u64 = 15_625;
+    const N: usize = 1024;
+    let tau = 1000. * 0.1e-6;
+    let mut bench = Bench::new(
+        "square into RC",
+        group(&[
+            element(0, 1, 0, Model::Voltage { volts: 0. }),
+            element(1, 1, 2, r(1000.)),
+            element(
+                2,
+                2,
+                0,
+                Model::Capacitor {
+                    farads: 0.1e-6,
+                    initial_volts: 0.,
+                },
+            ),
+        ]),
+    );
+    let probe = bench.attach(Probe::ideal("Output", 2, 0)).unwrap();
+    let mut level = 0.;
+    let mut toggle = |bench: &mut Bench, at: u64| {
+        Stepping::advance_to(bench, at);
+        level = 5. - level;
+        bench.edit(0, Model::Voltage { volts: level }).unwrap();
+    };
+    // Twenty periods settle the filter to within exp(−100) of its periodic state.
+    for k in 0..40 {
+        toggle(&mut bench, k * HALF);
+    }
+    let start = 40 * HALF;
+    Stepping::advance_to(&mut bench, start);
+    bench.arm(from_the_start(probe, SAMPLE, N - 1)).unwrap();
+    for k in 40..73 {
+        toggle(&mut bench, k * HALF);
+    }
+    let capture = bench.capture().expect("a capture");
+    assert_eq!(capture.phase(), Phase::Done);
+    assert_eq!(capture.len(), N);
+    let spectrum = analyse(capture, probe, Window::Rectangular, || false).unwrap();
+    assert_eq!(spectrum.rate, 64_000.);
+    assert_eq!(spectrum.start_ns, start);
+
+    // The periodic state: high from each rising edge, starting at 5/(1+a) after the low half.
+    let a = (-(HALF as f64) * 1e-9 / tau).exp();
+    let (top, bottom) = (5. / (1. + a), 5. * a / (1. + a));
+    let analytic = |ns: u64| {
+        let into = ((ns - start) % (2 * HALF)) as f64 * 1e-9;
+        if into < HALF as f64 * 1e-9 {
+            5. + (bottom - 5.) * (-into / tau).exp()
+        } else {
+            top * (-(into - HALF as f64 * 1e-9) / tau).exp()
+        }
+    };
+    let dft = |bin: usize| {
+        let (mut re, mut im) = (0., 0.);
+        for n in 0..N {
+            let phase = std::f64::consts::TAU * (bin * n) as f64 / N as f64;
+            let v = analytic(start + n as u64 * SAMPLE);
+            re += v * phase.cos();
+            im -= v * phase.sin();
+        }
+        let factor = if bin == 0 { 1. } else { 2. };
+        factor * re.hypot(im) / N as f64
+    };
+    close(spectrum.amplitudes[0], 2.5, 1e-4);
+    for bin in [0, 16, 32, 48, 80, 112] {
+        close(spectrum.amplitudes[bin], dft(bin), 1e-3);
+    }
+    // 1 kHz is bin 16. Odd harmonics follow 10/(kπ) through |H| = 1/√(1 + (f/fc)²); even ones
+    // vanish. Aliases of the harmonics above 32 kHz stay under 1 % of the first and the third.
+    let corner = 1. / (std::f64::consts::TAU * tau);
+    for k in [1_usize, 3] {
+        let f = 1000. * k as f64;
+        let series = 10. / (k as f64 * std::f64::consts::PI) / (1. + (f / corner).powi(2)).sqrt();
+        let seen = spectrum.amplitudes[16 * k];
+        assert!(
+            (seen / series - 1.).abs() < 1e-2,
+            "harmonic {k}: {seen} V against {series} V"
+        );
+    }
+    for k in [2_usize, 4] {
+        assert!(spectrum.amplitudes[16 * k] < 1e-3, "harmonic {k}");
+    }
 }

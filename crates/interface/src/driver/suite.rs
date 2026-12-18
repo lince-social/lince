@@ -18,8 +18,8 @@
 //!
 //! **`--suite ailuros`** is a selection of its own, not a tag. A tag alone would skip the tie
 //! ([`select`]), so this path ties the whole fast interface suite first, then runs the mandatory
-//! Protein case, then the Ailuros fast cases in the order they are bundled, then the two longer
-//! phase journeys once each. The journeys stay out of the fast run (`ailuros-journey`), and so
+//! Protein case, then the Ailuros fast cases in the order they are bundled, then the longer phase
+//! journeys once each. The journeys stay out of the fast run (`ailuros-journey`), and so
 //! does the room of lamps (`ailuros-scale`), which is measured on its own and needs a build with
 //! the driver's virtual clock and room to drain a simulated minute:
 //!
@@ -331,6 +331,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-commodity.case"),
     ),
     (
+        "ailuros-commodity-reopen.case",
+        include_str!("../../cases/ailuros-commodity-reopen.case"),
+    ),
+    (
         "ailuros-custom.case",
         include_str!("../../cases/ailuros-custom.case"),
     ),
@@ -344,11 +348,12 @@ pub const BUNDLED: &[(&str, &str)] = &[
 const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "maps"];
 
 /// The selection that walks Ailuros through the installed controls: the fast interface suite tied
-/// first, then the Ailuros fast cases, then the two longer phase journeys ([`select`]).
+/// first, then the Ailuros fast cases, then the longer phase journeys — Commodity in two
+/// processes, then Custom ([`select`]).
 pub const AILUROS: &str = "ailuros";
 /// The tag of the Ailuros fast cases, which are also part of the common interface run.
 const AILUROS_FAST: &str = "ailuros";
-/// The tag of the two longer phase journeys, which are not.
+/// The tag of the longer phase journeys, which are not.
 const AILUROS_JOURNEY: &str = "ailuros-journey";
 
 fn bundled() -> Result<Vec<Case>, String> {
@@ -540,10 +545,10 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
 /// name must not exist. A misleading path therefore stops the case before the window opens.
 ///
 /// The token belongs to this Cell's engine: `engine::file_grants::FileGrants` keeps its grants in
-/// memory for one engine ("storing the kept ones comes with the Stage's picker", its own doc), so
-/// what the case's program finds is the prepared place and the manifest beside its Cell, and the
-/// Castle opens the archive through its own opener rather than through a picker a case would have
-/// to drive.
+/// memory for one engine ("storing the kept ones comes with the Stage's picker", its own doc). No
+/// component reads the manifest: a case reaches its file the way a builder does, through the file
+/// picker the component opens (`Location`, `Name`, `Open`), and the grant line is what makes that
+/// file the case's own prepared input — there before a read, absent before a create.
 fn mint_grants(
     backend: &crate::backend::Backend,
     case: &Case,
@@ -800,8 +805,9 @@ fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
 /// own directory, so a case's file picker, settings and caches never reach the user's, and a
 /// folder one case saves is there for the next case to open (a reopen in a new process).
 ///
-/// A `recipient` case is given its own `root` — its case directory — instead, so its HOME and XDG
-/// folders are fresh and empty and hold only what [`hand_over`] copies there.
+/// A `recipient` case is given its own `root` — [`installation`], beside its case directory —
+/// instead, so its HOME and XDG folders are fresh and empty and hold only what [`hand_over`]
+/// copies there.
 fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
     let home = root.join("home");
     let vars = vec![
@@ -815,6 +821,16 @@ fn profile(root: &Path) -> Vec<(&'static str, PathBuf)> {
         let _ = std::fs::create_dir_all(dir);
     }
     std::iter::once(("HOME", home)).chain(vars).collect()
+}
+
+/// Where a `recipient` case's installation lives: beside its case directory, never inside it. The
+/// case directory is the program's own data directory, and a HOME inside it would put the owner's
+/// Lince data (`$XDG_CONFIG_HOME/lince`) inside lince-interface's, which the program refuses to
+/// start over ([`crate::config::check_separate`]).
+fn installation(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_os_string();
+    name.push("-installation");
+    dir.with_file_name(name)
 }
 
 /// A `recipient` case's one belonging: a fresh copy of each place it was granted, taken from the
@@ -882,9 +898,10 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
     command.arg("--limit").arg(o.limit.to_string());
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
-    let env = profile(if case.recipient { dir } else { &o.root });
+    let own = installation(dir);
+    let env = profile(if case.recipient { &own } else { &o.root });
     if case.recipient
-        && let Err(e) = hand_over(case, &o.root.join("home"), &dir.join("home"))
+        && let Err(e) = hand_over(case, &o.root.join("home"), &own.join("home"))
     {
         return failed(e);
     }
@@ -915,7 +932,7 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
         }
     };
     if case.recipient {
-        collect_delivery(case, &dir.join("home"), &o.root.join("home"));
+        collect_delivery(case, &own.join("home"), &o.root.join("home"));
     }
     let result = std::fs::read_to_string(dir.join("result.json"))
         .ok()
@@ -1109,6 +1126,23 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
 mod tests {
     use super::*;
 
+    /// A recipient's HOME is a clean installation beside its case directory. Inside it, the owner's
+    /// Lince data would sit inside lince-interface's own, and the program refuses to start.
+    #[test]
+    fn a_recipient_installation_lies_beside_its_case_and_outside_the_data_directory() {
+        let run = std::env::temp_dir().join("lince-drive-1-2");
+        let dir = run.join("case-9");
+        let own = installation(&dir);
+        assert_eq!(own, run.join("case-9-installation"));
+        assert!(made_here(&own.join("home")));
+        let owner = own.join("home").join(".config").join("lince");
+        crate::config::check_separate(&dir, Some(&owner)).expect("the installation is separate");
+        assert!(
+            crate::config::check_separate(&dir, Some(&dir.join("home/.config/lince"))).is_err(),
+            "a HOME inside the case directory overlaps the program's data"
+        );
+    }
+
     #[test]
     fn a_case_runs_only_in_a_directory_the_driver_made() {
         let tmp = std::env::temp_dir();
@@ -1197,7 +1231,12 @@ mod tests {
         // Each mapping's requirement is reported with the document it was read from.
         let (_, rules) = select(&all, "all").expect("the whole suite");
         for tied in rules.values().flatten() {
-            assert_eq!(tied["source"], json!(lingua::LINCE_RECORDS), "{tied}");
+            let stated_in = if tied["record_uid"] == json!("r_3GWVNS7CR7DSMGT4NQ26GKJ8D3") {
+                requirements::AILUROS_RECORDS
+            } else {
+                lingua::LINCE_RECORDS
+            };
+            assert_eq!(tied["source"], json!(stated_in), "{tied}");
         }
         for tag in [
             "lifecycle",
@@ -1247,8 +1286,12 @@ mod tests {
         );
         assert_eq!(
             &names[fast.len() + 1..],
-            &["ailuros_commodity", "ailuros_custom"],
-            "the two journeys last"
+            &[
+                "ailuros_commodity",
+                "ailuros_commodity_reopen",
+                "ailuros_custom"
+            ],
+            "the journeys last: Commodity in two processes, then Custom"
         );
         // Once each, and the room of lamps is not in it.
         let mut once = names.clone();
@@ -1268,16 +1311,37 @@ mod tests {
         for apart in ["ailuros_commodity", "ailuros_custom", "blink_room"] {
             assert!(!run.contains(&apart), "{apart} stays out of the fast run");
         }
-        // No Ailuros case claims a requirement: the five ties are proposed, not tied.
-        for case in all.iter().filter(|c| c.name.starts_with("ailuros_")) {
-            assert!(
-                case.covers.is_empty(),
-                "{} covers {:?} before its Record has a UID",
-                case.name,
-                case.covers
-            );
+        // The Ailuros Record has its UID, so its five ties landed together with their `covers`
+        // lines (`Authoring.lingua`): each of the five cases claims exactly its own requirement,
+        // every other Ailuros case claims none, and nothing is left proposed.
+        let tied = [
+            ("ailuros_project_round_trip", "ailuros-project-format"),
+            ("ailuros_native_bench", "ailuros-native-bench"),
+            ("ailuros_component_behavior", "ailuros-component-behavior"),
+            ("ailuros_simulation_detail", "ailuros-simulation-detail"),
+            ("ailuros_independent_build", "ailuros-independence"),
+        ];
+        for case in all
+            .iter()
+            .filter(|c| c.name.starts_with("ailuros_") || c.name == "blink_room")
+        {
+            let expected: Vec<String> = tied
+                .iter()
+                .filter(|(name, _)| *name == case.name)
+                .map(|(_, id)| (*id).to_string())
+                .collect();
+            assert_eq!(case.covers, expected, "{} covers", case.name);
         }
-        assert!(requirements::activate_proposed().is_err());
+        for (case, id) in tied {
+            let tie = rules
+                .get(case)
+                .and_then(|r| r.iter().find(|t| t["id"] == json!(id)))
+                .unwrap_or_else(|| panic!("{case} is tied to {id}"));
+            assert_eq!(tie["source"], json!(requirements::AILUROS_RECORDS), "{tie}");
+            assert_eq!(tie["record_uid"], json!("r_3GWVNS7CR7DSMGT4NQ26GKJ8D3"), "{tie}");
+        }
+        assert!(requirements::proposed().is_empty());
+        requirements::activate_proposed().expect("every tie has its Record UID");
     }
 
     #[test]

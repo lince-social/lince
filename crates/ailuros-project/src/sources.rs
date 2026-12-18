@@ -24,6 +24,7 @@
 //! nothing and survives untouched.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use lince_ailuros_package::manifest::Role;
 use lince_ecad::kicad;
@@ -118,6 +119,52 @@ pub trait SourceHandler {
     ) -> Result<Resolved, Error>;
     /// Supported edits for THIS file; an unknown construct makes it read-only.
     fn support(&self, bytes: &[u8]) -> Support;
+}
+
+/// Who writes one source family.
+///
+/// Writers stay per discipline — a discipline's editor owns the transformation of its own files —
+/// but every family is registered against exactly one writer, so the question "who writes this
+/// file" has one answer and a family nobody writes is read-only by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FamilyWriter {
+    /// This crate's own codec, reached through the named [`crate::session::Edit`] variant.
+    Native(&'static str),
+    /// The writer a session installs for this discipline with
+    /// [`crate::session::Session::install_writer`].
+    Installed(Discipline),
+}
+
+impl fmt::Display for FamilyWriter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FamilyWriter::Native(edit) => write!(f, "the native {edit} codec"),
+            FamilyWriter::Installed(discipline) => write!(f, "the installed {discipline} writer"),
+        }
+    }
+}
+
+/// The writer registered for a family, or `None` for a family nothing in this build writes.
+///
+/// KiCad sheets and boards are written by the ECAD edit codec; the model selections, the
+/// dependency inventory and its decisions by this crate's own readers and writers. The project
+/// file, symbol libraries, footprints and library tables are read, validated and resolved but not
+/// edited here: footprints are authored in the library editor, and the others have no supported
+/// edit yet, so they are preserved exactly.
+pub fn family_writer(family: &str) -> Option<FamilyWriter> {
+    match family {
+        "kicad-sheet" | "kicad-board" => Some(FamilyWriter::Native("sheet")),
+        "assembly-model-selections" => Some(FamilyWriter::Native("model")),
+        "dependency-inventory" | "requirement-decisions" => {
+            Some(FamilyWriter::Native("dependency"))
+        }
+        "bench-layout" | "bench-contacts" => Some(FamilyWriter::Installed(Discipline::Bench)),
+        "assembly-bindings" => Some(FamilyWriter::Installed(Discipline::Assembly)),
+        "experiment-recipe" => Some(FamilyWriter::Installed(Discipline::Experiments)),
+        "material-set" => Some(FamilyWriter::Installed(Discipline::Materials)),
+        "mechanical-features" => Some(FamilyWriter::Installed(Discipline::Mechanical)),
+        _ => None,
+    }
 }
 
 /// Every registered family, by id.

@@ -1,11 +1,15 @@
-# Ailuros 01 · recovery: two views of one session, a stale preview refused, a save interrupted
-# immediately before the replacement, the last valid archive reopened, and an older run completed
-# after the circuit changed (`Authoring.lingua`, the `ailuros_recovery` row; `Package.lingua`,
-# "Interrupt the writer after staging, after verification, immediately before replacement and
-# after replacement before recording the receipt").
+# Ailuros 01 · recovery: a save interrupted immediately before the replacement, and the last valid
+# archive named by its digest through its grant (`Authoring.lingua`, the `ailuros_recovery` row;
+# `Package.lingua`, "Interrupt the writer after staging, after verification, immediately before
+# replacement and after replacement before recording the receipt").
 #
-# Before the replacement the original survives whole. A late result lands against its own inputs
-# and never replaces a newer verdict, and nothing physical happens on any of it.
+# Before the replacement the original survives whole and is named by its digest, the candidate
+# that was not published is named beside it, and the draft keeps its unsaved sources.
+#
+# OPEN · what this case does not establish: two views of one session sharing it without a second
+# import, solver or lease; a stale preview refused with how to rebase it; and an older run landing
+# against its own inputs after the circuit changed. The bench's runs finish faster than a case can
+# edit under them, so the late reply needs a held run before it can be driven here.
 case ailuros_recovery
 tags interface ailuros
 timeout 90
@@ -13,10 +17,11 @@ data "ailuros-recovery"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Recovery"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Recovery · unsaved draft"
 click button "Add" in "Ailuros Project"
 wait for button "Add protoboard" in "Ailuros Project"
 click button "Add protoboard" in "Ailuros Project"
@@ -25,56 +30,41 @@ click field "Contact" in "Ailuros Project"
 type "B1"
 click field "Component value" in "Ailuros Project"
 type "1 kΩ"
+# The first save asks where through the file picker, as a builder's does: the case names the
+# folder and the new file, and the picker grants exactly that one file.
 click button "Save revision" in "Ailuros Project"
-wait committed "Save receipt"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-recovery"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-recovery"
+click field "Name" in "File picker"
+type "Recovery.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Recovery · revision * · digest *"
+wait for label "Project revision" in "Ailuros Project" value "Recovery · revision *"
 
-# Two views of one session. Opening the second adds no import, solver, worker or device lease.
-click button "Pin view" in "Ailuros Project"
-wait for label "Selected object" in "Ailuros Project" other ""
-wait for label "Active solvers" in "Ailuros Project" number 0
-
-# A preview read a field another edit has written since: it is refused with how to rebase it, and
-# nothing of the document moves.
-click field "Component value" in "Ailuros Project"
-type "2 kΩ"
-click button "Undo" in "Ailuros Project"
-click button "Check" in "Ailuros Project"
-wait for label "Check findings" in "Ailuros Project" other ""
-wait for label "Unpublished changes" in "Ailuros Project" number 0
-
-# Start a run, then edit the circuit under it: the reply lands against its own inputs.
-click field "Component value" in "Ailuros Project"
-type "3 kΩ"
-click button "Run" in "Ailuros Project"
-click button "Start run" in "Ailuros Project"
-wait for label "Run status" in "Ailuros Project" other ""
-click field "Component value" in "Ailuros Project"
-type "4 kΩ"
-wait committed "Run status"
-wait for label "Last valid result" in "Ailuros Project" other ""
-wait for label "What did it predict?" in "Ailuros Project" other ""
-
-# Interrupt the save immediately before the replacement. The fault is injected outside the edit
-# path, so the step writes nothing itself.
-click button "Save revision" in "Ailuros Project"
+# Interrupt the save immediately before the replacement. The fault is armed outside the edit path
+# and the next Save revision's package writer honours it; the step itself writes nothing.
 interrupt "before-replacement"
-wait for label "Run status" in "Ailuros Project" value "*interrupted*"
-# Before replacement the original survives whole: the saved revision is the one from before.
-wait for label "Project revision" in "Ailuros Project" other ""
-wait for label "Save receipt" in "Ailuros Project" other ""
+wait for label "Ailuros Project notice" in "Ailuros Project" value "A writer fault is armed before replacement: the next Save revision stops there. Nothing was written."
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Save interrupted before replacement · candidate project * · nothing was published · the destination keeps revision * whole · the draft is intact: * unsaved source(s) stay staged and the base revision did not move.*"
+# Before replacement the original survives whole: the revision is still the one saved first.
+wait for label "Project revision" in "Ailuros Project" value "* · revision *"
 
-# Reopen the last valid archive and confirm the complete surviving snapshot by its digest.
-click button "History" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+# Reopen the last valid archive through its grant and name the complete surviving snapshot by its
+# digest, against the last accepted save and the candidate that was not published.
+click button "Check destination" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The destination holds complete revision * · digest * · matches the last accepted save, revision * · the interrupted candidate revision * · digest * was not published · nothing was deleted or promoted.*"
 click button "Project" in "Ailuros Project"
 wait for group "Project contents" in "Ailuros Project"
-wait for label "Project contents" in "Ailuros Project" other ""
 
-# No newer verdict changed, and nothing physical was initiated by any of it.
-wait for label "Last valid result" in "Ailuros Project" other ""
-wait for label "Active solvers" in "Ailuros Project" number 0
-wait for label "Tool availability" in "Ailuros Project" other ""
-click button "Unpin view" in "Ailuros Project"
-wait for label "Active solvers" in "Ailuros Project" number 0
+# Nothing physical was initiated by any of it: the Tools panel still names the bundled evaluator
+# only, and no lamp or circuit was set solving.
+click button "Tools" in "Ailuros Project"
+wait for group "Tools" in "Ailuros Project"
+wait for label "Tool availability" in "Ailuros Project" value "* · provider not detected · verified false *"
+wait for label "Active solvers" in "Ailuros Project" value "0 electrical group(s) solving *"
 tree

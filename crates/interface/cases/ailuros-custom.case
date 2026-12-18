@@ -18,9 +18,17 @@ relaunch
 place "Ailuros Project"
 wait for group "Ailuros Project"
 
-# Open the Commodity revision through the grant: no picker, no path named by the case.
+# Open the Commodity revision through the file picker, as a builder does: the only file this
+# installation holds is the fresh copy it was given.
 click button "Open" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-commodity/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Terminal groups" in "Ailuros Project" number 3
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 

@@ -1759,10 +1759,16 @@ fn the_study_is_saved_under_experiments_and_reopened_from_the_file() {
     }
     // A file in another unit is refused, never reinterpreted.
     std::fs::write(&path, text.replace(r#""time": "ns""#, r#""time": "ms""#)).expect("written");
-    assert!(matches!(
-        StudySettings::open(&root, "base-motion"),
-        Err(Error::Units { field: "time", .. })
-    ));
+    let refused = StudySettings::open(&root, "base-motion").expect_err("a file in ms");
+    assert_eq!(
+        refused,
+        Error::Units {
+            field: "time",
+            found: "ms".into(),
+            expected: "ns".into(),
+        }
+    );
+    assert_eq!(refused.to_string(), "time is in ms, not in ns");
     assert!(matches!(
         StudySettings::open(&root, "missing"),
         Err(Error::Io(_))

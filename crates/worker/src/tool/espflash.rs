@@ -70,13 +70,14 @@
 //! quietly write a differently-configured image, and that is the failure direction to prefer over
 //! an image that silently understates the board's clock.
 //!
-//! **What it opens.** espflash is a Rust program, statically linked except for the C library, so
-//! [`RUNTIME`] is empty and [`LOADER`](crate::tool::LOADER) is the whole declaration: the dynamic
-//! loader, `/lib` and `/usr/lib`. There is no interpreter, no script and no data directory — the
-//! boot loaders, the partition table and the flash stubs are compiled into the binary, which is
-//! the whole point of using it. A NixOS installation under `/nix/store` is not declared, exactly
-//! as for every other adapter in this directory, and a builder on that system runs it from the
-//! `ailuros-tools` shell.
+//! **What it opens.** espflash is a Rust program linked against the C library and `libudev`
+//! (through `serialport`), so [`RUNTIME`] is empty and [`LOADER`](crate::tool::LOADER) is the
+//! whole declaration: the dynamic loader, `/lib` and `/usr/lib`. There is no interpreter, no
+//! script and no data directory — the boot loaders, the partition table and the flash stubs are
+//! compiled into the binary, which is the whole point of using it. The `ailuros-tools` shell's
+//! espflash 3.3.0 lives in `/nix/store`, with its loader and libraries in other store paths;
+//! nothing here declares those, and [`crate::tool::loaded_readable`] grants exactly the files its
+//! own ELF names (the loader, `libc`, `libudev` and what they load), one file each.
 
 use crate::limits::{Limits, MIB, Requirement};
 use crate::tool::{Adapter, Arg, Redistribute, Rights, STDERR, STDOUT, supported};
@@ -106,8 +107,9 @@ pub const MAX_FLASH_BYTES: u64 = 32 * MIB;
 
 /// What espflash opens besides its inputs: nothing. It is a Rust binary whose boot loaders,
 /// partition table and flash stubs are compiled in, so the dynamic loader and the shared-library
-/// directories [`LOADER`](crate::tool::LOADER) already names are the whole grant. There is no
-/// interpreter here and no Python.
+/// directories [`LOADER`](crate::tool::LOADER) already names are the whole declaration, and a
+/// build whose loader lives elsewhere gets the files its own ELF names
+/// ([`crate::tool::loaded_readable`]). There is no interpreter here and no Python.
 pub const RUNTIME: &[&str] = &[];
 
 /// The one variable the image step is given, as a folder inside its own staging tree: `HOME`.

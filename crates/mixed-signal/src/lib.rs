@@ -6,6 +6,7 @@ pub mod firmware_pin;
 pub mod hdl;
 pub mod i2c;
 pub mod i2c_fixture;
+pub mod mapped;
 mod stepping;
 pub mod subcircuit;
 mod vcd;

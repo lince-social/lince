@@ -61,9 +61,19 @@ fn depends_on(project: &ProjectId, id: &str) -> ObjectRef {
 fn three_independent_decisions_are_never_one() {
     let project = ProjectId("Head".to_owned());
     let mut review = Review::from_inventory(&Inventory::new(vec![
-        item("kicad-cli", "GPL-3.0-or-later", "permitted", &["run the erc"]),
+        item(
+            "kicad-cli",
+            "GPL-3.0-or-later",
+            "permitted",
+            &["run the erc"],
+        ),
         {
-            let mut absent = item("housing-thermal", "unknown", "unverified", &["repeat the housing temperature run"]);
+            let mut absent = item(
+                "housing-thermal",
+                "unknown",
+                "unverified",
+                &["repeat the housing temperature run"],
+            );
             absent.included = false;
             absent.source = "unavailable".to_owned();
             absent
@@ -153,7 +163,12 @@ fn an_allowed_notice_travels_with_its_notice() {
 fn an_unreviewed_asset_is_withheld() {
     let mut review = Review::from_inventory(&Inventory::new(vec![
         item("reviewed-part", "MIT", "permitted", &["build the board"]),
-        item("mystery-model", "unknown", "unverified", &["repeat the thermal run"]),
+        item(
+            "mystery-model",
+            "unknown",
+            "unverified",
+            &["repeat the thermal run"],
+        ),
     ]));
     review
         .record(Decision::accept("reviewed-part", "builder"))
@@ -256,8 +271,18 @@ fn a_required_service_blocks_acceptance_until_the_replacement_passes() {
 fn changing_one_input_invalidates_only_dependent_decisions() {
     let project = ProjectId("Head".to_owned());
     let mut review = Review::from_inventory(&Inventory::new(vec![
-        item("ngspice", "BSD-3-Clause", "permitted", &["compare the divider"]),
-        item("deck-generator", "MIT", "permitted", &["compare the divider"]),
+        item(
+            "ngspice",
+            "BSD-3-Clause",
+            "permitted",
+            &["compare the divider"],
+        ),
+        item(
+            "deck-generator",
+            "MIT",
+            "permitted",
+            &["compare the divider"],
+        ),
         item("plate-steel", "MIT", "permitted", &["check the mount"]),
     ]));
     review
@@ -341,4 +366,139 @@ fn an_item_outside_the_inventory_has_nothing_to_decide_about() {
         .record(Decision::accept("ngspice", "   "))
         .expect_err("a decision with no author is not a decision");
     assert!(matches!(unnamed, Error::Refused(_)));
+}
+
+/// 01-project: a draft whose required check depends on a subscription stays editable, saves, and
+/// is blocked from adoption with the missing independent test named beside the operation; the
+/// recorded decision survives a reopen; once the subscription is gone and a verified alternative
+/// answers the same check, the same draft is adopted.
+#[test]
+fn a_subscription_blocks_adoption_but_not_editing_until_an_alternative_is_verified() {
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::manifest::Role;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_package::write::Expectation;
+    use lince_ailuros_project::dependencies::Change;
+    use lince_ailuros_project::session::{Edit, SaveOutcome, Seed, Session};
+
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    let project = session.project().clone();
+    let mut vendor = item(
+        "vendor-thermal",
+        "proprietary",
+        "prohibited",
+        &["repeat the housing temperature run"],
+    );
+    vendor.alternative = Some("native insulated-body comparison in stage 17".to_owned());
+    let preview = session
+        .preview(&Edit::Dependency(Change::Add(Box::new(vendor))))
+        .expect("adding the tool previews");
+    session.apply(preview).expect("the tool is declared");
+
+    // Before adoption, its terms and replacement path stand beside the operation they affect.
+    let undecided = session
+        .review()
+        .adoptable(Phase::Custom)
+        .expect_err("an undecided tool blocks Custom");
+    let one = undecided
+        .iter()
+        .find(|one| one.operation == "repeat the housing temperature run")
+        .expect("the operation is named");
+    assert_eq!(
+        one.replacement.as_deref(),
+        Some("native insulated-body comparison in stage 17")
+    );
+    assert_eq!(session.review().terms(&one.item), Some("proprietary"));
+
+    let subscription = Obligation::new(
+        ObligationKind::Subscription,
+        &["experiments/housing.json"],
+        "the model only runs while the vendor subscription is active",
+    );
+    let preview = session
+        .preview(&Edit::Dependency(Change::Record(Box::new(Decision {
+            item: "vendor-thermal".to_owned(),
+            obligations: vec![subscription.clone()],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: Vec::new(),
+        }))))
+        .expect("recording the decision previews");
+    session.apply(preview).expect("the decision is recorded");
+
+    // The draft saves; adoption is blocked and names the subscription and the replacement.
+    let draft = scratch.path().join("Head.ailuros");
+    let blocked = match session
+        .save_revision(&draft, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Blocked { receipt, blocked } => {
+            assert!(receipt.is_some(), "the bytes are durable");
+            blocked
+        }
+        other => panic!("expected a blocked adoption, got {other:?}"),
+    };
+    let one = blocked
+        .iter()
+        .find(|one| one.operation == "repeat the housing temperature run")
+        .expect("the affected operation is named");
+    assert!(one.reason.contains("subscription"), "{}", one.reason);
+    assert_eq!(
+        one.replacement.as_deref(),
+        Some("native insulated-body comparison in stage 17")
+    );
+    assert_eq!(session.base(), None, "nothing was adopted");
+
+    // The draft stays editable while blocked.
+    session
+        .stage_source(
+            "experiments/housing.json",
+            b"{\n  \"schema\": \"ailuros.experiment/1\",\n  \"probes\": []\n}\n".to_vec(),
+            Role::Source,
+        )
+        .expect("the draft takes another source");
+
+    // Reopened elsewhere, the recorded subscription still blocks the same operation.
+    let mut archive = Archive::open_path(&draft).expect("the draft opens");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    let decision = reopened
+        .review()
+        .decision("vendor-thermal")
+        .expect("the decision travelled");
+    assert_eq!(decision.obligations, vec![subscription.clone()]);
+    assert!(
+        reopened
+            .review()
+            .adoptable(Phase::Custom)
+            .expect_err("still blocked after reopening")
+            .iter()
+            .any(|one| one.reason.contains("subscription"))
+    );
+
+    // The subscription service is removed; a verified alternative answers the same check.
+    let preview = session
+        .preview(&Edit::Dependency(Change::Record(Box::new(Decision {
+            item: "vendor-thermal".to_owned(),
+            obligations: vec![subscription],
+            accepted: true,
+            recorded_by: "builder".to_owned(),
+            evidence: vec![evidence(&project, "insulated-body-comparison")],
+        }))))
+        .expect("recording the replacement previews");
+    session.apply(preview).expect("the replacement is recorded");
+    let adopted = scratch.path().join("Head-adopted.ailuros");
+    match session
+        .save_revision(&adopted, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => {
+            assert_eq!(session.base(), Some(&revision), "the draft is adopted");
+        }
+        other => panic!("expected the verified alternative to unblock adoption, got {other:?}"),
+    }
+    assert!(
+        session.bytes_of("experiments/housing.json").is_some(),
+        "the edit made while blocked is in the adopted revision"
+    );
 }

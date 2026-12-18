@@ -124,8 +124,6 @@ fn install_restage(session: &mut Session) {
 
 // --- fixtures ---------------------------------------------------------------------------------
 
-/// A valid, empty board.
-const BOARD: &[u8] = b"(kicad_pcb (version 20260206) (generator \"lince\"))\n";
 /// A valid, empty local symbol library.
 const SYMBOLS: &[u8] = b"(kicad_symbol_lib (version 20251024) (generator \"lince\"))\n";
 /// The header `bench/contacts.csv` must carry.
@@ -716,8 +714,12 @@ fn completed(running: &Running) -> Reply {
 fn edit_impact() {
     let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
     install_restage(&mut session);
+    // The published card's board, so moving J1 is a real placement edit through the KiCad codec.
+    let card_board = members_of(std::path::Path::new(CARD_ARCHIVE))
+        .remove("electronics/divider.kicad_pcb")
+        .expect("the card carries its board");
     for (path, bytes) in [
-        ("electronics/Head.kicad_pcb", BOARD.to_vec()),
+        ("electronics/Head.kicad_pcb", card_board),
         ("bench/contacts.csv", CONTACTS.to_vec()),
         (
             "assembly/model-selections.json",
@@ -801,7 +803,48 @@ fn edit_impact() {
     ];
 
     for (row, path, must_change, must_survive) in rows {
-        let applied = touch(&mut session, path, "-next");
+        // KiCad boards and model selections are written by their native codecs; every other
+        // family by the discipline writer this test installs.
+        let applied = match *path {
+            "electronics/Head.kicad_pcb" => {
+                let preview = session
+                    .preview(&Edit::Sheet(lince_ecad::kicad::edit::Edit {
+                        file: "Head.kicad_pcb".to_owned(),
+                        target: lince_ecad::kicad::edit::Target::Placement {
+                            uuid: "9a510d2b-744a-40a6-aaeb-000000000100".to_owned(),
+                        },
+                        change: lince_ecad::kicad::edit::Change::MoveFootprint {
+                            to: [11_000_000, 5_000_000],
+                            rotation_mdeg: 0,
+                            side: lince_ecad::kicad::Side::Front,
+                        },
+                    }))
+                    .expect("moving J1 previews");
+                assert_eq!(preview.sources, vec![path.to_string()]);
+                session.apply(preview).expect("moving J1 applies")
+            }
+            "assembly/model-selections.json" => {
+                let selection = lince_ailuros_project::sources::ModelSelection {
+                    occurrence: "head-1".to_owned(),
+                    variant: "timed".to_owned(),
+                    interface_revision: "1".to_owned(),
+                    model: "timing-strip".to_owned(),
+                    model_revision: "2".to_owned(),
+                    file: "experiments/timing.json".to_owned(),
+                    ports: BTreeMap::new(),
+                    overrides: BTreeMap::new(),
+                };
+                let preview = session
+                    .preview(&Edit::Model {
+                        occurrence: "head-1".to_owned(),
+                        selection,
+                    })
+                    .expect("forking the strip previews");
+                assert_eq!(preview.sources, vec![path.to_string()]);
+                session.apply(preview).expect("forking the strip applies")
+            }
+            _ => touch(&mut session, path, "-next"),
+        };
         let expected: Vec<ObjectRef> = must_change
             .iter()
             .map(|name| targets[*name].clone())

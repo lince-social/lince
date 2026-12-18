@@ -159,6 +159,8 @@ pub struct Engine {
     pub(crate) meal_runtime: optimization::Runtime,
     pub(crate) knowledge: knowledge::Runtime,
     pub signal_streams: signal_streams::Runtime,
+    /// The `/ailuros/readings` receiver's clock and per-device mappings (Ailuros 16).
+    pub ailuros_receiver: ailuros::receiver::Receiver,
     pub projection: projection::Controller,
     pub store: Store,
     pub blobs: tokio::sync::OnceCell<blob_sync::BlobSync>,
@@ -276,6 +278,7 @@ impl Engine {
             behaviors: geist::Registry::default(),
             knowledge: knowledge::Runtime::default(),
             signal_streams: Default::default(),
+            ailuros_receiver: Default::default(),
             projection: projection::Controller::default(),
             store,
             blobs: tokio::sync::OnceCell::new(),

@@ -17,7 +17,14 @@ relaunch
 place "Ailuros Project"
 wait for group "Ailuros Project"
 click button "Open" in "Ailuros Project"
-wait for label "Project revision" in "Ailuros Project" other "unsaved draft"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-round-trip/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
 wait for label "Unpublished changes" in "Ailuros Project" number 0
 
 # Select J1.2 by its socket and verify the three terminal sets and the ideal reading.

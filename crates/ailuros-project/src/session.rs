@@ -30,6 +30,7 @@
 //! [`Session::new_project_in`] and [`Session::open_in`] take an explicit home from a caller that
 //! has one. Neither is the project file.
 
+mod board;
 mod edit;
 mod history;
 mod save;
@@ -62,6 +63,7 @@ use crate::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity, Resolved,
 use crate::sources::{Registry, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
+pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use save::{Expectation, Handoff, OperationCheck, Receipt, Recipient, Reconciled, SaveOutcome};
@@ -1408,9 +1410,11 @@ impl Session {
     /// Install the writer a discipline's own module uses to turn its typed edit into source bytes.
     ///
     /// The session stages bytes and publishes them as one guarded edit; it does not know how to
-    /// rewrite a sheet or a layout, and it must not pretend to. A discipline registers its writer
-    /// here, and without one an edit of that discipline restages its sources unchanged and still
-    /// reports every object it affects.
+    /// rewrite a layout or a recipe, and it must not pretend to. A discipline registers its writer
+    /// here. Each family is registered against the one writer that writes it
+    /// ([`crate::sources::family_writer`]); without this discipline's writer an edit of it is
+    /// refused, naming the families that stay read-only, and an installed writer may only return
+    /// files of its own discipline's families.
     pub fn install_writer(&mut self, discipline: Discipline, writer: Writer) {
         self.writers.insert(discipline, writer);
     }
@@ -1536,10 +1540,22 @@ impl Session {
         let Some(staged) = self.staged.get(&path) else {
             return Review::new();
         };
-        match lince_ailuros_package::Inventory::from_json(&staged.bytes) {
+        let mut review = match lince_ailuros_package::Inventory::from_json(&staged.bytes) {
             Ok(inventory) => Review::from_inventory(&inventory),
-            Err(_) => Review::new(),
+            Err(_) => return Review::new(),
+        };
+        // The recorded decisions come back with the revision they were recorded against. A
+        // document that cannot be restored leaves every item undecided, which blocks adoption
+        // rather than passing it: an unreadable decision is no decision.
+        if let Some(decisions) = self.first_under("requirements/", "decisions.json")
+            && let Some(staged) = self.staged.get(&decisions)
+        {
+            let mut restored = review.clone();
+            if restored.restore_decisions(&staged.bytes).is_ok() {
+                review = restored;
+            }
         }
+        review
     }
 }
 

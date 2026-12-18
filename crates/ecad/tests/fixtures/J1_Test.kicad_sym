@@ -1,0 +1,6 @@
+(kicad_symbol_lib (version 20260206) (generator "lince")
+  (symbol "J1_Test"
+    (symbol "J1_Test_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "VIN") (number "1"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "SENSE") (number "2"))
+      (pin passive line (at 0 5.08 0) (length 2.54) (name "RET") (number "3")))))

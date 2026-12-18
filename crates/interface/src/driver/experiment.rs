@@ -661,6 +661,38 @@ mod tests {
         assert_ne!(moved.node_of(fixture::R1_2), Some(0));
     }
 
+    /// The wrong row strands `VIN`'s side of the divider with no reference of its own. It still
+    /// compiles, because the experiment's supply at `J1.1` closes it, so the builder can probe the
+    /// fault: SENSE reads the zero of its short to RET. The floating side is named at its pins in
+    /// the findings rather than hidden.
+    #[test]
+    fn the_wrong_row_is_probed_and_its_floating_side_is_named_not_refused() {
+        let mut e = Editable::divider().expect("the divider builds");
+        e.prototype = Some(fixture::divider_bench_wrong_row(&e.document).expect("the wrong row"));
+        e.which = Which::AsWired;
+        let sense = e.reading(METER).expect("SENSE is read on the wrong row");
+        assert!(sense.abs() < 1e-9, "SENSE shorted to RET reads {sense} V");
+        e.which = Which::AsDrawn;
+        let drawn = e.reading(METER).expect("the sheet is read");
+        assert!((drawn - expected_sense(None)).abs() < 1e-9, "{drawn}");
+
+        let found = super::circuit::diagnose(&e.document, Which::AsWired, e.prototype.as_ref())
+            .expect("the wrong row is checked");
+        assert!(
+            found.iter().any(|f| f.starts_with("missing reference (Error)")
+                && f.contains("J1.1")
+                && f.contains("R1.2")),
+            "{found:?}"
+        );
+        // The intended circuit has no such finding.
+        let intended = super::circuit::diagnose(&e.document, Which::AsDrawn, None)
+            .expect("the sheet is checked");
+        assert!(
+            intended.iter().all(|f| !f.starts_with("missing reference")),
+            "{intended:?}"
+        );
+    }
+
     #[test]
     fn r1_and_r2_are_two_occurrences_of_one_part_each_stating_its_own_value() {
         let document = fixture::sheet("1k", "2k").expect("the sheet builds");
@@ -1075,7 +1107,11 @@ mod tests {
         assert!(why.contains("no copper is authored"), "{why}");
 
         let board = fixture::divider_board().expect("the card builds");
-        let bench = fixture::divider_bench(&board).expect("the bench rebinds");
+        assert_eq!(
+            fixture::divider_bench(&board).expect_err("a surface-mount card takes no bench"),
+            "only through-hole leads may be inserted"
+        );
+        let bench = fixture::unseated(&board);
         // The routed card extracts; whether it then solves is the diagnosis's answer, not a
         // silent substitution of the intended netlist.
         let extracted = compile(&board, Which::AsRouted, Some(&bench));

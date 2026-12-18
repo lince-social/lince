@@ -41,6 +41,7 @@ pub const SOURCES: &[(&str, &str)] = &[(SOURCE_PATH, SOURCE), (AILUROS_RECORDS, 
 
 /// What `lingua` says of a Record that states a requirement without a stable UID: the document is
 /// written, the identity it would be tied under is not assigned yet.
+#[cfg(test)]
 const WITHOUT_UID: &str = "needs a stable Record UID";
 
 /// The case every selection of the suite runs first.
@@ -188,7 +189,7 @@ fn stated_at(source: &str, id: &str) -> Option<usize> {
 ///
 /// The moment Lingua assigns a UID this is one table edit: put the [`PROPOSED`] rows in
 /// [`MAPPINGS`] with the assigned UID and add each case's `covers` line in the same change.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn activate_proposed() -> Result<(), String> {
     if let Some((id, _, case)) = PROPOSED.iter().find(|(_, uid, _)| uid.is_empty()) {
         return Err(format!(
@@ -374,18 +375,38 @@ mod tests {
         }
     }
 
+    /// The document that states a requirement of `record`.
+    fn stated_in(record: &str) -> &'static str {
+        if record == AILUROS_RECORD {
+            AILUROS_RECORDS
+        } else {
+            SOURCE_PATH
+        }
+    }
+
     fn declared_now() -> Vec<Declared> {
         MAPPINGS
             .iter()
-            .map(|(id, record, _)| at(id, record, 1))
+            .map(|(id, record, _)| Declared {
+                source: stated_in(record),
+                ..at(id, record, 1)
+            })
             .collect()
     }
 
-    fn tied_cases() -> [Case; 2] {
-        [
+    /// Every case a mapping names, each claiming exactly its own requirements, the mandatory one
+    /// first.
+    fn tied_cases() -> Vec<Case> {
+        let mut cases = vec![
             case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
             case("edit_panel_usable_bounds", &["edit-panel-geometry"]),
-        ]
+        ];
+        for (id, record, name) in MAPPINGS {
+            if *record == AILUROS_RECORD {
+                cases.push(case(name, &[id]));
+            }
+        }
+        cases
     }
 
     #[test]
@@ -398,7 +419,8 @@ mod tests {
             rules[MANDATORY][0]["source"],
             serde_json::json!(SOURCE_PATH)
         );
-        let swapped = [cases[1].clone(), cases[0].clone()];
+        let mut swapped = cases.clone();
+        swapped.swap(0, 1);
         assert_eq!(
             tie(&declared_now(), &swapped).expect_err("the mandatory case is first"),
             "The mandatory Protein Add filter case must run first"
@@ -494,13 +516,11 @@ mod tests {
 
     #[test]
     fn a_case_may_not_claim_a_requirement_no_mapping_ties_to_it() {
-        let cases = [
-            case(MANDATORY, &["protein-laboratory", "protein-readable-text"]),
-            case(
-                "edit_panel_usable_bounds",
-                &["edit-panel-geometry", "ailuros-native-bench"],
-            ),
-        ];
+        let mut cases = tied_cases();
+        cases[1] = case(
+            "edit_panel_usable_bounds",
+            &["edit-panel-geometry", "ailuros-native-bench"],
+        );
         let e = tie(&declared_now(), &cases).expect_err("a claimed requirement");
         assert!(
             e.contains("the case covers [ailuros-native-bench], which no mapping ties to it"),
@@ -511,16 +531,15 @@ mod tests {
     #[test]
     fn the_bundled_documents_declare_what_the_mappings_name() {
         let found = declared().expect("every document reads");
-        for (id, _, _) in MAPPINGS {
+        for (id, record, _) in MAPPINGS {
             assert!(found.iter().any(|d| d.id == *id), "[{id}] is in a document");
-            assert_eq!(
-                found
-                    .iter()
-                    .filter(|d| d.id == *id)
-                    .map(|d| d.source)
-                    .next(),
-                Some(SOURCE_PATH)
-            );
+            // Each requirement is read from the document whose Record states it, exactly once.
+            let sources: Vec<&str> = found
+                .iter()
+                .filter(|d| d.id == *id)
+                .map(|d| d.source)
+                .collect();
+            assert_eq!(sources, [stated_in(record)], "[{id}]");
         }
     }
 

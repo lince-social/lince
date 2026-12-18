@@ -1,0 +1,583 @@
+//! Package.lingua: every supported source family is registered against the one writer that
+//! writes it. A writable family round-trips through that writer — saved, reopened by a fresh
+//! session, validated by its own reader and carrying the change — and a family with no writer is
+//! refused for writing by name.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use lince_ailuros_package::Limits;
+use lince_ailuros_package::dependencies::Item;
+use lince_ailuros_package::manifest::Role;
+use lince_ailuros_package::read::Archive;
+use lince_ailuros_package::write::Expectation;
+use lince_ailuros_project::bench::{Command, Contacts, LayoutDoc, Surface};
+use lince_ailuros_project::bindings::{Bindings, Change as BindingChange};
+use lince_ailuros_project::objects::{Discipline, ObjectRef};
+use lince_ailuros_project::session::{Edit, Session, Staged};
+use lince_ailuros_project::sources::{FamilyWriter, ModelSelection, Registry, Support};
+use lince_ailuros_project::{Error, dependencies};
+use lince_ecad::kicad::board::BoardFile;
+use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
+use lince_ecad::kicad::sheet::SheetFile;
+use tempfile::tempdir;
+
+const CARD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+);
+
+/// A JSON writer for the disciplines whose editors live outside this crate: it sets the
+/// `revision` field of the document an [`Edit::Material`] names and writes it back, so the test
+/// proves the registry plumbing with bytes the family's own reader must still accept.
+fn json_writer(
+    edit: &Edit,
+    staged: &BTreeMap<String, Staged>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let Edit::Material { region, revision } = edit else {
+        return Ok(BTreeMap::new());
+    };
+    let path = region.path().expect("a source region").to_owned();
+    let bytes = &staged[&path].bytes;
+    // A file that is not JSON gets the revision appended, so a registry that let this writer
+    // through would be caught changing a file it does not own.
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        let mut appended = bytes.clone();
+        appended.extend_from_slice(revision.as_bytes());
+        return Ok(BTreeMap::from([(path, appended)]));
+    };
+    value["revision"] = serde_json::Value::from(revision.as_str());
+    let mut text = serde_json::to_string_pretty(&value).expect("JSON writes");
+    text.push('\n');
+    Ok(BTreeMap::from([(path, text.into_bytes())]))
+}
+
+fn json(schema: &str, list: &str) -> Vec<u8> {
+    format!("{{\n  \"schema\": \"{schema}\",\n  \"{list}\": []\n}}\n").into_bytes()
+}
+
+fn apply(session: &mut Session, edit: &Edit) -> Vec<String> {
+    let preview = session
+        .preview(edit)
+        .unwrap_or_else(|why| panic!("{edit:?} previews: {why}"));
+    let sources = preview.sources.clone();
+    session.apply(preview).expect("the preview applies");
+    sources
+}
+
+#[test]
+fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
+    let registry = Registry::standard();
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
+    let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let project = session.project().clone();
+
+    // Before any discipline writer is installed, only the native codecs write.
+    for family in registry.families() {
+        match (
+            lince_ailuros_project::sources::family_writer(family.id),
+            session.writer_of(family.id),
+        ) {
+            (Some(FamilyWriter::Native(edit)), Ok(writer)) => {
+                assert_eq!(writer, FamilyWriter::Native(edit), "{}", family.id)
+            }
+            (
+                Some(FamilyWriter::Installed(discipline)),
+                Err(Error::Unsupported { what, reason }),
+            ) => {
+                assert_eq!(what, family.id);
+                assert!(
+                    reason.contains(&discipline.to_string()) && reason.contains("read-only"),
+                    "{reason}"
+                );
+            }
+            (None, Err(Error::Unsupported { what, reason })) => {
+                assert_eq!(what, family.id);
+                assert!(reason.contains("read-only"), "{reason}");
+            }
+            (registered, found) => {
+                panic!(
+                    "{}: registered {registered:?}, answered {found:?}",
+                    family.id
+                )
+            }
+        }
+    }
+    // A binding edit with no assembly writer installed is refused, naming the family.
+    let refused = session.preview(&Edit::Binding(BindingChange::Rename {
+        occurrence: "head-test".to_owned(),
+        from: "sense".to_owned(),
+        to: "sense-2".to_owned(),
+    }));
+    assert!(
+        matches!(&refused, Err(Error::Unsupported { reason, .. }) if reason.contains("assembly-bindings")),
+        "{refused:?}"
+    );
+
+    // Install the discipline writers: this crate's own for the bench and the bindings, and a JSON
+    // writer for the disciplines whose editors live elsewhere.
+    session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
+    session.install_writer(
+        Discipline::Assembly,
+        lince_ailuros_project::bindings::writer,
+    );
+    for discipline in [
+        Discipline::Experiments,
+        Discipline::Materials,
+        Discipline::Mechanical,
+        Discipline::Electronics,
+    ] {
+        session.install_writer(discipline, json_writer);
+    }
+    for (path, bytes) in [
+        (
+            "bench/layout.json",
+            LayoutDoc::new("divider board", 2_540_000)
+                .write()
+                .expect("a layout writes"),
+        ),
+        (
+            "experiments/head.json",
+            json("ailuros.experiment/1", "probes"),
+        ),
+        (
+            "materials/copper.json",
+            json("ailuros.materials/1", "properties"),
+        ),
+        (
+            "mechanical/lamp.json",
+            json("ailuros.features/1", "features"),
+        ),
+    ] {
+        session
+            .stage_source(path, bytes, Role::Source)
+            .unwrap_or_else(|why| panic!("{path} stages: {why}"));
+    }
+
+    // Every family now answers with its writer, or is refused by name.
+    let mut written: BTreeMap<&'static str, String> = BTreeMap::new();
+    for family in registry.families() {
+        let Ok(writer) = session.writer_of(family.id) else {
+            let refused = session.writer_of(family.id).unwrap_err();
+            assert!(
+                matches!(
+                    family.id,
+                    "kicad-project"
+                        | "kicad-symbol-library"
+                        | "kicad-footprint"
+                        | "kicad-library-table"
+                ),
+                "{}: {refused:?}",
+                family.id
+            );
+            continue;
+        };
+        let edit = match (family.id, writer) {
+            ("kicad-sheet", FamilyWriter::Native("sheet")) => {
+                let sheet = SheetFile::parse(
+                    "divider.kicad_sch",
+                    session
+                        .bytes_of("electronics/divider.kicad_sch")
+                        .expect("the sheet"),
+                )
+                .expect("the sheet parses");
+                Edit::Sheet(KicadEdit {
+                    file: "divider.kicad_sch".to_owned(),
+                    target: Target::SymbolProperty {
+                        uuid: sheet.symbol_by_reference("R2").expect("R2").uuid.clone(),
+                        key: "Value".to_owned(),
+                    },
+                    change: Change::SetProperty {
+                        value: "2k2".to_owned(),
+                    },
+                })
+            }
+            ("kicad-board", FamilyWriter::Native("sheet")) => Edit::Sheet(KicadEdit {
+                file: "divider.kicad_pcb".to_owned(),
+                target: Target::Placement {
+                    uuid: "9a510d2b-744a-40a6-aaeb-000000000100".to_owned(),
+                },
+                change: Change::MoveFootprint {
+                    to: [11_000_000, 5_000_000],
+                    rotation_mdeg: 0,
+                    side: lince_ecad::kicad::Side::Front,
+                },
+            }),
+            ("assembly-model-selections", FamilyWriter::Native("model")) => Edit::Model {
+                occurrence: "head-test".to_owned(),
+                selection: ModelSelection {
+                    occurrence: "head-test".to_owned(),
+                    variant: "3-pin".to_owned(),
+                    interface_revision: "1".to_owned(),
+                    model: "divider-connector".to_owned(),
+                    model_revision: "1".to_owned(),
+                    file: "experiments/j1.json".to_owned(),
+                    ports: BTreeMap::from([("p2".to_owned(), "sense".to_owned())]),
+                    overrides: BTreeMap::new(),
+                },
+            },
+            (
+                "dependency-inventory" | "requirement-decisions",
+                FamilyWriter::Native("dependency"),
+            ) => Edit::Dependency(dependencies::Change::Add(Box::new(Item {
+                affects: vec!["repeat operating point".to_owned()],
+                alternative: None,
+                digest_scope: None,
+                id: format!("tool-for-{}", family.id),
+                included: false,
+                kind: "external-tool".to_owned(),
+                license: "BSD-3-Clause".to_owned(),
+                origin: "https://example.invalid/tool".to_owned(),
+                reason: None,
+                redistribution: "tool excluded".to_owned(),
+                revision: "1".to_owned(),
+                sha256: None,
+                source: "https://example.invalid/tool".to_owned(),
+            }))),
+            ("bench-contacts", FamilyWriter::Installed(Discipline::Bench)) => {
+                Edit::Bench(Command::Occupy {
+                    part: "R3".to_owned(),
+                    pin: "1".to_owned(),
+                    socket: "E9".to_owned(),
+                })
+            }
+            ("bench-layout", FamilyWriter::Installed(Discipline::Bench)) => {
+                Edit::Bench(Command::DefineHole {
+                    name: "E9".to_owned(),
+                    group: "row9".to_owned(),
+                    at: [10_160_000, 20_320_000],
+                    surface: Surface::Breadboard,
+                })
+            }
+            ("assembly-bindings", FamilyWriter::Installed(Discipline::Assembly)) => {
+                Edit::Binding(BindingChange::Rename {
+                    occurrence: "head-test".to_owned(),
+                    from: "sense".to_owned(),
+                    to: "sense-2".to_owned(),
+                })
+            }
+            (
+                "experiment-recipe" | "material-set" | "mechanical-features",
+                FamilyWriter::Installed(_),
+            ) => {
+                let path = match family.id {
+                    "experiment-recipe" => "experiments/head.json",
+                    "material-set" => "materials/copper.json",
+                    _ => "mechanical/lamp.json",
+                };
+                Edit::Material {
+                    region: ObjectRef::source(&project, path).expect("complete"),
+                    revision: format!("{}-2", family.id),
+                }
+            }
+            (id, writer) => panic!("{id} answers an unexpected writer {writer:?}"),
+        };
+        let sources = apply(&mut session, &edit);
+        let path = sources
+            .iter()
+            .find(|path| registry.family_of(path) == Some(family.id))
+            .unwrap_or_else(|| panic!("{}: the edit restaged {sources:?}", family.id))
+            .clone();
+        written.insert(family.id, path);
+    }
+    assert_eq!(
+        written.len(),
+        11,
+        "eleven families have a writer: {written:?}"
+    );
+
+    // A family with no writer is refused for writing by name, even by an installed writer.
+    let refused = session.preview(&Edit::Material {
+        region: ObjectRef::source(&project, "electronics/Ailuros.pretty/R_Test.kicad_mod")
+            .expect("complete"),
+        revision: "x".to_owned(),
+    });
+    assert!(
+        matches!(&refused, Err(Error::Unsupported { what, reason })
+            if what.contains("R_Test.kicad_mod") && reason.contains("kicad-footprint")),
+        "{refused:?}"
+    );
+    // And a native family is not written by a discipline writer that happens to be installed.
+    let refused = session.preview(&Edit::Material {
+        region: ObjectRef::source(&project, "electronics/divider.kicad_sch").expect("complete"),
+        revision: "x".to_owned(),
+    });
+    assert!(
+        matches!(&refused, Err(Error::Unsupported { reason, .. })
+            if reason.contains("kicad-sheet") && reason.contains("native sheet codec")),
+        "{refused:?}"
+    );
+
+    // Every written family round-trips: saved, reopened by a fresh session, read by its family.
+    let scratch = tempdir().expect("a scratch directory");
+    let destination = scratch.path().join("Divider.ailuros");
+    session
+        .save_revision(&destination, Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt");
+    let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    for (family, path) in &written {
+        let bytes = reopened
+            .bytes_of(path)
+            .unwrap_or_else(|| panic!("{family}: {path} travelled"));
+        assert_eq!(Some(bytes), session.bytes_of(path), "{path}: byte for byte");
+        registry
+            .validate(path, bytes)
+            .unwrap_or_else(|why| panic!("{family}: {path} validates: {why}"));
+        assert_eq!(registry.support(path, bytes), Support::Writable, "{path}");
+    }
+    let read = |path: &str| reopened.bytes_of(path).expect("present").to_vec();
+    let sheet = SheetFile::parse("divider.kicad_sch", &read("electronics/divider.kicad_sch"))
+        .expect("the sheet parses");
+    assert_eq!(sheet.symbol_by_reference("R2").expect("R2").value, "2k2");
+    let board = BoardFile::parse("divider.kicad_pcb", &read("electronics/divider.kicad_pcb"))
+        .expect("the board parses");
+    let j1 = board
+        .placements()
+        .iter()
+        .find(|p| p.reference() == Some("J1"))
+        .expect("J1");
+    assert_eq!(j1.at, [11_000_000, 5_000_000]);
+    let selections = lince_ailuros_project::sources::read_model_selections(&read(
+        &written["assembly-model-selections"],
+    ))
+    .expect("the selections read");
+    assert_eq!(selections[0].ports["p2"], "sense");
+    let inventory =
+        lince_ailuros_package::Inventory::from_json(&read(&written["dependency-inventory"]))
+            .expect("the inventory reads");
+    assert!(
+        inventory
+            .items
+            .iter()
+            .any(|item| item.id == "tool-for-dependency-inventory")
+    );
+    let contacts = Contacts::read(&read("bench/contacts.csv")).expect("the contacts read");
+    assert!(
+        contacts
+            .rows()
+            .iter()
+            .any(|row| row.part == "R3" && row.socket == "E9")
+    );
+    let layout = LayoutDoc::read(&read("bench/layout.json")).expect("the layout reads");
+    assert!(layout.holes.contains_key("E9"));
+    let bindings = Bindings::read_one(&read("assembly/bindings.json")).expect("the binding reads");
+    let record = bindings.records().next().expect("one record");
+    assert_eq!(record.port, "sense-2");
+    assert_eq!(
+        record.symbol_uuid.as_deref(),
+        Some("9a510d2b-744a-40a6-aaeb-000000000002"),
+        "renaming the port keeps the symbol it is bound to"
+    );
+    for (family, path) in [
+        ("experiment-recipe", "experiments/head.json"),
+        ("material-set", "materials/copper.json"),
+        ("mechanical-features", "mechanical/lamp.json"),
+    ] {
+        let value: serde_json::Value = serde_json::from_slice(&read(path)).expect("JSON");
+        assert_eq!(value["revision"], format!("{family}-2"));
+    }
+}
+
+fn sheet_value(session: &Session, reference: &str) -> String {
+    SheetFile::parse(
+        "divider.kicad_sch",
+        session
+            .bytes_of("electronics/divider.kicad_sch")
+            .expect("the sheet"),
+    )
+    .expect("the sheet parses")
+    .symbol_by_reference(reference)
+    .expect("the symbol")
+    .value
+    .clone()
+}
+
+fn set_value(session: &Session, reference: &str, value: &str) -> Edit {
+    let sheet = SheetFile::parse(
+        "divider.kicad_sch",
+        session
+            .bytes_of("electronics/divider.kicad_sch")
+            .expect("the sheet"),
+    )
+    .expect("the sheet parses");
+    Edit::Sheet(KicadEdit {
+        file: "divider.kicad_sch".to_owned(),
+        target: Target::SymbolProperty {
+            uuid: sheet
+                .symbol_by_reference(reference)
+                .expect("the symbol")
+                .uuid
+                .clone(),
+            key: "Value".to_owned(),
+        },
+        change: Change::SetProperty {
+            value: value.to_owned(),
+        },
+    })
+}
+
+/// 01-project: each discipline publishes its own change against the same selected revision, and
+/// a change spanning disciplines is adopted all or nothing.
+#[test]
+fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothing() {
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
+    let (mut session, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let selected = opened.base.clone().expect("the card is a saved revision");
+    session.install_writer(Discipline::Bench, lince_ailuros_project::bench::writer);
+    session.install_writer(
+        Discipline::Assembly,
+        lince_ailuros_project::bindings::writer,
+    );
+    let contacts = session
+        .bytes_of("bench/contacts.csv")
+        .expect("the bench map")
+        .to_vec();
+    let binding = session
+        .bytes_of("assembly/bindings.json")
+        .expect("the binding")
+        .to_vec();
+
+    // The bench publishes alone: only its own source changes, against the selected revision.
+    let bench = session
+        .preview(&Edit::Bench(Command::Vacate {
+            part: "R2".to_owned(),
+            pin: "2".to_owned(),
+        }))
+        .expect("the bench edit previews");
+    let binding_first = session
+        .preview(&Edit::Binding(BindingChange::Rename {
+            occurrence: "head-test".to_owned(),
+            from: "sense".to_owned(),
+            to: "divided".to_owned(),
+        }))
+        .expect("the binding edit previews");
+    assert_eq!(bench.base.as_ref(), Some(&selected));
+    assert_eq!(bench.sources, vec!["bench/contacts.csv".to_owned()]);
+    session.apply(bench).expect("the bench edit publishes");
+    // The assembly preview was made before the bench published: it is refused with how to rebase,
+    // and a fresh preview is still against the same selected revision.
+    assert!(
+        session.apply(binding_first).is_err(),
+        "a preview older than the last publication is rebased, not applied"
+    );
+    let binding_preview = session
+        .preview(&Edit::Binding(BindingChange::Rename {
+            occurrence: "head-test".to_owned(),
+            from: "sense".to_owned(),
+            to: "divided".to_owned(),
+        }))
+        .expect("the binding edit previews again");
+    assert_eq!(binding_preview.base.as_ref(), Some(&selected));
+    assert_eq!(
+        binding_preview.sources,
+        vec!["assembly/bindings.json".to_owned()]
+    );
+    session
+        .apply(binding_preview)
+        .expect("the assembly edit publishes");
+    assert_eq!(sheet_value(&session, "R2"), "1k", "the sheet is untouched");
+    assert_ne!(
+        session.bytes_of("bench/contacts.csv"),
+        Some(contacts.as_slice())
+    );
+    assert_ne!(
+        session.bytes_of("assembly/bindings.json"),
+        Some(binding.as_slice())
+    );
+    session.undo().expect("the assembly edit is undone");
+    session.undo().expect("the bench edit is undone");
+    assert_eq!(
+        session.bytes_of("bench/contacts.csv"),
+        Some(contacts.as_slice())
+    );
+    assert_eq!(
+        session.bytes_of("assembly/bindings.json"),
+        Some(binding.as_slice())
+    );
+
+    // A change across three disciplines where one part cannot be written: nothing is staged.
+    let sheet = session
+        .bytes_of("electronics/divider.kicad_sch")
+        .expect("the sheet")
+        .to_vec();
+    let refused = session.preview(&Edit::Batch(vec![
+        set_value(&session, "R2", "2k2"),
+        Edit::Binding(BindingChange::Rename {
+            occurrence: "head-test".to_owned(),
+            from: "sense".to_owned(),
+            to: "divided".to_owned(),
+        }),
+        Edit::Bench(Command::Occupy {
+            part: "R2".to_owned(),
+            pin: "2".to_owned(),
+            socket: "A1".to_owned(),
+        }),
+    ]));
+    assert!(
+        matches!(&refused, Err(Error::Refused(why)) if why.contains("R2.2")),
+        "the part that cannot be written is named: {refused:?}"
+    );
+    assert_eq!(
+        session.bytes_of("electronics/divider.kicad_sch"),
+        Some(sheet.as_slice())
+    );
+    assert_eq!(
+        session.bytes_of("bench/contacts.csv"),
+        Some(contacts.as_slice())
+    );
+    assert_eq!(
+        session.bytes_of("assembly/bindings.json"),
+        Some(binding.as_slice())
+    );
+
+    // The same change, writable: one publication stages all three, one undo restores all three.
+    let preview = session
+        .preview(&Edit::Batch(vec![
+            set_value(&session, "R2", "2k2"),
+            Edit::Binding(BindingChange::Rename {
+                occurrence: "head-test".to_owned(),
+                from: "sense".to_owned(),
+                to: "divided".to_owned(),
+            }),
+            Edit::Bench(Command::Vacate {
+                part: "R2".to_owned(),
+                pin: "2".to_owned(),
+            }),
+        ]))
+        .expect("the cross-discipline change previews");
+    assert_eq!(
+        preview.sources,
+        vec![
+            "assembly/bindings.json".to_owned(),
+            "bench/contacts.csv".to_owned(),
+            "electronics/divider.kicad_sch".to_owned(),
+        ]
+    );
+    let generation = session.generation();
+    session.apply(preview).expect("it is adopted at once");
+    assert_eq!(
+        session.generation().0,
+        generation.0 + 1,
+        "one guarded edit, not three"
+    );
+    assert_eq!(sheet_value(&session, "R2"), "2k2");
+    let rows = Contacts::read(session.bytes_of("bench/contacts.csv").expect("the map"))
+        .expect("the map reads");
+    assert_eq!(rows.socket_of("R2", "2"), None);
+    session.undo().expect("the whole change is undone");
+    assert_eq!(
+        session.bytes_of("electronics/divider.kicad_sch"),
+        Some(sheet.as_slice())
+    );
+    assert_eq!(
+        session.bytes_of("bench/contacts.csv"),
+        Some(contacts.as_slice())
+    );
+    assert_eq!(
+        session.bytes_of("assembly/bindings.json"),
+        Some(binding.as_slice())
+    );
+}

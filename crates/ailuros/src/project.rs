@@ -22,6 +22,7 @@ const SDK: &str = "5.5.2";
 pub mod c3;
 pub mod counter;
 pub mod iroh;
+pub mod revision;
 /// The portable sample encoding of Ailuros 14, compiled here from the same file the C3 project
 /// and the `bench_firmware` program compile, so its `sample_boundaries` test runs on the host.
 #[path = "../firmware/c3/src/sample.rs"]
@@ -409,6 +410,36 @@ pub struct Artifact {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
     pub images: Vec<Image>,
+    /// What a Cargo build recorded beside its images. The ESP-IDF and iroh providers leave it
+    /// `None`, which is omitted from the document, so their artifacts and fingerprints are
+    /// unchanged; a C3 artifact must carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<Built>,
+}
+
+/// The record of one Cargo build (Ailuros 14, "Capture features, compiler version, build inputs,
+/// debug ELF ... Link them to the exact project and board revision"). The project itself is
+/// linked by [`Artifact::source_sha384`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Built {
+    /// The locked inputs: toolchain, target, lockfile digest, profile and enabled features.
+    pub locked: Locked,
+    /// The compiler as the ELF names itself in `.comment`, such as
+    /// `rustc version 1.93.0 (254b59607 2026-01-19)`.
+    pub compiler: String,
+    pub debug_elf: DebugElf,
+    /// The verified board revision the occurrence was bound to. `None` for a bench exercise,
+    /// which no installation accepts.
+    pub revision: Option<revision::Bound>,
+}
+
+/// The linked program with its debug sections, under `build/`, never installed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DebugElf {
+    pub path: String,
+    pub sha384: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -447,6 +478,11 @@ impl Artifact {
         let profile = board(root)?;
         let chip = Chip::parse(&self.chip)?;
         self.target()?;
+        // The revision record is a project file, so a changed one also changes the source
+        // digest below; it is checked first so the refusal names it.
+        if let Some(built) = &self.build {
+            built.revision_matches(root)?;
+        }
         let platform = match chip {
             Chip::Esp32S3 => self.idf == SDK,
             Chip::Esp32C3 => self.idf == c3::BOARD_LAYER,
@@ -508,8 +544,55 @@ impl Artifact {
             .position(|image| image.offset == 0x10000)
             .ok_or("Firmware has no application")?;
         validate_partitions(&outputs[table], outputs[app].len(), self.flash_bytes)?;
+        match (chip, &self.build) {
+            (Chip::Esp32C3, None) => {
+                return Err("This C3 artifact records no build: its compiler, features, debug ELF and board revision are unknown; compile again".into());
+            }
+            (Chip::Esp32S3, Some(_)) => {
+                return Err("An ESP-IDF artifact carries no Cargo build record".into());
+            }
+            (_, Some(built)) => built.verify(root, &build)?,
+            (Chip::Esp32S3, None) => {}
+        }
         Ok(outputs)
     }
+}
+
+impl Built {
+    /// The build record still describes the project: the same locked inputs, the debug ELF
+    /// unchanged under `build/`, and the same board revision record.
+    fn verify(&self, root: &Path, build: &Path) -> Result<()> {
+        self.locked.locked_matches(&locked(root)?)?;
+        if self.debug_elf.path != c3::DEBUG_ELF
+            || digest(&regular_bytes(&build.join(c3::DEBUG_ELF), 64 * 1024 * 1024)?)
+                != self.debug_elf.sha384
+        {
+            return Err("The debug ELF changed after compilation; compile the project again".into());
+        }
+        self.revision_matches(root)
+    }
+
+    /// The project still records the board revision this build was bound to.
+    fn revision_matches(&self, root: &Path) -> Result<()> {
+        let current = revision::read(root)?
+            .map(|record| record.bound())
+            .transpose()?;
+        if current != self.revision {
+            return Err(Stale::BoardRevision {
+                expected: label(&current),
+                found: label(&self.revision),
+            }
+            .to_string());
+        }
+        Ok(())
+    }
+}
+
+fn label(bound: &Option<revision::Bound>) -> String {
+    bound.as_ref().map_or_else(
+        || "no board revision".to_owned(),
+        |bound| format!("{} ({})", bound.label, bound.sha384),
+    )
 }
 
 fn validate_partitions(table: &[u8], app_bytes: usize, flash_bytes: u32) -> Result<()> {
@@ -611,6 +694,7 @@ pub enum Stale {
     WrongTarget { expected: String, found: String },
     WrongChip { expected: String, found: String },
     Fingerprint { expected: String, found: String },
+    BoardRevision { expected: String, found: String },
 }
 
 impl Stale {
@@ -622,6 +706,7 @@ impl Stale {
             Self::WrongTarget { .. } => "target",
             Self::WrongChip { .. } => "chip",
             Self::Fingerprint { .. } => "fingerprint",
+            Self::BoardRevision { .. } => "board revision",
         }
     }
 
@@ -631,7 +716,8 @@ impl Stale {
             | Self::SourceChanged { expected, found }
             | Self::WrongTarget { expected, found }
             | Self::WrongChip { expected, found }
-            | Self::Fingerprint { expected, found } => (expected, found),
+            | Self::Fingerprint { expected, found }
+            | Self::BoardRevision { expected, found } => (expected, found),
         }
     }
 }
@@ -648,6 +734,9 @@ impl std::fmt::Display for Stale {
             }
             Self::SourceChanged { .. } => {
                 "The source changed after compilation; compile the project again"
+            }
+            Self::BoardRevision { .. } => {
+                "The board revision changed after compilation; validate the pins on it and compile again"
             }
         };
         write!(
@@ -1260,6 +1349,7 @@ fn finish_artifact(
         bindings_sha384: String::new(),
         target: String::new(),
         images,
+        build: None,
     };
     artifact.verify(root)?;
     fs::write(
@@ -1286,13 +1376,38 @@ pub fn board(root: &Path) -> Result<BoardProfile> {
     Ok(profile)
 }
 
-/// Install an image on the device the adapter authorized.
+/// What an installation needs from the connected controller. [`install`] drives it through
+/// esptool on a serial port; a test drives a fake one, so every decision [`install_on`] makes
+/// runs without a board.
+pub trait Device {
+    /// Identify the controller: its chip, hardware address and flash capacity. Never writes.
+    fn identify(&mut self, chip: Chip) -> Result<ChipProbe>;
+    /// Write each image at its offset.
+    fn write(&mut self, chip: Chip, images: &[(u32, &[u8])]) -> Result<()>;
+    /// Read `length` bytes of flash from `offset`.
+    fn read(&mut self, chip: Chip, offset: u32, length: usize) -> Result<Vec<u8>>;
+    /// Reset into the installed program and return what the controller printed while starting.
+    fn restart(&mut self, cancellation: &Cancellation) -> Result<String>;
+}
+
+/// A verified installation, and the only value that means success: the images were written,
+/// read back unchanged from the same device, and — on the C3 — seen starting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Installation {
+    pub chip: String,
+    pub mac: String,
+    pub fingerprint: String,
+    /// Each image's offset and the digest of what the device held there after the write.
+    pub images: Vec<(u32, String)>,
+    /// The boot line that shows the boot loader started the application. `None` on the S3,
+    /// whose ESP-IDF boot loader logs warnings only, so its start is not observable here.
+    pub started: Option<String>,
+}
+
+/// Install an image on the device the adapter authorized, through esptool on `port`.
 ///
-/// Every refusal that can be decided from the project is decided here, before
-/// the port is opened: [`admits`] compares the chip, the target, the pin
-/// bindings, the source and the fingerprint. Only then is the device probed,
-/// and the detected chip, hardware address and capacity are checked again
-/// against the board before the first byte is written.
+/// Every refusal that can be decided from the project is decided before the port is opened
+/// ([`install_on`]). Success is returned only for a verified [`Installation`].
 pub fn install(
     root: &Path,
     artifact: &Artifact,
@@ -1301,7 +1416,46 @@ pub fn install(
     toolchain: Toolchain,
     cancellation: &Cancellation,
 ) -> Result<()> {
+    install_on(root, artifact, authorization, cancellation, || {
+        if port.is_empty() || port.starts_with('-') || port.contains('\0') {
+            return Err("Select a serial port".into());
+        }
+        Ok(Esptool {
+            port,
+            toolchain,
+            cancellation,
+            _lease: crate::serial::lease(port)?,
+            staging: tempfile::tempdir().map_err(|e| e.to_string())?,
+        })
+    })
+    .map(|_| ())
+}
+
+/// The installation decisions, over any [`Device`]. `connect` is called only after every check
+/// the project alone can decide has passed, so a refused image never reaches a port.
+///
+/// 1. The artifact must match the project: chip, target, pins, source, reviewed fingerprint, the
+///    board revision it was bound to ([`Stale`]), and its images on disk ([`Artifact::verify`]).
+///    A C3 image must have been bound to a verified board revision.
+/// 2. Immediately before the write the device is identified and the image is verified again: a
+///    swapped device, another chip, too little flash or an image changed meanwhile is refused.
+/// 3. After the write every image is read back and compared with its recorded digest, and the
+///    device is identified again, so a write that did not land or a device swapped mid-way is
+///    never recorded.
+/// 4. On the C3 the device is restarted and must boot from flash once, load the application at
+///    `0x10000` and report no error or crash while starting.
+pub fn install_on<D: Device>(
+    root: &Path,
+    artifact: &Artifact,
+    authorization: &InstallAuthorization,
+    cancellation: &Cancellation,
+    connect: impl FnOnce() -> Result<D>,
+) -> Result<Installation> {
     let profile = board(root)?;
+    let chip = profile.chip()?;
+    if let Some(built) = &artifact.build {
+        built.revision_matches(root)?;
+    }
     let pins = bindings(root)?;
     admits(
         artifact,
@@ -1311,7 +1465,19 @@ pub fn install(
         authorization.fingerprint(),
     )
     .map_err(|stale| stale.to_string())?;
-    let chip = profile.chip()?;
+    if chip == Chip::Esp32C3
+        && artifact
+            .build
+            .as_ref()
+            .and_then(|built| built.revision.as_ref())
+            .is_none()
+    {
+        return Err(format!(
+            "A physical write needs the verified board revision the image was built for: record \
+             {}, bind every pin to it and compile again",
+            revision::REVISION
+        ));
+    }
     if authorization.chip() != chip.id() {
         return Err(format!(
             "The authorized device is an {}; the selected board is an {}",
@@ -1324,38 +1490,190 @@ pub fn install(
             "Installation requires a confirmed hardware address and a reviewed artifact".into(),
         );
     }
-    if port.is_empty() || port.starts_with('-') || port.contains('\0') {
-        return Err("Select a serial port".into());
-    }
     let images = artifact.verify(root)?;
-    let _lease = crate::serial::lease(port)?;
-    let detected = probe_unlocked(port, chip, toolchain, cancellation)?;
+    cancellation.check()?;
+    let mut device = connect()?;
+    let detected = device.identify(chip)?;
     validate_hardware(
         &detected,
         &profile,
         authorization.mac(),
         artifact.flash_bytes,
     )?;
-    let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mut command = toolchain.command("python");
-    command.args([
-        "-m",
-        "esptool",
-        "--chip",
-        chip.id(),
-        "--port",
-        port,
-        "--baud",
-        "460800",
-        "write_flash",
-    ]);
-    for (index, (image, bytes)) in artifact.images.iter().zip(images).enumerate() {
-        let path = staging.path().join(format!("image-{index}.bin"));
-        fs::write(&path, bytes).map_err(|e| e.to_string())?;
-        command.arg(format!("0x{:x}", image.offset)).arg(path);
+    if artifact.verify(root)? != images {
+        return Err("The image changed while the device was checked; nothing was written".into());
     }
-    run(command, cancellation)?;
-    Ok(())
+    cancellation.check()?;
+    let plan: Vec<(u32, &[u8])> = artifact
+        .images
+        .iter()
+        .zip(&images)
+        .map(|(image, bytes)| (image.offset, bytes.as_slice()))
+        .collect();
+    device.write(chip, &plan)?;
+    let mut held = Vec::new();
+    for (image, bytes) in artifact.images.iter().zip(&images) {
+        let found = digest(&device.read(chip, image.offset, bytes.len())?);
+        if found != image.sha384 {
+            return Err(format!(
+                "After the write the device holds another image at {:#x}; the installation is \
+                 not recorded. Recover it over the cable and install again",
+                image.offset
+            ));
+        }
+        held.push((image.offset, found));
+    }
+    let after = device.identify(chip)?;
+    if after.mac != detected.mac || after.chip != detected.chip {
+        return Err(
+            "Another device answered after the write; the installation is not recorded".into(),
+        );
+    }
+    let started = match chip {
+        Chip::Esp32C3 => Some(started(&device.restart(cancellation)?)?),
+        Chip::Esp32S3 => None,
+    };
+    Ok(Installation {
+        chip: chip.id().to_owned(),
+        mac: detected.mac,
+        fingerprint: authorization.fingerprint().to_owned(),
+        images: held,
+        started,
+    })
+}
+
+/// The boot line that shows the installed application started, read from what the controller
+/// printed after its reset: the boot ROM booted from flash exactly once, the boot loader loaded
+/// the application at `0x10000`, and nothing reported an error or a crash.
+fn started(log: &str) -> Result<String> {
+    let lines: Vec<String> = log.lines().map(plain).collect();
+    let resets = lines.iter().filter(|line| line.contains("rst:")).count();
+    if !lines
+        .iter()
+        .any(|line| line.contains("rst:") && line.contains("SPI_FAST_FLASH_BOOT"))
+    {
+        return Err("The device did not boot from flash after the installation".into());
+    }
+    if resets > 1 {
+        return Err("The device restarted again while starting the installed image".into());
+    }
+    if let Some(line) = lines.iter().find(|line| {
+        line.contains("Guru Meditation")
+            || line.contains("abort() was called")
+            || line.contains("panicked at")
+            || line.trim_start().starts_with("E (")
+    }) {
+        return Err(format!(
+            "The installed image failed while starting: {}",
+            line.trim()
+        ));
+    }
+    lines
+        .iter()
+        .find(|line| line.contains("Loaded app from partition at offset 0x10000"))
+        .map(|line| line.trim().to_owned())
+        .ok_or_else(|| "The boot loader did not start the application at 0x10000".into())
+}
+
+/// A console line without its colour escapes.
+fn plain(line: &str) -> String {
+    let mut text = String::with_capacity(line.len());
+    let mut chars = line.chars();
+    while let Some(next) = chars.next() {
+        if next == '\u{1b}' {
+            for code in chars.by_ref() {
+                if code.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            text.push(next);
+        }
+    }
+    text
+}
+
+/// The esptool-backed [`Device`], holding the port's lease for the whole installation.
+struct Esptool<'a> {
+    port: &'a str,
+    toolchain: Toolchain,
+    cancellation: &'a Cancellation,
+    _lease: crate::serial::PortLease,
+    staging: tempfile::TempDir,
+}
+
+impl Esptool<'_> {
+    fn esptool(&self, chip: Chip) -> Command {
+        let mut command = self.toolchain.command("python");
+        command.args([
+            "-m",
+            "esptool",
+            "--chip",
+            chip.id(),
+            "--port",
+            self.port,
+            "--baud",
+            "460800",
+        ]);
+        command
+    }
+}
+
+impl Device for Esptool<'_> {
+    fn identify(&mut self, chip: Chip) -> Result<ChipProbe> {
+        probe_unlocked(self.port, chip, self.toolchain, self.cancellation)
+    }
+
+    fn write(&mut self, chip: Chip, images: &[(u32, &[u8])]) -> Result<()> {
+        let mut command = self.esptool(chip);
+        command.arg("write_flash");
+        for (index, (offset, bytes)) in images.iter().enumerate() {
+            let path = self.staging.path().join(format!("image-{index}.bin"));
+            fs::write(&path, bytes).map_err(|e| e.to_string())?;
+            command.arg(format!("0x{offset:x}")).arg(path);
+        }
+        run(command, self.cancellation).map(|_| ())
+    }
+
+    fn read(&mut self, chip: Chip, offset: u32, length: usize) -> Result<Vec<u8>> {
+        let path = self.staging.path().join(format!("read-{offset:x}.bin"));
+        let mut command = self.esptool(chip);
+        command
+            .arg("read_flash")
+            .arg(format!("0x{offset:x}"))
+            .arg(format!("0x{length:x}"))
+            .arg(&path);
+        run(command, self.cancellation)?;
+        regular_bytes(&path, length as u64)
+    }
+
+    /// Pulse the reset line the way esptool's hard reset does (RTS drives EN low while DTR keeps
+    /// the boot strap released) and read the console for three seconds.
+    fn restart(&mut self, cancellation: &Cancellation) -> Result<String> {
+        let mut port = serialport::new(self.port, 115_200)
+            .dtr_on_open(false)
+            .timeout(Duration::from_millis(100))
+            .open()
+            .map_err(|error| format!("Cannot open the serial device to watch it start: {error}"))?;
+        port.write_data_terminal_ready(false)
+            .and_then(|()| port.write_request_to_send(true))
+            .map_err(|error| format!("Cannot reset the device: {error}"))?;
+        std::thread::sleep(Duration::from_millis(100));
+        port.write_request_to_send(false)
+            .map_err(|error| format!("Cannot release the reset line: {error}"))?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut log = Vec::new();
+        let mut buffer = [0; 1024];
+        while std::time::Instant::now() < deadline && log.len() < 65536 {
+            cancellation.check()?;
+            match port.read(&mut buffer) {
+                Ok(length) => log.extend_from_slice(&buffer[..length]),
+                Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {}
+                Err(error) => return Err(format!("Cannot read the device console: {error}")),
+            }
+        }
+        Ok(String::from_utf8_lossy(&log).into_owned())
+    }
 }
 
 /// Deprecated: the pre-enrollment compatibility path, kept so the existing
@@ -1630,6 +1948,7 @@ mod tests {
             bindings_sha384: String::new(),
             target: String::new(),
             images,
+            build: None,
         };
         assert_eq!(artifact.verify(folder.path()).unwrap().len(), 3);
         let document = serde_json::to_string(&artifact).unwrap();

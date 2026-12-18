@@ -43,7 +43,9 @@ use crate::{
     profile::{BoardProfile, Chip, architecture},
 };
 
-use super::{Artifact, FirmwareMode, Image, digest, regular_bytes, source_digest};
+use super::{
+    Artifact, Built, DebugElf, FirmwareMode, Image, digest, regular_bytes, source_digest,
+};
 
 /// The descriptor that identifies a build target, from 14.
 pub const TARGET_SCHEMA: &str = "ailuros.firmware-target/1";
@@ -94,6 +96,10 @@ pub const PARTITION_TABLE: &str = "partition-table.bin";
 /// The application image, installed at offset `0x10000`: the third slice of [`MERGED`], and the
 /// one part of it that is what the ELF became.
 pub const APPLICATION: &str = "head.bin";
+/// The linked program the build left, with its debug sections, kept beside the images under this
+/// name and recorded in the artifact by digest. It is never installed; it is what a debugger
+/// reads against the running application.
+pub const DEBUG_ELF: &str = "head.elf";
 
 /// Where each installable image sits in the flash map, which is also where it sits in [`MERGED`].
 /// These are `crate::project::installable_offsets` for the C3, named here because the slicing in
@@ -311,7 +317,7 @@ fn reserved(chip: Chip) -> &'static [(u8, u8, &'static str)] {
     }
 }
 
-fn highest_gpio(chip: Chip) -> u8 {
+pub(super) fn highest_gpio(chip: Chip) -> u8 {
     match chip {
         Chip::Esp32C3 => 21,
         Chip::Esp32S3 => 48,
@@ -725,6 +731,9 @@ pub fn build_request(root: &Path, chip: Chip) -> Result<BuildRequest> {
             chip.id()
         ));
     }
+    // The occurrence is bound to its board revision here, so a pin that reaches no connector,
+    // sits on a part the board already drives or names no net is explained before compiling.
+    super::revision::binding(root)?;
     let locked = locked(root)?;
     // Credentials never enter a build job. Only these variables are set, and
     // the adapter clears the rest of the environment.
@@ -1064,7 +1073,18 @@ fn split(merged: &[u8]) -> Result<Vec<(&'static str, u32, Vec<u8>)>> {
 /// flash can hold, and the boot ROM's own magic byte first. The three images
 /// recorded in the artifact are its slices at [`INSTALLED`]'s offsets, by
 /// [`split`].
-pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<Artifact> {
+///
+/// **The build record.** `elf` is the linked program the `cargo.build` job left at
+/// [`BuildRequest`]'s `image.elf`, kept as [`DEBUG_ELF`] beside the images and never installed.
+/// The artifact records it by digest with the locked inputs (toolchain, target, lockfile, profile,
+/// features), the exact compiler the ELF names in its own `.comment` section, and the verified
+/// board revision the occurrence was bound to. The ELF must be the application's: its entry
+/// address is the one the application image header carries.
+pub fn adopt_build(
+    root: &Path,
+    outputs: &BTreeMap<String, Vec<u8>>,
+    elf: &[u8],
+) -> Result<Artifact> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let profile = super::board(&root)?;
     let chip = profile.chip()?;
@@ -1108,13 +1128,34 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
             merged[0]
         ));
     }
+    let pieces = split(merged)?;
+    let locked = locked(&root)?;
+    let (compiler, entry) = debug_elf(elf, &locked.toolchain)?;
+    let application = pieces
+        .iter()
+        .find(|(_, offset, _)| *offset == APPLICATION_OFFSET)
+        .and_then(|(_, _, bytes)| bytes.get(4..8))
+        .ok_or("The application image has no header")?;
+    let image_entry = u32::from_le_bytes(
+        application
+            .try_into()
+            .map_err(|_| "The application image has no header")?,
+    );
+    if image_entry != entry {
+        return Err(format!(
+            "The build's ELF enters at {entry:#010x} but the application image enters at \
+             {image_entry:#010x}: they are not the same program"
+        ));
+    }
+    let revision = super::revision::binding(&root)?.map(|(bound, _)| bound);
     let build = root.join("build");
     fs::create_dir_all(&build).map_err(|e| e.to_string())?;
     // The adopted output is kept beside the images taken out of it, so what the tool wrote and
     // what an installation writes are both on disk and both reviewable.
     fs::write(build.join(MERGED), merged).map_err(|e| e.to_string())?;
+    fs::write(build.join(DEBUG_ELF), elf).map_err(|e| e.to_string())?;
     let mut images = Vec::new();
-    for (name, offset, bytes) in split(merged)? {
+    for (name, offset, bytes) in pieces {
         fs::write(build.join(name), &bytes).map_err(|e| e.to_string())?;
         images.push(Image {
             offset,
@@ -1132,6 +1173,15 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
         bindings_sha384: bindings_sha384(&bindings)?,
         target: descriptor.target,
         images,
+        build: Some(Built {
+            locked,
+            compiler,
+            debug_elf: DebugElf {
+                path: DEBUG_ELF.to_owned(),
+                sha384: digest(elf),
+            },
+            revision,
+        }),
     };
     artifact.verify(&root)?;
     fs::write(
@@ -1140,6 +1190,79 @@ pub fn adopt_build(root: &Path, outputs: &BTreeMap<String, Vec<u8>>) -> Result<A
     )
     .map_err(|e| e.to_string())?;
     Ok(artifact)
+}
+
+/// Read the build's ELF for what an artifact records from it: that it is a 32-bit little-endian
+/// RISC-V program, the compiler that wrote it (rustc's own `.comment` entry, which must be the
+/// pinned `toolchain`) and that it kept its debug sections. Returns the compiler's entry and the
+/// program's entry address.
+pub fn debug_elf(elf: &[u8], toolchain: &str) -> Result<(String, u32)> {
+    const SECTION_HEADER: usize = 40;
+    /// `EM_RISCV`, the ELF machine number of a RISC-V program.
+    const EM_RISCV: usize = 243;
+    let field = |at: usize, width: usize| -> Result<usize> {
+        let bytes = at
+            .checked_add(width)
+            .and_then(|end| elf.get(at..end))
+            .ok_or("The build's ELF is truncated")?;
+        Ok(bytes
+            .iter()
+            .rev()
+            .fold(0, |value, byte| (value << 8) | usize::from(*byte)))
+    };
+    if elf.get(..4) != Some(b"\x7fELF".as_slice()) || elf.get(4) != Some(&1) || elf.get(5) != Some(&1)
+    {
+        return Err("The build did not leave a 32-bit little-endian ELF".into());
+    }
+    if field(18, 2)? != EM_RISCV {
+        return Err("The build's ELF is not a RISC-V program".into());
+    }
+    let entry = u32::try_from(field(24, 4)?).map_err(|_| "Invalid ELF entry")?;
+    let table = field(32, 4)?;
+    let count = field(48, 2)?;
+    let names_index = field(50, 2)?;
+    if field(46, 2)? != SECTION_HEADER || count == 0 || names_index >= count {
+        return Err("The build's ELF has no readable section table".into());
+    }
+    let section = |index: usize| -> Result<(usize, &[u8])> {
+        let base = table + index * SECTION_HEADER;
+        let (offset, size) = (field(base + 16, 4)?, field(base + 20, 4)?);
+        let bytes = offset
+            .checked_add(size)
+            .and_then(|end| elf.get(offset..end))
+            .ok_or("An ELF section lies outside the file")?;
+        Ok((field(base, 4)?, bytes))
+    };
+    let (_, names) = section(names_index)?;
+    let mut comment = None;
+    let mut debug = false;
+    for index in 1..count {
+        let (name, bytes) = section(index)?;
+        let name = names
+            .get(name..)
+            .and_then(|rest| rest.split(|byte| *byte == 0).next())
+            .unwrap_or_default();
+        match name {
+            b".comment" => comment = Some(bytes),
+            b".debug_info" => debug = !bytes.is_empty(),
+            _ => {}
+        }
+    }
+    let prefix = format!("rustc version {toolchain} (");
+    let compiler = comment
+        .ok_or("The build's ELF records no compiler: it has no `.comment` section")?
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| std::str::from_utf8(entry).ok())
+        .find(|entry| entry.starts_with(&prefix) && entry.ends_with(')'))
+        .ok_or_else(|| format!("The build's ELF was not compiled by the pinned Rust {toolchain}"))?;
+    if !debug {
+        return Err(
+            "The build's ELF carries no debug information; keep `debug = true` in the release \
+             profile"
+                .into(),
+        );
+    }
+    Ok((compiler.to_owned(), entry))
 }
 
 const LIB_RS: &str = r#"//! The wired scalar head for the ESP32-C3.

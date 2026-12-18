@@ -64,7 +64,7 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Pin view", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let Some(object) = shared.selected() else {
@@ -84,7 +84,7 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Unpin view", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             shared.pinned.borrow_mut().take();
@@ -94,7 +94,7 @@ fn pins(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let v = view.clone();
     look::status(w, section, "Pinned comparison", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("nothing pinned");
         };
         let _ = w.get(shared.turn);
@@ -119,7 +119,7 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Can it run?", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("untested · no project opened");
             };
             let _ = w.get(shared.turn);
@@ -167,7 +167,7 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "What did it predict?", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("untested · no project opened");
             };
             let _ = w.get(shared.turn);
@@ -192,11 +192,10 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 .unwrap_or_else(|| "no check has run".to_owned());
             match reading {
                 Some(q) => Arc::from(format!(
-                    "{} · operating point {} ms on {} · assumptions: probe loading as typed, the \
+                    "{} · operating point on {} · assumptions: probe loading as typed, the \
                      authored conductive groups · numerical status: {numerical} · uncertainty: \
                      unknown, no measured tolerance or temperature coefficient is on file",
                     q.text,
-                    w.get(shared.work.at_ms),
                     which.name()
                 )),
                 None => Arc::from(format!(
@@ -210,7 +209,7 @@ fn trust(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "What supports it?", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from(
                     "analytic: untested · comparison: untested · measurement: untested",
                 );
@@ -295,7 +294,7 @@ fn device(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Bind device", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             if !matches!(
@@ -331,7 +330,7 @@ fn device(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Enable device", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let Some((record, revision)) = shared.work.karma.borrow().clone() else {
@@ -379,7 +378,7 @@ fn device(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Replay observations", move |w| {
-            if v.shared().is_none() {
+            if v.shared(w).is_none() {
                 return v.say(w, "Open or start a project first.");
             }
             super::pick(w, v.item, super::Ask::Replay);
@@ -428,7 +427,7 @@ fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let v = built.clone();
             let chosen = shown.clone();
             row_button(w, parent, "Select device", &shown, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 let (Some(record), Some(revision)) = &identity else {
                     return v.say(w, &*chosen);
                 };
@@ -458,7 +457,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Bound unit", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("none");
             };
             let _ = w.get(shared.turn);
@@ -479,7 +478,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Observation source", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 // Never blank and never defaulting to live.
                 return Arc::from("simulated");
             };
@@ -509,7 +508,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Observation age", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from(format!(
                     "no observation · the consumer requires at most {FRESH_MS} ms"
                 ));
@@ -529,7 +528,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Retention", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("nothing retained · not authorized");
             };
             let _ = w.get(shared.turn);
@@ -542,7 +541,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let v = view.clone();
     look::button(w, section, "Authorize retention", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return v.say(w, "Open or start a project first.");
         };
         let now = !shared.work.retain.get();
@@ -560,7 +559,7 @@ fn observations(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     });
     let v = view.clone();
     look::status(w, section, "Replay rehearsal", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("no recording opened");
         };
         let _ = w.get(shared.turn);
@@ -597,7 +596,7 @@ pub(crate) fn replay_granted(w: &mut World, view: &Rc<Castle>, source: &str, nam
                 let Some(view) = super::view_of(w, item) else {
                     return;
                 };
-                let Some(shared) = view.shared() else { return };
+                let Some(shared) = view.shared(w) else { return };
                 match got {
                     Ok(bytes) => {
                         let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -689,7 +688,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -744,7 +743,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             let shown = format!("{relation} → {target}");
             let said = shown.clone();
             row_button(w, parent, "Visit link", &shown, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 let Some(object) = shared.selected() else {
                     return;
                 };

@@ -80,7 +80,9 @@
 //! - **what the tool may open is declared, by path.** [`Adapter::runtime`] names the dynamic
 //!   loader, the library directories, the data files and the helper programs one reviewed
 //!   invocation opens; the shim grants read **and execute** over exactly those, and over nothing
-//!   else. The program itself the shim adds. An under-declared `runtime` shows up as the tool
+//!   else. The program itself the shim adds, and with it the files its own ELF names to start
+//!   it — its interpreter and shared objects, one file each ([`loaded_readable`]), which is how a
+//!   program from a Nix store starts at all. An under-declared `runtime` shows up as the tool
 //!   failing to start, which is the safe direction: the kernel refuses instead of this module
 //!   guessing;
 //! - **a directory is writable and executable only where a capability declares it.** Staging is
@@ -175,6 +177,7 @@ use crate::protocol::{Job, JobResult, Output, ToolJob};
 use crate::staging::{self, Adopt, Adopted};
 
 pub mod cargo;
+pub mod elf;
 pub mod espflash;
 pub mod esptool;
 pub mod icarus;
@@ -526,6 +529,33 @@ pub fn readable_here(adapter: &Adapter) -> Vec<PathBuf> {
         .into_iter()
         .map(PathBuf::from)
         .filter(|path| path.exists())
+        .collect()
+}
+
+/// The files the selected `program`'s own ELF names to start it that [`readable_here`] does not
+/// already cover: its interpreter and the shared objects its loader resolves
+/// ([`elf::loaded_by`]), each one file, granted read **and execute** beside the declared set.
+///
+/// This is what lets a program from a Nix store start under the confinement: its loader and
+/// libraries live in `/nix/store/<hash>-…/lib`, which no reviewed declaration names and none
+/// should, because a store path differs on every machine. The grant is the exact files the
+/// program's own headers name and nothing around them — no folder, no other file of the same
+/// store path, nothing that is not an ELF shared object of the program's own machine. For a
+/// program built against the host's C library every such file is already under [`LOADER`], so
+/// this answers nothing and the grant is unchanged.
+///
+/// A program that is not a 64-bit little-endian ELF (a script) or whose headers cannot be read
+/// gets nothing derived: that narrows the grant and never widens it, and a program that needed
+/// more fails to start.
+pub fn loaded_readable(adapter: &Adapter, program: &Path) -> Vec<PathBuf> {
+    let covered: Vec<PathBuf> = readable_here(adapter)
+        .into_iter()
+        .filter_map(|path| fs::canonicalize(path).ok())
+        .collect();
+    elf::loaded_by(program)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| !covered.iter().any(|declared| path.starts_with(declared)))
         .collect()
 }
 
@@ -1568,6 +1598,13 @@ pub fn run(inv: Invocation, budget: &Budget, cancel: &Cancel, store: &mut dyn Ad
     // writes them by relative name in the staging folder the launcher makes, which is the one
     // folder it may write.
     let mut readable = readable_here(adapter);
+    // The selected program's own interpreter and shared objects, read from its ELF, where the
+    // declared set does not already hold them: a program from a Nix store starts with these.
+    for path in loaded_readable(adapter, &program) {
+        if !readable.contains(&path) {
+            readable.push(path);
+        }
+    }
     readable.push(inv.input_dir.clone());
     // The declared read-only directory, granted read **and execute** like every other readable
     // path and never written: a vendored registry a confined, offline build resolves from.

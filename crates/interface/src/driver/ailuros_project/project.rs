@@ -21,10 +21,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros_package::read::{Package, Source};
-use lince_ailuros_package::write::Expectation;
+use lince_ailuros_package::write::{self, Expectation, Interrupt};
 use lince_ailuros_package::{Inventory, Item, Role};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
-use lince_ailuros_project::session::{Recipient, SaveOutcome, Session};
+use lince_ailuros_project::session::{Reconciled, Recipient, SaveOutcome, Session};
 use lince_content::bus::SaveOutcome as Written;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -42,6 +42,9 @@ pub(crate) struct Content {
     /// tool and the actual inputs that produced them.
     pub(crate) origin: String,
     pub(crate) digest: String,
+    /// Why this member is not editable here: no known source family claims its path, so it is
+    /// kept intact and opens read-only.
+    pub(crate) unavailable: Option<String>,
 }
 
 impl Content {
@@ -61,32 +64,39 @@ fn arose(role: Role) -> String {
     }
 }
 
-/// Every member of `package`, with its role, origin and digest.
+/// Every member of an inspected snapshot, with its role, origin, digest and why it is read-only
+/// when no source family claims it.
 ///
 /// This is the inventory of a snapshot as it was *opened*, which is what `Package.lingua` asks to
 /// be shown before anything is read further. [`staged_contents`] is the same view of the working
 /// draft, which is what the Project panel shows once a project is open.
-pub(crate) fn contents_of(package: &Package) -> Vec<Content> {
-    package
-        .files()
+pub(crate) fn contents_of(
+    inventory: &lince_ailuros_project::session::Inventory,
+) -> Vec<Content> {
+    inventory
+        .files
         .iter()
-        .map(|entry| Content {
-            path: entry.path.as_str().to_owned(),
-            role: entry.role,
-            origin: match (&entry.producer, &entry.inputs) {
-                (Some(tool), Some(inputs)) => format!(
-                    "produced by {tool} from {}",
-                    inputs
-                        .iter()
-                        .map(|p| p.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                _ => arose(entry.role),
+        .map(|listed| Content {
+            path: listed.path.clone(),
+            role: listed.role,
+            origin: match (&listed.producer, listed.inputs.is_empty()) {
+                (Some(tool), false) => {
+                    format!("produced by {tool} from {}", listed.inputs.join(", "))
+                }
+                (Some(tool), true) => format!("produced by {tool}"),
+                (None, _) => arose(listed.role),
             },
-            digest: entry.sha256.clone(),
+            digest: listed.digest.clone(),
+            unavailable: read_only(listed.family),
         })
         .collect()
+}
+
+/// What a member with no source family is: kept byte-for-byte, and not edited here.
+fn read_only(family: Option<&'static str>) -> Option<String> {
+    family
+        .is_none()
+        .then(|| "no known source family claims it · kept intact, read-only".to_owned())
 }
 
 /// Every source the session holds staged now, which includes a project that has never been saved.
@@ -105,6 +115,9 @@ pub(crate) fn staged_contents(session: &Session) -> Vec<Content> {
                 (None, _) => arose(staged.role),
             },
             digest: staged.digest.clone(),
+            unavailable: read_only(
+                lince_ailuros_project::sources::Registry::standard().family_of(path),
+            ),
         })
         .collect()
 }
@@ -171,7 +184,7 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 let chosen = path.clone();
                 let v = built.clone();
                 row_button(w, parent, name, path, move |w| {
-                    let Some(shared) = v.shared() else { return };
+                    let Some(shared) = v.shared(w) else { return };
                     let object = reference(&shared, &chosen);
                     match object {
                         Some(object) => {
@@ -194,7 +207,7 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
 
 /// The member paths of one discipline, or every source when `discipline` is `None`.
 fn rows(w: &mut World, view: &Rc<Castle>, discipline: Option<Discipline>) -> Vec<String> {
-    let Some(shared) = view.shared() else {
+    let Some(shared) = view.shared(w) else {
         return Vec::new();
     };
     let _ = w.get(shared.turn);
@@ -239,7 +252,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     for (label, copy) in [("Save revision", false), ("Save a copy", true)] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before saving it.");
             };
             if shared.destination.borrow().is_none() {
@@ -263,8 +276,12 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
+        look::button(w, row, "Check destination", move |w| check_destination(w, &v));
+    }
+    {
+        let v = view.clone();
         look::button(w, row, "Fork", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before forking it.");
             };
             let name = format!("{} fork", shared.project);
@@ -288,7 +305,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Prepare handoff", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before preparing a handoff.");
             };
             v.say(w, handoff(&shared));
@@ -297,7 +314,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Add board from sheet", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before adding its board.");
             };
             let proposed = shared.session.borrow().add_board_from_sheet();
@@ -326,7 +343,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Accept board proposal", move |w| {
-            let Some(shared) = v.shared() else { return };
+            let Some(shared) = v.shared(w) else { return };
             let Some(preview) = shared.work.board.borrow_mut().take() else {
                 return v.say(
                     w,
@@ -526,6 +543,20 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
     let staged = staging
         .path()
         .join(format!("{}.ailuros", suggested(shared)));
+    // A fault a case armed outside the edit path stops this save's writer at its point. A copy
+    // is never interrupted: it rewrites bytes already saved.
+    if !copy && let Some(at) = super::take_interrupt(w) {
+        let stopped = shared.session.borrow_mut().save_revision_interrupted(
+            &staged,
+            Expectation::absent(),
+            at,
+        );
+        let said = stop(w, view, shared, &staged, &destination, at, stopped);
+        *shared.staging.borrow_mut() = Some(staging);
+        *shared.work.receipt.borrow_mut() = Some(said.clone());
+        shared.changed(w);
+        return view.say(w, said);
+    }
     let outcome = {
         let mut session = shared.session.borrow_mut();
         if copy {
@@ -536,11 +567,10 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
                     receipt,
                 })
         } else {
-            let expect = match (shared.stamp.get(), session.base()) {
-                (Some(_), Some(revision)) => Expectation::at(&shared.project.0, &revision.0),
-                _ => Expectation::absent(),
-            };
-            session.save_revision(&staged, expect)
+            // The snapshot is written to a new scratch path, which holds nothing: the expectation
+            // the writer checks is about that path. What the destination holds is guarded where it
+            // is replaced, by the stamp `save_file` compares (a newer file there is refused).
+            session.save_revision(&staged, Expectation::absent())
         }
     };
     let said = match outcome {
@@ -555,6 +585,7 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
                 }
             };
             let id = w.save_file(&destination, Arc::from(bytes), shared.stamp.get());
+            *shared.pending.borrow_mut() = Some(receipt.clone());
             let v = view.clone();
             let s = shared.clone();
             w.on_saved(id, move |w, written| written_text(w, &v, &s, written));
@@ -593,6 +624,176 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
     view.say(w, said);
 }
 
+/// What an interrupted save left, said whole: where the writer stopped, the candidate it staged,
+/// what the destination still holds and that the draft is intact.
+///
+/// Before the replacement nothing reaches the destination: the candidate stays in this view's
+/// scratch directory and the destination keeps its last accepted revision whole. After the
+/// replacement the candidate is published through the grant, but its receipt is not recorded —
+/// `Check destination` then names what the destination holds. Either way the session's base,
+/// its exported revision and every staged edit stay as they were.
+fn stop(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    staged: &std::path::Path,
+    destination: &Arc<str>,
+    at: Interrupt,
+    stopped: Result<write::Outcome, lince_ailuros_project::Error>,
+) -> String {
+    let where_ = super::interruption_words(at);
+    let unsaved = shared.session.borrow().unsaved().len();
+    let kept = match shared.accepted.borrow().as_ref() {
+        Some(r) => format!(
+            "the destination keeps revision {} · digest {} whole",
+            r.revision, r.sha256
+        ),
+        None => "the destination keeps what it held before: no revision was accepted there yet"
+            .to_owned(),
+    };
+    match stopped {
+        Ok(write::Outcome::Interrupted { receipt, .. }) => {
+            *shared.pending.borrow_mut() = Some(receipt.clone());
+            let published = if at == Interrupt::AfterReplacement {
+                match std::fs::read(staged) {
+                    Ok(bytes) => {
+                        let id = w.save_file(destination, Arc::from(bytes), shared.stamp.get());
+                        let v = view.clone();
+                        let s = shared.clone();
+                        w.on_saved(id, move |w, written| {
+                            if v.gone.get() {
+                                return;
+                            }
+                            // The transport's stamp follows the bytes; the receipt is what the
+                            // interruption withholds, so nothing is recorded as accepted.
+                            if let Written::Accepted { hash } = written {
+                                s.stamp.set(Some(hash));
+                            }
+                            s.changed(w);
+                        });
+                        "the candidate replaced the destination through its grant and its \
+                         receipt was not recorded"
+                            .to_owned()
+                    }
+                    Err(e) => format!("the replaced candidate could not be read back ({e})"),
+                }
+            } else {
+                format!("nothing was published · {kept}")
+            };
+            format!(
+                "Save interrupted {where_} · candidate project {} revision {} · digest {} · \
+                 {published} · the draft is intact: {unsaved} unsaved source(s) stay staged and \
+                 the base revision did not move. Press Check destination to name the complete \
+                 snapshot that survived.",
+                receipt.project, receipt.revision, receipt.sha256
+            )
+        }
+        Ok(write::Outcome::Completed(receipt)) => format!(
+            "The writer completed before the armed point {where_}: revision {} · digest {} was \
+             staged and not published.",
+            receipt.revision, receipt.sha256
+        ),
+        Err(e) => refusal("Save revision", &e),
+    }
+}
+
+/// `Check destination`: the destination's bytes are read through the grant, validated by the
+/// package's own reader beside whatever an interrupted save left staged, and the complete
+/// snapshot that survived is named by digest — against the receipt of the last accepted save
+/// and the receipt of the save that did not finish. Nothing is deleted or promoted.
+pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
+    let Some(shared) = view.shared(w) else {
+        return view.say(w, "Open or start a project before checking where it was saved.");
+    };
+    let Some(destination) = shared.destination.borrow().clone() else {
+        return view.say(
+            w,
+            "No destination is granted yet: save a revision before checking what it holds.",
+        );
+    };
+    let v = view.clone();
+    super::fetch_then(w, &destination, move |w, got| {
+        if v.gone.get() {
+            return;
+        }
+        let said = match got {
+            Ok(bytes) => reconciled(&shared, &bytes),
+            Err(why) => format!("The destination could not be read through its grant: {why}"),
+        };
+        *shared.work.receipt.borrow_mut() = Some(said.clone());
+        shared.changed(w);
+        v.say(w, said);
+    });
+}
+
+/// What the destination's `bytes` hold, judged by the session's own reconciliation.
+fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
+    // The destination's bytes go where the interrupted save staged its candidate, so the
+    // package's recovery sees both: a valid destination always wins, and is named by digest.
+    let Some(dir) = shared
+        .staging
+        .borrow()
+        .as_ref()
+        .map(|d| d.path().to_path_buf())
+    else {
+        return "Nothing was staged by this view, so there is no interrupted save to reconcile."
+            .to_owned();
+    };
+    let at = dir.join(format!("{}.ailuros", suggested(shared)));
+    if let Err(e) = std::fs::write(&at, bytes) {
+        return format!("The destination's bytes could not be staged for checking: {e}");
+    }
+    let outcome = shared.session.borrow_mut().reconcile(&at);
+    let accepted = shared.accepted.borrow().clone();
+    // The save this view started and has not seen accepted: an interrupted candidate, or a write
+    // still on its way. The session's own receipt is the last save it completed, so the candidate
+    // is this view's to name.
+    let candidate = shared.pending.borrow().clone();
+    let destination = match outcome {
+        Ok(Reconciled::DestinationIsOurs(receipt)) => receipt,
+        Ok(Reconciled::DestinationIsOlder { destination, .. }) => destination,
+        Ok(Reconciled::Indeterminate { surviving }) => {
+            return format!(
+                "No complete snapshot could be identified at the destination itself; the \
+                 surviving one is {surviving}. Nothing was deleted or promoted."
+            );
+        }
+        Err(e) => return refusal("Check destination", &e),
+    };
+    let against = match &accepted {
+        Some(r) if r.sha256 == destination.sha256 => {
+            format!("matches the last accepted save, revision {}", r.revision)
+        }
+        Some(r) => format!(
+            "differs from the last accepted save, revision {} · digest {}",
+            r.revision, r.sha256
+        ),
+        None => "no save was accepted there by this session".to_owned(),
+    };
+    let unfinished = match candidate {
+        Some(c) if c.sha256 == destination.sha256 => {
+            // The destination holds the very save whose receipt was withheld: it is recorded now
+            // that the destination is known to hold it.
+            *shared.accepted.borrow_mut() = Some(c.clone());
+            shared.pending.borrow_mut().take();
+            format!(
+                "it is the save of revision {} this view started, now recorded as accepted",
+                c.revision
+            )
+        }
+        Some(c) => format!(
+            "the interrupted candidate revision {} · digest {} was not published",
+            c.revision, c.sha256
+        ),
+        None => "no save of this view is outstanding".to_owned(),
+    };
+    format!(
+        "The destination holds complete revision {} · digest {} · {against} · {unfinished} · \
+         nothing was deleted or promoted.",
+        destination.revision, destination.sha256
+    )
+}
+
 /// What became of the publish through the grant.
 fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: Written) {
     if view.gone.get() {
@@ -601,7 +802,17 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
     let said = match written {
         Written::Accepted { hash } => {
             shared.stamp.set(Some(hash));
-            "The revision was written and flushed through its grant.".to_owned()
+            let accepted = shared.pending.borrow_mut().take();
+            let said = match &accepted {
+                Some(receipt) => format!(
+                    "The revision was written and flushed through its grant · project {} · \
+                     revision {} · digest {}",
+                    receipt.project, receipt.revision, receipt.sha256
+                ),
+                None => "The revision was written and flushed through its grant.".to_owned(),
+            };
+            *shared.accepted.borrow_mut() = accepted;
+            said
         }
         Written::Changed(why) => format!(
             "Not written: the destination changed since it was read ({why}). Reopen it, compare \
@@ -621,7 +832,7 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
 }
 
 fn receipt_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
-    let Some(shared) = view.shared() else {
+    let Some(shared) = view.shared(w) else {
         return Arc::from("no project saved from this view yet");
     };
     let _ = w.get(shared.turn);
@@ -647,7 +858,7 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -669,7 +880,9 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
                         .discipline()
                         .filter(|d| unavailable.contains(&d.id()))
                         .map(|d| format!(" · needs {}, unavailable here", d.id()))
-                        .unwrap_or_default();
+                        .into_iter()
+                        .chain(c.unavailable.as_ref().map(|why| format!(" · {why}")))
+                        .collect::<String>();
                     format!(
                         "{} · {} · {} · {}{missing}",
                         c.path,
@@ -684,7 +897,7 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
             let path = line.split(" · ").next().unwrap_or_default().to_owned();
             let v = built.clone();
             row_button(w, parent, "Select content", line, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 match ObjectRef::source(&shared.project, &path) {
                     Ok(object) => {
                         let line = describe(&object);
@@ -698,7 +911,7 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
     );
     let v = view.clone();
     look::status(w, section, "Project contents", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("no snapshot opened");
         };
         let _ = w.get(shared.turn);
@@ -722,7 +935,7 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -757,7 +970,7 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
             let id = line.split(" · ").next().unwrap_or_default().to_owned();
             let v = built.clone();
             row_button(w, parent, "Select dependency", line, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 let object = ObjectRef::new(
                     shared.project.clone(),
                     Vec::new(),
@@ -777,7 +990,7 @@ pub(crate) fn dependencies(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) ->
     );
     let v = view.clone();
     look::status(w, section, "Dependencies", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("no project opened");
         };
         let _ = w.get(shared.turn);
@@ -819,7 +1032,7 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
         w,
         host,
         move |w| {
-            let Some(shared) = keys.shared() else {
+            let Some(shared) = keys.shared(w) else {
                 return Vec::new();
             };
             let _ = w.get(shared.turn);
@@ -835,7 +1048,7 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
             let id = lince_ailuros_project::RevisionId(revision.clone());
             let v = built.clone();
             row_button(w, parent, "Select revision", revision, move |w| {
-                let Some(shared) = v.shared() else { return };
+                let Some(shared) = v.shared(w) else { return };
                 let opened = shared.session.borrow().at(&id).map(|_| ());
                 match opened {
                     Ok(()) => v.say(
@@ -853,7 +1066,7 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
     );
     let v = view.clone();
     look::status(w, section, "Project history", move |w| {
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return Arc::from("no project opened");
         };
         let _ = w.get(shared.turn);

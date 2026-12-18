@@ -71,6 +71,29 @@ fn newton(
                 a.add(p.b, q.b, slope);
                 a.rhs(p.a, -bias);
                 a.rhs(p.b, bias);
+            } else if let Model::Controlled { source, gain } = m {
+                // `gain` times the controller's current, from a to b: its branch unknown, or
+                // its conduction linearised about its present voltage.
+                let k = s
+                    .ports
+                    .binary_search_by_key(&source, |q| q.id)
+                    .map_err(|_| Error::UnknownPort)?;
+                let q = s.ports[k];
+                if let Some(branch) = q.branch {
+                    a.add(p.a, Some(branch), gain);
+                    a.add(p.b, Some(branch), -gain);
+                } else {
+                    let sensed = q.voltage(&x);
+                    let (amps, slope) =
+                        s.models[k].conduction(sensed).ok_or(Error::InvalidModel)?;
+                    let (slope, bias) = (gain * slope, gain * (amps - slope * sensed));
+                    a.add(p.a, q.a, slope);
+                    a.add(p.a, q.b, -slope);
+                    a.add(p.b, q.a, -slope);
+                    a.add(p.b, q.b, slope);
+                    a.rhs(p.a, -bias);
+                    a.rhs(p.b, bias);
+                }
             } else {
                 let (g, bias) = match m {
                     Model::Resistor { ohms } => (1. / ohms, 0.),
@@ -105,8 +128,9 @@ fn newton(
         let mut fraction = 1_f64;
         let mut converged = true;
         for &m in &s.models {
-            // A heat element is converged once the voltage it was linearised about holds.
-            if let Model::Heat { source } = m
+            // A heat or controlled element is converged once the voltage it was linearised
+            // about holds.
+            if let Model::Heat { source } | Model::Controlled { source, .. } = m
                 && let Ok(k) = s.ports.binary_search_by_key(&source, |q| q.id)
             {
                 let q = s.ports[k];
@@ -175,6 +199,7 @@ pub(super) fn initialize(plan: &Plan, s: &mut State, storage: &[f64]) -> Result<
     s.equilibrium = solve(plan, s, Mode::Dc, &s.x).ok();
     s.asleep = settled(s, &s.x);
     s.next_step = 1000;
+    s.pending = None;
     Ok(())
 }
 /// Re-derive what a group expects of a changed model **without re-solving the present step**.
@@ -188,6 +213,7 @@ pub(super) fn restage(plan: &Plan, s: &mut State) {
     s.equilibrium = solve(plan, s, Mode::Dc, &s.x).ok();
     s.asleep = settled(s, &s.x);
     s.next_step = 1000;
+    s.pending = None;
 }
 
 fn settled(s: &State, x: &[f64]) -> bool {
@@ -374,8 +400,8 @@ impl Proposal {
 }
 
 /// A monitor resolved against one checkpoint's rows.
-#[derive(Clone, Copy)]
-struct Armed {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Armed {
     monitor: usize,
     row: usize,
     node: Node,
@@ -419,46 +445,106 @@ fn hit(armed: &Armed, from: f64, to: f64) -> Option<Crossing> {
     }
 }
 
-/// Advance `s` towards `target_ns`, stopping at the earliest instant at which any armed monitor
-/// crosses and collecting every monitor that crosses at that same instant. Returns the reached
-/// checkpoint, the accepted integration steps and the crossings; the caller publishes it.
-fn run(
+/// The step the solver is in the middle of, when a request ended inside it.
+///
+/// **A request boundary never cuts a step.** The controller chooses each step from the step
+/// before it and nothing else; a request that ends inside one is answered by integrating from
+/// that step's base to the requested instant, and the step itself is kept here, whole. The next
+/// request continues it. Where a caller chooses to stop therefore never moves the solver's own
+/// steps, and a run asked for in frames of any length takes the same steps, locates the same
+/// crossings and reaches the same values as one asked for in a single request.
+///
+/// An input change is a real breakpoint: every edit re-initialises the group and drops the
+/// pending step. So does a different set of monitors, because the step's end may have been
+/// placed at a crossing of the old ones.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Pending {
+    /// The step's base on the solver's own grid.
+    from_ns: u64,
+    from_x: Vec<f64>,
+    /// The accepted end: the full step, or the located crossing inside it.
+    to_ns: u64,
+    to_x: Vec<f64>,
+    /// The crossings at `to_ns`; empty when the step ran its full length.
+    fired: Vec<Fired>,
+    /// The controller's next step size once this one is complete.
+    next_step: u64,
+    /// The monitors the step was taken against.
+    armed: Vec<Armed>,
+}
+
+impl Pending {
+    pub(crate) fn fingerprint(&self, put: &mut impl FnMut(u64)) {
+        put(self.from_ns);
+        put(self.to_ns);
+        put(self.next_step);
+        put(self.fired.len() as u64);
+        for f in &self.fired {
+            put(f.monitor as u64);
+            put(f.at_ns);
+        }
+        put(self.armed.len() as u64);
+        for a in &self.armed {
+            put(a.monitor as u64);
+            put(a.row as u64);
+            put(a.level.to_bits());
+            put(match a.edge {
+                None => 0,
+                Some(Crossing::Rising) => 1,
+                Some(Crossing::Falling) => 2,
+            });
+        }
+        for x in self.from_x.iter().chain(&self.to_x) {
+            put(x.to_bits());
+        }
+    }
+}
+
+/// Two half steps of `ticks` ns from `x`, the same sub-integration the crossing search uses.
+fn refined_from(plan: &Plan, s: &State, x: &[f64], ticks: u64) -> Result<Vec<f64>, Error> {
+    let half = ticks as f64 * 0.5e-9;
+    let mid = integrate(plan, s, x, half)?;
+    integrate(plan, s, &mid, half)
+}
+
+/// One accepted step from where `s` stands, of the size the controller chose: rejected sizes are
+/// retried smaller, and a monitored crossing inside the step ends it at the crossing, located to
+/// the nanosecond. Nothing about any request's end enters it.
+fn take_step(
     plan: &Plan,
-    mut s: State,
-    target_ns: u64,
+    s: &State,
     armed: &[Armed],
     cancel: &impl Fn() -> bool,
-) -> Result<(State, u64, Vec<Fired>), Error> {
-    let mut steps = 0;
-    let mut fired = Vec::new();
-    while s.time < target_ns {
+) -> Result<Pending, Error> {
+    let mut h = s.next_step.clamp(1, u64::MAX - s.time);
+    loop {
         if cancel() {
             return Err(Error::Cancelled);
         }
-        let h = s.next_step.min(target_ns - s.time);
         let candidate = (|| {
-            let coarse = integrate(plan, &s, &s.x, h as f64 * 1e-9)?;
-            let fine = refined(plan, &s, h)?;
+            let coarse = integrate(plan, s, &s.x, h as f64 * 1e-9)?;
+            let fine = refined(plan, s, h)?;
             let err = scaled_distance(&coarse, &fine, 1e-9, 1e-5) / 3.;
             Ok((fine, err))
         })();
         let (mut next, error) = match candidate {
             Err(Error::NonConverged) if h > 1 => {
-                s.next_step = (h / 2).max(1);
+                h = (h / 2).max(1);
                 continue;
             }
             other => other?,
         };
         let scale = (0.85 / error.max(1e-12).cbrt()).clamp(0.2, 3.);
-        s.next_step = ((h as f64 * scale) as u64).max(1);
+        let next_step = ((h as f64 * scale) as u64).max(1);
         if error > 1. {
             if h == 1 {
                 return Err(Error::TimeResolution);
             }
+            h = next_step.min(h - 1);
             continue;
         }
         let mut accepted = h;
-        fired.clear();
+        let mut fired = Vec::new();
         if armed
             .iter()
             .any(|a| hit(a, s.x[a.row], next[a.row]).is_some())
@@ -469,7 +555,7 @@ fn run(
                     return Err(Error::Cancelled);
                 }
                 let mid = low + (accepted - low) / 2;
-                let sample = refined(plan, &s, mid)?;
+                let sample = refined(plan, s, mid)?;
                 if armed
                     .iter()
                     .any(|a| hit(a, s.x[a.row], sample[a.row]).is_some())
@@ -494,11 +580,62 @@ fn run(
             }
             fired.sort_by_key(|f| (f.at_ns, f.monitor));
         }
-        s.x = next;
-        s.time += accepted;
-        steps += 1;
+        return Ok(Pending {
+            from_ns: s.time,
+            from_x: s.x.clone(),
+            to_ns: s.time + accepted,
+            to_x: next,
+            fired,
+            next_step,
+            armed: armed.to_vec(),
+        });
+    }
+}
+
+/// Advance `s` towards `target_ns`, stopping at the earliest instant at which any armed monitor
+/// crosses and collecting every monitor that crosses at that same instant. Returns the reached
+/// checkpoint, the steps taken and the crossings; the caller publishes it.
+///
+/// Steps are the controller's own and are never shortened to land on `target_ns`: a request that
+/// ends inside a step is answered from that step's base and the step is kept for the next
+/// request ([`Pending`]). A step is counted when it is taken.
+fn run(
+    plan: &Plan,
+    mut s: State,
+    target_ns: u64,
+    armed: &[Armed],
+    cancel: &impl Fn() -> bool,
+) -> Result<(State, u64, Vec<Fired>), Error> {
+    let mut steps = 0;
+    let mut fired = Vec::new();
+    // A step taken against other monitors may end at a crossing nobody watches any more: the run
+    // starts again from where the group stands.
+    if s.pending.as_ref().is_some_and(|p| p.armed != armed) {
+        s.pending = None;
+    }
+    while s.time < target_ns {
+        if cancel() {
+            return Err(Error::Cancelled);
+        }
+        let step = match s.pending.take() {
+            Some(step) => step,
+            None => {
+                steps += 1;
+                take_step(plan, &s, armed, cancel)?
+            }
+        };
+        if step.to_ns > target_ns {
+            s.x = refined_from(plan, &s, &step.from_x, target_ns - step.from_ns)?;
+            s.time = target_ns;
+            s.pending = Some(step);
+            break;
+        }
+        s.x = step.to_x;
+        s.time = step.to_ns;
+        s.next_step = step.next_step;
         s.asleep = settled(&s, &s.x);
-        if !fired.is_empty() {
+        if !step.fired.is_empty() {
+            fired = step.fired;
             break;
         }
         if s.asleep {

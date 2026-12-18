@@ -51,6 +51,8 @@ lince-wire = { path = "../wire" }
 [dev-dependencies]
 # A package's documents are the one store's chunks: tests export and reopen real ones.
 lince-journal = { path = "../journal" }
+# Ailuros 05 reads J1's position from the routed board each time, never from a copy of it.
+lince-ecad = { path = "../ecad" }
 tempfile = "=3.27.0"
 
 [lints]

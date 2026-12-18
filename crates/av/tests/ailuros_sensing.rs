@@ -31,7 +31,8 @@ use std::sync::{Arc, Mutex};
 use lince_av::feed::fixture::{self, DOORWAY, FULL_HD, TABLE};
 use lince_av::feed::observation::{
     Admission, Capture, Change, Consumer, LensCalibration, Lease, LiveConsumer, MountPose,
-    Observation, Origin, Raw, Reading, ReplayConsumer, Requirement, Retention, Scope, SensorRef,
+    Observation, Origin, Raw, Reading, ReferencePoint, ReplayConsumer, Requirement, Retention,
+    Scope, SensorRef,
     Usable, Validity, Verdict, admit, consumers_reached, frames_dropped, invalidate_on,
     outstanding, outstanding_in, preserve, qualifies, revoke, verdict,
 };
@@ -321,9 +322,27 @@ fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
         !pose.supplies_spatial(),
         "no spatial observation before the camera-to-base pose is checked"
     );
-    pose.checked_at([0.0, 0.0, 0.0]);
-    pose.checked_at([0.5, 0.0, 0.0]);
-    pose.checked_at([0.0, 0.5, 0.0]);
+    // Three surveyed points, seen by the camera 2.5 m above the base and 2 mm off at worst.
+    let point = |base: [f64; 3], observed: [f64; 3]| ReferencePoint { base, observed };
+    let surveyed = [
+        point([0.0, 0.0, 0.0], [0.0, 0.0, -2.5]),
+        point([0.5, 0.0, 0.0], [0.502, 0.0, -2.5]),
+        point([0.0, 0.5, 0.0], [0.0, 0.5, -2.501]),
+    ];
+    // Two points, or three on one line, cannot verify a pose, and a 1 mm tolerance refuses the
+    // 2 mm miss by naming the point.
+    assert!(pose.verify(&surveyed[..2], 0.005).unwrap_err().contains("at least 3"));
+    let in_line = [
+        surveyed[0],
+        surveyed[1],
+        point([1.0, 0.0, 0.0], [1.0, 0.0, -2.5]),
+    ];
+    assert!(pose.verify(&in_line, 0.005).unwrap_err().contains("collinear"));
+    let missed = pose.verify(&surveyed, 0.001).unwrap_err();
+    assert!(missed.contains("Reference point 2 lands 2.0 mm"), "{missed}");
+    assert!(!pose.supplies_spatial(), "a failed check verifies nothing");
+    let worst = pose.verify(&surveyed, 0.005).unwrap();
+    assert!((worst - 0.002).abs() < 1e-9, "{worst}");
     assert!(pose.supplies_spatial(), "three independent points, checked");
 
     let moved = invalidate_on(Change::MountMoved {
@@ -339,6 +358,16 @@ fn a_moved_mount_invalidates_the_pose_until_it_is_checked_again() {
         !pose.supplies_spatial(),
         "false again until the new pose is checked"
     );
+    // After the move the old pose no longer explains what the camera sees: the same surveyed
+    // points, now seen 10 cm to the side, are refused until the pose is measured again.
+    let shifted: Vec<ReferencePoint> = surveyed
+        .iter()
+        .map(|p| point(p.base, [p.observed[0] + 0.1, p.observed[1], p.observed[2]]))
+        .collect();
+    assert!(pose.verify(&shifted, 0.005).unwrap_err().contains("100.0 mm"));
+    pose.transform[0][3] = -0.1;
+    pose.verify(&shifted, 0.005).unwrap();
+    assert!(pose.supplies_spatial());
 
     let relensed = invalidate_on(Change::LensChanged {
         camera: "esp-1".into(),

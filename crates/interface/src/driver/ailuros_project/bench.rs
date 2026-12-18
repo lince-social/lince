@@ -79,15 +79,27 @@ pub(crate) struct Work {
     pub(crate) plan: RefCell<Option<(JobSpec, Plan)>>,
     /// Whether the bench clock is paused.
     pub(crate) paused: Signal<bool>,
-    /// The simulated instant the bench last solved, in milliseconds.
-    pub(crate) at_ms: Signal<f64>,
+    /// The lamps of the room's copies, solved or timed ([`super::lamps`]).
+    pub(crate) lamps: RefCell<super::lamps::Lamps>,
+    /// The one wake-up the lamps asked for: their next due edge, or the solver's next tick.
+    pub(crate) wake: Cell<Option<lince_content::world::TimerId>>,
+    /// How far the lamps' clock is behind the program's, ns: what pausing took out of it.
+    pub(crate) behind_ns: Cell<u64>,
+    /// The lamps' instant at which the clock was paused.
+    pub(crate) paused_at: Cell<Option<u64>>,
     /// The reading adopted from the last landed result, with its unit.
     pub(crate) reading: RefCell<Option<Quantity>>,
-    /// How many electrical groups are solving: one authoritative solve per connected group, and a
-    /// second view of a meter adds none.
+    /// How many electrical groups are solving: one per lamp in detail, written from
+    /// [`super::lamps::Lamps::solvers`] each time the lamps advance. A second view of a meter adds
+    /// none.
     pub(crate) solvers: Signal<u32>,
-    /// Lamp transitions emitted since the bench started.
-    pub(crate) edges: Signal<u32>,
+    /// Light changes the lamps emitted, written from [`super::lamps::Lamps::total_edges`] each
+    /// time they advance.
+    pub(crate) edges: Signal<u64>,
+    /// The work the lamps have done — agenda events processed plus integration steps taken —
+    /// written each time they advance. It moves only when work is done, so a label that reads it
+    /// stays as it was between deadlines.
+    pub(crate) progress: Signal<u64>,
     /// The selected hole of the prototype layout.
     pub(crate) hole: RefCell<String>,
     /// The sheet proposal inferred from the bench, before any explicit acceptance.
@@ -129,12 +141,12 @@ pub(crate) struct Work {
 
 impl Work {
     pub(crate) fn new(w: &mut World, root: ScopeId) -> Work {
-        let (paused, at_ms, solvers, edges) = w.within(root, |w| {
+        let (paused, solvers, edges, progress) = w.within(root, |w| {
             (
-                w.signal(true),
-                w.signal(0.0f64),
+                w.signal(false),
                 w.signal(0u32),
-                w.signal(0u32),
+                w.signal(0u64),
+                w.signal(0u64),
             )
         });
         Work {
@@ -145,10 +157,14 @@ impl Work {
             report: RefCell::default(),
             plan: RefCell::default(),
             paused,
-            at_ms,
+            lamps: RefCell::new(super::lamps::Lamps::new(super::lamps::Circuit::BLINK)),
+            wake: Cell::new(None),
+            behind_ns: Cell::new(0),
+            paused_at: Cell::new(None),
             reading: RefCell::default(),
             solvers,
             edges,
+            progress,
             hole: RefCell::default(),
             proposal: RefCell::default(),
             unit: RefCell::default(),
@@ -238,7 +254,7 @@ fn group_of(column: usize, row: usize) -> String {
 const LAYOUT: &str = "bench/layout.json";
 const CONTACTS: &str = "bench/contacts.csv";
 /// The hole-to-hole spacing of the board this Castle draws: 2.54 mm in nanometres.
-const PITCH_NM: i64 = 2_540_000;
+pub(crate) const PITCH_NM: i64 = 2_540_000;
 
 /// How the bench discipline turns its own typed command into new source bytes.
 ///
@@ -453,7 +469,7 @@ fn views(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let v = view.clone();
     w.effect(move |w| {
-        let selected = match v.shared() {
+        let selected = match v.shared(w) {
             Some(shared) => {
                 let _ = w.get(shared.turn);
                 let hole = shared.work.hole.borrow().clone();
@@ -617,7 +633,7 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
                 Err(_) => lines.push("Shaft angle: expected degrees".to_owned()),
             }
-            if let Some(shared) = v.shared() {
+            if let Some(shared) = v.shared(w) {
                 // Only what parsed is committed. A field that did not parse leaves its previous
                 // value in place rather than becoming a default.
                 shared.work.values.borrow_mut().extend(committed);
@@ -654,7 +670,7 @@ fn typed(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let v = view.clone();
     look::status(w, section, "Parsed quantity", move |w| {
         let shown = w.get(parsed);
-        let Some(shared) = v.shared() else {
+        let Some(shared) = v.shared(w) else {
             return shown;
         };
         let _ = w.get(shared.turn);
@@ -683,35 +699,85 @@ fn find_hole(name: &str) -> Option<(usize, usize)> {
 /// `experiment::view`, mounted above. Nothing here exposes a name that view exposes.
 fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     let row = look::wrap_row(w, section);
-    for (label, step) in [("Pause", false), ("Single step", true)] {
+    {
         let v = view.clone();
-        look::button(w, row, label, move |w| {
-            let Some(shared) = v.shared() else {
+        look::button(w, row, "Pause", move |w| {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            w.set(shared.work.paused, true);
-            if step {
-                let at = w.get(shared.work.at_ms) + 1.0;
-                w.set(shared.work.at_ms, at);
-                let edges = w.get(shared.work.edges);
-                w.set(shared.work.edges, edges.saturating_add(1));
-            }
-            shared.changed(w);
+            super::lamps::pause(w, &shared);
             v.say(
                 w,
-                if step {
-                    "Stepped one millisecond. Resetting simulation state, replacing a simulated \
-                     part, power cycling and undoing a design edit stay separate commands."
-                } else {
-                    "Paused. An observation already recorded on real hardware is unchanged."
-                },
+                "Paused the lamps' clock. An observation already recorded on real hardware is \
+                 unchanged.",
             );
         });
     }
     {
         let v = view.clone();
+        look::button(w, row, "Resume", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            super::lamps::resume(w, &shared);
+            v.say(w, "Resumed the lamps' clock from where it was paused.");
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Single step", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let said = super::lamps::step(w, &shared, 1_000_000);
+            v.say(
+                w,
+                format!(
+                    "{said} Resetting simulation state, replacing a simulated part, power \
+                     cycling and undoing a design edit stay separate commands."
+                ),
+            );
+        });
+    }
+    caption(w, row, "Copy number");
+    let copy = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(70.)),
+        "Copy number",
+        "",
+        6,
+    );
+    {
+        let v = view.clone();
+        look::button(w, row, "Select copy", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = look::field_text(w, copy);
+            let said = match text.trim().parse::<usize>() {
+                Ok(n) if n >= 1 => {
+                    let placement = shared.work.room.borrow().placements.get(n - 1).cloned();
+                    match placement {
+                        Some(object) => {
+                            shared.select(w, Some(object));
+                            format!("Selected copy {n} of the room.")
+                        }
+                        None => format!(
+                            "The room has {} copy(ies); there is no copy {n}.",
+                            shared.work.room.borrow().placements.len()
+                        ),
+                    }
+                }
+                _ => format!("Copy number: {text} is not a copy's number, counted from 1."),
+            };
+            v.say(w, said);
+        });
+    }
+    {
+        let v = view.clone();
         look::button(w, row, "Place in Workspace", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             // One code path for a builder's copy and for a case's room: a placement of the one
@@ -731,34 +797,64 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::status(w, section, "Active solvers", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("0 · no project opened");
             };
             let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.progress);
+            let lamps = shared.work.lamps.borrow();
             Arc::from(format!(
-                "{} electrical group(s) solving · one authoritative solve per connected group; a \
-                 second view or a second meter display adds none",
-                w.get(shared.work.solvers)
+                "{} electrical group(s) solving · one per lamp in detail · {} integration step(s) \
+                 taken · {} live timer(s) for timed lamps; a second view or a second meter display \
+                 adds none",
+                w.get(shared.work.solvers),
+                lamps.steps(),
+                lamps.live_timers()
             ))
         });
     }
     {
         let v = view.clone();
         look::status(w, section, "Edge count", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return Arc::from("0 transitions · no project opened");
             };
             let _ = w.get(shared.turn);
-            Arc::from(format!(
-                "{} lamp transition(s) emitted · last solved at {} ms{}",
-                w.get(shared.work.edges),
-                w.get(shared.work.at_ms),
-                if w.get(shared.work.paused) {
-                    " · paused"
-                } else {
-                    ""
-                }
-            ))
+            let total = w.get(shared.work.edges);
+            let _ = w.get(shared.work.progress);
+            let paused = w.get(shared.work.paused);
+            let lamps = shared.work.lamps.borrow();
+            let copies = lamps.len();
+            let tail = format!(
+                "{} agenda event(s) processed · {:.3} s since the first copy started{}",
+                lamps.events(),
+                lamps.elapsed_ns() as f64 / 1e9,
+                if paused { " · paused" } else { "" }
+            );
+            Arc::from(match super::lamps::selected_copy(&shared) {
+                // One copy on its own: its own changes first, then the room's.
+                Some(index) => format!(
+                    "{} light change(s) emitted by copy {} · {total} across {copies} copy(ies) · \
+                     {tail}",
+                    lamps.edges(index).unwrap_or(0),
+                    index + 1
+                ),
+                None => format!(
+                    "{total} light change(s) emitted across {copies} copy(ies), counted as they \
+                     happen, not as frames drawn · {tail}"
+                ),
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Lamp phase", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            super::lamps::phase_text(&shared)
         });
     }
 }
@@ -770,7 +866,7 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Propose sheet from bench", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             let groups: Vec<String> = (0..COLUMNS)
@@ -797,7 +893,7 @@ fn to_sheet(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Accept sheet", move |w| {
-            let Some(shared) = v.shared() else {
+            let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
             if shared.work.proposal.borrow().is_none() {

@@ -34,7 +34,7 @@ use super::{Session, Staged};
 use crate::check::Finding;
 use crate::dependencies;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity, directory};
-use crate::sources::{self, ModelSelection};
+use crate::sources::{self, FamilyWriter, ModelSelection};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
 /// How a discipline turns its own typed edit into new source bytes.
@@ -435,97 +435,115 @@ impl Session {
         Ok(applied)
     }
 
-    /// Add the board to the existing project from the accepted sheet, retaining the bench contact
-    /// map as an earlier implementation.
+    /// The writer registered for one family, in this session.
     ///
-    /// The proposal stays editable: the board member is named and the footprint and pad identities
-    /// it needs are reported as missing links on the terminals that need them, rather than being
-    /// invented. The bench contact map is untouched — a displaced lead must stay visible even
-    /// after the board exists.
-    pub fn add_board_from_sheet(&self) -> Result<Preview, Error> {
-        let sheet = self
-            .first_under("electronics/", ".kicad_sch")
-            .ok_or_else(|| Error::Unsupported {
-                what: "add board from sheet".to_owned(),
-                reason: "this revision has no accepted sheet to start from".to_owned(),
-            })?;
-        if self.first_under("electronics/", ".kicad_pcb").is_some() {
+    /// A family whose writer is a discipline's installed writer is writable only once that
+    /// writer is installed; a family nothing in this build writes is never writable. Either way
+    /// the refusal names the family and why its files stay exactly as they are.
+    pub fn writer_of(&self, family: &str) -> Result<FamilyWriter, Error> {
+        if !self
+            .registry
+            .families()
+            .iter()
+            .any(|known| known.id == family)
+        {
             return Err(Error::Unsupported {
-                what: "add board from sheet".to_owned(),
-                reason: "this revision already carries a board".to_owned(),
+                what: family.to_owned(),
+                reason: "no such source family is registered".to_owned(),
             });
         }
-        let board = sheet.replace(".kicad_sch", ".kicad_pcb");
-        let mut findings = self.check(None)?.findings;
-        if let Err(blocked) = self.review.adoptable(dependencies::Phase::Custom) {
-            for one in blocked {
-                findings.push(Finding::plain(
-                    "board.custom-review.blocked",
-                    crate::check::Severity::Error,
-                    Vec::new(),
-                    &one.to_string(),
-                ));
-            }
-        }
-        let targets = vec![
-            ObjectRef::source(&self.project, &sheet)?,
-            ObjectRef::new(
-                self.project.clone(),
-                Vec::new(),
-                Discipline::Electronics,
-                ObjectKey::Source {
-                    path: board.clone(),
-                },
-            )?,
-        ];
-        let mut sources = vec![sheet.clone(), board.clone()];
-        if let Some(contacts) = self.first_under("bench/", "contacts.csv") {
-            findings.push(Finding::plain(
-                "board.bench-map.passed",
-                crate::check::Severity::Note,
-                Vec::new(),
-                &format!("{contacts} is retained as the earlier physical implementation"),
-            ));
-        }
-        sources.sort();
-        sources.dedup();
-        let stale = self.stale_for(&sources.iter().cloned().collect());
-        let token = self.next_token.get();
-        self.next_token.set(token + 1);
-        self.pending.borrow_mut().insert(
-            token,
-            PendingEdit {
-                edit: Edit::Batch(Vec::new()),
-                generation: self.generation,
-                bytes: BTreeMap::new(),
-                base: self
-                    .staged
-                    .get(&sheet)
-                    .map(|staged| BTreeMap::from([(sheet.clone(), staged.digest.clone())]))
-                    .unwrap_or_default(),
-                targets: targets.clone(),
-                stale: stale.clone(),
-            },
-        );
-        Ok(Preview {
-            base: self.base.clone(),
-            generation: self.generation,
-            token,
-            changes: targets
-                .iter()
-                .map(|object| Change {
-                    object: object.clone(),
-                    field: "board",
-                    from: None,
-                    to: None,
+        match sources::family_writer(family) {
+            Some(FamilyWriter::Installed(discipline))
+                if !self.writers.contains_key(&discipline) =>
+            {
+                Err(Error::Unsupported {
+                    what: family.to_owned(),
+                    reason: format!(
+                        "{family} is written by the installed {discipline} writer and none is \
+                         installed in this session, so its files are read-only"
+                    ),
                 })
-                .collect(),
-            targets,
-            sources,
-            stale,
-            findings,
-            conflicts: Vec::new(),
-        })
+            }
+            Some(writer) => Ok(writer),
+            None => Err(Error::Unsupported {
+                what: family.to_owned(),
+                reason: format!(
+                    "nothing in this build writes {family}, so its files are read-only and kept \
+                     exactly as they are"
+                ),
+            }),
+        }
+    }
+
+    /// Refuse new bytes for `path` unless one of `by` is the writer registered for its family,
+    /// or, for a path no family claims, the installed writer of the path's own discipline.
+    fn may_write(&self, path: &str, by: &[FamilyWriter]) -> Result<(), Error> {
+        let what = || format!("an edit of {path}");
+        match self.registry.family_of(path) {
+            Some(family) => {
+                let registered = self.writer_of(family).map_err(|why| match why {
+                    Error::Unsupported { reason, .. } => Error::Unsupported {
+                        what: what(),
+                        reason,
+                    },
+                    other => other,
+                })?;
+                if by.contains(&registered) {
+                    Ok(())
+                } else {
+                    Err(Error::Unsupported {
+                        what: what(),
+                        reason: format!(
+                            "{family} is written by {registered}, which this edit does not use"
+                        ),
+                    })
+                }
+            }
+            None => match crate::objects::discipline_of(path) {
+                Some(discipline) if by.contains(&FamilyWriter::Installed(discipline)) => Ok(()),
+                discipline => Err(Error::Unsupported {
+                    what: what(),
+                    reason: format!(
+                        "{path} belongs to no known source family, and only an installed {} \
+                         writer this edit uses may change an unfamiliar file there",
+                        discipline.map_or("discipline".to_owned(), |d| d.to_string())
+                    ),
+                }),
+            },
+        }
+    }
+
+    /// The refusal for an edit no installed writer can write, naming the families that stay
+    /// read-only.
+    fn unwritten(&self, edit: &Edit, disciplines: &BTreeSet<Discipline>) -> Error {
+        let families: Vec<&'static str> = self
+            .registry
+            .families()
+            .iter()
+            .filter(|family| {
+                matches!(
+                    sources::family_writer(family.id),
+                    Some(FamilyWriter::Installed(d)) if disciplines.contains(&d)
+                )
+            })
+            .map(|family| family.id)
+            .collect();
+        Error::Unsupported {
+            what: format!("a {} edit", edit.field()),
+            reason: format!(
+                "no writer is installed for {} in this session, so {} stay read-only",
+                disciplines
+                    .iter()
+                    .map(|d| d.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" or "),
+                if families.is_empty() {
+                    "its files".to_owned()
+                } else {
+                    families.join(", ")
+                }
+            ),
+        }
     }
 
     /// Stage the pending bytes and publish one guarded journal edit.
@@ -689,6 +707,7 @@ impl Session {
         })?;
         for (name, bytes) in written.bytes {
             let path = format!("{prefix}{name}");
+            self.may_write(&path, &[FamilyWriter::Native("sheet")])?;
             let role = self.registry.role_of(&path);
             out.insert(path, Staged::new(bytes, role));
         }
@@ -722,12 +741,14 @@ impl Session {
                     None => selections.push(selection.clone()),
                 }
                 let bytes = sources::write_model_selections(&selections)?;
+                self.may_write(&path, &[FamilyWriter::Native("model")])?;
                 out.insert(path, Staged::new(bytes, Role::Source));
                 Ok(())
             }
             Edit::Dependency(change) => {
                 let decisions = self.compose_decisions(change)?;
                 for (path, bytes) in decisions {
+                    self.may_write(&path, &[FamilyWriter::Native("dependency")])?;
                     out.insert(path, Staged::new(bytes, Role::Source));
                 }
                 Ok(())
@@ -742,16 +763,29 @@ impl Session {
             }
             // Every other variant carries a discipline's own typed change. The discipline owns the
             // transformation of its own source and registers it with
-            // [`Session::install_writer`]; with no writer installed no byte is restaged, because
-            // the session will not claim a source changed when it cannot say how. The edit is
-            // still published and still reports every object it affects, so the view shows the
-            // change and the Inspector names the editor that owns it.
+            // [`Session::install_writer`]. With no writer installed the edit is refused, naming
+            // the families that stay read-only: the session will not claim a source changed when
+            // it cannot say how, and will not publish an edit that changes no byte.
             other => {
-                for discipline in other.disciplines() {
-                    let Some(writer) = self.writers.get(&discipline) else {
-                        continue;
-                    };
+                let disciplines = other.disciplines();
+                let installed: Vec<Discipline> = disciplines
+                    .iter()
+                    .copied()
+                    .filter(|discipline| self.writers.contains_key(discipline))
+                    .collect();
+                if installed.is_empty() {
+                    return Err(self.unwritten(other, &disciplines));
+                }
+                // Any installed writer of a discipline this edit spans may produce the bytes of
+                // a family registered to one of those disciplines, and nothing else.
+                let allowed: Vec<FamilyWriter> = installed
+                    .iter()
+                    .map(|discipline| FamilyWriter::Installed(*discipline))
+                    .collect();
+                for discipline in &installed {
+                    let writer = self.writers[discipline];
                     for (path, bytes) in writer(other, &self.staged)? {
+                        self.may_write(&path, &allowed)?;
                         let role = self.registry.role_of(&path);
                         out.insert(path, Staged::new(bytes, role));
                     }
@@ -790,7 +824,7 @@ impl Session {
         out.insert(inventory_path, inventory.to_json()?.into_bytes());
         out.insert(
             "requirements/decisions.json".to_owned(),
-            decisions_json(&review)?,
+            review.decisions_document()?,
         );
         Ok(out)
     }
@@ -909,49 +943,6 @@ impl Session {
             )
         }
     }
-}
-
-/// The decisions document: one entry per recorded decision, with its obligations and evidence.
-///
-/// Evidence travels as the display form of each [`ObjectRef`], which is a durable identity and
-/// never a path, so the document carries no machine-local information.
-fn decisions_json(review: &dependencies::Review) -> Result<Vec<u8>, Error> {
-    let mut entries = Vec::new();
-    for item in review.items() {
-        let Some(decision) = review.decision(item) else {
-            continue;
-        };
-        let obligations: Vec<serde_json::Value> = decision
-            .obligations
-            .iter()
-            .map(|obligation| {
-                serde_json::json!({
-                    "kind": obligation.kind.id(),
-                    "covers": obligation.covers,
-                    "text": obligation.text,
-                })
-            })
-            .collect();
-        entries.push(serde_json::json!({
-            "item": decision.item,
-            "accepted": decision.accepted,
-            "recorded_by": decision.recorded_by,
-            "obligations": obligations,
-            "evidence": decision
-                .evidence
-                .iter()
-                .map(ObjectRef::to_string)
-                .collect::<Vec<_>>(),
-        }));
-    }
-    let document = serde_json::json!({
-        "schema": "ailuros.decisions/1",
-        "decisions": entries,
-    });
-    let mut text =
-        serde_json::to_string_pretty(&document).map_err(|error| Error::Io(error.to_string()))?;
-    text.push('\n');
-    Ok(text.into_bytes())
 }
 
 /// Gather every KiCad edit in the tree, in order.

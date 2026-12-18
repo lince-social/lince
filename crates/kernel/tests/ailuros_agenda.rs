@@ -108,7 +108,11 @@ fn timed_light(on_ns: Time, off_ns: Time, starts_on: bool) -> Checked {
 fn lamp(on_ns: Time, off_ns: Time, starts_on: bool) -> (Activity, PortId, End) {
     let mut a = Activity::new("Hall lamp", 64);
     let node = a
-        .add("lamp-01", LAMP, Arc::new(timed_light(on_ns, off_ns, starts_on)))
+        .add(
+            "lamp-01",
+            LAMP,
+            Arc::new(timed_light(on_ns, off_ns, starts_on)),
+        )
         .expect("add the lamp");
     let power = a.end(node, "enabled").expect("enabled");
     let light = a.end(node, "light").expect("light");
@@ -141,7 +145,11 @@ fn queued_run() -> (Activity, PortId, End) {
 fn a_queued_input_at_the_deadline_precedes_the_edge_and_leaves_the_lamp_dark() {
     let (mut a, _, light) = queued_run();
     assert_eq!(a.now(), 0, "queueing an input advances nothing");
-    assert_eq!(a.next_due(), Some(SECOND), "the on edge is still due at 1 s");
+    assert_eq!(
+        a.next_due(),
+        Some(SECOND),
+        "the on edge is still due at 1 s"
+    );
     assert_eq!(
         a.generations(),
         Generations {
@@ -248,7 +256,11 @@ fn step_one_advance_and_a_replayed_checkpoint_agree_on_that_order() {
 
         assert_eq!(events(&batched), expected, "the order the Record requires");
         assert_eq!(events(&stepped), events(&batched), "step and one advance");
-        assert_eq!(events(&replayed), events(&batched), "replay and one advance");
+        assert_eq!(
+            events(&replayed),
+            events(&batched),
+            "replay and one advance"
+        );
         assert_eq!(events(&replayed), once, "the replay repeats its own run");
         assert_eq!(replayed.state_hash(), hash);
         assert_eq!(stepped.state_hash(), batched.state_hash());
@@ -379,7 +391,8 @@ fn cutting_power_cancels_the_next_edge_and_re_enabling_starts_a_full_interval() 
 
     // Restore power at 900 ms: a new on interval, at its full length.
     a.run_to(900_000_000);
-    a.set_input(power, Value::Bool(true)).expect("power on again");
+    a.set_input(power, Value::Bool(true))
+        .expect("power on again");
     a.run_to(900_000_000);
     assert_eq!(a.value(light), Some(Value::Bool(true)));
     assert_eq!(
@@ -562,7 +575,8 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
         let power = a.end(node, "enabled").expect("enabled");
         let light = a.end(node, "light").expect("light");
         let port = a.expose(power, &format!("enabled-{i:03}")).expect("expose");
-        a.expose(light, &format!("light-{i:03}")).expect("subscribe");
+        a.expose(light, &format!("light-{i:03}"))
+            .expect("subscribe");
         a.set_input(port, Value::Bool(true)).expect("power on");
         copies.push((port, light));
     }
@@ -602,7 +616,11 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
     a.run_to(2_000_000_000);
     let now = lights(&a);
     assert!(!now[CUT]);
-    assert_eq!(now.iter().filter(|&&on| on).count(), 255, "the rest on at 2 s");
+    assert_eq!(
+        now.iter().filter(|&&on| on).count(),
+        255,
+        "the rest on at 2 s"
+    );
 
     // Restore power at 2.1 s: a new on interval at its full length, so the next off edge is at
     // 2.6 s, while the others turn off at 2.5 s and on at 3 s.
@@ -625,6 +643,9 @@ fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
     assert!(!now[CUT]);
     assert_eq!(now.iter().filter(|&&on| on).count(), 255);
     a.run_to(3_100_000_000);
-    assert!(lights(&a).iter().all(|&on| on), "back on 500 ms after 2.6 s");
+    assert!(
+        lights(&a).iter().all(|&on| on),
+        "back on 500 ms after 2.6 s"
+    );
     assert_eq!(a.generations().cancelled, 1);
 }

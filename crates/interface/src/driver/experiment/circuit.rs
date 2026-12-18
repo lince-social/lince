@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 
 use lince_ecad::prototype::Prototype;
 use lince_ecad::{Design, Document, Pin, Role};
+#[cfg(test)]
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
 use lince_network_instruments::diagnosis::{self, Circuit, Class, PartModel, Severity};
 use lince_network_instruments::experiment::Revision;
@@ -84,7 +85,7 @@ impl Mapping {
     /// An element is one part, so any terminal of that part answers. The stored pin is the
     /// element's `a` end; the lookup matches on the occurrence, which is what makes both ends of
     /// a two-lead part resolve to the same element.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn element_of(&self, pin: Pin) -> Option<ElementId> {
         self.elements
             .iter()
@@ -97,7 +98,7 @@ impl Mapping {
     }
 
     /// Every compiled terminal, in identity order.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn terminals(&self) -> impl Iterator<Item = (Pin, Node)> + '_ {
         self.nodes.iter().map(|(&p, &n)| (p, n))
     }
@@ -457,7 +458,8 @@ fn authored(
 /// An error-severity wiring finding is refused here and names the original pins, which is how an
 /// open return, a missing reference or conflicting sources are explained before anything runs. A
 /// warning — a dangling end, a floating net, a source whose return the experiment supplies — is
-/// not an error and is available from [`diagnose`].
+/// not an error and is available from [`diagnose`]; so is a group with no reference that reaches a
+/// connector, whose return the experiment's instrument supplies there ([`open_at_a_port`]).
 pub fn compile(
     document: &Document,
     which: Which,
@@ -470,6 +472,7 @@ pub fn compile(
     let refused: Vec<String> = findings
         .iter()
         .filter(|f| f.class() == Class::Wiring && f.severity() == Severity::Error)
+        .filter(|f| !open_at_a_port(design, &a, f))
         .map(|f| finding_text(design, &a, f))
         .collect();
     if !refused.is_empty() {
@@ -507,8 +510,30 @@ pub fn compile(
     Ok((a.revision, a.mapping, unsupported))
 }
 
-/// Every finding of the selected implementation, in words, each linked to its terminals.
-#[allow(dead_code, reason = "no caller yet, not even a test")]
+/// Whether `f` is a group with no reference of its own that reaches a connector.
+///
+/// A connector is where the experiment attaches its instruments, so such a group's return is the
+/// experiment's to supply: a bench jumper moved to the wrong row strands `VIN`'s side of the
+/// divider this way, and the builder must still be able to probe it to find the break. It is not
+/// refused at compile; the experiment's own check refuses it if nothing closes it, and
+/// [`diagnose`] names it either way. A group that reaches no connector cannot be closed by any
+/// instrument and is refused.
+fn open_at_a_port(design: &Design, a: &Authored, f: &diagnosis::Finding) -> bool {
+    matches!(f.kind, diagnosis::Kind::MissingReference)
+        && f.nets.iter().any(|&node| {
+            a.mapping.pins_of(node).iter().any(|pin| {
+                design.instances.get(&pin.instance).is_some_and(|i| {
+                    design
+                        .parts
+                        .get(&i.part)
+                        .is_some_and(|p| declared(&p.symbol, i.value()) == Declared::Terminals)
+                })
+            })
+        })
+}
+
+/// Every finding of the selected implementation, in words, each linked to its terminals: the
+/// experiment view's `Circuit findings`.
 pub fn diagnose(
     document: &Document,
     which: Which,
@@ -593,7 +618,7 @@ pub struct Instrumented {
 impl Instrumented {
     /// How many times `element` appears in the circuit. A loaded probe must read 1, however many
     /// displays are open on it.
-    #[allow(dead_code, reason = "only tests use it; no caller yet")]
+    #[cfg(test)]
     pub fn occurrences(&self, element: ElementId) -> usize {
         self.circuit
             .elements
@@ -792,7 +817,7 @@ pub fn passive_subcircuit(
 /// Both consumers are fed from one compilation; this is the check that says so. It parses the
 /// text with the reviewed `spice-passive/1` reader, lowers it onto the same external nodes and
 /// compares the resulting elements with the compiled ones by terminals and model.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn same_circuit(
     circuit: &Revision,
     mapping: &Mapping,

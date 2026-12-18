@@ -133,6 +133,7 @@ pub struct Mapping {
     highest: Option<i64>,
     captures: BTreeMap<i64, Timing>,
     reset_seen: bool,
+    resets: u64,
 }
 
 impl Mapping {
@@ -155,6 +156,7 @@ impl Mapping {
             highest: None,
             captures: BTreeMap::new(),
             reset_seen: false,
+            resets: 0,
         }
     }
 
@@ -187,6 +189,12 @@ impl Mapping {
         self.highest = None;
         self.captures.clear();
         self.reset_seen = true;
+        self.resets = self.resets.saturating_add(1);
+    }
+
+    /// How many times the fit was restarted, so a caller can tell which arrival restarted it.
+    pub fn resets(&self) -> u64 {
+        self.resets
     }
 
     /// Folds one arrival into the fit and returns the capture instant it implies. Does not
@@ -294,10 +302,177 @@ impl Mapping {
     }
 }
 
+/// What the receiver puts beside one reading it accepted on `/ailuros/readings`. Receiver
+/// metadata: not signed, not sent and no part of the request format.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Received {
+    pub order: Order,
+    pub timing: Timing,
+    /// This arrival found the device clock behind one already seen and restarted the fit.
+    pub clock_reset: bool,
+}
+
+impl Received {
+    /// Why the reading may not feed a control decision whatever its age, or `None`.
+    pub fn unusable_for_control(&self) -> Option<&'static str> {
+        if self.clock_reset {
+            Some(
+                "unusable for control: the device clock went backwards, so its mapping into the \
+                 receiver's clock was restarted",
+            )
+        } else if self.order == Order::Reversed {
+            Some("unusable for control: its sequence is below one already received")
+        } else {
+            None
+        }
+    }
+
+    /// Whether a consumer whose freshness limit is `limit_ns` may use the reading at `now_ns`:
+    /// the whole estimated age interval must lie within the limit, not only its midpoint.
+    pub fn fresh_for(&self, now_ns: u64, limit_ns: u64) -> Result<(), String> {
+        if let Some(reason) = self.unusable_for_control() {
+            return Err(reason.into());
+        }
+        let oldest = self.timing.oldest_age_ns(now_ns);
+        if oldest > limit_ns {
+            return Err(format!(
+                "unusable for control: the reading may be {} ms old (± {} ms) and the limit is {} ms",
+                oldest / 1_000_000,
+                self.timing.error_ns / 1_000_000,
+                limit_ns / 1_000_000
+            ));
+        }
+        Ok(())
+    }
+
+    /// The receiver's record of the reading, kept beside it in the fact payload.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "order": match self.order {
+                Order::Advanced => "advanced",
+                Order::Repeated => "repeated",
+                Order::Reversed => "reversed",
+            },
+            "device_ns": self.timing.device_ns,
+            "captured_ns": self.timing.monotonic_ns,
+            "offset_ns": self.timing.offset_ns,
+            "drift_ppm": self.timing.drift_ppm,
+            "error_ns": self.timing.error_ns,
+            "control": self.unusable_for_control(),
+        })
+    }
+}
+
+/// The receiver's monotonic clock and one [`Mapping`] per enrolled endpoint, held for the
+/// engine's life. A new key epoch starts a new mapping, because the device restarts its
+/// sequence with it.
+pub struct Receiver {
+    origin: std::time::Instant,
+    endpoints: std::sync::Mutex<BTreeMap<String, (i64, Mapping)>>,
+}
+
+impl Default for Receiver {
+    fn default() -> Self {
+        Self {
+            origin: std::time::Instant::now(),
+            endpoints: std::sync::Mutex::new(BTreeMap::new()),
+        }
+    }
+}
+
+impl Receiver {
+    /// The receiver's monotonic clock, nanoseconds. Under a deterministic execution (a
+    /// simulation or a test) it is that execution's clock, so a replayed run maps the same way.
+    pub fn now_ns(&self) -> u64 {
+        match nucleus::execution::current() {
+            Some(execution) => {
+                u64::try_from(execution.now().timestamp_millis()).unwrap_or(0).saturating_mul(1_000_000)
+            }
+            None => u64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(u64::MAX),
+        }
+    }
+
+    /// Map one arrival of `endpoint`'s reading `sequence`, stamped `issued_at` Unix seconds,
+    /// into the receiver's clock now.
+    pub fn receive(&self, endpoint: &str, epoch: i64, sequence: i64, issued_at: i64) -> Received {
+        let arrival_ns = self.now_ns();
+        let device_ns = u64::try_from(issued_at)
+            .unwrap_or(0)
+            .saturating_mul(Mapping::READINGS_QUANTUM_NS);
+        let mut endpoints = self
+            .endpoints
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = endpoints
+            .entry(endpoint.to_owned())
+            .or_insert_with(|| (epoch, Mapping::readings()));
+        if entry.0 != epoch {
+            *entry = (epoch, Mapping::readings());
+        }
+        let before = entry.1.resets();
+        let (order, timing) = entry.1.capture(sequence, device_ns, arrival_ns);
+        Received {
+            order,
+            timing,
+            clock_reset: entry.1.resets() > before,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// One receiver, its own clock under a deterministic execution: a key epoch starts a fresh
+    /// mapping, a backwards stamp is named as a clock reset for that arrival only, and a repeat
+    /// keeps the capture recorded for it.
+    #[test]
+    fn the_receiver_keeps_one_mapping_per_endpoint_and_names_the_arrival_that_reset_it() {
+        let clock = nucleus::execution::Execution::new([3; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let receiver = Receiver::default();
+            assert_eq!(receiver.now_ns(), 1_900_000_000_250 * 1_000_000);
+            let first = receiver.receive("a", 1, 1, 1_900_000_000);
+            assert_eq!(first.order, Order::Advanced);
+            assert_eq!(first.timing.offset_ns, 250_000_000);
+            assert_eq!(first.timing.error_ns, 500_000_000);
+            assert_eq!(first.unusable_for_control(), None);
+            assert!(
+                first
+                    .fresh_for(receiver.now_ns(), 100_000_000)
+                    .unwrap_err()
+                    .contains("the limit is 100 ms")
+            );
+            first.fresh_for(receiver.now_ns(), 1_000_000_000).unwrap();
+
+            clock.set_time(1_900_000_002_250).unwrap();
+            let repeat = receiver.receive("a", 1, 1, 1_900_000_000);
+            assert_eq!(repeat.order, Order::Repeated);
+            assert_eq!(repeat.timing, first.timing, "a repeat keeps its capture time");
+            clock.set_time(1_900_000_004_250).unwrap();
+            let back = receiver.receive("a", 1, 2, 1_899_999_990);
+            assert!(back.clock_reset);
+            assert!(back.unusable_for_control().unwrap().contains("went backwards"));
+            clock.set_time(1_900_000_006_250).unwrap();
+            let next = receiver.receive("a", 1, 3, 1_899_999_992);
+            assert!(!next.clock_reset, "only the arrival that reset the fit is marked");
+            let again = receiver.receive("a", 1, 2, 1_899_999_992);
+            assert_eq!(again.order, Order::Repeated, "sequence 2 was recorded after the reset");
+            let lower = receiver.receive("a", 1, 1, 1_899_999_992);
+            assert_eq!(lower.order, Order::Reversed);
+            assert!(lower.unusable_for_control().unwrap().contains("sequence"));
+
+            // A new key epoch restarts the sequence with a fresh fit, which is not a reset.
+            let epoch = receiver.receive("a", 2, 1, 1_900_000_006);
+            assert_eq!(epoch.order, Order::Advanced);
+            assert!(!epoch.clock_reset);
+            // Another endpoint has its own mapping.
+            assert_eq!(receiver.receive("b", 1, 1, 1_900_000_006).order, Order::Advanced);
+            assert_eq!(epoch.json()["control"], json!(null));
+            assert_eq!(back.json()["order"], json!("advanced"));
+        });
+    }
 
     #[test]
     fn receiver_settings_default_disabled_and_refuse_unknown_or_unusable_options() {

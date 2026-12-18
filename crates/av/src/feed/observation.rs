@@ -654,25 +654,60 @@ impl LensCalibration {
 }
 
 /// A mounting pose, which stays with the observed installation: the frame from 05, not the
-/// camera. `transform` is camera-to-base, row-major, metres; `checked_against` holds the
-/// independent reference points it was verified at after the last exchange.
+/// camera. `transform` is camera-to-base, row-major, metres; `checked_against` holds the surveyed
+/// base-frame positions of the independent reference points it was last verified at, and
+/// `worst_m` the largest distance one of them landed from its survey.
 ///
 /// **No spatial observation is supplied until the new camera-to-base pose is verified**:
-/// [`supplies_spatial`](MountPose::supplies_spatial) is false while `checked_against` is empty.
+/// [`supplies_spatial`](MountPose::supplies_spatial) is false until [`verify`](MountPose::verify)
+/// has carried at least three non-collinear observed points through the transform onto their
+/// surveyed positions within tolerance.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MountPose {
     pub installation: String,
     pub transform: [[f64; 4]; 4],
     pub checked_against: Vec<[f64; 3]>,
+    pub worst_m: Option<f64>,
+}
+
+/// One independent reference point: where it was surveyed in the base frame and where the camera
+/// observed it, in the camera frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReferencePoint {
+    pub base: [f64; 3],
+    pub observed: [f64; 3],
+}
+
+fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn norm(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 impl MountPose {
+    /// Reference points a verification needs: three non-collinear points fix all six degrees of
+    /// freedom of a rigid pose.
+    pub const MIN_POINTS: usize = 3;
+    /// The least area, in square metres, three points must span to count as non-collinear.
+    pub const MIN_SPAN_M2: f64 = 1e-6;
+
     /// A pose that has not been checked yet: it supplies no spatial observation.
     pub fn unchecked(installation: &str, transform: [[f64; 4]; 4]) -> MountPose {
         MountPose {
             installation: installation.into(),
             transform,
             checked_against: Vec::new(),
+            worst_m: None,
         }
     }
 
@@ -681,20 +716,84 @@ impl MountPose {
         self.installation == installation
     }
 
-    /// Whether spatial observations may be supplied through this pose. False until independent
-    /// reference points have been checked against it.
+    /// Whether spatial observations may be supplied through this pose. False until the pose has
+    /// been verified at independent reference points.
     pub fn supplies_spatial(&self) -> bool {
-        !self.checked_against.is_empty()
+        self.checked_against.len() >= Self::MIN_POINTS && self.worst_m.is_some()
     }
 
-    /// Records a checked reference point.
-    pub fn checked_at(&mut self, point: [f64; 3]) {
-        self.checked_against.push(point);
+    /// Carries `point`, in the camera frame, into the base frame.
+    pub fn to_base(&self, point: [f64; 3]) -> [f64; 3] {
+        let t = &self.transform;
+        std::array::from_fn(|row| {
+            t[row][0] * point[0] + t[row][1] * point[1] + t[row][2] * point[2] + t[row][3]
+        })
+    }
+
+    /// Verifies the camera-to-base pose at independent reference points. The transform must be
+    /// rigid, the points at least [`MIN_POINTS`](Self::MIN_POINTS) and not collinear, and every
+    /// observed point carried through the transform must land within `tolerance_m` of its
+    /// survey. A failed verification leaves the pose unverified and names the point that failed.
+    pub fn verify(&mut self, points: &[ReferencePoint], tolerance_m: f64) -> Result<f64, String> {
+        self.invalidate();
+        if !tolerance_m.is_finite() || tolerance_m <= 0.0 {
+            return Err("A pose check needs a positive tolerance".into());
+        }
+        let t = &self.transform;
+        if t[3] != [0.0, 0.0, 0.0, 1.0] || t.iter().flatten().any(|value| !value.is_finite()) {
+            return Err("The camera-to-base pose is not a rigid transform".into());
+        }
+        for a in 0..3 {
+            for b in 0..3 {
+                let dot: f64 = (0..3).map(|k| t[k][a] * t[k][b]).sum();
+                if (dot - if a == b { 1.0 } else { 0.0 }).abs() > 1e-6 {
+                    return Err("The camera-to-base pose is not a rigid transform".into());
+                }
+            }
+        }
+        if points.len() < Self::MIN_POINTS {
+            return Err(format!(
+                "A pose check needs at least {} independent reference points; {} were measured",
+                Self::MIN_POINTS,
+                points.len()
+            ));
+        }
+        let spans = points.iter().enumerate().any(|(i, a)| {
+            points.iter().enumerate().skip(i + 1).any(|(j, b)| {
+                points.iter().skip(j + 1).any(|c| {
+                    norm(cross(minus(b.base, a.base), minus(c.base, a.base))) / 2.0
+                        > Self::MIN_SPAN_M2
+                })
+            })
+        });
+        if !spans {
+            return Err(
+                "The reference points are collinear, so they cannot fix the rotation about their line"
+                    .into(),
+            );
+        }
+        let mut worst: f64 = 0.0;
+        for (index, point) in points.iter().enumerate() {
+            let miss = norm(minus(self.to_base(point.observed), point.base));
+            if !miss.is_finite() || miss > tolerance_m {
+                return Err(format!(
+                    "Reference point {} lands {:.1} mm from its surveyed position; the limit is {:.1} mm",
+                    index + 1,
+                    miss * 1000.0,
+                    tolerance_m * 1000.0
+                ));
+            }
+            worst = worst.max(miss);
+        }
+        self.checked_against = points.iter().map(|point| point.base).collect();
+        self.worst_m = Some(worst);
+        Ok(worst)
     }
 
     /// Drops every check: the pose must be verified again before spatial observations resume.
     pub fn invalidate(&mut self) {
         self.checked_against.clear();
+        self.worst_m = None;
     }
 }
 

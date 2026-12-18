@@ -2,6 +2,7 @@
 //! All component parameters use SI. Positive branch current flows from a to b.
 pub mod ac;
 pub mod coupled;
+pub mod devices;
 pub mod domains;
 pub mod electrothermal;
 pub mod equivalent;
@@ -58,6 +59,16 @@ pub enum Model {
     Heat {
         source: ElementId,
     },
+    /// A current-controlled current source: `gain` times the current through the element
+    /// `source` of the same group, carried through this element from a to b. It reads that
+    /// current and draws nothing from the source's terminals. Any element but a heat or another
+    /// controlled source can control it; the controlling current is the one [`Group::amps`]
+    /// reports, positive from the source's a to its b. Two diodes and two of these are the
+    /// Ebers–Moll transistor of [`devices`].
+    Controlled {
+        source: ElementId,
+        gain: f64,
+    },
 }
 
 impl Model {
@@ -83,7 +94,40 @@ impl Model {
                 on_ohms, off_ohms, ..
             } => positive(on_ohms) && positive(off_ohms) && off_ohms >= on_ohms,
             Self::Heat { .. } => true,
+            Self::Controlled { gain, .. } => gain.is_finite(),
         }
+    }
+    /// The current (A, from a to b) a non-branch element carries at the voltage `v` across it,
+    /// and its derivative with respect to `v`; `None` for a branch element, whose current is an
+    /// unknown of its own, and for a heat or controlled element, which cannot control another.
+    pub(crate) fn conduction(self, v: f64) -> Option<(f64, f64)> {
+        match self {
+            Self::Resistor { ohms } => Some((v / ohms, 1. / ohms)),
+            Self::Switch {
+                closed,
+                on_ohms,
+                off_ohms,
+            } => {
+                let ohms = if closed { on_ohms } else { off_ohms };
+                Some((v / ohms, 1. / ohms))
+            }
+            Self::Diode {
+                saturation_amps,
+                thermal_volts,
+            } => {
+                let z = v / thermal_volts;
+                Some((
+                    saturation_amps * z.exp_m1(),
+                    saturation_amps / thermal_volts * z.exp(),
+                ))
+            }
+            Self::Current { amps } => Some((amps, 0.)),
+            _ => None,
+        }
+    }
+    /// Whether the element may control a [`Model::Controlled`] source.
+    fn controls(self) -> bool {
+        self.branch() || self.conduction(0.).is_some()
     }
     /// The element's electrical loss (W) at the voltage `v` across it, and its derivative with
     /// respect to `v`; `None` for an element without a loss (sources, storage, heat).
@@ -204,6 +248,14 @@ pub fn groups(
             linked.entry(i).or_default().push(j);
             linked.entry(j).or_default().push(i);
         }
+        if let Model::Controlled { source, .. } = e.model {
+            let &j = index.get(&source).ok_or(Error::UnknownPort)?;
+            if !elements[j].model.controls() {
+                return Err(Error::InvalidModel);
+            }
+            linked.entry(i).or_default().push(j);
+            linked.entry(j).or_default().push(i);
+        }
     }
     let mut refs = references.iter().copied().collect::<BTreeSet<_>>();
     if refs.len() != references.len() || refs.iter().any(|r| !nets.contains_key(r)) {
@@ -266,6 +318,8 @@ pub struct State {
     x: Vec<f64>,
     equilibrium: Option<Vec<f64>>,
     asleep: bool,
+    /// The step a request ended inside, kept whole for the next request.
+    pending: Option<step::Pending>,
 }
 pub struct Group {
     state: State,
@@ -337,6 +391,30 @@ impl Group {
                     }
                 }
             }
+            // A controlled source's rows depend on what its controller's current depends on:
+            // the controller's branch unknown, or its two terminals.
+            if let Model::Controlled { source, .. } = e.model {
+                let k = ports
+                    .iter()
+                    .position(|q| q.id == source)
+                    .ok_or(Error::UnknownPort)?;
+                if !parts[k].model.controls() {
+                    return Err(Error::InvalidModel);
+                }
+                let q = ports[k];
+                let sensed: Vec<usize> = match q.branch {
+                    Some(branch) => vec![branch],
+                    None => [q.a, q.b].into_iter().flatten().collect(),
+                };
+                for i in [p.a, p.b].into_iter().flatten() {
+                    for &j in &sensed {
+                        if i != j {
+                            graph[i].insert(j);
+                            graph[j].insert(i);
+                        }
+                    }
+                }
+            }
         }
         let plan = Plan::new(graph);
         let mut state = State {
@@ -352,6 +430,7 @@ impl Group {
             x: vec![0.; n],
             equilibrium: None,
             asleep: false,
+            pending: None,
         };
         let initial = state
             .models
@@ -415,6 +494,14 @@ impl Group {
             + s.models.capacity() * size_of::<Model>()
             + (s.x.capacity() + s.equilibrium.as_ref().map_or(0, Vec::capacity)) * size_of::<f64>()
     }
+    /// Whether `model` would move a controlled source to another controller: the solve plan
+    /// was built for the first one, so only the gain may change.
+    fn rewires(model: Model, present: Model) -> bool {
+        matches!(
+            (model, present),
+            (Model::Controlled { source: a, .. }, Model::Controlled { source: b, .. }) if a != b
+        )
+    }
     fn port(&self, id: ElementId) -> Result<usize, Error> {
         self.state
             .ports
@@ -448,6 +535,9 @@ impl Group {
                 .map(|(loss, _)| loss)
                 .ok_or(Error::InvalidModel);
         }
+        if let Model::Controlled { source, gain } = self.state.models[i] {
+            return Ok(gain * self.amps(source)?);
+        }
         Ok(match self.state.models[i] {
             Model::Resistor { ohms } => v / ohms,
             Model::Current { amps } => amps,
@@ -473,6 +563,7 @@ impl Group {
         if !model.valid()
             || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
             || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
+            || Self::rewires(model, self.state.models[i])
         {
             return Err(Error::InvalidModel);
         }
@@ -503,6 +594,7 @@ impl Group {
         if !model.valid()
             || std::mem::discriminant(&model) != std::mem::discriminant(&self.state.models[i])
             || (matches!(model, Model::Heat { .. }) && model != self.state.models[i])
+            || Self::rewires(model, self.state.models[i])
         {
             return Err(Error::InvalidModel);
         }
@@ -585,6 +677,12 @@ impl Group {
                 return Err(Error::BatchRejected {
                     element: id,
                     reason: "a heat source may not be rebound",
+                });
+            }
+            if Self::rewires(model, s.models[i]) {
+                return Err(Error::BatchRejected {
+                    element: id,
+                    reason: "a controlled source may change its gain, not its controller",
                 });
             }
             s.models[i] = model;
@@ -674,6 +772,7 @@ impl State {
                     off_ohms,
                 } => (6, on_ohms, off_ohms, u64::from(closed)),
                 Model::Heat { source } => (7, 0., 0., source),
+                Model::Controlled { source, gain } => (8, gain, 0., source),
             };
             put(tag);
             put(a.to_bits());
@@ -683,6 +782,10 @@ impl State {
         put(u64::from(self.equilibrium.is_some()));
         for x in self.x.iter().chain(self.equilibrium.iter().flatten()) {
             put(x.to_bits());
+        }
+        put(u64::from(self.pending.is_some()));
+        if let Some(pending) = &self.pending {
+            pending.fingerprint(&mut put);
         }
         hash
     }

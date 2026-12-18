@@ -108,6 +108,63 @@ impl Providers {
     }
 }
 
+/// Whether the evaluators bundled in this Castle answer `kind`.
+///
+/// [`JobKind::native`] says which kinds need no external tool; it does not say which ones this
+/// Castle can solve. Here they are the circuit kinds only: the operating point and the sampled
+/// run of the mounted experiment view, its As wired against As drawn comparison, and the lamp's
+/// time-domain solve (`lamps`). Mesh, heat, elasticity and motion have solvers in other crates
+/// but no evaluator in this Castle, so the Tools view reports them as not answered rather than
+/// as bundled.
+pub(crate) fn bundled(kind: JobKind) -> bool {
+    matches!(
+        kind,
+        JobKind::NativeDc | JobKind::NativeTransient | JobKind::NativeBench
+    )
+}
+
+/// What a kind needs that no tool supplies: why the bundled evaluators do not answer it.
+fn unanswered(kind: JobKind) -> String {
+    format!(
+        "no provider · the bundled evaluator does not answer {} yet",
+        kind.model()
+    )
+}
+
+/// The availability a row of the Tools view states for `kind`.
+fn state(kind: JobKind, providers: &Providers) -> String {
+    match kind.tool() {
+        None if bundled(kind) => "bundled with Lince · native · self-test not required".to_owned(),
+        None => unanswered(kind),
+        Some(t) => {
+            let provider = providers.get(t);
+            format!(
+                "{t} · provider {} · digest {} · rights {} · last self-test {} · {}",
+                if provider.source.is_some() {
+                    "selected"
+                } else {
+                    "not detected"
+                },
+                provider
+                    .digest
+                    .as_deref()
+                    .map(|d| &d[..d.len().min(12)])
+                    .unwrap_or("unread"),
+                provider.rights.as_deref().unwrap_or("not reviewed"),
+                if provider.self_tested {
+                    "passed"
+                } else {
+                    "never"
+                },
+                providers
+                    .admits(t)
+                    .err()
+                    .unwrap_or_else(|| "available".to_owned())
+            )
+        }
+    }
+}
+
 /// The runner this installation composes.
 ///
 /// `Composed` is handed back whenever the native evaluators can serve something; with no provider
@@ -138,13 +195,18 @@ impl Jobs for Composed {
     fn capabilities(&self) -> Vec<Capability> {
         KINDS
             .into_iter()
-            .map(|kind| match (kind.native(), kind.tool()) {
-                // A native kind is available because the mounted experiment view serves it, not
+            .map(|kind| match (bundled(kind), kind.tool()) {
+                // A bundled kind is available because the mounted experiment view serves it, not
                 // because this runner does.
                 (true, _) => Capability {
                     id: kind.id(),
                     available: true,
                     reason: None,
+                },
+                (false, None) if kind.native() => Capability {
+                    id: kind.id(),
+                    available: false,
+                    reason: Some(unanswered(kind)),
                 },
                 (false, Some(tool)) => match self.providers.admits(tool) {
                     Ok(()) => Capability {
@@ -244,7 +306,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             provider.self_tested = false;
             provider.rights = Some("recorded here, local to this installation".to_owned());
             providers.set(tool, provider);
-            if let Some(shared) = v.shared() {
+            if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
@@ -299,7 +361,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
             }
             provider.self_tested = true;
             providers.set(tool, provider);
-            if let Some(shared) = v.shared() {
+            if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
@@ -324,39 +386,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 .into_iter()
                 .map(|kind| {
                     let tool = kind.tool();
-                    let provider = tool.map(|t| providers.get(t)).unwrap_or_default();
-                    let state = match tool {
-                        None if kind.native() => {
-                            "bundled with Lince · native · self-test not required".to_owned()
-                        }
-                        None => format!(
-                            "no provider · the bundled evaluator does not answer {} yet",
-                            kind.model()
-                        ),
-                        Some(t) => format!(
-                            "{t} · provider {} · digest {} · rights {} · last self-test {} · {}",
-                            if provider.source.is_some() {
-                                "selected"
-                            } else {
-                                "not detected"
-                            },
-                            provider
-                                .digest
-                                .as_deref()
-                                .map(|d| &d[..d.len().min(12)])
-                                .unwrap_or("unread"),
-                            provider.rights.as_deref().unwrap_or("not reviewed"),
-                            if provider.self_tested {
-                                "passed"
-                            } else {
-                                "never"
-                            },
-                            providers
-                                .admits(t)
-                                .err()
-                                .unwrap_or_else(|| "available".to_owned())
-                        ),
-                    };
+                    let state = state(kind, &providers);
                     format!(
                         "{}\u{1f}{} · model {} · outputs {} · {state}",
                         tool.unwrap_or("native"),
@@ -579,7 +609,7 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
                         provider.verified = agreed;
                         provider.self_tested = false;
                         providers.set(tool, provider);
-                        if let Some(shared) = view.shared() {
+                        if let Some(shared) = view.shared(w) {
                             shared.changed(w);
                         }
                         view.say(
@@ -616,4 +646,62 @@ fn verify(w: &mut World, view: &Rc<Castle>, tool: &'static str, source: &str) {
 /// nothing about its publisher, which needs separate evidence.
 fn digest_of(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Tools rows tell the truth about the bundled evaluator: the three circuit kinds the
+    /// Castle solves are bundled, the native kinds it has no evaluator for say so, and an external
+    /// kind names its tool and why it is unavailable.
+    #[test]
+    fn the_tools_rows_name_only_what_the_bundled_evaluator_answers() {
+        let providers = Providers::default();
+        for kind in KINDS {
+            let row = state(kind, &providers);
+            match kind {
+                JobKind::NativeDc | JobKind::NativeTransient | JobKind::NativeBench => {
+                    assert_eq!(row, "bundled with Lince · native · self-test not required")
+                }
+                JobKind::Mesh
+                | JobKind::SteadyHeat
+                | JobKind::TransientHeat
+                | JobKind::Elasticity
+                | JobKind::Motion => {
+                    assert!(kind.native() && kind.tool().is_none(), "{kind}");
+                    assert_eq!(
+                        row,
+                        format!(
+                            "no provider · the bundled evaluator does not answer {} yet",
+                            kind.model()
+                        )
+                    );
+                }
+                _ => {
+                    let tool = kind.tool().expect("an external kind names its tool");
+                    assert!(row.starts_with(&format!("{tool} · provider not detected")), "{row}");
+                    assert!(
+                        row.ends_with(&format!("no local {tool} installation has been selected here")),
+                        "{row}"
+                    );
+                }
+            }
+        }
+        // The composed runner reports the same: a native kind without an evaluator here is
+        // unavailable with the reason the row shows, never available because it needs no tool.
+        let composed = Composed {
+            providers: Rc::new(Providers::default()),
+        };
+        for capability in composed.capabilities() {
+            let kind = KINDS
+                .into_iter()
+                .find(|k| k.id() == capability.id)
+                .expect("a capability of a known kind");
+            assert_eq!(capability.available, bundled(kind), "{}", capability.id);
+            if kind.native() && !bundled(kind) {
+                assert_eq!(capability.reason, Some(unanswered(kind)));
+            }
+        }
+    }
 }

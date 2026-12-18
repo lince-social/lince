@@ -3,8 +3,8 @@
 
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::power::{
-    Accounting, Consumer, Estimate, Path, PathGraph, Phase, PhaseKind, Question, Round, Segment,
-    Timing, energy, lamp_energy, rise_30_70, series_divider, timeline, timing_margin,
+    Accounting, Basis, Consumer, Estimate, Path, PathGraph, Phase, PhaseKind, Question, Round,
+    Segment, Timing, energy, lamp_energy, rise_30_70, series_divider, timeline, timing_margin,
 };
 use lince_ailuros_project::{ProjectId, RevisionId};
 
@@ -131,12 +131,41 @@ fn power_path() {
         "and nothing is handed to the solver"
     );
 
+    // Repairing the return gives a fresh verdict from a fresh solve.
+    path.graph.push_return(Segment {
+        at: at("bench/return.repaired"),
+        revision: RevisionId("bench-2".to_string()),
+        ohms: 0.02,
+        source: Estimate::Estimated,
+    });
+    let Round::Complete(repaired) = path.retrace(&load) else {
+        panic!("the repaired loop closes");
+    };
+    // 0.10 Ω out and 0.02 Ω back at 2 A: 5 − 2 × 0.12 = 4.76 V, 2² × 0.12 = 0.48 W.
+    close(repaired.loop_ohms, 0.12);
+    close(repaired.load_volts, 4.76);
+    close(repaired.loop_watts, 0.48);
+    assert_eq!(
+        path.prior(),
+        Some(&repaired),
+        "the new prediction replaces the old"
+    );
+    assert_eq!(
+        path.verdict(),
+        lince_ailuros_project::check::Status::Passed,
+        "4.76 V is above the 4.70 V limit, so the repaired loop passes"
+    );
+
     // Replacing an estimate removes its old resistance from BOTH calculations.
     let mut graph = loop_of(0.10, 0.10);
     let replaced = graph
         .replace(
             &at("bench/supply.jumper"),
-            Segment::measured(at("bench/supply.measured"), RevisionId("card-2".to_string()), 0.05),
+            Segment::measured(
+                at("bench/supply.measured"),
+                RevisionId("card-2".to_string()),
+                0.05,
+            ),
         )
         .expect("the segment is there");
     close(replaced.removed_from_voltage.ohms, 0.10);
@@ -268,11 +297,45 @@ fn timeline_peak_and_runtime() {
         "and the degraded pack sets the lowest rail: {dominant:?}"
     );
 
+    // The energy of each task, at the rail it sees: V × I × t from the table above.
+    for (task, joules) in [
+        ("boot", 2.94),
+        ("sensing", 29.7),
+        ("radio", 4.92),
+        ("pod-left", 37.6),
+        ("pod-right", 41.4),
+        ("idle", 5.988),
+        ("shutdown", 0.249),
+    ] {
+        close(budget.per_task_j[task], joules);
+    }
+    close(budget.energy_j, 122.797);
+
+    // The runtime over the declared ranges: loads 0.8× to 1.2×, 18 kJ to 22 kJ usable, and the
+    // degraded pack at the short end. 122.797 J over 208 s is 0.590370 W on average.
+    let [shortest, longest] = budget
+        .runtime_over([0.8, 1.2], [18_000.0, 22_000.0], 0.20)
+        .expect("declared ranges give a runtime range");
+    close(shortest, 20_326.229);
+    close(longest, 46_580.943);
+    assert!(
+        budget
+            .runtime_over([1.2, 0.8], [18_000.0, 22_000.0], 0.2)
+            .is_none(),
+        "a reversed range is not a range"
+    );
+
     let with_pack = timeline(&phases).with_capacity(20_000.0, 0.20);
-    let runtime = with_pack.runtime_s.expect("a stated capacity gives a runtime");
+    let runtime = with_pack
+        .runtime_s
+        .expect("a stated capacity gives a runtime");
     assert!(runtime > 0.0, "a worn pack still runs for a while");
     assert!(
-        runtime < timeline(&phases).with_capacity(20_000.0, 0.0).runtime_s.expect("new pack"),
+        runtime
+            < timeline(&phases)
+                .with_capacity(20_000.0, 0.0)
+                .runtime_s
+                .expect("new pack"),
         "a degraded pack runs for less time than a new one"
     );
 }
@@ -381,7 +444,9 @@ fn an_interval_model_counts_once() {
     );
 
     assert!(
-        accounting.adopt_interval("lamp-01", energy(&[(1.0, 1.0)])).is_err(),
+        accounting
+            .adopt_interval("lamp-01", energy(&[(1.0, 1.0)]))
+            .is_err(),
         "the same energy is never counted twice"
     );
     close(
@@ -406,4 +471,221 @@ fn an_interval_model_counts_once() {
             "{question:?} needs a model for the new question"
         );
     }
+}
+
+// --- the detailed lamp, integrated independently -----------------------------------------------
+
+/// The lamp as a circuit (07 and 13): an inverting trigger whose output drives R1 into C1 and R2
+/// into the LED, switching at 10/3 V and 5/3 V. Nodes: Q = 1 the output, SENSE = 2 the capacitor,
+/// ANODE = 3 the LED anode, RET = 0. The driver is the only high-side path, so its delivered
+/// current is the whole source current.
+mod detailed {
+    use lince_network_solver::{Element, Group, Model, Monitor, groups};
+
+    const Q: u64 = 1;
+    const SENSE: u64 = 2;
+    const ANODE: u64 = 3;
+    const DRIVER: u64 = 0;
+    const R1: u64 = 1;
+    pub const RAIL: f64 = 5.0;
+    const UPPER: f64 = 10.0 / 3.0;
+    const LOWER: f64 = 5.0 / 3.0;
+    /// Half a second per half-cycle: τ ln 2 = 0.5 s with 10 µF.
+    pub const NOMINAL_R1: f64 = 72_134.752;
+
+    fn lamp(r1_ohms: f64) -> Group {
+        let parts = [
+            Element {
+                id: DRIVER,
+                a: Q,
+                b: 0,
+                model: Model::Voltage { volts: RAIL },
+            },
+            Element {
+                id: R1,
+                a: Q,
+                b: SENSE,
+                model: Model::Resistor { ohms: r1_ohms },
+            },
+            Element {
+                id: 2,
+                a: SENSE,
+                b: 0,
+                model: Model::Capacitor {
+                    farads: 10e-6,
+                    initial_volts: LOWER,
+                },
+            },
+            Element {
+                id: 3,
+                a: Q,
+                b: ANODE,
+                model: Model::Resistor { ohms: 300.0 },
+            },
+            Element {
+                id: 4,
+                a: ANODE,
+                b: 0,
+                model: Model::Diode {
+                    saturation_amps: 0.01 / (20_f64.exp() - 1.0),
+                    thermal_volts: 0.10,
+                },
+            },
+        ];
+        groups(13, 1, &parts, &[0])
+            .expect("the lamp solves")
+            .remove(0)
+    }
+
+    /// The source power at this instant: the driver's voltage times the current it delivers.
+    fn power(g: &Group, volts: f64) -> f64 {
+        volts * -g.amps(DRIVER).expect("the driver is a branch")
+    }
+
+    /// Run `cycles` complete cycles from the start of a high phase and integrate the source
+    /// power over them, trapezoid by trapezoid on `frame_ns` frames that also stop at every
+    /// threshold crossing. Returns the energy in joules and the mean period in seconds.
+    pub fn source_energy(r1_ohms: f64, cycles: usize, frame_ns: u64) -> (f64, f64) {
+        let mut g = lamp(r1_ohms);
+        let mut volts = RAIL;
+        let mut joules = 0.0;
+        let mut edges = 0;
+        let mut before = power(&g, volts);
+        let mut last_edge_ns = 0;
+        while edges < 2 * cycles {
+            let monitors = [
+                Monitor::rising(SENSE, UPPER),
+                Monitor::falling(SENSE, LOWER),
+            ];
+            let from = g.time_ns();
+            let target = (from / frame_ns + 1) * frame_ns;
+            let reached = g
+                .advance_edges(target, &monitors)
+                .expect("the lamp advances")
+                .reached_ns;
+            let after = power(&g, volts);
+            joules += 0.5 * (before + after) * (reached - from) as f64 * 1e-9;
+            if !g.last_fired().is_empty() {
+                volts = if volts > 0.0 { 0.0 } else { RAIL };
+                g.edit(g.revision(), DRIVER, Model::Voltage { volts })
+                    .expect("the trigger switches");
+                edges += 1;
+                last_edge_ns = reached;
+            }
+            before = power(&g, volts);
+        }
+        (joules, last_edge_ns as f64 * 1e-9 / cycles as f64)
+    }
+}
+
+/// `lamp_energy`, compared with the detailed circuit: the source current integrated over the
+/// same 60 complete cycles, independently of the closed form, agrees within 1 mJ.
+#[test]
+fn lamp_energy_against_the_integrated_source_current() {
+    let (detailed, period) = detailed::source_energy(detailed::NOMINAL_R1, 60, 5_000_000);
+    assert!(
+        (period - 1.0).abs() <= 1e-3,
+        "a 1 s period, found {period} s"
+    );
+    let interval = lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    assert!(
+        (detailed - interval.value).abs() <= 1e-3,
+        "integrated {detailed} J against the interval model's {} J",
+        interval.value
+    );
+    assert!(
+        (detailed - 1.505).abs() <= 1e-3,
+        "{detailed} J is not 1.505 J"
+    );
+}
+
+/// 12-power after the material change: the earlier estimate expires even though the lamp still
+/// looks the same, refuses to be reused until rechecked, and the rechecked estimate — a 2 s
+/// period, the same charge per cycle, 30 complete cycles in the nominal minute — is 1.5025 J,
+/// which the detailed circuit with the changed resistance confirms.
+#[test]
+fn a_material_change_expires_the_lamp_estimate_until_it_is_rechecked() {
+    let before = RevisionId("materials-1".to_string());
+    let after = RevisionId("materials-2".to_string());
+    let charge_j = detailed::RAIL * 10e-6 * (10.0 / 3.0 - 5.0 / 3.0);
+    let mut accounting = Accounting::new();
+    accounting.add_electrical("lamp-01");
+    accounting
+        .adopt_interval_on(
+            "lamp-01",
+            lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
+            Basis {
+                material: before.clone(),
+                period_s: 1.0,
+                charge_j,
+            },
+        )
+        .expect("the checked estimate takes over");
+
+    // The material changes; the lamp looks the same, and the estimate expires anyway.
+    assert_eq!(
+        accounting.material_changed(&after),
+        vec!["lamp-01".to_string()]
+    );
+    match accounting.ask("lamp-01", Question::CycleEnergy) {
+        Err(lince_ailuros_project::Error::Unavailable { reason, .. }) => {
+            assert!(reason.contains("recheck its period"), "{reason}");
+        }
+        other => panic!("an expired estimate is unavailable, got {other:?}"),
+    }
+    // The old estimate cannot simply be adopted again.
+    assert!(
+        accounting
+            .adopt_interval_on(
+                "lamp-01",
+                lamp_energy(60, 5.0, 0.010, 0.5, 10e-6, 5.0 / 3.0, 10.0 / 3.0),
+                Basis {
+                    material: before,
+                    period_s: 1.0,
+                    charge_j,
+                },
+            )
+            .is_err(),
+        "an estimate checked against the old material is refused"
+    );
+
+    // The recheck: the detailed circuit with the changed resistance gives the new period.
+    let (detailed, period) = detailed::source_energy(2.0 * detailed::NOMINAL_R1, 30, 5_000_000);
+    assert!(
+        (period - 2.0).abs() <= 2e-3,
+        "a 2 s period, found {period} s"
+    );
+    let rechecked = lamp_energy(30, 5.0, 0.010, period / 2.0, 10e-6, 5.0 / 3.0, 10.0 / 3.0);
+    assert!(
+        (rechecked.value - 1.5025).abs() <= 1e-3,
+        "{} J is not 1.5025 J",
+        rechecked.value
+    );
+    assert!(
+        (detailed - rechecked.value).abs() <= 1e-3,
+        "integrated {detailed} J against {} J",
+        rechecked.value
+    );
+    accounting
+        .adopt_interval_on(
+            "lamp-01",
+            rechecked,
+            Basis {
+                material: after.clone(),
+                period_s: period,
+                charge_j,
+            },
+        )
+        .expect("the rechecked estimate takes over");
+    close(
+        accounting
+            .ask("lamp-01", Question::CycleEnergy)
+            .expect("answerable again")
+            .value,
+        1.5025,
+    );
+    assert_eq!(
+        accounting.basis("lamp-01").map(|b| &b.material),
+        Some(&after)
+    );
 }

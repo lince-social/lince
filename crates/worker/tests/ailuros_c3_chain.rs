@@ -62,7 +62,9 @@ fn toolchain_root() -> PathBuf {
     rustup.join("toolchains").join(format!("{PINNED}-{host}"))
 }
 
-/// The espflash a builder selected: `LINCE_ESPFLASH`, or the first one on `PATH`.
+/// The espflash a builder selected: `LINCE_ESPFLASH`, or the first one on `PATH` — in
+/// `nix develop .#ailuros-tools`, that shell's espflash 3.3.0 from `/nix/store`, whose loader and
+/// libraries the worker grants from its own ELF.
 fn espflash_program() -> PathBuf {
     if let Some(path) = std::env::var_os("LINCE_ESPFLASH") {
         return path.into();
@@ -140,7 +142,7 @@ fn completed(
 
 #[test]
 #[ignore = "needs network, rustup toolchain 1.93.0 with riscv32imc-unknown-none-elf, and espflash \
-            3.3.0 built against the system C library (LINCE_ESPFLASH or PATH)"]
+            3.3.0: nix develop .#ailuros-tools (or LINCE_ESPFLASH)"]
 fn firmware_target_links_a_c3_image_through_isolated_jobs() {
     let whole = Instant::now();
     let scratch = tempfile::tempdir().expect("scratch");
@@ -334,7 +336,7 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
     assert_eq!(merged[0x10000], ESP_IMAGE_MAGIC, "the application image");
 
     // Adopted: three images at three offsets, verified against the project and the board.
-    let artifact = c3::adopt_build(&root, &outputs).expect("the adopted build");
+    let artifact = c3::adopt_build(&root, &outputs, &elf).expect("the adopted build");
     let placed: Vec<(&str, u32)> = artifact
         .images
         .iter()
@@ -363,6 +365,21 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
     );
     assert_eq!(artifact.chip, "esp32c3");
     assert_eq!(artifact.target, "riscv32imc-unknown-none-elf");
+    // The build record: the compiler the ELF names, the locked features and the debug ELF itself.
+    let built = artifact.build.as_ref().expect("a C3 artifact records its build");
+    assert!(
+        built.compiler.starts_with("rustc version 1.93.0 ("),
+        "{}",
+        built.compiler
+    );
+    assert_eq!(built.locked.features, ["wired"]);
+    assert_eq!(built.locked.toolchain, PINNED);
+    assert_eq!(
+        fs::read(root.join("build").join(c3::DEBUG_ELF)).expect("the kept debug ELF"),
+        elf,
+        "the debug ELF is kept beside the images"
+    );
+    assert_eq!(built.revision, None, "a bench exercise binds no board revision");
 
     let c3_profile = project::board(&root).expect("the board");
     let bindings = c3::bindings(&root).expect("the pin map");
@@ -383,6 +400,7 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
         bindings_sha384: artifact.bindings_sha384.clone(),
         target: String::new(),
         images: artifact.images.clone(),
+        build: None,
     };
     let s3_fingerprint = s3.fingerprint().expect("a fingerprint");
     assert_eq!(

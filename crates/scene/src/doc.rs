@@ -95,6 +95,7 @@ pub mod radial;
 pub mod relation;
 pub mod rig;
 mod sensor;
+pub mod solve;
 mod specimen;
 pub mod support;
 pub mod surface;

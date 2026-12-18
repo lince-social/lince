@@ -611,7 +611,7 @@ mod tests {
 
         // The Custom card is routed, so the third graph exists and comes from copper alone.
         let document = fixture::divider_board().expect("the card builds");
-        let prototype = fixture::divider_bench(&document).expect("the bench rebinds");
+        let prototype = fixture::unseated(&document);
         let board = Bound::new(document, prototype);
         let routed = board.routed().expect("the routed partition resolves");
         assert!(!routed.groups.is_empty());

@@ -21,7 +21,7 @@
 //! from either solver: each solver is compared with them and with the other.
 
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
-use lince_network_solver::{Crossing, Element, Group, Model, Monitor, groups};
+use lince_network_solver::{Crossing, Element, Group, Model, Monitor, devices, groups};
 use lince_worker::tool::ngspice::{self, Command};
 use std::f64::consts::TAU;
 use std::path::Path;
@@ -146,7 +146,11 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
         Command::Print(vec!["v(sense)".into(), "i(vtest)".into()]),
         Command::Quit,
     ];
-    let cards: String = DIVIDER_CIR.lines().skip(1).map(|l| format!("{l}\n")).collect();
+    let cards: String = DIVIDER_CIR
+        .lines()
+        .skip(1)
+        .map(|l| format!("{l}\n"))
+        .collect();
     let metered_cards = cards.replace("*Rmeter SENSE 0 1k", "Rmeter SENSE 0 1k");
     assert_ne!(cards, metered_cards);
     for (metered, cards, sense, source) in [
@@ -168,8 +172,18 @@ fn loaded_probe_agrees_with_ngspice_for_the_ideal_and_the_metered_divider() {
         close(&label("ngspice Vtest current"), reference.1, source, 1e-6);
         close(&label("Lince SENSE"), lince.0, sense, 1e-3);
         close(&label("Lince Vtest current"), lince.1, source, 1e-6);
-        close(&label("SENSE, Lince vs ngspice"), lince.0, reference.0, 1e-3);
-        close(&label("current, Lince vs ngspice"), lince.1, reference.1, 1e-6);
+        close(
+            &label("SENSE, Lince vs ngspice"),
+            lince.0,
+            reference.0,
+            1e-3,
+        );
+        close(
+            &label("current, Lince vs ngspice"),
+            lince.1,
+            reference.1,
+            1e-6,
+        );
     }
     // Removing the meter recovers the first result without changing the three board nets.
     let unmetered = native_divider(false);
@@ -245,7 +259,12 @@ fn rc_step_reaches_half_supply_where_ngspice_does() {
                 .end\n";
     let reference = measured(&batch(deck), "thalf") - 0.5e-9;
     close(&format!("Lince crossing, {version}"), lince, analytic, 1e-6);
-    close(&format!("ngspice crossing, {version}"), reference, analytic, 1e-6);
+    close(
+        &format!("ngspice crossing, {version}"),
+        reference,
+        analytic,
+        1e-6,
+    );
     close("Lince vs ngspice crossing", lince, reference, 1e-6);
 }
 
@@ -308,9 +327,24 @@ fn rc_frequency_response_and_thermal_noise_agree_with_ngspice() {
         let label = |what: &str| format!("{what} at {hz} Hz, {version}");
         close(&label("Lince gain"), gain, analytic_gain, 1e-6);
         close(&label("Lince phase"), phase, analytic_phase, 1e-6);
-        close(&label("ngspice gain"), printed["vm(out)"], analytic_gain, 1e-6);
-        close(&label("ngspice phase"), printed["vp(out)"], analytic_phase, 1e-5);
-        close(&label("gain, Lince vs ngspice"), gain, printed["vm(out)"], 1e-6);
+        close(
+            &label("ngspice gain"),
+            printed["vm(out)"],
+            analytic_gain,
+            1e-6,
+        );
+        close(
+            &label("ngspice phase"),
+            printed["vp(out)"],
+            analytic_phase,
+            1e-5,
+        );
+        close(
+            &label("gain, Lince vs ngspice"),
+            gain,
+            printed["vm(out)"],
+            1e-6,
+        );
     }
 
     // Johnson noise of 1 kΩ in parallel with 1 µF at 27 °C, in V²/Hz: 4kTR / (1 + (2πfRC)²).
@@ -360,6 +394,267 @@ fn rc_frequency_response_and_thermal_noise_agree_with_ngspice() {
         let label = |what: &str| format!("{what} at {hz} Hz, {version}");
         close(&label("Lince density"), lince / analytic, 1., 1e-6);
         close(&label("ngspice density"), reference / analytic, 1., 1e-4);
-        close(&label("Lince vs ngspice density"), lince / reference, 1., 1e-4);
+        close(
+            &label("Lince vs ngspice density"),
+            lince / reference,
+            1.,
+            1e-4,
+        );
     }
+}
+
+/// The transistor the device tests use: IS = 10 fA, BF = 100, BR = 1, at 27 °C.
+const TRANSISTOR: devices::Bipolar = devices::Bipolar {
+    saturation_amps: 1e-14,
+    forward_beta: 100.,
+    reverse_beta: 1.,
+};
+const SPICE_ROOM: devices::Conditions = devices::Conditions {
+    kelvin: SPICE_KELVIN,
+};
+
+/// Relative agreement, with 0.1 nA allowed for ngspice's GMIN: 1 pS across each junction, which
+/// carries picoamps in the cut-off and reverse cases and nothing the transport model has.
+fn relative(what: &str, actual: f64, expected: f64, tolerance: f64) {
+    assert!(
+        (actual - expected).abs() <= tolerance * expected.abs() + 1e-10,
+        "{what}: {actual} vs {expected} (relative tolerance {tolerance})"
+    );
+}
+
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn transistor_operating_points_agree_with_ngspice_gummel_poon() {
+    let version = version();
+    // Forward active, saturated, reverse active and cut off, NPN and PNP. ngspice's Gummel–Poon
+    // at its defaults is the transport model, with its own constants and its own GMIN.
+    let points = [(0.65, 5.), (0.7, 0.1), (0., -0.65), (-1., 5.)];
+    let mut cards = String::new();
+    let mut printed = Vec::new();
+    for (k, (vbe, vce)) in points.iter().enumerate() {
+        for (kind, sign) in [("QN", 1.), ("QP", -1.)] {
+            let tag = format!("{}{k}", &kind[1..]);
+            cards.push_str(&format!(
+                "VBE{tag} B{tag} 0 DC {:e}\nVCE{tag} C{tag} 0 DC {:e}\nQ{tag} C{tag} B{tag} 0 {kind}\n",
+                sign * vbe,
+                sign * vce
+            ));
+            printed.push(format!(
+                "i(vbe{}) i(vce{})",
+                tag.to_lowercase(),
+                tag.to_lowercase()
+            ));
+        }
+    }
+    let deck = format!(
+        "Lince generated transistor operating points\n{cards}\
+         .model QN NPN(IS=1e-14 BF=100 BR=1)\n\
+         .model QP PNP(IS=1e-14 BF=100 BR=1)\n\
+         .options temp=27 tnom=27\n\
+         .control\n\
+         set numdgt=12\n\
+         op\n\
+         print {}\n\
+         quit\n\
+         .endc\n\
+         .end\n",
+        printed.join(" ")
+    );
+    let reference = ngspice::read_print(&batch(&deck)).expect("the print block");
+    for (k, &(vbe, vce)) in points.iter().enumerate() {
+        for (polarity, kind, sign) in [
+            (devices::Polarity::Npn, "n", 1.),
+            (devices::Polarity::Pnp, "p", -1.),
+        ] {
+            let mut parts = TRANSISTOR
+                .elements(
+                    polarity,
+                    devices::Placement {
+                        collector: 1,
+                        base: 2,
+                        emitter: 0,
+                        ids: [1, 2, 3, 4],
+                    },
+                    SPICE_ROOM,
+                )
+                .unwrap()
+                .to_vec();
+            parts.push(Element {
+                id: 10,
+                a: 2,
+                b: 0,
+                model: Model::Voltage { volts: sign * vbe },
+            });
+            parts.push(Element {
+                id: 11,
+                a: 1,
+                b: 0,
+                model: Model::Voltage { volts: sign * vce },
+            });
+            let native = groups(80, 1, &parts, &[0]).unwrap().remove(0);
+            // Both report a source's current from its positive terminal through it.
+            for (id, name) in [(10, "vbe"), (11, "vce")] {
+                let label = format!("i({name}{kind}{k}) at VBE {vbe}, VCE {vce}, {version}");
+                relative(
+                    &label,
+                    native.amps(id).unwrap(),
+                    reference[&format!("i({name}{kind}{k})")],
+                    1e-4,
+                );
+            }
+        }
+    }
+}
+
+/// The series regulator of the device tests: VIN through 1 kΩ to a 5.1 V zener at the base of
+/// the NPN follower, the load from the emitter. The zener is the same two junctions and source
+/// in both solvers; the transistor is ngspice's own.
+fn native_regulator(vin: f64, load_ohms: f64) -> Group {
+    let mut parts = TRANSISTOR
+        .elements(
+            devices::Polarity::Npn,
+            devices::Placement {
+                collector: 1,
+                base: 2,
+                emitter: 3,
+                ids: [1, 2, 3, 4],
+            },
+            SPICE_ROOM,
+        )
+        .unwrap()
+        .to_vec();
+    parts.extend(devices::zener([5, 6, 7], 0, 2, 4, 5.1, 1e-12, SPICE_ROOM).unwrap());
+    for (id, a, b, model) in [
+        (8, 1, 0, Model::Voltage { volts: vin }),
+        (9, 1, 2, Model::Resistor { ohms: 1000. }),
+        (10, 3, 0, Model::Resistor { ohms: load_ohms }),
+    ] {
+        parts.push(Element { id, a, b, model });
+    }
+    groups(80, 1, &parts, &[0]).unwrap().remove(0)
+}
+
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn series_regulator_line_and_load_regulation_agree_with_ngspice() {
+    let version = version();
+    let cases = [(8., 1000.), (10., 1000.), (12., 1000.), (10., 500.)];
+    let mut cards = String::new();
+    for (k, (vin, load)) in cases.iter().enumerate() {
+        cards.push_str(&format!(
+            "VIN{k} IN{k} 0 DC {vin:e}\nRB{k} IN{k} B{k} 1k\nDF{k} 0 B{k} DJ\nDB{k} B{k} Z{k} DJ\n\
+             VZ{k} Z{k} 0 DC 5.1\nQ{k} IN{k} B{k} OUT{k} QN\nRL{k} OUT{k} 0 {load:e}\n"
+        ));
+    }
+    let names: Vec<String> = (0..cases.len())
+        .flat_map(|k| [format!("v(out{k})"), format!("v(b{k})")])
+        .collect();
+    let deck = format!(
+        "Lince generated series regulator\n{cards}\
+         .model QN NPN(IS=1e-14 BF=100 BR=1)\n\
+         .model DJ D(IS=1e-12)\n\
+         .options temp=27 tnom=27\n\
+         .control\n\
+         set numdgt=12\n\
+         op\n\
+         print {}\n\
+         quit\n\
+         .endc\n\
+         .end\n",
+        names.join(" ")
+    );
+    let reference = ngspice::read_print(&batch(&deck)).expect("the print block");
+    let mut outputs = Vec::new();
+    for (k, &(vin, load)) in cases.iter().enumerate() {
+        let native = native_regulator(vin, load);
+        let label = |what: &str| format!("{what} at {vin} V into {load} Ω, {version}");
+        close(
+            &label("output"),
+            native.volts(3).unwrap(),
+            reference[&format!("v(out{k})")],
+            1e-4,
+        );
+        close(
+            &label("zener"),
+            native.volts(2).unwrap(),
+            reference[&format!("v(b{k})")],
+            1e-4,
+        );
+        outputs.push(reference[&format!("v(out{k})")]);
+    }
+    // ngspice's own line and load regulation, as the device test states them.
+    assert!(outputs[2] - outputs[0] < 0.01 * outputs[0]);
+    assert!(outputs[1] - outputs[3] < 0.02 * outputs[1]);
+}
+
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn thermistor_divider_agrees_with_ngspice_evaluating_the_b_equation() {
+    let version = version();
+    let ntc = devices::Thermistor {
+        r0_ohms: 10_000.,
+        t0_kelvin: 298.15,
+        beta_kelvin: 3950.,
+    };
+    let temperatures = [273.15, 298.15, 323.15, 358.15];
+    // ngspice evaluates the B equation itself, from the parameters, not from Lince's ohms.
+    let mut cards = String::from("V1 IN 0 DC 5\n");
+    for (k, kelvin) in temperatures.iter().enumerate() {
+        cards.push_str(&format!(
+            "R{k} IN O{k} 10k\nRT{k} O{k} 0 r={{10k*exp(3950*(1/{kelvin}-1/298.15))}}\n"
+        ));
+    }
+    let names: Vec<String> = (0..temperatures.len())
+        .map(|k| format!("v(o{k})"))
+        .collect();
+    let deck = format!(
+        "Lince generated thermistor dividers\n{cards}\
+         .control\n\
+         set numdgt=12\n\
+         op\n\
+         print {}\n\
+         quit\n\
+         .endc\n\
+         .end\n",
+        names.join(" ")
+    );
+    let reference = ngspice::read_print(&batch(&deck)).expect("the print block");
+    for (k, &kelvin) in temperatures.iter().enumerate() {
+        let thermistor = ntc.at(devices::Conditions { kelvin }).unwrap();
+        let native = groups(
+            80,
+            1,
+            &[
+                Element {
+                    id: 1,
+                    a: 1,
+                    b: 0,
+                    model: Model::Voltage { volts: 5. },
+                },
+                Element {
+                    id: 2,
+                    a: 1,
+                    b: 2,
+                    model: Model::Resistor { ohms: 10_000. },
+                },
+                Element {
+                    id: 3,
+                    a: 2,
+                    b: 0,
+                    model: thermistor,
+                },
+            ],
+            &[0],
+        )
+        .unwrap()
+        .remove(0);
+        close(
+            &format!("divider at {kelvin} K, {version}"),
+            native.volts(2).unwrap(),
+            reference[&format!("v(o{k})")],
+            1e-6,
+        );
+    }
+    // At 25 °C the thermistor equals its partner: half supply.
+    close("25 °C", reference["v(o1)"], 2.5, 1e-9);
 }

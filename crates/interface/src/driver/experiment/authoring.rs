@@ -155,7 +155,7 @@ pub fn inventory_lines() -> Vec<String> {
 }
 
 /// The named regression examples stage 01 asks to retain, and where each lives.
-#[allow(dead_code, reason = "only tests use it; no caller yet")]
+#[cfg(test)]
 pub fn regressions() -> [(&'static str, &'static str); 3] {
     [
         ("B42", "lince_kernel::ports::b42"),

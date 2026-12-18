@@ -40,6 +40,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
     let meter = w.signal(Arc::<str>::from("not attached"));
     let supply = w.signal(Arc::<str>::from("not attached"));
     let status = w.signal(Arc::<str>::from("no plan yet"));
+    let findings = w.signal(Arc::<str>::from("not checked yet"));
     let last = w.signal(Arc::<str>::from("no result yet"));
     let editable = Rc::new(RefCell::new(Editable::divider()));
     let serial = Rc::new(Cell::new(0u64));
@@ -94,6 +95,24 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
         };
         w.set(meter, Arc::from(reading));
         w.set(supply, Arc::from(current));
+        // The selected implementation's own findings, said at the terminals a builder picked: an
+        // As wired fault is found where it is, without changing the intended circuit.
+        let found = {
+            let borrowed = follow.borrow();
+            match borrowed.as_ref() {
+                Ok(editable) => match super::circuit::diagnose(
+                    &editable.document,
+                    choice,
+                    editable.prototype.as_ref(),
+                ) {
+                    Ok(found) if found.is_empty() => format!("{choice} · no finding"),
+                    Ok(found) => format!("{choice} · {}", found.join(" · ")),
+                    Err(why) => format!("{choice} · not checked: {why}"),
+                },
+                Err(why) => why.clone(),
+            }
+        };
+        w.set(findings, Arc::from(found));
     });
 
     if !w.is_inert(item) {
@@ -295,6 +314,7 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, which: Signal<Which>) 
 
     look::status(w, body, "Meter reading", move |w| w.get(meter));
     look::status(w, body, "Supply current", move |w| w.get(supply));
+    look::status(w, body, "Circuit findings", move |w| w.get(findings));
     look::status(w, body, "Run status", move |w| w.get(status));
     look::status(w, body, "Last valid result", move |w| w.get(last));
     body

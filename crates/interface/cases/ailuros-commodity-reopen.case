@@ -1,0 +1,54 @@
+# Ailuros I · the Commodity journey, second half (`Commodity.lingua`, the `ailuros_commodity`
+# bullet): the archive `ailuros-commodity.case` saved, reopened in a clean installation of its own.
+# `recipient` gives this process a HOME and XDG folders that hold nothing but a fresh copy of the
+# granted archive: no sender's journal, no caches, no settings. `relaunch` checks exactly that
+# before anything runs.
+case ailuros_commodity_reopen
+tags ailuros-journey
+timeout 180
+recipient
+data "ailuros-commodity-reopen"
+grant read "ailuros-commodity/Head.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-commodity/Head.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Head.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Head · revision *"
+
+# Follow J1.2 to its socket.
+click button "Inspector" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "A2"
+wait for label "Selected object" in "Ailuros Project" value "*A2*"
+wait for label "Terminal groups" in "Ailuros Project" number 3
+
+# Both probe loads, compared on the reopened revision: ideal 2.500 V, a 1 kΩ meter 1.667 V.
+click button "As wired" in "Ailuros Project"
+click button "Attach meter" in "Ailuros Project"
+click button "Run simulation" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+click field "Probe load" in "Ailuros Project"
+type "1 kΩ"
+wait committed "Meter reading"
+wait for label "Meter reading" in "Ailuros Project" number 1.667 within 0.001
+click button "Detach meter" in "Ailuros Project"
+wait for label "Meter reading" in "Ailuros Project" number 2.5 within 0.001
+
+# No live access transferred. The binding is there and inactive: the unit is still named, the
+# source is still the recording, and enabling the device is still an unpressed, explicit step —
+# reopening a project never reactivates a device, and no capture started on its own.
+wait for label "Bound unit" in "Ailuros Project" other ""
+expect label "Observation source" in "Ailuros Project" value "replay"
+expect label "Observation source" in "Ailuros Project" other "live"
+expect button "Enable device" in "Ailuros Project" enabled
+expect label "What supports it?" in "Ailuros Project" value "*recording*"
+wait for label "Tool availability" in "Ailuros Project" other ""
+tree

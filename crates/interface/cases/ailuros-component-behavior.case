@@ -16,10 +16,11 @@ data "ailuros-behavior"
 
 place "Ailuros Project"
 wait for group "Ailuros Project"
-click button "New project" in "Ailuros Project"
 wait for field "Project name" in "Ailuros Project"
 click field "Project name" in "Ailuros Project"
 type "Knob"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Knob · unsaved draft"
 
 # Author the knob: New component → Behavior, three ports, one control, two track elements.
 click button "New component" in "Ailuros Project"

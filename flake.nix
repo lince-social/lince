@@ -1484,15 +1484,56 @@
           # outside opinion: KiCad's own ERC, netlist, DRC and IPC-2581C export; ngspice's
           # operating point; Icarus for the logic study. Each is reviewed separately in the
           # dependency inventory before anything it produces is adopted.
-          devShells.ailuros-tools = pkgs.mkShell {
-            packages = with pkgs; [
-              kicad # kicad-cli: sch erc, sch export netlist, pcb drc, pcb export ipc2581
-              ngspice # the reference operating point and transient
-              iverilog # iverilog and vvp, the logic comparison of stage 22
-              esptool # elf2image: the ELF a stage 14 build leaves becomes a flashable image
-              espflash # save-image --merge: the same ELF plus the bundled boot loader and partition table, as one image
-            ];
-          };
+          devShells.ailuros-tools =
+            let
+              # espflash 3.3.0, the release the C3 project pins (`=3.3.0` in
+              # crates/ailuros/src/project/c3.rs). nixpkgs carries a 4.x, and every 4.x refuses an
+              # esp-hal program that has no ESP-IDF app descriptor, which the C3 project has none
+              # of. Only the `espflash` binary is built: `cargo-espflash` is not used here.
+              espflash = pkgs.espflash.overrideAttrs (
+                finalAttrs: _: {
+                  version = "3.3.0";
+                  src = pkgs.fetchFromGitHub {
+                    owner = "esp-rs";
+                    repo = "espflash";
+                    tag = "v${finalAttrs.version}";
+                    hash = "sha256-8qFq+OyidW8Bwla6alk/9pXLe3zayHkz5LsqI3jwgY0=";
+                  };
+                  cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+                    inherit (finalAttrs) pname version src;
+                    hash = "sha256-WEPSXgHR7wA2zWbc8ogVxDRtXcmR20R14Qwo2VqPLrQ=";
+                  };
+                  # serialport links libudev; 3.3.0 needs no OpenSSL.
+                  buildInputs = [ pkgs.udev ];
+                  cargoBuildFlags = [ "--package=espflash" ];
+                  # Unit and integration tests only. 3.3.0's one doctest (the external processor
+                  # example in cli/monitor/external_processors.rs) is fenced `rust,no-run`, a typo
+                  # for `no_run`, so it runs, reads a missing argv[1] and panics.
+                  cargoTestFlags = [
+                    "--package=espflash"
+                    "--lib"
+                    "--bins"
+                    "--tests"
+                  ];
+                }
+              );
+            in
+            pkgs.mkShell {
+              packages = with pkgs; [
+                kicad # kicad-cli: sch erc, sch export netlist, pcb drc, pcb export ipc2581
+                ngspice # the reference operating point and transient
+                iverilog # iverilog and vvp, the logic comparison of stage 22
+                esptool # elf2image: the ELF a stage 14 build leaves becomes a flashable image
+                espflash # save-image --merge: the same ELF plus the bundled boot loader and partition table, as one image
+                libxml2.bin # xmllint: the IPC-2581C delivery validated against the published schema
+              ];
+              # IPC's published IPC-2581C schema as KiCad keeps it for its tests, fetched pinned
+              # instead of kept in this repository.
+              LINCE_IPC2581_XSD = pkgs.fetchurl {
+                url = "https://raw.githubusercontent.com/KiCad/kicad-source-mirror/2aff0f087af718e3843911acda973a94100dce6e/qa/data/pcbnew/ipc2581/IPC-2581C.xsd";
+                hash = "sha256-F92ISJditzOiL9I1zLAYMSYyTBVpAwVtcl0R+0yZZgI=";
+              };
+            };
 
           devShells.ailuros-rust = pkgs.mkShell {
             packages = [

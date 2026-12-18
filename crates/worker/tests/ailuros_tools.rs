@@ -19,7 +19,7 @@
 //! cancellation, that no queued job starts after one, and — on a kernel that can hold it, loudly
 //! skipped where it cannot — that one whole dispatch really goes through the confining shim.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -27,11 +27,12 @@ use std::time::Duration;
 
 use lince_worker::closure::{Closure, Excess, Limitsx, admit, unbundle};
 use lince_worker::launcher::{
-    CANCELLATION_BUDGET, Cause, Counters, Ending, MAX_CAPTURE, MAX_INPUTS,
+    CANCELLATION_BUDGET, Cause, Counters, Ending, MAX_CAPTURE, MAX_INPUTS, ToolRequest,
 };
 use lince_worker::protocol::JobResult;
 use lince_worker::seccomp::{self, Sockets};
 use lince_worker::tool::cargo;
+use lince_worker::tool::elf;
 use lince_worker::tool::kicad::{self, ReadLimits};
 use lince_worker::tool::ngspice::{self, Command};
 use lince_worker::tool::openroad;
@@ -44,8 +45,8 @@ use lince_worker::limits::Interfaces;
 use lince_worker::tool::espflash;
 use lince_worker::tool::esptool;
 use lince_worker::{
-    Budget, Cancel, ContentDir, Enforcement, Hold, Input, Launcher, Limits, MIB, Outcome,
-    Requirement, SealedBlob, Staging, ToolReport,
+    Budget, Cancel, ContentDir, Discard, Enforcement, Hold, Input, Job, Launcher, Limits, MIB,
+    Outcome, Requirement, SealedBlob, Staging, TOOL_COMMAND, ToolJob, ToolReport,
 };
 
 // ---------------------------------------------------------------------------- fixtures
@@ -1558,6 +1559,176 @@ fn a_real_dispatch_goes_through_the_confining_shim_or_says_why_it_could_not() {
         }
         other => panic!("a real dispatch ended oddly: {}", other.words()),
     }
+}
+
+// ------------------------------------------------- a program's own loader and libraries
+
+/// What the host's own dynamic loader maps to start `program`: every path of its
+/// `LD_TRACE_LOADED_OBJECTS` listing (what `ldd` prints), canonical. The loader is asked, not the
+/// worker, so this is the reference the worker's reading of the ELF is held to.
+fn mapped_by_the_loader(program: &Path) -> BTreeSet<PathBuf> {
+    let out = std::process::Command::new(program)
+        .env_clear()
+        .env("LD_TRACE_LOADED_OBJECTS", "1")
+        .output()
+        .expect("the loader lists what it maps");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let listing = String::from_utf8(out.stdout).expect("a text listing");
+    assert!(!listing.contains("not found"), "{listing}");
+    listing
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let path = line.split_once("=>").map_or(line, |(_, after)| after.trim());
+            let path = path.split(" (").next()?;
+            path.starts_with('/')
+                .then(|| fs::canonicalize(path).expect("a mapped file"))
+        })
+        .collect()
+}
+
+/// A program whose loader and libraries live outside [`tool::LOADER`] — every program a Nix store
+/// holds, and this crate's own shim when it is built in the project's shell — starts under the
+/// confinement because the files its own ELF names are granted, one file each, and nothing beside
+/// them. The same request without them does not start at all: the kernel refuses the exec.
+#[test]
+fn a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names() {
+    let test = "a_program_from_a_store_starts_with_exactly_the_files_its_own_elf_names";
+    let scratch = tempfile::tempdir().expect("scratch");
+    let image = tool::adapter("espflash.save-image").expect("registered");
+    // A stand-in that really is a program, linked where the build linked it: the shim itself,
+    // under the name the adapter expects. Run as a tool it finds no channel, says so and exits
+    // 64, which only a program that started and reached its own `main` can do.
+    let bin = scratch.path().join("bin");
+    fs::create_dir_all(&bin).expect("bin");
+    let program = bin.join("espflash");
+    fs::copy(shim(), &program).expect("the stand-in");
+
+    // What the worker reads from the ELF is exactly what the host's loader maps.
+    let loaded = elf::loaded_by(&program).expect("the shim is a dynamically linked ELF");
+    assert_eq!(
+        loaded.iter().cloned().collect::<BTreeSet<_>>(),
+        mapped_by_the_loader(&program),
+        "the files read from the ELF are the files the loader maps"
+    );
+    // The grant is those files less what the declared set already holds. Each is one file: no
+    // folder, so no sibling of the same store path and nothing else under `/nix/store`.
+    let derived = tool::loaded_readable(image, &program);
+    let declared: Vec<PathBuf> = tool::readable_here(image)
+        .iter()
+        .filter_map(|path| fs::canonicalize(path).ok())
+        .collect();
+    for path in &loaded {
+        let covered = declared.iter().any(|dir| path.starts_with(dir));
+        assert_eq!(derived.contains(path), !covered, "{}", path.display());
+    }
+    for path in &derived {
+        assert!(path.is_file(), "{} is one file, not a folder", path.display());
+        assert!(loaded.contains(path), "{} was not named", path.display());
+    }
+    let interpreter = loaded.first().expect("a dynamically linked program names its loader");
+    if interpreter.starts_with("/nix/store") {
+        assert_eq!(derived.first(), Some(interpreter), "the store loader is granted");
+        let store_path: PathBuf = interpreter.components().take(4).collect();
+        assert!(
+            !derived.contains(&store_path) && !derived.iter().any(|p| p.is_dir()),
+            "the grant is files inside {}, never the folder",
+            store_path.display()
+        );
+    }
+
+    // The real dispatch: the adapter's own invocation, through the confining shim.
+    let mut profile = Profile::empty();
+    profile
+        .select("espflash.save-image", program.clone())
+        .expect("selected");
+    assert!(
+        profile
+            .retest("espflash.save-image", Some("3.3.0".into()))
+            .is_some()
+    );
+    let provider = profile.provider("espflash.save-image").expect("provider");
+    let budget = Budget::new(image.limits.memory, image.limits.cores);
+    let whole = budget.free();
+    let cancel = Cancel::new().expect("a cancel");
+    let root = scratch.path().join("store");
+    let mut store = ContentDir::new(&root).expect("store");
+    let inv = prepared(scratch.path(), image)
+        .provided_by(provider)
+        .confined_by(shim());
+    let outcome = tool::run(inv, &budget, &cancel, &mut store);
+    assert_eq!(budget.free(), whole, "the lease came back");
+    match &outcome {
+        Outcome2::Unavailable(why) => return skip(test, why),
+        Outcome2::Stopped(limit) => return skip(test, &limit.words()),
+        // The stand-in's own number and its own words: it started.
+        Outcome2::Failed(why) => {
+            assert!(why.contains("espflash exited 64"), "{why}");
+            assert!(why.contains("started without its channel"), "{why}");
+        }
+        other => panic!("the stand-in did not start: {}", other.words()),
+    }
+    assert!(store_contents(&root).is_empty(), "nothing was adopted");
+
+    if derived.is_empty() {
+        eprintln!(
+            "{test}: this build's loader {} is under the declared set, so nothing is derived and \
+             there is no difference to show",
+            interpreter.display()
+        );
+        return;
+    }
+    // The same request with and without the derived files: only they make the difference.
+    let request = |readable: Vec<PathBuf>| ToolRequest {
+        name: "loaded".into(),
+        job: Job::Tool(ToolJob {
+            program: program.clone(),
+            argv: Vec::new(),
+            work: PathBuf::from("/nonexistent/replaced-by-the-launcher"),
+            stdout: image.stdout.into(),
+            stderr: image.stderr.into(),
+            env: Vec::new(),
+        }),
+        inputs: Vec::new(),
+        limits: image.limits,
+        readable,
+        requirement: image.requirement,
+        outputs: Vec::new(),
+        staging_env: Vec::new(),
+        runs_what_it_writes: false,
+        needs_network: false,
+        produces: None,
+    };
+    let launcher = Launcher::new(
+        shim(),
+        vec![TOOL_COMMAND.into()],
+        scratch.path().join("workers"),
+    )
+    .with_shim(shim());
+    let run = |readable: Vec<PathBuf>| {
+        let lease = budget.reserve(&image.limits).expect("a lease");
+        launcher.run_tool(request(readable), lease, &cancel, &mut Discard)
+    };
+    let without = run(tool::readable_here(image));
+    match &without.outcome {
+        Outcome::Completed(JobResult::Failed(why)) | Outcome::Failed(why) => {
+            assert!(why.contains("did not start"), "{why}");
+        }
+        other => panic!("without its loader the program must not start: {other:?}"),
+    }
+    let mut readable = tool::readable_here(image);
+    readable.extend(derived.iter().cloned());
+    let with = run(readable);
+    assert!(
+        matches!(with.outcome, Outcome::Completed(JobResult::Tool { status: 64, .. })),
+        "{:?}",
+        with.outcome
+    );
+    assert_eq!(budget.free(), whole, "both leases came back");
 }
 
 // ------------------------------------------------- the IPC-2581 delivery

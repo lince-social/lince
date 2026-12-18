@@ -58,7 +58,9 @@ impl Group {
                     branch += 1;
                     continue;
                 }
-                Model::Diode { .. } | Model::Heat { .. } => return Err(Error::InvalidModel),
+                Model::Diode { .. } | Model::Heat { .. } | Model::Controlled { .. } => {
+                    return Err(Error::InvalidModel);
+                }
             };
             for (i, si) in [(port.a, 1.), (port.b, -1.)] {
                 for (j, sj) in [(port.a, 1.), (port.b, -1.)] {

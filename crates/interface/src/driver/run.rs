@@ -1388,16 +1388,19 @@ impl Run<'_> {
             nth: None,
             within: None,
         };
-        let was = self
-            .one(&t)?
-            .found
-            .value
-            .as_deref()
-            .map(str::to_string)
-            .unwrap_or_default();
+        // The control may be below a panel's fold: it is scrolled to, and looked for again, before
+        // the value it starts from is read.
+        let was = self.watched(&t, |r| {
+            Ok(r.sought(&t)?
+                .found
+                .value
+                .as_deref()
+                .map(str::to_string)
+                .unwrap_or_default())
+        })?;
         let now = self.watched(&t, |r| {
             let shown = r
-                .one(&t)?
+                .sought(&t)?
                 .found
                 .value
                 .as_deref()

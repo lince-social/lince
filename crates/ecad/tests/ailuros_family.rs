@@ -262,6 +262,14 @@ async fn family_update() {
         Some("K"),
         "the local correction is still there after the undo"
     );
+    assert!(
+        fork.local_changes()
+            .iter()
+            .any(|c| c.contains("Forward Voltage Spread")
+                && c.contains("+/-2% measured on one unit")),
+        "and so is the tolerance correction: {:?}",
+        fork.local_changes()
+    );
 
     // Offline reopen: the fork keeps its pin and its local layer with no catalogue at all.
     let saved = fork.save().unwrap();
@@ -275,6 +283,15 @@ async fn family_update() {
         reopened.local_changes(),
         fork.local_changes(),
         "including the local corrections"
+    );
+    assert!(
+        reopened
+            .local_changes()
+            .iter()
+            .any(|c| c.contains("Forward Voltage Spread")
+                && c.contains("+/-2% measured on one unit")),
+        "the tolerance correction survives the offline reopen: {:?}",
+        reopened.local_changes()
     );
     assert!(
         reopened.part().is_ok(),

@@ -47,12 +47,10 @@ fn divider() -> Vec<u8> {
 /// are not square; a footprint at 30° whose pad states no angle, so it lies unturned on the
 /// board, and one whose pad states 60°, 30° inside it; a round hole with its copper offset and a
 /// routed slot, both unturned and at 30°; a footprint at 90° with an offset hole under a
-/// rectangular land and a second land turned 30° inside it; and back-side footprints at 30°,
-/// 45°, 90° and 270°, with lands turned inside them.
-///
-/// Every pad of a footprint at an angle that is not a quarter turn sits on the footprint's own
-/// origin: IPC-D-356 states positions in whole micrometres, and Lince refuses, rather than
-/// rounds, a test point that falls between them, which any other offset at 30° does.
+/// rectangular land and a second land turned 30° inside it; back-side footprints at 30°, 45°,
+/// 90° and 270°, with lands turned inside them; and a footprint at 30° on each face with a
+/// second land 3 mm and 2.7 mm from its origin, whose test points fall between micrometres and
+/// are rounded on both sides.
 const TURNED: &str = include_str!("fixtures/turned.kicad_pcb");
 
 // ---------------------------------------------------------------- running both
@@ -787,9 +785,12 @@ fn compare(name: &str, board: &[u8], contradicted: &[&str]) {
         );
         assert_eq!(*mirror, lmirror, "{name} IPC-2581 {reference}: mirror");
         if *mirror {
-            // KiCad states the angle it stores and reflects y before turning; this document
-            // turns and then reflects x, as IPC-2581C section 3.3 orders them, so the same
-            // part is 180° minus KiCad's angle. Both put every pin where the pads are.
+            // A known divergence, kept on purpose. KiCad 10.0.3 states the angle it stores with
+            // `mirror="true"`, which places the pins only if y is reflected before the turn.
+            // IPC-2581C section 3.3 orders the transform rotate, then mirror x, and Lince follows
+            // the standard, so the same part is 180° minus KiCad's angle here. The pads both
+            // documents deliver for it are compared above and agree; only this angle differs,
+            // and it differs exactly so on every mirrored part of both boards.
             assert_eq!(
                 lr,
                 (180_000 - r).rem_euclid(360_000),
@@ -883,4 +884,206 @@ fn every_ipc2581_delivery_validates_against_the_published_schema() {
     std::fs::write(dir.join("card.xml"), xml).unwrap();
     validates(&dir, "card.xml");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- a library part
+
+/// The Record's J1 footprint and symbol, the bytes `library::import` reads in `local_part`.
+const J1_FOOTPRINT: &str = include_str!("fixtures/J1_Test.kicad_mod");
+const J1_SYMBOL: &str = include_str!("fixtures/J1_Test.kicad_sym");
+
+/// Every flash of one artwork, with or without a pad attribute: its position in nanometres and
+/// the aperture it is flashed with, as the file defines it.
+fn lands(gerber: &str) -> BTreeSet<(i64, i64, String)> {
+    let mut apertures: BTreeMap<String, String> = BTreeMap::new();
+    let mut current = String::new();
+    let mut out = BTreeSet::new();
+    for line in gerber.lines() {
+        if let Some(def) = line.strip_prefix("%ADD").and_then(|l| l.strip_suffix("*%")) {
+            let split = def.find(|c: char| !c.is_ascii_digit()).unwrap();
+            apertures.insert(format!("D{}", &def[..split]), def[split..].to_owned());
+        } else if line.starts_with('D') && line.ends_with('*') && !line.contains('X') {
+            current = line.trim_end_matches('*').to_owned();
+        } else if let Some(record) = line.strip_suffix("D03*") {
+            let (x, y) = record.strip_prefix('X').unwrap().split_once('Y').unwrap();
+            out.insert((
+                x.parse().unwrap(),
+                y.parse().unwrap(),
+                apertures[&current].clone(),
+            ));
+        }
+    }
+    out
+}
+
+/// The aperture KiCad flashes for a land J1 uses, in its own notation.
+fn kicad_aperture(land: &lince_ecad::Land) -> String {
+    let mm = |nm: i64| nm as f64 / 1e6;
+    match land {
+        lince_ecad::Land::Rect { size: [w, h] } => format!("R,{:.6}X{:.6}", mm(*w), mm(*h)),
+        lince_ecad::Land::Circle { diameter } => format!("C,{:.6}", mm(*diameter)),
+        other => panic!("J1 has no {other:?} land"),
+    }
+}
+
+/// Whether a layer list names `layer`, directly or by KiCad's `*.` wildcard.
+fn names(list: &[String], layer: &str) -> bool {
+    list.iter().any(|n| {
+        n == layer
+            || n.strip_prefix('*')
+                .is_some_and(|suffix| layer.ends_with(suffix))
+    })
+}
+
+/// `local_part`'s J1, read back by KiCad itself. The footprint bytes Lince imports are placed,
+/// unchanged, at (20, 10) mm on an empty board, and KiCad's own Gerber, drill and IPC-D-356 for
+/// it must state every pad number at the centre, with the shape, size, layer set and drill that
+/// `library::import` gave the terminal.
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn j1_reads_back_in_kicad_as_lince_imports_it() {
+    use lince_ecad::library::{Manifest, Mapping, import};
+    use lince_ecad::{Hole, Role, Side};
+    let manifest = Manifest {
+        library: "Ailuros".into(),
+        revision: "1".into(),
+        symbol: "J1_Test".into(),
+        footprint: "J1_Test".into(),
+        license: "CC-BY-4.0".into(),
+        mappings: (1..=3)
+            .map(|n: u64| {
+                let n_text = n.to_string();
+                Mapping::one_to_one(n, &n_text, &n_text, Role::Passive, true, None)
+            })
+            .collect(),
+    };
+    let part = import(&manifest, J1_SYMBOL, J1_FOOTPRINT).expect("J1 imports");
+    assert_eq!(part.terminals.len(), 3);
+
+    let placed = J1_FOOTPRINT
+        .replacen(
+            "(footprint \"J1_Test\"",
+            "(footprint \"Ailuros:J1_Test\" (at 20 10)",
+            1,
+        )
+        .replace("\"REF**\"", "\"J1\"");
+    let board = format!(
+        "(kicad_pcb (version 20260206) (generator \"lince\")
+  (general (thickness 1.6)) (paper \"A4\")
+  (layers
+    (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (13 \"F.Paste\" user) (15 \"B.Paste\" user)
+    (5 \"F.SilkS\" user) (7 \"B.SilkS\" user) (1 \"F.Mask\" user) (3 \"B.Mask\" user)
+    (25 \"Edge.Cuts\" user) (35 \"F.Fab\" user) (33 \"B.Fab\" user))
+  (setup (pad_to_mask_clearance 0))
+{placed}
+  (gr_rect (start 0 0) (end 40 25) (stroke (width 0.1) (type solid)) (fill no) (layer \"Edge.Cuts\")))
+"
+    );
+    let dir = std::env::temp_dir().join(format!("lince-kicad-reference-j1-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("kicad")).expect("a scratch directory");
+    std::fs::write(dir.join("j1.kicad_pcb"), board).expect("write the board");
+    for args in [
+        &[
+            "pcb",
+            "export",
+            "gerbers",
+            "-o",
+            "kicad/",
+            "-l",
+            "F.Cu,B.Cu,F.Mask,B.Mask",
+            "j1.kicad_pcb",
+        ][..],
+        &[
+            "pcb",
+            "export",
+            "drill",
+            "-o",
+            "kicad/",
+            "--format",
+            "excellon",
+            "--excellon-units",
+            "mm",
+            "j1.kicad_pcb",
+        ],
+        &[
+            "pcb",
+            "export",
+            "ipcd356",
+            "-o",
+            "kicad/j1.d356",
+            "j1.kicad_pcb",
+        ],
+    ] {
+        tool("kicad-cli", args, &dir);
+    }
+    let kicad = |file: &str| read(&dir.join("kicad").join(file));
+
+    // Where KiCad puts each terminal's land: the placement plus the offset Lince read, y up.
+    let at = |t: &lince_ecad::Terminal| (20_000_000 + t.offset[0], -(10_000_000 + t.offset[1]));
+
+    // Numbering: each pad number KiCad attributes on the front copper is the terminal's pad, at
+    // the terminal's centre.
+    let numbered = flashes(&kicad("j1-F_Cu.gtl"));
+    assert_eq!(numbered.len(), part.terminals.len(), "{numbered:?}");
+    for t in part.terminals.values() {
+        let (x, y, _) = numbered
+            .get(&format!("J1.{}", t.pad))
+            .unwrap_or_else(|| panic!("KiCad numbers no pad {}", t.pad));
+        assert_eq!((*x, *y), at(t), "pad {} centre", t.pad);
+    }
+    // Shape, size and layer set: every flash of each layer is exactly the lands whose layer set
+    // names it, each with the aperture its shape and size give.
+    for (file, layer) in [
+        ("j1-F_Cu.gtl", "F.Cu"),
+        ("j1-B_Cu.gbl", "B.Cu"),
+        ("j1-F_Mask.gts", "F.Mask"),
+        ("j1-B_Mask.gbs", "B.Mask"),
+    ] {
+        let expected: BTreeSet<(i64, i64, String)> = part
+            .terminals
+            .values()
+            .filter(|t| {
+                let set = t.layers();
+                names(&set.copper, layer) || names(&set.mask, layer)
+            })
+            .map(|t| {
+                let (x, y) = at(t);
+                (x, y, kicad_aperture(&t.land()))
+            })
+            .collect();
+        assert_eq!(
+            expected.len(),
+            3,
+            "J1 is through hole: every land on {layer}"
+        );
+        assert_eq!(lands(&kicad(file)), expected, "{layer}");
+    }
+    // Drills: one round hit per terminal, of the diameter Lince read, and no slot.
+    let (hits, slots) = drills(&kicad("j1.drl"));
+    let expected: BTreeSet<(i64, i64, i64)> = part
+        .terminals
+        .values()
+        .map(|t| {
+            let Hole::Round { diameter } = t.hole() else {
+                panic!("pad {} has a round hole", t.pad)
+            };
+            let (x, y) = at(t);
+            (diameter, x, y)
+        })
+        .collect();
+    assert_eq!(hits, expected);
+    assert!(slots.is_empty());
+    // And KiCad's test records: drilled, reachable from both faces, at the same centres.
+    let points = test_points(&kicad("j1.d356"));
+    for t in part.terminals.values() {
+        let p = &points[&format!("J1.{}", t.pad)];
+        assert!(p.drilled && t.hole().through(), "pad {} is drilled", t.pad);
+        assert_eq!(t.side, Side::Both);
+        assert_eq!(p.access, "A00", "pad {} reaches both faces", t.pad);
+        assert!(near(p.at, at(t), D356_INCH / 2), "pad {} test point", t.pad);
+    }
+    if std::env::var_os("LINCE_KEEP_REFERENCE").is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

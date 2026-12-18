@@ -27,6 +27,7 @@
 //! blocks its part, said at its pins, rather than falling back to the sheet's value.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use lince_ailuros_project::bench::{Contacts, LayoutDoc};
 use lince_ailuros_project::bindings::{self, Binding, Bindings};
@@ -51,7 +52,7 @@ use super::super::circuit::{BLOCKED, Which};
 use super::super::compiled::{Compiled, compile_with};
 use super::super::editable::{METER, PERIOD_NS, STOP_NS, SUPPLY};
 use super::super::selected::{Sheet, Terminal};
-use super::clock::{Control, Shape, Solve, held};
+use super::clock::{Control, Expand, Shape, Solve, Turn, held};
 use crate::driver::ailuros_project::circuit::bind;
 use crate::driver::named_nets::graph::routed_partition;
 
@@ -100,9 +101,12 @@ pub struct Live {
     compiled: Compiled,
     /// One per connected group: the one solve of that group, shared with the run's clock.
     groups: Vec<Solve>,
-    /// What the clock can set on this circuit: the simulated supply's setpoint, and each part
-    /// compiled to one element whose value a control sets ([`controls`]).
+    /// What the clock can set on this circuit: the simulated supply's setpoint, each part
+    /// compiled to one element whose value a control sets, and each numeric control of a part's
+    /// behavior model ([`controls`]).
     pub controls: Vec<Control>,
+    /// The numeric controls of the parts' linked behavior models ([`turnable`]).
+    turnable: Vec<Turnable>,
     /// The compiled circuit with the supply, without any probe's loading: what a run is given.
     circuit: Revision,
     meter: Option<Meter>,
@@ -196,7 +200,8 @@ impl Live {
             .enumerate()
             .map(|(i, g)| super::clock::solve(Instruments::new(&format!("group {}", i + 1), g)))
             .collect();
-        let controls = controls(&groups, &compiled, supply);
+        let turnable = turnable(&sheet, &compiled.checked);
+        let controls = controls(&groups, &compiled, supply, &turnable);
         let current = supply_probe(&groups, supply, &compiled);
         Ok(Live {
             which,
@@ -209,6 +214,7 @@ impl Live {
             compiled,
             groups,
             controls,
+            turnable,
             circuit,
             meter: None,
             current,
@@ -283,7 +289,7 @@ impl Live {
         }
         self.groups = carried;
         self.meter = None;
-        self.controls = controls(&self.groups, &self.compiled, self.supply);
+        self.controls = controls(&self.groups, &self.compiled, self.supply, &self.turnable);
         self.current = supply_probe(&self.groups, self.supply, &self.compiled);
         Rewired::InPlace {
             removed,
@@ -600,7 +606,165 @@ pub(crate) fn same_nets(a: &[Solve], b: &[Solve]) -> bool {
 /// exactly one element whose value a control sets — a resistor's resistance, a source's voltage
 /// or current, a switch's state. A part a behavior model expands into several elements is set
 /// through that model's own controls, never one element of it at a time, so it has none here.
-fn controls(groups: &[Solve], compiled: &Compiled, supply: ElementId) -> Vec<Control> {
+/// A numeric control of a part's linked behavior model (Potentiometer, the knob's `position`): the
+/// clock turns it by expanding the model again at each setting.
+struct Turnable {
+    reference: String,
+    control: String,
+    unit: String,
+    min: f64,
+    max: f64,
+    /// Where the compiled model stands.
+    rest: f64,
+    /// Every element the model made, by id.
+    elements: Vec<ElementId>,
+    expand: Expand,
+}
+
+/// Every numeric control of a placed part's linked behavior model (`Ailuros Model`, as a part from
+/// the library carries it), with the model's own expansion to turn it.
+///
+/// The part is linked exactly as the compiler links it ([`super::super::model::linked`]), and its
+/// expansion is made again under the compiler's key: its ports' nodes, its first element and its
+/// first private node. That expansion must equal the elements compiled for the part, element for
+/// element; a part where it does not is left with no clock control rather than turned through a
+/// model that might not be the one solving.
+fn turnable(sheet: &Sheet, checked: &Checked) -> Vec<Turnable> {
+    use super::super::model::{Modelled, linked};
+    let mut found = Vec::new();
+    for ((path, uuid), occurrence) in sheet.hierarchy.occurrences() {
+        let Some(instance) = sheet.hierarchy.symbol(path, uuid) else {
+            continue;
+        };
+        let mut fields: BTreeMap<String, String> = sheet
+            .hierarchy
+            .library(path, uuid)
+            .map(|definition| {
+                definition
+                    .properties
+                    .iter()
+                    .map(|p| (p.key.clone(), p.value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for p in &instance.properties {
+            fields.insert(p.key.clone(), p.value.clone());
+        }
+        fields.insert("Value".to_owned(), instance.value.clone());
+        let Some(Modelled::Behavior {
+            definition, ends, ..
+        }) = linked(&instance.lib_id, &fields, &occurrence.pins, &sheet.models)
+        else {
+            continue;
+        };
+        let numeric: Vec<(String, String, f64, f64)> = definition
+            .controls
+            .iter()
+            .filter_map(|(name, spec)| match spec {
+                ControlSpec::Numeric { unit, min, max, .. } => {
+                    Some((name.clone(), unit.clone(), *min, *max))
+                }
+                _ => None,
+            })
+            .collect();
+        if numeric.is_empty() {
+            continue;
+        }
+        let reference = sheet.hierarchy.part(path, uuid);
+        let mut compiled: Vec<Element> = checked
+            .elements
+            .iter()
+            .filter(|e| {
+                checked
+                    .map
+                    .part_of(e.id)
+                    .is_some_and(|p| p.reference == reference)
+            })
+            .copied()
+            .collect();
+        compiled.sort_by_key(|e| e.id);
+        let Some(first_element) = compiled.first().map(|e| e.id) else {
+            continue;
+        };
+        let Some(ports) = ends
+            .iter()
+            .map(|pin| {
+                checked.map.node_of(&Terminal {
+                    path: path.clone(),
+                    symbol: uuid.clone(),
+                    pin: pin.clone(),
+                })
+            })
+            .collect::<Option<Vec<Node>>>()
+        else {
+            continue;
+        };
+        let first_private_node = compiled
+            .iter()
+            .flat_map(|e| [e.a, e.b])
+            .filter(|n| !ports.contains(n))
+            .min()
+            .unwrap_or(0);
+        let key = OccurrenceKey {
+            occurrence: reference.clone(),
+            ports,
+            first_private_node,
+            first_element,
+        };
+        let analysis = if definition.analyses.contains(&Analysis::Dc) {
+            Analysis::Dc
+        } else {
+            Analysis::Transient
+        };
+        let base = Inputs::new(&definition, 1, analysis);
+        let Ok(again) = definition.expand(&key, &base) else {
+            continue;
+        };
+        let mut made = again.elements.clone();
+        made.sort_by_key(|e| e.id);
+        if made != compiled {
+            continue;
+        }
+        let definition: Arc<Definition> = Arc::new(*definition);
+        for (control, unit, min, max) in numeric {
+            let rest = match again.effective.get(&control).map(|s| s.setting) {
+                Some(Setting::Number(v)) => v,
+                _ => continue,
+            };
+            let (definition, key, base, name) =
+                (definition.clone(), key.clone(), base.clone(), control.clone());
+            let expand = Expand(Arc::new(move |v: f64| {
+                definition
+                    .expand(
+                        &key,
+                        &base
+                            .clone()
+                            .with(&name, Supplied::number(v, Origin::Stimulus)),
+                    )
+                    .map(|e| e.elements.into_iter().map(|el| (el.id, el.model)).collect())
+                    .map_err(|e| e.to_string())
+            }));
+            found.push(Turnable {
+                reference: reference.clone(),
+                control,
+                unit,
+                min,
+                max,
+                rest,
+                elements: made.iter().map(|e| e.id).collect(),
+                expand,
+            });
+        }
+    }
+    found
+}
+
+fn controls(
+    groups: &[Solve],
+    compiled: &Compiled,
+    supply: ElementId,
+    turnable: &[Turnable],
+) -> Vec<Control> {
     let map = &compiled.checked.map;
     let mut elements_of: BTreeMap<&str, usize> = BTreeMap::new();
     for e in &compiled.checked.elements {
@@ -653,9 +817,56 @@ fn controls(groups: &[Solve], compiled: &Compiled, supply: ElementId) -> Vec<Con
                     rest,
                     group: at,
                     port,
+                    turn: None,
                 });
             }
         }
+    }
+    // Each model control: every element its model made driven at once, all of them or none.
+    'turned: for t in turnable {
+        let name = format!("{} {}", t.reference, t.control);
+        let mut ports = Vec::with_capacity(t.elements.len());
+        let mut setting = None;
+        for &id in &t.elements {
+            let mut placed = None;
+            for (at, solve) in groups.iter().enumerate() {
+                let mut bench = held(solve);
+                let Some(element) = bench.group().elements().into_iter().find(|e| e.id == id)
+                else {
+                    continue;
+                };
+                let Some(drives) = Drives::of(element.model) else {
+                    continue 'turned;
+                };
+                setting.get_or_insert(drives);
+                if let Ok(port) = bench.drive(id, &format!("{name} · element {id}")) {
+                    placed = Some((at, port, id));
+                }
+                break;
+            }
+            match placed {
+                Some(p) => ports.push(p),
+                None => continue 'turned,
+            }
+        }
+        let (Some(setting), Some(&(group, port, _))) = (setting, ports.first()) else {
+            continue;
+        };
+        found.push(Control {
+            name,
+            part: Some(t.reference.clone()),
+            setting,
+            rest: Value::Real(t.rest),
+            group,
+            port,
+            turn: Some(Turn {
+                unit: t.unit.clone(),
+                min: t.min,
+                max: t.max,
+                ports,
+                expand: t.expand.clone(),
+            }),
+        });
     }
     // The supply first, then the parts by name: the order a builder reads them in.
     found.sort_by(|a, b| (a.part.is_some(), &a.name).cmp(&(b.part.is_some(), &b.name)));

@@ -707,6 +707,25 @@ impl Bench {
                     ));
                 }
             },
+            // A fraction of a model's own (a knob's position): a plain number or a percentage.
+            _ if control.turn.is_some() && control.unit().is_empty() => {
+                let typed = text.trim();
+                let (number, scale) = match typed.strip_suffix('%') {
+                    Some(percent) => (percent.trim(), 0.01),
+                    None => (typed, 1.0),
+                };
+                let value = number
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite())
+                    .ok_or_else(|| {
+                        format!(
+                            "Control setting · {name} takes a fraction, such as 0.25 or 25 %, \
+                             not {typed:?}"
+                        )
+                    })?;
+                Value::Real(value * scale)
+            }
             _ => {
                 let q = lince_ailuros_project::bench::parse_quantity(text)
                     .map_err(|e| format!("Control setting · {e}"))?;

@@ -44,7 +44,8 @@ use lince_network_instruments::Bench as Instruments;
 use lince_network_instruments::Setting;
 use lince_network_solver::ElementId;
 use lince_wire::stepping::{
-    Advanced, Clock, Port, PortId, Snapshot, Stamp, StateHasher, StepError, Stepping, Time, Value,
+    Advanced, Clock, Dim, Port, PortId, Snapshot, Stamp, StateHasher, StepError, Stepping, Time, Ty,
+    Value,
 };
 
 use super::super::circuit::Which;
@@ -110,17 +111,71 @@ pub struct Control {
     /// The group that holds its element, and the port that group's bench drives it on.
     pub(crate) group: usize,
     pub(crate) port: PortId,
+    /// For a control of a part's behavior model (a knob's `position`): every element the model
+    /// makes, set together at each setting. `setting` is then what those elements take.
+    pub(crate) turn: Option<Turn>,
+}
+
+/// A control of a part's behavior model: the model is expanded again at each setting and every
+/// element it makes is set at the one stamp (Potentiometer, the knob's position moving both
+/// halves of its track).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Turn {
+    /// The model's unit for it; `1` for a fraction such as a position.
+    pub unit: String,
+    /// The range the model admits; a setting outside it is refused before it reaches the clock.
+    pub min: f64,
+    pub max: f64,
+    /// Each element the model makes: its group, the port that group's bench drives it on, and
+    /// its id.
+    pub ports: Vec<(usize, PortId, ElementId)>,
+    pub expand: Expand,
+}
+
+/// The model expanded at one setting: each element's id and model.
+pub(crate) type Expanded = Result<Vec<(ElementId, lince_network_solver::Model)>, String>;
+
+/// The model's own expansion, at a setting of its control.
+#[derive(Clone)]
+pub(crate) struct Expand(pub(crate) Arc<dyn Fn(f64) -> Expanded + Send + Sync>);
+
+impl std::fmt::Debug for Expand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the part's behavior model, expanded at each setting")
+    }
+}
+
+impl PartialEq for Expand {
+    fn eq(&self, other: &Expand) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl Control {
     /// The unit its value is said in.
-    pub fn unit(&self) -> &'static str {
-        unit(self.setting)
+    pub fn unit(&self) -> &str {
+        match &self.turn {
+            Some(turn) if turn.unit == "1" => "",
+            Some(turn) => turn.unit.as_str(),
+            None => unit(self.setting),
+        }
     }
 
-    /// One of its values as the builder reads it: `1500 Ω`, `closed`.
+    /// One of its values as the builder reads it: `1500 Ω`, `closed`, `0.25` of a position.
     pub fn said(&self, value: Value) -> String {
-        said(self.setting, value)
+        match (&self.turn, value) {
+            (Some(_), Value::Real(v)) if self.unit().is_empty() => format!("{v}"),
+            (Some(_), Value::Real(v)) => format!("{v} {}", self.unit()),
+            _ => said(self.setting, value),
+        }
+    }
+
+    /// The type of the input port it is on the clock.
+    fn ty(&self) -> Ty {
+        match self.turn {
+            Some(_) => Ty::real(Dim::NONE),
+            None => self.setting.ty(),
+        }
     }
 }
 
@@ -151,14 +206,20 @@ pub(crate) fn seconds(t: Time) -> String {
 #[derive(Default)]
 struct Wiring {
     groups: Vec<Solve>,
-    /// Each control's group and that group's own port, by the control's name.
-    routes: BTreeMap<String, (usize, PortId)>,
+    /// Where each control lands, by the control's name.
+    routes: BTreeMap<String, Route>,
     /// The run's time minus the groups' own: a fresh circuit mounted mid-run starts at its 0.
     base: Time,
     /// The run's time the groups stand at.
     now: Time,
     /// Steps the solver took for the groups of this run, every advance counted.
     steps: u64,
+}
+
+/// Where a control lands: one group's own port, or every element a part's model makes.
+enum Route {
+    Port(usize, PortId),
+    Model(Vec<(usize, PortId, ElementId)>, Expand),
 }
 
 type Shared = Arc<Mutex<Wiring>>;
@@ -335,25 +396,66 @@ impl Stepping for Knob {
         if port != 0 {
             return Err(StepError::NoSuchPort(port));
         }
-        let (group, inner) = {
+        // Every element this input sets, with the value it takes, decided before any is set.
+        let landing: Vec<(Solve, PortId, Value)> = {
             let wiring = wired(&self.wiring);
-            let &(at, inner) = wiring
+            let group = |at: usize| {
+                wiring
+                    .groups
+                    .get(at)
+                    .cloned()
+                    .ok_or(StepError::NoSuchPort(port))
+            };
+            match wiring
                 .routes
                 .get(&self.name)
-                .ok_or(StepError::NoSuchPort(port))?;
-            let group = wiring
-                .groups
-                .get(at)
-                .cloned()
-                .ok_or(StepError::NoSuchPort(port))?;
-            (group, inner)
+                .ok_or(StepError::NoSuchPort(port))?
+            {
+                &Route::Port(at, inner) => vec![(group(at)?, inner, value)],
+                Route::Model(ports, expand) => {
+                    // A model's control: the model expanded at the setting, each element given
+                    // the value its model now states. A setting the model refuses sets nothing.
+                    let Value::Real(setting) = value else {
+                        return Err(StepError::WrongType {
+                            port,
+                            expected: Ty::real(Dim::NONE),
+                        });
+                    };
+                    let models = (expand.0)(setting).map_err(|_| StepError::WrongType {
+                        port,
+                        expected: Ty::real(Dim::NONE),
+                    })?;
+                    let mut landing = Vec::with_capacity(ports.len());
+                    for &(at, inner, element) in ports {
+                        let model = models
+                            .iter()
+                            .find(|(id, _)| *id == element)
+                            .map(|(_, model)| *model)
+                            .ok_or(StepError::NoSuchPort(port))?;
+                        let value = match model {
+                            lince_network_solver::Model::Resistor { ohms } => Value::Real(ohms),
+                            lince_network_solver::Model::Voltage { volts } => Value::Real(volts),
+                            lince_network_solver::Model::Current { amps } => Value::Real(amps),
+                            lince_network_solver::Model::Switch { closed, .. } => {
+                                Value::Bool(closed)
+                            }
+                            _ => return Err(StepError::NotAnInput(port)),
+                        };
+                        landing.push((group(at)?, inner, value));
+                    }
+                    landing
+                }
+            }
         };
-        Stepping::set_input(&mut *held(&group), inner, value).map_err(|e| match e {
-            StepError::WrongType { expected, .. } => StepError::WrongType { port, expected },
-            StepError::NotAnInput(_) => StepError::NotAnInput(port),
-            StepError::NoSuchPort(_) => StepError::NoSuchPort(port),
-            other => other,
-        })
+        for (group, inner, value) in landing {
+            Stepping::set_input(&mut *held(&group), inner, value).map_err(|e| match e {
+                StepError::WrongType { expected, .. } => StepError::WrongType { port, expected },
+                StepError::NotAnInput(_) => StepError::NotAnInput(port),
+                StepError::NoSuchPort(_) => StepError::NoSuchPort(port),
+                other => other,
+            })?;
+        }
+        Ok(())
     }
 
     fn output(&self, _port: PortId) -> Option<Value> {
@@ -423,7 +525,7 @@ pub(crate) struct Run {
     circuit: DomainId,
     wiring: Shared,
     /// Each control's domain and what it sets, by its name.
-    knobs: BTreeMap<String, (DomainId, Setting)>,
+    knobs: BTreeMap<String, (DomainId, Control)>,
     mounted: Option<Mounted>,
     /// Each control the experiment holds away from where the design rests it.
     settings: BTreeMap<String, Value>,
@@ -654,18 +756,25 @@ impl Run {
             wiring.routes = live
                 .controls
                 .iter()
-                .map(|c| (c.name.clone(), (c.group, c.port)))
+                .map(|c| {
+                    let route = match &c.turn {
+                        Some(turn) => Route::Model(turn.ports.clone(), turn.expand.clone()),
+                        None => Route::Port(c.group, c.port),
+                    };
+                    (c.name.clone(), route)
+                })
                 .collect();
             wiring.base = now.saturating_sub(local);
             wiring.now = now;
         }
         for control in &live.controls {
-            if self.knobs.contains_key(&control.name) {
+            if let Some((_, known)) = self.knobs.get_mut(&control.name) {
+                *known = control.clone();
                 continue;
             }
             let knob = Knob {
                 name: control.name.clone(),
-                ports: [Port::input(&control.name, control.setting.ty())],
+                ports: [Port::input(&control.name, control.ty())],
                 wiring: self.wiring.clone(),
                 now,
             };
@@ -673,7 +782,7 @@ impl Run {
                 .authority
                 .add(Box::new(knob), &format!("control {}", control.name));
             self.knobs
-                .insert(control.name.clone(), (id, control.setting));
+                .insert(control.name.clone(), (id, control.clone()));
         }
         let digest = live.model_digest();
         let mut said = Vec::new();
@@ -970,6 +1079,16 @@ impl Run {
         source: &str,
     ) -> Result<Accepted, String> {
         let control = self.control(name)?.clone();
+        if let (Some(turn), Value::Real(v)) = (&control.turn, value)
+            && !(turn.min..=turn.max).contains(&v)
+        {
+            return Err(format!(
+                "{name} takes {}–{} as its model admits; {} is outside it",
+                control.said(Value::Real(turn.min)),
+                control.said(Value::Real(turn.max)),
+                control.said(value)
+            ));
+        }
         if let Some(&(domain, _)) = self.knobs.get(name)
             && let Some((stamp, _)) = self.authority.pending().find(|(_, s)| s.domain == domain)
         {
@@ -1054,6 +1173,13 @@ impl Run {
                 control.name
             )
         })?;
+        if control.turn.is_some() {
+            return Err(format!(
+                "{} is a control of {part}'s behavior model, not a value of the sheet: its \
+                 setting stays in the experiment",
+                control.name
+            ));
+        }
         if control.setting == Setting::Closed {
             return Err(format!(
                 "{} is pressed or toggled, not adopted from a gesture",
@@ -1143,12 +1269,11 @@ impl Run {
     /// One journal entry as the builder reads it: accepted time, microstep, source, occurrence
     /// and value with its unit.
     fn line(&self, a: &Accepted) -> String {
-        let setting = self
+        let value = self
             .knobs
             .values()
             .find(|(domain, _)| *domain == a.domain)
-            .map(|(_, setting)| *setting);
-        let value = setting.map_or_else(|| a.value.to_string(), |s| said(s, a.value));
+            .map_or_else(|| a.value.to_string(), |(_, c)| c.said(a.value));
         format!(
             "{} · µ{} · {} · {} = {}",
             seconds(a.stamp.time),
@@ -1181,7 +1306,7 @@ impl Run {
                 self.knobs
                     .values()
                     .find(|(domain, _)| *domain == scheduled.domain)
-                    .map_or_else(|| scheduled.value.to_string(), |(_, s)| said(*s, scheduled.value))
+                    .map_or_else(|| scheduled.value.to_string(), |(_, c)| c.said(scheduled.value))
             ));
         }
         if !self.earlier.is_empty() {
@@ -1200,8 +1325,8 @@ impl Run {
         let Some(gesture) = self.open.as_ref().or(self.gestures.last()) else {
             return "no gesture yet".to_owned();
         };
-        let setting = self.knobs.get(&gesture.control).map(|(_, s)| *s);
-        let say = |v: Value| setting.map_or_else(|| v.to_string(), |s| said(s, v));
+        let control = self.knobs.get(&gesture.control).map(|(_, c)| c);
+        let say = |v: Value| control.map_or_else(|| v.to_string(), |c| c.said(v));
         let samples: Vec<String> = gesture
             .samples
             .iter()
@@ -1622,5 +1747,122 @@ mod tests {
         close(reading(&live), 2.5, "released to 5 V: 5 × 1k / 2k");
         assert!(run.timing().ends_with("keeping up with the wall clock"));
         assert_eq!(run.next_wake(), None, "nothing scheduled, nothing behind");
+    }
+
+    /// R2 of the divider linked (`Ailuros Model`) to a behavior model with a numeric control, as
+    /// a part placed from the library carries one: `position` from 0.01 to 0.99, starting at 0.5,
+    /// and two resistors of 1 kΩ × position through a private node, so R2 is 2 kΩ × position.
+    fn link_trimmer(session: &mut Session) {
+        use lince_ailuros_project::session::Edit;
+        let document = serde_json::json!({
+            "schema": lince_mixed_signal::behavior::SCHEMA,
+            "id": "trimmer-2000-ohm",
+            "revision": "1",
+            "interface": "trimmer/1",
+            "evaluator": lince_mixed_signal::behavior::EVALUATORS[0],
+            "ports": ["A", "B"],
+            "private_nodes": ["tap"],
+            "controls": {
+                "position": {"unit": "1", "min": 0.01, "max": 0.99, "initial": 0.5}
+            },
+            "elements": [
+                {"id": "near", "kind": "resistor", "pins": ["A", "tap"],
+                 "ohms": ["mul", 1000, "position"]},
+                {"id": "far", "kind": "resistor", "pins": ["tap", "B"],
+                 "ohms": ["mul", 1000, "position"]}
+            ],
+            "analyses": ["dc", "transient"],
+            "limits": {"taper": "linear", "temperature": "unmodeled"},
+            "provenance": {"origin": "a test", "validation": "analytic only"},
+        });
+        const SHEET: &str = "electronics/divider.kicad_sch";
+        const R2: &str = r#"(property "Footprint" "Ailuros:R_Test" (at 101.6 57.15 0) (hide yes))"#;
+        let sheet = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
+            .expect("text");
+        assert_eq!(sheet.matches(R2).count(), 1, "R2's footprint property, once");
+        let linked = sheet.replace(
+            R2,
+            &format!(
+                "{R2}\n    (property \"Ailuros Model\" \"experiments/trimmer.json#1\" (at 101.6 \
+                 57.15 0) (hide yes))\n    (property \"Ailuros Model Pins\" \"1=A,2=B\" (at \
+                 101.6 57.15 0) (hide yes))"
+            ),
+        );
+        edit(
+            session,
+            Edit::Batch(vec![
+                Edit::Source {
+                    path: "experiments/trimmer.json".to_owned(),
+                    bytes: serde_json::to_vec_pretty(&document).expect("writes"),
+                },
+                Edit::Source {
+                    path: SHEET.to_owned(),
+                    bytes: linked.into_bytes(),
+                },
+            ]),
+        );
+    }
+
+    /// Workbench, "Schedule controls on the common simulation clock", for a control of a part's
+    /// behavior model (the knob's position, Potentiometer): every element the model makes is set
+    /// at the one stamp, out of range is refused, and it is never a sheet value to adopt.
+    ///
+    /// By hand, SENSE = 5 V × R2 / (1 kΩ + R2) with R2 = 2 kΩ × position: 0.5 gives 2.5 V; 0.25
+    /// gives 500 Ω and 5/3 V; 0.75 gives 1500 Ω and 3 V; 0.99 gives 1980 Ω and 5 × 1980 / 2980 V.
+    #[test]
+    fn a_model_control_turns_every_element_it_makes_on_the_clock() {
+        let mut session = divider();
+        link_trimmer(&mut session);
+        let wall = Rc::new(Cell::new(0u64));
+        let clock = wall.clone();
+        let mut run = Run::new(Box::new(move || clock.get()));
+        let mut live = Live::build(&session, Which::AsWired, &values()).expect("it compiles");
+        live.observe(sense(&live, &session), None).expect("ideal");
+        run.follow(&live, false);
+        close(reading(&live), 2.5, "position 0.5: R2 is 1 kΩ");
+        let names: Vec<&str> = run.controls().iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, [SUPPLY_SETPOINT, "R1 resistance", "R2 position"]);
+        let knob = run.controls()[2].clone();
+        assert_eq!((knob.rest, knob.unit()), (Value::Real(0.5), ""));
+        assert_eq!(knob.turn.as_ref().map(|t| t.ports.len()), Some(2), "both halves");
+
+        wall.set(MS);
+        let accepted = run
+            .apply("R2 position", Value::Real(0.25), TYPED)
+            .expect("inside 0.01–0.99");
+        assert_eq!(accepted.stamp.time, MS);
+        close(reading(&live), 5. / 3., "R2 at 500 Ω");
+        wall.set(2 * MS);
+        run.apply("R2 position", Value::Real(0.75), TYPED)
+            .expect("inside 0.01–0.99");
+        close(reading(&live), 3., "R2 at 1500 Ω");
+        let journal = run.journal(16);
+        assert!(
+            journal.contains("0.001000000 s · µ0 · typed entry · R2 position = 0.25"),
+            "{journal}"
+        );
+        let refused = run
+            .apply("R2 position", Value::Real(1.), TYPED)
+            .expect_err("1 is past the model's 0.99");
+        assert!(refused.contains("outside"), "{refused}");
+        close(reading(&live), 3., "the refused setting changed nothing");
+
+        // A gesture on it stays in the experiment: the position is the model's control.
+        wall.set(3 * MS);
+        run.begin("R2 position");
+        run.apply("R2 position", Value::Real(0.5), POINTER)
+            .expect("inside");
+        run.end();
+        let refused = run.adoptable().expect_err("not a sheet value");
+        assert!(refused.contains("behavior model"), "{refused}");
+
+        // Held at 0.99 for 1 ms, released on the clock to 0.5.
+        wall.set(4 * MS);
+        run.momentary("R2 position", Some(Value::Real(0.99)), MS)
+            .expect("pressed");
+        close(reading(&live), 5. * 1980. / 2980., "R2 at 1980 Ω");
+        wall.set(6 * MS);
+        run.catch_up().expect("released");
+        close(reading(&live), 2.5, "back at 0.5");
     }
 }

@@ -1011,6 +1011,26 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Ok(said) | Err(said) => v.say(w, said),
             }
         });
+        let v = view.clone();
+        look::button(w, row, "Reduced drive", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = look::field_text(w, ohms);
+            let said = number(&look::field_text(w, speed), "Imposed speed (rad/s)").and_then(
+                |speed| {
+                    let typed = if typed.trim().is_empty() {
+                        None
+                    } else {
+                        Some(number(&typed, "Drive loop (Ω)")?)
+                    };
+                    reduced_drive_text(speed, typed, traced_loop(w, &shared))
+                },
+            );
+            match said {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
+        });
     }
 
     // The supply.
@@ -1648,6 +1668,69 @@ pub(crate) fn drive_stand_text(
     ))
 }
 
+/// `Reduced drive` (17, "Test `drive_detail`"): the same drive replaced by its algebraic current,
+/// torque and loss relations, with no winding solver at all, on the same loop as
+/// [`drive_stand_text`]. It must reproduce the resolved stand's rail, current and observer within
+/// 1 mV, 1 mA and the same verdict, and it refuses a startup transient by name.
+pub(crate) fn reduced_drive_text(
+    radians_per_s: f64,
+    typed: Option<f64>,
+    traced: Option<f64>,
+) -> Result<String, String> {
+    use lince_network_solver::motor::{Availability, Boundary, Drive, Question, Wiring};
+    let refused = |e| format!("Reduced drive refused: {e:?}");
+    let record = Drive::default();
+    let loop_ohms = typed.or(traced).unwrap_or(record.loop_ohms);
+    let drive = Drive {
+        loop_ohms,
+        ..record
+    };
+    let reduced = drive.reduced(radians_per_s).map_err(refused)?;
+    let r = reduced
+        .on_supply(drive.supply_volts, loop_ohms)
+        .map_err(refused)?;
+    let observer = reduced
+        .observe(drive.supply_volts, loop_ohms, DRIVE_THRESHOLD_V)
+        .map_err(refused)?;
+    let draw = reduced.at_terminal(r.rail_volts).map_err(refused)?;
+    // The resolved stand, built only to compare and dropped before anything is said.
+    let reference = {
+        let stand = drive
+            .on_stand(Wiring::bench(), Boundary::ImposedSpeed { radians_per_s })
+            .map_err(refused)?;
+        let reading = stand.reading().map_err(refused)?;
+        let (available, _) = stand.observe(DRIVE_THRESHOLD_V).map_err(refused)?;
+        (reading, available)
+    };
+    let agrees = (r.rail_volts - reference.0.rail_volts).abs() <= 1e-3
+        && (r.amps - reference.0.amps).abs() <= 1e-3
+        && observer == reference.1
+        && r.residual_watts.abs() <= 1e-3;
+    let startup = match reduced.admits(Question::Startup) {
+        Ok(()) => "startup transient admitted".to_owned(),
+        Err(why) => format!("startup transient refused: {why}"),
+    };
+    Ok(format!(
+        "reduced, {} solver unknowns · {:.5} A · torque {:.5} N·m · rail {:.5} V · loop {:.4} W \
+         · winding {:.4} W · shaft {:.4} W · residual {:.6} W · observer {} · {} the resolved \
+         stand · {startup}",
+        reduced.solver_unknowns(),
+        draw.amps,
+        draw.torque_nm,
+        r.rail_volts,
+        r.loop_watts,
+        draw.winding_watts,
+        draw.mechanical_watts,
+        r.residual_watts,
+        if observer == Availability::Available {
+            "available"
+        } else {
+            "unavailable"
+        },
+        if agrees { "agrees with" } else { "DISAGREES with" },
+    ))
+}
+
 /// The loop resistance of `project`'s traced round trip, when it is closed and nothing it read
 /// has changed since.
 fn traced_loop(w: &mut World, shared: &Shared) -> Option<f64> {
@@ -1683,6 +1766,20 @@ mod tests {
         let typed = drive_stand_text(50., Some(0.10), Some(0.30)).unwrap();
         assert!(typed.contains("(typed)") && typed.contains("rail 4.78947 V"), "{typed}");
         assert!(drive_stand_text(50., Some(-1.), None).is_err());
+    }
+
+    /// 17 line 59: the reduced drive owns no solver, agrees with the resolved stand at both
+    /// steady speeds and after the 0.10 Ω change, and refuses a startup transient.
+    #[test]
+    fn the_reduced_drive_agrees_with_the_stand_and_refuses_a_startup() {
+        for (speed, rail) in [(100., "rail 4.70000 V"), (50., "rail 4.60000 V")] {
+            let said = reduced_drive_text(speed, None, None).unwrap();
+            assert!(said.starts_with("reduced, 0 solver unknowns"), "{said}");
+            assert!(said.contains(rail) && said.contains("agrees with the resolved"), "{said}");
+            assert!(said.contains("startup transient refused"), "{said}");
+        }
+        let changed = reduced_drive_text(50., Some(0.10), None).unwrap();
+        assert!(changed.contains("rail 4.78947 V") && changed.contains("observer available"));
     }
 
     /// J1 supplies 5 V from A1 and takes its return at A6; W1 joins strip 1 to strip 3 and W2

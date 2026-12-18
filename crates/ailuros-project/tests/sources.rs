@@ -1,0 +1,291 @@
+//! Package.lingua: every supported source family has a reader, a validator and a selection
+//! resolver, and a path no family claims stays intact and read-only.
+//!
+//! The valid samples are the bytes Lince itself writes — the six blank seeds and the published
+//! divider card — so the test proves the registry accepts what the editors produce, not what the
+//! test author guessed. Each family also gets one broken sample that must be refused by name.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
+use std::path::Path;
+
+use lince_ailuros_package::Limits;
+use lince_ailuros_package::read::{Archive, Source as _};
+use lince_ailuros_project::ProjectId;
+use lince_ailuros_project::objects::{Link, ObjectKey, ObjectRef};
+use lince_ailuros_project::session::{Seed, Session};
+use lince_ailuros_project::sources::{Registry, Support};
+
+const CARD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+);
+
+/// One member of the published card.
+fn card(path: &str) -> Vec<u8> {
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
+    let mut bytes = Vec::new();
+    archive
+        .open(path)
+        .expect("the member exists")
+        .read_to_end(&mut bytes)
+        .expect("the member reads");
+    bytes
+}
+
+#[test]
+fn every_supported_family_reads_validates_and_resolves_its_own_files() {
+    let registry = Registry::standard();
+    let project = ProjectId("Head".to_owned());
+
+    // Valid samples: every file the six blank seeds write, plus the families no seed writes.
+    let mut valid: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for seed in [
+        Seed::Sheet,
+        Seed::Component,
+        Seed::Protoboard,
+        Seed::Part,
+        Seed::Assembly,
+        Seed::Experiment,
+    ] {
+        let (session, _) = Session::new_project("Head", seed).expect("a blank project");
+        for (path, staged) in session.sources() {
+            valid.insert(path.clone(), staged.bytes.clone());
+        }
+    }
+    valid.insert(
+        "electronics/divider.kicad_pcb".to_owned(),
+        card("electronics/divider.kicad_pcb"),
+    );
+    valid.insert(
+        "electronics/Ailuros.pretty/R_Test.kicad_mod".to_owned(),
+        card("electronics/Ailuros.pretty/R_Test.kicad_mod"),
+    );
+    valid.insert(
+        "assembly/model-selections.json".to_owned(),
+        lince_ailuros_project::sources::write_model_selections(&[
+            lince_ailuros_project::sources::ModelSelection {
+                occurrence: "J1".to_owned(),
+                variant: "3-pin".to_owned(),
+                interface_revision: "1".to_owned(),
+                model: "divider-connector".to_owned(),
+                model_revision: "1".to_owned(),
+                file: "experiments/j1.json".to_owned(),
+                ports: BTreeMap::from([("p2".to_owned(), "J1.2".to_owned())]),
+                overrides: BTreeMap::new(),
+            },
+        ])
+        .expect("a selection list writes"),
+    );
+    // The plan's contact table (10-schematics.lingua): one lead and one jumper, so a contact can
+    // be selected in it.
+    valid.insert(
+        "bench/contacts.csv".to_owned(),
+        b"part,pin,socket\nJ1,1,A1\nW1,1,C2\nW1,2,C6\n".to_vec(),
+    );
+    valid.insert(
+        "requirements/dependencies.json".to_owned(),
+        lince_ailuros_package::Inventory::new(Vec::new())
+            .to_json()
+            .expect("an empty inventory writes")
+            .into_bytes(),
+    );
+    valid.insert(
+        "requirements/decisions.json".to_owned(),
+        b"{\n  \"schema\": \"ailuros.decisions/1\",\n  \"decisions\": []\n}\n".to_vec(),
+    );
+    valid.insert(
+        "materials/copper.json".to_owned(),
+        b"{\n  \"schema\": \"ailuros.materials/1\",\n  \"properties\": []\n}\n".to_vec(),
+    );
+    valid.insert(
+        "assembly/bindings/J1-sense.json".to_owned(),
+        // The plan's version 1 binding record (02-interfaces.lingua), before a board exists.
+        b"{\n  \"schema\": \"lince.hardware-bindings/1\",\n  \"occurrence\": \"head-test\",\n  \"port\": \"sense\",\n  \"sheet_path\": \"/9a510d2b-744a-40a6-aaeb-000000000001\",\n  \"symbol_uuid\": \"9a510d2b-744a-40a6-aaeb-000000000002\",\n  \"pin\": \"2\"\n}\n".to_vec(),
+    );
+
+    let mut covered: BTreeSet<&'static str> = BTreeSet::new();
+    for (path, bytes) in &valid {
+        let handler = registry
+            .handler(path)
+            .unwrap_or_else(|| panic!("a family claims {path}"));
+        let family = handler.family();
+        covered.insert(family.id);
+        assert!(
+            family.operations.contains(&"read"),
+            "{path}: {} reads",
+            family.id
+        );
+        handler
+            .validate(path, bytes)
+            .unwrap_or_else(|why| panic!("{path} validates as {}: {why}", family.id));
+        assert_eq!(
+            handler.support(bytes),
+            Support::Writable,
+            "{path}: Lince's own bytes are writable"
+        );
+        // Each family resolves selections of its own kind: a contact table answers for a hole,
+        // a model-selection list for an occurrence port, every other family for the file itself.
+        let key = match family.id {
+            "bench-contacts" => ObjectKey::Contact {
+                hole: "A1".to_owned(),
+            },
+            "assembly-model-selections" => ObjectKey::Port {
+                occurrence: "J1".to_owned(),
+                port: "J1.2".to_owned(),
+            },
+            _ => {
+                ObjectRef::source(&project, path)
+                    .expect("a complete reference")
+                    .key
+            }
+        };
+        let resolved = handler
+            .resolve(&project, bytes, &key)
+            .unwrap_or_else(|why| panic!("{path} resolves a selection: {why}"));
+        assert_eq!(
+            resolved.object.key, key,
+            "{path}: the selection resolves to itself"
+        );
+        assert_eq!(resolved.object.project, project);
+        match family.id {
+            "bench-contacts" => assert!(
+                resolved.links.is_empty(),
+                "{path}: an occupied hole resolves and invents no link: {:?}",
+                resolved.links
+            ),
+            "assembly-model-selections" => assert!(
+                matches!(
+                    resolved.links.as_slice(),
+                    [Link::To { relation: "model-port", object }]
+                        if object.key == ObjectKey::Port {
+                            occurrence: "divider-connector".to_owned(),
+                            port: "p2".to_owned(),
+                        }
+                ),
+                "{path}: J1.2 leads to the model's port p2: {:?}",
+                resolved.links
+            ),
+            _ => {}
+        }
+        // A selection the file does not contain is unresolved, not invented.
+        let absent = match family.id {
+            "bench-contacts" => Some(ObjectKey::Contact {
+                hole: "Z9".to_owned(),
+            }),
+            "assembly-model-selections" => Some(ObjectKey::Port {
+                occurrence: "R7".to_owned(),
+                port: "R7.1".to_owned(),
+            }),
+            _ => None,
+        };
+        if let Some(absent) = absent {
+            assert!(
+                handler.resolve(&project, bytes, &absent).is_err(),
+                "{path}: {absent:?} is not in the file"
+            );
+        }
+    }
+    let every: BTreeSet<&'static str> =
+        registry.families().iter().map(|family| family.id).collect();
+    assert_eq!(covered, every, "every registered family was exercised");
+
+    // The published card's own contact table and binding are in the plan's formats
+    // (10-schematics.lingua, 02-interfaces.lingua), so the families that own them can edit them.
+    for path in [
+        "bench/contacts.csv",
+        "assembly/bindings.json",
+        "electronics/divider.kicad_sch",
+        "electronics/divider.kicad_pcb",
+    ] {
+        let bytes = card(path);
+        registry
+            .validate(path, &bytes)
+            .unwrap_or_else(|why| panic!("the published {path} validates: {why}"));
+        assert_eq!(
+            registry.support(path, &bytes),
+            Support::Writable,
+            "the published {path} is writable"
+        );
+    }
+
+    // Library tables count versions with small integers: the blank seed's own table is writable
+    // (above), and only a table newer than the codec stays read-only.
+    match registry.support(
+        "electronics/fp-lib-table",
+        b"(fp_lib_table\n  (version 99)\n)\n",
+    ) {
+        Support::ReadOnly { reason } => assert!(reason.contains("99"), "{reason}"),
+        other => panic!("a newer table stays read-only, got {other:?}"),
+    }
+
+    // Broken samples: each family refuses one, naming the file.
+    let broken: [(&str, &[u8]); 15] = [
+        ("electronics/Head.kicad_pro", b"{ not json"),
+        (
+            "electronics/Head.kicad_sch",
+            b"(kicad_pcb (version 20250114))",
+        ),
+        (
+            "electronics/divider.kicad_pcb",
+            b"(kicad_sch (version 20250114))",
+        ),
+        ("electronics/Head.kicad_sym", b"(footprint \"R\")"),
+        (
+            "electronics/Ailuros.pretty/R_Test.kicad_mod",
+            b"(kicad_pcb)",
+        ),
+        ("electronics/sym-lib-table", b"(kicad_sch)"),
+        ("bench/layout.json", b"[]"),
+        ("bench/contacts.csv", b"part,pin,socket\nR1,1,A1\nR2,1,A1\n"),
+        ("assembly/bindings.json", b"{\"bindings\": []}"),
+        (
+            "assembly/model-selections.json",
+            b"{\"schema\": \"ailuros.model-selections/9\"}",
+        ),
+        ("experiments/Head.json", b"{\"probes\": []}"),
+        ("requirements/dependencies.json", b"[]"),
+        ("requirements/decisions.json", b"\"decisions\""),
+        ("materials/copper.json", b"{"),
+        ("mechanical/Head.json", b"{\"features\": []}"),
+    ];
+    let mut refused: BTreeSet<&'static str> = BTreeSet::new();
+    for (path, bytes) in broken {
+        let handler = registry.handler(path).expect("a family claims the path");
+        refused.insert(handler.family().id);
+        let why = registry
+            .validate(path, bytes)
+            .expect_err("a broken member is refused");
+        assert!(
+            why.to_string().contains(path),
+            "{path}: the refusal names the file: {why}"
+        );
+    }
+    assert_eq!(refused, every, "every family refused a broken member");
+
+    // A path no family claims is a complete answer: kept intact, read-only, with a reason.
+    for path in [
+        "experiments/divider.cir",
+        "evidence/notes.md",
+        "vendor/blob.bin",
+    ] {
+        assert!(registry.handler(path).is_none(), "{path} is unfamiliar");
+        assert!(registry.validate(path, b"\x00 anything").is_ok());
+        assert!(
+            matches!(registry.support(path, b"x"), Support::ReadOnly { reason } if reason.contains(path)),
+            "{path} is read-only with its reason"
+        );
+    }
+
+    // The published card opens with every member claimed or kept, and nothing executed.
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
+    let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("the card inspects");
+    for file in &listed.files {
+        assert_eq!(
+            file.family,
+            registry.family_of(&file.path),
+            "{} is listed under the family that claims it",
+            file.path
+        );
+    }
+}

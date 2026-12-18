@@ -40,6 +40,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::{Path, PathBuf};
 
 use lince_scene::ids::SlotId;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,8 @@ use super::{BodyDef, Contact as BodyContact, Fixture, JointKind, Mass, MateDef, 
 
 /// The version this module writes into `experiments/`.
 pub const SCHEMA: &str = "lince.motion-study/1";
+/// The package directory a study is saved in.
+pub const EXPERIMENTS: &str = "experiments";
 /// How far a basis may stand from orthonormal and still be taken as a frame.
 pub const ORTHONORMAL_TOLERANCE: f64 = 1e-9;
 /// How large an off-diagonal inertia term may be, relative to the trace, for the tensor to be
@@ -355,6 +358,8 @@ pub enum Error {
     /// A saved study whose units are not the ones written here.
     Units { field: &'static str, found: String },
     Malformed(String),
+    /// A study could not be read or written.
+    Io(String),
 }
 
 impl fmt::Display for Error {
@@ -389,7 +394,7 @@ impl fmt::Display for Error {
             Error::Unsupported { kind, why } => write!(f, "a {} mate: {why}", kind.name()),
             Error::Schema { found } => write!(f, "expected schema {SCHEMA}, found {found}"),
             Error::Units { field, found } => write!(f, "{field} is not in {found}"),
-            Error::Malformed(why) => f.write_str(why),
+            Error::Malformed(why) | Error::Io(why) => f.write_str(why),
         }
     }
 }
@@ -658,6 +663,49 @@ impl StudySettings {
     /// The step in seconds, for the rigid world.
     pub fn step_s(&self) -> f64 {
         self.step_ns as f64 / 1e9
+    }
+
+    /// Where a study named `name` lives in the project package at `root`:
+    /// `experiments/<name>.json`. A name is lower-case letters, digits and dashes, so it can
+    /// never leave `experiments/`.
+    pub fn path(root: &Path, name: &str) -> Result<PathBuf, Error> {
+        let plain = !name.is_empty()
+            && name.len() <= 64
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && !name.starts_with('-');
+        if !plain {
+            return Err(Error::Malformed(format!(
+                "a study's name is lower-case letters, digits and dashes, not {name:?}"
+            )));
+        }
+        Ok(root.join(EXPERIMENTS).join(format!("{name}.json")))
+    }
+
+    /// Saves the study as `experiments/<name>.json` under the package at `root`, and returns
+    /// where it went. The file is written beside its final name and renamed over it, so a
+    /// reader never meets half a study.
+    pub fn save(&self, root: &Path, name: &str) -> Result<PathBuf, Error> {
+        let path = StudySettings::path(root, name)?;
+        let text = self.to_json()?;
+        let io = |e: std::io::Error| Error::Io(format!("{}: {e}", path.display()));
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(io)?;
+        }
+        let partial = path.with_extension("json.partial");
+        std::fs::write(&partial, text.as_bytes()).map_err(io)?;
+        std::fs::rename(&partial, &path).map_err(io)?;
+        Ok(path)
+    }
+
+    /// The study `experiments/<name>.json` under the package at `root`, as [`StudySettings::from_json`]
+    /// reads it.
+    pub fn open(root: &Path, name: &str) -> Result<StudySettings, Error> {
+        let path = StudySettings::path(root, name)?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        StudySettings::from_json(&text)
     }
 }
 
@@ -1217,6 +1265,212 @@ pub fn statics(
     })
 }
 
+/// The floor's loads on a supported assembly that accelerates, quasi-statically: each body's
+/// weight and its inertia (`m (g − a)`, d'Alembert) carried by the floor contacts (08 "Track
+/// wheel loads … traction … Report loss of contact and the onset of tipping").
+#[derive(Clone, Debug, PartialEq)]
+pub struct FloorLoads {
+    /// Each floor contact's normal load, newtons, by constraint index. Zero or below is a
+    /// contact that lifts.
+    pub normal_n: BTreeMap<usize, f64>,
+    /// The horizontal force the floor must supply in total, newtons, `[x, y]` in the reference
+    /// frame: traction and side grip together.
+    pub traction_n: [f64; 2],
+    /// The contacts whose load is at or below zero: the base is leaving them.
+    pub lifting: Vec<usize>,
+}
+
+/// The floor contacts of a study: planar constraints with exactly one ground end, by index,
+/// with their points in the reference frame.
+fn floor_contacts(
+    bodies: &[BodySpec],
+    constraints: &[ConstraintSpec],
+) -> Result<Vec<(usize, [f64; 3])>, Error> {
+    let mut out = Vec::new();
+    for (i, c) in constraints.iter().enumerate() {
+        for body in [c.a, c.b] {
+            if body >= bodies.len() {
+                return Err(Error::UnknownBody {
+                    constraint: i,
+                    body,
+                });
+            }
+        }
+        let (a, b) = (bodies[c.a].is_ground(), bodies[c.b].is_ground());
+        if c.kind != MateKind::Planar || a == b {
+            continue;
+        }
+        let floor = if a { &c.anchor_a } else { &c.anchor_b };
+        // Horizontal grip acts in the floor plane; with a contact off `z = 0`, or a floor that is
+        // not the reference frame's, it would turn the base too, which this reading leaves out.
+        let up = floor.axis(2);
+        if floor.origin_m[2].abs() > 1e-9 || (up[2] - 1.0).abs() > 1e-9 {
+            return Err(Error::Malformed(format!(
+                "floor contact {i} is not on the reference frame's z = 0 floor"
+            )));
+        }
+        out.push((i, floor.origin_m));
+    }
+    if out.is_empty() {
+        return Err(Error::NoSupport);
+    }
+    Ok(out)
+}
+
+/// The floor loads of the assembly under `gravity` while it accelerates at `acceleration`,
+/// both in the reference frame, m/s².
+///
+/// The normal loads come from the vertical force and the two tilting moments alone, so exactly
+/// three contacts that are not in one line are a determinate support whatever grip the floor
+/// gives; the grip is the horizontal remainder. More contacts are refused as
+/// [`Error::Indeterminate`] rather than shared out by a guess.
+pub fn floor_loads(
+    bodies: &[BodySpec],
+    constraints: &[ConstraintSpec],
+    gravity: [f64; 3],
+    acceleration: [f64; 3],
+) -> Result<FloorLoads, Error> {
+    if gravity.iter().chain(&acceleration).any(|v| !v.is_finite()) {
+        return Err(Error::Malformed("gravity and acceleration are finite".into()));
+    }
+    for (i, body) in bodies.iter().enumerate() {
+        if let Some(why) = body.invalid() {
+            return Err(Error::InvalidInertia { body: i, why });
+        }
+    }
+    let contacts = floor_contacts(bodies, constraints)?;
+    let mut force = [0.0f64; 3];
+    let mut moment = [0.0f64; 3];
+    let mut span = 0.0f64;
+    for body in bodies.iter().filter(|b| !b.is_ground()) {
+        let w: [f64; 3] = std::array::from_fn(|k| body.mass_kg * (gravity[k] - acceleration[k]));
+        let m = cross(body.centre_m, w);
+        for k in 0..3 {
+            force[k] += w[k];
+            moment[k] += m[k];
+        }
+        span = span.max(body.centre_m.iter().fold(0.0f64, |a, v| a.max(v.abs())));
+    }
+    for (_, p) in &contacts {
+        span = span.max(p.iter().fold(0.0f64, |a, v| a.max(v.abs())));
+    }
+    let length = if span > 1e-9 { span } else { 1.0 };
+    // One column per contact: its normal load's vertical force and its two tilting moments,
+    // the moment rows scaled by the assembly's size as in [`statics`].
+    let columns: Vec<[f64; 6]> = contacts
+        .iter()
+        .map(|(_, p)| [0.0, 0.0, 1.0, p[1] / length, -p[0] / length, 0.0])
+        .collect();
+    let rhs = [
+        0.0,
+        0.0,
+        -force[2],
+        -moment[0] / length,
+        -moment[1] / length,
+        0.0,
+    ];
+    if columns.len() != 3 {
+        return Err(Error::Indeterminate {
+            unknowns: columns.len(),
+        });
+    }
+    let x = least_squares(&columns, rhs).ok_or(Error::Indeterminate {
+        unknowns: columns.len(),
+    })?;
+    let normal_n: BTreeMap<usize, f64> = contacts.iter().map(|(i, _)| *i).zip(x).collect();
+    let lifting = normal_n
+        .iter()
+        .filter(|(_, n)| **n <= 0.0)
+        .map(|(i, _)| *i)
+        .collect();
+    Ok(FloorLoads {
+        normal_n,
+        traction_n: [-force[0], -force[1]],
+        lifting,
+    })
+}
+
+/// Where the base starts to tip: the smallest acceleration along `direction` (a unit vector in
+/// the reference frame) at which a floor contact's load reaches zero, m/s², and that contact.
+/// `None` when no acceleration that way unloads any contact.
+pub fn tipping_onset(
+    bodies: &[BodySpec],
+    constraints: &[ConstraintSpec],
+    gravity: [f64; 3],
+    direction: [f64; 3],
+) -> Result<Option<(f64, usize)>, Error> {
+    let at_rest = floor_loads(bodies, constraints, gravity, [0.0; 3])?;
+    let unit = floor_loads(bodies, constraints, gravity, direction)?;
+    let mut onset: Option<(f64, usize)> = None;
+    for (k, n0) in &at_rest.normal_n {
+        // The loads are affine in the acceleration: n(a) = n0 + a dn.
+        let dn = unit.normal_n[k] - n0;
+        if *n0 > 0.0 && dn < 0.0 {
+            let a = n0 / -dn;
+            if onset.is_none_or(|(best, _)| a < best) {
+                onset = Some((a, *k));
+            }
+        }
+    }
+    Ok(onset)
+}
+
+/// How a moving base stops: the deceleration it can reach and the distance it takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    /// m/s².
+    pub deceleration_m_s2: f64,
+    pub distance_m: f64,
+    /// What limits it: the braked contacts' grip, or the onset of tipping.
+    pub limited_by: &'static str,
+}
+
+/// The shortest stop from `speed_m_s` along the reference frame's `+x`, braking on the floor
+/// contacts `braked` with friction coefficient `friction`.
+///
+/// Braking moves load between the contacts, so the grip is solved with it: the deceleration `a`
+/// satisfies `m a = μ Σ N_k(a)` over the braked contacts. The base never decelerates harder than
+/// the tipping onset towards `−x` allows.
+pub fn stopping(
+    bodies: &[BodySpec],
+    constraints: &[ConstraintSpec],
+    gravity: [f64; 3],
+    speed_m_s: f64,
+    friction: f64,
+    braked: &[usize],
+) -> Result<Stop, Error> {
+    if !(speed_m_s.is_finite() && friction.is_finite() && friction > 0.0) {
+        return Err(Error::Malformed("a finite speed and a positive friction".into()));
+    }
+    let mass: f64 = bodies.iter().map(|b| b.mass_kg).sum();
+    let back = [-1.0, 0.0, 0.0];
+    let at_rest = floor_loads(bodies, constraints, gravity, [0.0; 3])?;
+    let unit = floor_loads(bodies, constraints, gravity, back)?;
+    let mut n0 = 0.0;
+    let mut dn = 0.0;
+    for k in braked {
+        let (Some(a), Some(b)) = (at_rest.normal_n.get(k), unit.normal_n.get(k)) else {
+            return Err(Error::Malformed(format!("constraint {k} is not a floor contact")));
+        };
+        n0 += a;
+        dn += b - a;
+    }
+    let grip = friction * n0 / (mass - friction * dn);
+    if !(grip.is_finite() && grip > 0.0) {
+        return Err(Error::Malformed("the braked contacts give no grip".into()));
+    }
+    let (deceleration_m_s2, limited_by) =
+        match tipping_onset(bodies, constraints, gravity, back)? {
+            Some((tip, _)) if tip < grip => (tip, "tipping"),
+            _ => (grip, "traction"),
+        };
+    Ok(Stop {
+        deceleration_m_s2,
+        distance_m: speed_m_s * speed_m_s / (2.0 * deceleration_m_s2),
+        limited_by,
+    })
+}
+
 /// The study's occurrences and mates as a [`Fixture`] of this module's rigid world: one body per
 /// occurrence, one constraint per mate, on the Rapier integration already here.
 ///
@@ -1555,6 +1809,205 @@ impl RollingBase {
         let left = left_rad_s * self.wheel_radius_m;
         let right = right_rad_s * self.wheel_radius_m;
         ((left + right) / 2.0, (right - left) / self.track_m)
+    }
+}
+
+/// A run kept for comparison: which prediction it is, the keys a checkpoint of it carries, its
+/// step and its ordered samples.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub prediction: Prediction,
+    pub assembly_hash: String,
+    pub solver: String,
+    pub inputs_hash: String,
+    pub step_ns: u64,
+    pub samples: Vec<Sample>,
+}
+
+impl Run {
+    /// The sample of step `step`: the one a person steps to on the timeline.
+    pub fn sample(&self, step: usize) -> Option<&Sample> {
+        self.samples.get(step)
+    }
+
+    /// The checkpoint of the sample taken at `at_ns`, keyed to this run's assembly, solver and
+    /// inputs; `None` when no sample was taken at that instant.
+    pub fn checkpoint(&self, at_ns: u64) -> Option<Checkpoint> {
+        let sample = self.samples.iter().find(|s| s.at_ns == at_ns)?;
+        Some(Checkpoint {
+            assembly_hash: self.assembly_hash.clone(),
+            solver: self.solver.clone(),
+            inputs_hash: self.inputs_hash.clone(),
+            at_ns,
+            state: sample.travel.encode(),
+        })
+    }
+
+    /// How far this run's last sample stands from `other`'s, when both are the same prediction
+    /// and end at the same instant. An ideal and a slipping run are different predictions, and
+    /// comparing them as if they were one is refused.
+    pub fn difference(&self, other: &Run) -> Result<Difference, Error> {
+        if self.prediction.name() != other.prediction.name() {
+            return Err(Error::Malformed(format!(
+                "{} and {} are separate predictions",
+                self.prediction.name(),
+                other.prediction.name()
+            )));
+        }
+        let (Some(a), Some(b)) = (self.samples.last(), other.samples.last()) else {
+            return Err(Error::Malformed("a run has at least one sample".into()));
+        };
+        if a.at_ns != b.at_ns {
+            return Err(Error::Malformed(format!(
+                "the runs end at {} ns and {} ns",
+                a.at_ns, b.at_ns
+            )));
+        }
+        Ok(Difference {
+            position_m: (a.travel.at_m[0] - b.travel.at_m[0])
+                .hypot(a.travel.at_m[1] - b.travel.at_m[1]),
+            heading_rad: (a.travel.heading_rad - b.travel.heading_rad).abs(),
+            body_travel_m: a.travel.body_travel_m - b.travel.body_travel_m,
+        })
+    }
+}
+
+/// How far apart two runs of the same prediction end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Difference {
+    /// The distance between the two end positions, metres.
+    pub position_m: f64,
+    /// The difference in heading, radians, never negative.
+    pub heading_rad: f64,
+    /// The first run's body travel less the second's, metres.
+    pub body_travel_m: f64,
+}
+
+/// Why a checkpoint could not be restored.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Restore {
+    /// It belongs to another assembly, solver or input sequence.
+    Stale(Mismatch),
+    /// Its state is not a travel.
+    Damaged(Error),
+}
+
+impl Checkpoint {
+    /// The sample this checkpoint holds, for a run of `assembly`, `solver` and `inputs`. The keys
+    /// are checked before the state is read, so a stale checkpoint can never seed a run.
+    pub fn restore(&self, assembly: &str, solver: &str, inputs: &str) -> Result<Sample, Restore> {
+        self.accepts(assembly, solver, inputs)
+            .map_err(Restore::Stale)?;
+        Sample::restored(self).map_err(Restore::Damaged)
+    }
+}
+
+/// The runs of one motion study, in the order they were made. A run is never replaced: a changed
+/// assembly makes a new run beside the old one, and the old one stays for the comparison 20
+/// makes with the physical base.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Runs {
+    runs: Vec<Run>,
+}
+
+impl Runs {
+    /// Keeps `run` and returns its index.
+    pub fn record(&mut self, run: Run) -> usize {
+        self.runs.push(run);
+        self.runs.len() - 1
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Run> {
+        self.runs.get(index)
+    }
+
+    pub fn len(&self) -> usize {
+        self.runs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    /// The runs made on assembly `hash`, by index.
+    pub fn of_assembly(&self, hash: &str) -> Vec<usize> {
+        (0..self.runs.len())
+            .filter(|i| self.runs[*i].assembly_hash == hash)
+            .collect()
+    }
+
+    /// Where a branch of run `run` starts when the assembly is changed at `at_ns` with the power
+    /// off: a pod swapped while the base stood still (08 "branch at rest for a powered-down pod
+    /// swap").
+    ///
+    /// The base must be at rest there, and the change must be one: the branch is keyed to
+    /// `assembly_hash`, not the run's, and starts from the pose the run held. The run and every
+    /// checkpoint of it stay as they were, and a checkpoint of it is still refused for the new
+    /// assembly: what carries over is where the base stands, never the old assembly's state.
+    pub fn branch_at_rest(
+        &self,
+        run: usize,
+        at_ns: u64,
+        assembly_hash: &str,
+    ) -> Result<Sample, Branch> {
+        let held = self.runs.get(run).ok_or(Branch::NoRun { run })?;
+        if held.assembly_hash == assembly_hash {
+            return Err(Branch::SameAssembly);
+        }
+        let step = held
+            .samples
+            .iter()
+            .position(|s| s.at_ns == at_ns)
+            .ok_or(Branch::NoSample { at_ns })?;
+        if !held.at_rest(step) {
+            return Err(Branch::Moving { at_ns });
+        }
+        Ok(held.samples[step])
+    }
+}
+
+/// Why a branch could not start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Branch {
+    NoRun { run: usize },
+    /// The run took no sample at that instant.
+    NoSample { at_ns: u64 },
+    /// The base was moving there: a swap needs it standing still with the power off.
+    Moving { at_ns: u64 },
+    /// Nothing was changed, so there is nothing to branch for.
+    SameAssembly,
+}
+
+impl fmt::Display for Branch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Branch::NoRun { run } => write!(f, "there is no run {run}"),
+            Branch::NoSample { at_ns } => write!(f, "the run took no sample at {at_ns} ns"),
+            Branch::Moving { at_ns } => write!(
+                f,
+                "the base is moving at {at_ns} ns: stop it and power it down before a swap"
+            ),
+            Branch::SameAssembly => f.write_str("the assembly is unchanged, so nothing branches"),
+        }
+    }
+}
+
+impl std::error::Error for Branch {}
+
+impl Run {
+    /// Whether the base stood still into step `step`: the sample before it and this one hold the
+    /// same place, heading and wheel angles. The first sample has no step before it, so it is
+    /// never taken as at rest.
+    pub fn at_rest(&self, step: usize) -> bool {
+        let (Some(before), Some(now)) = (
+            step.checked_sub(1).and_then(|s| self.samples.get(s)),
+            self.samples.get(step),
+        ) else {
+            return false;
+        };
+        before.travel.at_m == now.travel.at_m
+            && before.travel.heading_rad == now.travel.heading_rad
+            && before.travel.wheel_angle_rad == now.travel.wheel_angle_rad
     }
 }
 

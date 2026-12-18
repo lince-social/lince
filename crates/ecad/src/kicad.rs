@@ -23,6 +23,7 @@
 pub mod board;
 pub mod edit;
 pub mod footprint;
+pub mod layout;
 pub mod library_table;
 pub mod project;
 pub mod rules;

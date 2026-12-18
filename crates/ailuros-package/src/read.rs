@@ -401,7 +401,9 @@ impl Package {
             let mut buffer = vec![0u8; CHUNK];
             let mut reader = source.open(&path)?;
             loop {
-                let read = reader.read(&mut buffer)?;
+                let read = reader
+                    .read(&mut buffer)
+                    .map_err(|error| corrupt(&path, error))?;
                 if read == 0 {
                     break;
                 }
@@ -501,6 +503,14 @@ fn reject_cycles(manifest: &Manifest) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// A read that failed part way through one member, named by that member.
+pub(crate) fn corrupt(path: &str, error: std::io::Error) -> Error {
+    Error::CorruptMember {
+        path: path.to_owned(),
+        detail: error.to_string(),
+    }
 }
 
 /// Lowercase hexadecimal, the only spelling a manifest digest may use.

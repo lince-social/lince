@@ -64,6 +64,7 @@ impl Clone for Driven {
         let rig = Rig {
             fixture: self.rig.fixture.clone(),
             handles: self.rig.handles.clone(),
+            before: self.rig.before.clone(),
             tick: self.rig.tick,
             paused: self.rig.paused,
             world,

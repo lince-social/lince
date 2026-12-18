@@ -476,6 +476,8 @@ pub enum Stop {
     Budget,
     /// The solver or the bench refused to go on.
     Refused(Fault),
+    /// The caller cancelled the run at this simulated time; what was recorded before it stays.
+    Cancelled { at_ns: Time },
 }
 
 /// An assertion's outcome on one run.
@@ -798,11 +800,15 @@ impl Results {
                 h.u64(tag);
                 h.f64(x);
             }
-            h.u64(match run.stop {
-                None => 0,
-                Some(Stop::Budget) => 1,
-                Some(Stop::Refused(_)) => 2,
-            });
+            match run.stop {
+                None => h.u64(0),
+                Some(Stop::Budget) => h.u64(1),
+                Some(Stop::Refused(_)) => h.u64(2),
+                Some(Stop::Cancelled { at_ns }) => {
+                    h.u64(3);
+                    h.u64(at_ns);
+                }
+            }
             h.u64(run.budget.steps);
         }
         h.finish()
@@ -1202,6 +1208,18 @@ impl Experiment {
 
     /// Runs every candidate through the event kernel's one master to the stop time.
     pub fn run(&self, circuit: &Revision) -> Result<Results, Refusal> {
+        self.run_cancellable(circuit, &|_| false)
+    }
+
+    /// As [`Experiment::run`], asking `cancel` before each sample period of simulated time. On
+    /// cancellation every run stops there with [`Stop::Cancelled`]: its samples so far are kept,
+    /// an assertion past them is [`Verdict::Incomplete`], and a cancelled run is never passed, so
+    /// it can never be adopted. The circuit revision is never touched either way.
+    pub fn run_cancellable(
+        &self,
+        circuit: &Revision,
+        cancel: &dyn Fn(Time) -> bool,
+    ) -> Result<Results, Refusal> {
         let (plan, trials) = self.prepare(circuit)?;
         let names: Vec<String> = trials.iter().map(|t| t.name.clone()).collect();
         let slots: Vec<Vec<Option<usize>>> = trials.iter().map(|t| t.slots.clone()).collect();
@@ -1210,7 +1228,16 @@ impl Experiment {
             master.add(Box::new(trial));
         }
         let started = Instant::now();
-        master.advance_to(self.stop_ns);
+        let mut cancelled = None;
+        let mut reached = 0;
+        while reached < self.stop_ns {
+            if cancel(reached) {
+                cancelled = Some(Stop::Cancelled { at_ns: reached });
+                break;
+            }
+            reached = reached.saturating_add(self.period_ns.max(1)).min(self.stop_ns);
+            master.advance_to(reached);
+        }
         let wall_ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         let snapshots = master.snapshots();
         let mut runs = Vec::with_capacity(snapshots.len());
@@ -1224,10 +1251,13 @@ impl Experiment {
                 .capture()
                 .map(|c| c.samples().into_iter().cloned().collect())
                 .unwrap_or_default();
-            let stop = saved.stop.or(match bench.capture().map(|c| c.phase()) {
-                Some(Phase::Failed(e)) => Some(Stop::Refused(Fault::Solver(e))),
-                _ => None,
-            });
+            let stop = saved
+                .stop
+                .or(match bench.capture().map(|c| c.phase()) {
+                    Some(Phase::Failed(e)) => Some(Stop::Refused(Fault::Solver(e))),
+                    _ => None,
+                })
+                .or(cancelled);
             let record: usize = samples
                 .iter()
                 .map(|s| size_of::<Sample>() + s.values.len() * size_of::<f64>())
@@ -1898,11 +1928,15 @@ impl Stepping for Trial {
         h.u64(self.bench.state_hash());
         h.u64(self.next as u64);
         h.u64(self.steps);
-        h.u64(match self.stop {
-            None => 0,
-            Some(Stop::Budget) => 1,
-            Some(Stop::Refused(_)) => 2,
-        });
+        match self.stop {
+            None => h.u64(0),
+            Some(Stop::Budget) => h.u64(1),
+            Some(Stop::Refused(_)) => h.u64(2),
+            Some(Stop::Cancelled { at_ns }) => {
+                h.u64(3);
+                h.u64(at_ns);
+            }
+        }
         h.finish()
     }
 }

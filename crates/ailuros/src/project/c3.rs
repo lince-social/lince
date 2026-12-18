@@ -1160,33 +1160,9 @@ pub mod sample;
 pub mod board;
 "#;
 
-const SAMPLE_RS: &str = r#"//! Portable sample encoding. Raw counts stay independent of voltage
-//! calibration. These four bytes are a local exercise ahead of enrollment and
-//! authenticated transport; real Ailuros messages keep their existing
-//! identity, freshness and signature rules.
-
-/// A synthetic 12-bit sample with a 16-bit sequence number, little-endian.
-pub fn sample(sequence: u16, counts: u16) -> Option<[u8; 4]> {
-    if counts > 4095 {
-        return None;
-    }
-    let [s0, s1] = sequence.to_le_bytes();
-    let [c0, c1] = counts.to_le_bytes();
-    Some([s0, s1, c0, c1])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::sample;
-
-    #[test]
-    fn sample_boundaries() {
-        assert_eq!(sample(0, 0), Some([0, 0, 0, 0]));
-        assert_eq!(sample(0x1234, 4095), Some([0x34, 0x12, 0xff, 0x0f]));
-        assert_eq!(sample(1, 4096), None);
-    }
-}
-"#;
+/// The portable sample encoding, kept as a real file so the generated project and the RV32I
+/// bench program of `bench_firmware` (`firmware/bench/main.rs`) compile the same source.
+const SAMPLE_RS: &str = include_str!("../../firmware/c3/src/sample.rs");
 
 const CONTROL_RS: &str = r#"//! The clocked update, over samples and limits only.
 //!
@@ -1647,6 +1623,8 @@ const CARGO_TOML: &str = r#"[package]
 name = "lince-head-firmware"
 version = "0.1.0"
 edition = "2024"
+# The pinned toolchain in rust-toolchain.toml. Cargo resolves the lockfile against it.
+rust-version = "1.93"
 license = "MIT"
 publish = false
 
@@ -1683,8 +1661,10 @@ panic = "abort"
 /// The firmware project's resolved lockfile, generated once by `cargo generate-lockfile` against
 /// the manifest above and kept beside this crate as an asset.
 ///
-/// It is **resolved, not hand-written**: 124 entries, every external one carrying the checksum
-/// crates.io publishes for it. Resolution needs the registry index, which no confined job has, so
+/// It is **resolved, not hand-written**: 121 entries, every external one carrying the checksum
+/// crates.io publishes for it. It was resolved by cargo 1.93.0, the pinned toolchain, so every
+/// package in it builds with that compiler: newer `esp-metadata-generated`, `esp-rom-sys` and
+/// `esp32c3` releases require rustc 1.100 and a build with them stops before compiling. Resolution needs the registry index, which no confined job has, so
 /// it is done once here rather than asked of every builder — `cargo.vendor` fills `vendor/` from
 /// this lockfile and every build after that is `--locked` and offline. Regenerate it by running
 /// `cargo generate-lockfile` in an exported project and copying the result back.

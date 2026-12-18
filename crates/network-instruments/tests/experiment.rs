@@ -14,7 +14,7 @@ use lince_network_instruments::experiment::{
     Assertion, Change, Experiment, Limits, Override, Parameter, Refusal, Revision, Stop, Sweep,
     Tolerances, Verdict,
 };
-use lince_network_instruments::solver::{Element, Model};
+use lince_network_instruments::solver::{Element, Error, Model};
 use lince_network_instruments::{Edge, Fault};
 
 const FARADS: f64 = 1e-6;
@@ -492,4 +492,125 @@ fn a_saved_experiment_with_every_kind_of_line_reads_back_exactly() {
         assert_eq!(run.slots, [Some(0), Some(1), Some(2)]);
         assert_ne!(run.stop, Some(Stop::Refused(Fault::UnknownProbe)));
     }
+}
+
+/// One trial of the 1 kΩ design with an injected fault on its resistor, on the specification's
+/// assertions, without the sweep.
+fn trial(circuit: &Revision, ohms: Option<f64>) -> Experiment {
+    let mut e = experiment(circuit);
+    e.sweep = None;
+    if let Some(value) = ohms {
+        e.overrides.push(Override {
+            element: 1,
+            parameter: Parameter::Ohms,
+            value,
+        });
+    }
+    e
+}
+
+#[test]
+fn a_trial_injects_an_open_a_short_and_a_drift_and_marks_every_stop_apart() {
+    let circuit = rc(1000.);
+    let design = circuit.clone();
+    let words_of = |e: &Experiment| words(&e.run(&circuit).unwrap().runs[0].verdicts);
+
+    // The working design passes; an open, a short and a 10 % drift of its resistor each fail,
+    // for the reason the fault gives.
+    assert_eq!(words_of(&trial(&circuit, None)), ["pass", "pass", "pass"]);
+    // Open: the capacitor never charges, so the crossing the record covers never comes.
+    assert_eq!(
+        words_of(&trial(&circuit, Some(1e9))),
+        ["missing", "fail", "fail"]
+    );
+    // Short, as 1 Ω: the output follows the step within microseconds, long before τ·ln 2.
+    let short = trial(&circuit, Some(1.)).run(&circuit).unwrap();
+    let Verdict::Fail(at) = short.runs[0].verdicts[0] else {
+        panic!("a shorted resistor crosses early: {:?}", short.runs[0].verdicts);
+    };
+    assert!(at < (STEP_NS + PERIOD) as f64 + 1., "crossed at {at} ns");
+    // Missed convergence: a 1 mΩ short makes τ = 1 ns, and the step's error stays above its
+    // bound even at the solver's 1 ns resolution. The run stops there with the solver's reason
+    // and judges nothing, rather than failing the design.
+    let diverged = trial(&circuit, Some(1e-3)).run(&circuit).unwrap();
+    assert_eq!(
+        diverged.runs[0].stop,
+        Some(Stop::Refused(Fault::Solver(Error::TimeResolution)))
+    );
+    assert!(diverged.runs[0].end_ns().is_some_and(|t| t <= STEP_NS));
+    assert_eq!(
+        words(&diverged.runs[0].verdicts),
+        ["incomplete", "incomplete", "incomplete"]
+    );
+    // Drift to 1.1 kΩ: the crossing moves to 1.1 ms·ln 2 after the step, outside ± 20 µs.
+    let drift = trial(&circuit, Some(1100.)).run(&circuit).unwrap();
+    let Verdict::Fail(at) = drift.runs[0].verdicts[0] else {
+        panic!("a drifted resistor crosses late: {:?}", drift.runs[0].verdicts);
+    };
+    assert!(
+        (at - analytic_crossing_ns(1100., 2.5)).abs() <= PERIOD as f64,
+        "crossed at {at} ns"
+    );
+    // Every fault was the trial's own: the design is exactly what it was.
+    assert_eq!(circuit, design);
+    assert_eq!(circuit.id(), design.id());
+
+    // Cancellation: stopped at 0.5 ms, before the crossing could be judged.
+    let nominal = trial(&circuit, None);
+    let cancelled = nominal
+        .run_cancellable(&circuit, &|t| t >= 500_000)
+        .unwrap();
+    let run = &cancelled.runs[0];
+    assert_eq!(run.stop, Some(Stop::Cancelled { at_ns: 500_000 }));
+    assert_eq!(run.end_ns(), Some(500_000));
+    assert_eq!(words(&run.verdicts), ["incomplete", "incomplete", "incomplete"]);
+    assert!(!run.passed());
+
+    // An incomplete capture: the step limit ends the record early.
+    let mut limited = trial(&circuit, None);
+    limited.limits.steps = 50;
+    let budget = limited.run(&circuit).unwrap();
+    assert_eq!(budget.runs[0].stop, Some(Stop::Budget));
+
+    // An unsupported observation: a probe on a net the circuit does not have.
+    let mut unsupported = trial(&circuit, None);
+    unsupported.probes.push(Probe::ideal("Nowhere", 9, 0));
+    unsupported.assertions = vec![Assertion::At {
+        probe: 1,
+        time_ns: 1_000_000,
+        expected: 0.,
+    }];
+    let unanswered = unsupported.run(&circuit).unwrap();
+    assert_eq!(unanswered.runs[0].verdicts, [Verdict::Unsupported]);
+    assert_eq!(unanswered.runs[0].stop, None);
+
+    // Four different marks, none of them a failure of the design.
+    let marks = [
+        (cancelled.runs[0].stop, cancelled.runs[0].verdicts[1]),
+        (budget.runs[0].stop, budget.runs[0].verdicts[1]),
+        (diverged.runs[0].stop, diverged.runs[0].verdicts[1]),
+        (unanswered.runs[0].stop, unanswered.runs[0].verdicts[0]),
+    ];
+    for (i, a) in marks.iter().enumerate() {
+        assert!(!a.1.failed(), "mark {i} is not a failure: {a:?}");
+        for b in &marks[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+    assert_ne!(cancelled.digest(), nominal.run(&circuit).unwrap().digest());
+
+    // An accepted component change only on its base revision: a cancelled run is never adopted,
+    // a passed one is, and not once the base has moved on.
+    let swept = experiment(&rc(BASE_OHMS));
+    let base = rc(BASE_OHMS);
+    let stopped = swept.run_cancellable(&base, &|t| t >= 500_000).unwrap();
+    assert_eq!(swept.adopt(&base, &stopped, 1), Err(Refusal::NotPassed(1)));
+    let full = swept.run(&base).unwrap();
+    assert!(swept.adopt(&base, &full, 1).is_ok());
+    let mut moved = base.clone();
+    moved.revision = 2;
+    assert!(matches!(
+        swept.adopt(&moved, &full, 1),
+        Err(Refusal::Stale { .. })
+    ));
 }

@@ -113,7 +113,8 @@ impl Placement {
     pub fn symbol_uuid(&self) -> Option<&str> {
         self.path.as_deref()?.rsplit('/').next()
     }
-    /// A pad centre in board nanometres.
+    /// A pad's position in board nanometres: the hole's centre where it has one. A drill offset
+    /// moves the land, not this point.
     pub fn pad_at(&self, pad: &Pad) -> Point {
         let spun = rotate(pad.at, self.rotation_mdeg);
         [self.at[0] + spun[0], self.at[1] + spun[1]]
@@ -580,10 +581,30 @@ impl BoardFile {
             .filter(|g| g.layer == "Edge.Cuts")
             .collect()
     }
-    /// Copper layer names, in stackup order.
+    /// Copper layer names in stackup order, from the front face down: `F.Cu`, then `In1.Cu`,
+    /// `In2.Cu` … by number, then `B.Cu`. KiCad 10 numbers its layers F.Cu 0, B.Cu 2, In1.Cu 4 …,
+    /// so the layer ids alone do not give that order.
     pub fn copper_layers(&self) -> Vec<String> {
+        let rank = |name: &str| -> (u8, u32) {
+            match name {
+                "F.Cu" => (0, 0),
+                "B.Cu" => (2, 0),
+                other => (
+                    1,
+                    other
+                        .strip_prefix("In")
+                        .and_then(|n| n.strip_suffix(".Cu"))
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(u32::MAX),
+                ),
+            }
+        };
         let mut copper: Vec<&Layer> = self.layers.iter().filter(|l| l.is_copper()).collect();
-        copper.sort_by_key(|l| l.id);
+        copper.sort_by(|a, b| {
+            rank(&a.name)
+                .cmp(&rank(&b.name))
+                .then_with(|| a.id.cmp(&b.id))
+        });
         copper.into_iter().map(|l| l.name.clone()).collect()
     }
     /// A placement by UUID.
@@ -1295,11 +1316,19 @@ fn point_in_polygon(p: Point, points: &[Point]) -> bool {
 /// is exactly the copper a short would travel along. Where a primitive is only approximated the
 /// approximation covers it, never the reverse; one this codec cannot bound refuses the board by
 /// name rather than shrinking the pad.
+///
+/// A board stores a pad's angle as its orientation **on the board**, not inside its footprint,
+/// and `(drill … (offset …))` moves the copper off the pad position, which stays the hole's
+/// centre: `kicad-cli pcb export gerbers` flashes a pad written without an angle in a footprint
+/// at 30° unturned, and flashes the land of `(drill 1 (offset 0.6 0.3))` 0.6 mm right of and
+/// 0.3 mm below the drill hit it writes at the pad position.
 fn pad_shapes(source: &Source, placement: &Placement, pad: &Pad) -> Result<Vec<Shape>> {
-    let center = placement.pad_at(pad);
-    let spin = placement.rotation_mdeg + pad.rotation_mdeg;
-    // A point of the pad's own frame, on the board: turned by the placement and the pad's own
-    // angle, then carried to the pad centre. A back-side placement is already stored mirrored.
+    let spin = pad.rotation_mdeg;
+    let offset = pad.drill.map_or([0, 0], |d| rotate(d.offset, spin));
+    let hole = placement.pad_at(pad);
+    let center = [hole[0] + offset[0], hole[1] + offset[1]];
+    // A point of the pad's own frame, on the board: turned by the pad's board angle, then carried
+    // to the land centre. A back-side placement is already stored mirrored.
     let place = |local: Point| {
         let turned = rotate(local, spin);
         [center[0] + turned[0], center[1] + turned[1]]

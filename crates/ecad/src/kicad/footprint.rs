@@ -116,7 +116,9 @@ pub enum DrillHole {
 pub struct Drill {
     /// Hole geometry.
     pub hole: DrillHole,
-    /// Hole centre relative to the pad centre, in nanometres.
+    /// The land's centre relative to the pad position, in nanometres, in the pad's own frame:
+    /// KiCad drills the hole at the pad position and moves the copper by this offset turned
+    /// with the pad (measured with `kicad-cli pcb export gerbers` and `drill`).
     pub offset: Point,
 }
 impl Drill {
@@ -140,7 +142,9 @@ pub struct Pad {
     pub shape: PadShape,
     /// Centre in footprint-local nanometres.
     pub at: Point,
-    /// Pad rotation in millidegrees, added to the placement rotation.
+    /// Pad orientation in millidegrees. Inside a board this is the pad's angle **on the
+    /// board**, which already includes the placement's own; in a `.kicad_mod`, whose footprint
+    /// stands at 0°, the two are the same.
     pub rotation_mdeg: i32,
     /// Width and height in nanometres.
     pub size: Point,

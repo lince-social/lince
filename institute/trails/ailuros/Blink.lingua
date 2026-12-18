@@ -17,10 +17,10 @@ Use the [13](13-circuits.lingua) mixed-signal path. Locate continuous threshold 
 
 Make the driver explicit in [13](13-circuits.lingua). For the ideal test, switch Q to the selected rail and attribute positive output current while high to the source. While low the capacitor discharges through R1 to RET. Count the high-side supply current once, even if a solver adapter uses a separate controlled source for Q. An isolated voltage source at Q can reproduce the waveform while incorrectly reporting zero battery demand. Compare the charge integral with [12](12-power.lingua). Rebuild the crossing monitor after each accepted edge and reject the wrong crossing direction.
 
-- [ ] Verify `blink_circuit`. With `τ = R1 C1`, each half-cycle lasts `τ ln(2)`, about 500 ms. Check 20 successive edges, alternating off and on. Allow 1 ms per half-cycle and 2 ms accumulated error after 20 edges. Compare to a separate analytic calculation, then repeat at a different display rate.
-- [ ] While high, expect about 2 V across the LED, 10 mA through it and 30 mW in R2. While low expect zero LED current. Use 1 mV, 1 µA and 0.1 mW absolute tolerances. Include R1's current when inspecting the supply. This model omits driver losses and battery aging.
-- [ ] Apply a synthetic continuous limit of 25 mW for 10 ms to R2. Require a breach at 10 ms. Change only the test rating to 50 mW and repeat from reset. Keep both results. A rating check alone cannot predict the temperature or failure of a real LED.
-- [ ] Double R1. Recompute the expected period of 2 s and repeat the edge checks. A hard-coded animation would still blink at the old rate. Restore R1 before the remaining tests.
+- [x] Verify `blink_circuit`. With `τ = R1 C1`, each half-cycle lasts `τ ln(2)`, about 500 ms. Check 20 successive edges, alternating off and on. Allow 1 ms per half-cycle and 2 ms accumulated error after 20 edges. Compare to a separate analytic calculation, then repeat at a different display rate.
+- [x] While high, expect about 2 V across the LED, 10 mA through it and 30 mW in R2. While low expect zero LED current. Use 1 mV, 1 µA and 0.1 mW absolute tolerances. Include R1's current when inspecting the supply. This model omits driver losses and battery aging.
+- [x] Apply a synthetic continuous limit of 25 mW for 10 ms to R2. Require a breach at 10 ms. Change only the test rating to 50 mW and repeat from reset. Keep both results. A rating check alone cannot predict the temperature or failure of a real LED.
+- [x] Double R1. Recompute the expected period of 2 s and repeat the edge checks. A hard-coded animation would still blink at the old rate. Restore R1 before the remaining tests.
 
 ## Keep just the light
 

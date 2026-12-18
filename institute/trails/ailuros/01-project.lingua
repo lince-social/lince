@@ -33,10 +33,10 @@ For the first increment of `blank_project` create and reopen the empty sheet usi
 
 ## A portable revision from the first day
 
-- [ ] Implement [opening and packing .ailuros](Package.lingua) for a chosen revision. Keep the unpacked workspace editable. Save a new revision atomically, reopen it offline and identify every dependency that must still be supplied. Loading a snapshot grants no authority over real hardware.
+- [x] Implement [opening and packing .ailuros](Package.lingua) for a chosen revision. Keep the unpacked workspace editable. Save a new revision atomically, reopen it offline and identify every dependency that must still be supplied. Loading a snapshot grants no authority over real hardware.
 - [ ] Start with a project and sheet in Commodity. Make PCB presence optional. On entering Custom, add the board to the existing project and retain the previous contact map. Moving one resistor on the protoboard changes its observed contacts. Changing its intended net changes the sheet. Check the physical implementations against that revision independently.
 - [ ] Before adopting a part or tool in Custom, show its [terms and replacement path](Openness.lingua) beside the operations it affects. Test a draft in which a required check depends on a subscription. Keep the draft editable, block acceptance and name the missing independent test. Remove the subscription service and show that a verified alternative can satisfy the same check.
-- [ ] Keep phase, format version and project revision independent. The same package version must admit a project with a protoboard, a project with a board and one with both. Preserve an earlier design when upgrading a reader or an editor.
+- [x] Keep phase, format version and project revision independent. The same package version must admit a project with a protoboard, a project with a board and one with both. Preserve an earlier design when upgrading a reader or an editor.
 
 ## Accept one set of sources
 

@@ -11,5 +11,10 @@ lince-network-solver = { path = "../network-solver" }
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# The reviewed ngspice deck generator and print reader, checked here against the real tool.
+lince-worker = { path = "../worker" }
+tempfile = "=3.27.0"
+
 [lints]
 workspace = true

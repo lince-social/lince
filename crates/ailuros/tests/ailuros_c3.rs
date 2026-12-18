@@ -402,8 +402,16 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
 
     // The job declares the directory the isolated build is granted to read.
     let request = project::build_request(folder.path(), Chip::Esp32C3).unwrap();
-    assert!(request.vendored.ends_with(c3::VENDOR), "{}", request.vendored);
-    assert!(Path::new(&request.vendored).is_absolute(), "{}", request.vendored);
+    assert!(
+        request.vendored.ends_with(c3::VENDOR),
+        "{}",
+        request.vendored
+    );
+    assert!(
+        Path::new(&request.vendored).is_absolute(),
+        "{}",
+        request.vendored
+    );
 
     // The S3 keeps its ESP-IDF path, and describing the job compiles nothing.
     assert!(c3::tree(folder.path(), Chip::Esp32S3).is_err());
@@ -487,7 +495,10 @@ fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
     let bindings = c3::starter_bindings();
     assert_eq!(bindings.by_signal.len(), 3);
     for (signal, pin) in &bindings.by_signal {
-        assert!(main.contains(signal), "{signal} is not named in the entry point");
+        assert!(
+            main.contains(signal),
+            "{signal} is not named in the entry point"
+        );
         assert!(
             main.contains(&format!("GPIO{}", pin.gpio)),
             "GPIO{} is not bound in the entry point",
@@ -497,54 +508,434 @@ fn the_generated_entry_point_is_a_real_bare_metal_program_over_the_library() {
 
     // And the library half it sits on is unchanged: the clocked update still names no peripheral.
     let lib: BTreeMap<&str, &str> = project::controller_source().into_iter().collect();
-    assert!(!lib.contains_key("src/main.rs"), "the shell is not the library");
+    assert!(
+        !lib.contains_key("src/main.rs"),
+        "the shell is not the library"
+    );
     assert!(lib["src/control.rs"].contains("pub fn update"));
 }
 
-#[test]
-fn bench_firmware_reads_1365_then_2730_on_the_virtual_controller_only() {
-    // One third and two thirds of travel on an ideal unloaded wiper.
-    assert_eq!(counter::wiper_millivolts(1, 3).unwrap(), 1100);
-    assert_eq!(counter::wiper_millivolts(2, 3).unwrap(), 2200);
-    // The Laboratory conversion round(V × 4095 / 3.3).
-    assert_eq!(counter::convert(1100).unwrap(), 1365);
-    assert_eq!(counter::convert(2200).unwrap(), 2730);
-    assert_eq!(counter::convert(0).unwrap(), 0);
-    assert_eq!(counter::convert(3300).unwrap(), 4095);
+/// The pad's high level, from the circuit of `lince_mixed_signal::firmware_pin::Pin`: a 3.3 V
+/// push-pull stage with 20 Ω on-resistance into a 100 kΩ load.
+const PAD_HIGH_VOLTS: f64 = 3.3 * 100_000. / 100_020.;
 
-    let mut bench = counter::Bench::new();
-    let first = bench.request_travel(1, 3).unwrap();
-    assert_eq!(first.sequence, 1);
+/// Within a microvolt (or a microampere): the solvers are iterative, and the pad's driver keeps
+/// a 1 TΩ off-resistance, so a low pad is nanovolts above 0 V.
+fn close(actual: f64, expected: f64) {
+    assert!(
+        (actual - expected).abs() < 1e-6,
+        "{actual} is not {expected}"
+    );
+}
+
+/// The program on the bench, at one third and then two thirds of travel.
+#[test]
+fn bench_firmware() {
+    // The program is a Rust RV32I image the emulator admits before it runs: every word is an
+    // instruction of the subset, and it names the converter, GPIO and UART registers only.
+    let requirements = lince_firmware_build::inspect(counter::ELF).unwrap();
+    assert!(requirements.instructions.contains("wfi"));
+    assert!(requirements.instructions.contains("lw"));
+    assert!(
+        requirements
+            .peripherals
+            .iter()
+            .all(|address| lince_firmware_build::mcu::admitted(*address))
+    );
+    lince_firmware_build::certifies("laboratory-rv32i").unwrap();
+    assert!(lince_firmware_build::certifies("esp32c3").is_err());
+    // It compiles the C3 project's own sample.rs.
+    assert!(counter::SOURCE.contains("#[path = \"../c3/src/sample.rs\"]"));
+    assert!(c3::controller_source().contains(&(
+        "src/sample.rs",
+        include_str!("../firmware/c3/src/sample.rs")
+    )));
+
+    let mut bench = counter::Bench::new().unwrap();
+    // Booting enabled GPIO2 low: the pad sits at 0 V before any request.
+    close(bench.pad_volts(), 0.);
+
+    bench.turn(1. / 3.).unwrap();
+    let first = bench.request().unwrap();
+    close(first.volts.unwrap(), 1.1);
     assert_eq!(first.reading, counter::Reading::Counts(1365));
     assert_eq!(first.bytes, Some([0x01, 0x00, 0x55, 0x05]));
+    assert_eq!(first.sequence(), Some(1));
     assert_eq!(first.output, counter::Level::Low);
+    close(first.pad_volts, 0.);
+    close(first.load_amps, 0.);
 
-    let second = bench.request_travel(2, 3).unwrap();
-    assert_eq!(second.sequence, 2);
+    bench.turn(2. / 3.).unwrap();
+    let second = bench.request().unwrap();
+    close(second.volts.unwrap(), 2.2);
     assert_eq!(second.reading, counter::Reading::Counts(2730));
     assert_eq!(second.bytes, Some([0x02, 0x00, 0xaa, 0x0a]));
+    assert_eq!(second.sequence(), Some(2));
     assert_eq!(second.output, counter::Level::High);
-    assert_eq!(bench.output(), counter::Level::High);
+    // The pad and its modelled load, not only the register.
+    close(second.pad_volts, PAD_HIGH_VOLTS);
+    close(second.load_amps, PAD_HIGH_VOLTS / 100_000.);
 
-    // The output goes high at 2048 counts and not before.
-    assert_eq!(counter::output(2047), counter::Level::Low);
-    assert_eq!(counter::output(2048), counter::Level::High);
+    // One timeline, in device nanoseconds, never going back.
+    let timeline = bench.timeline();
+    assert!(timeline.windows(2).all(|pair| pair[0].ns <= pair[1].ns));
+    // The output edges: low at boot, high at the second request, and nothing in between.
+    let edges: Vec<(u64, Option<counter::Level>, &str)> = timeline
+        .iter()
+        .filter_map(|entry| match entry.what {
+            counter::What::Output {
+                level, instruction, ..
+            } => Some((entry.ns, level, instruction)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(edges.len(), 2, "{edges:?}");
+    assert_eq!(edges[0].1, Some(counter::Level::Low));
+    assert_eq!(edges[1].1, Some(counter::Level::High));
+    assert!(edges.iter().all(|(_, _, instruction)| *instruction == "sw"));
 
-    // A detached wiper is unavailable, not zero, and the sequence does not
-    // advance for a reading that was never determined.
+    // After the second knob movement: the input event, the request, the instruction that sampled
+    // the converter and the voltage it saw, the conversion, four bytes, the output edge and the
+    // pad's response, in that order.
+    let input = timeline
+        .iter()
+        .rposition(|entry| matches!(entry.what, counter::What::Input { .. }))
+        .unwrap();
+    let kinds: Vec<&str> = timeline[input..]
+        .iter()
+        .map(|entry| match entry.what {
+            counter::What::Input { .. } => "input",
+            counter::What::Wiper { .. } => "wiper",
+            counter::What::Request => "request",
+            counter::What::Sampled { .. } => "sampled",
+            counter::What::Conversion { .. } => "conversion",
+            counter::What::Transmitted { .. } => "byte",
+            counter::What::Output { .. } => "output",
+            counter::What::Pad { .. } => "pad",
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "input",
+            "request",
+            "sampled",
+            "conversion",
+            "byte",
+            "byte",
+            "byte",
+            "byte",
+            "output",
+            "pad"
+        ]
+    );
+    let after = &timeline[input..];
+    assert_eq!(after[0].what, counter::What::Input { position: 2. / 3. });
+    match after[2].what {
+        counter::What::Sampled {
+            pc,
+            instruction,
+            volts,
+        } => {
+            assert_eq!(instruction, "lw");
+            assert!(pc >= 0x4200_0000);
+            close(volts.unwrap(), 2.2);
+        }
+        ref other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        after[3].what,
+        counter::What::Conversion {
+            register: 2730,
+            counts: Some(2730)
+        }
+    );
+    let bytes: Vec<u8> = after[4..8]
+        .iter()
+        .map(|entry| match entry.what {
+            counter::What::Transmitted { byte, .. } => byte,
+            ref other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(bytes, [0x02, 0x00, 0xaa, 0x0a]);
+    // The circuit answers within one Laboratory quantum of the instruction that drove it.
+    assert!(after[9].ns.abs_diff(after[8].ns) <= lince_firmware_build::mcu::QUANTUM_NS);
+    match after[9].what {
+        counter::What::Pad { volts, load_amps } => {
+            close(volts, PAD_HIGH_VOLTS);
+            close(load_amps, PAD_HIGH_VOLTS / 100_000.);
+        }
+        ref other => panic!("{other:?}"),
+    }
+    // Every instruction retires at the Laboratory quantum, and the run says what it is not.
+    assert_eq!(
+        bench.mcu().ns(),
+        bench.mcu().retired() * lince_firmware_build::mcu::QUANTUM_NS
+    );
+    assert!(
+        lince_firmware_build::mcu::LABELS
+            .iter()
+            .any(|label| label.contains("not C3 timing"))
+    );
+}
+
+/// Detach the wiper: the reading is unavailable, nothing is encoded and the sequence does not
+/// advance, until an explicit bias model determines the input.
+#[test]
+fn bench_firmware_marks_a_detached_wiper_unavailable_unless_a_bias_determines_it() {
+    let mut bench = counter::Bench::new().unwrap();
+    bench.turn(2. / 3.).unwrap();
+    assert_eq!(bench.request().unwrap().output, counter::Level::High);
     bench.detach_wiper();
-    let detached = bench.request(1100).unwrap();
+    assert_eq!(bench.solve().unwrap(), None);
+    let detached = bench.request().unwrap();
+    assert_eq!(detached.volts, None);
     assert_eq!(detached.reading, counter::Reading::Unavailable);
     assert_eq!(detached.bytes, None);
+    // The program drives the output low rather than holding a stale level.
     assert_eq!(detached.output, counter::Level::Low);
-    assert_eq!(bench.sequence(), 2);
-
-    // An access outside the admitted simulated registers names its address.
+    close(detached.pad_volts, 0.);
+    let conversion = bench
+        .timeline()
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.what {
+            counter::What::Conversion { register, counts } => Some((register, counts)),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(
-        counter::admits_access(0x6000_0000).unwrap_err().address,
-        0x6000_0000
+        conversion,
+        (lince_firmware_build::mcu::ADC_UNAVAILABLE, None)
     );
-    counter::admits_access(counter::LAB_IO).unwrap();
+
+    // A bias source of 1.1 V behind 100 kΩ: the unloaded input sits at 1.1 V.
+    bench
+        .bias_model(counter::Bias {
+            volts: 1.1,
+            ohms: 100_000.,
+        })
+        .unwrap();
+    let biased = bench.request().unwrap();
+    close(biased.volts.unwrap(), 1.1);
+    assert_eq!(biased.reading, counter::Reading::Counts(1365));
+    // Sequence 2: the unavailable reading did not consume a number.
+    assert_eq!(biased.bytes, Some([0x02, 0x00, 0x55, 0x05]));
+
+    // Reattached, the wiper is read again and the bias no longer applies.
+    bench.attach_wiper();
+    close(bench.request().unwrap().volts.unwrap(), 2.2);
+}
+
+/// A checkpoint holds the device and the circuit together, and replaying from it repeats the
+/// run exactly. A second device from the same image keeps its own memory and history.
+#[test]
+fn a_checkpoint_restores_the_device_and_the_circuit_together() {
+    let mut bench = counter::Bench::new().unwrap();
+    bench.turn(1. / 3.).unwrap();
+    bench.request().unwrap();
+    let checkpoint = bench.checkpoint();
+    let at = bench.mcu().ns();
+    let length = bench.timeline().len();
+
+    bench.turn(2. / 3.).unwrap();
+    let ahead = bench.request().unwrap();
+    assert_eq!(ahead.output, counter::Level::High);
+    let ahead_timeline = bench.timeline()[length..].to_vec();
+    assert!(bench.mcu().ns() > at);
+
+    bench.restore(&checkpoint).unwrap();
+    // The device is back: its clock, its program counter and its transmitted bytes.
+    assert_eq!(bench.mcu().ns(), at);
+    assert_eq!(bench.mcu().uart(), [0x01, 0x00, 0x55, 0x05]);
+    // And so is the circuit: the knob, the wiper voltage and the pad.
+    assert_eq!(bench.position(), 1. / 3.);
+    close(bench.solve().unwrap().unwrap(), 1.1);
+    close(bench.pad_volts(), 0.);
+    assert_eq!(bench.timeline().len(), length);
+
+    bench.turn(2. / 3.).unwrap();
+    let replayed = bench.request().unwrap();
+    assert_eq!(replayed, ahead);
+    assert_eq!(bench.timeline()[length..], ahead_timeline[..]);
+
+    // Another device from the same image never saw any of it.
+    let mut other = counter::Bench::new().unwrap();
+    assert!(other.mcu().uart().is_empty());
+    other.turn(2. / 3.).unwrap();
+    assert_eq!(
+        other.request().unwrap().bytes,
+        Some([0x01, 0x00, 0xaa, 0x0a])
+    );
+    assert!(other.mcu().resets().is_empty());
+}
+
+/// The checked-in image is what its Rust source builds to. Needs the target:
+/// `rustup target add riscv32i-unknown-none-elf` for the repository toolchain.
+#[test]
+#[ignore = "needs rustup's riscv32i-unknown-none-elf target for the repository toolchain"]
+fn bench_firmware_rebuilds_from_its_rust_source() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = manifest.join("firmware/bench");
+    let version = std::process::Command::new("rustc")
+        .arg("-V")
+        .current_dir(&source)
+        .output()
+        .unwrap();
+    let version = String::from_utf8(version.stdout).unwrap();
+    assert!(
+        version.starts_with(counter::TOOLCHAIN),
+        "the image was built with {}; this rustc is {version}",
+        counter::TOOLCHAIN
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let output = scratch.path().join("bench_firmware.elf");
+    let prefix = format!("{}=.", source.display());
+    let arguments: Vec<String> = counter::BUILD
+        .iter()
+        .map(|argument| {
+            if *argument == "<firmware/bench>=." {
+                prefix.clone()
+            } else {
+                (*argument).to_owned()
+            }
+        })
+        .collect();
+    let built = std::process::Command::new("rustc")
+        .args(&arguments)
+        .arg("-o")
+        .arg(&output)
+        .arg("main.rs")
+        .current_dir(&source)
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), counter::ELF);
+}
+
+/// "In a scratch directory with the target installed, run the host test and compile the same
+/// source as a RISC-V library. Neither action starts a device."
+#[test]
+#[ignore = "needs rustup's riscv32imc-unknown-none-elf target for the repository toolchain"]
+fn firmware_target_runs_the_host_test_and_builds_the_same_source_for_risc_v() {
+    let scratch = tempfile::tempdir().unwrap();
+    // The plan's sample.rs: the C3 project's file under `#![no_std]`.
+    let generated = c3::controller_source()
+        .into_iter()
+        .find(|(name, _)| *name == "src/sample.rs")
+        .unwrap()
+        .1;
+    fs::write(
+        scratch.path().join("sample.rs"),
+        format!("#![no_std]\n{generated}"),
+    )
+    .unwrap();
+    let rustc = |arguments: &[&str]| {
+        let output = std::process::Command::new("rustc")
+            .args(arguments)
+            .current_dir(scratch.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "rustc {arguments:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    rustc(&["--edition=2024", "--test", "sample.rs", "-o", "sample-test"]);
+    let run = std::process::Command::new(scratch.path().join("sample-test"))
+        .output()
+        .unwrap();
+    let report = String::from_utf8(run.stdout).unwrap();
+    assert!(run.status.success(), "{report}");
+    assert!(
+        report.contains("test tests::sample_boundaries ... ok"),
+        "{report}"
+    );
+    assert!(report.contains("1 passed; 0 failed"), "{report}");
+
+    rustc(&[
+        "--edition=2024",
+        "--crate-type=lib",
+        "--target",
+        "riscv32imc-unknown-none-elf",
+        "sample.rs",
+    ]);
+    // The library holds a RISC-V ELF32 object: e_machine 243.
+    let library = fs::read(scratch.path().join("libsample.rlib")).unwrap();
+    let object = library
+        .windows(7)
+        .position(|window| window == b"\x7fELF\x01\x01\x01")
+        .expect("the rlib carries an ELF object");
+    assert_eq!(&library[object + 18..object + 20], &243_u16.to_le_bytes());
+}
+
+/// The S3's ESP-IDF worker never takes a C3 request, and the C3's Cargo chain never takes an S3
+/// project. A C3 image has no emulator, and that leaves its sources and its host test usable.
+#[test]
+fn a_c3_request_cannot_silently_use_the_s3_worker() {
+    let folder = tempfile::tempdir().unwrap();
+    c3::export(folder.path(), profile::C3_BOARD).unwrap();
+    // `Toolchain::Environment` would start `idf.py` from PATH; the refusal comes first, so the
+    // message is the chip's and not a missing program's.
+    for refused in [
+        project::compile(
+            folder.path(),
+            project::Toolchain::Environment,
+            &lince_ailuros::serial::Cancellation::default(),
+        ),
+        project::compile_tests(
+            folder.path(),
+            project::Toolchain::Environment,
+            &lince_ailuros::serial::Cancellation::default(),
+        ),
+    ] {
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("ESP32-S3 only"), "{refused}");
+        assert!(refused.contains("esp32c3"), "{refused}");
+    }
+    assert!(!folder.path().join("build").exists());
+
+    let s3 = tempfile::tempdir().unwrap();
+    project::export_for_board(s3.path(), profile::DEFAULT_BOARD).unwrap();
+    assert!(c3::steps(s3.path(), Chip::Esp32C3).is_err());
+    assert!(c3::export(tempfile::tempdir().unwrap().path(), profile::DEFAULT_BOARD).is_err());
+
+    // No emulator speaks for a C3 image ...
+    assert!(
+        lince_firmware_build::certifies("esp32c3")
+            .unwrap_err()
+            .reason()
+            .contains("esp32c3")
+    );
+    // ... and the project's sources stay editable: an edit is read back and makes the project's
+    // source digest move, which is what makes an earlier image stale.
+    let artifact = c3::adopt_build(folder.path(), &outputs()).unwrap();
+    let sample = folder.path().join("src/sample.rs");
+    let edited = fs::read_to_string(&sample).unwrap() + "\n// edited without an emulator\n";
+    fs::write(&sample, &edited).unwrap();
+    assert_eq!(fs::read_to_string(&sample).unwrap(), edited);
+    let profile = project::board(folder.path()).unwrap();
+    let bindings = c3::bindings(folder.path()).unwrap();
+    let stale = project::admits(
+        &artifact,
+        &profile,
+        &bindings,
+        &project::source_sha384(folder.path()).unwrap(),
+        &artifact.fingerprint().unwrap(),
+    )
+    .unwrap_err();
+    assert!(matches!(stale, Stale::SourceChanged { .. }), "{stale}");
+    // The host test of the same sample source runs regardless:
+    // `cargo test -p lince-ailuros --lib sample_boundaries`.
+    assert_eq!(
+        project::sample::sample(0x1234, 4095),
+        Some([0x34, 0x12, 0xff, 0x0f])
+    );
 }
 
 #[test]
@@ -587,7 +978,10 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
     let artifact = c3_project(folder.path());
     let build = folder.path().join("build");
     for (name, _) in c3::OUTPUTS {
-        assert!(build.join(name).is_file(), "{name} was adopted but not kept");
+        assert!(
+            build.join(name).is_file(),
+            "{name} was adopted but not kept"
+        );
     }
     // And the three images taken out of it, each at the offset an installation writes it at.
     for (name, offset) in c3::INSTALLED {
@@ -602,7 +996,10 @@ fn the_image_set_an_isolated_job_returns_is_validated_against_the_project() {
     }
     // The boot loader slice carries the magic the boot ROM reads first, and the application slice
     // is the bytes the merged image held from 0x10000 on — nothing was converted.
-    assert_eq!(fs::read(build.join("bootloader.bin")).unwrap(), bootloader());
+    assert_eq!(
+        fs::read(build.join("bootloader.bin")).unwrap(),
+        bootloader()
+    );
     assert_eq!(
         fs::read(build.join("head.bin")).unwrap(),
         APPLICATION_BYTES.to_vec()
@@ -710,9 +1107,7 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
     );
 
     let (vendored, into) = match &steps[0] {
-        c3::Step::Vendor {
-            manifest, into, ..
-        } => {
+        c3::Step::Vendor { manifest, into, .. } => {
             assert_eq!(manifest, "Cargo.toml");
             (into.clone(), into.clone())
         }
@@ -737,8 +1132,7 @@ fn the_three_steps_run_in_order_and_the_image_step_reads_what_the_build_leaves()
         other => panic!("the second step is the build: {other:?}"),
     };
     assert_eq!(
-        built,
-        "target/riscv32imc-unknown-none-elf/release/lince-head-firmware",
+        built, "target/riscv32imc-unknown-none-elf/release/lince-head-firmware",
         "the ELF lands under the profile the artifact records"
     );
 

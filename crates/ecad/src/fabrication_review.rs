@@ -232,7 +232,8 @@ fn rout_point(s: &str) -> Result<Point> {
         .strip_prefix('X')
         .and_then(|s| s.split_once('Y'))
         .ok_or_else(|| format!("invalid rout point {s:?}"))?;
-    Ok([mm_nm(x)?, mm_nm(y)?])
+    // The delivery states y up; the board frame this review compares in runs y down.
+    Ok([mm_nm(x)?, -mm_nm(y)?])
 }
 
 /// The plated drill file: every drilled hole, and every slot routed as XNC states one (Ucamco,
@@ -313,7 +314,7 @@ fn plated(s: &str) -> Result<(Holes, BTreeSet<Slot>)> {
                 .strip_prefix('X')
                 .and_then(|s| s.split_once('Y'))
                 .ok_or("invalid plated hole")?;
-            let at = [mm(x)?, mm(y)?];
+            let at = [mm(x)?, -mm(y)?];
             if holes
                 .insert(at, selected.ok_or("missing drill selection")?)
                 .is_some()
@@ -1072,7 +1073,15 @@ fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
         let (id, shape) = definition.split_at(split);
         let (kind, args) = shape.split_once(',').unwrap_or((shape, ""));
         let figure = match macros.get(kind) {
-            Some(statements) => Figure::Outline(instantiate(kind, statements, args)?),
+            // The macro is drawn in the delivery's y-up frame: reflected into the board frame,
+            // with its vertex order reversed so the ring keeps its turning sense.
+            Some(statements) => Figure::Outline(
+                instantiate(kind, statements, args)?
+                    .into_iter()
+                    .rev()
+                    .map(|[x, y]| [x, -y])
+                    .collect(),
+            ),
             None if matches!(kind, "C" | "R" | "O") => Figure::Standard(aperture(shape)?),
             None => {
                 return Err(format!(
@@ -1087,12 +1096,13 @@ fn apertures(tools: &str) -> Result<BTreeMap<&str, Figure>> {
     Ok(out)
 }
 
-/// One position record: `X…Y…D<op>*`, in micrometres.
+/// One position record: `X…Y…D<op>*`, in micrometres of the board frame. The artwork states y
+/// up, as every Gerber does and as KiCad's own does; the board frame runs y down.
 fn position(line: &str, suffix: &str) -> Result<Point> {
     let (x, y) = body(line, "X", suffix)?
         .split_once('Y')
         .ok_or("invalid artwork position")?;
-    point([integer(x)?, integer(y)?])
+    point([integer(x)?, -integer(y)?])
 }
 
 /// The closed contour of one `G36` … `G37` region, in micrometres, without its repeated first
@@ -1383,9 +1393,14 @@ fn assembly(design: &Design, bom: &str, placements: &str) -> Result<()> {
             .remove(reference.as_str())
             .ok_or("unknown or duplicate placement")?;
         let face = if i.mirrored { "Bottom" } else { "Top" };
+        // The list states y up and every turn reversed with it, as KiCad's position file does.
         if footprint != design.parts[&i.part].footprint
-            || [mm(&x)?, mm(&y)?] != point(i.board_at)?
-            || mdeg(&angle)? != i.rotation_mdeg
+            || [mm(&x)?, -mm(&y)?] != point(i.board_at)?
+            || mdeg(&angle)?
+                != i.rotation_mdeg
+                    .checked_neg()
+                    .unwrap_or(0)
+                    .rem_euclid(360_000)
             || side != face
         {
             return Err(format!("placement differs for {reference}"));
@@ -1587,7 +1602,7 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
             let at = point(selection.board_at)?;
             // A slot is routed along the centre line the document places it on; only a round
             // hole is drilled at the land.
-            if let Hole::Slot { .. } = t.hole() {
+            if t.hole().routed() {
                 let slot = d
                     .slot_at(Pin { instance, terminal })
                     .ok_or("a slot outside the board frame")?;
@@ -1595,7 +1610,12 @@ pub fn compare(doc: &Document, files: &BTreeMap<String, String>) -> Result<Revie
                 let ends = if a <= b { [a, b] } else { [b, a] };
                 expected_slots.insert((ends, um(slot.width)?), pin.clone());
             } else if t.drill() > 0 {
-                expected.insert(at, um(t.drill())?);
+                // A round hole is drilled at its own centre, which a drill offset moves off the
+                // land.
+                let centre = d
+                    .hole_at(Pin { instance, terminal })
+                    .ok_or("a hole outside the board frame")?;
+                expected.insert(point(centre)?, um(t.drill())?);
             }
             let land = t.land();
             // An outlined land is delivered as its own board polygon about the flash point,
@@ -2052,6 +2072,13 @@ fn xml_nm(value: &str) -> Result<i64> {
 }
 
 /// Read a delivered IPC-2581 revision C document, independently of the exporter.
+///
+/// It reads the schema's own constructs and nothing else: each `CONDUCTOR` layer in the order
+/// the stackup's `sequence` gives it (document order where the stackup states none), each
+/// `DRILL` layer's `Span`, a `Component`'s `Xform` and `Location`, a `Pad`'s `Xform`, `Location`,
+/// primitive and `PinRef`, a `Line` with its `LineDesc`, a `Contour`, a `Hole` and a
+/// `SlotCavity`. A dictionary reference (`StandardPrimitiveRef`, `UserPrimitiveRef`,
+/// `LineDescRef`) is refused by name rather than guessed at.
 pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     let nodes = scan(xml, &limits)?;
     let root = &nodes[0];
@@ -2071,160 +2098,199 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
             root.attr("revision").unwrap_or("absent")
         ));
     }
+    let kids = |n: &Node| -> Vec<&Node> { n.children.iter().map(|c| &nodes[*c]).collect() };
+    let child = |n: &Node, name: &str| -> Option<usize> {
+        n.children.iter().copied().find(|c| nodes[*c].name == name)
+    };
+    let location = |n: &Node, what: &str| -> Result<Point> {
+        let place = child(n, "Location")
+            .map(|c| &nodes[c])
+            .ok_or_else(|| format!("{what} has no location"))?;
+        Ok([
+            xml_nm(place.attr("x").ok_or("a location without x")?)?,
+            xml_nm(place.attr("y").ok_or("a location without y")?)?,
+        ])
+    };
+    // The turn an `Xform` child states, zero where there is none, and its mirror.
+    let xform = |n: &Node| -> Result<(i32, bool)> {
+        match child(n, "Xform").map(|c| &nodes[c]) {
+            None => Ok((0, false)),
+            Some(x) => Ok((
+                x.attr("rotation").map(mdeg).transpose()?.unwrap_or(0),
+                x.attr("mirror") == Some("true"),
+            )),
+        }
+    };
 
-    // The copper stack, by declared sequence.
-    let mut order: Vec<(usize, String)> = Vec::new();
-    for layer in named(&nodes, "Layer").filter(|l| l.attr("layerFunction") == Some("CONDUCTOR")) {
-        let name = layer.attr("name").ok_or("a layer without a name")?;
-        let sequence = layer
-            .attr("sequence")
-            .and_then(|s| s.parse::<usize>().ok())
-            .ok_or_else(|| format!("layer {name} has no sequence"))?;
-        order.push((sequence, name.to_owned()));
+    // The copper stack: conductor layers by the stackup's sequence.
+    let conductors: Vec<&str> = named(&nodes, "Layer")
+        .filter(|l| l.attr("layerFunction") == Some("CONDUCTOR"))
+        .map(|l| {
+            l.attr("name")
+                .ok_or_else(|| "a layer without a name".to_owned())
+        })
+        .collect::<Result<_>>()?;
+    if conductors.is_empty() {
+        return Err("the delivery declares no conductor layer".into());
     }
-    order.sort();
+    let mut sequence: BTreeMap<&str, f64> = BTreeMap::new();
+    for layer in named(&nodes, "StackupLayer") {
+        if let (Some(name), Some(at)) = (layer.attr("layerOrGroupRef"), layer.attr("sequence")) {
+            let at = at
+                .parse::<f64>()
+                .map_err(|_| format!("stackup layer {name} has sequence {at:?}"))?;
+            sequence.insert(name, at);
+        }
+    }
+    let mut order: Vec<(f64, usize, &str)> = conductors
+        .iter()
+        .enumerate()
+        .map(|(k, name)| (sequence.get(name).copied().unwrap_or(k as f64), k, *name))
+        .collect();
+    if conductors.iter().any(|name| !sequence.contains_key(name)) {
+        order.sort_by_key(|(_, k, _)| *k);
+    } else {
+        order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    }
     let index: BTreeMap<&str, usize> = order
         .iter()
         .enumerate()
-        .map(|(i, (_, name))| (name.as_str(), i))
+        .map(|(i, (_, _, name))| (*name, i))
         .collect();
-    if index.is_empty() {
-        return Err("the delivery declares no conductor layer".into());
-    }
     let bottom = index.len() - 1;
+    // Each drill layer and the copper span its `Span` names; the whole stack where it names none.
+    let mut drills: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for layer in named(&nodes, "Layer").filter(|l| l.attr("layerFunction") == Some("DRILL")) {
+        let name = layer.attr("name").ok_or("a layer without a name")?;
+        let span = match child(layer, "Span").map(|c| &nodes[c]) {
+            None => (0, bottom),
+            Some(span) => {
+                let end = |key: &str, default: usize| -> Result<usize> {
+                    match span.attr(key) {
+                        None => Ok(default),
+                        Some(l) => index.get(l).copied().ok_or_else(|| {
+                            format!("drill layer {name} spans {l:?}, which is no conductor layer")
+                        }),
+                    }
+                };
+                let (a, b) = (end("fromLayer", 0)?, end("toLayer", bottom)?);
+                (a.min(b), a.max(b))
+            }
+        };
+        drills.insert(name, span);
+    }
+
     let mut out = Readback::default();
     for part in named(&nodes, "Component") {
         let reference = part.attr("refDes").ok_or("a component without a refDes")?;
-        let place = part
-            .children
-            .iter()
-            .map(|c| &nodes[*c])
-            .find(|c| c.name == "Location")
-            .ok_or_else(|| format!("component {reference} has no location"))?;
-        let at = [
-            xml_nm(place.attr("x").ok_or("a location without x")?)?,
-            xml_nm(place.attr("y").ok_or("a location without y")?)?,
-        ];
-        let rotation = part.attr("rotation").unwrap_or("0");
-        let (whole, frac) = rotation.split_once('.').unwrap_or((rotation, ""));
-        if frac.len() > 3 {
-            return Err(format!("rotation {rotation:?} is finer than a millidegree"));
-        }
-        let mdeg = whole.parse::<i32>().map_err(|_| "invalid rotation")? * 1000
-            + frac.parse::<i32>().unwrap_or(0) * 10i32.pow(3 - frac.len() as u32);
+        let at = location(part, &format!("component {reference}"))?;
+        let (turn, _) = xform(part)?;
         let side = match part.attr("layerRef") {
             Some(name) if index.get(name) == Some(&0) => Side::Top,
             Some(name) if index.get(name) == Some(&bottom) => Side::Bottom,
             _ => Side::Both,
         };
-        out.placements.push((reference.to_owned(), at, mdeg, side));
+        out.placements.push((reference.to_owned(), at, turn, side));
     }
-    // Every hole's centre line, and the copper layers it passes through.
-    let mut spans: Vec<([Point; 2], (usize, usize))> = Vec::new();
-    let span_of = |item: &Node| {
-        (
-            item.attr("spanFrom")
-                .and_then(|s| s.parse::<usize>().ok())
-                .map_or(0, |s| s.saturating_sub(1)),
-            item.attr("spanTo")
-                .and_then(|s| s.parse::<usize>().ok())
-                .map_or(bottom, |s| s.saturating_sub(1).min(bottom)),
-        )
-    };
-    for hole in named(&nodes, "Hole") {
-        let diameter = xml_nm(hole.attr("diameter").ok_or("a hole without a diameter")?)?;
-        let at = [
-            xml_nm(hole.attr("x").ok_or("a hole without x")?)?,
-            xml_nm(hole.attr("y").ok_or("a hole without y")?)?,
-        ];
-        spans.push(([at, at], span_of(hole)));
-        match hole.attr("platingStatus") {
-            Some("VIA") => out.vias.push((at, Hole::Round { diameter })),
-            Some("PLATED") => out.holes.push((at, Hole::Round { diameter }, true)),
-            Some("NON_PLATED") | Some("NONPLATED") => {
-                out.holes.push((at, Hole::Round { diameter }, false))
-            }
-            other => {
-                return Err(format!(
-                    "hole plating status {:?} is not read",
-                    other.unwrap_or("absent")
-                ));
-            }
-        }
-    }
-    // Slots: the schema's SlotCavity, a Location, an optional Xform and one feature, which this
-    // reader takes as an Oval. Its long axis, turned by the stated rotation in the document's own
-    // frame, is the centre line the plated barrel runs along.
-    for slot in named(&nodes, "SlotCavity") {
-        let kids: Vec<&Node> = slot.children.iter().map(|c| &nodes[*c]).collect();
-        let child = |name: &str| kids.iter().find(|c| c.name == name).copied();
-        let place = child("Location").ok_or("a slot without a location")?;
-        let at = [
-            xml_nm(place.attr("x").ok_or("a location without x")?)?,
-            xml_nm(place.attr("y").ok_or("a location without y")?)?,
-        ];
-        let oval = child("Oval").ok_or("a slot whose feature is not an Oval is not read")?;
-        let size = [
-            xml_nm(oval.attr("width").ok_or("an oval without a width")?)?,
-            xml_nm(oval.attr("height").ok_or("an oval without a height")?)?,
-        ];
-        let turn = child("Xform")
-            .and_then(|x| x.attr("rotation"))
-            .map(mdeg)
-            .transpose()?
-            .unwrap_or(0);
-        let plated = match slot.attr("platingStatus") {
-            Some("PLATED") | Some("VIA") => true,
-            Some("NON_PLATED") | Some("NONPLATED") => false,
-            other => {
-                return Err(format!(
-                    "slot plating status {:?} is not read",
-                    other.unwrap_or("absent")
-                ));
-            }
-        };
-        let name = match (slot.attr("refDes"), slot.attr("pin")) {
-            (Some(part), Some(pin)) => format!("{part}.{pin}"),
-            _ => slot.attr("name").ok_or("a slot without a name")?.to_owned(),
-        };
-        let (long, short) = (size[0].max(size[1]), size[0].min(size[1]));
-        let axis = f64::from(turn) / 1000. + if size[1] > size[0] { 90. } else { 0. };
-        let (sin, cos) = axis.to_radians().sin_cos();
-        let half = (long - short) as f64 / 2.;
-        let end = |k: f64| {
-            [
-                at[0] + (k * half * cos).round() as i64,
-                at[1] + (k * half * sin).round() as i64,
-            ]
-        };
-        spans.push(([end(-1.), end(1.)], span_of(slot)));
-        out.holes.push((
-            at,
-            Hole::Slot {
-                size,
-                offset: [0, 0],
-            },
-            plated,
-        ));
-        out.slots.push((name, at, size, turn));
-    }
+
     // Copper, layer by layer, as geometry. The net attribute is recorded beside it, never used
-    // to join two pieces.
+    // to join two pieces. Every hole's centre line joins the copper it passes through.
     let mut pieces: Vec<Piece> = Vec::new();
     let mut owners: Vec<Option<String>> = Vec::new();
+    let mut spans: Vec<([Point; 2], (usize, usize))> = Vec::new();
     for feature in named(&nodes, "LayerFeature") {
         let layer = feature
             .attr("layerRef")
             .ok_or("a layer feature without a layer")?;
+        if let Some(&span) = drills.get(layer) {
+            for set in kids(feature).into_iter().filter(|s| s.name == "Set") {
+                for item in kids(set) {
+                    match item.name.as_str() {
+                        "Hole" => {
+                            let diameter =
+                                xml_nm(item.attr("diameter").ok_or("a hole without a diameter")?)?;
+                            let at = [
+                                xml_nm(item.attr("x").ok_or("a hole without x")?)?,
+                                xml_nm(item.attr("y").ok_or("a hole without y")?)?,
+                            ];
+                            spans.push(([at, at], span));
+                            match item.attr("platingStatus") {
+                                Some("VIA") | Some("VIA_CAPPED") => {
+                                    out.vias.push((at, Hole::Round { diameter }))
+                                }
+                                Some("PLATED") => {
+                                    out.holes.push((at, Hole::Round { diameter }, true))
+                                }
+                                Some("NONPLATED") => {
+                                    out.holes.push((at, Hole::Round { diameter }, false))
+                                }
+                                other => {
+                                    return Err(format!(
+                                        "hole plating status {:?} is not read",
+                                        other.unwrap_or("absent")
+                                    ));
+                                }
+                            }
+                        }
+                        // The schema's SlotCavity: a Location, an optional Xform and one feature,
+                        // which this reader takes as an Oval. Its long axis, turned by the stated
+                        // rotation in the document's own frame, is the centre line the plated
+                        // barrel runs along.
+                        "SlotCavity" => {
+                            let name = item.attr("name").ok_or("a slot without a name")?;
+                            let at = location(item, &format!("slot {name}"))?;
+                            let oval = child(item, "Oval").map(|c| &nodes[c]).ok_or_else(|| {
+                                format!("slot {name}: a feature that is not an Oval is not read")
+                            })?;
+                            let size = [
+                                xml_nm(oval.attr("width").ok_or("an oval without a width")?)?,
+                                xml_nm(oval.attr("height").ok_or("an oval without a height")?)?,
+                            ];
+                            let (turn, _) = xform(item)?;
+                            let plated = match item.attr("platingStatus") {
+                                Some("PLATED") | Some("VIA") | Some("VIA_CAPPED") => true,
+                                Some("NONPLATED") => false,
+                                other => {
+                                    return Err(format!(
+                                        "slot plating status {:?} is not read",
+                                        other.unwrap_or("absent")
+                                    ));
+                                }
+                            };
+                            let (long, short) = (size[0].max(size[1]), size[0].min(size[1]));
+                            let axis =
+                                f64::from(turn) / 1000. + if size[1] > size[0] { 90. } else { 0. };
+                            let (sin, cos) = axis.to_radians().sin_cos();
+                            let half = (long - short) as f64 / 2.;
+                            let end = |k: f64| {
+                                [
+                                    at[0] + (k * half * cos).round() as i64,
+                                    at[1] + (k * half * sin).round() as i64,
+                                ]
+                            };
+                            spans.push(([end(-1.), end(1.)], span));
+                            out.holes.push((
+                                at,
+                                Hole::Slot {
+                                    size,
+                                    offset: [0, 0],
+                                },
+                                plated,
+                            ));
+                            out.slots.push((name.to_owned(), at, size, turn));
+                        }
+                        _ => (),
+                    }
+                }
+            }
+            continue;
+        }
         let Some(&on) = index.get(layer) else {
             continue;
         };
-        for set in feature.children.iter().map(|c| &nodes[*c]) {
-            if set.name != "Set" {
-                continue;
-            }
+        for set in kids(feature).into_iter().filter(|s| s.name == "Set") {
             let net = set.attr("net").unwrap_or("N/C").to_owned();
-            for item in set.children.iter().map(|c| &nodes[*c]) {
+            for item in kids(set) {
                 let mut push = |form: Form, owner: Option<String>| {
                     pieces.push(Piece {
                         object: Object::Copper(pieces.len() as u64),
@@ -2236,36 +2302,18 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                 };
                 match item.name.as_str() {
                     "Pad" => {
-                        let kids: Vec<&Node> = item.children.iter().map(|c| &nodes[*c]).collect();
-                        let place = kids
-                            .iter()
-                            .find(|c| c.name == "Location")
-                            .ok_or("a pad without a location")?;
-                        let at = [
-                            xml_nm(place.attr("x").ok_or("a pad without x")?)?,
-                            xml_nm(place.attr("y").ok_or("a pad without y")?)?,
-                        ];
-                        let size = kids.iter().find(|c| c.name == "StandardPrimitive");
-                        let width = size
-                            .and_then(|s| s.attr("sizeX"))
-                            .map(xml_nm)
-                            .transpose()?
-                            .unwrap_or(0);
-                        let height = size
-                            .and_then(|s| s.attr("sizeY"))
-                            .map(xml_nm)
-                            .transpose()?
-                            .unwrap_or(width);
-                        // The orientation the primitive states, in the document's own frame,
+                        let at = location(item, "a pad")?;
+                        // The orientation the pad's Xform states, in the document's own frame,
                         // where it and the position are both reversed. It turns the primitive's
                         // own extent below, and it is kept beside the pad so that
                         // [`blocks_release`] can compare it against the document.
-                        let stated_turn = size
-                            .and_then(|s| s.attr("rotation"))
-                            .map(mdeg)
-                            .transpose()?
-                            .unwrap_or(0);
-                        let owner = match kids.iter().find(|c| c.name == "PinRef") {
+                        let (stated_turn, _) = xform(item)?;
+                        let shape = kids(item)
+                            .into_iter()
+                            .find(|c| !matches!(c.name.as_str(), "Xform" | "Location" | "PinRef"))
+                            .ok_or("a pad without a feature")?;
+                        let form = pad_form(&nodes, shape, at, stated_turn)?;
+                        let owner = match child(item, "PinRef").map(|c| &nodes[c]) {
                             None => None,
                             Some(reference) => {
                                 let part =
@@ -2274,46 +2322,17 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                 let name = format!("{part}.{pin}");
                                 out.nets.entry(net.clone()).or_default().insert(name.clone());
                                 out.pads.push((name.clone(), at, on));
-                                out.pad_rotations.push((name.clone(), stated_turn));
+                                // An outline is stated already turned: it has no angle of its own.
+                                if shape.name != "Contour" {
+                                    out.pad_rotations.push((name.clone(), stated_turn));
+                                }
                                 Some(name)
-                            }
-                        };
-                        let form = if width == height {
-                            Form::Capsule {
-                                a: at,
-                                b: at,
-                                width,
-                            }
-                        } else if stated_turn.rem_euclid(360_000) != 0 {
-                            let (w, h) = (width as f64 / 2., height as f64 / 2.);
-                            let (sin, cos) =
-                                (f64::from(stated_turn) / 1000.).to_radians().sin_cos();
-                            Form::Polygon {
-                                points: [[-w, -h], [w, -h], [w, h], [-w, h]]
-                                    .into_iter()
-                                    .map(|[x, y]| {
-                                        [
-                                            at[0] + (x * cos - y * sin).round() as i64,
-                                            at[1] + (x * sin + y * cos).round() as i64,
-                                        ]
-                                    })
-                                    .collect(),
-                            }
-                        } else {
-                            let (w, h) = (width / 2, height / 2);
-                            Form::Polygon {
-                                points: vec![
-                                    [at[0] - w, at[1] - h],
-                                    [at[0] + w, at[1] - h],
-                                    [at[0] + w, at[1] + h],
-                                    [at[0] - w, at[1] + h],
-                                ],
                             }
                         };
                         push(form, owner);
                     }
                     "Features" => {
-                        for shape in item.children.iter().map(|c| &nodes[*c]) {
+                        for shape in kids(item) {
                             match shape.name.as_str() {
                                 "Line" => {
                                     let read = |key: &str| -> Result<i64> {
@@ -2323,30 +2342,31 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
                                                 .ok_or_else(|| format!("a line without {key}"))?,
                                         )
                                     };
+                                    let desc = child(shape, "LineDesc")
+                                        .map(|c| &nodes[c])
+                                        .ok_or("a line whose width is not stated by a LineDesc is not read")?;
+                                    let width = xml_nm(
+                                        desc.attr("lineWidth").ok_or("a line without a width")?,
+                                    )?;
                                     push(
                                         Form::Capsule {
                                             a: [read("startX")?, read("startY")?],
                                             b: [read("endX")?, read("endY")?],
-                                            width: read("width")?,
+                                            width,
                                         },
                                         None,
                                     );
                                 }
-                                "Polygon" => {
-                                    let mut points = Vec::new();
-                                    for step in shape.children.iter().map(|c| &nodes[*c]) {
-                                        if step.name == "PolyStepSegment" {
-                                            points.push([
-                                                xml_nm(step.attr("x").ok_or("a step without x")?)?,
-                                                xml_nm(step.attr("y").ok_or("a step without y")?)?,
-                                            ]);
-                                        }
-                                    }
-                                    if points.len() >= 3 {
-                                        push(Form::Polygon { points }, None);
-                                    }
+                                "Contour" => {
+                                    let points = contour_points(&nodes, shape, [0, 0])?;
+                                    push(Form::Polygon { points }, None);
                                 }
-                                _ => (),
+                                "Xform" | "Location" => (),
+                                other => {
+                                    return Err(format!(
+                                        "a {other} copper feature on {layer} is not read"
+                                    ));
+                                }
                             }
                         }
                     }
@@ -2355,8 +2375,6 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
             }
         }
     }
-    // A hole joins the copper it passes through, on every layer of its span: a round one at its
-    // centre, a slot along its centre line.
     for ([a, b], span) in spans {
         pieces.push(Piece {
             object: Object::Copper(pieces.len() as u64),
@@ -2390,6 +2408,107 @@ pub fn readback_ipc2581(xml: &str, limits: ReadLimits) -> Result<Readback> {
     out.pad_rotations.sort();
     out.slots.sort();
     Ok(out)
+}
+
+/// The vertices of a `Contour`'s `Polygon`, offset by `at`, without the repeated closing vertex.
+/// Only straight steps are read; a curved one is refused rather than flattened by a guess.
+fn contour_points(nodes: &[Node], contour: &Node, at: Point) -> Result<Vec<Point>> {
+    let polygon = contour
+        .children
+        .iter()
+        .map(|c| &nodes[*c])
+        .find(|c| c.name == "Polygon")
+        .ok_or("a contour without a polygon")?;
+    let mut points = Vec::new();
+    for step in polygon.children.iter().map(|c| &nodes[*c]) {
+        match step.name.as_str() {
+            "PolyBegin" | "PolyStepSegment" => points.push([
+                at[0] + xml_nm(step.attr("x").ok_or("a step without x")?)?,
+                at[1] + xml_nm(step.attr("y").ok_or("a step without y")?)?,
+            ]),
+            "PolyStepCurve" => return Err("a curved contour step is not read".into()),
+            _ => (),
+        }
+    }
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    if points.len() < 3 {
+        return Err("a contour of fewer than three vertices".into());
+    }
+    Ok(points)
+}
+
+/// The copper of one pad primitive at `at`, turned `turn` thousandths of a degree in the
+/// document's frame. Never more copper than the primitive states: a rounded corner is its
+/// inscribed chords.
+fn pad_form(nodes: &[Node], shape: &Node, at: Point, turn: i32) -> Result<Form> {
+    let size = |key: &str| -> Result<i64> {
+        xml_nm(
+            shape
+                .attr(key)
+                .ok_or_else(|| format!("a {} without {key}", shape.name))?,
+        )
+    };
+    let (sin, cos) = (f64::from(turn) / 1000.).to_radians().sin_cos();
+    let place = |[x, y]: [f64; 2]| -> Point {
+        [
+            at[0] + (x * cos - y * sin).round() as i64,
+            at[1] + (x * sin + y * cos).round() as i64,
+        ]
+    };
+    Ok(match shape.name.as_str() {
+        "Circle" => Form::Capsule {
+            a: at,
+            b: at,
+            width: size("diameter")?,
+        },
+        "RectCenter" => {
+            let (w, h) = (size("width")? as f64 / 2., size("height")? as f64 / 2.);
+            Form::Polygon {
+                points: [[-w, -h], [w, -h], [w, h], [-w, h]]
+                    .into_iter()
+                    .map(place)
+                    .collect(),
+            }
+        }
+        "Oval" => {
+            let (w, h) = (size("width")?, size("height")?);
+            let half = (w.max(h) - w.min(h)) as f64 / 2.;
+            let axis = if w >= h { [half, 0.] } else { [0., half] };
+            Form::Capsule {
+                a: place([-axis[0], -axis[1]]),
+                b: place(axis),
+                width: w.min(h),
+            }
+        }
+        "RectRound" => {
+            let (w, h) = (size("width")? as f64 / 2., size("height")? as f64 / 2.);
+            let r = (size("radius")? as f64).min(w.min(h));
+            let mut points = Vec::new();
+            for (cx, cy, start) in [
+                (w - r, h - r, 0.),
+                (r - w, h - r, 90.),
+                (r - w, r - h, 180.),
+                (w - r, r - h, 270.),
+            ] {
+                for k in 0..=4 {
+                    let a = (start + 22.5 * f64::from(k)).to_radians();
+                    points.push(place([cx + r * a.cos(), cy + r * a.sin()]));
+                }
+            }
+            points.dedup();
+            Form::Polygon { points }
+        }
+        "Contour" => Form::Polygon {
+            points: contour_points(nodes, shape, at)?,
+        },
+        other => {
+            return Err(format!(
+                "a pad drawn with {other} is not read; this reader takes Circle, RectCenter, Oval, RectRound and Contour"
+            ));
+        }
+    })
 }
 
 /// A board angle in the IPC-2581 delivery's own frame. That frame reverses y, and reversing an
@@ -2557,7 +2676,7 @@ pub fn blocks_release(
     let mut expected_slots = BTreeMap::new();
     for (&instance, i) in &d.instances {
         for (&terminal, t) in &d.parts[&i.part].terminals {
-            if !matches!(t.hole(), Hole::Slot { .. }) {
+            if !t.hole().routed() {
                 continue;
             }
             let name = format!("{}.{}", i.label, t.pin);

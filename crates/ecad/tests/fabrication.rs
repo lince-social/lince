@@ -21,7 +21,8 @@ fn pcb_export_roundtrip() {
             );
         }
     }
-    assert!(f["plated.xnc"].contains("X2.000000Y2.000000"));
+    // The drill file states y up, as KiCad's does: the hole at (2, 2) mm is drilled at Y-2.
+    assert!(f["plated.xnc"].contains("X2.000000Y-2.000000"));
     assert!(f["top.gbr"].contains("%TO.N,VCC*%"));
     assert!(export(&d, 0).is_err());
 }
@@ -93,14 +94,14 @@ fn b43_copper_drills_and_assembly_are_independent_of_net_labels() {
     for (name, from, to, reason) in [
         (
             "top.gbr",
-            "X10000000Y2000000D01",
-            "X9000000Y2000000D01",
+            "X10000000Y-2000000D01",
+            "X9000000Y-2000000D01",
             "open copper",
         ),
         (
             "bottom.gbr",
-            "X25000000Y10000000D01",
-            "X24000000Y10000000D01",
+            "X25000000Y-10000000D01",
+            "X24000000Y-10000000D01",
             "open copper",
         ),
         ("bottom.gbr", "TO.P,J1,1", "TO.P,J1,2", "incorrect TO.P"),

@@ -21,9 +21,6 @@ lince-incremental = { path = "../incremental" }
 lince-kernel = { path = "../kernel" }
 # The native circuit evaluators the session plans jobs against.
 lince-network-solver = { path = "../network-solver" }
-lince-network-instruments = { path = "../network-instruments" }
-# `ailuros.behavior/1` model descriptors referenced by model selections.
-lince-mixed-signal = { path = "../mixed-signal" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -34,4 +31,6 @@ quick-xml.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The tests resolve `ailuros.behavior/1` model descriptors that model selections refer to.
+lince-mixed-signal = { path = "../mixed-signal" }
 tempfile = "=3.27.0"

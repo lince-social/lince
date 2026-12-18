@@ -706,33 +706,75 @@ impl Reader for Ipc2581 {
 pub fn from_readback(readback: &Readback, copper_layers: usize) -> ReadbackResult {
     let mut mismatches = Vec::new();
     let mut pads = BTreeMap::new();
-    for (pin, at, layer) in &readback.pads {
-        let side = if *layer == 0 {
+    let face_of = |layer: usize| {
+        if layer == 0 {
             Some(Side::Top)
-        } else if copper_layers > 0 && *layer == copper_layers - 1 {
+        } else if copper_layers > 0 && layer == copper_layers - 1 {
             Some(Side::Bottom)
         } else {
             None
+        }
+    };
+    // Where each component is mounted, from the delivery's own placements.
+    let mounted: BTreeMap<&str, Side> = readback
+        .placements
+        .iter()
+        .filter_map(|(reference, _, _, side)| match side {
+            lince_ecad::Side::Top => Some((reference.as_str(), Side::Top)),
+            lince_ecad::Side::Bottom => Some((reference.as_str(), Side::Bottom)),
+            lince_ecad::Side::Both => None,
+        })
+        .collect();
+    let mut lands: BTreeMap<&str, Vec<(lince_ecad::Point, usize)>> = BTreeMap::new();
+    for (pin, at, layer) in &readback.pads {
+        lands.entry(pin.as_str()).or_default().push((*at, *layer));
+    }
+    for (pin, lands) in lands {
+        let centre = lands[0].0;
+        let faces: BTreeSet<Side> = lands
+            .iter()
+            .filter_map(|(_, layer)| face_of(*layer))
+            .collect();
+        // A plated through land stands at one centre on both faces. Its face is the one its
+        // component is mounted on: the side the release compares for mirroring.
+        let through = faces.len() == 2 && lands.iter().all(|(at, _)| *at == centre);
+        let side = if through {
+            let reference = pin.rsplit_once('.').map_or(pin, |(reference, _)| reference);
+            match mounted.get(reference) {
+                Some(side) => Ok(*side),
+                None => Err(format!(
+                    "the through land {pin} belongs to no component the delivery places on a face"
+                )),
+            }
+        } else if let [(_, layer)] = lands.as_slice() {
+            face_of(*layer).ok_or_else(|| {
+                format!(
+                    "the delivery puts the land {pin} on copper layer {layer}, which is not a face \
+                     of a {copper_layers} layer stack"
+                )
+            })
+        } else {
+            Err(format!(
+                "the delivery gives the land {pin} {} placements that do not form one through land",
+                lands.len()
+            ))
         };
         match side {
-            Some(side) => {
+            Ok(side) => {
                 pads.insert(
-                    pin.clone(),
+                    pin.to_owned(),
                     PadCentre {
-                        x_mm: millimetres(at[0]),
-                        y_mm: millimetres(at[1]),
+                        x_mm: millimetres(centre[0]),
+                        y_mm: millimetres(centre[1]),
                         side,
                     },
                 );
             }
-            None => mismatches.push(Finding::plain(
+            Err(text) => mismatches.push(Finding::plain(
                 "workshop_delivery.face.failed",
                 Severity::Error,
                 Vec::new(),
-                &format!(
-                    "the delivery puts the land {pin} on copper layer {layer}, which is not a face \
-                     of a {copper_layers} layer stack"
-                ),
+                &text,
             )),
         }
     }
@@ -1250,9 +1292,7 @@ impl Delivery {
             files: self
                 .files
                 .iter()
-                .map(|(path, produced)| {
-                    (path.clone(), produced.role, produced.producer.clone())
-                })
+                .map(|(path, produced)| (path.clone(), produced.role, produced.producer.clone()))
                 .collect(),
             parts: self.parts.len(),
             unresolved: self.unresolved.len(),
@@ -1376,7 +1416,10 @@ impl Delivery {
             }
         }
         for change in &self.changes {
-            if let UnitChange::Substitution { reference, from, .. } = change {
+            if let UnitChange::Substitution {
+                reference, from, ..
+            } = change
+            {
                 blocking.push(Blocking::Substitution {
                     reference: reference.clone(),
                     replaces: from.to_string(),
@@ -1447,10 +1490,7 @@ impl Delivery {
             }
             included.push(path.clone());
         }
-        let gone: BTreeSet<String> = excluded
-            .iter()
-            .map(|(path, _)| path.to_string())
-            .collect();
+        let gone: BTreeSet<String> = excluded.iter().map(|(path, _)| path.to_string()).collect();
         let mut needs_review = Vec::new();
         for path in &included {
             let Some(produced) = self.files.get(path) else {

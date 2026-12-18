@@ -544,3 +544,87 @@ fn between_deadlines_with_unchanged_inputs_the_lamp_processes_nothing() {
     assert_eq!(m.wake_sources().inputs, before.inputs);
     assert_eq!(m.wake_sources().output_changes, before.output_changes);
 }
+
+/// Blink "Isolation": 256 powered copies of one definition, 500 ms on and 500 ms off from on at
+/// time 0, each with its light output still exposed — an observer subscribed. One copy loses
+/// power at 1.25 s and gets it back at 2.1 s; the other 255 keep their own deadlines.
+#[test]
+fn isolation_one_of_256_copies_loses_power_and_the_rest_keep_blinking() {
+    const HALF: Time = 500_000_000;
+    const CUT: usize = 37;
+    let mut a = Activity::new("Room", 4096);
+    let form = Arc::new(timed_light(HALF, HALF, true));
+    let mut copies = Vec::new();
+    for i in 0..256u32 {
+        let node = a
+            .add(&format!("lamp-{i:03}"), LAMP + i, form.clone())
+            .expect("add a copy");
+        let power = a.end(node, "enabled").expect("enabled");
+        let light = a.end(node, "light").expect("light");
+        let port = a.expose(power, &format!("enabled-{i:03}")).expect("expose");
+        a.expose(light, &format!("light-{i:03}")).expect("subscribe");
+        a.set_input(port, Value::Bool(true)).expect("power on");
+        copies.push((port, light));
+    }
+    a.run_to(0);
+    let lights = |a: &Activity| -> Vec<bool> {
+        copies
+            .iter()
+            .map(|&(_, light)| a.value(light) == Some(Value::Bool(true)))
+            .collect()
+    };
+    // Every copy is on from time 0 and off at 500 ms, on at 1 s.
+    assert!(lights(&a).iter().all(|&on| on));
+    a.run_to(1_250_000_000);
+    assert!(lights(&a).iter().all(|&on| on), "on again since 1 s");
+    let live_before = a.generations().live;
+    assert_eq!(live_before, 256, "one live timer per copy");
+
+    // Cut power to one copy at 1.25 s: dark at once, and its 1.5 s edge is cancelled.
+    a.set_input(copies[CUT].0, Value::Bool(false))
+        .expect("power off");
+    a.run_to(1_250_000_000);
+    let now = lights(&a);
+    assert!(!now[CUT], "immediate darkness");
+    assert_eq!(now.iter().filter(|&&on| on).count(), 255);
+    assert_eq!(
+        a.generations(),
+        Generations {
+            live: 255,
+            cancelled: 1
+        },
+        "no pending edge for the cut copy, counted as cancelled"
+    );
+
+    // At 1.5 s the other 255 turn off on their own deadlines; the cut copy has nothing to do.
+    a.run_to(1_500_000_000);
+    assert!(lights(&a).iter().all(|&on| !on));
+    a.run_to(2_000_000_000);
+    let now = lights(&a);
+    assert!(!now[CUT]);
+    assert_eq!(now.iter().filter(|&&on| on).count(), 255, "the rest on at 2 s");
+
+    // Restore power at 2.1 s: a new on interval at its full length, so the next off edge is at
+    // 2.6 s, while the others turn off at 2.5 s and on at 3 s.
+    a.run_to(2_100_000_000);
+    a.set_input(copies[CUT].0, Value::Bool(true))
+        .expect("power on again");
+    a.run_to(2_100_000_000);
+    assert!(lights(&a).iter().all(|&on| on));
+    assert_eq!(a.generations().live, 256);
+    a.run_to(2_500_000_000);
+    let now = lights(&a);
+    assert!(now[CUT], "still in its own on interval");
+    assert_eq!(now.iter().filter(|&&on| on).count(), 1);
+    a.run_to(2_600_000_000 - 1);
+    assert!(lights(&a)[CUT]);
+    a.run_to(2_600_000_000);
+    assert!(lights(&a).iter().all(|&on| !on), "its off edge at 2.6 s");
+    a.run_to(3_000_000_000);
+    let now = lights(&a);
+    assert!(!now[CUT]);
+    assert_eq!(now.iter().filter(|&&on| on).count(), 255);
+    a.run_to(3_100_000_000);
+    assert!(lights(&a).iter().all(|&on| on), "back on 500 ms after 2.6 s");
+    assert_eq!(a.generations().cancelled, 1);
+}

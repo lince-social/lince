@@ -1,0 +1,419 @@
+//! A KiCad board read as the one [`Design`] that Board routing, Board rules and Board fabrication
+//! work from.
+//!
+//! **Frame.** A board point is the number KiCad stores: x right and y **down**, the upper left
+//! corner of the board view near (0, 0). Nothing is reflected on the way in, so J1.2 of the
+//! divider reads `[10_000_000, 7_540_000]` exactly. Every manufacturing format states the same
+//! board with y up, which is why [`crate::fabrication`] writes −y; KiCad's own exports do the
+//! same (`kicad-cli` 10.0.3 writes J1.1 of the divider at `X10000000Y-5000000` in its Gerber,
+//! `X10.0Y-5.0` in its drill file and `Y-001969` in IPC-D-356).
+//!
+//! **Angles.** KiCad turns a point by `x' = x cos θ + y sin θ`, `y' = y cos θ − x sin θ` on those
+//! y-down numbers ([`crate::kicad::rotate`]), which is counter-clockwise as the board is seen
+//! from above. A [`crate::Instance`] turns by `x' = x cos θ − y sin θ`, `y' = x sin θ + y cos θ`
+//! on the same numbers. The two agree when the design angle is the KiCad angle negated, so a
+//! placement at θ and a pad at φ inside it read as `rotation_mdeg = −θ` and a land turned −φ.
+//!
+//! **What KiCad stores.** Measured with `kicad-cli pcb export gerbers` and `drill` on boards
+//! built for the purpose, not assumed:
+//! - A pad's `(at x y φ)` inside a board footprint is its position in the footprint's own
+//!   unturned frame and its orientation **on the board**: a pad written without an angle in a
+//!   footprint at 30° is flashed unturned. Its angle inside the footprint is φ − θ.
+//! - A back-side footprint is stored with its contents already flipped about the x axis: its
+//!   pads and offsets have their y negated and its layers name the back. The package this
+//!   reader builds is the front-side one, so it flips them back and sets `mirrored`.
+//! - `(drill d (offset ox oy))` moves the **copper** off the pad position, which stays the
+//!   hole's centre: the hole is drilled at `(at …)` and the land is flashed at `(at …)` plus the
+//!   offset turned by the pad's angle. A [`crate::Terminal`] places its land and states the hole
+//!   relative to it, so the hole offset it carries is the KiCad offset negated.
+//!
+//! Anything this reader cannot carry into a design — an arc track, a custom pad, an unplated or
+//! unnumbered pad, a repeated pad number, a non-rectangular outline — refuses the board with the
+//! object named, rather than leaving it out of the copper the review checks.
+use crate::kicad::board::BoardFile;
+use crate::kicad::footprint::{DrillHole, Pad, PadKind, PadShape};
+use crate::kicad::rotate;
+use crate::routing::Layers;
+use crate::{
+    Board, Copper, Design, Hole, Id, Instance, Land, LayerSet, Module, Net, Part, Pin, Point,
+    Result, Role, Shape, Side, Terminal,
+};
+use std::collections::BTreeMap;
+
+/// A KiCad board as a design, with the copper stack it stands on and the identities that tie
+/// the two together.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    pub design: Design,
+    /// The copper stack from the front face down, with the span of every item that does not
+    /// reach the face its shape implies: an inner-layer track, a blind or buried via.
+    pub layers: Layers,
+    /// The design occurrence of each placement, by placement UUID.
+    pub placements: BTreeMap<String, Id>,
+}
+
+fn add(a: Point, b: Point) -> Point {
+    [a[0] + b[0], a[1] + b[1]]
+}
+
+/// A turn in `[0, 360_000)` thousandths of a degree.
+fn normal(mdeg: i32) -> i32 {
+    mdeg.rem_euclid(360_000)
+}
+
+/// One pad as a terminal of the front-side package. `theta` is the placement's stored angle and
+/// `back` whether KiCad stored the footprint flipped.
+fn terminal(pad: &Pad, theta: i32, back: bool, whence: &str) -> Result<Terminal> {
+    let refuse =
+        |why: &str| -> Result<Terminal> { Err(format!("{whence} pad {:?}: {why}", pad.number)) };
+    if pad.number.is_empty() {
+        return refuse("a pad without a number is not read into a design");
+    }
+    match pad.kind {
+        PadKind::NpThruHole => return refuse("an unplated hole is not read into a design"),
+        PadKind::ThruHole | PadKind::Smd | PadKind::Connect => (),
+    }
+    let flip = |p: Point| if back { [p[0], -p[1]] } else { p };
+    // The pad's angle inside its footprint, in the stored (already flipped) frame.
+    let inside = pad.rotation_mdeg - theta;
+    let offset = pad.drill.map_or([0, 0], |d| d.offset);
+    // The copper sits at the pad position plus the offset turned with the pad.
+    let land_at = add(pad.at, rotate(offset, inside));
+    let [w, h] = pad.size;
+    let land = match &pad.shape {
+        PadShape::Circle => Land::Circle { diameter: w },
+        PadShape::Rect => Land::Rect { size: pad.size },
+        PadShape::Oval => Land::Oval { size: pad.size },
+        PadShape::RoundRect { .. } => {
+            let ratio = pad.shape.ratio().unwrap_or(0.25);
+            if !(0.0..=0.5).contains(&ratio) {
+                return refuse("a rounded rectangle's corner ratio lies in 0 to 0.5");
+            }
+            Land::RoundRect {
+                size: pad.size,
+                radius: (w.min(h) as f64 * ratio).round() as i64,
+            }
+        }
+        PadShape::Custom => return refuse("a custom pad is not read into a design"),
+    };
+    // The hole relative to the land, in the land's own frame of the front-side package.
+    let back_to_hole = flip([-offset[0], -offset[1]]);
+    let hole = match pad.drill.map(|d| d.hole) {
+        None => Hole::None,
+        Some(DrillHole::Circle(diameter)) if offset == [0, 0] => Hole::Round { diameter },
+        Some(DrillHole::Circle(diameter)) => Hole::Slot {
+            size: [diameter, diameter],
+            offset: back_to_hole,
+        },
+        Some(DrillHole::Oval(size)) => Hole::Slot {
+            size,
+            offset: back_to_hole,
+        },
+    };
+    let named = |suffix: &str| -> Vec<String> {
+        pad.layers
+            .iter()
+            .filter(|l| l.ends_with(suffix))
+            .cloned()
+            .collect()
+    };
+    let stored = LayerSet {
+        copper: named(".Cu"),
+        mask: named(".Mask"),
+        paste: named(".Paste"),
+    };
+    let layers = if back { stored.flipped() } else { stored };
+    if !layers.valid() {
+        return refuse("the pad names no copper layer");
+    }
+    let side = layers.side();
+    if (side == Side::Both) != hole.through() {
+        return refuse("a land with a hole reaches both faces, and one without stands on one");
+    }
+    Ok(Terminal {
+        label: pad.number.clone(),
+        pin: pad.number.clone(),
+        pad: pad.number.clone(),
+        pins: vec![pad.number.clone()],
+        role: Role::Passive,
+        offset: flip(land_at),
+        diameter: land.min_extent(),
+        drill: hole.drill(),
+        side,
+        land,
+        hole,
+        layers,
+        // A KiCad turn is the design turn negated; the flip reverses it once more.
+        rotation_mdeg: normal(if back { inside } else { -inside }),
+        ..Terminal::default()
+    })
+}
+
+/// The face and, beyond two layers, the span a one-layer copper item takes on `layers`.
+fn face(layers: &Layers, name: &str, whence: &str) -> Result<(Side, Option<(usize, usize)>)> {
+    let index = layers
+        .index(name)
+        .ok_or_else(|| format!("{whence}: layer {name:?} is not a copper layer of this board"))?;
+    Ok(if index == 0 {
+        (Side::Top, None)
+    } else if index == layers.bottom() {
+        (Side::Bottom, None)
+    } else {
+        (Side::Top, Some((index, index)))
+    })
+}
+
+/// The rectangle the `Edge.Cuts` outline draws: one `gr_rect`, or axis-aligned `gr_line`s that
+/// meet only at the corners of their bounding box. Any other outline is refused by item.
+fn extent(board: &BoardFile) -> Result<(Point, Point)> {
+    let edges = board.edge_cuts();
+    if edges.is_empty() {
+        return Err("the board has no Edge.Cuts outline".into());
+    }
+    let mut low = [i64::MAX, i64::MAX];
+    let mut high = [i64::MIN, i64::MIN];
+    for e in &edges {
+        let axis_aligned = e.points.len() == 2
+            && (e.points[0][0] == e.points[1][0] || e.points[0][1] == e.points[1][1]);
+        let readable = match e.construct.as_str() {
+            "gr_rect" => e.points.len() == 2,
+            "gr_line" => axis_aligned,
+            _ => false,
+        };
+        if !readable {
+            return Err(format!(
+                "the {} outline item at node {} is not a rectangle side; only a rectangular board is read into a design",
+                e.construct, e.node
+            ));
+        }
+        for p in &e.points {
+            for k in 0..2 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k]);
+            }
+        }
+    }
+    if edges.iter().any(|e| e.construct == "gr_line") {
+        let on_edge =
+            |p: &Point| (p[0] == low[0] || p[0] == high[0]) && (p[1] == low[1] || p[1] == high[1]);
+        if edges.len() != 4 || edges.iter().any(|e| !e.points.iter().all(on_edge)) {
+            return Err("the Edge.Cuts lines do not close one rectangle".into());
+        }
+    }
+    Ok((low, high))
+}
+
+/// Read `board` as one design on its own copper stack.
+pub fn design(board: &BoardFile) -> Result<Layout> {
+    let mut layers = Layers::stack(board.copper_layers())?;
+    let (min, max) = extent(board)?;
+    let mut parts: BTreeMap<Id, Part> = BTreeMap::new();
+    // Identical front-side packages under one library name are one part, as a BOM counts them.
+    let mut known: BTreeMap<(String, String), Id> = BTreeMap::new();
+    let mut instances = BTreeMap::new();
+    let mut placements = BTreeMap::new();
+    let mut pins_of: BTreeMap<String, Vec<Pin>> = BTreeMap::new();
+    for (index, placement) in board.placements().iter().enumerate() {
+        let label = placement
+            .reference()
+            .filter(|r| !r.trim().is_empty())
+            .ok_or_else(|| format!("placement {} has no reference", placement.uuid))?
+            .to_owned();
+        let whence = format!("placement {label}");
+        let back = placement.mirror;
+        let mut terminals = BTreeMap::new();
+        let mut numbers = BTreeMap::new();
+        for pad in &placement.footprint.pads {
+            let t = terminal(pad, placement.rotation_mdeg, back, &whence)?;
+            if numbers.insert(pad.number.clone(), ()).is_some() {
+                return Err(format!(
+                    "{whence} pad {:?}: a repeated pad number is not read into a design",
+                    pad.number
+                ));
+            }
+            terminals.insert(terminals.len() as Id + 1, t);
+        }
+        if terminals.is_empty() {
+            return Err(format!("{whence} has no pad"));
+        }
+        let (library, name) = placement
+            .lib_id
+            .split_once(':')
+            .unwrap_or(("board", placement.lib_id.as_str()));
+        let part = Part {
+            library: if library.is_empty() { "board" } else { library }.to_owned(),
+            version: "board".into(),
+            symbol: name.to_owned(),
+            footprint: name.to_owned(),
+            license: "unstated".into(),
+            terminals,
+        };
+        let key = (
+            placement.lib_id.clone(),
+            serde_json::to_string(&part.terminals).map_err(|e| e.to_string())?,
+        );
+        let part_id = *known.entry(key).or_insert_with(|| {
+            let id = parts.len() as Id + 1;
+            parts.insert(id, part.clone());
+            id
+        });
+        let id = index as Id + 1;
+        let mut occurrence = Instance::placed(part_id, 1, label, [0, 0], placement.at);
+        occurrence.rotation_mdeg = normal(-placement.rotation_mdeg);
+        occurrence.mirrored = back;
+        occurrence.migrate();
+        for (&terminal, t) in &parts[&part_id].terminals {
+            if let Some(net) = placement.nets.get(&t.pad).filter(|n| !n.is_empty()) {
+                pins_of.entry(net.clone()).or_default().push(Pin {
+                    instance: id,
+                    terminal,
+                });
+            }
+        }
+        instances.insert(id, occurrence);
+        placements.insert(placement.uuid.clone(), id);
+    }
+    // Net names that only copper carries still name a net.
+    for name in board
+        .segments()
+        .iter()
+        .map(|s| &s.net)
+        .chain(board.vias().iter().map(|v| &v.net))
+        .chain(board.zones().iter().map(|z| &z.net))
+        .flatten()
+        .filter(|n| !n.is_empty())
+    {
+        pins_of.entry(name.clone()).or_default();
+    }
+    let mut nets = BTreeMap::new();
+    let mut net_ids = BTreeMap::new();
+    for (name, pins) in pins_of {
+        let id = nets.len() as Id + 1;
+        net_ids.insert(name.clone(), id);
+        nets.insert(
+            id,
+            Net {
+                name,
+                pins: pins.into_iter().collect(),
+            },
+        );
+    }
+    let net = |name: &Option<String>, whence: &str| -> Result<Id> {
+        name.as_ref()
+            .and_then(|n| net_ids.get(n))
+            .copied()
+            .ok_or_else(|| {
+                format!("{whence} has no net; copper without one is not read into a design")
+            })
+    };
+    if let Some(arc) = board.arcs().first() {
+        return Err(format!(
+            "arc track {} is not read into a design; only straight tracks are",
+            arc.uuid
+        ));
+    }
+    let mut copper = BTreeMap::new();
+    let mut items: Vec<(Copper, Option<(usize, usize)>)> = Vec::new();
+    for s in board.segments() {
+        let whence = format!("track {}", s.uuid);
+        let (side, span) = face(&layers, &s.layer, &whence)?;
+        items.push((
+            Copper {
+                net: net(&s.net, &whence)?,
+                at: s.start,
+                shape: Shape::Track {
+                    end: s.end,
+                    width: s.width,
+                    side,
+                },
+                uuid: Some(s.uuid.clone()),
+            },
+            span,
+        ));
+    }
+    for v in board.vias() {
+        let whence = format!("via {}", v.uuid);
+        let mut ends = Vec::new();
+        for name in &v.layers {
+            ends.push(
+                layers
+                    .index(name)
+                    .ok_or_else(|| format!("{whence}: layer {name:?} is not a copper layer"))?,
+            );
+        }
+        let span = match (ends.iter().min(), ends.iter().max()) {
+            (Some(&a), Some(&b)) if (a, b) != (0, layers.bottom()) => Some((a, b)),
+            _ => None,
+        };
+        items.push((
+            Copper {
+                net: net(&v.net, &whence)?,
+                at: v.at,
+                shape: Shape::Via {
+                    diameter: v.size,
+                    drill: v.drill,
+                },
+                uuid: Some(v.uuid.clone()),
+            },
+            span,
+        ));
+    }
+    for z in board.zones() {
+        for (layer, outline) in &z.polygons {
+            let whence = format!("zone {} on {layer}", z.uuid);
+            let (side, span) = face(&layers, layer, &whence)?;
+            let at = *outline
+                .first()
+                .ok_or_else(|| format!("{whence}: an empty fill"))?;
+            if outline.len() > crate::MAX_OUTLINE {
+                return Err(format!(
+                    "{whence}: a fill of {} vertices is past the {} vertex region limit",
+                    outline.len(),
+                    crate::MAX_OUTLINE
+                ));
+            }
+            items.push((
+                Copper {
+                    net: net(&z.net, &whence)?,
+                    at,
+                    shape: Shape::Region {
+                        outline: outline
+                            .iter()
+                            .map(|p| [p[0] - at[0], p[1] - at[1]])
+                            .collect(),
+                        side,
+                    },
+                    uuid: Some(z.uuid.clone()),
+                },
+                span,
+            ));
+        }
+    }
+    for (item, span) in items {
+        let id = copper.len() as Id + 1;
+        if let Some(span) = span {
+            layers.spans.insert(id, span);
+        }
+        copper.insert(id, item);
+    }
+    let design = Design {
+        parts,
+        instances,
+        modules: BTreeMap::from([(
+            1,
+            Module {
+                parent: None,
+                ports: BTreeMap::new(),
+            },
+        )]),
+        nets,
+        wires: BTreeMap::new(),
+        board: Board { min, max, copper },
+    };
+    design.validate()?;
+    Ok(Layout {
+        design,
+        layers,
+        placements,
+    })
+}

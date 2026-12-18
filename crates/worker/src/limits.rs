@@ -79,6 +79,19 @@ impl Limits {
         processes: 8,
         wall: Duration::from_secs(600),
     };
+    /// One confined firmware build (`cargo.build`, Ailuros 14): Cargo, every `rustc` it starts
+    /// and every build script, together. Measured on the generated ESP32-C3 project (esp-hal
+    /// 1.0.0, release, LTO): with two jobs it peaked at 922 MiB and 30 tasks, and where no CPU
+    /// share can be delegated Cargo starts one job per core, which peaked at 1.33 GiB and 107
+    /// tasks on twelve. Both counts include the target directory's files, which a staging tree on
+    /// tmpfs charges to the job. [`Limits::LABORATORY`] (1 GiB, 8 tasks) ends such a build on its
+    /// first thread.
+    pub const FIRMWARE_BUILD: Limits = Limits {
+        memory: 4096 * MIB,
+        cores: 2,
+        processes: 256,
+        wall: Duration::from_secs(1800),
+    };
     /// Reconstruction on the laptop (090, 099).
     pub const RECONSTRUCTION: Limits = Limits {
         memory: 2048 * MIB,

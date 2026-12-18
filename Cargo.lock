@@ -7003,6 +7003,9 @@ dependencies = [
 name = "lince-ailuros"
 version = "0.8.0"
 dependencies = [
+ "lince-firmware-build",
+ "lince-mixed-signal",
+ "lince-network-solver",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -7036,7 +7039,6 @@ dependencies = [
  "lince-journal",
  "lince-kernel",
  "lince-mixed-signal",
- "lince-network-instruments",
  "lince-network-solver",
  "lince-scene",
  "quick-xml 0.42.0",
@@ -7775,8 +7777,10 @@ version = "0.1.0"
 dependencies = [
  "lince-kernel",
  "lince-network-solver",
+ "lince-worker",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -8054,6 +8058,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "libc",
+ "lince-ailuros",
  "postcard",
  "quick-xml 0.42.0",
  "rustix 1.1.6",

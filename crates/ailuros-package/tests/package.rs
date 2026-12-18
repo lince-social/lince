@@ -26,8 +26,6 @@ use zip::{CompressionMethod, ZipWriter};
 const PROJECT: &str = "ailuros-divider";
 /// The primary design every reference revision opens at.
 const ENTRY: &str = "electronics/divider.kicad_pro";
-/// The sheet bytes every reference revision must carry identically.
-const SHEET: &[u8] = b"(kicad_sch (version 20250101) (symbol R1) (symbol R2) (symbol J1))\n";
 /// A member in no format this crate knows, which must stay readable and unchanged.
 const UNFAMILIAR: &[u8] = b"\x00\x01vendor-blob\x7f\xf0 not json, not kicad\n";
 /// The two reference archives the Record publishes.
@@ -85,125 +83,64 @@ fn inventory() -> Inventory {
     }])
 }
 
-/// One of the three reference revisions as an in-memory snapshot: the same project identifier, the
-/// same sheet bytes and the same member paths the Record lists for it.
+/// One of the three reference revisions, built from the bytes the Record publishes.
+///
+/// `card-2` is [`CARD`] and `study-3` is [`STUDY`], read member for member. `bench-1` is not
+/// published as an archive, so it is derived from `card-2` exactly as the script in
+/// `Divider.lingua` derives it: the board, the plate and the opening are left out, and the
+/// binding loses the three fields that name the board. Any other label reuses the `card-2` contents
+/// under that label, for a test that needs a revision the corpus does not name.
 fn divider(revision: &str) -> Snapshot {
-    let mut members = BTreeMap::new();
-    plain(
-        &mut members,
-        "assembly/bindings.json",
-        Role::Source,
-        b"{\"occurrence\": \"J1\", \"port\": \"2\"}\n",
-    );
-    plain(
-        &mut members,
-        "bench/contacts.csv",
-        Role::Source,
-        b"hole,part,pin\nA1,R1,1\nA2,R2,1\n",
-    );
-    plain(
-        &mut members,
-        "electronics/Ailuros.kicad_sym",
-        Role::Source,
-        b"(kicad_symbol_lib (symbol \"R_Test\"))\n",
-    );
-    plain(
-        &mut members,
-        "electronics/Ailuros.pretty/J1_Test.kicad_mod",
-        Role::Source,
-        b"(footprint \"J1_Test\")\n",
-    );
-    plain(
-        &mut members,
-        "electronics/Ailuros.pretty/R_Test.kicad_mod",
-        Role::Source,
-        b"(footprint \"R_Test\")\n",
-    );
-    plain(&mut members, ENTRY, Role::Source, b"{\"meta\": {\"version\": 1}}\n");
-    plain(
-        &mut members,
-        "electronics/divider.kicad_sch",
-        Role::Source,
-        SHEET,
-    );
-    plain(
-        &mut members,
-        "electronics/fp-lib-table",
-        Role::Source,
-        b"(fp_lib_table)\n",
-    );
-    plain(
-        &mut members,
-        "electronics/sym-lib-table",
-        Role::Source,
-        b"(sym_lib_table)\n",
-    );
-    plain(
-        &mut members,
-        "experiments/divider.cir",
-        Role::Reference,
-        b"* divider\nR1 in out 1k\n.end\n",
-    );
-    plain(
-        &mut members,
-        "experiments/divider.sub",
-        Role::Reference,
-        b".subckt divider in out\n.ends\n",
-    );
-    if revision != "bench-1" {
-        plain(
-            &mut members,
+    let published = if revision.starts_with("study") {
+        STUDY
+    } else {
+        CARD
+    };
+    let mut archive =
+        Archive::open_path(Path::new(published)).expect("the reference archive opens");
+    let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+    let mut snapshot = Snapshot::from_package(&package, &mut archive).expect("it reads back whole");
+    if revision.starts_with("bench") {
+        for board_only in [
             "electronics/divider.kicad_pcb",
-            Role::Source,
-            b"(kicad_pcb (version 20250101))\n",
-        );
-        plain(
-            &mut members,
             "mechanical/plate.json",
-            Role::Source,
-            b"{\"plate\": {\"thickness_nm\": 1600000}}\n",
-        );
-        plain(
-            &mut members,
             "mechanical/opening.json",
-            Role::Source,
-            b"{\"opening\": {\"diameter_nm\": 3000000}}\n",
-        );
+        ] {
+            snapshot
+                .members
+                .remove(&path(board_only))
+                .unwrap_or_else(|| panic!("card-2 carries {board_only}"));
+        }
+        let binding = snapshot
+            .members
+            .get_mut(&path("assembly/bindings.json"))
+            .expect("every revision carries the binding");
+        let mut fields: BTreeMap<String, serde_json::Value> =
+            serde_json::from_slice(&binding.bytes).expect("the binding is JSON");
+        for field in ["board", "footprint_uuid", "pad_uuids"] {
+            fields
+                .remove(field)
+                .unwrap_or_else(|| panic!("the card binding names {field}"));
+        }
+        // The script's `json.dumps(value, indent=2, sort_keys=True) + "\n"`.
+        let mut text = serde_json::to_string_pretty(&fields).expect("the binding serializes");
+        text.push('\n');
+        binding.bytes = text.into_bytes();
     }
-    if revision == "study-3" {
-        plain(
-            &mut members,
-            "experiments/divider-op.json",
-            Role::Source,
-            b"{\"probe\": \"J1.2\"}\n",
-        );
-        plain(
-            &mut members,
-            "requirements/dependencies.json",
-            Role::Source,
-            inventory()
-                .to_json()
-                .expect("the inventory serializes")
-                .as_bytes(),
-        );
-        members.insert(
-            path("evidence/divider-op.csv"),
-            Member::derived(
-                b"node,volts\nJ1.2,2.5\n".to_vec(),
-                vec![
-                    path("experiments/divider-op.json"),
-                    path("experiments/divider.cir"),
-                ],
-                "ngspice-45 via ailuros-divider/1 Linux-x86_64".to_owned(),
-            ),
-        );
-    }
-    Snapshot {
-        project: PROJECT.to_owned(),
-        revision: revision.to_owned(),
-        entry: path(ENTRY),
-        members,
-    }
+    snapshot.revision = revision.to_owned();
+    snapshot
+}
+
+/// The sheet bytes of the published card, which every reference revision must carry unchanged.
+fn published_sheet() -> Vec<u8> {
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the reference archive opens");
+    let mut bytes = Vec::new();
+    archive
+        .open("electronics/divider.kicad_sch")
+        .expect("the card carries its sheet")
+        .read_to_end(&mut bytes)
+        .expect("the sheet reads");
+    bytes
 }
 
 /// The manifest text and payload of one snapshot, ready to be mutated one condition at a time.
@@ -233,13 +170,12 @@ fn pack(manifest: &str, members: &[(String, Vec<u8>)]) -> Vec<u8> {
         .write_all(manifest.as_bytes())
         .expect("write the manifest");
     for (name, bytes) in members {
-        writer.start_file(name.as_str(), options).expect("start a member");
+        writer
+            .start_file(name.as_str(), options)
+            .expect("start a member");
         writer.write_all(bytes).expect("write a member");
     }
-    writer
-        .finish()
-        .expect("finish the archive")
-        .into_inner()
+    writer.finish().expect("finish the archive").into_inner()
 }
 
 /// Write one manifest text and a payload into an unpacked working directory.
@@ -279,6 +215,16 @@ fn validate_both(
     unpack(root.path(), manifest, members);
     let unpacked = validate_directory(root.path(), limits);
     (packed, unpacked)
+}
+
+/// Validate through both readers, require them to agree, and report the one refusal.
+fn agreed(manifest: &str, members: &[(String, Vec<u8>)], limits: Limits) -> Result<(), Error> {
+    let (packed, unpacked) = validate_both(manifest, members, limits);
+    assert_eq!(
+        unpacked, packed,
+        "the unpacked reader agrees with the archive reader"
+    );
+    packed
 }
 
 /// Rewrite one member name in place. Both names must be the same length, so every offset in the
@@ -366,7 +312,18 @@ fn package_recovery_reference_revisions_share_one_project_and_sheet() {
             .members
             .get(&path("electronics/divider.kicad_sch"))
             .expect("every revision carries the sheet");
-        assert_eq!(sheet.bytes, SHEET, "{revision} carries the same sheet bytes");
+        assert_eq!(
+            sheet.bytes,
+            published_sheet(),
+            "{revision} carries the same sheet bytes"
+        );
+        assert_eq!(
+            snapshot
+                .members
+                .contains_key(&path("electronics/divider.kicad_pcb")),
+            revision != "bench-1",
+            "only the protoboard revision has no board"
+        );
     }
 }
 
@@ -472,10 +429,32 @@ fn package_recovery_duplicate_file_entry_field() {
         1,
     );
     assert_ne!(mutated, manifest, "the mutation applies");
-    assert_eq!(
-        validate_bytes(pack(&mutated, &members), Limits::DEFAULT),
-        Err(Error::DuplicateKey("role".to_owned()))
+    let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
+    assert_eq!(packed, Err(Error::DuplicateKey("role".to_owned())));
+    assert_eq!(unpacked, packed);
+}
+
+/// One path declared twice with two different roles: the inventory cannot say how those bytes
+/// arose, so neither entry wins.
+#[test]
+fn package_recovery_conflicting_roles() {
+    let (manifest, members) = parts(&divider("card-2"));
+    let contacts = members
+        .iter()
+        .find(|(name, _)| name.as_str() == "bench/contacts.csv")
+        .expect("the contact map is a member");
+    let twice = format!(
+        "    {{\n      \"path\": \"bench/contacts.csv\",\n      \"role\": \"evidence\",\n      \"sha256\": \"{}\"\n    }},\n    {{\n",
+        digest(&contacts.1)
     );
+    let mutated = manifest.replacen("    {\n", &twice, 1);
+    assert_ne!(mutated, manifest, "the mutation applies");
+    let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
+    assert_eq!(
+        packed,
+        Err(Error::DuplicatePath("bench/contacts.csv".to_owned()))
+    );
+    assert_eq!(unpacked, packed);
 }
 
 #[test]
@@ -491,13 +470,17 @@ fn package_recovery_case_folding_collision() {
     let mutated = manifest.replacen("    {\n", &entry, 1);
     members.push((colliding.to_owned(), bytes));
     members.sort();
+    // A case-sensitive scratch directory holds both names, so the unpacked reader meets the same
+    // pair the archive carries and must refuse it for the same reason.
+    let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
     assert_eq!(
-        validate_bytes(pack(&mutated, &members), Limits::DEFAULT),
+        packed,
         Err(Error::CaseCollision(
             "bench/CONTACTS.csv".to_owned(),
             "bench/contacts.csv".to_owned()
         ))
     );
+    assert_eq!(unpacked, packed);
 }
 
 #[test]
@@ -518,11 +501,9 @@ fn package_recovery_path_escape() {
         let (manifest, members) = parts(&divider("bench-1"));
         let escaped = name.replace('\\', "\\\\");
         let mutated = manifest.replacen("assembly/bindings.json", &escaped, 1);
-        assert_eq!(
-            validate_bytes(pack(&mutated, &members), Limits::DEFAULT),
-            Err(expected),
-            "{name} inside a manifest"
-        );
+        let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
+        assert_eq!(packed, Err(expected), "{name} inside a manifest");
+        assert_eq!(unpacked, packed, "{name} inside an unpacked manifest");
     }
 }
 
@@ -534,8 +515,14 @@ fn package_recovery_path_is_not_normalized() {
     let composed = "mechanical/pla\u{00e7}a.json";
 
     // The writer's door normalizes, and both spellings arrive at the one composed path.
-    assert_eq!(PackagePath::new(decomposed).expect("normalized").as_str(), composed);
-    assert_eq!(PackagePath::new(composed).expect("already NFC").as_str(), composed);
+    assert_eq!(
+        PackagePath::new(decomposed).expect("normalized").as_str(),
+        composed
+    );
+    assert_eq!(
+        PackagePath::new(composed).expect("already NFC").as_str(),
+        composed
+    );
     assert_eq!(PackagePath::new(decomposed), PackagePath::new(composed));
 
     // The archive's door refuses the decomposed spelling by name rather than rewriting it.
@@ -571,7 +558,10 @@ fn package_recovery_nfc_composes_collides_and_leaves_ascii_alone() {
     // ASCII is untouched by either door: the same bytes in, the same bytes out.
     for ascii in ["bench/contacts.csv", "a/b/c.json", "revision.txt"] {
         assert_eq!(PackagePath::new(ascii).expect("ASCII").as_str(), ascii);
-        assert_eq!(PackagePath::read(ascii).expect("ASCII off disk").as_str(), ascii);
+        assert_eq!(
+            PackagePath::read(ascii).expect("ASCII off disk").as_str(),
+            ascii
+        );
     }
 }
 
@@ -589,22 +579,29 @@ fn package_recovery_a_case_collision_is_refused_before_anything_is_written() {
     let destination = home.path().join("divider.ailuros");
 
     let mut snapshot = divider("card-1");
-    snapshot
-        .members
-        .insert(path("bench/caf\u{00e9}.csv"), Member::plain(Role::Source, b"one\n".to_vec()));
+    snapshot.members.insert(
+        path("bench/caf\u{00e9}.csv"),
+        Member::plain(Role::Source, b"one\n".to_vec()),
+    );
     // Published on its own it is an ordinary member: one name, no collision.
     publish(&snapshot, &destination, &Expectation::absent());
 
     // Its upper-case twin folds onto it. The decomposed spelling is used on the way in to show
     // that normalization happens first and the collision is found after it, not instead of it.
     let mut colliding = divider("card-1");
-    colliding
-        .members
-        .insert(path("bench/caf\u{00e9}.csv"), Member::plain(Role::Source, b"one\n".to_vec()));
-    colliding
-        .members
-        .insert(path("bench/CAFE\u{0301}.csv"), Member::plain(Role::Source, b"two\n".to_vec()));
-    assert_eq!(colliding.members.len(), snapshot.members.len() + 1, "two distinct keys");
+    colliding.members.insert(
+        path("bench/caf\u{00e9}.csv"),
+        Member::plain(Role::Source, b"one\n".to_vec()),
+    );
+    colliding.members.insert(
+        path("bench/CAFE\u{0301}.csv"),
+        Member::plain(Role::Source, b"two\n".to_vec()),
+    );
+    assert_eq!(
+        colliding.members.len(),
+        snapshot.members.len() + 1,
+        "two distinct keys"
+    );
 
     let elsewhere = home.path().join("colliding.ailuros");
     let why = write_snapshot(
@@ -622,7 +619,10 @@ fn package_recovery_a_case_collision_is_refused_before_anything_is_written() {
         !elsewhere.try_exists().unwrap_or(false),
         "and leaves nothing behind"
     );
-    assert!(staging(&elsewhere).is_empty(), "no staging folder survives either");
+    assert!(
+        staging(&elsewhere).is_empty(),
+        "no staging folder survives either"
+    );
 }
 
 #[test]
@@ -643,6 +643,30 @@ fn package_recovery_bad_checksum() {
     let (packed, unpacked) = validate_both(&manifest, &members, Limits::DEFAULT);
     assert_eq!(packed, expected);
     assert_eq!(unpacked, expected);
+}
+
+/// One member corrupted inside the packed archive, its manifest entry left intact: the container's
+/// own checksum breaks while the member streams, and the refusal names that member.
+#[test]
+fn package_recovery_a_corrupt_member_is_named() {
+    let (manifest, members) = parts(&divider("card-2"));
+    let mut bytes = pack(&manifest, &members);
+    let sheet = &members
+        .iter()
+        .find(|(name, _)| name.as_str() == "electronics/divider.kicad_sch")
+        .expect("the sheet is a member")
+        .1;
+    let at = bytes
+        .windows(sheet.len())
+        .position(|window| window == sheet.as_slice())
+        .expect("the stored sheet is in the archive bytes");
+    bytes[at + sheet.len() / 2] ^= 0x01;
+    match validate_bytes(bytes, Limits::DEFAULT) {
+        Err(Error::CorruptMember { path, .. }) => {
+            assert_eq!(path, "electronics/divider.kicad_sch");
+        }
+        other => panic!("expected the corrupt member to be named, got {other:?}"),
+    }
 }
 
 #[test]
@@ -689,13 +713,15 @@ fn package_recovery_missing_input() {
         ),
     );
     let (manifest, members) = parts(&snapshot);
+    let (packed, unpacked) = validate_both(&manifest, &members, Limits::DEFAULT);
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), Limits::DEFAULT),
+        packed,
         Err(Error::MissingInput {
             path: "evidence/divider-op.csv".to_owned(),
             input: "experiments/absent.json".to_owned(),
         })
     );
+    assert_eq!(unpacked, packed);
 }
 
 #[test]
@@ -753,10 +779,9 @@ fn package_recovery_unsupported_version() {
 fn package_recovery_unsupported_format() {
     let (manifest, members) = parts(&divider("bench-1"));
     let mutated = manifest.replacen("\"format\": \"ailuros\"", "\"format\": \"other\"", 1);
-    assert_eq!(
-        validate_bytes(pack(&mutated, &members), Limits::DEFAULT),
-        Err(Error::UnsupportedFormat)
-    );
+    let (packed, unpacked) = validate_both(&mutated, &members, Limits::DEFAULT);
+    assert_eq!(packed, Err(Error::UnsupportedFormat));
+    assert_eq!(unpacked, packed);
 }
 
 #[test]
@@ -778,7 +803,10 @@ fn package_recovery_unsupported_compression() {
 fn package_recovery_second_manifest() {
     // Only an archive can carry one name twice; an unpacked project cannot represent this.
     let (manifest, mut members) = parts(&divider("bench-1"));
-    members.push(("manifest.jsox".to_owned(), b"{\"format\": \"other\"}\n".to_vec()));
+    members.push((
+        "manifest.jsox".to_owned(),
+        b"{\"format\": \"other\"}\n".to_vec(),
+    ));
     let mut bytes = pack(&manifest, &members);
     rename_member(&mut bytes, "manifest.jsox", MANIFEST_NAME);
     assert_eq!(
@@ -794,14 +822,19 @@ fn package_recovery_missing_manifest() {
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut writer = ZipWriter::new(Cursor::new(Vec::<u8>::new()));
     for (name, bytes) in &members {
-        writer.start_file(name.as_str(), options).expect("start a member");
+        writer
+            .start_file(name.as_str(), options)
+            .expect("start a member");
         writer.write_all(bytes).expect("write a member");
     }
     let bytes = writer.finish().expect("finish").into_inner();
-    assert_eq!(
-        validate_bytes(bytes, Limits::DEFAULT),
-        Err(Error::MissingMember(MANIFEST_NAME.to_owned()))
-    );
+    let expected = Err(Error::MissingMember(MANIFEST_NAME.to_owned()));
+    assert_eq!(validate_bytes(bytes, Limits::DEFAULT), expected);
+
+    let root = tempdir().expect("a scratch directory");
+    unpack(root.path(), "", &members);
+    std::fs::remove_file(root.path().join(MANIFEST_NAME)).expect("leave the manifest out");
+    assert_eq!(validate_directory(root.path(), Limits::DEFAULT), expected);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -835,11 +868,11 @@ fn sized(count: usize, size: usize, name_len: usize) -> Snapshot {
 fn package_recovery_member_count_bound() {
     let limits = Limits::new(4, 64, 1024, 1 << 20, 1 << 20);
     let (manifest, members) = parts(&sized(4, 8, 12));
-    assert_eq!(validate_bytes(pack(&manifest, &members), limits), Ok(()));
+    assert_eq!(agreed(&manifest, &members, limits), Ok(()));
 
     let (manifest, members) = parts(&sized(5, 8, 12));
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), limits),
+        agreed(&manifest, &members, limits),
         Err(Error::LimitExceeded {
             limit: "max_members",
             at: "bound-1".to_owned(),
@@ -854,7 +887,7 @@ fn package_recovery_path_length_bound() {
     snapshot.members.retain(|path, _| path.as_str() == ENTRY);
     let (manifest, members) = parts(&snapshot);
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), limits),
+        agreed(&manifest, &members, limits),
         Ok(()),
         "a path of exactly the maximum length is admitted"
     );
@@ -863,7 +896,7 @@ fn package_recovery_path_length_bound() {
     let mutated = manifest.replacen(ENTRY, &longer, 2);
     let members = vec![(longer.clone(), members[0].1.clone())];
     assert_eq!(
-        validate_bytes(pack(&mutated, &members), limits),
+        agreed(&mutated, &members, limits),
         Err(Error::LimitExceeded {
             limit: "max_path_len",
             at: longer,
@@ -876,7 +909,7 @@ fn package_recovery_total_expanded_bound() {
     let limits = Limits::new(16, 64, 1 << 20, 64, 1 << 20);
     let (manifest, members) = parts(&sized(2, 32, 12));
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), limits),
+        agreed(&manifest, &members, limits),
         Ok(()),
         "a payload of exactly the maximum expanded size is admitted"
     );
@@ -884,7 +917,7 @@ fn package_recovery_total_expanded_bound() {
     let (manifest, members) = parts(&sized(2, 33, 12));
     assert!(
         matches!(
-            validate_bytes(pack(&manifest, &members), limits),
+            agreed(&manifest, &members, limits),
             Err(Error::LimitExceeded {
                 limit: "max_total_expanded_bytes",
                 ..
@@ -898,11 +931,11 @@ fn package_recovery_total_expanded_bound() {
 fn package_recovery_member_size_bound() {
     let limits = Limits::new(16, 64, 32, 1 << 20, 1 << 20);
     let (manifest, members) = parts(&sized(1, 32, 12));
-    assert_eq!(validate_bytes(pack(&manifest, &members), limits), Ok(()));
+    assert_eq!(agreed(&manifest, &members, limits), Ok(()));
 
     let (manifest, members) = parts(&sized(1, 33, 12));
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), limits),
+        agreed(&manifest, &members, limits),
         Err(Error::LimitExceeded {
             limit: "max_member_bytes",
             at: ENTRY.to_owned(),
@@ -914,11 +947,11 @@ fn package_recovery_member_size_bound() {
 fn package_recovery_manifest_size_bound() {
     let (manifest, members) = parts(&sized(1, 8, 12));
     let exact = Limits::new(16, 64, 1024, 1 << 20, manifest.len() as u64);
-    assert_eq!(validate_bytes(pack(&manifest, &members), exact), Ok(()));
+    assert_eq!(agreed(&manifest, &members, exact), Ok(()));
 
     let tight = Limits::new(16, 64, 1024, 1 << 20, manifest.len() as u64 - 1);
     assert_eq!(
-        validate_bytes(pack(&manifest, &members), tight),
+        agreed(&manifest, &members, tight),
         Err(Error::LimitExceeded {
             limit: "max_manifest_bytes",
             at: MANIFEST_NAME.to_owned(),
@@ -997,7 +1030,10 @@ fn package_recovery_zero_published_changes_on_rejection() {
         before,
         "a rejection publishes nothing"
     );
-    assert!(staging(&destination).is_empty(), "and leaves nothing staged");
+    assert!(
+        staging(&destination).is_empty(),
+        "and leaves nothing staged"
+    );
 }
 
 #[test]
@@ -1197,7 +1233,10 @@ fn package_recovery_discarding_refuses_an_unrelated_path() {
         discard_temporaries(&destination, &[unrelated.clone()]),
         Err(Error::PathEscape(unrelated.display().to_string()))
     );
-    assert!(unrelated.exists(), "nothing the caller did not name is removed");
+    assert!(
+        unrelated.exists(),
+        "nothing the caller did not name is removed"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1285,4 +1324,267 @@ fn package_recovery_archive_and_directory_agree_on_a_valid_revision() {
         archive.members().expect("the archive lists members"),
         "the same logical paths describe both"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Every accepted result reopens in a fresh process
+// ---------------------------------------------------------------------------------------------
+
+/// Set in the child process only: the list of surviving archives it must reopen.
+const CHILD_LIST: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_LIST";
+/// Set in the child process only: the scratch directory the parent wrote in, which must be gone.
+const CHILD_SCRATCH: &str = "AILUROS_PACKAGE_RECOVERY_CHILD_SCRATCH";
+/// This test's own name, so the parent can run exactly it again as the child.
+const FRESH_PROCESS_TEST: &str =
+    "package_recovery_every_accepted_result_reopens_in_a_fresh_process";
+
+/// What one accepted result must hold when the child reopens it: the revision and every member
+/// digest, computed here from the bytes the parent asked to publish.
+struct Accepted {
+    file: String,
+    revision: String,
+    members: BTreeMap<String, String>,
+}
+
+impl Accepted {
+    fn of(file: &str, snapshot: &Snapshot) -> Accepted {
+        Accepted {
+            file: file.to_owned(),
+            revision: snapshot.revision.clone(),
+            members: snapshot
+                .members
+                .iter()
+                .map(|(path, member)| (path.as_str().to_owned(), digest(&member.bytes)))
+                .collect(),
+        }
+    }
+
+    /// One line of the list: `file<TAB>revision<TAB>path=sha256 path=sha256 ...`.
+    fn line(&self) -> String {
+        let members: Vec<String> = self
+            .members
+            .iter()
+            .map(|(path, sha)| format!("{path}={sha}"))
+            .collect();
+        format!("{}\t{}\t{}", self.file, self.revision, members.join(" "))
+    }
+
+    fn parse(line: &str) -> Accepted {
+        let mut fields = line.split('\t');
+        let file = fields.next().expect("a file name").to_owned();
+        let revision = fields.next().expect("a revision").to_owned();
+        let members = fields
+            .next()
+            .expect("the member digests")
+            .split(' ')
+            .map(|pair| {
+                let (path, sha) = pair.split_once('=').expect("path=sha256");
+                (path.to_owned(), sha.to_owned())
+            })
+            .collect();
+        Accepted {
+            file,
+            revision,
+            members,
+        }
+    }
+}
+
+/// Copy the one complete surviving snapshot `recover` names into the fresh installation.
+fn keep_survivor(destination: &Path, installation: &Path, file: &str) {
+    let recovery = recover(destination, Limits::DEFAULT).expect("one complete snapshot survives");
+    std::fs::copy(&recovery.surviving_at, installation.join(file)).expect("copy only the archive");
+}
+
+/// The three reference revisions, a changed member, a missing input, an interrupted write and a
+/// second writer. Each accepted result is copied, alone, to a fresh installation; the parent's
+/// scratch directory, its staging leftovers included, is then deleted; and a separate process
+/// reopens every copy and requires the expected revision and every member digest together.
+#[test]
+fn package_recovery_every_accepted_result_reopens_in_a_fresh_process() {
+    if let Some(list) = std::env::var_os(CHILD_LIST) {
+        return reopen_as_child(Path::new(&list));
+    }
+
+    let installation = tempdir().expect("a fresh installation");
+    let scratch = tempdir().expect("the original scratch directory");
+    let scratch_path = scratch.path().to_path_buf();
+    let mut accepted = Vec::new();
+
+    // The three reference revisions.
+    for revision in ["bench-1", "card-2", "study-3"] {
+        let snapshot = divider(revision);
+        let destination = scratch.path().join(format!("{revision}.ailuros"));
+        publish(&snapshot, &destination, &Expectation::absent());
+        keep_survivor(
+            &destination,
+            installation.path(),
+            &format!("{revision}.ailuros"),
+        );
+        accepted.push(Accepted::of(&format!("{revision}.ailuros"), &snapshot));
+    }
+
+    // A changed member replaces the revision it was read from.
+    let destination = scratch.path().join("Head.ailuros");
+    publish(&divider("card-2"), &destination, &Expectation::absent());
+    let mut changed = divider("card-3");
+    changed
+        .members
+        .get_mut(&path("bench/contacts.csv"))
+        .expect("the contact map is a member")
+        .bytes
+        .extend_from_slice(b"B7,R1,R1-2,\n");
+    publish(&changed, &destination, &Expectation::at(PROJECT, "card-2"));
+    keep_survivor(&destination, installation.path(), "changed.ailuros");
+    accepted.push(Accepted::of("changed.ailuros", &changed));
+
+    // A missing input is refused, and the changed revision is what survives.
+    let mut missing = divider("study-4");
+    missing
+        .members
+        .remove(&path("experiments/divider-op.json"))
+        .expect("the study carries its recipe");
+    assert_eq!(
+        write_snapshot(
+            &missing,
+            &destination,
+            &Expectation::at(PROJECT, "card-3"),
+            Limits::DEFAULT
+        ),
+        Err(Error::MissingInput {
+            path: "evidence/divider-op.csv".to_owned(),
+            input: "experiments/divider-op.json".to_owned(),
+        })
+    );
+    keep_survivor(
+        &destination,
+        installation.path(),
+        "after-missing-input.ailuros",
+    );
+    accepted.push(Accepted::of("after-missing-input.ailuros", &changed));
+
+    // An interrupted write immediately before replacement leaves the changed revision.
+    let study = divider("study-3");
+    let outcome = write_snapshot_interrupted(
+        &study,
+        &destination,
+        &Expectation::at(PROJECT, "card-3"),
+        Limits::DEFAULT,
+        Interrupt::BeforeReplacement,
+    )
+    .expect("the interrupted write reports an outcome");
+    assert!(matches!(outcome, Outcome::Interrupted { .. }));
+    keep_survivor(&destination, installation.path(), "interrupted.ailuros");
+    accepted.push(Accepted::of("interrupted.ailuros", &changed));
+
+    // An interruption after the durable replacement leaves the new snapshot.
+    let outcome = write_snapshot_interrupted(
+        &study,
+        &destination,
+        &Expectation::at(PROJECT, "card-3"),
+        Limits::DEFAULT,
+        Interrupt::AfterReplacement,
+    )
+    .expect("the interrupted write reports an outcome");
+    assert!(matches!(
+        outcome,
+        Outcome::Interrupted {
+            temporary: None,
+            ..
+        }
+    ));
+    keep_survivor(&destination, installation.path(), "replaced.ailuros");
+    accepted.push(Accepted::of("replaced.ailuros", &study));
+
+    // A second writer still holding card-3 cannot replace study-3.
+    assert!(matches!(
+        write_snapshot(
+            &divider("card-4"),
+            &destination,
+            &Expectation::at(PROJECT, "card-3"),
+            Limits::DEFAULT
+        ),
+        Err(Error::DestinationConflict { .. })
+    ));
+    keep_survivor(&destination, installation.path(), "second-writer.ailuros");
+    accepted.push(Accepted::of("second-writer.ailuros", &study));
+
+    let list = installation.path().join("accepted.tsv");
+    let lines: Vec<String> = accepted.iter().map(Accepted::line).collect();
+    std::fs::write(&list, lines.join("\n")).expect("write the list");
+    drop(scratch);
+    assert!(
+        !scratch_path.exists(),
+        "the original scratch files are gone"
+    );
+
+    let child = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+        .args([
+            "--exact",
+            FRESH_PROCESS_TEST,
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CHILD_LIST, &list)
+        .env(CHILD_SCRATCH, &scratch_path)
+        .current_dir(installation.path())
+        .output()
+        .expect("the child process runs");
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success(),
+        "the child reopened every result: {stdout}\n{}",
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        stdout.contains(&format!("reopened {} accepted results", accepted.len())),
+        "the child ran the reopening, not an empty filter: {stdout}"
+    );
+}
+
+/// The child half: reopen each surviving archive with no access to anything the parent wrote.
+fn reopen_as_child(list: &Path) {
+    let scratch = std::env::var_os(CHILD_SCRATCH).expect("the parent names its scratch directory");
+    assert!(
+        !Path::new(&scratch).exists(),
+        "the child runs with no original scratch files"
+    );
+    let text = std::fs::read_to_string(list).expect("the list reads");
+    let installation = list.parent().expect("the installation directory");
+    let mut count = 0;
+    for line in text.lines() {
+        let expected = Accepted::parse(line);
+        let file = installation.join(&expected.file);
+        let mut archive = Archive::open_path(&file).expect("the copied archive opens");
+        let package = Package::validate(&mut archive, Limits::DEFAULT)
+            .unwrap_or_else(|why| panic!("{} validates: {why}", expected.file));
+        assert_eq!(package.manifest().project, PROJECT, "{}", expected.file);
+        assert_eq!(
+            package.manifest().revision,
+            expected.revision,
+            "{}",
+            expected.file
+        );
+        let declared: BTreeMap<String, String> = package
+            .files()
+            .iter()
+            .map(|file| (file.path.as_str().to_owned(), file.sha256.clone()))
+            .collect();
+        assert_eq!(
+            declared, expected.members,
+            "{} declares every expected digest",
+            expected.file
+        );
+        for (member, sha) in &expected.members {
+            let mut bytes = Vec::new();
+            archive
+                .open(member)
+                .expect("the member opens")
+                .read_to_end(&mut bytes)
+                .expect("the member reads");
+            assert_eq!(&digest(&bytes), sha, "{} carries {member}", expected.file);
+        }
+        count += 1;
+    }
+    println!("reopened {count} accepted results");
 }

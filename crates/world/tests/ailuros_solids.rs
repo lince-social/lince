@@ -88,15 +88,30 @@ fn editable_carrier() {
     assert!((wide.assembly_mm(moved)[0] - 50.).abs() <= LENGTH_MM);
     assert!((wide.bore(&bore).expect("the bore").diameter_mm - 10.).abs() <= LENGTH_MM);
 
-    // Reopen the project: both frames and the diameter survive the round trip.
-    let saved = history.to_json();
-    let after = cad::rebuild(&cad::from_json(&saved).expect("reopened")).expect("rebuilt");
-    assert_eq!(after.offset_mm, wide.offset_mm);
-    assert_eq!(
-        after.anchor_mm(&bore).expect("the reopened bore"),
-        wide.anchor_mm(&bore).expect("the bore")
+    // Reopen the project: the history is saved under the package's `mechanical/` as a file,
+    // read back from that file and rebuilt, and both frames and the diameter survive.
+    let root = std::env::temp_dir().join(format!("lince-editable-carrier-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let saved = history.save(&root, "carrier").expect("saved under mechanical/");
+    assert_eq!(saved, root.join("mechanical").join("carrier.json"));
+    let reopened = cad::History::open(&root, "carrier").expect("reopened from the file");
+    assert_eq!(reopened, history);
+    let after = cad::rebuild(&reopened).expect("rebuilt");
+    let local = after.anchor_mm(&bore).expect("the reopened bore");
+    assert!(local[0].abs() <= LENGTH_MM, "local x = 0 after reopen: {local:?}");
+    assert!(
+        (after.assembly_mm(local)[0] - 50.).abs() <= LENGTH_MM,
+        "assembly x = 50 mm after reopen: {:?}",
+        after.assembly_mm(local)
     );
+    let reopened_bore = after.bore(&bore).expect("the reopened bore's surface");
+    assert!((reopened_bore.diameter_mm - 10.).abs() <= LENGTH_MM);
     assert!((after.solid.volume_mm3 - wide.solid.volume_mm3).abs() <= VOLUME_MM3);
+    // A name that would leave `mechanical/` is refused before anything is written.
+    for name in ["../carrier", "a/b", "", "Carrier"] {
+        assert!(history.save(&root, name).is_err(), "{name:?}");
+    }
+    std::fs::remove_dir_all(&root).expect("cleaned up");
 
     // A chamfer references one vertical edge of the extrusion.
     let edge = Reference::new(extrude, "edge", "left-front");
@@ -113,6 +128,11 @@ fn editable_carrier() {
 
     let snapshot = history.clone();
     let identities: Vec<cad::FeatureId> = history.features.iter().map(|f| f.id).collect();
+    // The state undo returns to is the one saved under `mechanical/` before the removal.
+    let undo_root =
+        std::env::temp_dir().join(format!("lince-editable-carrier-undo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&undo_root);
+    history.save(&undo_root, "carrier").expect("saved before the removal");
 
     // Removing the referenced edge requires a repair choice: nothing is retargeted silently.
     let Repair::Choices(choices) = cad::remove_reference(&mut history, &edge) else {
@@ -140,13 +160,28 @@ fn editable_carrier() {
     let suppressed = cad::rebuild(&repaired).expect("the repaired carrier");
     assert_eq!(suppressed.suppressed, vec![chamfer]);
     assert!((suppressed.solid.volume_mm3 - wide.solid.volume_mm3).abs() <= VOLUME_MM3);
+    // The repair renumbers nothing: the suppressed chamfer keeps its identity and its place.
+    assert_eq!(
+        repaired.features.iter().map(|f| f.id).collect::<Vec<_>>(),
+        identities
+    );
+    // The repaired state is saved over the file, as an accepted change would be.
+    repaired.save(&undo_root, "carrier").expect("the repair saved");
+    let edited = cad::History::open(&undo_root, "carrier").expect("the repaired file");
+    assert!(edited.removed.contains(&edge), "the removal is saved with the history");
 
-    // Undo: the original feature identities come back, and so do the bytes and the solid.
-    history = snapshot.clone();
+    // Undo: the file holds the state before the removal again, and reopening it brings back
+    // the original feature identities, the chamfer on its edge, the bytes and the solid.
+    snapshot.save(&undo_root, "carrier").expect("the undo written");
+    history = cad::History::open(&undo_root, "carrier").expect("the undone file");
+    std::fs::remove_dir_all(&undo_root).expect("cleaned up");
     assert_eq!(
         history.features.iter().map(|f| f.id).collect::<Vec<_>>(),
         identities
     );
+    assert!(history.removed.is_empty(), "the removal is undone with the rest");
+    let undone = history.feature_mut(chamfer).expect("the chamfer");
+    assert!(!undone.suppressed && undone.inputs == vec![edge.clone()]);
     assert_eq!(history.to_json(), snapshot.to_json());
     let restored = cad::rebuild(&history).expect("the restored carrier");
     assert_eq!(restored.solid.volume_mm3, finished.solid.volume_mm3);

@@ -30,6 +30,9 @@ quick-xml.workspace = true
 
 [dev-dependencies]
 tempfile = "=3.27.0"
+# `tests/ailuros_c3_chain.rs` runs the ESP32-C3 project's own chain (`lince_ailuros::project::c3`)
+# through these adapters. `lince-ailuros` does not depend on this crate, so there is no cycle.
+lince-ailuros = { workspace = true }
 
 [lints]
 workspace = true

@@ -153,14 +153,13 @@ impl Session {
     /// Independence and acceptance are evaluated separately from successful serialization: a
     /// snapshot that writes perfectly and cannot be adopted comes back
     /// [`SaveOutcome::Blocked`] with its receipt, and the session keeps editing.
-    pub fn save_revision(
-        &mut self,
-        to: &Path,
-        expect: Expectation,
-    ) -> Result<SaveOutcome, Error> {
+    pub fn save_revision(&mut self, to: &Path, expect: Expectation) -> Result<SaveOutcome, Error> {
         self.freeze_draft()?;
-        let revision = revision_of(&self.project, &self.entry, &self.staged);
+        let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
+        if let Some(conflict) = self.same_identity_other_content(to, &expect) {
+            return Ok(SaveOutcome::Conflicted(conflict));
+        }
         let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
             Ok(receipt) => receipt,
             Err(PackageError::DestinationConflict { expected: _, found }) => {
@@ -190,6 +189,85 @@ impl Session {
         }
     }
 
+    /// [`Session::save_revision`], stopped at one of the four points the Record names.
+    ///
+    /// The session-level seam over [`write::write_snapshot_interrupted`]. It is public because the
+    /// interface driver that exercises `package_recovery` lives in another crate. Nothing is
+    /// adopted, whatever point the write stopped at: [`Session::base`], [`Session::exported`] and
+    /// every staged edit stay exactly as they were, so an interrupted export never discards a
+    /// local edit. The staged receipt is remembered, so [`Session::reconcile`] can say afterwards
+    /// whether the destination holds it, and a retry with the expectation that matches what
+    /// survived writes the same revision again.
+    pub fn save_revision_interrupted(
+        &mut self,
+        to: &Path,
+        expect: Expectation,
+        at: write::Interrupt,
+    ) -> Result<write::Outcome, Error> {
+        self.freeze_draft()?;
+        let revision = self.revision_to_issue();
+        let snapshot = self.snapshot(&revision)?;
+        let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
+            .map_err(|error| match error {
+                PackageError::DestinationConflict { found, .. } => {
+                    Error::Conflict(Conflict::Destination {
+                        project: self.project.clone(),
+                        revision: revision.clone(),
+                        digest: found,
+                    })
+                }
+                other => Error::Package(other.to_string()),
+            })?;
+        let receipt = match &outcome {
+            write::Outcome::Completed(receipt) => receipt,
+            write::Outcome::Interrupted { receipt, .. } => receipt,
+        };
+        self.pending_receipt = Some(receipt.clone());
+        Ok(outcome)
+    }
+
+    /// The revision a save of the current sources carries.
+    ///
+    /// Changed contents get a fresh, content-derived revision. Unchanged contents keep the
+    /// revision they were opened or last saved at, whatever label an earlier writer gave it, so
+    /// saving an untouched design never makes it look like a new one.
+    fn revision_to_issue(&self) -> RevisionId {
+        match &self.exported {
+            Some(revision) if self.unsaved().is_empty() => revision.clone(),
+            _ => revision_of(&self.project, &self.entry, &self.staged),
+        }
+    }
+
+    /// The conflict when the destination carries the project and revision this save expects to
+    /// replace, but not the content this session holds for that revision.
+    ///
+    /// The package writer compares identities only. A destination edited by another program, or
+    /// written by another installation under the same labels, carries the expected identity and
+    /// different bytes, and replacing it would discard that work without anyone choosing to.
+    fn same_identity_other_content(&self, to: &Path, expect: &Expectation) -> Option<Conflict> {
+        let expected = expect.revision.as_deref()?;
+        if self.exported.as_ref().map(|revision| revision.0.as_str()) != Some(expected)
+            || !to.is_file()
+        {
+            return None;
+        }
+        let mut archive = lince_ailuros_package::read::Archive::open_path(to).ok()?;
+        let listed = Session::inspect(&mut archive, self.limits).ok()?;
+        drop(archive);
+        self.conflict_with(&listed).map(|conflict| match conflict {
+            Conflict::Destination {
+                project, revision, ..
+            } => Conflict::Destination {
+                project,
+                revision,
+                digest: std::fs::read(to)
+                    .map(|bytes| super::sha256_hex(&bytes))
+                    .unwrap_or_else(|error| error.to_string()),
+            },
+            other => other,
+        })
+    }
+
     /// Keep a byte-for-byte copy of the saved snapshot for transport.
     ///
     /// The copy is built from the members as they were last written, not from the working draft,
@@ -212,10 +290,7 @@ impl Session {
             .staged
             .iter()
             .filter(|(path, staged)| {
-                self.exported_members
-                    .get(*path)
-                    .map(|saved| &saved.digest)
-                    != Some(&staged.digest)
+                self.exported_members.get(*path).map(|saved| &saved.digest) != Some(&staged.digest)
             })
             .map(|(path, _)| path.clone())
             .collect();

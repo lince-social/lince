@@ -638,7 +638,9 @@ fn read_member(
     let mut reader = source
         .open(&path)?
         .take(limits.max_member_bytes.saturating_add(1));
-    reader.read_to_end(&mut bytes)?;
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|error| crate::read::corrupt(&path, error))?;
     if bytes.len() as u64 > limits.max_member_bytes {
         return Err(Error::LimitExceeded {
             limit: "max_member_bytes",

@@ -26,8 +26,9 @@ use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef, Quantity}
 use lince_ailuros_project::release::{
     Accepted, Blocking, DIRECTORY, Delivery, DeliveryKind, Drill, Firmware, Frame, Geometry,
     InspectionStep, Installation, Ipc2581, LineItem, Movement, PadCentre, PlacementCheck, Produced,
-    ReadbackResult, Reader, Sensitive, Side, SourceCheck, ToleranceNote, UnitChange, check_readback,
-    confirmed, digest, leaked_path, read_back, resolve_quantities, restore, unresolved_occurrences,
+    ReadbackResult, Reader, Sensitive, Side, SourceCheck, ToleranceNote, UnitChange,
+    check_readback, confirmed, digest, leaked_path, read_back, resolve_quantities, restore,
+    unresolved_occurrences,
 };
 use lince_ailuros_project::{Error, ProjectId, RevisionId};
 
@@ -88,14 +89,16 @@ fn accepted_geometry() -> Geometry {
             Geometry::island(&["J1.2", "R1.2", "R2.1"]),
             Geometry::island(&["J1.3", "R2.2"]),
         ]),
+        // The card's pads as 11-boards.lingua states them: J1 through the board, mounted on the
+        // front; both resistors on the back.
         pads: BTreeMap::from([
             ("J1.1".to_owned(), centre(10.0, 5.0, Side::Top)),
-            ("J1.2".to_owned(), centre(12.54, 5.0, Side::Top)),
-            ("J1.3".to_owned(), centre(15.08, 5.0, Side::Top)),
-            ("R1.1".to_owned(), centre(20.2, 5.0, Side::Bottom)),
-            ("R1.2".to_owned(), centre(21.8, 5.0, Side::Bottom)),
-            ("R2.1".to_owned(), centre(29.2, 7.54, Side::Bottom)),
-            ("R2.2".to_owned(), centre(30.8, 7.54, Side::Bottom)),
+            ("J1.2".to_owned(), centre(10.0, 7.54, Side::Top)),
+            ("J1.3".to_owned(), centre(10.0, 10.08, Side::Top)),
+            ("R1.1".to_owned(), centre(21.0, 5.0, Side::Bottom)),
+            ("R1.2".to_owned(), centre(21.0, 7.54, Side::Bottom)),
+            ("R2.1".to_owned(), centre(30.0, 7.54, Side::Bottom)),
+            ("R2.2".to_owned(), centre(30.0, 10.08, Side::Bottom)),
         ]),
         // Three plated component holes at 1.0 mm and one via at 0.4 mm: four holes in two groups.
         drills: vec![drill(1.0), drill(1.0), drill(1.0), drill(0.4)],
@@ -111,12 +114,7 @@ fn exported_geometry() -> Geometry {
         pads: accepted
             .pads
             .iter()
-            .map(|(name, pad)| {
-                (
-                    name.clone(),
-                    centre(pad.x_mm, -pad.y_mm, pad.side),
-                )
-            })
+            .map(|(name, pad)| (name.clone(), centre(pad.x_mm, -pad.y_mm, pad.side)))
             .collect(),
         drills: accepted.drills.clone(),
     }
@@ -244,10 +242,55 @@ fn summaries(result: &ReadbackResult) -> (usize, usize, usize, usize) {
     )
 }
 
+/// The accepted `card-2` delivery as it is actually produced: the IPC-2581 revision C bytes
+/// `lince-ecad` exports for the accepted card, read back by the independent reader from those
+/// exact bytes and nothing else.
+fn exported_delivery() -> (Delivery, Vec<u8>) {
+    let board = lince_ecad::prototype::divider_board().expect("the accepted card");
+    let xml = lince_ecad::fabrication::export_ipc2581(
+        &board,
+        board.revision(),
+        &lince_ecad::routing::Layers::two_sided(),
+    )
+    .expect("the IPC-2581C delivery is exported");
+    let bytes = xml.into_bytes();
+    let at = revision();
+    let mut delivery = delivery();
+    delivery.files.insert(
+        path("release/divider.xml"),
+        Produced::new(
+            bytes.clone(),
+            vec![
+                source("electronics/divider.kicad_pcb"),
+                source("electronics/divider.kicad_sch"),
+            ],
+            "lince-ecad fabrication::export_ipc2581 revision C, mm",
+            &at,
+        ),
+    );
+    delivery.readback = Some(
+        read_back(Some(&Ipc2581::two_sided()), &bytes)
+            .expect("the independent reader reconstructs the exported bytes"),
+    );
+    (delivery, bytes)
+}
+
 #[test]
 fn workshop_delivery() {
-    let delivery = delivery();
+    let (delivery, bytes) = exported_delivery();
+    let shipped = &delivery.files[&path("release/divider.xml")];
+    assert_eq!(
+        digest(&bytes),
+        digest(&shipped.bytes),
+        "the readback read the shipped bytes"
+    );
     let observed = delivery.readback.clone().expect("an independent readback");
+    assert_eq!(
+        observed.geometry.frame,
+        Frame::Export,
+        "the delivery's own frame is declared"
+    );
+    assert!(observed.mismatches.is_empty(), "{:?}", observed.mismatches);
 
     // The exact counts the Record requires.
     assert_eq!(observed.placements, 3);
@@ -295,7 +338,12 @@ fn workshop_delivery() {
     );
 
     // Read back in one frame, the accepted layout and the delivery agree exactly.
-    assert!(check_readback(&accepted_readback(), &observed).is_empty());
+    let findings = check_readback(&accepted_readback(), &observed);
+    assert!(
+        findings.is_empty(),
+        "{findings:?}\nread back: {:?}",
+        observed.geometry
+    );
 
     let review = Review::new();
     assert!(delivery.blocks(&revision(), &review).is_empty());
@@ -357,9 +405,9 @@ fn a_mirrored_bottom_placement_blocks_publication() {
     let mut delivery = delivery();
     delivery.placements[1].mirrored = true;
 
-    // Reflecting R1 across the horizontal axis through its unchanged origin leaves the origin, the
-    // counts and the net attributes exactly as they were: its two lands sit either side of the
-    // origin along x, so they do not move. What changes is which face carries them.
+    // Reflecting R1 across the vertical axis through its unchanged origin leaves the origin, the
+    // counts and the net attributes exactly as they were: its two lands sit on that axis, along
+    // y, so they do not move. What changes is which face carries them.
     let mut geometry = exported_geometry();
     for name in ["R1.1", "R1.2"] {
         let pad = geometry.pads.get_mut(name).expect("a reflected land");
@@ -542,11 +590,12 @@ fn quantities_resolve_from_occurrences() {
     }
 
     // An unpopulated position stays visible instead of being folded into a neighbouring line.
-    let unpopulated = unresolved_occurrences(&positions(), &|object: &ObjectRef| match &object.key {
-        ObjectKey::BoardPad { footprint, .. } if footprint == "R3" => None,
-        ObjectKey::BoardPad { .. } => Some("a part".to_owned()),
-        _ => None,
-    });
+    let unpopulated =
+        unresolved_occurrences(&positions(), &|object: &ObjectRef| match &object.key {
+            ObjectKey::BoardPad { footprint, .. } if footprint == "R3" => None,
+            ObjectKey::BoardPad { .. } => Some("a part".to_owned()),
+            _ => None,
+        });
     assert_eq!(unpopulated, vec![occurrence("R3")]);
 }
 
@@ -574,12 +623,14 @@ fn staging_refuses_a_foreign_revision() {
     }
 
     // The same fault is reported as a block, which leaves the project editable.
-    assert!(delivery.blocks(&revision(), &Review::new()).contains(
-        &Blocking::ForeignRevision {
-            path: "release/stack.json".to_owned(),
-            revision: earlier,
-        }
-    ));
+    assert!(
+        delivery
+            .blocks(&revision(), &Review::new())
+            .contains(&Blocking::ForeignRevision {
+                path: "release/stack.json".to_owned(),
+                revision: earlier,
+            })
+    );
 }
 
 #[test]
@@ -642,7 +693,10 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
         path("release/assembly.csv"),
         Produced::new(
             b"ref,side\nJ1,F.Cu\n".to_vec(),
-            vec![source("release/stack.json"), source("electronics/divider.kicad_pcb")],
+            vec![
+                source("release/stack.json"),
+                source("electronics/divider.kicad_pcb"),
+            ],
             "lince-ecad 1 placement",
             &at,
         ),
@@ -699,13 +753,9 @@ fn a_shared_copy_excludes_a_restricted_payload_and_refuses_a_local_path() {
     assert!(reason.contains("supplier-footprints"), "{reason}");
 
     // Provisioning state never travels.
-    assert!(
-        shared
-            .excluded
-            .iter()
-            .any(|(path, reason)| path.as_str() == "release/provisioning.json"
-                && reason.contains("provisioning state"))
-    );
+    assert!(shared.excluded.iter().any(|(path, reason)| path.as_str()
+        == "release/provisioning.json"
+        && reason.contains("provisioning state")));
 
     // The derived data that depended on the excluded stack is marked for review.
     assert_eq!(shared.needs_review, vec![path("release/assembly.csv")]);
@@ -753,13 +803,16 @@ fn a_programmed_unit_without_an_installation_record_is_blocked() {
     delivery.kind = DeliveryKind::ProgrammedUnit;
 
     // No firmware at all: the image identity and its target are missing.
-    assert!(delivery.blocks(&at, &Review::new()).contains(
-        &Blocking::MissingCheck {
-            id: "release.firmware-artifact".to_owned(),
-            what: "a programmed unit carries the image identity and the target it was built for"
-                .to_owned(),
-        }
-    ));
+    assert!(
+        delivery
+            .blocks(&at, &Review::new())
+            .contains(&Blocking::MissingCheck {
+                id: "release.firmware-artifact".to_owned(),
+                what:
+                    "a programmed unit carries the image identity and the target it was built for"
+                        .to_owned(),
+            })
+    );
 
     // The image is identified but nothing records that it was written to a unit.
     delivery.firmware = Some(Firmware {
@@ -811,12 +864,10 @@ fn a_substitution_produces_a_new_release_and_an_exchange_does_not() {
     }];
     let blocked = substituted.blocks(&at, &Review::new());
     assert!(
-        blocked
-            .iter()
-            .any(|blocking| matches!(
-                blocking,
-                Blocking::Substitution { reference, .. } if reference == "R2"
-            )),
+        blocked.iter().any(|blocking| matches!(
+            blocking,
+            Blocking::Substitution { reference, .. } if reference == "R2"
+        )),
         "{blocked:?}"
     );
 
@@ -970,5 +1021,9 @@ fn a_drawing_carries_dimensions_and_notes_with_no_view() {
     assert_eq!(drawing.views.len(), 2);
     assert_eq!(drawing.dimensions.len(), 1);
     assert_eq!(drawing.notes.len(), 1);
-    assert!(drawing.notes[0].contains("continuity"), "{:?}", drawing.notes);
+    assert!(
+        drawing.notes[0].contains("continuity"),
+        "{:?}",
+        drawing.notes
+    );
 }

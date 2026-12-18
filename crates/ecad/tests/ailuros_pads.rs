@@ -684,11 +684,13 @@ fn a_turned_rectangular_land_becomes_a_macro_that_carries_its_orientation() {
         size: [2_000_000, 1_000_000],
     };
 
-    // 30 degrees: one centre-line primitive, instantiated with the real orientation.
+    // 30 degrees: one centre-line primitive, instantiated with the real orientation. The
+    // artwork states y up, so the board's 30 degrees is 330 there, as KiCad writes a land it
+    // stores at -30.
     let top = turned_top(rect.clone(), 30_000);
     assert_eq!(
         aperture_text(&top, "LINCERECT"),
-        "LINCERECT,2.000000X1.000000X30",
+        "LINCERECT,2.000000X1.000000X330",
         "2 mm by 1 mm turned 30 degrees on the board: {top}"
     );
     assert_eq!(
@@ -730,7 +732,7 @@ fn a_turned_rectangular_land_becomes_a_macro_that_carries_its_orientation() {
     let placed = lince_ecad::fabrication::export(&doc, doc.revision()).expect("the delivery");
     assert_eq!(
         aperture_text(&placed["top.gbr"], "LINCERECT"),
-        "LINCERECT,2.000000X1.000000X30",
+        "LINCERECT,2.000000X1.000000X330",
         "the placement turn reaches the aperture exactly as the land's own does"
     );
 }
@@ -746,7 +748,7 @@ fn a_turned_oval_land_becomes_a_core_and_two_ends() {
     let top = turned_top(oval.clone(), 30_000);
     assert_eq!(
         aperture_text(&top, "LINCEOVAL"),
-        "LINCEOVAL,2.000000X1.000000X30",
+        "LINCEOVAL,2.000000X1.000000X330",
         "the long side, the narrow side and the real orientation: {top}"
     );
     assert_eq!(
@@ -776,8 +778,9 @@ fn a_turned_oval_land_becomes_a_core_and_two_ends() {
     );
     assert_eq!(
         aperture_text(&tall, "LINCEOVAL"),
-        "LINCEOVAL,2.000000X1.000000X120",
-        "a tall oval turned 30 degrees is the same stadium at 120 degrees: {tall}"
+        "LINCEOVAL,2.000000X1.000000X60",
+        "a tall oval turned 30 degrees is the same stadium at 120 degrees on the board, which \
+         the y-up artwork states as -120, the same stadium as 60: {tall}"
     );
 
     // The quarter turns keep the standard aperture, with the axes swapped on the odd ones.

@@ -1,5 +1,11 @@
 //! In-process, data-only RV32I assembly for the firmware editor. The adapter
 //! has no filesystem, process, network, debugger or hardware privileges.
+//!
+//! [`mcu`] is the RV32I execution and the Laboratory peripherals as a domain
+//! library: the instruction set an image is checked against before emulation
+//! ([`inspect`]) is the one [`mcu::Mcu`] executes.
+pub mod mcu;
+
 use sha2::{Digest, Sha256};
 pub const TOOLCHAIN: &str = "lince-rv32i-asm/1";
 pub const MAX_SOURCE: usize = 64 * 1024;
@@ -184,9 +190,10 @@ mod tests {
 pub const ROLE: &str = "rv32i-assembler-and-emulation";
 
 /// The Laboratory extension page, deliberately outside the chip register map.
-pub const LAB_IO: u32 = 0x7ff0_0000;
-/// The simulated registers an image may reach: two converter results, the
-/// timer interval, the tick counter, the PWM compare and the output level.
+pub const LAB_IO: u32 = mcu::LAB_IO;
+/// The Laboratory extension registers: two converter results, the timer
+/// interval, the tick counter, the PWM compare and the PWM level. The emulator
+/// also models GPIO, UART0 and the system timer ([`mcu::REGISTERS`]).
 pub const ADMITTED_REGISTERS: [u32; 6] = [
     LAB_IO,
     LAB_IO + 4,
@@ -195,18 +202,18 @@ pub const ADMITTED_REGISTERS: [u32; 6] = [
     LAB_IO + 16,
     LAB_IO + 20,
 ];
-/// The window an image's own data may occupy.
+/// The window an assembled image's own data may occupy.
 pub const DATA: core::ops::Range<u32> = TEXT..TEXT + 0x10000;
 
 /// Why an image is not offered emulation. Each reason names the object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unsupported {
-    /// Not a little-endian RV32 ELF32 executable with one load segment.
+    /// Not a little-endian RV32I ELF32 executable the emulator can load.
     Format(&'static str),
     /// An instruction outside the supported RV32I subset.
     Instruction { word: u32, address: u32 },
-    /// A store to an address that is neither the image's data nor an admitted
-    /// simulated register.
+    /// An access to an address that is neither the image's memory nor a
+    /// modelled register.
     Peripheral { address: u32 },
     /// A chip this adapter cannot speak for.
     Target { chip: String },
@@ -232,95 +239,125 @@ impl Unsupported {
 /// What an image needs before emulation is offered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Requirements {
+    /// Instruction words in the executable segments.
     pub words: usize,
     pub instructions: std::collections::BTreeSet<&'static str>,
-    /// Simulated register addresses the image reaches, resolved statically.
+    /// Modelled register addresses the image reaches, resolved statically.
     pub peripherals: std::collections::BTreeSet<u32>,
-    /// Stores whose base register is not a known constant. They are not a
-    /// refusal: the emulator traps an unmapped access at run time, which this
-    /// adapter cannot decide in advance.
+    /// Loads and stores whose base register is not a known constant. They are
+    /// not a refusal: the emulator traps an unmapped access at run time, which
+    /// this adapter cannot decide in advance.
     pub unresolved: usize,
 }
 
-fn elf_word(bytes: &[u8], at: usize) -> Option<u32> {
-    bytes
-        .get(at..at + 4)
-        .and_then(|slice| slice.try_into().ok())
-        .map(u32::from_le_bytes)
+fn reach(
+    target: Option<u32>,
+    segments: &[mcu::Segment],
+    requirements: &mut Requirements,
+) -> Result<(), Unsupported> {
+    match target {
+        None => requirements.unresolved += 1,
+        Some(address) if address >= mcu::PERIPHERALS => {
+            if !mcu::admitted(address) {
+                return Err(Unsupported::Peripheral { address });
+            }
+            requirements.peripherals.insert(address);
+        }
+        Some(address)
+            if DATA.contains(&address)
+                || segments
+                    .iter()
+                    .any(|s| address >= s.address && address - s.address < s.data.len() as u32) => {
+        }
+        Some(address) => return Err(Unsupported::Peripheral { address }),
+    }
+    Ok(())
 }
 
 /// Check an image's instruction and peripheral requirements before offering
 /// emulation. A refused image names the first word or address that cannot be
 /// run, so the editor can point at it instead of reporting a generic failure.
 ///
-/// Addresses are resolved by constant propagation over `lui`/`addi`. A store
-/// to a resolved address outside the image data and outside the admitted
-/// registers is refused with that address. A store whose base is unknown is
-/// counted as unresolved and left to the emulator, which traps an unmapped
-/// access at run time.
+/// Every word of every executable segment must be an instruction
+/// [`mcu::mnemonic`] names, which is exactly the set [`mcu::Mcu`] executes.
+/// Addresses are resolved by constant propagation over `lui`, `auipc` and
+/// `addi` within straight-line code: what is known is forgotten at every
+/// branch or jump target and after every jump. An access to a resolved address
+/// outside the image's memory and outside the modelled registers is refused
+/// with that address. An access whose base is unknown is counted as unresolved
+/// and left to the emulator, which traps an unmapped access at run time.
 pub fn inspect(elf: &[u8]) -> Result<Requirements, Unsupported> {
-    if elf.len() < 84
-        || elf.get(..7) != Some(&b"\x7fELF\x01\x01\x01"[..])
-        || elf.get(16..20) != Some(&[2, 0, 243, 0][..])
-    {
-        return Err(Unsupported::Format(
-            "expected a little-endian RV32 ELF32 executable",
-        ));
-    }
-    let base = elf_word(elf, 60).ok_or(Unsupported::Format("missing load address"))?;
-    let offset = elf_word(elf, 56).ok_or(Unsupported::Format("missing segment offset"))? as usize;
-    let length = elf_word(elf, 68).ok_or(Unsupported::Format("missing segment length"))? as usize;
-    if !length.is_multiple_of(4) || length == 0 || length / 4 > MAX_WORDS {
-        return Err(Unsupported::Format(
-            "segment is not a bounded word sequence",
-        ));
-    }
-    let code = elf
-        .get(offset..offset + length)
-        .ok_or(Unsupported::Format("segment lies outside the file"))?;
-    let mut requirements = Requirements {
-        words: length / 4,
-        ..Requirements::default()
-    };
-    let mut registers = [None::<i64>; 32];
-    registers[0] = Some(0);
-    for (index, word) in code.chunks_exact(4).enumerate() {
-        let word = u32::from_le_bytes(word.try_into().unwrap_or([0; 4]));
-        let address = base.wrapping_add((index * 4) as u32);
-        let opcode = word & 0x7f;
-        let rd = ((word >> 7) & 0x1f) as usize;
-        let rs1 = ((word >> 15) & 0x1f) as usize;
-        let funct3 = (word >> 12) & 7;
-        match (opcode, funct3) {
-            (0x37, _) => {
-                requirements.instructions.insert("lui");
-                let immediate = i64::from((word & 0xffff_f000) as i32);
-                registers[rd] = Some(immediate);
-            }
-            (0x13, 0) => {
-                requirements.instructions.insert("addi");
-                let immediate = i64::from((word as i32) >> 20);
-                registers[rd] = registers[rs1].map(|value| value.wrapping_add(immediate));
-            }
-            (0x23, 2) => {
-                requirements.instructions.insert("sw");
-                let immediate =
-                    i64::from(((word >> 7) & 0x1f) as i32 | (((word as i32) >> 25) << 5));
-                match registers[rs1].map(|value| (value.wrapping_add(immediate)) as u32) {
-                    Some(target) if DATA.contains(&target) => {}
-                    Some(target) if ADMITTED_REGISTERS.contains(&target) => {
-                        requirements.peripherals.insert(target);
-                    }
-                    Some(target) => return Err(Unsupported::Peripheral { address: target }),
-                    None => requirements.unresolved += 1,
-                }
-            }
-            _ if word == 0x0010_0073 => {
-                requirements.instructions.insert("ebreak");
-            }
-            _ => return Err(Unsupported::Instruction { word, address }),
+    let (_, segments) = mcu::load(elf).map_err(|fault| match fault {
+        mcu::Fault::Image(detail) => Unsupported::Format(detail),
+        _ => Unsupported::Format("the image could not be loaded"),
+    })?;
+    let mut requirements = Requirements::default();
+    for segment in segments.iter().filter(|s| s.executable()) {
+        if !segment.data.len().is_multiple_of(4) || segment.data.len() / 4 > MAX_WORDS {
+            return Err(Unsupported::Format(
+                "an executable segment is not a bounded word sequence",
+            ));
         }
-        registers[0] = Some(0);
+        let (chunks, _) = segment.data.as_chunks::<4>();
+        let words: Vec<(u32, u32)> = chunks
+            .iter()
+            .enumerate()
+            .map(|(index, bytes)| {
+                (
+                    segment.address.wrapping_add((index * 4) as u32),
+                    u32::from_le_bytes(*bytes),
+                )
+            })
+            .collect();
+        let leaders: std::collections::BTreeSet<u32> = words
+            .iter()
+            .filter_map(|&(address, word)| match word & 0x7f {
+                0x63 => Some(address.wrapping_add(mcu::b_offset(word))),
+                0x6f => Some(address.wrapping_add(mcu::j_offset(word))),
+                _ => None,
+            })
+            .collect();
+        let unknown = {
+            let mut registers = [None::<u32>; 32];
+            registers[0] = Some(0);
+            registers
+        };
+        let mut registers = unknown;
+        for (address, word) in words {
+            if leaders.contains(&address) {
+                registers = unknown;
+            }
+            let name = mcu::mnemonic(word).ok_or(Unsupported::Instruction { word, address })?;
+            requirements.words += 1;
+            requirements.instructions.insert(name);
+            let rd = ((word >> 7) & 31) as usize;
+            let base = registers[((word >> 15) & 31) as usize];
+            match word & 0x7f {
+                0x37 => registers[rd] = Some(word & 0xffff_f000),
+                0x17 => registers[rd] = Some(address.wrapping_add(word & 0xffff_f000)),
+                0x13 if name == "addi" => {
+                    registers[rd] = base.map(|value| value.wrapping_add(mcu::i_immediate(word)));
+                }
+                0x03 => {
+                    reach(
+                        base.map(|value| value.wrapping_add(mcu::i_immediate(word))),
+                        &segments,
+                        &mut requirements,
+                    )?;
+                    registers[rd] = None;
+                }
+                0x23 => reach(
+                    base.map(|value| value.wrapping_add(mcu::s_immediate(word))),
+                    &segments,
+                    &mut requirements,
+                )?,
+                // After a jump the next word is reached from somewhere else.
+                0x6f | 0x67 => registers = unknown,
+                0x63 | 0x0f | 0x73 => {}
+                _ => registers[rd] = None,
+            }
+            registers[0] = Some(0);
+        }
     }
     Ok(requirements)
 }

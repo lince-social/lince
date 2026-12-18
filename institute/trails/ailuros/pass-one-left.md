@@ -2,7 +2,7 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 218. Open `[ ]`: 147. Validated `[x]`: 0 (counted again after the third round of 2, which coded 1).
+- Boxes: 365. Coded `[/]`: 220. Open `[ ]`: 145. Validated `[x]`: 0 (counted again after the fourth round of 2).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
@@ -20,11 +20,11 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
 - 06-materials.lingua: 5 — lines 13,14,15,19,20
 - Behavior.lingua: 5 — lines 18,39,66,93,96
-- Openness.lingua: 5 — lines 77,80,84,86,87
 - 05-assembly.lingua: 4 — lines 14,15,19,20
 - Commodity.lingua: 4 — lines 39,43,44,45
 - Package.lingua: 4 — lines 153,154,155,174
 - 16-sensing.lingua: 3 — lines 15,21,22
+- Openness.lingua: 3 — lines 77,80,84
 - 09-components.lingua: 2 — lines 52,56
 - 12-power.lingua: 2 — lines 27,28
 - Ailuros.lingua: 2 — lines 96,97
@@ -86,6 +86,7 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Openness 79 `recipient_copy` withholds by payload digest (`Review::item_at`); a member staged with bytes that differ from the declared digest is not withheld.
 - Openness 88 made `Review::adoptable` block an operation whose every serving item is unobtainable (source `unavailable`, `none` or empty), absent from the package and unproven; check existing adoption tests still pass.
 - 16 line 23: the Castle's `Hand input` status now revokes a grant when its mapping stops holding (a side effect in a status closure, once per turn); Stage `host_session(false)` cancels a hand-held move instead of releasing it.
+- `session/reproduction.rs` matches a producer to jobs by word prefix (`ngspice-45` → `job.ngspice`) plus a small tool table; a producer naming no job is `UnknownTool`. Check the Divider study's row and the native heat repeat in `tests/reproduction.rs`.
 - `library.rs` `Kept part changes` reads `Session::journal_sources()` on every turn; if that is slow on a large project, cache it per saved revision.
 
 ## Checked and left open on 2026-12-18 (code exists, not whole or not wired)
@@ -114,10 +115,8 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 02 line 42: unit installs are scene edits, so undo moves the record; no fresh-identification or return-to-service step.
 - 21 line 19: no reassignment of a bound unit with access removal and recalibration.
 - 09 lines 52 and 56: too wide to verify in one round.
-- Openness 87: nothing classifies a path as reproducible from rebuild evidence or names opaque parts on the board.
 - Package 153: the experiment recipe is free JSON; no typed study record (mesh, loads, time grid, omitted results), and 07/08 are open.
 - 06 line 15: no coupon fit, held-out test or residuals; the coupon metadata has no conditioning or calibration fields.
-- Openness 86: no reproduction report (succeeded, needed an unavailable tool, depended on a binary).
 - 21 line 8: the ledger is tested; "no inherited permissions" after a unit exchange needs a link from scene unit slots to bench binding placements, which does not exist.
 - Authoring 99: 9 of its 17 named tests are missing (bridge_from_blank, bench_source, divider_tolerance, bench_scope, bench_limits, detail_transfer, detail_budget, blink_drift, drive_rail), and it covers every named test in 01–23.
 - 16 line 22: hand motions use Stage hit testing and cancellation, and the trace names causes, but there is no visible hand pointer (Hover is dropped) and no Stage drawing for one.

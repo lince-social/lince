@@ -2,7 +2,7 @@
 
 Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only. Nothing built or tested.
 
-- Boxes: 365. Coded `[/]`: 214. Open `[ ]`: 151. Validated `[x]`: 0 (counted again after the round of 10, which coded 8).
+- Boxes: 365. Coded `[/]`: 216. Open `[ ]`: 149. Validated `[x]`: 0 (counted again after the round of 2).
 - Pass two (build and test on GitHub) must not start while a `[ ]` remains (AGENTS.md).
 
 ## Open boxes per page
@@ -15,10 +15,10 @@ Written 2026-12-18 when the user stopped pass one. Branch `ailuros`, local only.
 - 20-acceptance.lingua: 8 — lines 6,7,8,12,34,36,37,38
 - 21-endurance.lingua: 8 — lines 6,7,8,12,13,14,18,19
 - 22-logic.lingua: 8 — lines 6,7,8,68,69,70,71,72
-- Openness.lingua: 8 — lines 77,78,80,84,85,86,87,88
 - 08-dynamics.lingua: 7 — lines 6,7,8,12,13,14,15
 - 23-silicon.lingua: 7 — lines 6,7,8,27,28,29,30
 - 19-manufacturing.lingua: 6 — lines 12,13,14,15,21,22
+- Openness.lingua: 6 — lines 77,80,84,86,87,88
 - 06-materials.lingua: 5 — lines 13,14,15,19,20
 - Behavior.lingua: 5 — lines 18,39,66,93,96
 - 05-assembly.lingua: 4 — lines 14,15,19,20
@@ -100,7 +100,6 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - Package 155 and 20-acceptance lines 7–8: `acceptance.rs` exists, but no `requirements/` or `evidence/` format, Castle control or reopen uses it.
 - 19 line 21: the delivery has no paste or silkscreen layers.
 - Verification 6: `crates/interface/verification/ailuros.json` maps 46 of 365 items.
-- Openness 78: unclear what "preserve the two example entries as incomplete inventories" requires.
 - Package 154: derived members record input paths, not input digests; the fix changes the v1 manifest.
 - Potentiometer 61: needs a second installation and a personal library model.
 - Openness 80: the `ailuros-independent-build` case uses controls ("Compare wiring", "Component value", "Start run") that may not be in the Ailuros panel.
@@ -113,3 +112,6 @@ Five `crates/interface/cases/ailuros-*.case` files (castle-views, draft-crash an
 - 02 line 42: unit installs are scene edits, so undo moves the record; no fresh-identification or return-to-service step.
 - 21 line 19: no reassignment of a bound unit with access removal and recalibration.
 - 09 lines 52 and 56: too wide to verify in one round.
+- Openness 87: nothing classifies a path as reproducible from rebuild evidence or names opaque parts on the board.
+- Package 153: the experiment recipe is free JSON; no typed study record (mesh, loads, time grid, omitted results), and 07/08 are open.
+- 06 line 15: no coupon fit, held-out test or residuals; the coupon metadata has no conditioning or calibration fields.

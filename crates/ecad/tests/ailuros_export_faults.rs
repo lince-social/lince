@@ -179,7 +179,8 @@ fn slot_cases() -> Vec<(i32, bool, Point, bool)> {
     cases
 }
 
-/// Every routed slot of an XNC drill file: the tool diameter and the two ends of its path.
+/// Every routed slot of an XNC drill file: the tool diameter and the two ends of its path, carried
+/// back to the board frame (the file states y up, as KiCad's own drill file does).
 fn routs(xnc: &str) -> Vec<(i64, [Point; 2])> {
     let (header, body) = xnc.split_once("\n%\n").expect("an XNC header");
     let tools: BTreeMap<&str, i64> = header
@@ -194,7 +195,7 @@ fn routs(xnc: &str) -> Vec<(i64, [Point; 2])> {
             .strip_prefix('X')
             .and_then(|s| s.split_once('Y'))
             .unwrap_or_else(|| panic!("a coordinate pair, not {s:?}"));
-        [nm(x), nm(y)]
+        [nm(x), -nm(y)]
     };
     let (mut tool, mut start, mut end) = (None, None, None);
     let mut out = Vec::new();
@@ -218,7 +219,7 @@ fn routs(xnc: &str) -> Vec<(i64, [Point; 2])> {
     out
 }
 
-/// Every drill hit of an XNC drill file: the tool diameter and the point.
+/// Every drill hit of an XNC drill file: the tool diameter and the point, in the board frame.
 fn hits(xnc: &str) -> Vec<(i64, Point)> {
     let (header, body) = xnc.split_once("\n%\n").expect("an XNC header");
     let tools: BTreeMap<&str, i64> = header
@@ -234,7 +235,7 @@ fn hits(xnc: &str) -> Vec<(i64, Point)> {
         if line.starts_with('T') {
             tool = Some(tools[line]);
         } else if let Some((x, y)) = line.strip_prefix('X').and_then(|s| s.split_once('Y')) {
-            out.push((tool.expect("a selected tool"), [nm(x), nm(y)]));
+            out.push((tool.expect("a selected tool"), [nm(x), -nm(y)]));
         }
     }
     out
@@ -294,10 +295,10 @@ fn a_slot_is_a_slot_cavity_in_ipc2581_in_the_documents_own_frame() {
         let doc = slotted_card(turn, mirrored, offset, tall);
         let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("delivery");
         assert!(
-            line_with(&xml, &["<Hole ", "refDes=\"U4\" pin=\"1\""]).is_none(),
+            line_with(&xml, &["<Hole ", "name=\"U4.1\""]).is_none(),
             "{case}: the slot is not a round hole any more:\n{xml}"
         );
-        let slot = line_with(&xml, &["<SlotCavity ", "refDes=\"U4\" pin=\"1\""])
+        let slot = line_with(&xml, &["<SlotCavity ", "name=\"U4.1\""])
             .unwrap_or_else(|| panic!("{case}: U4.1 has a SlotCavity:\n{xml}"));
         let (centre, dir, width, length) = board_slot(turn, mirrored, offset, tall);
         let at = [
@@ -388,7 +389,7 @@ fn the_review_refuses_a_slot_delivered_wrong() {
     assert!(why.contains("slot"), "the refusal is about the slot: {why}");
 
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("delivery");
-    let slot = line_with(&xml, &["<SlotCavity ", "refDes=\"U4\" pin=\"1\""])
+    let slot = line_with(&xml, &["<SlotCavity ", "name=\"U4.1\""])
         .unwrap_or_else(|| panic!("U4.1 has a SlotCavity:\n{xml}"));
     let rho = attr(slot, "Xform", "rotation").expect("a turned slot states its rotation");
     let turned = slot.replace(
@@ -486,8 +487,9 @@ fn turned_card(land_mdeg: i32, turn_mdeg: i32, mirrored: bool) -> Document {
 }
 
 /// The four corners of U4.1 rebuilt from the IPC-2581C document alone: the pad's `Location`, its
-/// primitive's own `sizeX` by `sizeY`, turned counter-clockwise by the stated `rotation` (IPC-2581C
-/// section 3.3.2), and carried back to the board by reversing y as the document's positions are.
+/// `RectCenter` primitive's own `width` by `height`, turned counter-clockwise by the rotation of
+/// the pad's `Xform` (IPC-2581C section 3.3.2), and carried back to the board by reversing y as
+/// the document's positions are.
 fn ipc2581_corners(xml: &str) -> Vec<[f64; 2]> {
     let pad = line_with(xml, &["<Pad>", "<PinRef componentRef=\"U4\" pin=\"1\"/>"])
         .unwrap_or_else(|| panic!("U4.1 is delivered:\n{xml}"));
@@ -495,10 +497,9 @@ fn ipc2581_corners(xml: &str) -> Vec<[f64; 2]> {
         nm(&attr(pad, "Location", "x").expect("x")) as f64,
         nm(&attr(pad, "Location", "y").expect("y")) as f64,
     ];
-    let w = nm(&attr(pad, "StandardPrimitive", "sizeX").expect("sizeX")) as f64 / 2.;
-    let h = nm(&attr(pad, "StandardPrimitive", "sizeY").expect("sizeY")) as f64 / 2.;
-    let rho: f64 =
-        attr(pad, "StandardPrimitive", "rotation").map_or(0., |r| r.parse().expect("degrees"));
+    let w = nm(&attr(pad, "RectCenter", "width").expect("width")) as f64 / 2.;
+    let h = nm(&attr(pad, "RectCenter", "height").expect("height")) as f64 / 2.;
+    let rho: f64 = attr(pad, "Xform", "rotation").map_or(0., |r| r.parse().expect("degrees"));
     [[-w, -h], [w, -h], [w, h], [-w, h]]
         .into_iter()
         .map(|c| {
@@ -550,7 +551,7 @@ fn an_ipc2581_pad_rebuilds_its_board_corners_from_the_file_alone() {
 
 /// The `<Component>` of U4 and where IPC-2581C puts a package-local point by it: the local point
 /// in the document's own frame (y reversed, as every position in it), turned counter-clockwise by
-/// `rotation`, then `mirror`ed by setting x to -x (IPC-2581C section 3.3: "1) modify the origin;
+/// its `Xform`'s `rotation`, then `mirror`ed by setting x to -x (IPC-2581C section 3.3: "1) modify the origin;
 /// 2) apply rotation; 3) mirror image; and 4) scale", section 3.3.3 and its Figure 3), then moved
 /// to the component's `Location`.
 fn ipc2581_pin(xml: &str, local: Point) -> [f64; 2] {
@@ -560,8 +561,8 @@ fn ipc2581_pin(xml: &str, local: Point) -> [f64; 2] {
         nm(&attr(part, "Location", "x").expect("x")) as f64,
         nm(&attr(part, "Location", "y").expect("y")) as f64,
     ];
-    let rho: f64 = attr(part, "Component", "rotation").map_or(0., |r| r.parse().expect("deg"));
-    let mirror = attr(part, "Component", "mirror").as_deref() == Some("true");
+    let rho: f64 = attr(part, "Xform", "rotation").map_or(0., |r| r.parse().expect("deg"));
+    let mirror = attr(part, "Xform", "mirror").as_deref() == Some("true");
     let v = rotate([local[0] as f64, -(local[1] as f64)], rho);
     let v = if mirror { [-v[0], v[1]] } else { v };
     [at[0] + v[0], at[1] + v[1]]
@@ -620,7 +621,7 @@ fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
 
         let pad =
             line_with(&xml, &["<Pad>", "<PinRef componentRef=\"U4\" pin=\"1\"/>"]).expect("U4.1");
-        let stated = attr(pad, "StandardPrimitive", "rotation").expect("a stated angle");
+        let stated = attr(pad, "Xform", "rotation").expect("a stated angle");
         // The old exporter stated the land's board-frame angle, unreversed: 30 degrees either way.
         let old_pad = pad.replace(&format!("rotation=\"{stated}\""), "rotation=\"30\"");
         assert_ne!(
@@ -634,7 +635,7 @@ fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
         );
 
         let part = line_with(&xml, &["<Component ", "refDes=\"U4\""]).expect("U4");
-        let stated = attr(part, "Component", "rotation").expect("a stated angle");
+        let stated = attr(part, "Xform", "rotation").expect("a stated angle");
         let old_part = part.replace(&format!("rotation=\"{stated}\""), "rotation=\"30\"");
         assert_ne!(
             old_part, part,
@@ -648,10 +649,11 @@ fn the_release_review_refuses_the_angles_the_old_exporter_wrote() {
     }
 }
 
-/// **Fault 2 does not reach `placement.csv` or IPC-D-356.** Both state positions and angles in
-/// the one unreversed board frame (top view, counter-clockwise), so neither mixes frames: U4's
-/// placement row rebuilds its second pin on that pin's test record, and U4.1's test record
-/// rebuilds the land's corners on the board.
+/// **Fault 2 does not reach `placement.csv` or IPC-D-356.** Both state positions in the one y-up
+/// frame KiCad's own position file and netlist use, the placement's angle reversed with it, so
+/// neither mixes frames: U4's placement row, carried back to the board frame, rebuilds its second
+/// pin on that pin's test record, and U4.1's test record rebuilds the land's corners on the
+/// board.
 #[test]
 fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
     for (land, turn, mirrored) in [
@@ -669,8 +671,9 @@ fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
             .expect("U4 is placed")
             .split(',')
             .collect();
-        let (x, y) = (nm(row[2]) as f64, nm(row[3]) as f64);
-        let degrees: f64 = row[4].parse().expect("degrees");
+        // Back to the board frame: y reversed, and the turn with it.
+        let (x, y) = (nm(row[2]) as f64, -nm(row[3]) as f64);
+        let degrees: f64 = -row[4].parse::<f64>().expect("degrees");
         let back = row[5] == "Bottom";
         assert_eq!(back, mirrored, "{case}: the side column");
         let v = rotate([0., if back { -3_000_000. } else { 3_000_000. }], degrees);
@@ -686,14 +689,14 @@ fn placement_and_ipc_d356_state_positions_and_angles_in_one_frame() {
         };
         let um = |s: &str| s.parse::<i64>().expect("micrometres") as f64 * 1000.;
         let r2 = record("2");
-        let tested = [um(&r2[42..49]), um(&r2[50..57])];
+        let tested = [um(&r2[42..49]), -um(&r2[50..57])];
         assert!(
             near(pin2, tested),
             "{case}: placement {pin2:?}, test record {tested:?}"
         );
 
         let r1 = record("1");
-        let at = [um(&r1[42..49]), um(&r1[50..57])];
+        let at = [um(&r1[42..49]), -um(&r1[50..57])];
         let (w, h) = (um(&r1[58..62]) / 2., um(&r1[63..67]) / 2.);
         let turn_deg: f64 = r1[68..71].parse().expect("whole degrees");
         let corners: Vec<[f64; 2]> = [[-w, -h], [w, -h], [w, h], [-w, h]]

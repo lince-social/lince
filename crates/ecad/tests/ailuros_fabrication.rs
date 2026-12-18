@@ -141,7 +141,7 @@ fn a_reflected_part_and_a_broken_path_both_block() {
 
     // A copper path broken with no change to any net attribute.
     let broken = xml.replace(
-        "<Line startX=\"21\" startY=\"-7.54\" endX=\"30\" endY=\"-7.54\" width=\"0.25\"/>",
+        "<Features><Line startX=\"21\" startY=\"-7.54\" endX=\"30\" endY=\"-7.54\"><LineDesc lineEnd=\"ROUND\" lineWidth=\"0.25\"/></Line></Features>",
         "",
     );
     assert_ne!(broken, xml, "the break removed one line");
@@ -176,10 +176,15 @@ fn each_refusal_has_its_own_reason() {
     let (doc, xml) = delivery();
     let accepted = read(&xml);
 
-    let mirrored = read(&xml.replace(
-        "<Component refDes=\"R1\" layerRef=\"B.Cu\"",
-        "<Component refDes=\"R1\" layerRef=\"F.Cu\"",
-    ));
+    let r1 = xml
+        .lines()
+        .find(|l| l.contains("<Component refDes=\"R1\""))
+        .expect("R1 is placed");
+    assert!(
+        r1.contains("layerRef=\"B.Cu\""),
+        "R1 sits on the back: {r1}"
+    );
+    let mirrored = read(&xml.replace(r1, &r1.replace("layerRef=\"B.Cu\"", "layerRef=\"F.Cu\"")));
     let faces = blocks_release(&mirrored, &doc, true, "sha", "sha");
     assert!(
         faces
@@ -350,7 +355,8 @@ fn the_delivered_files_review_on_two_layers_and_extend_beyond_them() {
         "the legacy file set is unchanged"
     );
     assert!(
-        files["placement.csv"].contains("\"R1\",\"R_Test\",21.000000,5.000000,90,Bottom"),
+        // y up and the turn reversed with it, as KiCad's own position file states a placement.
+        files["placement.csv"].contains("\"R1\",\"R_Test\",21.000000,-5.000000,270,Bottom"),
         "{}",
         files["placement.csv"]
     );
@@ -856,7 +862,11 @@ fn every_land_and_every_region_is_written_as_gerber() {
         contour[0].1, contour[4].1,
         "the contour returns to where it started"
     );
-    assert_eq!(contour[0].1, [34_000_000, 2_000_000], "at the pour's own origin");
+    assert_eq!(
+        contour[0].1,
+        [34_000_000, -2_000_000],
+        "at the pour's own origin, (34, 2) mm on the board, y up in the artwork"
+    );
     assert!(
         !bottom[start..end].contains("D1"),
         "a region selects no aperture"
@@ -924,8 +934,8 @@ fn the_shaped_delivery_reads_back_and_reviews() {
     // Both shaped lands are flashed at their own pad centres, as macro apertures.
     let top = &files["top.gbr"];
     assert!(
-        top.contains("X35000000Y20000000D03*") && top.contains("X35000000Y22000000D03*"),
-        "the two shaped pads are flashed where the occurrence puts them"
+        top.contains("X35000000Y-20000000D03*") && top.contains("X35000000Y-22000000D03*"),
+        "the two shaped pads are flashed where the occurrence puts them, y up"
     );
     // The rounded land keeps the extent it was authored with: the reconstruction is compared
     // against the document itself, so moving the flash or changing any macro argument is caught.
@@ -938,7 +948,7 @@ fn the_shaped_delivery_reads_back_and_reviews() {
             "LINCERNDRECT,2.000000X1.000000X0.250000X0",
             "LINCERNDRECT,2.000000X1.000000X0.300000X0",
         ),
-        ("X35000000Y20000000D03*", "X35100000Y20000000D03*"),
+        ("X35000000Y-20000000D03*", "X35100000Y-20000000D03*"),
     ] {
         let mut altered = files.clone();
         altered.insert("top.gbr".into(), top.replacen(from, to, 1));
@@ -1000,9 +1010,12 @@ fn an_outlined_land_round_trips_even_when_it_is_not_convex() {
         let files = export(&doc, doc.revision()).expect("the outlined delivery");
         let top = &files["top.gbr"];
         let vertices = outline_vertices(top, &aperture_definition(top, "LINCEOUT"));
+        // The artwork states y up, so each vertex is the authored one reflected, which reverses
+        // the ring's turning sense but never its size.
+        let up: Vec<[i64; 2]> = outline.iter().map(|&[x, y]| [x, -y]).collect();
         assert_eq!(
-            vertices, outline,
-            "the delivered vertex list is the authored ring"
+            vertices, up,
+            "the delivered vertex list is the authored ring, y up"
         );
         assert_eq!(
             double_area(&vertices),
@@ -1070,7 +1083,7 @@ fn the_gerber_reader_refuses_what_it_will_not_read() {
     // A contour that never returns to where it started, and a flash where only draws belong.
     refuse(
         "bottom.gbr",
-        bottom.replacen("X34000000Y2000000D01*", "X34000000Y2500000D01*", 1),
+        bottom.replacen("X34000000Y-2000000D01*", "X34000000Y-2500000D01*", 1),
         "does not close on its first point",
     );
     refuse(
@@ -1165,14 +1178,16 @@ fn restate(artwork: &str, at: &str, name: &str, body: &str) -> String {
 /// the stated width or the stated rotation by one step is caught.
 #[test]
 fn a_turned_land_reads_back_from_its_centre_line_macro() {
-    const FLASH: &str = "X35000000Y20000000D03*";
+    // The artwork states y up, so the land turned 30 degrees on the board is flashed at
+    // (35, -20) mm and turned 330 degrees there, as KiCad writes a land it stores at -30.
+    const FLASH: &str = "X35000000Y-20000000D03*";
     for (land, name, body) in [
         (
             Land::Rect {
                 size: [2_000_000, 1_000_000],
             },
             "LINCETURNEDRECT",
-            "21,1,2.000000,1.000000,0,0,30*\n".to_string(),
+            "21,1,2.000000,1.000000,0,0,330*\n".to_string(),
         ),
         (
             Land::Oval {
@@ -1180,9 +1195,9 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
             },
             "LINCETURNEDOVAL",
             concat!(
-                "21,1,1.000000,1.000000,0,0,30*\n",
-                "1,1,1.000000,0.500000,0.000000,30*\n",
-                "1,1,1.000000,-0.500000,0.000000,30*\n",
+                "21,1,1.000000,1.000000,0,0,330*\n",
+                "1,1,1.000000,0.500000,0.000000,330*\n",
+                "1,1,1.000000,-0.500000,0.000000,330*\n",
             )
             .to_string(),
         ),
@@ -1210,9 +1225,9 @@ fn a_turned_land_reads_back_from_its_centre_line_macro() {
 
         // One step of extent and one step of orientation are both caught.
         for (from, to) in [
-            ("2.000000,1.000000,0,0,30*", "2.100000,1.000000,0,0,30*"),
-            ("1.000000,1.000000,0,0,30*", "1.100000,1.000000,0,0,30*"),
-            (",0,0,30*", ",0,0,31*"),
+            ("2.000000,1.000000,0,0,330*", "2.100000,1.000000,0,0,330*"),
+            ("1.000000,1.000000,0,0,330*", "1.100000,1.000000,0,0,330*"),
+            (",0,0,330*", ",0,0,331*"),
         ] {
             if !body.contains(from) {
                 continue;
@@ -1287,9 +1302,10 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
     };
     let top = files["mask-top.gbr"].clone();
     let bottom = files["mask-bottom.gbr"].clone();
-    // J1 pad 1 sits at (10, 5) mm and has a hole through the board: it needs an opening on both
-    // faces, and losing either one is reported against the face that lost it.
-    const PAD: &str = "X10000000Y5000000D03*\n";
+    // J1 pad 1 sits at (10, 5) mm, (10, -5) in the y-up artwork, and has a hole through the
+    // board: it needs an opening on both faces, and losing either one is reported against the
+    // face that lost it.
+    const PAD: &str = "X10000000Y-5000000D03*\n";
     let why = reviewed("mask-top.gbr", top.replacen(PAD, "", 1))
         .err()
         .expect("a land the top mask never opens over");
@@ -1311,7 +1327,7 @@ fn the_solder_mask_is_read_back_and_measured_against_the_copper() {
     // An opening over nothing bares copper nobody asked to bare.
     let why = reviewed(
         "mask-top.gbr",
-        top.replacen("M02*\n", "X5000000Y20000000D03*\nM02*\n", 1),
+        top.replacen("M02*\n", "X5000000Y-20000000D03*\nM02*\n", 1),
     )
     .err()
     .expect("an opening over no land at all");
@@ -1356,31 +1372,67 @@ fn the_mask_reader_is_bounded_like_the_copper_reader() {
     );
 }
 
-/// **The orientation an IPC-2581 pad primitive states is the land's orientation on the board**,
-/// never the one the land carries inside its own footprint: the placement's turn with the land's
-/// own, the land's own reversed where the package is mirrored. The document reverses y for every
+/// Every `Pad` of an IPC-2581 document that carries `reference`.`pin`'s `PinRef`: one per copper
+/// layer the land is on.
+fn ipc2581_pads<'a>(xml: &'a str, reference: &str, pin: &str) -> Vec<&'a str> {
+    let marker = format!("<PinRef componentRef=\"{reference}\" pin=\"{pin}\"/>");
+    xml.lines()
+        .filter(|l| l.contains("<Pad>") && l.contains(&marker))
+        .collect()
+}
+
+/// The rotation the `Xform` of every such pad states, in degrees as written; `0` where a pad
+/// carries no `Xform`, which is how the schema states an unturned one. Every layer must agree.
+fn stated_pad_rotation(xml: &str, reference: &str, pin: &str) -> String {
+    let pads = ipc2581_pads(xml, reference, pin);
+    assert!(!pads.is_empty(), "{reference}.{pin} is delivered: {xml}");
+    let turns: BTreeSet<String> = pads
+        .iter()
+        .map(|pad| {
+            pad.split_once("<Xform rotation=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map_or("0".to_owned(), |(r, _)| r.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        turns.len(),
+        1,
+        "{reference}.{pin}: one angle on every layer: {pads:?}"
+    );
+    turns.into_iter().next().unwrap()
+}
+
+/// **The orientation an IPC-2581 pad states is the land's orientation on the board**, never the
+/// one the land carries inside its own footprint: the placement's turn with the land's own, the
+/// land's own reversed where the package is mirrored. The document reverses y for every
 /// position, so it states that orientation reversed too, in the same frame as the pad's centre.
-/// `sizeX` and `sizeY` stay the land's own axis-aligned extent, because the stated rotation is
-/// what turns them.
+/// The primitive (`RectCenter` `width` by `height`) stays the land's own axis-aligned extent,
+/// because the pad's `Xform` is what turns it (IPC-2581C: `Pad` is `Xform`, `Location`, feature).
 #[test]
 fn a_placed_land_states_its_board_orientation() {
     // A 2 by 1 mm land on an occurrence turned a quarter turn, unmirrored: 0 + 90 = 90 on the
     // board, stated as -90 = 270 in the y-reversed document.
     let doc = oriented_card(0, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
+    assert_eq!(
+        stated_pad_rotation(&xml, "U4", "1"),
+        "270",
+        "turned by the placement, reversed with y: {xml}"
+    );
     assert!(
-        xml.contains(
-            "<StandardPrimitive sizeX=\"2\" sizeY=\"1\" rotation=\"270\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"
-        ),
-        "the land's own extent, turned by the placement, reversed with y: {xml}"
+        ipc2581_pads(&xml, "U4", "1")
+            .iter()
+            .all(|pad| pad.contains("<RectCenter width=\"2\" height=\"1\"/>")),
+        "the land's own extent: {xml}"
     );
 
     // The same land turned thirty degrees inside its package, on that same quarter turn: 120 on
     // the board, 240 in the document.
     let doc = oriented_card(30_000, 90_000, false);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
-    assert!(
-        xml.contains("rotation=\"240\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+    assert_eq!(
+        stated_pad_rotation(&xml, "U4", "1"),
+        "240",
         "90 and 30 compose on the front: {xml}"
     );
 
@@ -1388,17 +1440,12 @@ fn a_placed_land_states_its_board_orientation() {
     // board, 300 in the document.
     let doc = oriented_card(30_000, 90_000, true);
     let xml = export_ipc2581(&doc, doc.revision(), &Layers::two_sided()).expect("the delivery");
-    assert!(
-        xml.contains("rotation=\"300\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
+    // One angle on every layer, so it is neither the unmirrored 240 nor the board angle
+    // unreversed, 60, which turns the land the wrong way.
+    assert_eq!(
+        stated_pad_rotation(&xml, "U4", "1"),
+        "300",
         "a mirrored placement states the mirrored orientation: {xml}"
-    );
-    assert!(
-        !xml.contains("rotation=\"240\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
-        "and never the unmirrored one: {xml}"
-    );
-    assert!(
-        !xml.contains("rotation=\"60\"/><PinRef componentRef=\"U4\" pin=\"1\"/>"),
-        "nor the board angle unreversed, which turns the land the wrong way: {xml}"
     );
 }
 
@@ -1431,8 +1478,9 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     );
 
     // The same rule in the Gerber set's IPC-D-356 test records, whose `R` field is the same
-    // quantity: the land's extent is stated unturned and `R` turns it. Those records keep the
-    // board's own y for their positions, so they keep its angles too: 90, unreversed.
+    // quantity: the land's extent is stated unturned and `R` turns it. Those records state y up
+    // as this document does, but `R` turns clockwise there, as KiCad writes it (`R330` for a land
+    // turned 30 degrees counter-clockwise), so the land that is 270 here is 90 there.
     let files = export(&doc, doc.revision()).expect("the two-layer delivery");
     let netlist = &files["netlist.d356"];
     for (reference, pin) in [("R1", "1"), ("R1", "2"), ("R2", "1"), ("R2", "2")] {
@@ -1454,9 +1502,16 @@ fn the_readback_compares_the_stated_pad_orientation_against_the_document() {
     // the land has inside its own footprint, which is what an exporter that forgets the placement
     // writes. R1's land is square, so the copper our reconstruction turns by the attribute is the
     // same square either way, and only the comparison against the document can see it.
-    const CORRECT: &str = "<StandardPrimitive sizeX=\"1.2\" sizeY=\"1.2\" rotation=\"270\"/><PinRef componentRef=\"R1\" pin=\"1\"/>";
-    const WRONG: &str = "<StandardPrimitive sizeX=\"1.2\" sizeY=\"1.2\" rotation=\"0\"/><PinRef componentRef=\"R1\" pin=\"1\"/>";
-    let altered = xml.replace(CORRECT, WRONG);
+    // An unturned pad carries no `Xform`, so the land's footprint angle, 0, is its absence.
+    assert_eq!(stated_pad_rotation(&xml, "R1", "1"), "270");
+    let mut altered = xml.clone();
+    for pad in ipc2581_pads(&xml, "R1", "1") {
+        assert!(
+            pad.contains("<RectCenter width=\"1.2\" height=\"1.2\"/>"),
+            "{pad}"
+        );
+        altered = altered.replace(pad, &pad.replace("<Xform rotation=\"270\"/>", ""));
+    }
     assert_ne!(altered, xml, "the mutation restated R1 pad 1");
     let wrong = read(&altered);
     assert_eq!(wrong.pads, back.pads, "every pad centre is untouched");

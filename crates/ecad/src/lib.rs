@@ -263,6 +263,11 @@ impl Hole {
             Hole::Slot { size, .. } => size[0].min(size[1]),
         }
     }
+    /// Whether this hole is a slot a router has to cut: longer than it is wide. A `Slot` with
+    /// two equal sides is a round hole that a drill offset moves off its land; it is drilled.
+    pub fn routed(&self) -> bool {
+        matches!(self, Hole::Slot { size, .. } if size[0] != size[1])
+    }
     /// Whether the hole passes through the board and so conducts on every copper layer.
     pub fn through(&self) -> bool {
         self.drill() > 0
@@ -1011,6 +1016,18 @@ impl Design {
         let inst = self.instances.get(&pin.instance)?;
         let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
         placed_slot(inst, t)
+    }
+    /// The centre of a terminal's hole on the board: its land's centre for a round hole, the
+    /// placed centre of a slot or of a round hole a drill offset moves off its land. `None`
+    /// where the terminal has no hole or the pin is unknown.
+    pub fn hole_at(&self, pin: Pin) -> Option<Point> {
+        let inst = self.instances.get(&pin.instance)?;
+        let t = self.parts.get(&inst.part)?.terminals.get(&pin.terminal)?;
+        match t.hole() {
+            Hole::None => None,
+            Hole::Round { .. } => pad_at(inst, t),
+            Hole::Slot { .. } => placed_slot(inst, t).map(|s| s.centre),
+        }
     }
     /// The board face a terminal's copper reaches, after any mirrored placement.
     pub fn pad_side(&self, pin: Pin) -> Option<Side> {

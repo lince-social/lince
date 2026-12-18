@@ -1,5 +1,16 @@
-//! Bounded fabrication export. The common frame is the board's unmirrored top view.
+//! Bounded fabrication export. The common frame is the board's unmirrored top view with y up.
 //! All artworks and plated drills share the source origin. Refuse unsupported IPC field sizes.
+//!
+//! **One frame, y up.** The board frame is KiCad's: x right and y down, as
+//! [`crate::kicad::layout`] reads it. Every format this profile writes states the board with y
+//! up instead, so a board point (x, y) is written at (x, −y), and every angle is reversed with
+//! it ([`export_turn`]): a land the board turns θ on its y-down numbers is written turned −θ,
+//! counter-clockwise as the board is seen from above. `kicad-cli` 10.0.3 writes the same board
+//! the same way in all five of its formats: the divider's J1.1 at (10, 5) mm is
+//! `X10000000Y-5000000` in its Gerber, `X10.0Y-5.0` in its drill file, `Y-001969` in its
+//! IPC-D-356, `-5.000000` in its position file and `y="-5.0"` in its IPC-2581 document. The one
+//! exception is the IPC-D-356A `R` field, which KiCad states clockwise: a pad turned 30°
+//! counter-clockwise is `R330` there, and so it is here.
 //!
 //! [`export`] is the two-layer case and keeps the legacy file set exactly. [`export_stack`] takes
 //! an ordered [`Layers`] stack and emits one Gerber X2 artwork per copper layer with its job
@@ -15,13 +26,12 @@
 //! Every angle this profile states about a land is the angle that land has **on the board**, not
 //! the one it has inside its own footprint: the placement's turn with the land's own, the land's
 //! own reversed where the package is mirrored. That rule is `land_rotation`, written once and
-//! read by every artwork, by the IPC-D-356 `R` field and by the IPC-2581 pad primitive's
-//! `rotation`. A land's `sizeX`/`sizeY` and its `X`/`Y` extent fields stay the land's own
-//! axis-aligned size, because the stated rotation is what turns them. The Gerber artworks, the
-//! drill file, `placement.csv` and IPC-D-356 all state positions and angles in the one board
-//! frame. The IPC-2581 document alone reverses y for its positions, so it reverses every angle
-//! with them (`ipc2581_turn`), and a mirrored part takes that standard's own mirror rule
-//! (`ipc2581_placement_turn`).
+//! read by every artwork, by the IPC-D-356 `R` field and by the `Xform` of each IPC-2581 pad. A
+//! land's IPC-2581 primitive (`RectCenter` `width` by `height`, and so on) and its IPC-D-356
+//! `X`/`Y` extent fields stay the land's own axis-aligned size, because the stated rotation is
+//! what turns them. Every format states
+//! positions and angles in the one y-up frame above, and a mirrored part in the IPC-2581
+//! document takes that standard's own mirror rule (`ipc2581_placement_turn`).
 //!
 //! A slotted hole is a slot in every format that can state one, placed by
 //! [`crate::placed_slot`]: the slot's offset, length and direction turned with its part and
@@ -48,11 +58,20 @@
 //! primitive (4) whose vertex list closes. A filled copper region is `G36` … `G37` with its
 //! contour between them, which takes no aperture at all.
 use super::*;
-use crate::routing::{AssemblyFrame, Layers, to_assembly};
+use crate::routing::{AssemblyFrame, Layers};
 use std::fmt::Write;
 pub type Files = BTreeMap<String, String>;
 fn mm(n: i64) -> String {
     format!("{:.6}", n as f64 / 1e6)
+}
+/// A board point in the y-up frame every delivered format states.
+fn up(p: Point) -> Point {
+    [p[0], p[1].saturating_neg()]
+}
+/// A board angle in that frame. Reversing an axis reverses every turn, so an angle is written
+/// negated: a land turned 90° on the board's y-down numbers is written at 270°.
+fn export_turn(board_mdeg: i32) -> i32 {
+    board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
 }
 /// Thousandths of a degree as plain degrees, trailing zeros trimmed.
 fn deg_trim(mdeg: i32) -> String {
@@ -308,8 +327,10 @@ impl Artwork {
         }
         self.select(&aperture.definition);
     }
+    /// One coordinate record at the board point `p`, written in the y-up frame.
     fn point(&mut self, p: Point, op: &str) {
-        writeln!(self.body, "X{}Y{}D{op}*", p[0], p[1]).unwrap();
+        let [x, y] = up(p);
+        writeln!(self.body, "X{x}Y{y}D{op}*").unwrap();
     }
     /// A filled copper region: `G36`, the contour as one `D02` move and `D01` draws, closed back
     /// onto its first point, then `G37`. No aperture takes part in a region.
@@ -441,10 +462,13 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         if !refs.insert(name) {
             return Err("duplicate board reference".into());
         }
-        let degrees = if i.rotation_mdeg % 1000 == 0 {
-            format!("{}", i.rotation_mdeg / 1000)
+        // The y-up frame's angle, which is the angle KiCad's own position file states for both
+        // faces: a back part keeps the turn KiCad stores for it.
+        let turn = export_turn(i.rotation_mdeg);
+        let degrees = if turn % 1000 == 0 {
+            format!("{}", turn / 1000)
         } else {
-            format!("{:.3}", f64::from(i.rotation_mdeg) / 1000.)
+            format!("{:.3}", f64::from(turn) / 1000.)
         };
         // The side column is the face the package body sits on, which is the occurrence's own
         // mirror: a land's face comes from its layer set instead, and the two agree because
@@ -455,14 +479,14 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
             csv(name),
             csv(&part.footprint),
             mm(i.board_at[0]),
-            mm(i.board_at[1]),
+            mm(up(i.board_at)[1]),
             degrees,
             if i.mirrored { "Bottom" } else { "Top" }
         )
         .unwrap();
         quantity.entry(i.part).or_default().push(name.into());
         for (&term, t) in &part.terminals {
-            let pin = field(&t.pin, 4)?;
+            let pin_name = field(&t.pin, 4)?;
             let s = d
                 .select(Pin {
                     instance: id,
@@ -479,34 +503,49 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
                 return Err("unsupported IPC pad dimensions".into());
             }
             // A slot is routed along its own centre line, wherever its offset puts it; a round
-            // hole is drilled at the land.
-            if let Hole::Slot { .. } = t.hole() {
+            // hole is drilled at its own centre, which a drill offset moves off the land.
+            let pin = Pin {
+                instance: id,
+                terminal: term,
+            };
+            let hole_at =
+                if t.hole().through() {
+                    Some(d.hole_at(pin).ok_or_else(|| {
+                        format!("pad {} has a hole outside the board frame", t.pad)
+                    })?)
+                } else {
+                    None
+                };
+            if t.hole().routed() {
                 let slot = crate::placed_slot(i, t)
                     .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
                 slots.entry(slot.width).or_default().insert(slot.ends);
-            } else if drill > 0 {
-                holes.entry(t.drill()).or_default().insert(p);
+            } else if let Some(at) = hole_at {
+                holes.entry(t.drill()).or_default().insert(at);
             }
             // An outlined land is written from its real board polygon about the flash point,
-            // so the aperture carries the placement transform the pad actually has.
+            // so the aperture carries the placement transform the pad actually has, in the
+            // artwork's y-up frame like everything else in it.
             let local: Vec<Point> = match land {
                 Land::Polygon { .. } => d
-                    .pad_outline(Pin {
-                        instance: id,
-                        terminal: term,
-                    })
+                    .pad_outline(pin)
                     .ok_or("invalid pad outline")?
                     .into_iter()
-                    .map(|v| [v[0] - p[0], v[1] - p[1]])
+                    .map(|v| up([v[0] - p[0], v[1] - p[1]]))
                     .collect(),
                 _ => Vec::new(),
             };
-            let definition = aperture(&land, &local, land_rotation(i, t.rotation_mdeg), &t.pad)?;
+            let definition = aperture(
+                &land,
+                &local,
+                export_turn(land_rotation(i, t.rotation_mdeg)),
+                &t.pad,
+            )?;
             let span = pad_span(layers, i, t);
             for layer in span.0..=span.1.min(bottom) {
                 let a = &mut cu[layer];
                 a.apply(&definition);
-                writeln!(a.body, "%TO.N,{net}*%\n%TO.P,{name},{pin}*%").unwrap();
+                writeln!(a.body, "%TO.N,{net}*%\n%TO.P,{name},{pin_name}*%").unwrap();
                 a.point(p, "03");
                 a.body.push_str("%TD*%\n");
             }
@@ -539,16 +578,26 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
                 "      ".into()
             };
             let op = if drill > 0 { "317" } else { "327" };
-            // `X` and `Y` are the land's own extent and `R` turns it, so `R` is the land's
-            // board orientation, by the one rule `land_rotation` states: the same quantity the
-            // aperture macros and the IPC-2581 pad primitive carry.
+            // `X` and `Y` are the land's own extent and `R` turns it, clockwise as the board is
+            // seen from above: KiCad 10.0.3 writes `R330` for a pad it turns 30°
+            // counter-clockwise, `R270` for 90° and `R300` for a back pad at 60°. On the board's
+            // y-down numbers that is the land's own orientation, `land_rotation`, unreversed.
             let rotation = (land_rotation(i, t.rotation_mdeg) / 1000) as u32;
+            // A round through hole is probed at its hole, which a drill offset moves off the
+            // land; a surface land at its own centre. KiCad states the drilled point too. A
+            // routed slot keeps the land's own point: the record cannot state a slot at all, so
+            // the release review refuses the board and names the pad (see the module notes).
+            let probe = up(if t.hole().routed() {
+                p
+            } else {
+                hole_at.unwrap_or(p)
+            });
             let (xdim, ydim) = if matches!(land, Land::Circle { .. }) {
                 (diam, 0)
             } else {
                 (micron(xd)?, micron(yd)?)
             };
-            writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",micron(p[0])?,micron(p[1])?).unwrap();
+            writeln!(ipc,"{op}{net:<14}   {name:<6}-{pin_name:<4} {hole}A{access:02}X{:+07}Y{:+07}X{xdim:04}Y{ydim:04}R{rotation:03} S0",micron(probe[0])?,micron(probe[1])?).unwrap();
         }
     }
     for (id, labels) in quantity {
@@ -652,7 +701,8 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     for (diam, pts) in &holes {
         writeln!(drill, "T{}", tools[diam]).unwrap();
         for p in pts {
-            writeln!(drill, "X{}Y{}", mm(p[0]), mm(p[1])).unwrap();
+            let [x, y] = up(*p);
+            writeln!(drill, "X{}Y{}", mm(x), mm(y)).unwrap();
         }
     }
     // The slots come last: `G00` puts the file in rout mode until a `G05`, and no drill hit
@@ -660,13 +710,14 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
     for (width, paths) in &slots {
         writeln!(drill, "T{}", tools[width]).unwrap();
         for [a, b] in paths {
+            let ([ax, ay], [bx, by]) = (up(*a), up(*b));
             writeln!(
                 drill,
                 "G00X{}Y{}\nM15\nG01X{}Y{}\nM16",
-                mm(a[0]),
-                mm(a[1]),
-                mm(b[0]),
-                mm(b[1])
+                mm(ax),
+                mm(ay),
+                mm(bx),
+                mm(by)
             )
             .unwrap();
         }
@@ -697,7 +748,7 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         )
         .unwrap();
     }
-    job.push_str("  ],\n  \"Dialect\": \"Gerber X2, metric XNC drills, IPC-D-356A test data, CSV lists\",\n  \"Coordinates\": \"Board top view, millimetres, counter-clockwise rotation, origin at the source origin\"\n}\n");
+    job.push_str("  ],\n  \"Dialect\": \"Gerber X2, metric XNC drills, IPC-D-356A test data, CSV lists\",\n  \"Coordinates\": \"Board top view, millimetres, y up (the board's y reversed), counter-clockwise rotation, origin at the source origin\"\n}\n");
     for (name, text) in [
         ("mask-top.gbr", tm.finish()),
         ("mask-bottom.gbr", bm.finish()),
@@ -710,7 +761,7 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         (
             "revision.txt",
             format!(
-                "Board revision {revision}\nTop view, mm, CCW rotation. Mask openings match lands. Vias tented. No paste, notes or silkscreen in this profile.\nStack: {}\n",
+                "Board revision {revision}\nTop view, mm, y up (the board's y reversed), CCW rotation. Mask openings match lands. Vias tented. No paste, notes or silkscreen in this profile.\nStack: {}\n",
                 layers.names.join(" ")
             ),
         ),
@@ -718,13 +769,6 @@ pub fn export_stack(doc: &Document, revision: u64, layers: &Layers) -> Result<Fi
         files.insert(name.into(), text);
     }
     Ok(files)
-}
-
-/// A board angle as the IPC-2581 document states it. That document reverses y, and reversing an
-/// axis reverses every turn, so an angle is written negated: a land at 90 degrees on the board is
-/// a land at 270 degrees in the document, as its position at (x, −y) requires.
-fn ipc2581_turn(board_mdeg: i32) -> i32 {
-    board_mdeg.checked_neg().unwrap_or(0).rem_euclid(360_000)
 }
 
 /// A placement's `rotation` as the IPC-2581 document states it, beside its `mirror`.
@@ -735,20 +779,100 @@ fn ipc2581_turn(board_mdeg: i32) -> i32 {
 /// mirrored package the other way round: it reflects y, then turns by θ. In this document, whose
 /// positions and package frames are all y-reversed, an unmirrored part is a turn of −θ, and a
 /// mirrored one is a turn of θ + 180° followed by the x mirror, because Mx·R(θ + 180°) =
-/// R(−θ)·My. So a mirrored part at 30 degrees states 210, neither 30 nor −30. KiCad's IPC-2581
-/// writer states the same rule for a flipped footprint, −θ − 180° in its own y-down frame.
+/// R(−θ)·My. So a mirrored part at 30 degrees states 210, neither 30 nor −30.
+///
+/// KiCad 10.0.3 does not follow that rule for a back part: it writes the angle it stores with
+/// `mirror="true"` (a back footprint stored at 30° is `rotation="30.0" mirror="true"`), which
+/// reproduces its own package pins only if the mirror reflects y **before** the turn. Its pads,
+/// holes and component locations agree with this document's; only the mirrored component's
+/// stated angle differs, by that convention.
 fn ipc2581_placement_turn(i: &Instance) -> i32 {
     if i.mirrored {
         (i.rotation_mdeg + 180_000).rem_euclid(360_000)
     } else {
-        ipc2581_turn(i.rotation_mdeg)
+        export_turn(i.rotation_mdeg)
     }
 }
 
-/// The same parts, holes and stack as one IPC-2581 revision C document. The export reverses y
-/// relative to the board frame: a top view at (x, y) mm is written at (x, −y) mm, and every angle
-/// is reversed with it (`ipc2581_turn`, `ipc2581_placement_turn`), so the document is one frame
-/// throughout and a reader rebuilds the board from it alone.
+/// The schema-valid name of the drill layer that spans copper layers `from` to `to`, counted
+/// from one.
+fn drill_layer(from: usize, to: usize) -> String {
+    format!("DRILL_{from}_{to}")
+}
+
+/// A land's shape as an IPC-2581 standard primitive, sized in its own frame: the pad's `Xform`
+/// turns it. An outlined land is a `Contour` of its board polygon about the pad's location,
+/// already turned, so it states no rotation of its own.
+fn ipc2581_feature(land: &Land, local: &[Point]) -> String {
+    match land {
+        Land::Circle { diameter } => format!("<Circle diameter=\"{}\"/>", mm_trim(*diameter)),
+        Land::Rect { size } => format!(
+            "<RectCenter width=\"{}\" height=\"{}\"/>",
+            mm_trim(size[0]),
+            mm_trim(size[1])
+        ),
+        Land::Oval { size } => format!(
+            "<Oval width=\"{}\" height=\"{}\"/>",
+            mm_trim(size[0]),
+            mm_trim(size[1])
+        ),
+        Land::RoundRect { size, radius } => format!(
+            "<RectRound width=\"{}\" height=\"{}\" radius=\"{}\" upperRight=\"true\" upperLeft=\"true\" lowerLeft=\"true\" lowerRight=\"true\"/>",
+            mm_trim(size[0]),
+            mm_trim(size[1]),
+            mm_trim(*radius)
+        ),
+        Land::Polygon { .. } => format!("<Contour>{}</Contour>", ipc2581_polygon(local)),
+    }
+}
+
+/// A closed polygon: `PolyBegin` at the first vertex, a `PolyStepSegment` to each of the others
+/// and one back to the first.
+fn ipc2581_polygon(points: &[Point]) -> String {
+    let mut text = String::from("<Polygon>");
+    for (k, p) in points.iter().chain(points.first()).enumerate() {
+        let tag = if k == 0 {
+            "PolyBegin"
+        } else {
+            "PolyStepSegment"
+        };
+        write!(
+            text,
+            "<{tag} x=\"{}\" y=\"{}\"/>",
+            mm_trim(p[0]),
+            mm_trim(p[1])
+        )
+        .unwrap();
+    }
+    text.push_str("</Polygon>");
+    text
+}
+
+/// The `Xform` a turned primitive takes, or nothing at all for an unturned one.
+fn ipc2581_xform(mdeg: i32) -> String {
+    if mdeg.rem_euclid(360_000) == 0 {
+        String::new()
+    } else {
+        format!(
+            "<Xform rotation=\"{}\"/>",
+            deg_trim(mdeg.rem_euclid(360_000))
+        )
+    }
+}
+
+/// The same parts, holes and stack as one IPC-2581 revision C document that validates against
+/// the published schema (`IPC-2581C.xsd`). The document states the board with y up: a board
+/// point at (x, y) mm is written at (x, −y) mm and every angle is reversed with it
+/// ([`export_turn`], `ipc2581_placement_turn`), so it is one frame throughout and a reader
+/// rebuilds the board from it alone.
+///
+/// Each copper layer is a `CONDUCTOR` layer whose order the `Stackup` states by `sequence`, and
+/// each distinct hole span is a `DRILL` layer whose `Span` names the copper it joins. A layer's
+/// copper is a `LayerFeature` of one `Set` per net: a pad is its location, the land's own
+/// primitive turned by an `Xform` and a `PinRef`; a track is a `Line` with its `LineDesc`; a
+/// filled region is a `Contour`. A hole is a `Hole` named `<reference>.<pin>`, and a slot the
+/// schema's `SlotCavity` of an `Oval`, turned with its part; vias are named `VIA<n>`. The
+/// history's dates are the epoch: the document is a pure function of the revision it names.
 pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<String> {
     if revision != doc.revision() {
         return Err("stale fabrication revision".into());
@@ -762,126 +886,218 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         stack_nm: 1_600_000,
         origin_nm: [0, 0],
     };
-    let at = |p: Point, side: Side| {
-        let [x, y, _] = to_assembly(&frame, p, side);
+    let at = |p: Point| {
+        let [x, y] = up(p);
         format!("x=\"{}\" y=\"{}\"", mm_trim(x), mm_trim(y))
     };
+    let count = layers.names.len();
+    let step = format!("board-{}", doc.id());
+    // Every hole and slot, by the copper span it joins, as the drill layer that states it.
+    struct Drilled {
+        net: String,
+        text: String,
+    }
+    let mut drilled: BTreeMap<(usize, usize), Vec<Drilled>> = BTreeMap::new();
+    for (&instance, i) in &d.instances {
+        for (&terminal, t) in &d.parts[&i.part].terminals {
+            if !t.hole().through() {
+                continue;
+            }
+            let pin = Pin { instance, terminal };
+            let net = d
+                .select(pin)
+                .and_then(|s| s.net)
+                .map(|n| d.nets[&n].name.clone())
+                .unwrap_or_default();
+            let span = pad_span(layers, i, t);
+            let name = xml(&format!("{}.{}", i.label, t.pin));
+            let text = if t.hole().routed() {
+                let slot = crate::placed_slot(i, t)
+                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
+                // The schema's SlotCavityType: a Location, an Xform and one feature. The Oval is
+                // as wide as the slot is long, so its long axis is the slot's, at the slot's
+                // board angle reversed with the document's y.
+                format!(
+                    "<SlotCavity name=\"{name}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\"><Location {}/><Xform rotation=\"{}\"/><Oval width=\"{}\" height=\"{}\"/></SlotCavity>",
+                    at(slot.centre),
+                    deg_trim(export_turn(slot.axis_mdeg)),
+                    mm_trim(slot.length),
+                    mm_trim(slot.width)
+                )
+            } else {
+                let centre = d
+                    .hole_at(pin)
+                    .ok_or_else(|| format!("pad {} has a hole outside the board frame", t.pad))?;
+                format!(
+                    "<Hole name=\"{name}\" diameter=\"{}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\" {}/>",
+                    mm_trim(t.drill()),
+                    at(centre)
+                )
+            };
+            drilled.entry(span).or_default().push(Drilled { net, text });
+        }
+    }
+    for (index, (&id, c)) in d.board.copper.iter().enumerate() {
+        if let Shape::Via { drill, .. } = &c.shape {
+            drilled
+                .entry(layers.span_of(id, &c.shape))
+                .or_default()
+                .push(Drilled {
+                    net: d.nets[&c.net].name.clone(),
+                    text: format!(
+                        "<Hole name=\"VIA{}\" diameter=\"{}\" platingStatus=\"VIA\" plusTol=\"0\" minusTol=\"0\" {}/>",
+                        index + 1,
+                        mm_trim(*drill),
+                        at(c.at)
+                    ),
+                });
+        }
+    }
+
     let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    text.push_str("<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\">\n");
     writeln!(
         text,
-        "<IPC-2581 xmlns=\"http://webstds.ipc.org/2581\" revision=\"C\">"
+        "  <Content roleRef=\"Owner\"><FunctionMode mode=\"FABRICATION\"/><StepRef name=\"{step}\"/>"
     )
     .unwrap();
+    for layer in &layers.names {
+        writeln!(text, "    <LayerRef name=\"{}\"/>", xml(layer)).unwrap();
+    }
+    for &(from, to) in drilled.keys() {
+        writeln!(
+            text,
+            "    <LayerRef name=\"{}\"/>",
+            drill_layer(from + 1, to + 1)
+        )
+        .unwrap();
+    }
+    text.push_str("    <BomRef name=\"assembly\"/>\n  </Content>\n");
+    text.push_str("  <LogisticHeader><Role id=\"Owner\" roleFunction=\"SENDER\"/><Enterprise id=\"Lince\" code=\"NONE\"/><Person name=\"Lince\" enterpriseRef=\"Lince\" roleRef=\"Owner\"/></LogisticHeader>\n");
     writeln!(
         text,
-        "  <Content><FunctionMode mode=\"FABRICATION\"/><StepRef name=\"board-{}\"/></Content>",
-        doc.id()
+        "  <HistoryRecord number=\"{revision}\" origination=\"1970-01-01T00:00:00Z\" software=\"Lince\" lastChange=\"1970-01-01T00:00:00Z\"><FileRevision fileRevisionId=\"{revision}\" comment=\"board revision {revision}\"><SoftwarePackage name=\"lince-ecad\" vendor=\"Lince\" revision=\"{}\"><Certification certificationStatus=\"SELFTEST\"/></SoftwarePackage></FileRevision></HistoryRecord>",
+        env!("CARGO_PKG_VERSION")
     )
     .unwrap();
-    writeln!(text, "  <Ecad name=\"board-{}\">", doc.id()).unwrap();
-    text.push_str("    <CadData>\n");
+    // The parts list, by part revision, with every reference it populates.
+    writeln!(
+        text,
+        "  <Bom name=\"assembly\"><BomHeader assembly=\"{step}\" revision=\"{revision}\"><StepRef name=\"{step}\"/></BomHeader>"
+    )
+    .unwrap();
+    let mut groups: BTreeMap<Id, Vec<&Instance>> = BTreeMap::new();
+    for i in d.instances.values() {
+        groups.entry(i.part).or_default().push(i);
+    }
+    let face_name = |i: &Instance| &layers.names[if i.mirrored { layers.bottom() } else { 0 }];
+    for (part, members) in &groups {
+        let p = &d.parts[part];
+        writeln!(
+            text,
+            "    <BomItem OEMDesignNumberRef=\"{}\" quantity=\"{}\" pinCount=\"{}\" category=\"ELECTRICAL\" description=\"{}\">",
+            xml(&format!("{} {} {}", p.library, p.symbol, p.version)),
+            members.len(),
+            p.terminals.len(),
+            xml(&p.footprint)
+        )
+        .unwrap();
+        for i in members {
+            writeln!(
+                text,
+                "      <RefDes name=\"{}\" populate=\"true\" layerRef=\"{}\"/>",
+                xml(&i.label),
+                xml(face_name(i))
+            )
+            .unwrap();
+        }
+        writeln!(
+            text,
+            "      <Characteristics category=\"ELECTRICAL\"><Textual definitionSource=\"Lince\" textualCharacteristicName=\"Footprint\" textualCharacteristicValue=\"{}\"/></Characteristics>\n    </BomItem>",
+            xml(&p.footprint)
+        )
+        .unwrap();
+    }
+    text.push_str("  </Bom>\n");
+    writeln!(text, "  <Ecad name=\"{step}\">").unwrap();
+    text.push_str("    <CadHeader units=\"MILLIMETER\"/>\n    <CadData>\n");
     for (index, layer) in layers.names.iter().enumerate() {
         let side = if index == 0 {
             "TOP"
-        } else if index + 1 == layers.names.len() {
+        } else if index + 1 == count {
             "BOTTOM"
         } else {
             "INTERNAL"
         };
         writeln!(
             text,
-            "      <Layer name=\"{}\" layerFunction=\"CONDUCTOR\" side=\"{side}\" sequence=\"{}\"/>",
-            xml(layer),
-            index + 1
+            "      <Layer name=\"{}\" layerFunction=\"CONDUCTOR\" side=\"{side}\" polarity=\"POSITIVE\"/>",
+            xml(layer)
+        )
+        .unwrap();
+    }
+    for &(from, to) in drilled.keys() {
+        writeln!(
+            text,
+            "      <Layer name=\"{}\" layerFunction=\"DRILL\" side=\"ALL\" polarity=\"POSITIVE\"><Span fromLayer=\"{}\" toLayer=\"{}\"/></Layer>",
+            drill_layer(from + 1, to + 1),
+            xml(&layers.names[from]),
+            xml(&layers.names[to])
         )
         .unwrap();
     }
     writeln!(
         text,
-        "      <Stackup overallThickness=\"{}\" whereMeasured=\"METAL\"/>",
+        "      <Stackup name=\"stack\" overallThickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\" whereMeasured=\"METAL\" stackupStatus=\"PROPOSED\"><StackupGroup name=\"copper\" thickness=\"{0}\" tolPlus=\"0\" tolMinus=\"0\">",
         mm_trim(frame.stack_nm)
     )
     .unwrap();
-    writeln!(text, "      <Step name=\"board-{}\">", doc.id()).unwrap();
-    // Placements. The side is the layer the body sits on; a mirrored package sits on the back.
-    for i in d.instances.values() {
-        let face = if i.mirrored { layers.bottom() } else { 0 };
+    for (index, layer) in layers.names.iter().enumerate() {
         writeln!(
             text,
-            "        <Component refDes=\"{}\" layerRef=\"{}\" packageRef=\"{}\" mirror=\"{}\" rotation=\"{}\"><Location {}/></Component>",
-            xml(&i.label),
-            xml(&layers.names[face]),
-            xml(&d.parts[&i.part].footprint),
-            i.mirrored,
-            deg_trim(ipc2581_placement_turn(i)),
-            at(i.board_at, if i.mirrored { Side::Bottom } else { Side::Top })
+            "        <StackupLayer layerOrGroupRef=\"{}\" thickness=\"0\" tolPlus=\"0\" tolMinus=\"0\" sequence=\"{}\"/>",
+            xml(layer),
+            index + 1
         )
         .unwrap();
     }
-    // Holes: plated component holes first, then vias, each with its span.
-    for (&instance, i) in &d.instances {
-        for (&terminal, t) in &d.parts[&i.part].terminals {
-            if !t.hole().through() {
-                continue;
-            }
-            let p = d
-                .select(Pin { instance, terminal })
-                .ok_or("invalid terminal")?
-                .board_at;
-            let span = pad_span(layers, i, t);
-            if let Hole::Slot { .. } = t.hole() {
-                let slot = crate::placed_slot(i, t)
-                    .ok_or_else(|| format!("pad {} has a slot outside the board frame", t.pad))?;
-                // The schema's SlotCavityType: a Location, an Xform and one feature. The Oval is
-                // as wide as the slot is long, so its long axis is the slot's, at the slot's
-                // board angle reversed with the document's y.
-                writeln!(
-                    text,
-                    "        <SlotCavity name=\"{}.{}\" platingStatus=\"PLATED\" plusTol=\"0\" minusTol=\"0\" refDes=\"{}\" pin=\"{}\" spanFrom=\"{}\" spanTo=\"{}\"><Location {}/><Xform rotation=\"{}\"/><Oval width=\"{}\" height=\"{}\"/></SlotCavity>",
-                    xml(&i.label),
-                    xml(&t.pin),
-                    xml(&i.label),
-                    xml(&t.pin),
-                    span.0 + 1,
-                    span.1 + 1,
-                    at(slot.centre, Side::Both),
-                    deg_trim(ipc2581_turn(slot.axis_mdeg)),
-                    mm_trim(slot.length),
-                    mm_trim(slot.width)
-                )
-                .unwrap();
-                continue;
-            }
-            writeln!(
-                text,
-                "        <Hole platingStatus=\"PLATED\" diameter=\"{}\" refDes=\"{}\" pin=\"{}\" spanFrom=\"{}\" spanTo=\"{}\" {}/>",
-                mm_trim(t.drill()),
-                xml(&i.label),
-                xml(&t.pin),
-                span.0 + 1,
-                span.1 + 1,
-                at(p, Side::Both)
-            )
-            .unwrap();
-        }
-    }
-    for (&id, c) in &d.board.copper {
-        if let Shape::Via { drill, .. } = &c.shape {
-            let span = layers.span_of(id, &c.shape);
-            writeln!(
-                text,
-                "        <Hole platingStatus=\"VIA\" diameter=\"{}\" spanFrom=\"{}\" spanTo=\"{}\" {}/>",
-                mm_trim(*drill),
-                span.0 + 1,
-                span.1 + 1,
-                at(c.at, Side::Both)
-            )
-            .unwrap();
-        }
+    text.push_str("      </StackupGroup></Stackup>\n");
+    writeln!(text, "      <Step name=\"{step}\" type=\"BOARD\">").unwrap();
+    text.push_str("        <Datum x=\"0\" y=\"0\"/>\n");
+    let [x0, y0] = d.board.min;
+    let [x1, y1] = d.board.max;
+    writeln!(
+        text,
+        "        <Profile>{}</Profile>",
+        ipc2581_polygon(&[up([x0, y0]), up([x1, y0]), up([x1, y1]), up([x0, y1])])
+    )
+    .unwrap();
+    // Placements. The side is the layer the body sits on; a mirrored package sits on the back.
+    for i in d.instances.values() {
+        let part = &d.parts[&i.part];
+        let mount = if part.terminals.values().any(|t| t.hole().through()) {
+            "THMT"
+        } else {
+            "SMT"
+        };
+        let turn = ipc2581_placement_turn(i);
+        let xform = if i.mirrored {
+            format!("<Xform rotation=\"{}\" mirror=\"true\"/>", deg_trim(turn))
+        } else {
+            ipc2581_xform(turn)
+        };
+        writeln!(
+            text,
+            "        <Component refDes=\"{}\" part=\"{}\" layerRef=\"{}\" mountType=\"{mount}\">{xform}<Location {}/></Component>",
+            xml(&i.label),
+            xml(&format!("{} {} {}", part.library, part.symbol, part.version)),
+            xml(face_name(i)),
+            at(i.board_at)
+        )
+        .unwrap();
     }
     // Layer features: the real copper, per layer, grouped by the net each piece declares.
     for (index, layer) in layers.names.iter().enumerate() {
-        writeln!(text, "        <LayerFeature layerRef=\"{}\">", xml(layer)).unwrap();
         let mut sets: BTreeMap<&str, String> = BTreeMap::new();
         for (&instance, i) in &d.instances {
             for (&terminal, t) in &d.parts[&i.part].terminals {
@@ -889,27 +1105,35 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                 if index < span.0 || index > span.1 {
                     continue;
                 }
-                let s = d
-                    .select(Pin { instance, terminal })
-                    .ok_or("invalid terminal")?;
+                let pin = Pin { instance, terminal };
+                let s = d.select(pin).ok_or("invalid terminal")?;
                 let net = s.net.map(|n| d.nets[&n].name.as_str()).unwrap_or("N/C");
                 let land = t.land();
-                // `sizeX` and `sizeY` are the primitive's own axis-aligned extent and
-                // `rotation` turns it, so the angle stated here is the land's orientation on
-                // the board — the placement's turn with the land's own, the land's own
-                // reversed where the package is mirrored — and never the land's angle inside
-                // its footprint, which says nothing about where the copper actually points.
-                // It is reversed with the document's y, as the pad's position is. The land's
-                // shape is symmetric about its own axes, so no mirror is stated for it.
-                let [w, h] = land.extent();
-                let body = sets.entry(net).or_default();
+                // The primitive is the land's own axis-aligned shape and the `Xform` turns it,
+                // so the angle stated here is the land's orientation on the board — the
+                // placement's turn with the land's own, the land's own reversed where the package
+                // is mirrored — reversed with the document's y as the pad's position is. The
+                // land's shape is symmetric about its own axes, so no mirror is stated for it. An
+                // outlined land is written as its board polygon instead, already turned.
+                let (feature, turn) = match land {
+                    Land::Polygon { .. } => {
+                        let outline = d.pad_outline(pin).ok_or("invalid pad outline")?;
+                        let local: Vec<Point> = outline
+                            .iter()
+                            .map(|v| up([v[0] - s.board_at[0], v[1] - s.board_at[1]]))
+                            .collect();
+                        (ipc2581_feature(&land, &local), 0)
+                    }
+                    _ => (
+                        ipc2581_feature(&land, &[]),
+                        export_turn(land_rotation(i, t.rotation_mdeg)),
+                    ),
+                };
                 writeln!(
-                    body,
-                    "            <Pad><Location {}/><StandardPrimitive sizeX=\"{}\" sizeY=\"{}\" rotation=\"{}\"/><PinRef componentRef=\"{}\" pin=\"{}\"/></Pad>",
-                    at(s.board_at, Side::Both),
-                    mm_trim(w),
-                    mm_trim(h),
-                    deg_trim(ipc2581_turn(land_rotation(i, t.rotation_mdeg))),
+                    sets.entry(net).or_default(),
+                    "            <Pad>{}<Location {}/>{feature}<PinRef componentRef=\"{}\" pin=\"{}\"/></Pad>",
+                    ipc2581_xform(turn),
+                    at(s.board_at),
                     xml(&i.label),
                     xml(&t.pin)
                 )
@@ -921,15 +1145,14 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
             if index < span.0 || index > span.1 {
                 continue;
             }
-            let net = d.nets[&c.net].name.as_str();
-            let body = sets.entry(net).or_default();
+            let body = sets.entry(d.nets[&c.net].name.as_str()).or_default();
             match &c.shape {
                 Shape::Track { end, width, .. } => {
-                    let [sx, sy, _] = to_assembly(&frame, c.at, Side::Both);
-                    let [ex, ey, _] = to_assembly(&frame, *end, Side::Both);
+                    let [sx, sy] = up(c.at);
+                    let [ex, ey] = up(*end);
                     writeln!(
                         body,
-                        "            <Features><Line startX=\"{}\" startY=\"{}\" endX=\"{}\" endY=\"{}\" width=\"{}\"/></Features>",
+                        "            <Features><Line startX=\"{}\" startY=\"{}\" endX=\"{}\" endY=\"{}\"><LineDesc lineEnd=\"ROUND\" lineWidth=\"{}\"/></Line></Features>",
                         mm_trim(sx),
                         mm_trim(sy),
                         mm_trim(ex),
@@ -940,33 +1163,29 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
                 }
                 Shape::Via { diameter, .. } => writeln!(
                     body,
-                    "            <Pad><Location {}/><StandardPrimitive sizeX=\"{}\" sizeY=\"{}\" rotation=\"0\"/></Pad>",
-                    at(c.at, Side::Both),
-                    mm_trim(*diameter),
+                    "            <Pad><Location {}/><Circle diameter=\"{}\"/></Pad>",
+                    at(c.at),
                     mm_trim(*diameter)
                 )
                 .unwrap(),
                 Shape::Region { outline, .. } => {
-                    let mut points = String::new();
-                    for p in outline {
-                        let [px, py, _] =
-                            to_assembly(&frame, [c.at[0] + p[0], c.at[1] + p[1]], Side::Both);
-                        write!(
-                            points,
-                            "<PolyStepSegment x=\"{}\" y=\"{}\"/>",
-                            mm_trim(px),
-                            mm_trim(py)
-                        )
-                        .unwrap();
-                    }
+                    let points: Vec<Point> = outline
+                        .iter()
+                        .map(|p| up([c.at[0] + p[0], c.at[1] + p[1]]))
+                        .collect();
                     writeln!(
                         body,
-                        "            <Features><Polygon>{points}</Polygon></Features>"
+                        "            <Features><Contour>{}</Contour></Features>",
+                        ipc2581_polygon(&points)
                     )
                     .unwrap();
                 }
             }
         }
+        if sets.is_empty() {
+            continue;
+        }
+        writeln!(text, "        <LayerFeature layerRef=\"{}\">", xml(layer)).unwrap();
         for (net, body) in sets {
             writeln!(text, "          <Set net=\"{}\">", xml(net)).unwrap();
             text.push_str(&body);
@@ -974,34 +1193,35 @@ pub fn export_ipc2581(doc: &Document, revision: u64, layers: &Layers) -> Result<
         }
         text.push_str("        </LayerFeature>\n");
     }
-    text.push_str("      </Step>\n    </CadData>\n  </Ecad>\n");
-    // The parts list, by part revision, with every reference it populates.
-    text.push_str("  <Bom name=\"assembly\">\n");
-    let mut groups: BTreeMap<Id, Vec<&str>> = BTreeMap::new();
-    for i in d.instances.values() {
-        groups.entry(i.part).or_default().push(i.label.as_str());
-    }
-    for (part, labels) in groups {
-        let p = &d.parts[&part];
+    // Holes, by the drill layer of the span each one joins, grouped by net.
+    for (&(from, to), holes) in &drilled {
         writeln!(
             text,
-            "    <BomItem OEMDesignNumberRef=\"{}\" quantity=\"{}\" category=\"ELECTRICAL\">",
-            xml(&format!("{} {} {}", p.library, p.symbol, p.version)),
-            labels.len()
+            "        <LayerFeature layerRef=\"{}\">",
+            drill_layer(from + 1, to + 1)
         )
         .unwrap();
-        for label in labels {
+        let mut sets: BTreeMap<&str, String> = BTreeMap::new();
+        for h in holes {
             writeln!(
-                text,
-                "      <RefDes name=\"{}\" packageRef=\"{}\" populate=\"true\"/>",
-                xml(label),
-                xml(&p.footprint)
+                sets.entry(h.net.as_str()).or_default(),
+                "            {}",
+                h.text
             )
             .unwrap();
         }
-        text.push_str("    </BomItem>\n");
+        for (net, body) in sets {
+            if net.is_empty() {
+                text.push_str("          <Set>\n");
+            } else {
+                writeln!(text, "          <Set net=\"{}\">", xml(net)).unwrap();
+            }
+            text.push_str(&body);
+            text.push_str("          </Set>\n");
+        }
+        text.push_str("        </LayerFeature>\n");
     }
-    text.push_str("  </Bom>\n</IPC-2581>\n");
+    text.push_str("      </Step>\n    </CadData>\n  </Ecad>\n</IPC-2581>\n");
     if text.len() > 16 * 1024 * 1024 {
         return Err("IPC-2581 delivery exceeds the publication budget".into());
     }

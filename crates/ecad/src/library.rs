@@ -484,6 +484,10 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
         return refuse("the pad names no copper layer");
     }
     let drill = pad.maybe("drill");
+    // `(drill … (offset ox oy))` moves the copper, not the hole: KiCad drills at the pad's
+    // `(at …)` and flashes the land there plus the offset turned with the pad. A terminal places
+    // its land and states its hole relative to the land, so the hole sits at the offset negated.
+    let mut copper_offset = [0, 0];
     let hole = match drill {
         None => Hole::None,
         Some(d) => {
@@ -491,10 +495,12 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
                 None => [0, 0],
                 Some(o) => [nm(o.get(1)?)?, nm(o.get(2)?)?],
             };
+            copper_offset = offset;
+            let back = [-offset[0], -offset[1]];
             if d.get(1)? == "oval" {
                 Hole::Slot {
                     size: [nm(d.get(2)?)?, nm(d.get(3)?)?],
-                    offset,
+                    offset: back,
                 }
             } else if offset == [0, 0] {
                 Hole::Round {
@@ -505,7 +511,7 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
                 let diameter = nm(d.get(1)?)?;
                 Hole::Slot {
                     size: [diameter, diameter],
-                    offset,
+                    offset: back,
                 }
             }
         }
@@ -532,13 +538,24 @@ fn pad_geometry(pad: &S, name: &str, at: &str) -> Result<PadGeometry> {
         }
     }
     let position = pad.child("at")?;
-    let rotation_mdeg = match position.list().get(3).and_then(S::atom) {
+    let kicad_mdeg = match position.list().get(3).and_then(S::atom) {
         None => 0,
         Some(angle) => mdeg(angle)?,
     };
+    // KiCad turns a pad counter-clockwise as the footprint is seen from above, which on its
+    // y-down numbers is `crate::kicad::rotate`; a land turns the other way on the same numbers
+    // (`crate::turn`), so the land's own angle is the KiCad angle negated.
+    let at = [nm(position.get(1)?)?, nm(position.get(2)?)?];
+    let moved = crate::kicad::rotate(copper_offset, kicad_mdeg);
     Ok(PadGeometry {
-        offset: [nm(position.get(1)?)?, nm(position.get(2)?)?],
-        rotation_mdeg,
+        offset: [
+            at[0].checked_add(moved[0]).ok_or("pad offset overflow")?,
+            at[1].checked_add(moved[1]).ok_or("pad offset overflow")?,
+        ],
+        rotation_mdeg: kicad_mdeg
+            .checked_neg()
+            .ok_or("rotation overflow")?
+            .rem_euclid(360_000),
         land,
         hole,
         layers: set,

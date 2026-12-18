@@ -254,6 +254,11 @@ pub struct Definition {
     #[serde(default)]
     pub tables: BTreeMap<String, Table>,
     pub elements: Vec<ElementSpec>,
+    /// The stateful trigger declared beside the primitives, when the model has one
+    /// ([`crate::trigger`]). It is never an entry of [`REGISTRY`]: hysteresis is state, and
+    /// a list of passive elements cannot encode it.
+    #[serde(default)]
+    pub trigger: Option<crate::trigger::Spec>,
     pub analyses: Vec<Analysis>,
     /// The declared validity limits, such as `{"taper":"linear"}`. They are
     /// recorded for the Inspector, not interpreted here.
@@ -478,7 +483,7 @@ impl Scan<'_> {
 }
 
 /// A port, node, element or input identifier.
-fn name(text: &str) -> bool {
+pub(crate) fn name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_NAME_BYTES
         && text
@@ -541,9 +546,9 @@ impl Definition {
                 found: self.elements.len(),
             });
         }
-        if self.ports.is_empty() || self.elements.is_empty() {
+        if self.ports.is_empty() || (self.elements.is_empty() && self.trigger.is_none()) {
             return Err(Error::Schema(
-                "a model declares at least one external port and one element".into(),
+                "a model declares at least one external port and one element or a trigger".into(),
             ));
         }
         let mut nodes = BTreeSet::new();
@@ -638,6 +643,12 @@ impl Definition {
                 }
             }
             self.inspect(spec, &context)?;
+        }
+        if let Some(trigger) = &self.trigger {
+            if !ids.insert(trigger.id.clone()) {
+                return Err(Error::DuplicateId(format!("trigger: {}", trigger.id)));
+            }
+            trigger.check(&nodes)?;
         }
         Ok(())
     }

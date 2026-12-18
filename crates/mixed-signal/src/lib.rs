@@ -9,6 +9,7 @@ pub mod i2c_fixture;
 pub mod mapped;
 mod stepping;
 pub mod subcircuit;
+pub mod trigger;
 mod vcd;
 
 use lince_kernel::agenda::{Agenda, Job};

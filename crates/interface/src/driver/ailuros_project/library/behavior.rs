@@ -13,6 +13,14 @@
 //!   voltage of 25 mV, its optical output, breakdown and self-heating declared unmodeled
 //!   (Behavior, `diode_curve`).
 //!
+//! - **Schmitt trigger**: ports `VCC`, `RET`, `SENSE`, `Q`, no primitive at all: the blinking
+//!   lamp's trigger as the separate mixed-signal capability of [`lince_mixed_signal::trigger`],
+//!   declared in the model's own `trigger` entry beside the (empty) electrical primitives. The
+//!   typed `Model value` says how its input is read: `continuous` for a crossing the solver
+//!   locates, or a sampling period such as `1 ms` for a sampled input; the two write different
+//!   model files. Its state, threshold order, drive and supply behavior are shown in words before
+//!   anything is kept, and its light is the synthetic LED read as a current indicator.
+//!
 //! **A two-port model shows its response before it is kept.** [`describe`] holds −0.10, 0 and
 //! +0.10 V across the two ports and states the current the native solver finds entering the
 //! first ([`lince_mixed_signal::behavior::curve`]).
@@ -25,6 +33,7 @@
 
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};
 use lince_mixed_signal::behavior::{self, Definition, Limits};
+use lince_mixed_signal::trigger::{self, Input};
 use serde_json::json;
 
 /// What a component's behavior is a model of.
@@ -37,6 +46,9 @@ pub(crate) enum Family {
     /// The native junction diode `I = Is × (exp(V / Vt) − 1)`, from anode to cathode, of a
     /// typed saturation current and a thermal voltage of 25 mV.
     Diode,
+    /// The blinking lamp's inverting Schmitt trigger: a stateful mixed-signal capability, not a
+    /// primitive, its input read as a continuous crossing or sampled at a typed period.
+    Trigger,
 }
 
 impl Family {
@@ -48,9 +60,10 @@ impl Family {
                 Ok(Family::Potentiometer)
             }
             "diode" => Ok(Family::Diode),
+            "schmitt trigger" | "inverting schmitt trigger" | "trigger" => Ok(Family::Trigger),
             other => Err(format!(
                 "Component family {other:?} has no behavior here; use Resistor, Linear \
-                 potentiometer or Diode"
+                 potentiometer, Diode or Schmitt trigger"
             )),
         }
     }
@@ -61,6 +74,7 @@ impl Family {
             Family::Resistor => &["A", "B"],
             Family::Potentiometer => &["VIN", "SENSE", "RET"],
             Family::Diode => &["A", "K"],
+            Family::Trigger => &trigger::BLINK_PORTS,
         }
     }
 
@@ -70,8 +84,36 @@ impl Family {
             Family::Resistor => ("Ω", "resistance"),
             Family::Potentiometer => ("Ω", "track resistance"),
             Family::Diode => ("A", "saturation current"),
+            Family::Trigger => ("s", "sampling period"),
         }
     }
+}
+
+/// How a trigger's input is read, from the typed `Model value`: `continuous` for a crossing the
+/// solver locates, or a sampling period in seconds such as `1 ms`.
+fn trigger_input(value: &str) -> Result<Input, String> {
+    let text = value.trim();
+    if matches!(
+        text.to_ascii_lowercase().as_str(),
+        "continuous" | "continuous crossing"
+    ) {
+        return Ok(Input::Continuous);
+    }
+    let quantity = super::super::bench::parse(text).map_err(|e| {
+        format!("{e}; a trigger's input is \"continuous\" or a sampling period such as 1 ms")
+    })?;
+    if quantity.unit != "s" {
+        return Err(format!(
+            "{}: a trigger's input is \"continuous\" or a sampling period in seconds, not {}",
+            quantity.text, quantity.unit
+        ));
+    }
+    if !(quantity.value.is_finite() && quantity.value > 0.) {
+        return Err(format!("{}: a sampling period is above zero", quantity.text));
+    }
+    Ok(Input::Sampled {
+        period_seconds: quantity.value,
+    })
 }
 
 /// The thermal voltage of the diode family: the synthetic 25 mV of Behavior's `diode_curve`.
@@ -100,20 +142,30 @@ fn slug(ohms: f64) -> String {
 /// with another unit, a non-positive value, an evaluator this installation does not run, or a
 /// document the reader refuses is refused by name, and nothing is kept.
 pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Authored, String> {
-    let quantity = super::super::bench::parse(value)?;
-    let (unit, what) = family.value();
-    if quantity.unit != unit {
-        return Err(format!(
-            "{}: a {what} is given in {}, not {}",
-            quantity.text,
-            if unit == "Ω" { "ohms" } else { "amperes" },
-            quantity.unit
-        ));
-    }
-    let ohms = quantity.value;
-    if !(ohms.is_finite() && ohms > 0.) {
-        return Err(format!("{}: a {what} is above zero", quantity.text));
-    }
+    // A trigger's value is how its input is read; every other family's is a positive quantity.
+    let input = match family {
+        Family::Trigger => Some(trigger_input(value)?),
+        _ => None,
+    };
+    let ohms = match input {
+        Some(_) => 0.,
+        None => {
+            let quantity = super::super::bench::parse(value)?;
+            let (unit, what) = family.value();
+            if quantity.unit != unit {
+                return Err(format!(
+                    "{}: a {what} is given in {}, not {}",
+                    quantity.text,
+                    if unit == "Ω" { "ohms" } else { "amperes" },
+                    quantity.unit
+                ));
+            }
+            if !(quantity.value.is_finite() && quantity.value > 0.) {
+                return Err(format!("{}: a {what} is above zero", quantity.text));
+            }
+            quantity.value
+        }
+    };
     behavior::admit(behavior::SCHEMA, evaluator.trim()).map_err(|e| {
         format!(
             "Evaluator {:?}: {e}; this installation runs {}",
@@ -191,6 +243,27 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 "limits": {"thermal_volts": format!("{THERMAL_VOLTS} V, not a temperature"),
                            "optical": "unmodeled", "breakdown": "unmodeled",
                            "self_heating": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Trigger => {
+            let input = input.unwrap_or(Input::Continuous);
+            let id = trigger::blink_definition(input).id;
+            let declared = serde_json::to_value(trigger::blink(input)).map_err(|e| e.to_string())?;
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": trigger::KIND,
+                "evaluator": evaluator.trim(),
+                "ports": Family::Trigger.ports(),
+                "elements": [],
+                "trigger": declared,
+                "analyses": ["transient"],
+                "limits": {"drive": "ideal rails, driver losses unmodeled",
+                           "supply": "aging unmodeled",
+                           "light": "current indicator only, no luminous flux"},
                 "provenance": provenance,
             });
             (id, document)
@@ -277,13 +350,21 @@ pub(crate) fn describe(authored: &Authored) -> String {
         } else {
             controls.join(", ")
         },
-        d.elements
-            .iter()
-            .map(|e| format!("{} {} {}", e.id, e.kind, e.pins.join("–")))
-            .collect::<Vec<_>>()
-            .join(", "),
+        if d.elements.is_empty() {
+            "none".to_owned()
+        } else {
+            d.elements
+                .iter()
+                .map(|e| format!("{} {} {}", e.id, e.kind, e.pins.join("–")))
+                .collect::<Vec<_>>()
+                .join(", ")
+        },
         response(d)
-    )
+    ) + &d
+        .trigger
+        .as_ref()
+        .map(|t| format!(" · {}", t.describe()))
+        .unwrap_or_default()
 }
 
 /// A two-port model's response to [`STIMULUS`], solved by the native solver at its defaults:
@@ -470,5 +551,59 @@ mod tests {
         assert!(reversed.contains("port 0 is \"A\""), "{reversed}");
         let ohms = author(family, "1 kΩ", behavior::EVALUATORS[0]).expect_err("not amperes");
         assert!(ohms.contains("in amperes"), "{ohms}");
+    }
+
+    /// The lamp's trigger is authored apart from the primitives, and the editor tells a sampled
+    /// input from a continuous crossing: two model files, each read back with its own input, each
+    /// stating its state, threshold order, drive and supply. A resistance is no input mode, and a
+    /// map with SENSE and Q swapped is refused by name.
+    #[test]
+    fn a_trigger_behavior_tells_a_sampled_input_from_a_continuous_crossing() {
+        let evaluator = behavior::EVALUATORS[0];
+        let family = Family::parse("Schmitt trigger").expect("a trigger family");
+        let continuous = author(family, "continuous", evaluator).expect("authored");
+        let sampled = author(family, "1 ms", evaluator).expect("authored");
+        assert_ne!(continuous.file, sampled.file, "two models, two files");
+        for authored in [&continuous, &sampled] {
+            assert!(authored.definition.elements.is_empty(), "no primitive encodes it");
+            assert_eq!(authored.definition.ports, ["VCC", "RET", "SENSE", "Q"]);
+        }
+        let read = |a: &Authored| a.definition.trigger.clone().expect("a trigger entry");
+        assert_eq!(read(&continuous).input, Input::Continuous);
+        assert_eq!(read(&continuous).period_ns(), None);
+        assert_eq!(read(&sampled).period_ns(), Some(1_000_000));
+
+        let (shown, other) = (describe(&continuous), describe(&sampled));
+        assert!(shown.contains("continuous crossing: the solver locates"), "{shown}");
+        assert!(!shown.contains("sampled input"), "{shown}");
+        assert!(other.contains("sampled input: SENSE is read every 1 ms"), "{other}");
+        assert!(!other.contains("continuous crossing"), "{other}");
+        for said in [&shown, &other] {
+            for stated in [
+                "elements: none",
+                "trigger trigger schmitt/1 inverting",
+                "state: Q starts high",
+                "kept between",
+                "threshold order: falling",
+                "drive: ideal rails, Q at VCC while high and at RET while low",
+                "the output current drawn from VCC once",
+                "supply: powered from 4.5 V across VCC–RET; below it Q held at the return and \
+                 no logic level",
+                "indicator: the synthetic LED, lit above 5 mA",
+            ] {
+                assert!(said.contains(stated), "{stated:?} in {said}");
+            }
+        }
+
+        let ohms = author(family, "2 kΩ", evaluator).expect_err("no input mode");
+        assert!(ohms.contains("not Ω"), "{ohms}");
+        let draft = drawn(
+            "U_Schmitt",
+            "U",
+            &[("1", "VCC"), ("2", "RET"), ("3", "SENSE"), ("4", "Q")],
+        );
+        link(&continuous, &draft, "1=VCC,2=RET,3=SENSE,4=Q").expect("in declared order");
+        let swapped = link(&continuous, &draft, "1=VCC,2=RET,3=Q,4=SENSE").expect_err("swapped");
+        assert!(swapped.contains("port 2 is \"SENSE\""), "{swapped}");
     }
 }

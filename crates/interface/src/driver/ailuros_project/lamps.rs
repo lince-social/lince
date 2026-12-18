@@ -4,8 +4,12 @@
 //! **A copy is one lamp.** Each copy the room places owns one [`Lamp`]. While it runs **in
 //! detail** the native solver integrates its circuit — an inverting Schmitt trigger whose feedback
 //! through R1 and C1 makes the oscillation — and its light changes when the capacitor crosses a
-//! threshold: nothing but the circuit decides when. While it runs **timed** it is one armed timer
-//! on [`Agenda`]: an edge is processed only when it is due, and between deadlines nothing runs.
+//! threshold: nothing but the circuit decides when. The trigger is the mixed-signal capability of
+//! [`lince_mixed_signal::trigger`], expanded from its own `ailuros.behavior/1` definition and
+//! supplied by the lamp's 5 V battery, so the battery's demand is the trigger's output current
+//! counted once; the light is the synthetic LED read as a current indicator. While it runs
+//! **timed** it is one armed timer on [`Agenda`]: an edge is processed only when it is due, and
+//! between deadlines nothing runs.
 //! `Active solvers` is the number of copies in detail, and `Edge count` the number of light
 //! changes the copies actually emitted — the initial display and the frames drawn are not changes.
 //!
@@ -21,7 +25,9 @@ use std::sync::Arc;
 use lince_content::reactive::RtExt;
 use lince_content::world::World;
 use lince_kernel::agenda::{Agenda, Job};
-use lince_network_solver::{Element, Group, Model, Monitor, groups};
+use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
+use lince_mixed_signal::trigger::{self, Cause, Input, Level, Trigger};
+use lince_network_solver::{Element, Group, Model, groups};
 use lince_wire::stepping::Stamp;
 
 use super::Shared;
@@ -32,7 +38,10 @@ const Q: u64 = 1;
 const SENSE: u64 = 2;
 const ANODE: u64 = 3;
 const RET: u64 = 0;
-const DRIVER: u64 = 0;
+/// The battery's positive terminal, the trigger's supply.
+const VCC: u64 = 4;
+/// The 5 V battery from VCC to RET.
+const BATTERY: u64 = 0;
 const R1: u64 = 1;
 const C1: u64 = 2;
 const R2: u64 = 3;
@@ -73,16 +82,29 @@ impl Circuit {
         self.tau_ns() * std::f64::consts::LN_2
     }
 
-    /// The solved circuit with the capacitor at `sense` volts and Q `high`.
-    fn group(&self, sense: f64, high: bool, authority: u64) -> Result<Group, String> {
-        let parts = [
+    /// The solved circuit with the capacitor at `sense` volts and Q `high`, and its trigger
+    /// attached.
+    fn group(&self, sense: f64, high: bool, authority: u64) -> Result<(Group, Trigger), String> {
+        let definition = trigger::blink_definition(Input::Continuous);
+        let key = OccurrenceKey {
+            occurrence: "lamp".to_owned(),
+            ports: vec![VCC, RET, SENSE, Q],
+            first_private_node: VCC + 1,
+            first_element: LED + 1,
+        };
+        let expansion = definition
+            .expand(&key, &Inputs::new(&definition, 1, Analysis::Transient))
+            .map_err(|e| format!("the lamp's trigger does not expand: {e}"))?;
+        let bound = expansion
+            .trigger
+            .clone()
+            .ok_or_else(|| "the lamp's trigger did not expand".to_owned())?;
+        let mut parts = vec![
             Element {
-                id: DRIVER,
-                a: Q,
+                id: BATTERY,
+                a: VCC,
                 b: RET,
-                model: Model::Voltage {
-                    volts: if high { RAIL } else { 0. },
-                },
+                model: Model::Voltage { volts: RAIL },
             },
             Element {
                 id: R1,
@@ -113,17 +135,19 @@ impl Circuit {
                 id: LED,
                 a: ANODE,
                 b: RET,
-                model: Model::Diode {
-                    saturation_amps: 0.01 / (20_f64.exp() - 1.),
-                    thermal_volts: 0.10,
-                },
+                model: trigger::led(),
             },
         ];
-        groups(authority, 1, &parts, &[RET])
+        parts.extend(expansion.elements);
+        let mut group = groups(authority, 1, &parts, &[RET])
             .map_err(|e| format!("the lamp circuit does not solve: {e:?}"))?
             .into_iter()
             .next()
-            .ok_or_else(|| "the lamp circuit has no group".to_owned())
+            .ok_or_else(|| "the lamp circuit has no group".to_owned())?;
+        let level = if high { Level::High } else { Level::Low };
+        let trigger = Trigger::resume(bound, &mut group, level)
+            .map_err(|e| format!("the lamp's trigger cannot drive: {e:?}"))?;
+        Ok((group, trigger))
     }
 
     /// The time left in the current half-cycle when the capacitor is at `sense` volts, ns.
@@ -149,11 +173,11 @@ impl Circuit {
 
 /// What runs a lamp now.
 enum Behavior {
-    /// The circuit, solved: its group, whether Q is high, and the program instant the group's own
-    /// time zero stands for.
+    /// The circuit, solved: its group, its trigger, and the program instant the group's own time
+    /// zero stands for.
     Detailed {
         group: Box<Group>,
-        high: bool,
+        trigger: Box<Trigger>,
         origin_ns: u64,
     },
     /// The timed light: the instant of its next edge and the agenda generation that edge carries.
@@ -163,7 +187,8 @@ enum Behavior {
 /// One copy's lamp.
 struct Lamp {
     behavior: Behavior,
-    /// Whether the light is on: the LED conducts above 5 mA exactly while Q is high.
+    /// Whether the light is on: in detail, the LED read as a current indicator (lit above 5 mA,
+    /// [`trigger::lit`]); timed, the timer's own state.
     on: bool,
     /// Light changes this lamp emitted.
     edges: u32,
@@ -204,11 +229,11 @@ impl Lamps {
     /// A new lamp in detail at `now`: Q high and the capacitor at 5/3 V, so it begins on.
     pub(crate) fn add(&mut self, now: u64) -> Result<usize, String> {
         let index = self.lamps.len();
-        let group = self.circuit.group(LOWER, true, 13 + index as u64)?;
+        let (group, trigger) = self.circuit.group(LOWER, true, 13 + index as u64)?;
         self.lamps.push(Lamp {
             behavior: Behavior::Detailed {
                 group: Box::new(group),
-                high: true,
+                trigger: Box::new(trigger),
                 origin_ns: now,
             },
             on: true,
@@ -322,11 +347,11 @@ impl Lamps {
         }
     }
 
-    /// The battery's demand of a lamp in detail, amperes: the driver is the only high-side path,
-    /// so R1's current is counted once beside the LED's.
+    /// The battery's demand of a lamp in detail, amperes: the trigger's supply is the only
+    /// high-side path, so R1's current is counted once beside the LED's.
     pub(crate) fn supply_amps(&self, index: usize) -> Option<f64> {
         match &self.lamps.get(index)?.behavior {
-            Behavior::Detailed { group, .. } => group.amps(DRIVER).ok().map(f64::abs),
+            Behavior::Detailed { group, .. } => group.amps(BATTERY).ok().map(f64::abs),
             Behavior::Timed { .. } => None,
         }
     }
@@ -343,7 +368,7 @@ impl Lamps {
             .ok_or_else(|| format!("there is no lamp copy {}", index + 1))?;
         match &lamp.behavior {
             Behavior::Detailed { group, .. } => group
-                .amps(DRIVER)
+                .amps(BATTERY)
                 .map(f64::abs)
                 .map_err(|e| format!("the lamp circuit cannot be read: {e:?}")),
             Behavior::Timed { .. } => Err(format!(
@@ -412,41 +437,34 @@ impl Lamps {
         for lamp in &mut self.lamps {
             let Behavior::Detailed {
                 group,
-                high,
+                trigger,
                 origin_ns,
             } = &mut lamp.behavior
             else {
                 continue;
             };
             let target = now.saturating_sub(*origin_ns);
-            while group.time_ns() < target {
-                let monitor = if *high {
-                    Monitor::rising(SENSE, UPPER)
-                } else {
-                    Monitor::falling(SENSE, LOWER)
-                };
-                let advance = group
-                    .advance_edges(target, &[monitor])
-                    .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
-                self.steps += advance.steps;
-                if group.last_fired().is_empty() {
-                    break;
-                }
-                // The trigger switches on the next microstep; the capacitor's charge carries.
-                *high = !*high;
-                group
-                    .edit(
-                        group.revision(),
-                        DRIVER,
-                        Model::Voltage {
-                            volts: if *high { RAIL } else { 0. },
-                        },
-                    )
-                    .map_err(|e| format!("the trigger could not switch: {e:?}"))?;
-                lamp.on = *high;
-                lamp.edges += 1;
-                emitted += 1;
+            if group.time_ns() >= target {
+                continue;
             }
+            // The trigger switches on the next microstep of each crossing it locates; the
+            // capacitor's charge carries.
+            let run = trigger
+                .run_to(group, target)
+                .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
+            self.steps += run.steps;
+            let crossings = run
+                .edges
+                .iter()
+                .filter(|e| e.cause == Cause::Crossing)
+                .count() as u32;
+            lamp.edges += crossings;
+            emitted += u64::from(crossings);
+            lamp.on = trigger::lit(
+                group
+                    .amps(LED)
+                    .map_err(|e| format!("the LED cannot be read: {e:?}"))?,
+            );
         }
         while let Some(head) = self.agenda.peek().copied() {
             if head.stamp.time > now {
@@ -499,11 +517,11 @@ impl Lamps {
     pub(crate) fn time(&mut self, index: usize, now: u64) -> Result<(), String> {
         self.advance(now)?;
         let (sense, high) = match self.lamps.get(index).map(|l| &l.behavior) {
-            Some(Behavior::Detailed { group, high, .. }) => (
+            Some(Behavior::Detailed { group, trigger, .. }) => (
                 group
                     .volts(SENSE)
                     .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?,
-                *high,
+                trigger.output() == Some(Level::High),
             ),
             Some(Behavior::Timed { .. }) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
@@ -535,11 +553,11 @@ impl Lamps {
         let remaining = due.saturating_sub(now) as f64;
         let elapsed = self.circuit.half_ns() - remaining;
         let sense = self.circuit.voltage_after(elapsed, on);
-        let group = self.circuit.group(sense, on, 13 + index as u64)?;
+        let (group, trigger) = self.circuit.group(sense, on, 13 + index as u64)?;
         self.agenda.retire_timer(index as u32, TIMER, generation);
         self.lamps[index].behavior = Behavior::Detailed {
             group: Box::new(group),
-            high: on,
+            trigger: Box::new(trigger),
             origin_ns: now,
         };
         Ok(sense)

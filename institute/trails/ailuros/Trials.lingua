@@ -1,0 +1,88 @@
+What a person still has to try (@ailuros-trials: 0, #part-of @ailuros-engineering) { r_8NK3M3H2RRCTJJ1R414Q0GS0YZ
+These checks need real hardware, a workshop, a recorded reference machine or a second person. No agent can close one. None carries a checkbox and none is counted in [delivery](Delivery.lingua). Start a trial only after the software it relies on is validated. A passing simulation never closes a trial.
+
+Where a checkbox on another page mentions a measurement, that checkbox covers the software that stores the measurement, compares it and refuses on it. Taking the measurement is listed here.
+
+## On the bench
+
+**[02](02-interfaces.lingua) Replace a part**
+
+- Replace a head with the power off. Identify the replacement afresh and return it to service explicitly.
+
+**[03](03-bench.lingua) Camera and head**
+
+- Bind a purchased USB camera and the separate RISC-V scalar head to a placement. Watch the live view while saving a drawing.
+- Compare a real capture and a head exchange with the `bench_replay` rehearsal.
+- Measure the installed dimensions, mounting access, mass, supply demand and observed delay for the first configuration. Attach sources and uncertainty. Leave inaccessible quantities open. Use these observations to set the next design targets before making a custom carrier.
+
+**[14](14-firmware.lingua) Firmware on a real board**
+
+- Run the physical recovery test of `firmware_target` on an identified board.
+- Compare the `bench_firmware` run against the wired target.
+- Compare a known sample sequence on an actual bench board with the host result.
+- On the proposed Custom module, have another builder rebuild, sign where needed, install and recover a changed image with keys they control and no supplier service. If a bench-only dependency blocks that test, change the driver, interface or module before adopting it.
+
+**[15](15-computing.lingua) Exchange modules**
+
+- Repeat `module_transfer` with the intended RISC-V host and its real drivers.
+- Replace a compute module, then a storage module, one at a time. Verify the same saved placements, recent edits and Signal history after each boot. Record boot time, peak memory, transfer throughput and storage use against the selected configuration.
+
+**[Behavior](Behavior.lingua), the [knob](Potentiometer.lingua) and purchased parts**
+
+- Take the held-out measurements for each required physical claim on the chosen variant.
+- Measure the shaft travel and taper of an identified knob. Compare held-out positions and loads against it.
+- Repeat the `study_limits` comparison in [Verification](Verification.lingua) against a held-out measurement on the actual variant.
+
+## On our own board and machine
+
+**[07](07-structures.lingua) Loads and heat**
+
+- Compare the predicted vibration frequencies of the moving base with measured peaks.
+- Compare measured flow and pressure drop against the channel-flow prediction.
+
+**[12](12-power.lingua) Wireless link**
+
+- Measure signal level, packet loss, delay and energy per delivered sample along a repeatable route. Repeat with the housing closed and with the drives running.
+
+**[16](16-sensing.lingua) Sensing**
+
+- Repeat the withheld-point checks of `sensor_validity` on the actual installation.
+
+**[17](17-simulation.lingua) Coupled experiment**
+
+- For powered travel, compare the prediction to measured current, speed and temperature on a separate run.
+- Connect the real controller to the simulated drive. Record its timestamps, jitter, dropped samples and overruns.
+
+**[18](18-control.lingua) Motion and stopping**
+
+- Check the two-pod controller on its physical target.
+- On a restrained rig, verify channel assignment, direction, encoder counts, command expiry and local stop response. Log the last valid input, stop request, controller response and wheel speed. A restrained rig cannot establish floor stopping distance.
+- Use an independently observed floor trial inside a preapproved operating envelope. Record detection delay, elapsed time to sustained rest and distance travelled from the triggering event, including the response delay. Compare the path with wheel odometry and explain slip. Requalify after a pod swap.
+
+**[19](19-manufacturing.lingua) Workshop delivery**
+
+- Have a second builder separately verify a real assembly made from the `workshop_delivery`.
+- Ask a second workshop to produce and inspect the same revision without the first shop's account, restricted export software or consent.
+
+**[20](20-acceptance.lingua) The moving machine**
+
+- Define a repeatable indoor course, workload, payload, surface and ambient conditions. Choose acceptance limits for fit, support deflection, alignment, energy per trip, runtime, temperature, stopping distance, observation delay, interruption of work and replacement time. Record how each will be measured, uncertainty and a reason for each limit. Leave an unmeasurable claim open.
+- Exercise link loss, an incompatible replacement and a stale calibration on real equipment, inside bounded trials.
+- Repeat a failed trial on the new revision of the built machine.
+- Reproduce the workflow and the repair with a real second builder and a different module.
+- Run the mobile acceptance procedure separately. A successful design handoff can precede the physical computer. Keep both outcomes visible. Neither projection, external FMI models nor our own silicon is required for a repairable Custom computer.
+
+**[22](22-logic.lingua) Logic on a real device**
+
+- Take an adopted core through bitstream generation and programming on the actual FPGA.
+
+## On a recorded reference machine
+
+- Take every cost measurement in [Performance](Performance.lingua) on that machine, by the method its first section fixes.
+- Run the cost comparison and the `blink_room` measurements in [Blink](Blink.lingua) on that machine.
+- Measure the 95th percentile from an accepted input to an updated reading on the knob circuit in [Workbench](Workbench.lingua).
+
+## With another builder
+
+- Close the last two statements under [What counts as finished](Ailuros.lingua): keep building independently, and keep using it.
+} r_8NK3M3H2RRCTJJ1R414Q0GS0YZ

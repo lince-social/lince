@@ -1,9 +1,11 @@
 Ailuros I · Commodity (@ailuros-commodity: 0, #part-of @ailuros-engineering) { r_88AFNTSN97Y8CPG0S46ESA5HN1
 Build with what we can buy. Put two resistors on a solderless protoboard, use a meter and make a prediction before taking a reading. By the end, we want a removable sensor head, a useful Workspace session and one portable project that another person can reproduce on a desk. We can get there without ordering a PCB.
 
+Commodity and [Custom](Custom.lingua) are one phase. Lince gets the tools for both pages in a single [delivery](Delivery.lingua), with no order between them. This page describes the bench half of the builder's journey.
+
 Use proprietary instruments, development kits, software and services when they help us learn. Respect their terms and record what depends on them. Check what we may share before including a supplier's files or results in the [package](Package.lingua). An experiment can be useful even if only the original bench can repeat it.
 
-## Deliver the Commodity tools in this order
+## What a builder demonstrates on the bench
 
 | Milestone in Lince | Work that unlocks it | What a builder must demonstrate |
 | --- | --- | --- |

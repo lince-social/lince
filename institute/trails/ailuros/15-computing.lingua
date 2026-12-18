@@ -5,7 +5,7 @@ Begin with purchased modules on a desk. In Custom move the computer to the wheel
 
 - [ ] Join the inventory from 03 to the power limits in 12 and device identities in 14. Add **System** and **Plan exchange** to the assembly. Show the current host, installed modules, service assignments and proposed replacement. Preview unavailable functions before taking a unit offline.
 - [ ] Extend the device and service owners in `crates/engine` and `crates/cell`. Coordinate a consistent backup with `crates/store` and `crates/journal`. Persist the transfer ID, writer generation, verified snapshot and retirement state independently of the portable design. Put desired capabilities and permitted observations in the project. Keep personal data, live credentials and recovery media outside it.
-- [ ] Test `module_transfer` with two scratch Cells. Interrupt before and after retiring the writer. Show which copy may accept edits, recover the last acknowledged save and reject a late write from the retired host. Repeat separately with the intended RISC-V host and its real drivers.
+- [ ] Test `module_transfer` with two scratch Cells. Interrupt before and after retiring the writer. Show which copy may accept edits, recover the last acknowledged save and reject a late write from the retired host.
 
 ## Choose the processor deliberately
 
@@ -28,6 +28,5 @@ Record the actual extensions, ABI, boot chain, OS, graphics and media drivers. B
 
 ## Evidence
 
-- [ ] Replace a compute module, then a storage module, one at a time. Verify the same saved placements, recent edits and Signal history after each boot. Record boot time, peak memory, transfer throughput and storage use against the selected configuration.
 - [ ] Interrupt the copy, then interrupt ownership transfer after retirement. Require at most one writer throughout recovery. Save another edit on the new host and recover it on return. Try a duplicate identity, a missing driver and a slower link. Explain the degraded functions and verify zero inherited permissions and zero drive commands on discovery.
 } r_CPMMB5NYFSKN25P5ZGKBGQNR5B

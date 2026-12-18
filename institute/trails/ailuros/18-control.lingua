@@ -10,7 +10,7 @@ Ask the computer to move a short distance, turn and stop in a marked area. Start
 ## Close the loop
 
 - [ ] Make wheel direction, gearing, effective radius, encoder scale, mounting pose and controller revision inspectable on each drive pod. Combine timestamped wheel and inertial readings into a pose estimate. Display drift, slip and uncertainty alongside the requested and measured paths.
-- [ ] Keep the single virtual RV32I motor loop in `crates/laboratory/src/firmware_mcu/drive.rs` as a regression case. Write the two-pod controller in Rust with bounded speed and steering requests. Apply the pattern in [14](14-firmware.lingua) to share the control logic across host tests and RISC-V targets. Implement and check the corresponding physical target separately. Let a person edit gains, limits, update periods and filtering in simulation. Expose saturation, tracking error, current and missed updates. Compare two controllers over the same route, surface and payload before adopting either.
+- [ ] Keep the single virtual RV32I motor loop in `crates/laboratory/src/firmware_mcu/drive.rs` as a regression case. Write the two-pod controller in Rust with bounded speed and steering requests. Apply the pattern in [14](14-firmware.lingua) to share the control logic across host tests and RISC-V targets. Implement the corresponding physical target separately. Let a person edit gains, limits, update periods and filtering in simulation. Expose saturation, tracking error, current and missed updates. Compare two controllers over the same route, surface and payload before adopting either.
 - [ ] Define operating limits for the assembled configuration. Record allowable speed, acceleration, current, temperature, command age, observation age, workspace boundary and stopping distance. Reject motion when a required limit or calibration is unknown. Recalculate the limits after a payload or drive replacement.
 
 ## Keep control local
@@ -31,7 +31,5 @@ Use an exact virtual clock. Give one command a lease from 0 up to but excluding 
 
 ## From the rig to the floor
 
-- [ ] On a restrained rig, verify channel assignment, direction, encoder counts, command expiry and local stop response. Log the last valid input, stop request, controller response and wheel speed. A restrained rig cannot establish floor stopping distance.
-- [ ] Use an independently observed floor trial inside a preapproved operating envelope. Record detection delay, elapsed time to sustained rest and distance travelled from the triggering event, including the response delay. Compare the path with wheel odometry and explain slip. Requalify after a pod swap.
 - [ ] Inject a stale encoder, link loss, unrecognized pod and competing controllers in simulation. Keep a separate result for each physical condition actually tested. Verify zero automatic restarts after recovery.
 } r_YXVNY1D9YS7GDY0D9H4T83762B

@@ -35,7 +35,9 @@ use crate::kicad::board::BoardFile;
 use crate::kicad::footprint::{DrillHole, Pad, PadKind, PadShape};
 use crate::kicad::frame;
 use crate::kicad::rotate;
+use crate::kicad::sexpr::Node;
 use crate::routing::Layers;
+use crate::rules::stack::{FR4_PERMITTIVITY, Ply, Stack};
 use crate::{
     Board, Copper, Design, Hole, Id, Instance, Land, LayerSet, Module, Net, Part, Pin, Point,
     Result, Role, Shape, Side, Terminal,
@@ -198,6 +200,118 @@ fn extent(board: &BoardFile) -> Result<(Point, Point)> {
         ));
     }
     Ok((low, high))
+}
+
+/// The board's cross-section from the top face down: KiCad's `(setup (stackup …))` when the
+/// board states one, else [`Stack::standard`] for its copper layers. A dielectric KiCad splits
+/// into sublayers (`addsublayer`) is one ply here, its thicknesses summed and its permittivity
+/// taken in series (`Σt / Σ(t/εr)`); a sublayer without `epsilon_r` is FR-4's. The mask, paste and
+/// silk entries carry no copper or dielectric and are passed over. Refused, naming the entry,
+/// when a thickness does not read or the stack's copper is not the board's.
+pub fn stack(board: &BoardFile) -> Result<Stack> {
+    let source = board.source();
+    let Some(&at) = source.find(&["kicad_pcb", "setup", "stackup"]).first() else {
+        return Stack::standard(&board.copper_layers());
+    };
+    let whence = source.where_is(at);
+    let node = source
+        .node(at)
+        .ok_or_else(|| format!("{whence}: lost stackup"))?;
+    let mut plies: Vec<Ply> = Vec::new();
+    for layer in node.children("layer") {
+        let name = layer
+            .text(1)
+            .ok_or_else(|| format!("{whence}: a stackup layer has no name"))?;
+        let kind = layer.child("type").and_then(|t| t.text(1)).unwrap_or("");
+        let length = |item: &Node| -> Result<i64> {
+            let text = item
+                .text(1)
+                .ok_or_else(|| format!("{whence}: {name} has a thickness without a value"))?;
+            crate::kicad::mm_to_nm(text, &format!("{whence}: {name} thickness"))
+        };
+        if name.ends_with(".Cu") {
+            let thickness = layer
+                .child("thickness")
+                .map(length)
+                .transpose()?
+                .unwrap_or(crate::rules::stack::COPPER);
+            plies.push(Ply::Copper {
+                name: name.to_owned(),
+                thickness,
+            });
+            continue;
+        }
+        if !(matches!(kind, "core" | "prepreg") || name.starts_with("dielectric")) {
+            continue;
+        }
+        // Each sublayer: its thickness, permittivity and material, in file order.
+        let mut subs: Vec<(i64, f64, Option<String>)> = vec![(0, FR4_PERMITTIVITY, None)];
+        for item in layer.items().iter().skip(2) {
+            match item {
+                Node::Atom(a) if !a.quoted() && a.text() == "addsublayer" => {
+                    subs.push((0, FR4_PERMITTIVITY, None));
+                }
+                Node::List(_) => {
+                    let Some(last) = subs.last_mut() else { continue };
+                    match item.head() {
+                        Some("thickness") => last.0 = length(item)?,
+                        Some("epsilon_r") => {
+                            last.1 = item
+                                .text(1)
+                                .and_then(|t| t.parse::<f64>().ok())
+                                .ok_or_else(|| format!("{whence}: {name} epsilon_r does not read"))?;
+                        }
+                        Some("material") => last.2 = item.text(1).map(str::to_owned),
+                        _ => {}
+                    }
+                }
+                Node::Atom(_) => {}
+            }
+        }
+        let thickness: i64 = subs.iter().map(|s| s.0).sum();
+        let series: f64 = subs.iter().map(|s| s.0 as f64 / s.1).sum();
+        if thickness <= 0 || series <= 0.0 {
+            return Err(format!("{whence}: {name} has no thickness"));
+        }
+        let material = subs
+            .iter()
+            .find_map(|s| s.2.clone())
+            .unwrap_or_else(|| "unstated".to_owned());
+        let ply = Ply::Dielectric {
+            kind: if kind.is_empty() { "dielectric" } else { kind }.to_owned(),
+            material,
+            thickness,
+            permittivity: thickness as f64 / series,
+        };
+        plies.push(ply);
+    }
+    let stack = Stack::new(plies).map_err(|why| format!("{whence}: {why}"))?;
+    let copper = board.copper_layers();
+    if stack.copper() != copper.iter().map(String::as_str).collect::<Vec<_>>() {
+        return Err(format!(
+            "{whence}: the stackup's copper ({}) is not the board's ({})",
+            stack.copper().join(", "),
+            copper.join(", ")
+        ));
+    }
+    Ok(stack)
+}
+
+/// How far the board's solder mask openings stand back from their pads' copper:
+/// `(setup (pad_to_mask_clearance …))`, 0 when unstated.
+pub fn mask_expansion(board: &BoardFile) -> Result<i64> {
+    let source = board.source();
+    let Some(&at) = source
+        .find(&["kicad_pcb", "setup", "pad_to_mask_clearance"])
+        .first()
+    else {
+        return Ok(0);
+    };
+    let text = source
+        .node(at)
+        .and_then(|n| n.text(1))
+        .ok_or_else(|| format!("{}: pad_to_mask_clearance has no value", source.where_is(at)))?;
+    crate::kicad::mm_to_nm(text, "pad_to_mask_clearance")
 }
 
 /// Read `board` as one design on its own copper stack, exactly: what the rule check and a

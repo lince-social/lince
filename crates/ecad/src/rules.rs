@@ -4,9 +4,19 @@
 //! and a copper region is measured by its boundary. A clearance to a rectangular pad therefore
 //! reads at its corner, which is where a short would actually happen. Physical islands are
 //! reconstructed by [`crate::routing::islands`] before any net attribute is read.
+//!
+//! **Layers, not faces.** Two pieces of copper are compared only where their layer spans meet
+//! on the ordered stack ([`Layers`]): an inner-layer track is never measured against a track on
+//! the front, and a blind via only against the layers it reaches. The dielectric between them,
+//! the reference planes, differential pairs, length constraints and the fabrication process the
+//! project selects are in [`stack`], [`pairs`] and [`process`].
+pub mod pairs;
+pub mod process;
+pub mod stack;
+
 use crate::routing::{Island, Layers, try_islands};
 use crate::{
-    Design, Document, Id, MAX_COORD, Pin, Point, Result, Role, Shape, Side,
+    Design, Document, Id, LayerSet, MAX_COORD, Pin, Point, Result, Role, Shape, Side,
     geometry::{Indexed, Land, Sets, bounds_of, spacing_with},
     contact_at, contact_land_outline, contact_side,
 };
@@ -34,6 +44,18 @@ pub enum Rule {
     Drill,
     AnnularRing,
     Edge,
+    /// Two mask openings closer than the process can keep a web of solder mask between.
+    Mask,
+    /// A net's routed length outside its length constraint.
+    Length,
+    /// The two nets of a differential pair differing in length by more than their skew allows.
+    Skew,
+    /// The two nets of a differential pair closer than their gap allows.
+    DiffPairGap,
+    /// More of a differential pair run apart than its uncoupled length allows.
+    DiffPairUncoupled,
+    /// A track of a differential pair with no reference plane beside it.
+    Reference,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Limits {
@@ -151,6 +173,13 @@ pub fn check_on(
     waivers: &[Waiver],
     layers: &Layers,
 ) -> Result<Report> {
+    let (mut report, _) = findings(doc, limits, layers)?;
+    waive(&mut report, doc, waivers);
+    Ok(report)
+}
+
+/// The findings of `doc` against `limits` on `layers`, unwaived, with the copper they measured.
+fn findings(doc: &Document, limits: Limits, layers: &Layers) -> Result<(Report, Vec<Shaped>)> {
     if [
         limits.clearance,
         limits.min_width,
@@ -170,7 +199,7 @@ pub fn check_on(
         limits,
         findings: Vec::new(),
     };
-    let lands = electrical(design, &mut report)?;
+    let lands = electrical(design, layers, &mut report)?;
     physical(design, &lands, &mut report)?;
     // Physical islands first, net names second: a short is a fact about copper.
     for finding in cross_net_shorts(&try_islands(design, layers)?, design) {
@@ -179,6 +208,11 @@ pub fn check_on(
         }
         report.findings.push(finding);
     }
+    Ok((report, lands))
+}
+
+/// Sorts the findings and marks each one a current waiver names.
+fn waive(report: &mut Report, doc: &Document, waivers: &[Waiver]) {
     report
         .findings
         .sort_by(|a, b| (a.rule, &a.objects).cmp(&(b.rule, &b.objects)));
@@ -186,7 +220,7 @@ pub fn check_on(
     for w in waivers {
         if w.document == doc.id
             && w.revision == doc.revision()
-            && w.limits == limits
+            && w.limits == report.limits
             && !w.reason.trim().is_empty()
         {
             let mut objects = w.objects.clone();
@@ -199,16 +233,31 @@ pub fn check_on(
             f.waiver = Some((*reason).clone());
         }
     }
-    Ok(report)
 }
 /// A piece of copper with the exact board polygon of a land that is not round. An empty
 /// outline means the round-ended segment in `land` already is the exact copper.
 struct Shaped {
     land: Land,
     outline: Vec<Point>,
+    /// The copper layers it occupies, from the top face down ([`Layers`]).
+    span: (usize, usize),
+    /// Whether the solder mask is opened over it on the front and on the back: a pad's mask
+    /// layers. Tracks, vias and regions stay covered.
+    mask: [bool; 2],
 }
 
-fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
+/// Whether two layer spans share a copper layer.
+fn meet(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 <= b.1 && b.0 <= a.1
+}
+
+/// The faces whose solder mask a pad's layer set opens.
+fn mask_faces(set: &LayerSet) -> [bool; 2] {
+    let has = |name: &str| set.mask.iter().any(|m| m == name || m == "*.Mask");
+    [has("F.Mask"), has("B.Mask")]
+}
+
+fn electrical(design: &Design, layers: &Layers, report: &mut Report) -> Result<Vec<Shaped>> {
     let mut lands = Vec::new();
     let mut membership = BTreeMap::new();
     let mut drivers = BTreeMap::new();
@@ -273,6 +322,20 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
                     crate::Land::Circle { .. } => Vec::new(),
                     _ => contact_land_outline(inst, &c),
                 };
+                // The layers it reaches, as the island reconstruction reads them: a mirrored
+                // package's set on the other face, a hole through the board on every layer.
+                let set = if inst.mirrored {
+                    c.layers.flipped()
+                } else {
+                    c.layers.clone()
+                };
+                let set = if set.is_unset() {
+                    LayerSet::for_side(&contact_side(inst, &c))
+                } else {
+                    set
+                };
+                let span = layers.span_of_set(&set, c.hole.through());
+                let mask = mask_faces(&set);
                 lands.push(Shaped {
                     land: Land {
                         id: object,
@@ -288,11 +351,14 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
                         drill: c.hole.drill(),
                     },
                     outline,
+                    span,
+                    mask,
                 });
             }
         }
     }
     for (&id, c) in &design.board.copper {
+        let span = layers.span_of(id, &c.shape);
         let (side, end, diameter, drill) = match &c.shape {
             Shape::Track { end, width, side } => (side.clone(), *end, *width, 0),
             Shape::Via { diameter, drill } => (Side::Both, c.at, *diameter, *drill),
@@ -313,6 +379,8 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
                             drill: 0,
                         },
                         outline: Vec::new(),
+                        span,
+                        mask: [false; 2],
                     });
                 }
                 continue;
@@ -329,6 +397,8 @@ fn electrical(design: &Design, report: &mut Report) -> Result<Vec<Shaped>> {
                 drill,
             },
             outline: Vec::new(),
+            span,
+            mask: [false; 2],
         });
     }
     Ok(lands)
@@ -399,7 +469,8 @@ fn physical(design: &Design, lands: &[Shaped], report: &mut Report) -> Result<()
             }
             let other = &lands[p.0];
             let r = &other.land;
-            if l.side != Side::Both && r.side != Side::Both && l.side != r.side {
+            // Copper on layers that never meet is separated by dielectric, not by clearance.
+            if !meet(shaped.span, other.span) {
                 continue;
             }
             let (distance, location) = spacing_with(l, &shaped.outline, r, &other.outline);

@@ -32,8 +32,15 @@
 //! [`add_cutout`], [`add_mounting_hole`]). The drawing, routing and `Copper check` read the drawn
 //! shape as it is.
 //!
-//! `Board rules` checks the board against the editor's limits ([`LIMITS`]) and `Board fabrication`
-//! writes and reads back its delivery, both read exactly from the same staged board bytes the
+//! `Select process` writes the preset named in `Process` into the project's `.kicad_pro` as one
+//! guarded edit, under the keys KiCad's own rule check reads ([`select_process`]);
+//! `Fabrication process` states the selection, or the editor's default when there is none.
+//! `Stack and planes` states the cross-section and every track's reference planes and impedance
+//! ([`planes_text`]). `Board rules` checks the board on its own stack against the selected
+//! process, with the length and differential pair constraints the project's `.kicad_dru` states,
+//! and names what the process cannot make ([`rules_report`]); the delivery (19) will not release
+//! a board while any such thing is left ([`release_blocks`]). `Board fabrication` writes and reads
+//! back its delivery, both read exactly from the same staged board bytes the
 //! routing edits and stamped with the one revision they were read from ([`revision_of`]): the
 //! saved revision the draft is based on, the draft's generation and the board's digest. What the
 //! exact reader does not read yet (a cutout, an outline other than a rectangle, an unplated hole)
@@ -121,7 +128,12 @@ use lince_ecad::kicad::component::local_terminal;
 use lince_ecad::kicad::edit::{self as kicad_edit, Change, EdgeShape, Target};
 use lince_ecad::kicad::layout;
 use lince_ecad::kicad::sheet::PinId;
-use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, Stack, route_net};
+use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, route_net};
+use lince_ecad::kicad::project::ProjectFile;
+use lince_ecad::kicad::rules::RulesFile;
+use lince_ecad::rules::pairs::Constraints;
+use lince_ecad::rules::process::{self, Process};
+use lince_ecad::rules::stack::Ply;
 use lince_ecad::kicad::footprint::{Drill, DrillHole, Pad, PadKind, PadShape};
 use lince_ecad::kicad::frame;
 use lince_ecad::kicad::{pour, tracks};
@@ -255,16 +267,20 @@ pub(super) fn frame_text(board: &BoardFile) -> String {
     }
 }
 
-/// The stack from the front face down, each copper layer with the tracks and vias on it by net.
+/// The stack from the front face down ([`layout::stack`]: the board's stated stackup, else the
+/// standard one for its copper), each copper layer with the tracks and vias on it by net.
 pub(super) fn section_text(board: &BoardFile) -> String {
     let copper = board.copper_layers();
-    let stack = match copper.len() {
-        2 => Stack::Two,
-        4 => Stack::Four,
-        n => return format!("a stack of {n} copper layers, which this view does not section"),
+    let stack = match layout::stack(board) {
+        Ok(stack) => stack,
+        Err(why) => return format!("the stack does not read: {why}"),
     };
     let mut out = Vec::new();
-    for (layer, thickness) in stack.section() {
+    for ply in stack.plies() {
+        let (layer, thickness) = match ply {
+            Ply::Copper { name, thickness } => (name.as_str(), *thickness),
+            Ply::Dielectric { kind, thickness, .. } => (kind.as_str(), *thickness),
+        };
         let mut line = format!("{layer} {} mm", nm_to_mm(thickness));
         if copper.iter().any(|c| c == layer) {
             let mut tracks: BTreeMap<&str, usize> = BTreeMap::new();
@@ -609,6 +625,55 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             )
         });
     }
+    // The fabrication process the board is checked against, and the cross-section's planes.
+    let row = look::wrap_row(w, section);
+    let chosen_name = field(w, row, "Process", DEFAULT_PROCESS, 140.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Select process", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let name = look::field_text(w, chosen_name);
+            let edit = select_process(&shared.session.borrow(), &name);
+            match edit {
+                Err(why) => v.say(w, format!("No process selected: {why}")),
+                Ok(edit) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Select the {} process", name.trim()),
+                    edit,
+                ),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Fabrication process", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match chosen(&shared.session.borrow()) {
+                Ok(chosen) => chosen.text(),
+                Err(why) => format!("the selected process does not read: {why}"),
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Stack and planes", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                Some(Ok((_, _, board))) => planes_text(&board),
+                _ => "no board yet".to_owned(),
+            })
+        });
+    }
     {
         let v = view.clone();
         look::status(w, section, "Cross-section", move |w| {
@@ -690,8 +755,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     // The rule check and the delivery read the same staged board bytes the routing above edits,
     // each stamped with the one revision they were read from.
     for (label, of) in [
-        ("Board rules", rules_text as fn(&BoardFile) -> String),
-        ("Board fabrication", fabrication_text),
+        ("Board rules", session_rules as fn(&Session, &BoardFile) -> String),
+        ("Board fabrication", session_fabrication),
     ] {
         let v = view.clone();
         look::status(w, section, label, move |w| {
@@ -702,11 +767,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(match board_of(&shared) {
                 None => "no board yet".to_owned(),
                 Some(Err(why)) => format!("the board cannot be read: {why}"),
-                Some(Ok((path, _, board))) => format!(
-                    "{} · {}",
-                    revision_of(&shared.session.borrow(), &path),
-                    of(&board)
-                ),
+                Some(Ok((path, _, board))) => {
+                    let session = shared.session.borrow();
+                    format!("{} · {}", revision_of(&session, &path), of(&session, &board))
+                }
             })
         });
     }
@@ -2268,21 +2332,235 @@ pub(super) fn revision_of(session: &Session, path: &str) -> String {
     )
 }
 
-/// The rule check of `board`, read exactly ([`layout::design`]) against [`LIMITS`]
-/// ([`rules::check_on`]): every finding with its rule, where it is and what it names, or why the
-/// board was not checked (an outline other than a rectangle, a cutout or an unplated hole, which
-/// the check does not read yet, is named rather than left out).
-pub(super) fn rules_text(board: &BoardFile) -> String {
-    let checked = (|| -> Result<(Document, rules::Report), String> {
-        let layout = layout::design(board)?;
-        let doc = Document::new(1, layout.design)?;
-        let report = rules::check_on(&doc, LIMITS, &[], &layout.layers)?;
-        Ok((doc, report))
+/// The process a project checks its board against when it selects none: the editor's own
+/// limits ([`LIMITS`]) are this preset's.
+pub(super) const DEFAULT_PROCESS: &str = "2-layer standard";
+
+/// The fabrication process the board is checked against, and whether the project selects it.
+pub(super) struct Chosen {
+    pub(super) process: Process,
+    /// The `.kicad_pro` that selects it, or `None` when the editor's default stands in.
+    pub(super) from: Option<String>,
+}
+
+impl Chosen {
+    pub(super) fn text(&self) -> String {
+        match &self.from {
+            Some(path) => format!("selected in {path}: {}", self.process.text()),
+            None => format!(
+                "none selected; checked against the editor's default, {}",
+                self.process.text()
+            ),
+        }
+    }
+}
+
+/// The session's KiCad project file: its member path and parsed file.
+fn project_file(session: &Session) -> Option<Result<(String, ProjectFile), String>> {
+    let (path, staged) = session
+        .sources()
+        .iter()
+        .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pro"))?;
+    Some(ProjectFile::parse(&path[ELECTRONICS.len()..], &staged.bytes).map(|f| (path.clone(), f)))
+}
+
+/// The process the project's `.kicad_pro` selects ([`process::selected`]), else
+/// [`DEFAULT_PROCESS`].
+pub(super) fn chosen(session: &Session) -> Result<Chosen, String> {
+    if let Some(found) = project_file(session) {
+        let (path, file) = found?;
+        if let Some(process) = process::selected(&file)? {
+            return Ok(Chosen {
+                process,
+                from: Some(path),
+            });
+        }
+    }
+    Ok(Chosen {
+        process: process::preset(DEFAULT_PROCESS)?,
+        from: None,
+    })
+}
+
+/// `Select process`: the preset named `name` written into the project's `.kicad_pro`, under the
+/// keys KiCad's own rule check reads ([`process::select`]), as one guarded edit.
+pub(super) fn select_process(session: &Session, name: &str) -> Result<Edit, String> {
+    let chosen = process::preset(name)?;
+    let (path, mut file) = project_file(session)
+        .ok_or("the project has no .kicad_pro to keep the selection in")??;
+    process::select(&mut file, &chosen)?;
+    Ok(Edit::Source {
+        path,
+        bytes: file.write(),
+    })
+}
+
+/// The length and differential pair constraints the project's `.kicad_dru` states for `board`'s
+/// nets ([`Constraints::read`]); none when it has no such file, and the reason as an unread
+/// constraint when the file does not read.
+pub(super) fn constraints(session: &Session, board: &BoardFile) -> Constraints {
+    let Some((path, staged)) = session
+        .sources()
+        .iter()
+        .find(|(p, _)| p.starts_with(ELECTRONICS) && p.ends_with(".kicad_dru"))
+    else {
+        return Constraints::default();
+    };
+    let nets: std::collections::BTreeSet<String> = board
+        .placements()
+        .iter()
+        .flat_map(|p| p.nets.values().cloned())
+        .chain(board.segments().iter().filter_map(|s| s.net.clone()))
+        .chain(board.vias().iter().filter_map(|v| v.net.clone()))
+        .chain(board.zones().iter().filter_map(|z| z.net.clone()))
+        .filter(|n| !n.is_empty())
+        .collect();
+    match RulesFile::parse(&path[ELECTRONICS.len()..], &staged.bytes) {
+        Ok(file) => Constraints::read(file.parsed(), &nets),
+        Err(why) => Constraints {
+            unread: vec![format!("{path} does not read: {why}")],
+            ..Constraints::default()
+        },
+    }
+}
+
+/// The cross-section with its permittivities, then every track with the reference planes beside
+/// it and the impedance they set ([`lince_ecad::rules::stack::references`]).
+pub(super) fn planes_text(board: &BoardFile) -> String {
+    let read = (|| -> Result<String, String> {
+        let layout = layout::copper(board)?;
+        let stack = layout::stack(board)?;
+        let tracks = lince_ecad::rules::stack::references(&layout.design, &layout.layers, &stack)?;
+        let each: Vec<String> = tracks
+            .iter()
+            .map(|t| {
+                let planes: Vec<String> = [&t.above, &t.below]
+                    .into_iter()
+                    .flatten()
+                    .map(|p| format!("{} on {} {} mm away", p.net, p.layer, nm_to_mm(p.height)))
+                    .collect();
+                let planes = if planes.is_empty() {
+                    "no plane".to_owned()
+                } else {
+                    planes.join(" and ")
+                };
+                let impedance = match &t.impedance {
+                    Ok(ohms) => format!("{ohms:.1} Ω"),
+                    Err(why) => why.clone(),
+                };
+                format!("{} on {}, {} mm: {planes}; {impedance}", t.net, t.layer, nm_to_mm(t.width))
+            })
+            .collect();
+        Ok(format!(
+            "{} mm: {} · {} track(s){}{}",
+            nm_to_mm(stack.thickness()),
+            stack.text(),
+            tracks.len(),
+            if each.is_empty() { "" } else { ": " },
+            each.join(" · ")
+        ))
     })();
-    let (doc, report) = match checked {
+    read.unwrap_or_else(|why| format!("not read: {why}"))
+}
+
+/// What keeps `board` (the member `path`) from release to the chosen process ([`chosen`]): each
+/// thing the process cannot make, named. Read by the delivery (19) before it publishes.
+pub(crate) fn release_blocks(session: &Session, board: &BoardFile, path: &str) -> Vec<String> {
+    let chosen = match chosen(session) {
+        Ok(chosen) => chosen,
+        Err(why) => return vec![format!("fabrication: the selected process does not read: {why}")],
+    };
+    let mut out = Vec::new();
+    let checked = (|| -> Result<_, String> {
+        let layout = layout::design(board)?;
+        let stack = layout::stack(board)?;
+        let doc = Document::new(1, layout.design)?;
+        let found = constraints(session, board);
+        process::check(
+            &doc,
+            &process::Board {
+                layers: &layout.layers,
+                stack: &stack,
+                mask_expansion: layout::mask_expansion(board)?,
+                constraints: &found,
+            },
+            &chosen.process,
+            &[],
+        )
+    })();
+    match checked {
+        Ok(checked) => out.extend(
+            checked
+                .unsupported
+                .iter()
+                .map(|u| format!("fabrication: {path}: {}", u.what)),
+        ),
+        Err(why) => out.push(format!("fabrication: {path} was not checked: {why}")),
+    }
+    out
+}
+
+/// `Board rules`: the rule check of `board` against the process the project selects, with the
+/// constraints its `.kicad_dru` states ([`rules_report`]).
+fn session_rules(session: &Session, board: &BoardFile) -> String {
+    match chosen(session) {
+        Ok(chosen) => rules_report(board, &chosen, &constraints(session, board)),
+        Err(why) => format!("not checked: the selected process does not read: {why}"),
+    }
+}
+
+/// `Board fabrication`: [`fabrication_text`], which reads the board alone.
+fn session_fabrication(_: &Session, board: &BoardFile) -> String {
+    fabrication_text(board)
+}
+
+/// The rule check of `board` against [`DEFAULT_PROCESS`] with no stated constraints
+/// ([`rules_report`]): what `Board rules` states for a project that selects no process.
+#[cfg(test)]
+pub(super) fn rules_text(board: &BoardFile) -> String {
+    match process::preset(DEFAULT_PROCESS) {
+        Ok(process) => rules_report(
+            board,
+            &Chosen {
+                process,
+                from: None,
+            },
+            &Constraints::default(),
+        ),
+        Err(why) => format!("not checked: {why}"),
+    }
+}
+
+/// The rule check of `board`, read exactly ([`layout::design`]) on its own stack
+/// ([`layout::stack`]) against the chosen process and the project's constraints
+/// ([`process::check`]): the process, every finding with its rule, where it is and what it names,
+/// what the process cannot make and what constraint was not read; or why the board was not
+/// checked (an outline other than a rectangle, a cutout or an unplated hole, which the check does
+/// not read yet, is named rather than left out).
+pub(super) fn rules_report(board: &BoardFile, chosen: &Chosen, constraints: &Constraints) -> String {
+    let checked = (|| -> Result<(Document, process::Checked), String> {
+        let layout = layout::design(board)?;
+        let stack = layout::stack(board)?;
+        let expansion = layout::mask_expansion(board)?;
+        let doc = Document::new(1, layout.design)?;
+        let checked = process::check(
+            &doc,
+            &process::Board {
+                layers: &layout.layers,
+                stack: &stack,
+                mask_expansion: expansion,
+                constraints,
+            },
+            &chosen.process,
+            &[],
+        )?;
+        Ok((doc, checked))
+    })();
+    let (doc, checked) = match checked {
         Ok(both) => both,
         Err(why) => return format!("not checked: {why}"),
     };
+    let report = &checked.report;
     let design = doc.design();
     let name = |object: &Object| match object {
         Object::Pin(pin) => design
@@ -2298,16 +2576,17 @@ pub(super) fn rules_text(board: &BoardFile) -> String {
             None => format!("copper {id}"),
         },
     };
-    let limits = format!(
-        "clearance {} mm, width {} mm, drill {} mm, ring {} mm, edge {} mm",
-        nm_to_mm(LIMITS.clearance),
-        nm_to_mm(LIMITS.min_width),
-        nm_to_mm(LIMITS.min_drill),
-        nm_to_mm(LIMITS.min_ring),
-        nm_to_mm(LIMITS.edge)
-    );
+    let limits = chosen.process.text();
+    let mut tail = String::new();
+    if !checked.unsupported.is_empty() {
+        let what: Vec<&str> = checked.unsupported.iter().map(|u| u.what.as_str()).collect();
+        tail.push_str(&format!(" · cannot make: {}", what.join(" · ")));
+    }
+    if !constraints.unread.is_empty() {
+        tail.push_str(&format!(" · not read: {}", constraints.unread.join(" · ")));
+    }
     if report.findings.is_empty() {
-        return format!("passes {limits}");
+        return format!("passes {limits}{tail}");
     }
     let findings: Vec<String> = report
         .findings
@@ -2333,7 +2612,7 @@ pub(super) fn rules_text(board: &BoardFile) -> String {
         })
         .collect();
     format!(
-        "{} finding(s) against {limits}: {}",
+        "{} finding(s) against {limits}: {}{tail}",
         findings.len(),
         findings.join(" · ")
     )
@@ -4067,5 +4346,72 @@ mod tests {
             refill_pours(&board_in(&session), CARD_NAME).expect_err("each edit refilled the pour"),
             "every pour's fill already matches its copper"
         );
+    }
+
+    /// 11, "Extend the top and bottom geometry … to ordered copper and dielectric layers …
+    /// Apply the selected fabrication limits … Explain unsupported processes before release".
+    /// On the card, `Select process` writes the fine-line preset into divider.kicad_pro under
+    /// KiCad's own keys, `Board rules` checks against its limits, an unknown name is refused, and
+    /// Undo takes the selection back to the editor's default. A four-layer board from the sheet
+    /// is stated on its four-layer stack, and the basic two-layer process it falls back to cannot
+    /// make it: that is named as a release block until a four-layer process is selected.
+    #[test]
+    fn a_selected_process_sets_the_limits_and_names_what_it_cannot_make() {
+        let mut session = card();
+        let default = chosen(&session).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((default.process.name.as_str(), default.from.as_deref()), (DEFAULT_PROCESS, None));
+        let routed = board_in(&session);
+        let before = session_rules(&session, &routed);
+        assert!(before.contains("2-layer standard: clearance 0.2 mm, width 0.2 mm"), "{before}");
+        assert_eq!(release_blocks(&session, &routed, CARD_BOARD), Vec::<String>::new());
+
+        let unknown = select_process(&session, "a shop").map(|_| ()).expect_err("no such process");
+        assert!(unknown.starts_with("no process is called \"a shop\""), "{unknown}");
+
+        let edit = select_process(&session, "6-layer HDI").unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, edit);
+        let picked = chosen(&session).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(picked.from.as_deref(), Some("electronics/divider.kicad_pro"));
+        assert_eq!(picked.process, process::preset("6-layer HDI").unwrap());
+        let project = String::from_utf8(
+            session.bytes_of("electronics/divider.kicad_pro").expect("the project file").to_vec(),
+        )
+        .expect("JSON text");
+        assert!(project.contains("\"min_clearance\""), "{project}");
+        assert!(project.contains("\"allow_blind_buried_vias\""), "{project}");
+        let after = session_rules(&session, &board_in(&session));
+        assert!(after.contains("6-layer HDI: clearance 0.1 mm, width 0.1 mm, drill 0.15 mm"), "{after}");
+        session.undo().unwrap();
+        assert_eq!(chosen(&session).unwrap_or_else(|e| panic!("{e}")).from, None);
+
+        // Four layers from the sheet: the standard four-layer cross-section, no tracks yet.
+        let mut session = drawn_divider();
+        let (path, name) = add_and_accept(&mut session, ["4", "40", "20", ""]);
+        let read = |session: &Session| {
+            BoardFile::parse(&name, session.bytes_of(&path).expect("the board")).expect("it reads")
+        };
+        let board = read(&session);
+        assert_eq!(
+            planes_text(&board),
+            "1.6 mm: F.Cu 0.035 mm · prepreg FR4 0.2 mm εr 4.5 · In1.Cu 0.035 mm · core FR4 1.06 \
+             mm εr 4.5 · In2.Cu 0.035 mm · prepreg FR4 0.2 mm εr 4.5 · B.Cu 0.035 mm · 0 track(s)"
+        );
+        assert_eq!(
+            release_blocks(&session, &board, &path),
+            [format!(
+                "fabrication: {path}: the board has 4 copper layers; 2-layer standard laminates \
+                 at most 2"
+            )]
+        );
+        assert!(
+            session_rules(&session, &board).contains(
+                " · cannot make: the board has 4 copper layers; 2-layer standard laminates at most 2"
+            ),
+            "{}",
+            session_rules(&session, &board)
+        );
+        let edit = select_process(&session, "4-layer standard").unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, edit);
+        assert_eq!(release_blocks(&session, &read(&session), &path), Vec::<String>::new());
     }
 }

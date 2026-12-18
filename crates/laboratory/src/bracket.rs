@@ -64,6 +64,12 @@ impl Sketch {
     fn scale(self, z: f64) -> f64 {
         1. + (self.top_scale - 1.) * z / self.height
     }
+    /// The bracket's exact volume in mm³, from its closed form alone: no mesh, no worker. The
+    /// independent reference a part migrated from this bracket is checked against.
+    pub fn volume_mm3(self) -> Result<f64, String> {
+        self.validate()?;
+        Ok(self.properties().0)
+    }
     pub fn section_area(self, z: f64) -> Result<f64, String> {
         self.validate()?;
         if !(0.0..=self.height).contains(&z) {

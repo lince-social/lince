@@ -22,6 +22,13 @@
 //! it. Nothing is renumbered, so taking the accepted change back (the project's Undo) recovers
 //! every original feature identity.
 //!
+//! **Drawing on a plane** ([`Change::Drawing`], then one [`Change::Draw`] per command) keeps the
+//! drawing where its constraints put it. A command that leaves its constraints contradicting or
+//! repeating one another fails its preview by naming the set, and [`Preview::sketch_repairs`]
+//! lists the constraints whose suppression repairs it; choosing one previews the same command
+//! with it suppressed. A suppressed constraint is kept, so `restore kN` or the project's Undo
+//! takes the repair back.
+//!
 //! [`propose`] refuses a change the part cannot take at all — a plane that is not a plane, a
 //! parameter the feature never reads, a number in the wrong unit, a second body — by name, before
 //! any evaluation. A refusal changes nothing.
@@ -33,6 +40,7 @@ use super::history::{
     RepairChoice, apply as apply_repair, describe as describe_failures, evaluate,
     remove_reference, role,
 };
+use super::sketch::{self, Op};
 
 /// The faces of the body a hole may start on.
 pub const HOLE_FACES: [&str; 2] = ["top", "bottom"];
@@ -83,6 +91,15 @@ pub enum Change {
     Remove {
         reference: Reference,
         repairs: Vec<RepairChoice>,
+    },
+    /// An empty drawing on the chosen datum `plane`, to draw lines, arcs and circles on.
+    Drawing { plane: FeatureId },
+    /// One edit of the drawing feature `drawing`, with the constraints chosen as repairs
+    /// suppressed (0-based) when the edit makes its constraints conflict.
+    Draw {
+        drawing: FeatureId,
+        op: Op,
+        suppress: Vec<usize>,
     },
 }
 
@@ -144,6 +161,18 @@ impl fmt::Display for Change {
                 "remove {reference} · repair: {}",
                 repairs.iter().map(repair_text).collect::<Vec<_>>().join(" and ")
             ),
+            Change::Drawing { plane } => write!(f, "start a drawing on plane {}", plane.0),
+            Change::Draw {
+                drawing,
+                op,
+                suppress,
+            } => {
+                write!(f, "{op} in drawing {}", drawing.0)?;
+                for k in suppress {
+                    write!(f, " · repair: suppress k{}", k + 1)?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -154,6 +183,60 @@ pub fn repair_text(choice: &RepairChoice) -> String {
     match choice {
         RepairChoice::Suppress { feature } => format!("suppress {feature}"),
         RepairChoice::Retarget { feature, to, .. } => format!("retarget {feature} to {to}"),
+    }
+}
+
+/// One feature edit as a builder types it: `2/width_mm=100 mm` sets a parameter of feature 2 (the
+/// unit suffix may be left off the name, `2/width=100`), and `width_mm=100 mm` sets a named
+/// dimension of the part, in the unit it already has, millimetres when it is new. The value is
+/// read in the parameter's own unit: a number in another unit is refused, never converted.
+pub fn parse_edit(history: &History, text: &str) -> Result<Change, Error> {
+    let refuse = || Error::Refused {
+        reason: format!(
+            "{:?} is not a feature edit: type 2/width_mm=100 mm or width_mm=100 mm",
+            text.trim()
+        ),
+    };
+    let (target, value) = text.split_once('=').ok_or_else(refuse)?;
+    match target.split_once('/') {
+        Some((id, name)) => {
+            let feature = FeatureId(id.trim().parse::<u32>().map_err(|_| refuse())?);
+            let kind = history
+                .feature(feature)
+                .ok_or_else(|| Error::Unknown {
+                    what: format!("{feature}"),
+                })?
+                .kind;
+            let (canonical, unit) = kind.parameter(name).ok_or_else(|| Error::Parameter {
+                feature,
+                name: name.trim().to_owned(),
+                reason: format!(
+                    "a {} has no such parameter; it takes {}",
+                    kind.word(),
+                    kind.parameters()
+                        .iter()
+                        .map(|(n, _)| *n)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            })?;
+            Ok(Change::Parameter {
+                feature,
+                name: canonical.to_owned(),
+                value: Parameter::typed(value, unit)?,
+            })
+        }
+        None => {
+            let name = target.trim();
+            let unit = history
+                .parameters
+                .get(name)
+                .map_or("mm", |p| p.unit.as_str());
+            Ok(Change::Dimension {
+                name: name.to_owned(),
+                value: Parameter::typed(value, unit)?,
+            })
+        }
     }
 }
 
@@ -408,8 +491,109 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
                 apply_repair(&mut next, choice)?;
             }
         }
+        Change::Drawing { plane } => {
+            let chosen = live(history, *plane).ok_or_else(|| Error::Unknown {
+                what: format!("plane {}", plane.0),
+            })?;
+            if chosen.kind != FeatureKind::Plane {
+                return Err(Error::Refused {
+                    reason: format!(
+                        "{plane} is a {}, not a plane: choose one of the part's planes",
+                        chosen.kind.word()
+                    ),
+                });
+            }
+            let id = next.push(
+                FeatureKind::Drawing,
+                vec![Reference::new(*plane, "plane", "base")],
+                Default::default(),
+            )?;
+            next.drawings.insert(id, sketch::Drawing::default());
+        }
+        Change::Draw {
+            drawing,
+            op,
+            suppress,
+        } => {
+            match live(history, *drawing) {
+                Some(f) if f.kind == FeatureKind::Drawing => {}
+                Some(f) => {
+                    return Err(Error::Refused {
+                        reason: format!("{drawing} is a {}, not a drawing", f.kind.word()),
+                    });
+                }
+                None => {
+                    return Err(Error::Unknown {
+                        what: format!("drawing {}", drawing.0),
+                    });
+                }
+            }
+            let before = history.drawings.get(drawing).cloned().unwrap_or_default();
+            let mut after = before
+                .apply(op)
+                .map_err(|reason| Error::Refused { reason })?;
+            for k in suppress {
+                after = after
+                    .apply(&Op::Suppress(*k))
+                    .map_err(|reason| Error::Refused { reason })?;
+            }
+            // A drawing whose constraints hold is kept where they put it, so the next edit starts
+            // from there; one that conflicts is kept as drawn, and its preview fails.
+            if let Ok(analysis) = sketch::analyse(&after, &|p: &Parameter, unit: &str| {
+                drawing_value(history, p, unit)
+            })
+                && analysis.conflict.is_none()
+            {
+                after = after.settled(&analysis);
+            }
+            next.drawings.insert(*drawing, after);
+        }
     }
     Ok(next)
+}
+
+/// A drawing's value in `unit`: its own number, or the part dimension it names.
+pub fn drawing_value(history: &History, p: &Parameter, unit: &str) -> Result<f64, String> {
+    let (value, found) = match p.drives() {
+        None => (p.value, p.unit.as_str()),
+        Some(name) => {
+            let g = history
+                .parameters
+                .get(name)
+                .ok_or_else(|| format!("{} names the unknown dimension {name}", p.text))?;
+            (g.value, g.unit.as_str())
+        }
+    };
+    if found != unit {
+        return Err(format!("{} is in {found}, not {unit}", p.text));
+    }
+    Ok(value)
+}
+
+/// The constraints whose suppression would let a [`Change::Draw`] be accepted: the repairs of the
+/// conflict the edit leaves in its drawing, less those already chosen. Empty for any other change.
+pub fn sketch_repairs(candidate: &History, change: &Change) -> Vec<usize> {
+    let Change::Draw {
+        drawing, suppress, ..
+    } = change
+    else {
+        return Vec::new();
+    };
+    let Some(d) = candidate.drawings.get(drawing) else {
+        return Vec::new();
+    };
+    match sketch::analyse(d, &|p: &Parameter, unit: &str| drawing_value(candidate, p, unit)) {
+        Ok(analysis) => analysis
+            .conflict
+            .map(|c| {
+                c.repairs
+                    .into_iter()
+                    .filter(|k| !suppress.contains(k))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// The repair choices `change` still needs before it can be accepted: for a removal, every
@@ -538,6 +722,9 @@ pub struct Preview {
     /// The repair choices still to be made, one of them for each dependent of a removed
     /// reference; empty for any other change.
     pub repairs: Vec<RepairChoice>,
+    /// For a drawing edit whose constraints conflict, the constraints (0-based) one of which to
+    /// suppress; empty otherwise.
+    pub sketch_repairs: Vec<usize>,
 }
 
 impl Preview {
@@ -613,6 +800,17 @@ impl fmt::Display for Preview {
                             .join(" | ")
                     )?;
                 }
+                if !self.sketch_repairs.is_empty() {
+                    write!(
+                        f,
+                        " · choose a repair: {}",
+                        self.sketch_repairs
+                            .iter()
+                            .map(|k| format!("suppress k{}", k + 1))
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    )?;
+                }
                 f.write_str(" · the accepted part is unchanged")
             }
         }
@@ -676,6 +874,11 @@ pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
             }
         }
     }
+    let sketch_repairs = if after.is_err() {
+        sketch_repairs(&candidate, change)
+    } else {
+        Vec::new()
+    };
     Ok(Preview {
         change: change.clone(),
         candidate,
@@ -683,6 +886,7 @@ pub fn preview(accepted: &History, change: &Change) -> Result<Preview, Error> {
         after,
         mounts: changes,
         repairs,
+        sketch_repairs,
     })
 }
 
@@ -764,6 +968,42 @@ pub fn number(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A feature edit reads a parameter in its own unit, or a named dimension in the one it has.
+    #[test]
+    fn feature_edits_read_as_the_editor_writes_them() {
+        let mut part = new_part("p").unwrap();
+        let plane = part.features[0].id;
+        part = propose(
+            &part,
+            &Change::Sketch {
+                plane,
+                width: Parameter::typed("80", "mm").unwrap(),
+                depth: Parameter::typed("40", "mm").unwrap(),
+            },
+        )
+        .unwrap();
+        let sketch = part.features[1].id;
+        assert_eq!(
+            parse_edit(&part, "2/width=100 mm"),
+            Ok(Change::Parameter {
+                feature: sketch,
+                name: "width_mm".into(),
+                value: Parameter::typed("100", "mm").unwrap(),
+            })
+        );
+        assert!(matches!(parse_edit(&part, "2/width=10 cm"), Err(Error::Unit { .. })));
+        assert!(matches!(parse_edit(&part, "2/radius=1"), Err(Error::Parameter { .. })));
+        assert!(matches!(parse_edit(&part, "9/width=1"), Err(Error::Unknown { .. })));
+        assert!(parse_edit(&part, "width 100").is_err());
+        assert_eq!(
+            parse_edit(&part, "span=90"),
+            Ok(Change::Dimension {
+                name: "span".into(),
+                value: Parameter::typed("90", "mm").unwrap(),
+            })
+        );
+    }
 
     /// A reference is typed exactly as the editor shows it, and a repair is shown as it is typed.
     #[test]

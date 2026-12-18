@@ -383,6 +383,13 @@ pub fn property(
 pub fn mesh(built: &Built, settings: &StudySettings) -> Result<Mesh, Error> {
     settings.admits()?;
     let grid = settings.grid();
+    if let Some(taper) = built.solid.taper {
+        return Err(Error::Geometry {
+            condition: format!(
+                "the body is tapered (top_scale {taper}): the study mesh is a prism's grid"
+            ),
+        });
+    }
     let extent = built.solid.extent_mm;
     let size: [f64; 3] = std::array::from_fn(|i| extent[i][1] - extent[i][0]);
     if size.iter().any(|s| !s.is_finite() || *s <= 0.) {

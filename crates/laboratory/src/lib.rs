@@ -220,6 +220,10 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: bracket::history::method,
     },
     lince_worker::Method {
+        name: bracket::history::PART_METHOD,
+        run: bracket::history::part_method,
+    },
+    lince_worker::Method {
         name: bracket::exchange::METHOD,
         run: bracket::exchange::method,
     },

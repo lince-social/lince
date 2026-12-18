@@ -26,12 +26,34 @@
 //! again with that repair; `Accept change` saves it, and the project's `Undo` takes it back with
 //! every original feature identity, since nothing is renumbered.
 //!
+//! **Drawing on a plane.** `Start drawing` adds an empty drawing on the chosen plane. Each
+//! `Drawing command` — `line 0,0 80,0`, `circle 0,0 r 5`, `arc 0,0 r 5 from 0 to 90`,
+//! `trim e2 at 10,0`, a constraint (`distance p1 p2 = width_mm`, `angle e1 e2 = 90 deg`,
+//! `tangent e1 e3`, `symmetric p1 p2 about e4`, …), `suppress k3` or `restore k3` — is previewed
+//! like any change ([`lince_world::cad::sketch`]). `Part drawing` draws it with every curve and
+//! point that can still move in amber and the fixed ones in teal, and `Drawing freedoms` names
+//! them. `Drawing geometry` lists the points at their solved positions and the curves through
+//! them, and `Drawing constraints` the constraints, by the names commands use. A named dimension
+//! (`Edit dimension` with no feature) takes millimetres or degrees. A command that makes the constraints contradict or repeat one another is not acceptable:
+//! `Drawing conflict` names the set, `Repair choices` lists the constraints whose suppression
+//! repairs it, and `Choose repair` previews the command again with that one suppressed. A
+//! suppressed constraint is kept: `restore kN` brings it back, and the project's Undo takes the
+//! repair back.
+//!
 //! **Kernels qualified on the builder's own part.** `Compare kernels` reads the open part's
 //! features as a plain plate ([`cad::plain_plate`]), derives the kernel trial and its closed form
 //! from them ([`kernels::analytic_of`]) and runs the comparison over the STEP named in `Part STEP`,
 //! which every installed kernel worker reads back. Each driver's four release verdicts are shown;
 //! a part that is not a plain plate with one central through bore is refused by name, and nothing
 //! selects a kernel.
+//!
+//! **Brackets become parts.** `Migrate bracket` reads a bracket that a Dimensioned solid exported
+//! (`Export accepted IFC`, named in `Bracket IFC`) and adds it to the project as the editable part
+//! `mechanical/<Part name>.json` ([`bracket::history::carrier`]): lofted, rounded and shelled
+//! brackets included, each feature then edited here like any other. `Bracket reference` keeps the
+//! analytic bracket as the part's independent reference: while the part still reads as a bracket
+//! ([`bracket::history::bracket_of`]) its rebuilt volume is compared with the bracket's closed
+//! form; once an edit takes it out of the family, the line says so.
 //!
 //! **One owner of the bytes.** The source is the session's staged `mechanical/` document; this
 //! editor keeps only which part is open, the chosen plane and the pending preview. [`writer`] is
@@ -54,20 +76,23 @@ use lince_content::rows::{NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_laboratory::bracket::Sketch;
+use lince_laboratory::bracket::{self, Sketch};
 use lince_laboratory::bracket::kernels::{self, Analytic, Comparison, Shape, Verdict};
 use lince_worker::Cancel;
 use lince_world::cad::edit::{
     self as part_edit, Change, MountChange, Preview, number, parse_reference, repair_text,
 };
 use lince_world::cad::history::{self as cad, Built, FeatureId, FeatureKind, History, Parameter};
+use lince_world::cad::sketch;
 
-use super::{Castle, Shared, caption, group};
+use super::{Castle, Shared, caption, group, object_row, value};
 
 /// The package directory parts live in.
 const MECHANICAL: &str = "mechanical/";
 /// The section picture's size, the Dimensioned solid's.
 const SECTION: [u32; 2] = [256, 96];
+/// The drawing picture's size.
+const DRAWING: [u32; 2] = [256, 256];
 
 /// What this view's part editor holds besides the project's own bytes.
 struct Editor {
@@ -215,6 +240,25 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    // An existing bracket, migrated into the project as an editable part.
+    let row = look::wrap_row(w, section);
+    caption(w, row, "Bracket IFC");
+    // A path, so longer than the other fields allow.
+    let ifc_field = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Bracket IFC",
+        "",
+        1024,
+    );
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Migrate bracket", move |w| {
+            migrate_bracket(w, &v, &e, name_field, ifc_field)
+        });
+    }
+
     // The section picture and the accepted solid: Dimensioned solid's surface.
     let picture = w.image_from_bytes(png(&section_pixels(None)));
     let image = w.image(
@@ -295,7 +339,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             planes.join(" · ")
         }
     });
-    status(w, section, view, &editor, "Solid properties", |_, _, part| {
+    value_line(w, section, view, &editor, "Solid properties", |_, _, part| {
         let Some((_, history, _)) = part else {
             return "no part".to_owned();
         };
@@ -307,7 +351,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Ok(built) => solid_text(&built),
         }
     });
-    status(w, section, view, &editor, "Part volume", |_, _, part| {
+    value_line(w, section, view, &editor, "Part volume", |_, _, part| {
         let Some((_, history, _)) = part else {
             return "no part".to_owned();
         };
@@ -318,6 +362,12 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Ok(_) => "no body yet".to_owned(),
             Err(_) => "no solid: the accepted part fails".to_owned(),
         }
+    });
+    value_line(w, section, view, &editor, "Bracket reference", |_, _, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        bracket_reference(&history)
     });
     status(w, section, view, &editor, "Part mounts", |_, _, part| {
         let Some((_, history, _)) = part else {
@@ -511,10 +561,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 look::field_text(w, value_field),
             );
             propose(w, &v, &e, move |history| {
-                // No feature number: the name is a named dimension of the part, in millimetres.
+                // No feature number: the name is a named dimension of the part, in millimetres or,
+                // for a drawing's angles, in degrees.
                 if feature.is_empty() {
                     return Ok(Change::Dimension {
-                        value: length(&value)?,
+                        value: dimension(&value)?,
                         name,
                     });
                 }
@@ -588,6 +639,26 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let typed = look::field_text(w, repair_field);
             let pending = e.proposal.borrow().clone();
             let change = match pending.as_ref().map(|p| (&p.preview.change, &p.preview.repairs)) {
+                Some((Change::Draw { drawing, op, suppress }, _)) => {
+                    let offered = pending
+                        .as_ref()
+                        .map(|p| p.preview.sketch_repairs.clone())
+                        .unwrap_or_default();
+                    match chosen_sketch_repair(&typed, &offered) {
+                        Ok(k) => {
+                            let mut suppress = suppress.clone();
+                            suppress.push(k);
+                            Change::Draw {
+                                drawing: *drawing,
+                                op: op.clone(),
+                                suppress,
+                            }
+                        }
+                        Err(why) => {
+                            return v.say(w, format!("Refused: {why}. The part is unchanged."));
+                        }
+                    }
+                }
                 Some((Change::Remove { reference, repairs }, offered)) => {
                     match chosen_repair(&typed, offered) {
                         Ok(choice) => {
@@ -606,7 +677,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 _ => {
                     return v.say(
                         w,
-                        "There is no removal waiting for a repair: press Remove reference first.",
+                        "There is no removal or drawing conflict waiting for a repair: press \
+                         Remove reference or Draw first.",
                     );
                 }
             };
@@ -623,7 +695,159 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .map(|(i, c)| format!("{} · {}", i + 1, repair_text(c)))
                 .collect::<Vec<_>>()
                 .join(" | "),
+            Some(p) if !p.preview.sketch_repairs.is_empty() => p
+                .preview
+                .sketch_repairs
+                .iter()
+                .enumerate()
+                .map(|(i, k)| format!("{} · suppress k{}", i + 1, k + 1))
+                .collect::<Vec<_>>()
+                .join(" | "),
             _ => "no repair needed".to_owned(),
+        }
+    });
+
+    // Drawing on a plane: lines, arcs and circles, trimmed and constrained.
+    let row = look::wrap_row(w, section);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Start drawing", move |w| {
+            let chosen = e.plane.get();
+            propose(w, &v, &e, move |history| {
+                let plane = match chosen {
+                    Some(plane) => plane,
+                    None => {
+                        let planes: Vec<FeatureId> = history
+                            .features
+                            .iter()
+                            .filter(|f| f.kind == FeatureKind::Plane && !f.suppressed)
+                            .map(|f| f.id)
+                            .collect();
+                        match planes.as_slice() {
+                            [only] => *only,
+                            [] => return Err("the part has no plane: press Add plane".into()),
+                            _ => {
+                                return Err(
+                                    "the part has several planes: press Choose plane first".into()
+                                );
+                            }
+                        }
+                    }
+                };
+                Ok(Change::Drawing { plane })
+            });
+        });
+    }
+    caption(w, row, "Drawing command");
+    let command_field = field(w, row, "Drawing command", "", 240.);
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        look::button(w, row, "Draw", move |w| {
+            let typed = look::field_text(w, command_field);
+            propose(w, &v, &e, move |history| {
+                let drawing = open_drawing(history)
+                    .ok_or("the part has no drawing: press Start drawing")?;
+                Ok(Change::Draw {
+                    drawing,
+                    op: sketch::parse_op(&typed).map_err(|e| e.to_string())?,
+                    suppress: Vec::new(),
+                })
+            });
+        });
+    }
+    let drawing_picture = w.image_from_bytes(png_sized(&drawing_pixels(None), DRAWING));
+    let drawing_image = w.image(
+        section,
+        LayoutStyle::default().fixed(DRAWING[0] as f32, DRAWING[1] as f32),
+        Visual::NONE,
+        drawing_picture,
+        ImageFit::Fill,
+    );
+    w.semantics(
+        drawing_image,
+        Semantics {
+            role: Role::Image,
+            name: Some("Part drawing".into()),
+            ..Default::default()
+        },
+    );
+    {
+        let (v, e) = (view.clone(), editor.clone());
+        w.effect(move |w| {
+            let _ = w.get(e.tick);
+            let shown = v.shared(w).and_then(|shared| {
+                let _ = w.get(shared.turn);
+                let (_, history, _) = current(&shared, &e)?;
+                let previewed = e.proposal.borrow().as_ref().map(|p| p.preview.candidate.clone());
+                shown_drawing(&history, previewed.as_ref())
+            });
+            let pixels = match &shown {
+                Some((d, Ok(a))) => drawing_pixels(Some((d, a))),
+                _ => drawing_pixels(None),
+            };
+            w.set_image_pixels(drawing_picture, DRAWING, pixels.into());
+        });
+    }
+    value_line(w, section, view, &editor, "Drawing freedoms", |_, editor, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        let previewed = editor
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(|p| p.preview.candidate.clone());
+        match shown_drawing(&history, previewed.as_ref()) {
+            None => "no drawing · press Start drawing".to_owned(),
+            Some((_, Err(why))) => format!("the drawing cannot be solved: {why}"),
+            Some((d, Ok(a))) => a.freedoms_text(&d),
+        }
+    });
+    value_line(w, section, view, &editor, "Drawing geometry", |_, editor, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        let previewed = editor
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(|p| p.preview.candidate.clone());
+        match shown_drawing(&history, previewed.as_ref()) {
+            None => "no drawing".to_owned(),
+            Some((_, Err(why))) => format!("the drawing cannot be solved: {why}"),
+            Some((d, Ok(a))) => d.geometry_text(&a),
+        }
+    });
+    value_line(w, section, view, &editor, "Drawing constraints", |_, editor, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        let previewed = editor
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(|p| p.preview.candidate.clone());
+        match shown_drawing(&history, previewed.as_ref()) {
+            None => "no drawing".to_owned(),
+            Some((d, _)) => d.constraints_text(),
+        }
+    });
+    value_line(w, section, view, &editor, "Drawing conflict", |_, editor, part| {
+        let Some((_, history, _)) = part else {
+            return "no part".to_owned();
+        };
+        let previewed = editor
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(|p| p.preview.candidate.clone());
+        match shown_drawing(&history, previewed.as_ref()) {
+            None => "no drawing".to_owned(),
+            Some((_, Err(why))) => why,
+            Some((_, Ok(a))) => match a.conflict {
+                None => "no conflict".to_owned(),
+                Some(c) => c.to_string(),
+            },
         }
     });
 
@@ -634,7 +858,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Some(p) => p.preview.to_string(),
         }
     });
-    status(w, section, view, &editor, "Preview volume", |_, editor, _| {
+    value_line(w, section, view, &editor, "Preview volume", |_, editor, _| {
         match editor.proposal.borrow().as_ref() {
             None => "no change previewed".to_owned(),
             Some(p) => match (&p.preview.after, p.preview.volume_after_mm3()) {
@@ -657,6 +881,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 .join(" | "),
         }
     });
+    findings(w, section, view, &editor);
     let row = look::wrap_row(w, section);
     {
         let (v, e) = (view.clone(), editor.clone());
@@ -924,6 +1149,145 @@ fn new_part(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, name_field: N
     );
 }
 
+/// `Migrate bracket`: the bracket in the IFC file named in `Bracket IFC` becomes the new part
+/// `mechanical/<Part name>.json`, as one guarded edit. Refused, changing nothing, when the file is
+/// not a bracket, when its stated volume is not its dimensions' or when the migrated part would
+/// not rebuild to the analytic bracket's volume.
+fn migrate_bracket(
+    w: &mut World,
+    view: &Rc<Castle>,
+    editor: &Rc<Editor>,
+    name_field: NodeIdx,
+    ifc_field: NodeIdx,
+) {
+    let Some(shared) = view.shared(w) else {
+        return view.say(w, "Open or start a project first: a part belongs to a project.");
+    };
+    let name = look::field_text(w, name_field);
+    if let Err(e) = cad::path(Path::new(""), &name) {
+        return view.say(w, format!("Migrate bracket was refused: {e}."));
+    }
+    let path = format!("{MECHANICAL}{name}.json");
+    if shared.session.borrow().bytes_of(&path).is_some() {
+        return view.say(
+            w,
+            format!("This project already has {path}. Choose another Part name."),
+        );
+    }
+    let migrated = (|| -> Result<(History, f64, f64), String> {
+        let sketch = read_bracket(&look::field_text(w, ifc_field))?;
+        let mut history = bracket::history::carrier(sketch)?;
+        history.name = Some(name.clone());
+        let built = cad::rebuild(&history).map_err(|f| cad::describe(&f))?;
+        let analytic = sketch.volume_mm3()?;
+        if (built.solid.volume_mm3 - analytic).abs() > VOLUME_MM3 {
+            return Err(format!(
+                "the migrated part holds {} mm³, not the analytic bracket's {} mm³",
+                number(built.solid.volume_mm3),
+                number(analytic)
+            ));
+        }
+        Ok((history, built.solid.volume_mm3, analytic))
+    })();
+    let (history, volume, analytic) = match migrated {
+        Ok(found) => found,
+        Err(why) => return view.say(w, format!("Migrate bracket was refused: {why}.")),
+    };
+    let bytes = history.to_json();
+    super::apply_edit(
+        w,
+        view,
+        &shared,
+        &format!("Migrate bracket {name}"),
+        Edit::Part {
+            path: path.clone(),
+            features: bytes.clone(),
+        },
+    );
+    if shared.session.borrow().bytes_of(&path) != Some(bytes.as_slice()) {
+        // apply_edit has said why, in the notice.
+        return;
+    }
+    *editor.part.borrow_mut() = Some(path.clone());
+    editor.plane.set(first_plane(&history));
+    editor.proposal.borrow_mut().take();
+    editor.bump(w);
+    select(w, &shared, &path);
+    view.say(
+        w,
+        format!(
+            "Migrated the bracket to {path}: {} features · {} mm³, the analytic bracket's {} mm³. \
+             Edit its features here; the analytic bracket stays its reference.",
+            history.features.len(),
+            number(volume),
+            number(analytic)
+        ),
+    );
+}
+
+/// The bracket in an IFC file a Dimensioned solid exported, checked against its own stated volume.
+fn read_bracket(text: &str) -> Result<Sketch, String> {
+    use lince_document::building::bracket::{Bracket, MAX_FILE};
+    if text.trim().is_empty() {
+        return Err(
+            "name the bracket's IFC file in Bracket IFC (Dimensioned solid's Export accepted IFC \
+             writes one)"
+                .into(),
+        );
+    }
+    let file = std::fs::File::open(crate::place_form::path(text))
+        .map_err(|e| format!("{} cannot be read: {e}", text.trim()))?;
+    let mut ifc = String::new();
+    file.take(MAX_FILE as u64 + 1)
+        .read_to_string(&mut ifc)
+        .map_err(|e| format!("{} cannot be read: {e}", text.trim()))?;
+    let part = Bracket::read(&ifc)?;
+    let [width, depth, height, bore, fillet, shell] = part.mm;
+    let sketch = Sketch {
+        width,
+        depth,
+        height,
+        bore,
+        fillet,
+        shell,
+        top_scale: part.top_scale,
+    };
+    let analytic = sketch.volume_mm3()?;
+    if (part.net_m3 * 1e9 - analytic).abs() > VOLUME_MM3 {
+        return Err(format!(
+            "the file states {} mm³, but its dimensions make {} mm³",
+            number(part.net_m3 * 1e9),
+            number(analytic)
+        ));
+    }
+    Ok(sketch)
+}
+
+/// The analytic bracket a part still is, against the part's rebuilt volume, or why it has none.
+fn bracket_reference(history: &History) -> String {
+    let sketch = match bracket::history::bracket_of(history) {
+        Ok(sketch) => sketch,
+        Err(why) => return format!("no analytic reference: the part is not a bracket ({why})"),
+    };
+    match (sketch.volume_mm3(), cad::rebuild(history)) {
+        (Ok(analytic), Ok(built)) => {
+            let gap = built.solid.volume_mm3 - analytic;
+            format!(
+                "{} mm³ analytic bracket · part {} mm³ · {} within {} mm³",
+                number(analytic),
+                number(built.solid.volume_mm3),
+                if gap.abs() <= VOLUME_MM3 { "agrees" } else { "DISAGREES" },
+                number(VOLUME_MM3)
+            )
+        }
+        (Err(why), _) => format!("no analytic reference: {why}"),
+        (_, Err(failures)) => format!("no analytic reference: {}", cad::describe(&failures)),
+    }
+}
+
+/// 04's absolute volume limit for the analytic bracket.
+const VOLUME_MM3: f64 = 0.01;
+
 /// Previews the change `make` builds from the open part and holds it for `Accept change`.
 fn propose(
     w: &mut World,
@@ -1058,6 +1422,120 @@ fn status(
     });
 }
 
+/// A status line like [`status`], but a focusable `value` whose text a builder can copy.
+fn value_line(
+    w: &mut World,
+    parent: NodeIdx,
+    view: &Rc<Castle>,
+    editor: &Rc<Editor>,
+    name: &str,
+    text: impl Fn(&mut World, &Editor, Option<(String, History, Vec<u8>)>) -> String + 'static,
+) {
+    let (v, e) = (view.clone(), editor.clone());
+    value(w, parent, name, move |w| {
+        let _ = w.get(e.tick);
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        let part = current(&shared, &e);
+        Arc::from(text(w, &e, part))
+    });
+}
+
+/// One finding of the previewed change: a failed constraint or a dependent mount, in the part it
+/// belongs to.
+#[derive(Clone, PartialEq)]
+struct Finding {
+    /// The control's name: `Failed constraint` or `Dependent mount`.
+    name: &'static str,
+    /// The part's source.
+    path: String,
+    text: String,
+}
+
+/// The failed constraints and the dependent mounts of the previewed change, each its own control:
+/// a row framing the part it names, or a value when no project object can be named.
+fn findings(w: &mut World, section: NodeIdx, view: &Rc<Castle>, editor: &Rc<Editor>) {
+    let host = look::column(w, section, 2.);
+    let (v, e) = (view.clone(), editor.clone());
+    let built = view.clone();
+    look::keyed(
+        w,
+        host,
+        move |w| {
+            let _ = w.get(e.tick);
+            let Some(shared) = v.shared(w) else {
+                return Vec::new();
+            };
+            let _ = w.get(shared.turn);
+            let proposal = e.proposal.borrow();
+            let Some(p) = proposal.as_ref() else {
+                return Vec::new();
+            };
+            let mut out = Vec::new();
+            if let Err(failures) = &p.preview.after {
+                for f in failures {
+                    let dependents = if f.dependents.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            " · dependents {}",
+                            f.dependents
+                                .iter()
+                                .map(|d| d.0.to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
+                    };
+                    out.push(Finding {
+                        name: "Failed constraint",
+                        path: p.path.clone(),
+                        text: format!("feature {} · {}{dependents}", f.feature.0, f.reason),
+                    });
+                }
+            }
+            for m in &p.preview.mounts {
+                out.push(Finding {
+                    name: "Dependent mount",
+                    path: p.path.clone(),
+                    text: m.to_string(),
+                });
+            }
+            out
+        },
+        move |w, parent, finding: &Finding| {
+            let shared = built.shared(w);
+            let object = shared.as_ref().and_then(|shared| {
+                ObjectRef::new(
+                    shared.project.clone(),
+                    Vec::new(),
+                    Discipline::Mechanical,
+                    ObjectKey::Source {
+                        path: finding.path.clone(),
+                    },
+                )
+                .ok()
+            });
+            match object {
+                Some(object) => {
+                    let (v, path, text) = (built.clone(), finding.path.clone(), finding.text.clone());
+                    let choose = move |w: &mut World| {
+                        let Some(shared) = v.shared(w) else { return };
+                        select(w, &shared, &path);
+                        v.say(w, format!("Framed {path} · {text}"));
+                    };
+                    object_row(w, parent, finding.name, &finding.text, &object, choose)
+                }
+                None => {
+                    let text: Arc<str> = Arc::from(finding.text.as_str());
+                    value(w, parent, finding.name, move |_| text.clone())
+                }
+            }
+        },
+    );
+}
+
 /// A named one-line field.
 fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> NodeIdx {
     look::input(
@@ -1087,6 +1565,15 @@ fn select(w: &mut World, shared: &Rc<Shared>, path: &str) {
 /// A length as typed into a millimetre field.
 fn length(text: &str) -> Result<Parameter, String> {
     Parameter::typed(text, "mm").map_err(|e| e.to_string())
+}
+
+/// A named dimension as typed: `80 mm` (a bare number is millimetres) or `60 deg`.
+fn dimension(text: &str) -> Result<Parameter, String> {
+    if text.trim().ends_with("deg") {
+        Parameter::typed(text, "deg").map_err(|e| e.to_string())
+    } else {
+        length(text)
+    }
 }
 
 /// `x, y, z` in millimetres, a missing coordinate being 0: `0`, `0, 0, 0` or `10, 5, 0 mm`.
@@ -1132,6 +1619,116 @@ fn chosen_repair(
         .find(|c| repair_text(c) == typed)
         .cloned()
         .ok_or_else(|| format!("{typed:?} is not one of the repair choices listed"))
+}
+
+/// A drawing repair as typed: its number in `Repair choices`, or `suppress k3`.
+fn chosen_sketch_repair(typed: &str, offered: &[usize]) -> Result<usize, String> {
+    let typed = typed.trim();
+    if offered.is_empty() {
+        return Err("no repair is waiting to be chosen".into());
+    }
+    if let Ok(n) = typed.parse::<usize>() {
+        return n
+            .checked_sub(1)
+            .and_then(|i| offered.get(i))
+            .copied()
+            .ok_or_else(|| format!("choose a repair numbered 1 to {}, not {n}", offered.len()));
+    }
+    offered
+        .iter()
+        .copied()
+        .find(|k| format!("suppress k{}", k + 1) == typed)
+        .ok_or_else(|| format!("{typed:?} is not one of the repair choices listed"))
+}
+
+/// The open drawing: the part's last live drawing feature.
+fn open_drawing(history: &History) -> Option<FeatureId> {
+    history
+        .features
+        .iter()
+        .rev()
+        .find(|f| f.kind == FeatureKind::Drawing && !f.suppressed)
+        .map(|f| f.id)
+}
+
+/// The drawing to show: the previewed one while a change is previewed, else the accepted one,
+/// solved, with what it says.
+fn shown_drawing(
+    history: &History,
+    previewed: Option<&History>,
+) -> Option<(sketch::Drawing, Result<sketch::Analysis, String>)> {
+    let source = previewed.unwrap_or(history);
+    let id = open_drawing(source)?;
+    let d = source.drawings.get(&id).cloned().unwrap_or_default();
+    let analysis = sketch::analyse(&d, &|p: &Parameter, unit: &str| {
+        part_edit::drawing_value(source, p, unit)
+    });
+    Some((d, analysis))
+}
+
+/// The drawing as a picture: every curve and point that can still move in amber, the fixed ones
+/// in teal, fitted to the picture.
+fn drawing_pixels(shown: Option<(&sketch::Drawing, &sketch::Analysis)>) -> Vec<u8> {
+    let [wd, ht] = DRAWING;
+    let mut px = vec![0u8; (wd * ht * 4) as usize];
+    for pixel in px.chunks_mut(4) {
+        pixel.copy_from_slice(&[32, 36, 40, 255]);
+    }
+    let Some((d, a)) = shown else {
+        return px;
+    };
+    const FREE: [u8; 4] = [240, 176, 64, 255];
+    const FIXED: [u8; 4] = [90, 173, 189, 255];
+    let curves: Vec<(Vec<[f64; 2]>, bool)> = (0..d.curves.len())
+        .map(|i| (d.samples(i, &a.points, &a.radii), a.free_curve(d, i)))
+        .collect();
+    let used: Vec<usize> = (0..d.curves.len()).flat_map(|i| d.curve_points(i)).collect();
+    let all: Vec<[f64; 2]> = curves
+        .iter()
+        .flat_map(|(s, _)| s.iter().copied())
+        .chain(used.iter().map(|p| a.points[*p]))
+        .collect();
+    if all.is_empty() {
+        return px;
+    }
+    let lo = all.iter().fold([f64::MAX; 2], |m, q| [m[0].min(q[0]), m[1].min(q[1])]);
+    let hi = all.iter().fold([f64::MIN; 2], |m, q| [m[0].max(q[0]), m[1].max(q[1])]);
+    let scale = ((wd as f64 - 16.) / (hi[0] - lo[0]).max(1e-9))
+        .min((ht as f64 - 16.) / (hi[1] - lo[1]).max(1e-9))
+        .min(1e6);
+    let to = |q: [f64; 2]| {
+        [
+            8. + (q[0] - lo[0]) * scale,
+            ht as f64 - 8. - (q[1] - lo[1]) * scale,
+        ]
+    };
+    let mut put = |x: f64, y: f64, colour: [u8; 4]| {
+        if x >= 0. && y >= 0. && (x as u32) < wd && (y as u32) < ht {
+            let at = 4 * (y as usize * wd as usize + x as usize);
+            px[at..at + 4].copy_from_slice(&colour);
+        }
+    };
+    for (samples, free) in &curves {
+        let colour = if *free { FREE } else { FIXED };
+        for pair in samples.windows(2) {
+            let (a0, b0) = (to(pair[0]), to(pair[1]));
+            let steps = (b0[0] - a0[0]).abs().max((b0[1] - a0[1]).abs()).ceil().max(1.) as usize;
+            for n in 0..=steps.min(4096) {
+                let t = n as f64 / steps as f64;
+                put(a0[0] + (b0[0] - a0[0]) * t, a0[1] + (b0[1] - a0[1]) * t, colour);
+            }
+        }
+    }
+    for p in used {
+        let colour = if a.free_points.contains(&p) { FREE } else { FIXED };
+        let c = to(a.points[p]);
+        for dx in -2..=2 {
+            for dy in -2..=2 {
+                put(c[0] + dx as f64, c[1] + dy as f64, colour);
+            }
+        }
+    }
+    px
 }
 
 /// A feature number as typed: `4` or `feature 4`.
@@ -1293,7 +1890,11 @@ fn section_pixels(built: Option<&Built>) -> Arc<[u8]> {
 /// The section picture encoded as PNG, the first time it is shown, so its natural size is the
 /// size every later frame is drawn at.
 fn png(pixels: &[u8]) -> Arc<[u8]> {
-    let encoded = image::RgbaImage::from_raw(SECTION[0], SECTION[1], pixels.to_vec()).and_then(
+    png_sized(pixels, SECTION)
+}
+
+fn png_sized(pixels: &[u8], size: [u32; 2]) -> Arc<[u8]> {
+    let encoded = image::RgbaImage::from_raw(size[0], size[1], pixels.to_vec()).and_then(
         |img| {
             let mut out = std::io::Cursor::new(Vec::new());
             image::DynamicImage::ImageRgba8(img)
@@ -1314,6 +1915,68 @@ mod tests {
             path: path.to_owned(),
             features: history.to_json(),
         }
+    }
+
+    /// A bracket exported as IFC migrates to a part whose volume is the analytic bracket's; a file
+    /// whose stated volume is not its dimensions' is refused; an edit that leaves the bracket family
+    /// drops the reference by name.
+    #[test]
+    fn an_exported_bracket_migrates_with_its_analytic_reference() {
+        use lince_document::building::bracket::Bracket;
+        let sketch = Sketch {
+            width: 80.,
+            depth: 40.,
+            height: 8.,
+            bore: 10.,
+            fillet: 4.,
+            shell: 2.,
+            top_scale: 1.1,
+        };
+        let solid = bracket::Solid::build(sketch).expect("the analytic bracket");
+        let mut exported = Bracket {
+            id: 7,
+            designation: "Bracket".into(),
+            revision: "1".into(),
+            material: "Steel".into(),
+            mm: [80., 40., 8., 10., 4., 2.],
+            top_scale: 1.1,
+            net_m3: solid.exact_mm3 / 1e9,
+            xyz_mm: solid.xyz.clone(),
+            triangles: solid.triangles.clone(),
+        };
+        let dir = tempfile::tempdir().expect("a folder");
+        let file = dir.path().join("bracket.ifc");
+        std::fs::write(&file, exported.write("2026-01-01T00:00:00Z").expect("IFC")).unwrap();
+        let read = read_bracket(file.to_str().unwrap()).expect("the bracket");
+        assert!(read == sketch);
+        let history = bracket::history::carrier(read).expect("the part");
+        // By hand: (3186.2655 − 25π) × ∫₀⁸ f² − (2732.5664 − 25π) × ∫₂⁸ f², f = 1 + z/80.
+        let line = bracket_reference(&history);
+        assert!(line.starts_with("9446.5111 mm³ analytic bracket"), "{line}");
+        assert!(line.contains("agrees"), "{line}");
+        exported.net_m3 *= 1.01;
+        std::fs::write(&file, exported.write("2026-01-01T00:00:00Z").expect("IFC")).unwrap();
+        assert!(read_bracket(file.to_str().unwrap()).is_err());
+        assert!(read_bracket("").is_err());
+        let plain = bracket::history::carrier(Sketch {
+            fillet: 0.,
+            shell: 0.,
+            top_scale: 1.,
+            ..sketch
+        })
+        .expect("the plain part");
+        assert!(bracket_reference(&plain).starts_with("24971.6815 mm³ analytic bracket"));
+        let edited = part_edit::propose(
+            &plain,
+            &Change::Hole {
+                face: "top".into(),
+                diameter: length("4").expect("mm"),
+                x: length("25").expect("mm"),
+                y: length("0").expect("mm"),
+            },
+        )
+        .expect("a second hole");
+        assert!(bracket_reference(&edited).starts_with("no analytic reference"));
     }
 
     /// The Mechanical writer stages an acceptable part, refuses one whose features fail, and never
@@ -1418,6 +2081,45 @@ mod tests {
         assert!(chosen_repair("0", &offered).is_err());
         assert!(chosen_repair("suppress feature 4", &offered).is_err());
         assert!(chosen_repair("1", &[]).is_err());
+    }
+
+    /// A drawing repair is chosen by its number or its text among those offered; the drawing
+    /// picture marks what can still move in amber and what is fixed in teal; a named dimension
+    /// takes millimetres or degrees.
+    #[test]
+    fn a_drawing_repair_is_chosen_and_its_freedoms_are_drawn() {
+        assert_eq!(chosen_sketch_repair("2", &[5, 7]), Ok(7));
+        assert_eq!(chosen_sketch_repair(" suppress k6 ", &[5, 7]), Ok(5));
+        assert!(chosen_sketch_repair("suppress k1", &[5, 7]).is_err());
+        assert!(chosen_sketch_repair("3", &[5, 7]).is_err());
+        assert!(chosen_sketch_repair("1", &[]).is_err());
+        assert_eq!(dimension("60 deg").unwrap().unit, "deg");
+        assert_eq!(dimension("80").unwrap().unit, "mm");
+        assert!(dimension("8 cm").is_err());
+
+        // One horizontal line fixed at both ends (teal), one free line (amber).
+        let mut d = sketch::Drawing::default();
+        for op in [
+            "line 0,0 100,0",
+            "fix p1 = 0, 0",
+            "fix p2 = 100, 0",
+            "line 0,50 100,100",
+        ] {
+            d = d.apply(&sketch::parse_op(op).unwrap()).unwrap();
+        }
+        let a = sketch::analyse(&d, &|p: &Parameter, unit: &str| {
+            part_edit::drawing_value(&History::default(), p, unit)
+        })
+        .unwrap();
+        assert_eq!(a.freedoms, 4);
+        let px = drawing_pixels(Some((&d, &a)));
+        let colour = |x: usize, y: usize| {
+            let at = 4 * (y * DRAWING[0] as usize + x);
+            [px[at], px[at + 1], px[at + 2]]
+        };
+        // Fitted: x 0..100 and y 0..100 map to pixels 8..248, y up; scale 2.4 px/mm.
+        assert_eq!(colour(128, 248), [90, 173, 189], "the fixed line at y = 0");
+        assert_eq!(colour(128, 68), [240, 176, 64], "the free line at x = 50, y = 75");
     }
 
     #[test]

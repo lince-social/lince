@@ -5,6 +5,7 @@
 //! | --- | --- |
 //! | [`history`] | the reusable ordered features, their parameters, references, rebuild, repair and `ailuros.features/1` encoding |
 //! | [`edit`] | the part editor's changes, each previewed with its failed constraints and dependent mounts before it is accepted |
+//! | [`sketch`] | constrained drawings of lines, arcs and circles on a plane: trimming, solving, remaining freedoms, conflicting sets and their repairs |
 //!
 //! The bounded rebuild cache and the per-operation face correspondence a kernel adapter reports
 //! stay in [`crate::cad_history`]: this module decides *what* to rebuild, that one decides what
@@ -12,3 +13,4 @@
 
 pub mod edit;
 pub mod history;
+pub mod sketch;

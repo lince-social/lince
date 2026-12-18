@@ -15,7 +15,8 @@ use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_package::write::Expectation;
 use lince_ailuros_project::bench::{
-    self, Command, Contacts, JumperDoc, LayoutDoc, Surface, Tip,
+    self, Command, Contacts, JumperDoc, LayoutDoc, Occurrence, SheetEdit, Surface, SymbolChoice,
+    Tip,
 };
 use lince_ailuros_project::objects::Discipline;
 use lince_ailuros_project::session::{Edit, Session};
@@ -83,20 +84,21 @@ fn projection(session: &Session) -> Projection {
         .unwrap_or_else(|why| panic!("the card's sheet projects: {why}"))
 }
 
-/// The instance and pin-1 terminal of `reference`.
-fn anchor(projection: &Projection, reference: &str) -> (lince_ecad::Id, lince_ecad::Id) {
-    let instance = projection
+/// The projected instance number of `reference`: positional, so never stored in a command.
+fn instance(projection: &Projection, reference: &str) -> lince_ecad::Id {
+    projection
         .instance_named(reference)
-        .unwrap_or_else(|| panic!("{reference} is on the sheet"));
-    let design = projection.document.design();
-    let part = &design.parts[&design.instances[&instance].part];
-    let terminal = part
-        .terminals
-        .iter()
-        .find(|(_, t)| t.pin == "1")
-        .map(|(&id, _)| id)
-        .expect("pin 1");
-    (instance, terminal)
+        .unwrap_or_else(|| panic!("{reference} is on the sheet"))
+}
+
+/// The seat of `reference` with pin 1 in `hole`, unturned.
+fn seat(reference: &str, hole: &str) -> Command {
+    Command::Seat {
+        occurrence: Occurrence::Reference(reference.to_owned()),
+        anchor_pin: "1".to_owned(),
+        anchor_hole: hole.to_owned(),
+        quarter_turns: 0,
+    }
 }
 
 fn contacts(session: &Session) -> Contacts {
@@ -143,20 +145,10 @@ fn refused(session: &Session, command: Command) -> String {
 #[test]
 fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     let mut session = card();
-    let projected = projection(&session);
-    let (r2, r2_pin1) = anchor(&projected, "R2");
 
     // Seat: R2 leaves D2 and D7 and is seated rigidly with pin 1 in E4; both files are restaged
     // in one edit, and pin 2 lands one pitch from pin 1, where the footprint puts it.
-    let sources = apply(
-        &mut session,
-        Command::Seat {
-            instance: r2,
-            anchor_terminal: r2_pin1,
-            anchor_hole: "E4".to_owned(),
-            quarter_turns: 0,
-        },
-    );
+    let sources = apply(&mut session, seat("R2", "E4"));
     let mut sources = sources;
     sources.sort();
     assert_eq!(
@@ -179,16 +171,20 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert_eq!(table.socket_of("J1", "2"), Some("A2"), "no other row moved");
 
     // Guard: a seat whose anchor is J1's hole is refused, and nothing is written.
-    let why = refused(
-        &session,
-        Command::Seat {
-            instance: r2,
-            anchor_terminal: r2_pin1,
-            anchor_hole: "A1".to_owned(),
-            quarter_turns: 0,
-        },
-    );
+    let why = refused(&session, seat("R2", "A1"));
     assert!(why.contains("A1"), "{why}");
+    // A reference the sheet does not hold names no occurrence.
+    let why = refused(&session, seat("R9", "E5"));
+    assert!(why.contains("R9"), "{why}");
+    // Staging writes nothing: it is previewed with bench::stage, never written.
+    let staging = Command::Provisional {
+        occurrence: Occurrence::Reference("R2".to_owned()),
+        anchor_pin: "1".to_owned(),
+        anchor_hole: "E5".to_owned(),
+        quarter_turns: 0,
+    };
+    let why = refused(&session, staging);
+    assert!(why.contains("bench::stage"), "{why}");
 
     // Attach: W3, declared with no rows, takes B3 and B4 with its bends and colour.
     apply(
@@ -282,7 +278,12 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert!(why.contains("jumper 9") && why.contains("DefineJumper"), "{why}");
 
     // Lifting a part is still refused by name.
-    let why = refused(&session, Command::Unseat { instance: r2 });
+    let why = refused(
+        &session,
+        Command::Unseat {
+            occurrence: Occurrence::Reference("R2".to_owned()),
+        },
+    );
     assert!(why.contains("Vacate"), "{why}");
 
     // Saved and reopened: both files carry every accepted command, and the prototype the
@@ -301,7 +302,126 @@ fn seat_attach_reconnect_reshape_and_solder_go_through_the_prototype() {
     assert_eq!(table.socket_of("R2", "1"), Some("E4"));
     let (built, bent) = bench::derive_prototype(&projection(&reopened), &layout, &table)
         .expect("the reopened bench holds together");
+    let r2 = instance(&projection(&reopened), "R2");
     assert!(built.seats().contains_key(&r2), "R2 is seated rigidly");
     assert!(!bent.contains(&"R2".to_owned()), "{bent:?}");
     assert_eq!(built.jumpers()[&3].ends, ["B3".to_owned(), "B5".to_owned()]);
+}
+
+/// A seat names its occurrence by symbol UUID, so a symbol added in the same batch, which shifts
+/// the projection's positional numbering, still seats the part it means. J0 sorts before J1, so
+/// once it is drawn it takes the number J1 had: a seat carrying that number would have moved J1.
+#[test]
+fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
+    let mut session = card();
+    // The card's sheet defines J1_Test with no footprint (only its J1 instance names one), and a
+    // placed symbol takes the definition's: give the definition the instance's footprint, so a
+    // new J0 projects with its pads.
+    let sheet = "electronics/divider.kicad_sch";
+    let text = String::from_utf8(session.bytes_of(sheet).expect("the sheet").to_vec())
+        .expect("the sheet is text");
+    let definition =
+        r#"(property "Reference" "J" (at 0 10.16 0) (effects (font (size 1.27 1.27))))"#;
+    assert_eq!(
+        text.matches(definition).count(),
+        1,
+        "one J1_Test definition"
+    );
+    let footprinted = text.replacen(
+        definition,
+        &format!(r#"{definition} (property "Footprint" "Ailuros:J1_Test" (at 0 0 0) (hide yes))"#),
+        1,
+    );
+    session
+        .stage_source(sheet, footprinted.into_bytes(), Role::Source)
+        .expect("the sheet stages");
+    let before = projection(&session);
+    let j1_before = instance(&before, "J1");
+    // J1 sits rigidly down column A, pin 1 to 3 in A1 to A3. J0 is the same package in the same
+    // turn, so with pin 1 in E4 it lies down column E, E4 to E6, three free holes on three strips.
+    let (built, _) = bench::derive_prototype(&before, &layout_of(&session), &contacts(&session))
+        .expect("the card's bench holds together");
+    let turn = built
+        .seats()
+        .get(&j1_before)
+        .expect("J1 is seated rigidly")
+        .quarter_turns;
+
+    // Staged first: R2, whose leads are bent across D2 and D7 and so not rigidly seated, at E5,
+    // previewed, held and then cancelled whole.
+    let (layout, table) = (layout_of(&session), contacts(&session));
+    let staging = Command::Provisional {
+        occurrence: Occurrence::Reference("R2".to_owned()),
+        anchor_pin: "1".to_owned(),
+        anchor_hole: "E5".to_owned(),
+        quarter_turns: 0,
+    };
+    let placement = bench::stage(&before, &layout, &table, &staging).expect("R2 stages at E5");
+    assert!(
+        placement
+            .preview
+            .changes
+            .iter()
+            .any(|(_, _, to)| to.as_deref() == Some("E5")),
+        "the preview puts pin 1 in E5: {:?}",
+        placement.preview.changes
+    );
+    assert_eq!(placement.prototype.provisional().len(), 1);
+    assert_eq!(placement.seat(), Some(seat("R2", "E5")));
+    let cancelled = placement.cancel(&before).expect("Escape cancels it");
+    assert!(cancelled.provisional().is_empty(), "nothing stays staged");
+    assert_eq!(contacts(&session), table, "staging wrote nothing");
+
+    let mut identities = lince_ecad::kicad::Identities::seeded("bench-prototype-shift");
+    let place = SheetEdit::PlaceSymbol {
+        file: "divider.kicad_sch".to_owned(),
+        part: "J0".to_owned(),
+        symbol: None,
+        choice: Some(SymbolChoice {
+            lib_id: "Ailuros:J1_Test".to_owned(),
+            value: "J1_Test".to_owned(),
+            unit: 1,
+        }),
+        at: [30_480_000, 101_600_000],
+        rotation_mdeg: 0,
+    }
+    .to_kicad(&mut identities)
+    .expect("the codec places J0");
+    let minted = place
+        .change
+        .mints()
+        .expect("an added symbol mints its UUID")
+        .to_owned();
+    let edit = Edit::Batch(vec![
+        Edit::Sheet(place),
+        Edit::Bench(Command::Seat {
+            occurrence: Occurrence::Symbol(minted),
+            anchor_pin: "1".to_owned(),
+            anchor_hole: "E4".to_owned(),
+            quarter_turns: turn,
+        }),
+    ]);
+    let preview = session
+        .preview(&edit)
+        .unwrap_or_else(|why| panic!("J0 is drawn and seated in one edit: {why}"));
+    session.apply(preview).expect("it applies");
+
+    let after = projection(&session);
+    assert_eq!(
+        instance(&after, "J0"),
+        j1_before,
+        "J0 took the number J1 had"
+    );
+    assert_ne!(instance(&after, "J1"), j1_before, "J1's number moved");
+    let table = contacts(&session);
+    for (pin, hole) in [("1", "E4"), ("2", "E5"), ("3", "E6")] {
+        assert_eq!(
+            table.socket_of("J0", pin),
+            Some(hole),
+            "J0 lies down column E"
+        );
+    }
+    for (pin, hole) in [("1", "A1"), ("2", "A2"), ("3", "A3")] {
+        assert_eq!(table.socket_of("J1", pin), Some(hole), "J1 did not move");
+    }
 }

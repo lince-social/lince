@@ -586,6 +586,41 @@ pub(crate) fn pick(a: &Assembly, camera: &Camera, at: [f64; 2], through: bool) -
         .map(|(_, name)| name.clone())
 }
 
+/// The part whose body a press of the picture lands on: the body that hides, from this camera, the
+/// hole nearest the press within 8 pixels. `None` when that hole is in sight or there is none.
+pub(crate) fn pick_body(a: &Assembly, camera: &Camera, at: [f64; 2]) -> Option<String> {
+    let hole = pick(a, camera, at, true)?;
+    hidden_by(a, camera, &hole)
+}
+
+/// The selection a press on `part`'s body makes: its occurrence, by the sheet identity of its
+/// first terminal (the lowest pin), the same identity the sheet and the named nets select. A
+/// part the sheet does not draw has no occurrence to select.
+pub(crate) fn occurrence_of(
+    shared: &Shared,
+    part: &str,
+) -> Result<lince_ailuros_project::objects::ObjectRef, String> {
+    let session = shared.session.borrow();
+    let (drawn, package) = super::seat::drawn_part(&session, part)?;
+    let leads = super::seat::leads_of(&package)?;
+    let pin = leads[0].1.pin.clone();
+    let id = drawn
+        .pins
+        .get(&pin)
+        .ok_or_else(|| format!("{part} pin {pin} is in no unit the sheet draws"))?;
+    lince_ailuros_project::objects::ObjectRef::new(
+        shared.project.clone(),
+        Vec::new(),
+        lince_ailuros_project::objects::Discipline::Electronics,
+        lince_ailuros_project::objects::ObjectKey::SheetPin {
+            sheet_path: id.path.clone(),
+            symbol: id.symbol.clone(),
+            pin,
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// The length of the scale bar, mm: a round length between 40 and 160 pixels where one exists.
 pub(crate) fn scale_bar(px_per_mm: f64) -> f64 {
     const ROUND: [f64; 10] = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0];
@@ -1300,6 +1335,18 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             .work
                             .pointer_nm
                             .set(camera.board_point(point[0], point[1]));
+                        // A press on a body selects its occurrence; seeing through, the holes
+                        // under it answer instead.
+                        if !through && let Some(part) = pick_body(a, &camera, point) {
+                            match occurrence_of(&shared, &part) {
+                                Ok(object) => {
+                                    shared.select(w, Some(object));
+                                    v.say(w, format!("Selected {part} by its body."));
+                                }
+                                Err(why) => v.say(w, format!("{part}'s body: {why}")),
+                            }
+                            return;
+                        }
                         match pick(a, &camera, point, through) {
                             Some(hole) => {
                                 shared.select(

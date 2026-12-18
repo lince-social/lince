@@ -19,9 +19,14 @@
 //!   reference` and press Enter to stage it; pose and preview it as above; `Seat sheet part`
 //!   writes its leads and port bindings and no symbol ([`seat::seating`]). A reference the sheet
 //!   does not hold, or one already seated, is refused by name.
+//! - **A ready pose is held on the bench's prototype** ([`guarded`]): the same placement staged
+//!   there as `Provisional` (`lince_ailuros_project::bench::stage`), a library part over the sheet
+//!   as its insertion would draw it, and `Placement preview` names the holes accepting it fills,
+//!   or why that guard would refuse it. `Insert part` and `Seat sheet part` accept it as a
+//!   guarded `Seat` that names the occurrence by symbol UUID.
 //! - **Escape cancels the entire placement** from any staging control, the holes of the
-//!   Protoboard view included, and so does `Cancel placement`. A cancelled placement wrote
-//!   nothing, so there is nothing to undo.
+//!   Protoboard view included, and so does `Cancel placement`: the held placement is cancelled on
+//!   the prototype (`Cancel`). A cancelled placement wrote nothing, so there is nothing to undo.
 //! - **The selected terminal's leads are boxed.** When the selection is a sheet pin or a board
 //!   pad, the holes its leads sit in are drawn boxed and named in `Terminal leads`.
 //! - **Its actual strip and intended net are marked apart.** When the selection is a sheet pin,
@@ -34,6 +39,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::bench::{self, Command};
+use lince_ailuros_project::session::Edit;
 use lince_content::held::Held;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -41,6 +48,7 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::text::keys::keysym;
 use lince_content::world::World;
 use lince_controls::look;
+use lince_ecad::kicad::circuit::Projection;
 
 use super::super::power::{self, Side};
 use super::libraries::{self, Candidate, Libraries, Query, Source};
@@ -143,7 +151,13 @@ pub(crate) struct Overlay {
     pub(crate) holes: Rc<RefCell<Vec<(NodeIdx, String)>>>,
     /// The placement being staged, if any.
     stage: Signal<Option<Stage>>,
+    /// The same placement held on the bench's prototype ([`guarded`]), and the projection it
+    /// is held over: what Escape cancels there.
+    held: Rc<RefCell<Option<Staging>>>,
 }
+
+/// A placement staged on the bench's prototype, with the projection it was staged over.
+type Staging = (bench::Placement, Projection);
 
 impl Overlay {
     pub(crate) fn new(w: &mut World) -> Overlay {
@@ -151,6 +165,7 @@ impl Overlay {
             marks: w.signal(Arc::new(BTreeMap::new())),
             holes: Rc::default(),
             stage: w.signal(None),
+            held: Rc::default(),
         }
     }
 
@@ -294,6 +309,99 @@ fn previewed(shared: &Shared, stage: &Stage) -> Result<(String, seat::Preview), 
         },
     )?;
     Ok((title, preview))
+}
+
+/// `stage` held on the bench's prototype through its guarded staging
+/// ([`lince_ailuros_project::bench::stage`], a `Provisional` placement): a part the sheet draws
+/// over the sheet as it is, a library part over the sheet as its insertion would draw it, so
+/// the guard that accepts the insertion is the one that previews it. Nothing is written.
+fn guarded(shared: &Shared, stage: &Stage) -> Result<Staging, String> {
+    let first = stage.first.clone().ok_or("no first hole yet")?;
+    let pose = Pose {
+        first,
+        quarter_turns: stage.quarter_turns,
+        flipped: stage.flipped,
+    };
+    let session = shared.session.borrow();
+    let layout = super::protoboard::board_of(&session)?.ok_or("no protoboard yet")?;
+    let contacts = super::protoboard::contacts_of(&session)?;
+    let (kicad, staging) = match &stage.pick {
+        Pick::Sheet(reference) => {
+            let (drawn, part) = seat::drawn_part(&session, reference)?;
+            let symbol = drawn
+                .pins
+                .values()
+                .next()
+                .map(|id| id.symbol.clone())
+                .ok_or_else(|| format!("{reference} draws no pin"))?;
+            (Vec::new(), seat::staging_command(&symbol, &part, &pose)?)
+        }
+        Pick::Library(key) => {
+            let candidate = find(shared, key)
+                .1
+                .ok_or_else(|| format!("{} is no longer in its library", key.2))?;
+            // A throwaway generator: previewing never draws from the session's own identities.
+            let mut identities = lince_ecad::kicad::Identities::seeded("bench-staging");
+            let insertion = seat::insertion(
+                &session,
+                &layout,
+                &contacts,
+                &candidate,
+                &pose,
+                &mut identities,
+            )?;
+            let Edit::Batch(edits) = insertion.edit else {
+                return Err("an insertion is one change set".to_owned());
+            };
+            let mut kicad = Vec::new();
+            let mut staging = None;
+            for edit in edits {
+                match edit {
+                    Edit::Sheet(one) => kicad.push(one),
+                    Edit::Bench(Command::Seat {
+                        occurrence,
+                        anchor_pin,
+                        anchor_hole,
+                        quarter_turns,
+                    }) => {
+                        staging = Some(Command::Provisional {
+                            occurrence,
+                            anchor_pin,
+                            anchor_hole,
+                            quarter_turns,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            (kicad, staging.ok_or("the insertion seats nothing")?)
+        }
+    };
+    let projection = bench::project_with(session.sources(), &kicad).map_err(|e| e.to_string())?;
+    let placement =
+        bench::stage(&projection, &layout, &contacts, &staging).map_err(|e| e.to_string())?;
+    Ok((placement, projection))
+}
+
+/// The guarded staging in words: where accepting it puts each lead, or why the guard refuses.
+fn guarded_text(held: &Result<Staging, String>) -> String {
+    match held {
+        Ok((placement, _)) => {
+            let mut holes: Vec<&str> = placement
+                .preview
+                .changes
+                .iter()
+                .filter_map(|(_, _, to)| to.as_deref())
+                .collect();
+            holes.sort_unstable();
+            format!(
+                "Held on the bench's prototype (Provisional), not written: accepting it seats \
+                 leads in {}",
+                holes.join(", ")
+            )
+        }
+        Err(why) => format!("The bench's guard would refuse this placement: {why}"),
+    }
 }
 
 /// The preview in words: each lead, the polarity, any short and what stops the insertion.
@@ -814,6 +922,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
     look::status(w, section, "Placement status", move |w| w.get(status));
     {
         let v = view.clone();
+        let held = overlay.held.clone();
         value(w, section, "Placement preview", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("no project opened");
@@ -823,7 +932,20 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 return Arc::from("no part staged");
             };
             Arc::from(match previewed(&shared, &s) {
-                Ok((title, preview)) => preview_text(&s, &title, &preview),
+                Ok((title, preview)) => {
+                    let mut text = preview_text(&s, &title, &preview);
+                    if preview.ready() {
+                        // The placement is held on the prototype while it is staged, so Escape
+                        // can cancel it there.
+                        let kept = guarded(&shared, &s);
+                        text.push('\n');
+                        text.push_str(&guarded_text(&kept));
+                        *held.borrow_mut() = kept.ok();
+                    } else {
+                        held.borrow_mut().take();
+                    }
+                    text
+                }
                 Err(why) => why,
             })
         });
@@ -869,9 +991,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
         });
     }
 
-    // Staging and cancelling say so; an insertion has already said what it wrote.
+    // Staging and cancelling say so; an insertion has already said what it wrote. A cancelled
+    // placement held on the prototype is cancelled there too (`Cancel`).
     {
         let was = Rc::new(Cell::new(false));
+        let held = overlay.held.clone();
         w.effect(move |w| {
             let now = w.get(stage).is_some();
             if now && !was.get() {
@@ -880,10 +1004,18 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay:
                 let inserted = w.peek(status).is_some_and(|said| {
                     said.starts_with("inserted ") || said.starts_with("seated ")
                 });
+                let kept = held.borrow_mut().take();
                 if !inserted {
+                    let cancelled = kept
+                        .map(|(placement, projection)| placement.cancel(&projection).map(|_| ()));
                     w.set(
                         status,
-                        Arc::from("placement cancelled: nothing was written"),
+                        Arc::from(match cancelled {
+                            Some(Err(why)) => {
+                                format!("placement cancelled: nothing was written · {why}")
+                            }
+                            _ => "placement cancelled: nothing was written".to_owned(),
+                        }),
                     );
                 }
             }

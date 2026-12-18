@@ -1,0 +1,85 @@
+# Workbench line 40: a placement is staged on the bench's prototype, previewed and cancelled, then
+# accepted by the same guard, and a press on the part's body selects its occurrence.
+#
+# The published divider on the offered board (strips A–E per numbered row). J1's three leads are
+# lifted from A1–A3, so J1 is on the sheet and nowhere on the bench. J1_Test's pads run 0, 2.54
+# and 5.08 mm down one column; three quarter turns lay them along column E, E1 to E3, three free
+# holes on three rows.
+#
+# - Staging holds the placement on the prototype (`Provisional`) and the preview names the holes
+#   accepting it fills. Nothing is written.
+# - Escape cancels it there (`Cancel`) and writes nothing.
+# - Seat sheet part accepts it through the guard (`Seat`, naming J1 by its symbol UUID and pin 1),
+#   which writes the three contact rows: J1.1's lead is then in E1.
+# - Framing E2 centres it in the overhead view; E2 lies under J1's body, so a press there selects
+#   J1 by its body, the sheet identity of its pin 1.
+case ailuros_bench_staging
+tags interface ailuros
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Staged divider"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Staged divider*"
+wait for group "Parts" in "Ailuros Project"
+click button "Use offered board" in "Ailuros Project"
+wait for label "Protoboard board" in "Ailuros Project" value "*420 holes*"
+
+# J1 off the bench.
+click button "Hole A1" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+click button "Hole A2" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+click button "Hole A3" in "Ailuros Project"
+click button "Lift lead" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Lifted. Undo seats the lead again."
+
+# Staged and held on the prototype, not written.
+click field "Sheet reference" in "Ailuros Project"
+type "J1"
+key Enter
+wait for label "Placement status" in "Ailuros Project" value "staged: nothing is written yet"
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "E1"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → E3 at*"
+wait for label "Placement preview" in "Ailuros Project" value "*Ready: Seat sheet part writes J1's leads and port bindings, and no symbol*"
+wait for label "Placement preview" in "Ailuros Project" value "*Held on the bench's prototype (Provisional), not written: accepting it seats leads in E1, E2, E3"
+
+# Escape cancels it on the prototype and writes nothing.
+click field "First hole" in "Ailuros Project"
+key Escape
+wait for label "Placement status" in "Ailuros Project" value "placement cancelled: nothing was written"
+wait for label "Placement preview" in "Ailuros Project" value "no part staged"
+
+# Staged again and accepted by the guard: the rows it writes are the ones it previewed.
+click field "Sheet reference" in "Ailuros Project"
+key Ctrl+A
+type "J1"
+key Enter
+click field "First hole" in "Ailuros Project"
+key Ctrl+A
+type "E1"
+key Enter
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+click button "Rotate" in "Ailuros Project"
+wait for label "Placement preview" in "Ailuros Project" value "*accepting it seats leads in E1, E2, E3"
+click button "Seat sheet part" in "Ailuros Project"
+wait for label "Placement status" in "Ailuros Project" value "seated J1 from the sheet: pin 1 → E1, pin 2 → E2, pin 3 → E3"
+
+# A press on J1's body selects its occurrence by pin 1.
+click button "Hole E2" in "Ailuros Project"
+click button "Frame selection" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Framed E2*"
+wait for label "Bench view status" in "Ailuros Project" value "Overhead view*selection E2 is hidden behind J1 in this view*"
+drag image "Bench view" in "Ailuros Project" from 240 150 to 241 150
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected J1 by its body."
+wait for label "Terminal leads" in "Ailuros Project" value "J1 * · lead in E1"

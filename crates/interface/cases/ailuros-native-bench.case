@@ -219,6 +219,9 @@ click button "Rotate" in "Ailuros Project"
 wait for label "Placement preview" in "Ailuros Project" value "*pin 1 (square mark) in A1*"
 wait for label "Placement preview" in "Ailuros Project" value "*pin 3 (pad 3) → A3 at (5.08 mm, 7.62 mm): free*"
 wait for button "Hole A3" in "Ailuros Project" value "staged lead*"
+# The guard that accepts the insertion previews it: J1 drawn as Insert part would draw it, then
+# held on the bench's prototype, not written.
+wait for label "Placement preview" in "Ailuros Project" value "*Held on the bench's prototype (Provisional), not written: accepting it seats leads in A1, A2, A3"
 click button "Insert part" in "Ailuros Project"
 wait for label "Placement status" in "Ailuros Project" value "inserted J1_Test as J1: pin 1 → A1, pin 2 → A2, pin 3 → A3"
 

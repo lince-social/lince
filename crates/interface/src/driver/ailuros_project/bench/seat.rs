@@ -21,12 +21,13 @@
 //! - a warning, not a refusal: two leads in one conductive group, which shorts them.
 //!
 //! **Inserting stages a symbol and a physical placement together**, as one guarded change set: a
-//! new symbol instance of each unit on the root sheet, one contact row per lead, the occurrence's
-//! port records (02: a placement key of its own, one port per symbol pin, each bound to its
-//! sheet instance, symbol and pin), and, when the symbol links a behavior model, the model
-//! selection of the new occurrence, its model ports keyed by occurrence port and resolved through
-//! those records. The sheet and the bench stay independent: where the symbol sits on the sheet
-//! says nothing about the board.
+//! new symbol instance of each unit on the root sheet, a guarded Seat of it ([`seat_command`],
+//! naming the symbol by the UUID just minted for it) that writes one contact row per lead, the
+//! occurrence's port records (02: a placement key of its own, one port per symbol pin, each
+//! bound to its sheet instance, symbol and pin), and, when the symbol links a behavior model, the
+//! model selection of the new occurrence, its model ports keyed by occurrence port and resolved
+//! through those records. The sheet and the bench stay independent: where the symbol sits on the
+//! sheet says nothing about the board.
 //!
 //! **Seating a part the sheet already draws writes no symbol** ([`seating`]): a reference drawn
 //! with the sheet tools (J1, R1, …) is posed and previewed the same way, then seated as a guarded
@@ -38,7 +39,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lince_ailuros_project::bench::{
-    Command, Contacts, LayoutDoc, SheetEdit, Surface, SymbolChoice,
+    Command, Contacts, LayoutDoc, Occurrence, SheetEdit, Surface, SymbolChoice,
 };
 use lince_ailuros_project::bindings::{Association, Change};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, directory};
@@ -580,13 +581,9 @@ pub(crate) fn insertion_beyond(
         .iter()
         .filter_map(|l| l.hole.clone().map(|hole| (l.pin.clone(), hole)))
         .collect();
-    for (pin, socket) in &seated {
-        edits.push(Edit::Bench(Command::Occupy {
-            part: reference.clone(),
-            pin: pin.clone(),
-            socket: socket.clone(),
-        }));
-    }
+    // The new symbol is drawn earlier in this change set, so the seat names it by the UUID its
+    // first unit was minted with: the guard resolves it against the sheet as drawn by then.
+    edits.push(Edit::Bench(seat_command(&first_unit, part, pose)?));
     edits.extend(linked_selection(candidate, &occurrence));
     Ok(Insertion {
         edit: Edit::Batch(edits),
@@ -774,7 +771,13 @@ pub(crate) fn seating(
         .collect();
     // The seat itself is accepted on the bench's prototype, the guard, which writes one contact
     // row per lead where the pose puts it: the rows the preview showed.
-    edits.push(Edit::Bench(seat_command(session, &reference, &part, pose)?));
+    let symbol = drawn
+        .pins
+        .values()
+        .next()
+        .map(|id| id.symbol.clone())
+        .ok_or_else(|| format!("{reference} draws no pin, so it has no symbol to seat"))?;
+    edits.push(Edit::Bench(seat_command(&symbol, &part, pose)?));
     Ok(Insertion {
         edit: Edit::Batch(edits),
         reference,
@@ -783,43 +786,46 @@ pub(crate) fn seating(
     })
 }
 
-/// The guarded Seat of `reference`, a part the sheet draws, posed by `pose`: its occurrence in the
-/// projected sheet, its first lead anchored in the pose's first hole, and the pose's turn. A valid
-/// flip is the turn it equals ([`flip_equals`]), since a lead pattern that can be turned over is
-/// its own mirror image.
-pub(crate) fn seat_command(
-    session: &Session,
-    reference: &str,
-    part: &Part,
-    pose: &Pose,
-) -> Result<Command, String> {
-    let files = kicad_files(session);
-    let projection = ProjectSheet::read(&files)?
-        .project(&files, 1)
-        .map_err(|why| {
-            format!("{reference} cannot be seated: the sheet does not project: {why}")
-        })?;
-    let instance = projection
-        .document
-        .design()
-        .instances
-        .iter()
-        .find(|(_, placed)| placed.label == reference)
-        .map(|(&id, _)| id)
-        .ok_or_else(|| format!("{reference} is not an occurrence of the projected sheet"))?;
-    let anchor_terminal = leads_of(part)?[0].0;
+/// The guarded Seat of the occurrence whose symbol is `symbol` (any of its units' UUIDs), posed
+/// by `pose`: its first lead anchored in the pose's first hole, and the pose's turn. It names the
+/// occurrence by symbol UUID, which a new symbol drawn in the same change set does not shift, and
+/// the anchor by pin number. A valid flip is the turn it equals ([`flip_equals`]), since a lead
+/// pattern that can be turned over is its own mirror image.
+pub(crate) fn seat_command(symbol: &str, part: &Part, pose: &Pose) -> Result<Command, String> {
+    let (anchor_pin, anchor_hole, quarter_turns) = posed(part, pose)?;
+    Ok(Command::Seat {
+        occurrence: Occurrence::Symbol(symbol.to_owned()),
+        anchor_pin,
+        anchor_hole,
+        quarter_turns,
+    })
+}
+
+/// The staging of the same placement ([`seat_command`]): held on the prototype, previewed, not
+/// written.
+pub(crate) fn staging_command(symbol: &str, part: &Part, pose: &Pose) -> Result<Command, String> {
+    let (anchor_pin, anchor_hole, quarter_turns) = posed(part, pose)?;
+    Ok(Command::Provisional {
+        occurrence: Occurrence::Symbol(symbol.to_owned()),
+        anchor_pin,
+        anchor_hole,
+        quarter_turns,
+    })
+}
+
+/// `pose` as the prototype states a seat: the first lead's pin, its hole and the quarter turn.
+fn posed(part: &Part, pose: &Pose) -> Result<(String, String, u8), String> {
+    let anchor_pin = leads_of(part)?[0].1.pin.clone();
     let flip = if pose.flipped {
-        flip_equals(part)
-            .ok_or_else(|| format!("{reference} cannot be turned over and stay in its holes"))?
+        flip_equals(part).ok_or("this package cannot be turned over and stay in its holes")?
     } else {
         0
     };
-    Ok(Command::Seat {
-        instance,
-        anchor_terminal,
-        anchor_hole: pose.first.clone(),
-        quarter_turns: (pose.quarter_turns + flip) % 4,
-    })
+    Ok((
+        anchor_pin,
+        pose.first.clone(),
+        (pose.quarter_turns + flip) % 4,
+    ))
 }
 
 /// The bench holes of the terminal the selection names, a sheet pin or a board pad, with the

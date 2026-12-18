@@ -2129,6 +2129,88 @@ impl Tip {
     }
 }
 
+/// The sheet occurrence a seat or a staged placement names, by an identity that adding,
+/// removing or renaming a symbol never shifts. The ECAD projection numbers its instances by
+/// position, so a stored or batched command never carries that number: the writer resolves this
+/// against the projection the sources give at the point of the batch it is in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Occurrence {
+    /// The UUID of one of its symbols (any unit): what a new or renamed symbol never changes.
+    Symbol(String),
+    /// Its reference, accepted only where exactly one occurrence of the sheet carries it.
+    Reference(String),
+}
+
+impl Occurrence {
+    /// The projected instance this occurrence is, or why it names none or more than one.
+    pub fn resolve(
+        &self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<lince_ecad::Id, Error> {
+        let matching = |keep: &dyn Fn(&lince_ecad::kicad::circuit::SheetOccurrence) -> bool| {
+            projection
+                .occurrences
+                .iter()
+                .filter(|(_, o)| keep(o))
+                .map(|(&id, _)| id)
+                .collect::<Vec<_>>()
+        };
+        let found = match self {
+            Occurrence::Symbol(uuid) => matching(&|o| o.symbols.contains(uuid)),
+            Occurrence::Reference(reference) => matching(&|o| &o.reference == reference),
+        };
+        match found.as_slice() {
+            [one] => Ok(*one),
+            [] => Err(Error::Refused(format!("the sheet holds no occurrence of {self}"))),
+            _ => Err(Error::Refused(format!(
+                "{self} names {} occurrences of the sheet: name it by one of its symbol UUIDs",
+                found.len()
+            ))),
+        }
+    }
+}
+
+impl std::fmt::Display for Occurrence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Occurrence::Symbol(uuid) => write!(f, "symbol {uuid}"),
+            Occurrence::Reference(reference) => write!(f, "{reference}"),
+        }
+    }
+}
+
+/// `occurrence` posed with its pin `anchor_pin` in `anchor_hole`, turned `quarter_turns`: the
+/// projected instance and the ECAD seat.
+fn pose_of(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    occurrence: &Occurrence,
+    anchor_pin: &str,
+    anchor_hole: &str,
+    quarter_turns: u8,
+) -> Result<(lince_ecad::Id, lince_ecad::prototype::Seat), Error> {
+    let instance = occurrence.resolve(projection)?;
+    let design = projection.document.design();
+    let part = design
+        .instances
+        .get(&instance)
+        .and_then(|placed| design.parts.get(&placed.part))
+        .ok_or_else(|| Error::Refused(format!("{occurrence} has no projected part")))?;
+    let anchor_terminal = part
+        .terminals
+        .iter()
+        .find(|(_, t)| t.pin == anchor_pin)
+        .map(|(&id, _)| id)
+        .ok_or_else(|| Error::Refused(format!("{occurrence} has no pin {anchor_pin}")))?;
+    Ok((
+        instance,
+        lince_ecad::prototype::Seat {
+            anchor_terminal,
+            anchor_hole: anchor_hole.to_owned(),
+            quarter_turns,
+        },
+    ))
+}
+
 /// What an editor can change about a bench build.
 ///
 /// The geometry variants mirror [`lince_ecad::prototype::Command`] and convert to it with
@@ -2137,15 +2219,24 @@ impl Tip {
 /// enum is compared and journalled as a value and the ECAD command is not `PartialEq`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Seat a part, anchoring one of its terminals in a hole.
+    /// Seat a part, anchoring its pin `anchor_pin` in a hole.
     Seat {
-        instance: lince_ecad::Id,
-        anchor_terminal: lince_ecad::Id,
+        occurrence: Occurrence,
+        anchor_pin: String,
         anchor_hole: String,
         quarter_turns: u8,
     },
     /// Lift a seated part off the board.
-    Unseat { instance: lince_ecad::Id },
+    Unseat { occurrence: Occurrence },
+    /// Stage a placement without accepting it: previewed by [`stage`], never written.
+    Provisional {
+        occurrence: Occurrence,
+        anchor_pin: String,
+        anchor_hole: String,
+        quarter_turns: u8,
+    },
+    /// Escape: the staged placement goes entirely ([`Placement::cancel`]). Never written.
+    Cancel { occurrence: Occurrence },
     /// Attach a jumper between two holes.
     Attach {
         id: lince_ecad::Id,
@@ -2189,27 +2280,41 @@ pub enum Command {
 }
 
 impl Command {
-    /// The ECAD prototype command this one is, for the variants that change geometry. The
+    /// The ECAD prototype command this one is over `projection`, for the variants that change
+    /// geometry: an occurrence is resolved to the instance the projection numbers it by. The
     /// contact-table and layout-document variants answer `None`: they are the project's own
     /// sources, written through [`Contacts`] and [`LayoutDoc`].
-    pub fn to_prototype(&self) -> Option<lince_ecad::prototype::Command> {
+    pub fn to_prototype(
+        &self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<Option<lince_ecad::prototype::Command>, Error> {
         use lince_ecad::prototype as p;
-        Some(match self {
+        Ok(Some(match self {
             Command::Seat {
-                instance,
-                anchor_terminal,
+                occurrence,
+                anchor_pin,
                 anchor_hole,
                 quarter_turns,
-            } => p::Command::Seat {
-                instance: *instance,
-                pose: p::Seat {
-                    anchor_terminal: *anchor_terminal,
-                    anchor_hole: anchor_hole.clone(),
-                    quarter_turns: *quarter_turns,
-                },
+            } => {
+                let (instance, pose) =
+                    pose_of(projection, occurrence, anchor_pin, anchor_hole, *quarter_turns)?;
+                p::Command::Seat { instance, pose }
+            }
+            Command::Provisional {
+                occurrence,
+                anchor_pin,
+                anchor_hole,
+                quarter_turns,
+            } => {
+                let (instance, pose) =
+                    pose_of(projection, occurrence, anchor_pin, anchor_hole, *quarter_turns)?;
+                p::Command::Provisional { instance, pose }
+            }
+            Command::Unseat { occurrence } => p::Command::Unseat {
+                instance: occurrence.resolve(projection)?,
             },
-            Command::Unseat { instance } => p::Command::Unseat {
-                instance: *instance,
+            Command::Cancel { occurrence } => p::Command::Cancel {
+                instance: occurrence.resolve(projection)?,
             },
             Command::Attach {
                 id,
@@ -2242,8 +2347,27 @@ impl Command {
             Command::Occupy { .. }
             | Command::Vacate { .. }
             | Command::DefineHole { .. }
-            | Command::DefineJumper { .. } => return None,
-        })
+            | Command::DefineJumper { .. } => return Ok(None),
+        }))
+    }
+
+    /// The guarded Seat that accepts a staged placement as it was staged; `None` for any other
+    /// command.
+    pub fn accepting(&self) -> Option<Command> {
+        match self {
+            Command::Provisional {
+                occurrence,
+                anchor_pin,
+                anchor_hole,
+                quarter_turns,
+            } => Some(Command::Seat {
+                occurrence: occurrence.clone(),
+                anchor_pin: anchor_pin.clone(),
+                anchor_hole: anchor_hole.clone(),
+                quarter_turns: *quarter_turns,
+            }),
+            _ => None,
+        }
     }
 }
 
@@ -2346,6 +2470,14 @@ pub fn writer(
                 projection = Some(projected);
                 layout_changed = true;
                 contacts_changed = true;
+            }
+            Command::Provisional { .. } | Command::Cancel { .. } => {
+                return Err(Error::Unsupported {
+                    what: format!("{command:?}"),
+                    reason: "a staged placement is previewed (bench::stage) and cancelled on the \
+                             prototype, never written; Seat accepts it"
+                        .to_owned(),
+                });
             }
             Command::Unseat { .. } | Command::Detach { .. } => {
                 return Err(Error::Unsupported {
@@ -2510,6 +2642,142 @@ pub fn derive_prototype(
     Ok((built, bent))
 }
 
+/// A placement staged on the bench's prototype and not accepted ([`Command::Provisional`]): the
+/// prototype holding it, which its topology does not see, and the preview of accepting it.
+pub struct Placement {
+    /// The staging command, by occurrence identity.
+    pub command: Command,
+    /// The projected instance it resolved to.
+    pub instance: lince_ecad::Id,
+    /// The bench's prototype with the placement staged.
+    pub prototype: lince_ecad::prototype::Prototype,
+    /// What accepting it would do: every lead's hole and every binding that changes.
+    pub preview: lince_ecad::prototype::Preview,
+}
+
+impl Placement {
+    /// Escape: the staged placement goes entirely ([`Command::Cancel`]); the prototype answered
+    /// is the bench as it was before staging.
+    pub fn cancel(
+        mut self,
+        projection: &lince_ecad::kicad::circuit::Projection,
+    ) -> Result<lince_ecad::prototype::Prototype, Error> {
+        let revision = self.prototype.revision();
+        self.prototype
+            .accept(
+                &projection.document,
+                revision,
+                &lince_ecad::prototype::Command::Cancel {
+                    instance: self.instance,
+                },
+            )
+            .map_err(|why| Error::Refused(format!("the staged placement did not cancel: {why}")))?;
+        Ok(self.prototype)
+    }
+
+    /// The guarded Seat that accepts it as staged.
+    pub fn seat(&self) -> Option<Command> {
+        self.command.accepting()
+    }
+}
+
+/// Stage `command`, a [`Command::Provisional`], on the prototype the bench files state over
+/// `projection`: the placement is held, not accepted, and previewed as the Seat that would accept
+/// it. A placement the guard refuses (an occupied hole, a lead with no hole) is refused here,
+/// before anything is written. Nothing is written either way.
+pub fn stage(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    command: &Command,
+) -> Result<Placement, Error> {
+    let Command::Provisional { occurrence, .. } = command else {
+        return Err(Error::Refused(format!("{command:?} is not a staged placement")));
+    };
+    let instance = occurrence.resolve(projection)?;
+    let (mut prototype, _) = derive_prototype(projection, layout, contacts)?;
+    let document = &projection.document;
+    let staging = command
+        .to_prototype(projection)?
+        .ok_or_else(|| Error::Refused("a staged placement is a prototype command".to_owned()))?;
+    let revision = prototype.revision();
+    prototype
+        .accept(document, revision, &staging)
+        .map_err(|why| Error::Refused(format!("{occurrence} cannot be staged: {why}")))?;
+    let seat = command
+        .accepting()
+        .ok_or_else(|| Error::Refused("a staged placement has a seat".to_owned()))?
+        .to_prototype(projection)?
+        .ok_or_else(|| Error::Refused("a seat is a prototype command".to_owned()))?;
+    let revision = prototype.revision();
+    let preview = prototype
+        .preview(document, revision, &seat)
+        .map_err(|why| Error::Refused(format!("the bench refuses {occurrence} there: {why}")))?;
+    Ok(Placement {
+        command: command.clone(),
+        instance,
+        prototype,
+        preview,
+    })
+}
+
+/// The project's sheet as the KiCad change set `kicad` would leave it, projected: what a part
+/// staged together with its new symbol is staged over. Nothing is written.
+pub fn project_with(
+    staged: &BTreeMap<String, crate::session::Staged>,
+    kicad: &[lince_ecad::kicad::edit::Edit],
+) -> Result<lince_ecad::kicad::circuit::Projection, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    let mut files: BTreeMap<String, Vec<u8>> = staged
+        .iter()
+        .filter_map(|(path, one)| {
+            path.strip_prefix(prefix)
+                .map(|name| (name.to_owned(), one.bytes.clone()))
+        })
+        .collect();
+    if !kicad.is_empty() {
+        let mut sources = BTreeMap::new();
+        for (name, bytes) in &files {
+            let kicad_source = [
+                ".kicad_sch",
+                ".kicad_pcb",
+                ".kicad_sym",
+                ".kicad_mod",
+                "sym-lib-table",
+                "fp-lib-table",
+            ]
+            .iter()
+            .any(|end| name.ends_with(end));
+            if kicad_source {
+                let source = lince_ecad::kicad::sexpr::Source::parse(name, bytes).map_err(
+                    |reason| Error::Unsupported {
+                        what: format!("{prefix}{name}"),
+                        reason,
+                    },
+                )?;
+                sources.insert(name.clone(), source);
+            }
+        }
+        let written = lince_ecad::kicad::edit::apply(&mut sources, kicad).map_err(|reason| {
+            Error::Unsupported {
+                what: "the KiCad change set".to_owned(),
+                reason,
+            }
+        })?;
+        files.extend(written.bytes);
+    }
+    let staged: BTreeMap<String, crate::session::Staged> = files
+        .into_iter()
+        .map(|(name, bytes)| {
+            (
+                format!("{prefix}{name}"),
+                crate::session::Staged::new(bytes, lince_ailuros_package::manifest::Role::Source),
+            )
+        })
+        .collect();
+    project_sheet(&staged)
+}
+
 /// Accept one geometry command on the prototype the bench files state, then write what it
 /// changed back to them: a seated part's contact rows, a jumper's end rows, bends and colour, a
 /// bridge. A row keeps the sheet identity it was resolved to when only its hole moves.
@@ -2521,7 +2789,7 @@ fn accept(
 ) -> Result<(), Error> {
     let (mut built, _) = derive_prototype(projection, layout, contacts)?;
     let document = &projection.document;
-    let Some(ecad) = command.to_prototype() else {
+    let Some(ecad) = command.to_prototype(projection)? else {
         return Err(Error::Refused(format!("{command:?} is not a prototype command")));
     };
     let revision = built.revision();
@@ -2541,12 +2809,13 @@ fn accept(
             })
     };
     match command {
-        Command::Seat { instance, .. } => {
+        Command::Seat { occurrence, .. } => {
+            let instance = &occurrence.resolve(projection)?;
             let design = document.design();
             let placed = design
                 .instances
                 .get(instance)
-                .ok_or_else(|| Error::Refused(format!("instance {instance} is not on the sheet")))?;
+                .ok_or_else(|| Error::Refused(format!("{occurrence} is not on the sheet")))?;
             let part = design
                 .parts
                 .get(&placed.part)
@@ -2647,10 +2916,11 @@ fn accept(
 fn describe(command: &Command) -> String {
     match command {
         Command::Seat {
-            instance,
+            occurrence,
+            anchor_pin,
             anchor_hole,
             ..
-        } => format!("seating instance {instance} at {anchor_hole}"),
+        } => format!("seating {occurrence} with pin {anchor_pin} at {anchor_hole}"),
         Command::Attach { id, ends, .. } => {
             format!("jumper {id} from {} to {}", ends[0], ends[1])
         }

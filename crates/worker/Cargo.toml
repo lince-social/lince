@@ -27,6 +27,8 @@ postcard = { workspace = true }
 blake3 = "=1.8.7"
 # Bounded readback of a tool's XML output (KiCad's `kicadxml` netlist), under declared limits.
 quick-xml.workspace = true
+# The FMI host's bounded unpacking of an `.fmu` archive inside the confined worker.
+zip.workspace = true
 
 [dev-dependencies]
 tempfile = "=3.27.0"

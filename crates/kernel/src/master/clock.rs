@@ -218,6 +218,13 @@ pub enum Incident {
     /// A run held to real time fell behind the wall clock: from `from` to `to` on the run's
     /// clock the wall clock was ahead of it, by at most `lag_ns`.
     Late { from: Time, to: Time, lag_ns: u64 },
+    /// The domain stopped at `at` with an event of its own, before the point asked for; the peers
+    /// went back, the run agreed on `at` and processed the event there once.
+    Early {
+        domain: DomainId,
+        name: String,
+        at: Time,
+    },
     /// The settle at `at` failed: the exchange did not converge, a domain stalled or overran its
     /// budget, a guard tripped. The run stands at its last complete communication point.
     Unsettled { at: Stamp, error: SettleError },
@@ -244,6 +251,10 @@ impl Incident {
             Incident::Behind { domain, name, at } => format!(
                 "Overrun: {name} (domain {domain}) spent its budget at {at} ns before the point \
                  was complete and needed another round."
+            ),
+            Incident::Early { domain, name, at } => format!(
+                "Early return: {name} (domain {domain}) stopped at {at} ns with an event; the \
+                 run agreed on that boundary and processed the event once."
             ),
             Incident::Late { from, to, lag_ns } => format!(
                 "Overrun: from {from} ns to {to} ns of the run the wall clock was ahead, by up \
@@ -451,6 +462,22 @@ pub fn settle_reason(error: &SettleError) -> String {
         SettleError::MissingOutput(d, p) => format!("domain {d} port {p} gave no value"),
         SettleError::Incompatible => "the checkpoint belongs to another run".to_string(),
         SettleError::Restore(d) => format!("domain {d} could not take its saved state back"),
+        SettleError::Early { domain, at, stop } => format!(
+            "domain {domain} returned early at {stop} ns, before the point at {at} ns, on a path \
+             that does not accept an early return"
+        ),
+        SettleError::EarlyRefused {
+            domain,
+            at,
+            stop,
+            why,
+        } => format!(
+            "domain {domain} claimed an early return at {stop} ns on the way to {at} ns, which is \
+             refused: {why}"
+        ),
+        SettleError::Failed { domain, at, reason } => {
+            format!("domain {domain} failed on the way to {at} ns: {reason}")
+        }
     }
 }
 
@@ -882,6 +909,13 @@ impl Authority {
                 .domain(domain)
                 .map_or_else(|| format!("domain {domain}"), |d| d.name().to_string());
             self.incidents.push(Incident::Behind { domain, name, at });
+        }
+        for (domain, at) in self.master.take_early() {
+            let name = self
+                .master
+                .domain(domain)
+                .map_or_else(|| format!("domain {domain}"), |d| d.name().to_string());
+            self.incidents.push(Incident::Early { domain, name, at });
         }
     }
 

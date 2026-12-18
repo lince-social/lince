@@ -153,6 +153,10 @@ pub struct Master {
     /// still had work due there, so the point needed another round. At most [`MAX_BEHIND`] since
     /// last taken ([`Master::take_behind`]).
     behind: Vec<(DomainId, Time)>,
+    /// Where a domain returned early on the checked path and the run agreed on that earlier
+    /// boundary (FMI 3 `earlyReturn`), master time. At most [`MAX_BEHIND`] since last taken
+    /// ([`Master::take_early`]).
+    early: Vec<(DomainId, Time)>,
 }
 
 /// Budget overruns a master keeps until they are taken.
@@ -186,6 +190,7 @@ impl Master {
             sources: Wakes::default(),
             max_rounds: 64,
             behind: Vec::new(),
+            early: Vec::new(),
         }
     }
 
@@ -218,6 +223,12 @@ impl Master {
     /// ([`SettleError::Behind`]).
     pub fn take_behind(&mut self) -> Vec<(DomainId, Time)> {
         std::mem::take(&mut self.behind)
+    }
+
+    /// The early returns the checked path accepted since last asked: the domain and the earlier
+    /// boundary (master time) the run agreed on, each event once.
+    pub fn take_early(&mut self) -> Vec<(DomainId, Time)> {
+        std::mem::take(&mut self.early)
     }
 
     /// What woke it, by kind. The three kinds are the whole list: an input, a deadline, an output

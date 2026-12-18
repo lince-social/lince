@@ -72,6 +72,9 @@ use crate::protocol::{
 use crate::sealed::SealedBlob;
 use crate::staging::{self, Adopt, Adopted};
 
+mod session;
+pub use session::{CallError, Closed, Session};
+
 /// How long ending a worker may take, from the decision to the released lease: a proposed
 /// starting bound, well inside R0806's 2 s release target.
 pub const CANCELLATION_BUDGET: Duration = Duration::from_millis(250);
@@ -624,6 +627,12 @@ impl Launcher {
         }
         if cancel.is_cancelled() {
             return refuse("cancelled before it started".into(), counters);
+        }
+        if matches!(request.job, Job::Fmi(_)) {
+            return refuse(
+                "an FMI co-simulation answers many calls: open it with Launcher::open_fmi".into(),
+                counters,
+            );
         }
         let (name, staging) = self.names("worker", &request.name);
         if let Err(e) = self.make_staging(&staging) {

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiModelDescription fmiVersion="3.0" modelName="InsulatedBody"
+                     instantiationToken="{lince-insulated-body-1}" version="1"
+                     description="An insulated body: dT/dt = P / C" license="MIT">
+  <CoSimulation modelIdentifier="insulated_body"
+                canGetAndSetFMUState="true"
+                canSerializeFMUState="true"
+                canHandleVariableCommunicationStepSize="true"/>
+  <UnitDefinitions>
+    <Unit name="W"><BaseUnit kg="1" m="2" s="-3"/></Unit>
+    <Unit name="K"><BaseUnit K="1"/></Unit>
+    <Unit name="J/K"><BaseUnit kg="1" m="2" s="-2" K="-1"/></Unit>
+    <Unit name="s"><BaseUnit s="1"/></Unit>
+  </UnitDefinitions>
+  <ModelVariables>
+    <Float64 name="time" valueReference="0" causality="independent" variability="continuous"
+             unit="s"/>
+    <Float64 name="power" valueReference="1" causality="input" variability="continuous"
+             unit="W" start="0"/>
+    <Float64 name="temperature" valueReference="2" causality="output" variability="continuous"
+             unit="K" start="300"/>
+    <Float64 name="capacity" valueReference="3" causality="parameter" variability="fixed"
+             unit="J/K" start="10"/>
+    <Float64 name="event_time" valueReference="4" causality="parameter" variability="fixed"
+             unit="s" start="-1"/>
+    <Float64 name="crash" valueReference="5" causality="input" variability="discrete"
+             start="0"/>
+  </ModelVariables>
+  <ModelStructure>
+    <Output valueReference="2" dependencies=""/>
+  </ModelStructure>
+</fmiModelDescription>

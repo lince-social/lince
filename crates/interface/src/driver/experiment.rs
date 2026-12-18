@@ -29,6 +29,10 @@ pub mod circuit;
 pub mod compiled;
 pub mod editable;
 pub mod equivalent;
+// FMI's *Add external model* control opens an FMU through it; until that control is written
+// nothing in the app calls it.
+#[allow(dead_code, reason = "opened by FMI's Add external model control, not yet written")]
+pub mod fmi;
 pub mod hierarchy;
 pub mod instruments;
 pub mod model;

@@ -307,7 +307,7 @@ impl Panel {
     }
     /// Asks what the speech models, the endpoint and the wake reference are, saying nothing
     /// unless it fails: a page that opens asks this.
-    fn inspect(self: &Rc<Self>, w: &mut World) {
+    fn inspect_speech(self: &Rc<Self>, w: &mut World) {
         if self.jobs.setup.get().is_some() {
             return;
         }
@@ -479,7 +479,7 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, top: NodeIdx, body: NodeIdx) {
     dictation(p, w, body);
     wake(p, w, body);
     replies(p, w, body);
-    p.inspect(w);
+    p.inspect_speech(w);
     let panel = p.clone();
     w.on_cleanup(move |w| panel.leave_voice(w));
 }
@@ -578,7 +578,7 @@ fn dictate_setting(p: &Rc<Panel>, w: &mut World, said: Signal<Arc<str>>, op: dic
             }
         }
         w.forget_run(id);
-        panel.inspect(w);
+        panel.inspect_speech(w);
     });
 }
 
@@ -950,7 +950,7 @@ pub(super) fn decision(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
         },
     );
     status_line(w, value, "Local model status", p.voice_status);
-    p.inspect(w);
+    p.inspect_speech(w);
     let panel = p.clone();
     w.on_cleanup(move |w| {
         if let Some(id) = panel.jobs.setup.take() {

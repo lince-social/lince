@@ -73,19 +73,18 @@ pub(super) fn state(f: &Value) -> &'static str {
         "Working"
     } else if d["ready"] == true {
         "Ready"
-    } else if d["enabled"] == false || (d["enabled"].is_null() && !d["model"].is_null()) {
+    } else if d["enabled"] != true && !d["model"].is_null() {
+        // Off with a model: turning it on is the next step. Without one, connecting is.
         "Off"
     } else {
         "Needs a provider"
     }
 }
 
-/// The Fiote a Fiote inherits from, as the Cell names it in its list.
+/// The Fiote a Fiote inherits from, as the Cell names it in its list (`parent`, only when it
+/// has exactly one that is listed).
 pub(super) fn parent(f: &Value) -> &str {
-    [&f["parent"], &f["prompt_parent"], &f["behavior"]["prompt_parent"]]
-        .into_iter()
-        .find_map(|v| v.as_str().filter(|s| !s.is_empty()))
-        .unwrap_or("")
+    text(f, "parent")
 }
 
 /// The Fiotes in tree order, each with its depth: children follow their parent.

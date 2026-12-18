@@ -275,6 +275,26 @@ pub(super) fn connect(p: &Rc<Panel>, w: &mut World) {
     open_connect(p, w);
 }
 
+/// Sign in again for Fiote `fiote`: the page of the account it uses in Providers, else the
+/// Providers list; "←" returns to the page it was opened from.
+pub(super) fn open_account_of(p: &Rc<Panel>, w: &mut World, fiote: &str) {
+    let accounts = w.peek(p.accounts).unwrap_or_default();
+    let account = parts::array(&accounts)
+        .iter()
+        .find(|a| parts::array(&a["used_by"]).iter().any(|r| r == fiote))
+        .map(|a| text(a, "id").to_owned())
+        .filter(|id| !id.is_empty());
+    let from = w.peek(p.page);
+    if from.is_some_and(|page| !matches!(page, Page::Settings(Section::Providers))) {
+        p.settings.back.set(from);
+    }
+    w.set(
+        p.settings.providers,
+        account.map_or(Providers::List, Providers::Account),
+    );
+    p.open_page(w, Page::Settings(Section::Providers));
+}
+
 /// Opens Connect a provider for Fiote `record`: what it connects goes to that Fiote, which it
 /// turns on, and then the page it was opened from shows again.
 fn connect_for(p: &Rc<Panel>, w: &mut World, record: &str) {

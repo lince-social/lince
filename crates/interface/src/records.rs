@@ -124,6 +124,9 @@ pub struct Installed {
     window_apps: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
     /// The Protein Areas whose definition is followed for saving.
     followed: RefCell<std::collections::HashSet<ItemId>>,
+    /// The Stage workspace each declared item is placed in: Fiote's "This workspace" filter
+    /// lists the Records placed where the person is ([`placed_records`]).
+    placed: RefCell<HashMap<ItemId, u8>>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
@@ -199,6 +202,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         window_feed: std::cell::Cell::new(false),
         window_apps: RefCell::default(),
         followed: RefCell::default(),
+        placed: RefCell::default(),
     });
     w.set_ext(installed.clone());
     w.set_ext(Rc::new(lince_component_hosts::AreaControls(Rc::new(
@@ -1222,7 +1226,7 @@ pub fn declare(
     title: &str,
     settings: &[(Text, Value)],
     pid: Pid,
-    _ws: u8,
+    ws: u8,
 ) -> bool {
     let Some(i) = w.ext::<Installed>() else {
         return false;
@@ -1389,8 +1393,35 @@ pub fn declare(
             s
         }),
     );
+    i.placed.borrow_mut().insert(item, ws);
     w.add_item(item, title, i.records.builder(kind));
     true
+}
+
+/// The uids of the Records shown by the items placed in the Stage workspace the canvas shows,
+/// sorted and once each: what Fiote's "This workspace" filter sends.
+pub fn placed_records(w: &mut World) -> Vec<String> {
+    let (Some(placing), Some(i)) = (w.ext::<crate::store::Placing>(), w.ext::<Installed>()) else {
+        return Vec::new();
+    };
+    let ws = placing.canvas.get();
+    let items: Vec<ItemId> = i
+        .placed
+        .borrow()
+        .iter()
+        .filter(|(_, at)| **at == ws)
+        .map(|(item, _)| *item)
+        .collect();
+    let mut out: Vec<String> = items
+        .into_iter()
+        .filter_map(|item| {
+            let record = record_in(&i.records.settings(w, item)?)?;
+            uid_of(&i, item, record).map(|uid| uid.to_string())
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// Items removed: what the Record components kept for them goes.
@@ -1402,6 +1433,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         i.records.forget(w, *item);
         i.saved.borrow_mut().remove(item);
         i.followed.borrow_mut().remove(item);
+        i.placed.borrow_mut().remove(item);
         i.editing
             .borrow_mut()
             .retain(|castle, owner| castle != item && owner != item);

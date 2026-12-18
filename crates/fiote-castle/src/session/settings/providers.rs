@@ -1025,7 +1025,9 @@ fn keys(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 
-/// Saves a provider for the Fiote in use, then picks a model its account offers.
+/// Connects a provider for the Fiote in use in one request: the Cell keeps the account, lists
+/// its models and gives the Fiote one it offers, keeping its On or Off. "Saved…" is connected;
+/// other words say why it has no model yet (the account is kept).
 fn connect_with(
     p: &Rc<Panel>,
     w: &mut World,
@@ -1040,55 +1042,31 @@ fn connect_with(
         w.set(note, "Add a Fiote first, then connect it.".into());
         return;
     }
-    let mut settings = settings_of(p, w, &record);
-    settings["enabled"] = false.into();
-    settings["provider"] = provider.into();
-    settings["auth_method"] = method.into();
-    settings["endpoint"] = endpoint;
-    settings["model"] = "".into();
-    settings["account"] = "".into();
-    settings["reasoning"] = Value::Null;
-    settings["fast"] = false.into();
     let api_key = (!key.is_empty()).then_some(key);
+    let endpoint = match endpoint {
+        Value::String(s) => s,
+        Value::Null => String::new(),
+        other => other.to_string(),
+    };
     w.set(note, "Saving…".into());
     let panel = p.clone();
-    let provider = provider.to_owned();
     ask(
         p,
         w,
-        "Configure",
-        json!({"record":record,"settings":settings,"api_key":api_key}),
+        "Connect",
+        json!({"record":record,"provider":provider,"auth_method":method,
+            "endpoint":endpoint,"api_key":api_key}),
         move |w, reply| {
-            if let Err(e) = reply {
-                w.set(note, e);
-                return;
+            said(w, note, &reply, "Connected.");
+            if let Ok(s) = &reply
+                && s.visible["accounts"].is_array()
+            {
+                w.set(panel.settings.accounts, Arc::new(s.visible.clone()));
             }
-            let p = panel.clone();
-            ask(&panel, w, "Accounts", Value::Null, move |w, reply| {
-                let s = match reply {
-                    Ok(s) => s,
-                    Err(e) => {
-                        w.set(note, e);
-                        return;
-                    }
-                };
-                let all = s.visible.clone();
-                w.set(p.settings.accounts, Arc::new(all.clone()));
-                let account = array(&all["accounts"])
-                    .iter()
-                    .find(|a| {
-                        text(a, "provider") == provider
-                            && array(&a["used_by"]).iter().any(|r| r == record.as_str())
-                    })
-                    .cloned();
-                match account {
-                    Some(a) if !array(&a["models"]).is_empty() => use_account(&p, w, &a),
-                    _ => w.set(
-                        note,
-                        "Saved. Choose a model on the Fiote's page to turn it on.".into(),
-                    ),
-                }
-            });
+            refresh(&panel, w);
+            if reply.is_ok_and(|s| text(&s.visible, "saved").starts_with("Saved")) {
+                connected(&panel, w);
+            }
         },
     );
 }

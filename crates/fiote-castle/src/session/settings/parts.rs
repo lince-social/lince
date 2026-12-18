@@ -1224,11 +1224,12 @@ fn picker_as(
         },
         FIELD,
     );
+    let shown = w.memo(shown);
     w.bound_label(
         toggle,
         LayoutStyle::default().w(Sizing::Fill(1.)),
         look::text(look::BODY, look::INK),
-        shown,
+        move |w| w.read(shown),
     );
     w.label(
         toggle,
@@ -1291,7 +1292,19 @@ fn picker_as(
             ..Default::default()
         },
     );
+    w.effect(move |w| {
+        let now = w.read(shown);
+        w.untrack(|w| showing(w, toggle, now));
+    });
     toggle
+}
+
+/// A picker or a short list reports what it shows as its value.
+fn showing(w: &mut World, toggle: NodeIdx, value: Arc<str>) {
+    if let Some(sem) = w.rows.semantics.get_mut(&toggle) {
+        sem.value = Some(value);
+        w.sem_dirty.insert(toggle);
+    }
 }
 
 fn expanded(w: &mut World, toggle: NodeIdx, open: bool) {
@@ -1502,14 +1515,24 @@ pub(in crate::session) fn combo(
     selected: impl FnMut(&mut World) -> Option<usize> + 'static,
     on_choose: impl Fn(&mut World, usize) + 'static,
 ) -> NodeIdx {
+    let (choices, selected) = (w.memo(choices), w.memo(selected));
     let toggle = dropdown::dropdown(
         w,
         parent,
         dropdown::DropdownDef { name, placeholder },
-        choices,
-        selected,
+        move |w| w.read(choices),
+        move |w| w.read(selected),
         on_choose,
     );
+    let placeholder: Arc<str> = placeholder.into();
+    w.effect(move |w| {
+        let all = w.read(choices);
+        let now = match w.read(selected) {
+            Some(i) if i < all.len() => all[i].clone(),
+            _ => placeholder.clone(),
+        };
+        w.untrack(|w| showing(w, toggle, now));
+    });
     w.set_visual(toggle, FIELD);
     // The ▾ is the toggle's last label.
     let marker = w.rows.children(toggle).last();

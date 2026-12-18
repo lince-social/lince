@@ -168,21 +168,21 @@ pub(super) fn program(p: &Rc<Panel>, w: &mut World, body: NodeIdx, record: &str,
         });
         return;
     }
-    let (prior, record) = (current.clone(), record.to_owned());
+    let (prior, checked) = (current.clone(), record.to_owned());
     p.button(w, row, "Check agent", move |p, w| {
         match config(p, w, &prior) {
-            Ok(cfg) => send(p, w, "AgentCheck", json!({"record":record,"config":cfg})),
+            Ok(cfg) => send(p, w, "AgentCheck", json!({"record":checked,"config":cfg})),
             Err(e) => w.set(note, e.into()),
         }
     });
-    let (panel, prior, record) = (p.clone(), current.clone(), record.to_owned());
+    let (panel, prior, saved) = (p.clone(), current.clone(), record.to_owned());
     main_button(w, row, "Save agent", move |w| {
         match config(&panel, w, &prior) {
             Ok(cfg) => send(
                 &panel,
                 w,
                 "AgentConfigure",
-                json!({"record":record,"config":cfg}),
+                json!({"record":saved,"config":cfg}),
             ),
             Err(e) => w.set(note, e.into()),
         }

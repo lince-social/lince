@@ -449,6 +449,9 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         }),
     }));
     w.set_ext(Rc::new(lince_fiote_castle::session::Placing(Rc::new(place))));
+    w.set_ext(Rc::new(lince_fiote_castle::session::WorkspaceRecords(
+        Rc::new(crate::records::placed_records),
+    )));
     w.set_ext(Rc::new(lince_component_hosts::FioteGrants {
         list: Rc::new(crate::canvas_host::desk::grants),
         revoke: Rc::new(crate::canvas_host::desk::revoke),

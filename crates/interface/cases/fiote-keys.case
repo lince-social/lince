@@ -33,6 +33,8 @@ expect combo "Protein" in "Fiote Castle" focused
 key Tab
 expect combo "Participant" in "Fiote Castle" focused
 key Tab
+expect button "This workspace" in "Fiote Castle" focused
+key Tab
 expect button "Thread 1*" in "Fiote Castle" focused
 key Tab
 expect button "Settings" in "Fiote Castle" focused

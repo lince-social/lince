@@ -264,7 +264,7 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
     let arrival = arrival.clone();
     let shown = p.shown(w);
     w.effect(move |w| {
-        let query = Query {
+        let mut query = Query {
             limit: LIMIT,
             offset: 0,
             ..w.get(panel.query)
@@ -272,6 +272,10 @@ fn run(p: &Rc<Panel>, w: &mut World, arrival: &Rc<Arrival>) {
         // Hidden, the list asks for nothing; shown again, it reads once more.
         if !w.read(shown) {
             return;
+        }
+        // This workspace: the Records placed where the person is now, read each time it asks.
+        if query.workspace.is_some() {
+            query.workspace = Some(w.untrack(workspace_records));
         }
         let Ok(body) = serde_json::to_string(&query) else {
             return;
@@ -552,7 +556,7 @@ fn thread(p: &Rc<Panel>, w: &mut World, row: NodeIdx, r: &Row, nav: &Rc<Nav>) {
     } else if r.words.is_empty() {
         r.source_title.clone()
     } else {
-        r.words.clone()
+        r.said()
     };
     w.label(
         words,
@@ -746,7 +750,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 });
             }
             for record in [true, false] {
-                // Record, Protein, then participant (Fiote.md, Sidebar).
+                // Record, Protein, participant, then this workspace (Fiote.md, Sidebar).
                 if !record {
                     protein(w, line, query, proteins);
                 }
@@ -790,6 +794,7 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
                 );
                 quiet_combo(w, combo);
             }
+            this_workspace(w, line, query);
         });
     });
     let (total, names, loaded) = (p.total, known, p.listed);
@@ -823,6 +828,9 @@ fn filters(p: &Rc<Panel>, w: &mut World, side: NodeIdx, search: NodeIdx) {
         }
         if let Some(r) = &q.participant {
             active.push(k.1.get(r).cloned().unwrap_or_else(|| "One person".into()));
+        }
+        if q.workspace.is_some() {
+            active.push("This workspace".into());
         }
         drop(k);
         if active.is_empty() && q.search.is_empty() {
@@ -1115,4 +1123,45 @@ fn protein(
         },
     );
     quiet_combo(w, combo);
+}
+
+/// "This workspace": only threads whose source Record is placed in the workspace the person is
+/// in, as the Program lists them when the filter turns on (the Cell cannot see placements).
+fn this_workspace(w: &mut World, line: NodeIdx, query: Signal<Query>) {
+    if w.ext::<WorkspaceRecords>().is_none() {
+        return;
+    }
+    const NAME: &str = "This workspace";
+    let n = plain(w, line, NAME, move |w| {
+        let mut q = w.peek(query).unwrap_or_default();
+        q.workspace = match q.workspace {
+            Some(_) => None,
+            None => Some(workspace_records(w)),
+        };
+        w.set(query, q);
+    });
+    w.effect(move |w| {
+        let on = w.get(query).workspace.is_some();
+        w.untrack(|w| {
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(NAME.into()),
+                    checked: Some(on),
+                    ..Default::default()
+                },
+            )
+        });
+    });
+}
+
+/// The uids of the Records placed in the workspace the person is in, at most [`WORKSPACE_MAX`].
+fn workspace_records(w: &mut World) -> Vec<String> {
+    let Some(host) = w.ext::<WorkspaceRecords>() else {
+        return Vec::new();
+    };
+    let mut uids = (host.0)(w);
+    uids.truncate(WORKSPACE_MAX);
+    uids
 }

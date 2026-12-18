@@ -1061,11 +1061,11 @@ fn one_thread_alone_has_no_tabs_and_its_composer_sends() {
         3,
     )
     .unwrap();
-    // The agent's own entries are in the message tools.
-    d.click(Role::Button, "Message tools").unwrap();
+    // The agent's own entries are in what + adds to a message.
+    d.click(Role::Button, "Add to message").unwrap();
     d.wait(Wait::Visible(Role::Button, "Voice conversation".into()), 3)
         .unwrap();
-    d.click(Role::Button, "Message tools").unwrap();
+    d.click(Role::Button, "Add to message").unwrap();
     assert!(d.find(Role::TabList, "Threads").is_none());
     assert!(d.find(Role::Tab, "Thread 1").is_none());
     assert!(d.find(Role::Button, "New thread").is_none());

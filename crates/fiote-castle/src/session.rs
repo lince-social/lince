@@ -58,6 +58,11 @@ pub struct Place {
 pub struct Placing(pub Rc<dyn Fn(&mut World, ItemId, Place)>);
 /// Whether the person asked for reduced motion: Appearance's setting, read tracked.
 pub struct ReducedMotion(pub Rc<dyn Fn(&mut World) -> bool>);
+/// The uids of the Records placed in the workspace the person is in, from the Program: the
+/// sidebar's "This workspace" filter sends them (the Cell cannot see placements).
+pub struct WorkspaceRecords(pub Rc<dyn Fn(&mut World) -> Vec<String>>);
+/// The most Record uids "This workspace" sends.
+const WORKSPACE_MAX: usize = 10_000;
 /// The picture at an absolute path on this computer (a participant's face), read once by the
 /// Program; `None` when it cannot be read. Other sources are fetched as any picture.
 pub struct Pictures(pub Rc<dyn Fn(&mut World, &str) -> Option<lince_content::image::ImageKey>>);
@@ -109,6 +114,8 @@ struct Query {
     participant: Option<String>,
     /// Only threads whose source Record this Protein (an Area's selection) selects.
     protein: Option<String>,
+    /// Only threads whose source Record is placed in the workspace the person is in: its uids.
+    workspace: Option<Vec<String>>,
     open_work: bool,
     offset: usize,
     limit: usize,
@@ -129,6 +136,18 @@ struct Person {
     activity: String,
     /// Where the picture is: an absolute path on this computer, or a source the Program fetches.
     picture: Option<String>,
+    /// Why their latest reply failed and what mends it, while their activity is failed.
+    failure: Option<Failure>,
+}
+
+/// Why a Fiote's reply failed and what mends it (`fiote::config::Failure`).
+#[derive(Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(default)]
+struct Failure {
+    /// One sentence: "Its sign-in expired."
+    reason: String,
+    /// "sign-in" or "retry".
+    repair: String,
 }
 
 impl Person {
@@ -177,6 +196,22 @@ fn needs_you(activity: &str) -> bool {
 }
 
 impl Row {
+    /// What happens now in words: a failed reply says why, "Design couldn't answer. Its sign-in
+    /// expired.", as the conversation does.
+    fn said(&self) -> String {
+        let failed = self
+            .participants
+            .iter()
+            .filter(|p| p.activity == "failed")
+            .find_map(|p| p.failure.as_ref().map(|f| (p, f.reason.trim())))
+            .filter(|(_, reason)| !reason.is_empty());
+        match failed {
+            Some((p, reason)) if self.words == format!("{} couldn't answer", p.name) => {
+                format!("{} couldn't answer. {reason}", p.name)
+            }
+            _ => self.words.clone(),
+        }
+    }
     /// "Design and Research are talking · 2 of 4" while Fiotes answer each other.
     fn talking(&self) -> Option<String> {
         let (used, limit) = self.talk?;

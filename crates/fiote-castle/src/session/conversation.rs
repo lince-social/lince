@@ -706,8 +706,8 @@ struct Moving {
     said: String,
     /// The Fiotes replying now: (record, name).
     replying: Vec<(String, String)>,
-    /// The Fiotes whose reply failed: (record, name).
-    failed: Vec<(String, String)>,
+    /// The Fiotes whose reply failed: (record, name) and why, with what mends it.
+    failed: Vec<((String, String), Failure)>,
 }
 
 fn moving(s: &Value, talk: Option<String>) -> Moving {
@@ -751,7 +751,16 @@ fn moving(s: &Value, talk: Option<String>) -> Moving {
     Moving {
         said,
         replying: of(&["working", "writing", "waiting"]),
-        failed: of(&["failed"]),
+        failed: people
+            .iter()
+            .filter(|p| p.fiote() && p.activity == "failed")
+            .map(|p| {
+                (
+                    (p.id.clone(), p.name.clone()),
+                    p.failure.clone().unwrap_or_default(),
+                )
+            })
+            .collect(),
     }
 }
 
@@ -804,7 +813,7 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
     w.effect(move |w| {
         let failed = w.read(failed);
         w.untrack(|w| {
-            for (id, name) in failed {
+            for ((id, name), failure) in failed {
                 let line = w.node(
                     col,
                     NodeKind::Box,
@@ -814,13 +823,26 @@ pub(super) fn activity(p: &Rc<Panel>, w: &mut World, parent: NodeIdx) {
                         .align(Align::Start, Align::Centre),
                     Visual::NONE,
                 );
+                // In place of the reply: who could not answer and why, with what mends it.
+                let said = match failure.reason.trim() {
+                    "" => format!("{name} couldn't answer"),
+                    reason => format!("{name} couldn't answer. {reason}"),
+                };
                 words(
                     w,
                     line,
                     LayoutStyle::default().w(Sizing::Fill(1.)),
                     look::text(look::SMALL, look::DANGER),
-                    &format!("{name} couldn't answer"),
+                    &said,
                 );
+                if failure.repair == "sign-in" {
+                    let (p, fiote) = (panel.clone(), id.clone());
+                    let n = plain(w, line, "Sign in again", move |w| {
+                        settings::open_account_of(&p, w, &fiote)
+                    });
+                    // Accounts are the person's own.
+                    w.part_key(n, "geist-authority");
+                }
                 let (p, thread) = (panel.clone(), panel.thread.borrow().clone());
                 let n = plain(w, line, "Ask again", move |w| {
                     p.quiet(

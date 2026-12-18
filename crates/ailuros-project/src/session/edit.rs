@@ -649,9 +649,16 @@ impl Session {
             actor: None,
             ops,
         };
+        // The scene ops and the bytes of every source they restage, in one journal record.
+        let changes = self.source_changes(
+            pending
+                .bytes
+                .iter()
+                .map(|(path, staged)| (path.as_str(), Some(staged))),
+        )?;
         let guard = Guard::of(&journal, self.store.seen());
         self.store
-            .accept_guarded(&journal, &guard)
+            .accept_sourced(&journal, &guard, &changes)
             .map_err(|refusal| {
                 Error::Refused(format!("the journal refused the edit: {refusal:?}"))
             })?;
@@ -702,6 +709,34 @@ impl Session {
     /// restores, so undo and redo alternate over the same record and each replays the complete
     /// edit rather than reapplying one half of it.
     fn restore(&mut self, undoable: &mut Undoable) -> Result<Applied, Error> {
+        // The journal takes the scene ops and the restored files first; nothing is restaged and
+        // the undo record is unchanged if it refuses them.
+        let changes = self.source_changes(
+            undoable
+                .before
+                .iter()
+                .map(|(path, staged)| (path.as_str(), staged.as_ref())),
+        )?;
+        let request = Text::from(format!(
+            "{}/{}/undo/{}",
+            self.project.0,
+            self.generation.0,
+            undoable.edit.field()
+        ));
+        // The scene ops that undo what last applied; their own inverses redo it next time.
+        let journal = JournalEdit {
+            request,
+            actor: None,
+            ops: undoable.scene.clone(),
+        };
+        let guard = Guard::of(&journal, self.store.seen());
+        self.store
+            .accept_sourced(&journal, &guard, &changes)
+            .map_err(|refusal| {
+                Error::Refused(format!("the journal refused the undo: {refusal:?}"))
+            })?;
+        self.store.commit()?;
+        undoable.scene = inverses(&journal.ops);
         let mut swapped: BTreeMap<String, Option<Staged>> = BTreeMap::new();
         for (path, previous) in &undoable.before {
             swapped.insert(path.clone(), self.staged.get(path).cloned());
@@ -713,27 +748,6 @@ impl Session {
             }
         }
         undoable.before = swapped;
-        let request = Text::from(format!(
-            "{}/{}/undo/{}",
-            self.project.0,
-            self.generation.0,
-            undoable.edit.field()
-        ));
-        // The scene ops that undo what last applied; their own inverses redo it next time.
-        let ops = std::mem::take(&mut undoable.scene);
-        undoable.scene = inverses(&ops);
-        let journal = JournalEdit {
-            request,
-            actor: None,
-            ops,
-        };
-        let guard = Guard::of(&journal, self.store.seen());
-        self.store
-            .accept_guarded(&journal, &guard)
-            .map_err(|refusal| {
-                Error::Refused(format!("the journal refused the undo: {refusal:?}"))
-            })?;
-        self.store.commit()?;
         self.generation = self.generation.next();
         for target in &undoable.applied.stale {
             self.ledger.advance(target);

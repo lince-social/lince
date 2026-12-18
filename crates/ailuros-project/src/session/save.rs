@@ -39,7 +39,7 @@ use lince_ailuros_package::{Error as PackageError, PackagePath};
 use super::{Session, revision_of};
 use crate::check::Status;
 use crate::dependencies::{Blocked, Obligation};
-use crate::objects::Discipline;
+use crate::objects::{Discipline, ObjectRef};
 use crate::session::Conflict;
 use crate::{Error, ProjectId, RevisionId};
 
@@ -90,6 +90,9 @@ pub enum Prepared {
         receipt: Receipt,
         /// The revision the snapshot carries.
         revision: RevisionId,
+        /// The kept results whose frozen input digests no longer match the sources this
+        /// snapshot carries: evidence of an earlier draft, saved as stale, never as current.
+        stale: Vec<ObjectRef>,
     },
     /// Nothing was written: the place holds something this save may not replace.
     Conflicted(Conflict),
@@ -196,6 +199,9 @@ impl Session {
     pub fn prepare_revision(&mut self, to: &Path, expect: Expectation) -> Result<Prepared, Error> {
         self.freeze_draft()?;
         self.scene_travels()?;
+        // The journal names this scene revision together with exactly the sources it saves.
+        self.journal_staged("save")?;
+        let stale = self.stale_evidence();
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
@@ -214,7 +220,11 @@ impl Session {
         };
         self.pending_receipt = Some(receipt.clone());
         self.prepared = Some((receipt.clone(), revision.clone(), self.staged.clone()));
-        Ok(Prepared::Written { receipt, revision })
+        Ok(Prepared::Written {
+            receipt,
+            revision,
+            stale,
+        })
     }
 
     /// Adopt the snapshot [`Session::prepare_revision`] last wrote, now that the place it was
@@ -270,6 +280,7 @@ impl Session {
     ) -> Result<write::Outcome, Error> {
         self.freeze_draft()?;
         self.scene_travels()?;
+        self.journal_staged("save")?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
@@ -531,6 +542,31 @@ impl Session {
         self.store.commit()?;
         self.draft.rehold(&self.store);
         Ok(())
+    }
+
+    /// Rechecks every kept result's input digests against the sources staged now: a result run
+    /// on a frozen draft stays current only while every file it read still has the digest it
+    /// read. Those that do not are returned, in reference order.
+    pub fn stale_evidence(&self) -> Vec<ObjectRef> {
+        self.stale_against(&self.staged)
+    }
+
+    /// [`Session::stale_evidence`] against the members last saved, which is what
+    /// [`Session::save_copy`] writes.
+    pub fn exported_stale_evidence(&self) -> Vec<ObjectRef> {
+        self.stale_against(&self.exported_members)
+    }
+
+    fn stale_against(&self, members: &BTreeMap<String, super::Staged>) -> Vec<ObjectRef> {
+        self.tracked
+            .iter()
+            .filter(|(_, tracked)| {
+                tracked.read.iter().any(|(path, digest)| {
+                    members.get(path).map(|staged| &staged.digest) != Some(digest)
+                })
+            })
+            .map(|(target, _)| target.clone())
+            .collect()
     }
 
     /// The snapshot of the working branch at `revision`.

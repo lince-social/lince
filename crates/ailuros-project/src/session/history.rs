@@ -266,6 +266,8 @@ impl Session {
             fork.put_staged(crate::scene::PATH, Staged::new(bytes, role));
         }
         fork.entry = self.entry.clone();
+        // The fork's journal starts from the design and exactly the sources it was given.
+        fork.journal_staged("fork")?;
         fork.review = fork.rebuild_review();
         fork.capabilities = self.capabilities.clone();
         fork.origin = Some((self.project.clone(), origin_revision));

@@ -246,6 +246,9 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                                 at: [0, y],
                                 orientation_mdeg: 90_000,
                                 length: 1_270_000,
+                                unit: 1,
+                                alternates: Vec::new(),
+                                hidden: false,
                             })
                             .collect(),
                         properties: Vec::new(),

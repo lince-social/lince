@@ -2220,45 +2220,80 @@ impl Edit {
 const EDIT_RECORD: u8 = 1;
 /// The kind byte of an edit record with the detail its client recorded beside it (02.T13).
 const EDIT_RECORD_DETAILED: u8 = 2;
+/// The kind byte of an edit record that also names the source root the edit left (Ailuros
+/// Authoring, [`super::sources`]): `0` and nothing, or `1` and the root chunk's hash.
+const EDIT_RECORD_SOURCED: u8 = 3;
 
-/// What a log record holds after its position: the edit, the revision it produced, and the
-/// detail its client recorded for its receipt.
-pub type Recorded = (Edit, Hash, Option<Text>);
+/// What a log record holds after its position: the edit, the revision it produced, the detail
+/// its client recorded for its receipt, and the source root it left.
+pub type Recorded = (Edit, Hash, Option<Text>, Option<Hash>);
 
 /// Appends the log record of an accepted edit: its log position, the edit, the revision it
-/// produced and the detail its client recorded beside it. The record is the edit's receipt.
+/// produced, the detail its client recorded beside it and the source root it left. The record is
+/// the edit's receipt.
 pub fn put_record(
     w: &mut Writer<'_>,
     seq: u64,
     edit: &Edit,
     revision: &Hash,
     detail: Option<&Text>,
+    sources: Option<&Hash>,
 ) {
-    w.u8(EDIT_RECORD_DETAILED);
+    w.u8(EDIT_RECORD_SOURCED);
     w.var(seq);
     edit.put(w);
     put_hash(w, revision);
     w.put(&detail.cloned());
+    put_optional_hash(w, sources);
 }
 
-/// Reads a log record: its log position, and separately the edit, its revision and its
-/// detail, so that a record of an unknown kind still yields its position.
+/// `0`, or `1` and the hash.
+pub fn put_optional_hash(w: &mut Writer<'_>, hash: Option<&Hash>) {
+    match hash {
+        None => w.u8(0),
+        Some(hash) => {
+            w.u8(1);
+            put_hash(w, hash);
+        }
+    }
+}
+
+/// See [`put_optional_hash`].
+pub fn get_optional_hash(r: &mut Reader<'_>) -> Decoded<Option<Hash>> {
+    match r.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(get_hash(r)?)),
+        tag => Err(bad("optional hash", tag)),
+    }
+}
+
+/// Reads a log record: its log position, and separately the edit, its revision, its detail and
+/// its source root, so that a record of an unknown kind still yields its position. A record
+/// written before source roots existed names none.
 pub fn get_record(payload: &[u8]) -> Decoded<(u64, Decoded<Recorded>)> {
     let mut r = Reader::new(payload);
     let kind = r.u8()?;
     let seq = r.var()?;
-    if kind != EDIT_RECORD && kind != EDIT_RECORD_DETAILED {
+    if !matches!(
+        kind,
+        EDIT_RECORD | EDIT_RECORD_DETAILED | EDIT_RECORD_SOURCED
+    ) {
         return Ok((seq, Err(bad("model record", kind))));
     }
     let rest = Edit::get(&mut r)
         .and_then(|edit| Ok((edit, get_hash(&mut r)?)))
         .and_then(|(edit, revision)| {
-            let detail: Option<Text> = if kind == EDIT_RECORD_DETAILED {
+            let detail: Option<Text> = if kind == EDIT_RECORD {
+                None
+            } else {
                 r.get()?
+            };
+            let sources = if kind == EDIT_RECORD_SOURCED {
+                get_optional_hash(&mut r)?
             } else {
                 None
             };
-            Ok((edit, revision, detail))
+            Ok((edit, revision, detail, sources))
         })
         .and_then(|parts| r.finish().map(|()| parts));
     Ok((seq, rest))
@@ -2340,8 +2375,11 @@ mod tests {
             }],
         };
         let mut buf = Vec::new();
-        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None);
-        assert_eq!(get_record(&buf), Ok((7, Ok((edit.clone(), [9; 32], None)))));
+        put_record(&mut Writer { buf: &mut buf }, 7, &edit, &[9; 32], None, None);
+        assert_eq!(
+            get_record(&buf),
+            Ok((7, Ok((edit.clone(), [9; 32], None, None))))
+        );
         let detail = Text::from("{\"effect\":\"moved\"}");
         let mut buf = Vec::new();
         put_record(
@@ -2350,10 +2388,22 @@ mod tests {
             &edit,
             &[9; 32],
             Some(&detail),
+            Some(&[4; 32]),
         );
         assert_eq!(
             get_record(&buf),
-            Ok((8, Ok((edit.clone(), [9; 32], Some(detail)))))
+            Ok((8, Ok((edit.clone(), [9; 32], Some(detail.clone()), Some([4; 32])))))
+        );
+        // A record of 02.T13's kind reads with its detail and no source root.
+        let mut detailed = vec![2u8];
+        let mut w = Writer { buf: &mut detailed };
+        w.var(10);
+        edit.put(&mut w);
+        put_hash(&mut w, &[9; 32]);
+        w.put(&Some(detail.clone()));
+        assert_eq!(
+            get_record(&detailed),
+            Ok((10, Ok((edit.clone(), [9; 32], Some(detail), None))))
         );
         // A record of stage 005b's kind reads with no detail.
         let mut old = vec![1u8];
@@ -2361,7 +2411,7 @@ mod tests {
         w.var(9);
         edit.put(&mut w);
         put_hash(&mut w, &[9; 32]);
-        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None)))));
+        assert_eq!(get_record(&old), Ok((9, Ok((edit, [9; 32], None, None)))));
     }
 
     /// Stage 006: a device, its behavior models, a placement that selects one and a selection

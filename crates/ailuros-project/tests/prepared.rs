@@ -19,7 +19,9 @@ const LAST: &str = "firmware/c3/src/last.rs";
 
 fn written(prepared: Prepared) -> (lince_ailuros_project::session::Receipt, String) {
     match prepared {
-        Prepared::Written { receipt, revision } => (receipt, revision.0),
+        Prepared::Written {
+            receipt, revision, ..
+        } => (receipt, revision.0),
         other => panic!("expected a written snapshot, got {other:?}"),
     }
 }

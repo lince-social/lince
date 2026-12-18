@@ -1,0 +1,181 @@
+//! Ailuros Authoring: one accepted edit names a scene revision and the exact bytes of every source
+//! file it left, as immutable, content-addressed blobs; a scene-only edit keeps the same files;
+//! a source edit changes and removes files; and the store reopened after a snapshot, with no
+//! log before it, gives back every revision's files exactly. A blob whose bytes were damaged on
+//! disk is refused, never returned.
+//!
+//! The expected files are the bytes this test wrote, compared as they were given.
+
+use std::collections::BTreeMap;
+
+use lince_journal::model::accept::Guard;
+use lince_journal::model::codec::Edit;
+use lince_journal::model::overlay::{Kind, Overlay};
+use lince_journal::model::sources::{self, SourceChange};
+use lince_journal::model::store::{ModelStore, Refusal};
+use lince_scene::doc::{Definition, DefinitionKind, DocOp, Document};
+use lince_scene::ids::{ObjectId, RevisionId};
+use lince_scene::model::Text;
+use tempfile::tempdir;
+
+fn edit(request: &str, ops: Vec<DocOp>) -> Edit {
+    Edit {
+        request: Text::from(request),
+        actor: None,
+        ops,
+    }
+}
+
+fn define(name: &str) -> DocOp {
+    DocOp::Define {
+        key: RevisionId::generate(),
+        definition: Definition {
+            part: ObjectId::generate(),
+            name: Text::from(name),
+            kind: DefinitionKind::Part,
+            source: None,
+            requires: Vec::new(),
+            local_only: false,
+            slots: Default::default(),
+        },
+    }
+}
+
+fn change(path: &str, bytes: Option<&[u8]>) -> SourceChange {
+    (Text::from(path), bytes.map(<[u8]>::to_vec))
+}
+
+fn files(pairs: &[(&str, &[u8])]) -> BTreeMap<Text, Vec<u8>> {
+    pairs
+        .iter()
+        .map(|(path, bytes)| (Text::from(*path), bytes.to_vec()))
+        .collect()
+}
+
+#[test]
+fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
+    let dir = tempdir().expect("a scratch directory");
+    let sheet: &[u8] = b"(kicad_sch (version 20250114))\n";
+    let sheet_2: &[u8] = b"(kicad_sch (version 20250114) (paper \"A4\"))\n";
+    let layout: &[u8] = b"{\"schema\": \"ailuros.bench-layout/1\"}\n";
+    let recipe: &[u8] = b"{\"schema\": \"ailuros.experiment/1\"}\n";
+
+    let mut store = ModelStore::create_dir(dir.path(), Document::new()).expect("a store");
+    assert_eq!(store.sources(), None, "no source before the first source edit");
+
+    // One edit: a scene change and two disciplines' files, together.
+    let first = store
+        .accept_sourced(
+            &edit("e1", vec![define("Head")]),
+            &Guard::default(),
+            &[
+                change("electronics/Head.kicad_sch", Some(sheet)),
+                change("bench/layout.json", Some(layout)),
+            ],
+        )
+        .expect("accepted")
+        .receipt;
+    assert_eq!(first.sources, store.sources());
+    let one = files(&[
+        ("bench/layout.json", layout),
+        ("electronics/Head.kicad_sch", sheet),
+    ]);
+    assert_eq!(store.sources_at(first.seq).expect("read"), Some(one.clone()));
+
+    // A scene-only edit keeps the same files under a new scene revision.
+    let scene_only = store
+        .accept_guarded(&edit("e2", vec![define("Arm")]), &Guard::default())
+        .expect("accepted")
+        .receipt;
+    assert_ne!(scene_only.revision, first.revision);
+    assert_eq!(scene_only.sources, first.sources);
+
+    // A draft frozen here holds this scene root with these files, whatever lands after it.
+    let frozen = Overlay::hold(&store, Kind::Draft, None);
+    assert_eq!(frozen.root(), scene_only.revision);
+    assert_eq!(frozen.sources(), first.sources);
+
+    // A source-only edit: the sheet changes, the layout goes, a recipe arrives; the scene
+    // revision stays.
+    let second = store
+        .accept_sourced(
+            &edit("e3", Vec::new()),
+            &Guard::default(),
+            &[
+                change("electronics/Head.kicad_sch", Some(sheet_2)),
+                change("bench/layout.json", None),
+                change("experiments/divider.json", Some(recipe)),
+            ],
+        )
+        .expect("accepted")
+        .receipt;
+    assert_eq!(second.revision, scene_only.revision);
+    assert_ne!(second.sources, first.sources);
+    let two = files(&[
+        ("electronics/Head.kicad_sch", sheet_2),
+        ("experiments/divider.json", recipe),
+    ]);
+    assert_eq!(store.sources_at(second.seq).expect("read"), Some(two.clone()));
+    let held = store
+        .files_of(frozen.sources().as_ref())
+        .expect("the frozen draft's root reads");
+    assert_eq!(held.len(), 2);
+    assert_eq!(
+        store
+            .blob(&held[&Text::from("bench/layout.json")])
+            .expect("its blob reads"),
+        layout,
+        "the frozen draft still reads the layout the newer root removed"
+    );
+
+    // Blobs are content-addressed: the recipe's blob is named by its bytes.
+    let root = store.source_files().expect("the root");
+    assert_eq!(
+        root[&Text::from("experiments/divider.json")],
+        sources::blob_hash(recipe)
+    );
+    assert_eq!(
+        store
+            .blob(&sources::blob_hash(recipe))
+            .expect("the blob reads"),
+        recipe
+    );
+
+    // An empty or control-character path is refused, and nothing is written.
+    let before = store.sources();
+    assert!(matches!(
+        store.accept_sourced(
+            &edit("e4", Vec::new()),
+            &Guard::default(),
+            &[change("bad\npath", Some(b"x"))]
+        ),
+        Err(Refusal::Request)
+    ));
+    assert_eq!(store.sources(), before);
+
+    // A snapshot drops the log it covers; reopened, every revision's files come back.
+    store.snapshot().expect("a snapshot");
+    drop(store);
+    let (store, opened) = ModelStore::open_dir(dir.path()).expect("it reopens");
+    assert!(opened.notices.is_empty(), "{:?}", opened.notices);
+    assert_eq!(store.sources(), second.sources);
+    assert_eq!(store.sources_at(first.seq).expect("read"), Some(one));
+    let kept = files(&[
+        ("bench/layout.json", layout),
+        ("electronics/Head.kicad_sch", sheet),
+    ]);
+    assert_eq!(store.sources_at(scene_only.seq).expect("read"), Some(kept));
+    assert_eq!(store.sources_at(second.seq).expect("read"), Some(two));
+    assert_eq!(store.sources_at(999).expect("read"), None);
+    drop(store);
+
+    // A damaged blob on disk is refused by name, and the reopened store says so.
+    let blob = sources::blob_hash(recipe);
+    let name: String = blob.iter().map(|b| format!("{b:02x}")).collect();
+    let path = dir.path().join("chunks").join(&name);
+    assert!(path.is_file(), "the blob is stored under its name: {}", path.display());
+    std::fs::write(&path, b"\x09tampered").expect("the blob is damaged");
+    let (store, _) = ModelStore::open_dir(dir.path()).expect("it reopens");
+    assert!(store.blob(&blob).is_err(), "a damaged blob is never returned");
+    assert!(store.sources_at(second.seq).is_err());
+}

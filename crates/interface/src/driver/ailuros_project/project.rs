@@ -591,11 +591,13 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
     let outcome = {
         let mut session = shared.session.borrow_mut();
         if copy {
+            let stale = session.exported_stale_evidence();
             session
                 .save_copy(&staged)
                 .map(|receipt| Prepared::Written {
                     revision: lince_ailuros_project::RevisionId(receipt.revision.clone()),
                     receipt,
+                    stale,
                 })
         } else {
             // The snapshot is written to a new scratch path, which holds nothing: the expectation
@@ -609,7 +611,11 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
         }
     };
     let said = match outcome {
-        Ok(Prepared::Written { receipt, revision }) => {
+        Ok(Prepared::Written {
+            receipt,
+            revision,
+            stale,
+        }) => {
             let bytes = match std::fs::read(&staged) {
                 Ok(bytes) => bytes,
                 Err(e) => {
@@ -625,9 +631,22 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             let v = view.clone();
             let s = shared.clone();
             w.on_saved(id, move |w, written| written_text(w, &v, &s, written));
+            // Experiment evidence run on a frozen draft whose inputs changed since is named.
+            let stale = if stale.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " · stale experiment evidence: {}",
+                    stale
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
             format!(
                 "Staged project {} revision {revision} · digest {} · {findings} finding(s) \
-                 travel with it · {}",
+                 travel with it · {}{stale}",
                 receipt.project,
                 receipt.sha256,
                 travelling(shared)

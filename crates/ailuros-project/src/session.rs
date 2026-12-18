@@ -51,7 +51,10 @@ use lince_incremental::digest::Content;
 use lince_incremental::{ContentHasher, Cx, Engine, Rules, Stats};
 use lince_journal::model::accept::Shared;
 use lince_journal::model::chunks::DirChunks;
+use lince_journal::model::accept::Guard;
+use lince_journal::model::codec::Edit as JournalEdit;
 use lince_journal::model::overlay::{Kind, Overlay};
+use lince_journal::model::sources::{self as blobs, SourceChange};
 use lince_journal::model::store::ModelStore;
 use lince_journal::storage::DirStorage;
 use lince_scene::doc::Document;
@@ -450,6 +453,8 @@ impl Session {
         }
         session.entry = entry;
         session.capabilities = default_capabilities(&session.registry);
+        // The first sources are the journal's first source root, beside the empty design.
+        session.journal_staged("new")?;
         let opened = session.opened();
         Ok((session, opened))
     }
@@ -519,6 +524,9 @@ impl Session {
             session.put_staged(&path, staged);
         }
         session.entry = package.entry().as_str().to_owned();
+        // The snapshot's sources become the journal's source root beside the design read from
+        // them, so the journal holds one set of sources and every cache below is rebuilt from it.
+        session.journal_staged("open")?;
         session.base = Some(revision.clone());
         session.exported = Some(revision.clone());
         session.exported_members = session.staged.clone();
@@ -1397,7 +1405,11 @@ impl Session {
                 "{path} is not under one of the eleven version 1 directories"
             )));
         }
-        self.put_staged(&path, Staged::new(bytes, role));
+        let staged = Staged::new(bytes, role);
+        // The journal names the new bytes first; a refusal stages nothing.
+        let changes = self.source_changes(std::iter::once((path.as_str(), Some(&staged))))?;
+        self.journal_changes("stage", &changes)?;
+        self.put_staged(&path, staged);
         Ok(())
     }
 
@@ -1551,6 +1563,87 @@ impl Session {
         let slot = self.slot_of(path);
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.staged.insert(path.to_owned(), staged);
+    }
+
+    /// The journal changes that make its source root hold each `(path, member)` as given: new or
+    /// changed bytes for a source or reference member, a removal for a member that is gone or
+    /// derived. A derived member is a cache rebuilt from its inputs ([`Session::open_in`]), so it
+    /// is never a source blob. Paths whose blob is already the root's are left out.
+    pub(super) fn source_changes<'a>(
+        &self,
+        members: impl Iterator<Item = (&'a str, Option<&'a Staged>)>,
+    ) -> Result<Vec<SourceChange>, Error> {
+        let root = self.store.source_files()?;
+        let mut changes = Vec::new();
+        for (path, member) in members {
+            let key = lince_scene::model::Text::from(path);
+            match member.filter(|staged| staged.role != Role::Derived) {
+                Some(staged) => {
+                    if root.get(&key) != Some(&blobs::blob_hash(&staged.bytes)) {
+                        changes.push((key, Some(staged.bytes.clone())));
+                    }
+                }
+                None => {
+                    if root.contains_key(&key) {
+                        changes.push((key, None));
+                    }
+                }
+            }
+        }
+        Ok(changes)
+    }
+
+    /// Records in the journal every source member staged outside an edit — a project's first
+    /// sources, a reopened snapshot's members, a scene re-encoded at save — so that the journal's
+    /// newest receipt names the scene revision together with exactly the sources staged now.
+    /// Nothing is written when they already match.
+    pub(super) fn journal_staged(&mut self, why: &str) -> Result<(), Error> {
+        let root = self.store.source_files()?;
+        let gone: Vec<String> = root
+            .keys()
+            .filter(|path| !self.staged.contains_key(&***path))
+            .map(|path| path.to_string())
+            .collect();
+        let changes = self.source_changes(
+            self.staged
+                .iter()
+                .map(|(path, staged)| (path.as_str(), Some(staged)))
+                .chain(gone.iter().map(|path| (path.as_str(), None))),
+        )?;
+        self.journal_changes(why, &changes)
+    }
+
+    /// One journal record of `changes` alone, with no scene op; nothing when there are none.
+    fn journal_changes(&mut self, why: &str, changes: &[SourceChange]) -> Result<(), Error> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let journal = JournalEdit {
+            request: lince_scene::model::Text::from(format!(
+                "{}/{why}/{}",
+                self.project.0,
+                self.store.next_seq()
+            )),
+            actor: None,
+            ops: Vec::new(),
+        };
+        let guard = Guard::of(&journal, self.store.seen());
+        self.store
+            .accept_sourced(&journal, &guard, changes)
+            .map_err(|refusal| {
+                Error::Refused(format!("the journal refused the sources: {refusal}"))
+            })?;
+        Ok(())
+    }
+
+    /// Every source and reference member, with its bytes, as the journal's newest receipt names
+    /// them beside the scene revision: the one set of project sources the journal holds.
+    pub fn journal_sources(&self) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+        let mut out = BTreeMap::new();
+        for (path, blob) in self.store.source_files()? {
+            out.insert(path.to_string(), self.store.blob(&blob)?);
+        }
+        Ok(out)
     }
 
     /// Remove one staged member, and say so to every result that read it: its input becomes

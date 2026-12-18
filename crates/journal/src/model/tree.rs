@@ -45,6 +45,9 @@ const HEADER: u8 = 4;
 pub const RECEIPTS: u8 = 5;
 /// The first byte of a chunk of receipts with their details (02.T13).
 pub const RECEIPTS_DETAILED: u8 = 6;
+/// The first byte of a chunk of receipts with their details and the source root each left
+/// (Ailuros Authoring, [`super::sources`]). Kinds 7 and 9 are the source chunks themselves.
+pub const RECEIPTS_SOURCED: u8 = 8;
 
 /// The version of the header layout written for a document shown at the default calibration.
 const HEADER_VERSION: u8 = 1;

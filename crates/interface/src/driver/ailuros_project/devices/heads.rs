@@ -39,7 +39,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lince_ailuros::bench::{self as file, Binding, Enrolled, Interface, Measured};
 use lince_av::camera::{Camera, CameraState, Frame, WANT_SIZE};
-use lince_av::feed::observation::Capture;
+use lince_av::feed::observation::{Admission, Capture, Scope};
 use lince_content::image::ImageKey;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
@@ -163,6 +163,13 @@ fn kept_timing(t: &engine::ailuros::receiver::Timing) -> file::Timing {
 /// quantity and taken as an observation at `at` when the receiver timed it, then held for `Keep
 /// sample`. A decimal that is no reading of the placement's quantity is shown refused and is not
 /// held.
+///
+/// The session is the observation's consumer (Ailuros 16): its `admission` remembers what it
+/// was offered, so a repeat is judged on the capture recorded the first time it came, a lower
+/// sequence after a higher one is a reversal and a capture behind one already seen, or ahead of
+/// the receiver's clock `now_ns`, is a clock reset, each unusable for control with its reason.
+/// Its age is counted on the receiver's clock when the receiver placed it, and from the Cell's
+/// receipt (`received_ns` ago) when it did not.
 #[allow(clippy::too_many_arguments)]
 fn take(
     seen: Observed,
@@ -171,8 +178,10 @@ fn take(
     at: &Occurrence,
     binding: &Binding,
     interface: &Interface,
-    age_ns: u64,
+    received_ns: u64,
     held: &Slot,
+    admission: &mut Admission,
+    now_ns: u64,
 ) -> Observed {
     let sequence = u64::try_from(reading.sequence).unwrap_or(0);
     let measured = match &reading.timing {
@@ -185,9 +194,27 @@ fn take(
         Err(why) => return seen.refused(&why),
     };
     let seen = match &taken {
-        Some((measured, observation)) => seen.taken(measured, observation),
+        Some((measured, observation)) => {
+            let mut seen = seen.taken(measured, observation);
+            // A reason the receiver gave stands; otherwise this consumer's memory decides.
+            if reading.unusable.is_none() {
+                let usable = admission.admit(
+                    observation,
+                    now_ns,
+                    &observation.validity,
+                    interface.max_age_ms.saturating_mul(1_000_000),
+                );
+                if !usable.admitted() {
+                    seen.verdict = usable.reason();
+                }
+            }
+            seen
+        }
         None => seen,
     };
+    let age_ns = reading
+        .timing
+        .map_or(received_ns, |t| now_ns.saturating_sub(t.monotonic_ns));
     hold(
         held,
         Held::Reading {
@@ -236,6 +263,8 @@ pub(super) fn readings(
     std::thread::Builder::new()
         .name("bench-readings".into())
         .spawn(move || {
+            // This session's memory as the readings' consumer, for the bench's control limit.
+            let mut admission = Admission::new(Scope::Control);
             let ended = loop {
                 if stopped(&mut rx) {
                     break "Capture stopped".to_owned();
@@ -266,11 +295,13 @@ pub(super) fn readings(
                         match binding.source(signer, reading.key_epoch, epoch) {
                             Ok(()) => {
                                 let now = wall_ms();
+                                let receiver_now = engine.ailuros_receiver.now_ns();
                                 let seen = observed::from_reading(
                                     &reading,
                                     &binding,
                                     &interface,
                                     now,
+                                    receiver_now,
                                     "attached to the Cell's receiver · the head sends readings \
                                      itself",
                                 );
@@ -284,6 +315,8 @@ pub(super) fn readings(
                                     &interface,
                                     u64::try_from(age_ms).unwrap_or(0).saturating_mul(1_000_000),
                                     &held,
+                                    &mut admission,
+                                    receiver_now,
                                 );
                                 post.say(
                                     format!(
@@ -372,6 +405,8 @@ pub(super) fn inertial(
                 Ok(subscription) => subscription,
                 Err(e) => return post.say(format!("The stream refused this view: {e}"), None),
             };
+            // This session's memory as the samples' consumer, for the bench's control limit.
+            let mut admission = Admission::new(Scope::Control);
             let ended = loop {
                 if stopped(&mut rx) {
                     break "Capture stopped".to_owned();
@@ -437,11 +472,13 @@ pub(super) fn inertial(
                                         .unusable_for_control()
                                         .map(str::to_owned),
                                 };
+                                let receiver_now = engine.ailuros_receiver.now_ns();
                                 let mut seen = observed::from_reading(
                                     &reading,
                                     &binding,
                                     &interface,
                                     now,
+                                    receiver_now,
                                     "attached to the device's authenticated stream through the \
                                      Cell's receiver",
                                 );
@@ -460,6 +497,8 @@ pub(super) fn inertial(
                                     &interface,
                                     u64::try_from(age_ms).unwrap_or(0).saturating_mul(1_000_000),
                                     &held,
+                                    &mut admission,
+                                    receiver_now,
                                 );
                                 post.say(
                                     format!(
@@ -761,4 +800,204 @@ fn frames(
     let blank = vec![0; (PREVIEW[0] * PREVIEW[1] * 4) as usize];
     post.picture(key, PREVIEW, blank);
     post.say(ended, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::ailuros::LatestReading;
+    use engine::ailuros::receiver::{NO_CAPTURE, Received, Receiver, Timing};
+    use lince_ailuros::bench::{Bindings, Candidate, Device, Profile};
+
+    const MS: u64 = 1_000_000;
+    /// The test's clock: a whole second plus 250 ms, so a head's whole-second stamp is placed
+    /// 250 ms before its arrival, with a 500 ms bound.
+    const T0_MS: i64 = 1_900_000_000_250;
+    const T0_S: i64 = 1_900_000_000;
+    const T0: u64 = T0_MS as u64 * MS;
+
+    /// Ailuros 16, "Map device capture times into the receiver's monotonic clock. Bound offset,
+    /// drift and timestamp error. Require the full estimated age interval to lie within the
+    /// consumer's validity window. On clock reset, missing bounds or sequence reversal mark the
+    /// observation unusable for control and explain why. Receiving an old frame again leaves its
+    /// capture time unchanged."
+    ///
+    /// One scalar head's session, turn by turn, as `Watch live` runs it: the Cell's receiver
+    /// times each reading on a deterministic clock, and the session, the readings' consumer at
+    /// the placement's 2000 ms limit, judges each. Every age is a hand subtraction on that clock:
+    /// a reading captured at T0 and judged at T0 + 1500 ms is 1500 ± 500 ms old, up to 2000 ms,
+    /// inside the limit; judged again at T0 + 1600 ms, after the head sent it again, it is still
+    /// captured at T0 (not at the repeat's arrival) and up to 2100 ms old, past it. A reversal
+    /// and a clock reset are named, whether the receiver saw them or only this consumer did,
+    /// and a reading the receiver did not time is never assumed fresh.
+    #[test]
+    fn a_head_session_judges_the_whole_age_interval_and_names_each_unusable_reading() {
+        let clock = nucleus::execution::Execution::new([13; 32], T0_MS).expect("a clock");
+        let mut all = Bindings::default();
+        let device = Candidate::Karma(Device {
+            uid: "e_t".into(),
+            name: "T".into(),
+            signal: "r_t".into(),
+            stream: None,
+        });
+        let binding = all
+            .bind("p1", Profile::Esp32C3, &device, "A")
+            .expect("the head binds")
+            .clone();
+        let interface = all.interface("p1").cloned().expect("its interface");
+        assert_eq!(interface.max_age_ms, 2_000);
+        let at = Occurrence {
+            occurrence: "p1".into(),
+            installation: "p1/1".into(),
+            calibration: "A installed from 1 · no pose calibration".into(),
+        };
+        let held = Slot::default();
+        let mut admission = Admission::new(Scope::Control);
+        // A reading as the Cell keeps it: the receiver's timing and its reason, if any.
+        let kept = |sequence: i64, received: &Received| LatestReading {
+            device: "e_t".into(),
+            signal: "r_t".into(),
+            key_epoch: 1,
+            sequence,
+            value: "2048".into(),
+            issued_at: None,
+            received_at_ms: 0,
+            timing: Some(received.timing),
+            unusable: received.unusable_for_control().map(str::to_owned),
+        };
+        // One turn of the session at `now_ns` on the receiver's clock and `now_ms` on the wall:
+        // the line's freshness, and the verdict and age the reading is held with.
+        let mut turn = |reading: &LatestReading, now_ns: u64, now_ms: i64| {
+            let seen = observed::from_reading(reading, &binding, &interface, now_ms, now_ns, "-");
+            let received_ns = u64::try_from(now_ms - reading.received_at_ms).unwrap_or(0) * MS;
+            let seen = take(
+                seen,
+                reading,
+                "text/decimal",
+                &at,
+                &binding,
+                &interface,
+                received_ns,
+                &held,
+                &mut admission,
+                now_ns,
+            );
+            let slot = held.lock().expect("the slot");
+            let Some(Held::Reading {
+                verdict, age_ns, ..
+            }) = slot.as_ref()
+            else {
+                panic!("the reading is held")
+            };
+            assert_eq!(verdict, &seen.verdict, "it is held with the verdict shown");
+            (seen.freshness(), *age_ns)
+        };
+
+        clock.with(|| {
+            let receiver = Receiver::default();
+
+            // Captured at T0 (offset 250 ms, bound 500 ms), judged 1500 ms later.
+            let first = receiver.receive("e_t", 1, 41, T0_S);
+            assert_eq!(
+                (first.timing.monotonic_ns, first.timing.offset_ns, first.timing.error_ns),
+                (T0, 250_000_000, 500 * MS)
+            );
+            assert_eq!(first.timing.drift_ppm, 0.0);
+            assert_eq!(
+                turn(&kept(41, &first), T0 + 1_500 * MS, 0),
+                (
+                    "1500 ms old ± 500 ms · at most 2000 ms accepted · fresh: the whole age \
+                     interval lies within 2000 ms"
+                        .to_owned(),
+                    1_500 * MS
+                )
+            );
+
+            // Sent again 1600 ms after its capture: the repeat keeps the capture time, so the
+            // reading is 1600 ± 500 ms old, and its oldest end is past the limit.
+            clock.set_time(T0_MS + 1_600).expect("the clock moves");
+            let again = receiver.receive("e_t", 1, 41, T0_S);
+            assert_eq!(again.timing, first.timing, "a repeat keeps its capture time");
+            assert_eq!(
+                turn(&kept(41, &again), receiver.now_ns(), 0),
+                (
+                    "1600 ms old ± 500 ms · at most 2000 ms accepted · stale: up to 2100 ms \
+                     old, past the 2000 ms limit"
+                        .to_owned(),
+                    1_600 * MS
+                )
+            );
+
+            // The next reading, stamped two seconds on and arriving 250 ms after its stamp.
+            clock.set_time(T0_MS + 2_250).expect("the clock moves");
+            let next = receiver.receive("e_t", 1, 42, T0_S + 2);
+            assert_eq!(next.timing.monotonic_ns, T0 + 2_250 * MS);
+            let (line, _) = turn(&kept(42, &next), T0 + 2_350 * MS, 0);
+            assert!(line.starts_with("100 ms old ± 500 ms"), "{line}");
+            assert!(line.ends_with("fresh: the whole age interval lies within 2000 ms"), "{line}");
+
+            // A lower sequence after a higher one: named by the receiver when it saw it arrive,
+            // and by this session when only the session saw it.
+            clock.set_time(T0_MS + 2_350).expect("the clock moves");
+            let lower = receiver.receive("e_t", 1, 40, T0_S + 1);
+            let (line, _) = turn(&kept(40, &lower), receiver.now_ns(), 0);
+            assert!(
+                line.ends_with("unusable for control: its sequence is below one already received"),
+                "{line}"
+            );
+            let unmarked = LatestReading {
+                sequence: 40,
+                timing: Some(next.timing),
+                unusable: None,
+                ..kept(40, &next)
+            };
+            let (line, _) = turn(&unmarked, receiver.now_ns(), 0);
+            assert!(
+                line.ends_with("unusable for control: the sequence went backwards"),
+                "{line}"
+            );
+
+            // The head's clock jumps ten seconds back: the receiver restarts its mapping and says
+            // so; a capture behind one this session already took is a reset here too.
+            clock.set_time(T0_MS + 4_250).expect("the clock moves");
+            let back = receiver.receive("e_t", 1, 43, T0_S - 10);
+            assert!(back.clock_reset);
+            let (line, _) = turn(&kept(43, &back), receiver.now_ns(), 0);
+            assert!(
+                line.ends_with(
+                    "unusable for control: the device clock went backwards, so its mapping into \
+                     the receiver's clock was restarted"
+                ),
+                "{line}"
+            );
+            let behind = LatestReading {
+                timing: Some(Timing {
+                    monotonic_ns: T0 - 1_000 * MS,
+                    ..first.timing
+                }),
+                unusable: None,
+                ..kept(44, &first)
+            };
+            let (line, _) = turn(&behind, receiver.now_ns(), 0);
+            assert!(
+                line.ends_with("unusable for control: the device clock mapping was reset"),
+                "{line}"
+            );
+
+            // A reading the receiver did not time: its age is counted from the Cell's receipt,
+            // with no bound, and nothing says it is fresh.
+            let untimed = LatestReading {
+                timing: None,
+                unusable: None,
+                ..kept(45, &first)
+            };
+            assert_eq!(
+                turn(&untimed, receiver.now_ns(), 100),
+                (
+                    format!("100 ms old · at most 2000 ms accepted · {NO_CAPTURE}"),
+                    100 * MS
+                )
+            );
+        });
+    }
 }

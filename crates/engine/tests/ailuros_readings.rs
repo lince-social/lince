@@ -125,7 +125,7 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
         let clock = Execution::new([17; 32], T0_MS).unwrap();
         clock
             .scope(async {
-                let engine = support::engine().await;
+                let mut engine = support::engine().await;
                 let (audience, endpoint) = enroll(&engine, &key()).await;
 
                 // A whole-second stamp, arriving 250 ms after it: offset 250 ms, error 500 ms.
@@ -144,6 +144,19 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                 assert_eq!(placed["offset_ns"], json!(250 * MS));
                 assert_eq!(placed["error_ns"], json!(500 * MS));
                 assert_eq!(placed["control"], json!(null));
+                // The record names the run of the receiver's clock it lies on, and a bench
+                // session reads the capture back on that run.
+                assert!(placed["clock"].is_string(), "{placed}");
+                let latest = engine
+                    .ailuros_latest_reading(&endpoint.uid)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    latest.timing.map(|t| (t.monotonic_ns, t.error_ns)),
+                    Some(((T0_S as u64 * 1_000 + 250) * MS, 500 * MS))
+                );
+                assert_eq!(latest.unusable, None);
 
                 // Sent again unchanged: the same fact and the capture recorded for it.
                 clock.set_time(T0_MS + 500).unwrap();
@@ -185,6 +198,22 @@ fn signed_readings_are_placed_on_the_receivers_clock_with_their_bounds() {
                     .await
                     .unwrap_err();
                 assert!(format!("{refused:?}").contains("signal_endpoint_replay"));
+
+                // The Cell starts again: its receiver's clock is a new run, which does not
+                // continue the one the newest reading was timed on, so that reading keeps no
+                // capture time and is unusable for control, with the reason.
+                engine.ailuros_receiver = engine::ailuros::receiver::Receiver::default();
+                let restarted = engine
+                    .ailuros_latest_reading(&endpoint.uid)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(restarted.sequence, 3);
+                assert_eq!(restarted.timing, None);
+                assert_eq!(
+                    restarted.unusable.as_deref(),
+                    Some(engine::ailuros::receiver::ANOTHER_RUN)
+                );
             })
             .await;
     });

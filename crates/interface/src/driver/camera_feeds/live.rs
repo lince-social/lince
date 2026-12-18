@@ -8,7 +8,10 @@
 //! bound ([`engine::ailuros::receiver::Receiver::picture_timing`]). The verdict shown beside the
 //! feed is the whole-interval one — the age on the receiver's clock plus its bound against the
 //! freshness limit, never the midpoint — so a frame the receiver did not time, from a camera
-//! that declares no clock uncertainty, reads as unusable for control instead of fresh.
+//! that declares no clock uncertainty, reads as unusable for control instead of fresh. The
+//! session remembers what it was offered (`lince_av`'s `Admission`): a frame seen again keeps
+//! the capture time it first came with, and a reversed sequence or a capture behind one already
+//! seen is unusable for control, with its reason.
 //!
 //! The stop control is a button of this ordinary panel and the `stop` channel it writes to
 //! ([`local_stop`]): it needs no projected view, so losing the projection does not take the stop
@@ -36,7 +39,9 @@ use lince_av::feed::{
     Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
     decode::{Decoder, Pool},
     ingress::{EspWire, MAX_DATA, esp_picture},
-    observation::{Capture, Lease, Observation, Origin, Reading, Scope, SensorRef, Validity},
+    observation::{
+        Admission, Capture, Lease, Observation, Origin, Reading, Scope, SensorRef, Validity,
+    },
 };
 use lince_content::{
     image::{ImageFit, ImageKey},
@@ -369,6 +374,10 @@ impl Camera {
         let started = Instant::now();
         // The capture lease on the newest observation of a bound unit, and its sequence.
         let mut capture: Option<(u64, Lease)> = None;
+        // This session's memory as the frames' control consumer (Ailuros 16): a frame offered
+        // again is judged on the capture recorded the first time, a lower sequence after a higher
+        // one is a reversal, and a capture behind one already seen is a clock reset.
+        let mut admission = Admission::new(Scope::Control);
         let mut recheck = started;
         let mut last_ui = None;
         let mut tick = Instant::now();
@@ -432,8 +441,10 @@ impl Camera {
                             .map(|t| capture(&t))
                     },
                 ) {
-                    // A capture the receiver placed is judged on the receiver's clock.
-                    let usable = seen.usable(receiver.now_ns(), FRESH_NS);
+                    // A capture the receiver placed is judged on the receiver's clock, by this
+                    // session's memory of what it was offered.
+                    let usable =
+                        admission.admit(&seen, receiver.now_ns(), &seen.validity, FRESH_NS);
                     report.push_str(&format!(
                         "\nObservation · {} · calibration {} · sequence {} · captured {:.3} s ± \
                          {} · {}",

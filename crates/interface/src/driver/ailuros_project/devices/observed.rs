@@ -21,7 +21,7 @@
 //! ([`live::observation`]).
 
 use lince_ailuros::bench::{self as file, Binding, Interface, KeptSample, Measured, Quantity};
-use lince_av::feed::observation::{Observation, Reading, SensorRef};
+use lince_av::feed::observation::{Observation, Reading, SensorRef, Usable, Validity, admit};
 use lince_av::feed::recording::{Rehearsal, Row};
 use lince_life::karma::ailuros::rfc3339_utc;
 
@@ -317,20 +317,43 @@ pub(crate) fn from_seen(
     }
 }
 
-/// A scalar head's newest reading the Cell accepted, at `now_ms` on the Cell's clock. Its age is
-/// counted from the Cell's receipt, so it is never younger than it was received.
+/// A scalar head's newest reading the Cell accepted, shown at `now_ms` on the Cell's wall clock
+/// and `receiver_now_ns` on its receiver's monotonic clock (Ailuros 16).
+///
+/// **The whole estimated age interval decides** ([`whole_interval`]): a reading the receiver
+/// placed is as old as its capture on the receiver's clock, give or take the mapping's bound,
+/// and is fresh only when its oldest end lies within the placement's limit. A reading the
+/// receiver marked (its clock reset under it, its sequence reversed, or an earlier run of the
+/// receiver timed it) keeps that reason; one with no capture time is unusable for control,
+/// never assumed fresh, and its age is counted from the Cell's receipt, with no bound.
 pub(crate) fn from_reading(
     reading: &engine::ailuros::LatestReading,
     binding: &Binding,
     interface: &Interface,
     now_ms: i64,
+    receiver_now_ns: u64,
     connection: &str,
 ) -> Observed {
-    let age = u64::try_from(now_ms.saturating_sub(reading.received_at_ms)).unwrap_or(0);
-    let verdict = match &reading.unusable {
-        Some(why) => why.clone(),
-        None if age <= interface.max_age_ms => "fresh".to_owned(),
-        None => "stale".to_owned(),
+    let limit_ns = interface.max_age_ms.saturating_mul(1_000_000);
+    let received = u64::try_from(now_ms.saturating_sub(reading.received_at_ms)).unwrap_or(0);
+    let (age_ms, verdict) = match &reading.timing {
+        Some(t) => (
+            (
+                receiver_now_ns.saturating_sub(t.monotonic_ns) / 1_000_000,
+                Some(t.error_ns.div_ceil(1_000_000)),
+            ),
+            reading
+                .unusable
+                .clone()
+                .unwrap_or_else(|| whole_interval(t, receiver_now_ns, limit_ns)),
+        ),
+        None => (
+            (received, None),
+            reading
+                .unusable
+                .clone()
+                .unwrap_or_else(|| engine::ailuros::receiver::NO_CAPTURE.to_owned()),
+        ),
     };
     let issued = reading.issued_at.map_or_else(
         || "no device stamp".to_owned(),
@@ -355,11 +378,35 @@ pub(crate) fn from_reading(
             "{issued} · accepted {} on the Cell's clock",
             stamp(reading.received_at_ms)
         ),
-        age_ms: Some((age, reading.timing.map(|t| t.error_ns.div_ceil(1_000_000)))),
+        age_ms: Some(age_ms),
         limit_ms: interface.max_age_ms,
         verdict,
         connection: connection.to_owned(),
         observation: None,
+    }
+}
+
+/// Whether a capture the receiver placed as `timing` may be used at `now_ns` on its clock by a
+/// consumer whose limit is `limit_ns`, in words: the stateless rule of `lince_av`
+/// ([`admit`]) over the whole age interval and the window the capture is valid for, the same
+/// window its observation carries ([`live::observation`]).
+pub(crate) fn whole_interval(
+    timing: &engine::ailuros::receiver::Timing,
+    now_ns: u64,
+    limit_ns: u64,
+) -> String {
+    let captured = live::capture(timing);
+    match admit(
+        &captured,
+        now_ns,
+        &Validity::for_capture(&captured, limit_ns),
+        limit_ns,
+    ) {
+        Usable::Yes => format!(
+            "fresh: the whole age interval lies within {} ms",
+            limit_ns / 1_000_000
+        ),
+        other => other.reason(),
     }
 }
 
@@ -590,7 +637,16 @@ mod tests {
             }),
             unusable: None,
         };
-        let live = from_reading(&reading, &head, &head_interface, 11_500, "watching");
+        // Shown 1500 ms after its capture on the receiver's clock: 1500 ± 500 ms, so up to
+        // 2000 ms old, the limit itself.
+        let live = from_reading(
+            &reading,
+            &head,
+            &head_interface,
+            11_500,
+            6_500_000_000,
+            "watching",
+        );
         assert!(live.keepable());
         let line = live.line();
         for part in [
@@ -599,14 +655,56 @@ mod tests {
             "reading 2048 · unit: ADC counts (12-bit, 0–4095, uncalibrated)",
             "sequence 41",
             "issued 1970-01-01T00:00:09.000+00:00",
-            "1500 ms old ± 500 ms · at most 2000 ms accepted · fresh",
+            "1500 ms old ± 500 ms · at most 2000 ms accepted · fresh: the whole age interval \
+             lies within 2000 ms",
             "connection: watching",
         ] {
             assert!(line.contains(part), "{part:?} in {line}");
         }
-        let late = from_reading(&reading, &head, &head_interface, 12_001, "watching");
-        assert!(late.line().contains("2001 ms old"), "{}", late.line());
-        assert!(late.line().contains("stale"), "{}", late.line());
+        // One millisecond later its middle is 1501 ms, well within 2000 ms, and its oldest end
+        // is 2001 ms: the whole interval decides, so it is stale.
+        let late = from_reading(
+            &reading,
+            &head,
+            &head_interface,
+            11_501,
+            6_501_000_000,
+            "watching",
+        );
+        assert!(
+            late.line().contains(
+                "1501 ms old ± 500 ms · at most 2000 ms accepted · stale: up to 2001 ms old, \
+                 past the 2000 ms limit"
+            ),
+            "{}",
+            late.line()
+        );
+        // The receiver's own reasons come first: a reading it marked keeps the mark.
+        let marked = engine::ailuros::LatestReading {
+            unusable: Some(engine::ailuros::receiver::ANOTHER_RUN.to_owned()),
+            timing: None,
+            ..reading.clone()
+        };
+        let line = from_reading(&marked, &head, &head_interface, 10_100, 0, "watching").line();
+        assert!(
+            line.contains(
+                "100 ms old · at most 2000 ms accepted · unusable for control: an earlier run"
+            ),
+            "{line}"
+        );
+        // A reading the receiver did not time is never assumed fresh, however recent.
+        let untimed = engine::ailuros::LatestReading {
+            timing: None,
+            ..reading.clone()
+        };
+        let line = from_reading(&untimed, &head, &head_interface, 10_100, 0, "watching").line();
+        assert!(
+            line.contains(
+                "100 ms old · at most 2000 ms accepted · unusable for control: the receiver \
+                 placed no capture time"
+            ),
+            "{line}"
+        );
 
         // The USB camera: 40 ms old within 100 ms, its frame size the camera's.
         let (usb, usb_interface) = binding(

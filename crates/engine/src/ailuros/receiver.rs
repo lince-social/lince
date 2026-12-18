@@ -375,11 +375,26 @@ impl Received {
     }
 }
 
+/// Why a reading whose record holds no capture time may not feed a control decision.
+pub const NO_CAPTURE: &str =
+    "unusable for control: the receiver placed no capture time, so nothing bounds its age";
+
+/// Why a reading timed by an earlier run of the receiver may not feed a control decision: its
+/// capture lies on that run's monotonic clock, which this run's does not continue.
+pub const ANOTHER_RUN: &str = "unusable for control: an earlier run of this Cell's receiver timed \
+                               it, and this run's clock does not continue that one's";
+
 /// The receiver's monotonic clock and one [`Mapping`] per enrolled endpoint, held for the
 /// engine's life. A new key epoch starts a new mapping, because the device restarts its
 /// sequence with it.
+///
+/// **Its clock is this run's alone.** A capture time kept in a reading's record is a point on
+/// the clock of the run that placed it, so the record names that run ([`Receiver::record`]) and
+/// a later run reads no capture time from it ([`Receiver::placed`]).
 pub struct Receiver {
     origin: std::time::Instant,
+    /// This run of the clock, named in every record it keeps.
+    run: String,
     endpoints: std::sync::Mutex<BTreeMap<String, (i64, Mapping)>>,
 }
 
@@ -387,12 +402,31 @@ impl Default for Receiver {
     fn default() -> Self {
         Self {
             origin: std::time::Instant::now(),
+            run: nucleus::new_uid("clock"),
             endpoints: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
 }
 
 impl Receiver {
+    /// The receiver's record of `received`, kept beside the reading in its fact payload: the
+    /// timing of [`Received::json`] and the run of the clock it lies on.
+    pub fn record(&self, received: &Received) -> serde_json::Value {
+        let mut record = received.json();
+        record["clock"] = serde_json::Value::from(self.run.as_str());
+        record
+    }
+
+    /// The capture a kept record places on this run's clock, or why it places none: the record
+    /// holds no whole timing ([`NO_CAPTURE`]), or another run of the clock placed it
+    /// ([`ANOTHER_RUN`]), so its capture time means nothing on this one.
+    pub fn placed(&self, record: &serde_json::Value) -> Result<Timing, &'static str> {
+        if record.get("clock").and_then(serde_json::Value::as_str) != Some(self.run.as_str()) {
+            return Err(ANOTHER_RUN);
+        }
+        Received::timing_of(record).ok_or(NO_CAPTURE)
+    }
+
     /// The receiver's monotonic clock, nanoseconds. Under a deterministic execution (a
     /// simulation or a test) it is that execution's clock, so a replayed run maps the same way.
     pub fn now_ns(&self) -> u64 {
@@ -543,6 +577,35 @@ mod tests {
             assert_eq!(receiver.receive("b", 1, 1, 1_900_000_006).order, Order::Advanced);
             assert_eq!(epoch.json()["control"], json!(null));
             assert_eq!(back.json()["order"], json!("advanced"));
+        });
+    }
+
+    /// Ailuros 16, "Map device capture times into the receiver's monotonic clock ... On clock
+    /// reset, missing bounds or sequence reversal mark the observation unusable for control and
+    /// explain why": a kept record places its capture only on the run of the clock that made it.
+    /// Another run (the Cell started again) reads no capture time from it, and a record with no
+    /// whole timing places none, each with its reason.
+    #[test]
+    fn a_kept_capture_time_is_read_only_on_the_run_of_the_clock_that_placed_it() {
+        let clock = nucleus::execution::Execution::new([4; 32], 1_900_000_000_250).unwrap();
+        clock.with(|| {
+            let this = Receiver::default();
+            let earlier = Receiver::default();
+            assert_ne!(this.run, earlier.run, "every run names its own clock");
+            let received = this.receive("a", 1, 1, 1_900_000_000);
+            let record = this.record(&received);
+            assert_eq!(record["clock"], json!(this.run));
+            assert_eq!(record["captured_ns"], json!(1_900_000_000_250_u64 * 1_000_000));
+            assert_eq!(this.placed(&record), Ok(received.timing));
+
+            assert_eq!(earlier.placed(&record), Err(ANOTHER_RUN));
+            // A record kept before records named their run is on no clock this run knows.
+            assert_eq!(this.placed(&received.json()), Err(ANOTHER_RUN));
+            let mut partial = record.clone();
+            partial.as_object_mut().unwrap().remove("error_ns");
+            assert_eq!(this.placed(&partial), Err(NO_CAPTURE));
+            assert!(ANOTHER_RUN.starts_with("unusable for control"));
+            assert!(NO_CAPTURE.starts_with("unusable for control"));
         });
     }
 

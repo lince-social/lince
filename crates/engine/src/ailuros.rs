@@ -105,7 +105,8 @@ pub struct LatestReading {
     /// When this Cell accepted it, Unix milliseconds on this Cell's clock.
     pub received_at_ms: i64,
     /// Its capture on the receiver's monotonic clock, with the clock mapping's offset, drift and
-    /// bound, when the receiver placed it (Ailuros 16).
+    /// bound, when this run of the receiver placed it (Ailuros 16); `None` for a reading it did
+    /// not time, or that an earlier run timed on a clock this one does not continue.
     pub timing: Option<receiver::Timing>,
     /// Why the receiver holds it unusable for control, if it does.
     pub unusable: Option<String>,
@@ -181,7 +182,13 @@ impl Engine {
         };
         let payload: serde_json::Value = serde_json::from_str(&payload)
             .map_err(|_| invalid("A device reading's record does not read"))?;
+        // The capture is read only on the run of the receiver's clock that placed it; a record
+        // of an earlier run, or one with no whole timing, places none and says why.
         let receiver = payload.get("receiver");
+        let placed = receiver.map(|record| self.ailuros_receiver.placed(record));
+        let control = receiver
+            .and_then(|record| record["control"].as_str())
+            .map(str::to_owned);
         Ok(Some(LatestReading {
             device: endpoint.uid,
             signal: endpoint.signal_uid,
@@ -190,10 +197,11 @@ impl Engine {
             value: payload["sample"].as_str().unwrap_or_default().to_owned(),
             issued_at: payload["issued_at"].as_i64(),
             received_at_ms,
-            timing: receiver.and_then(receiver::Received::timing_of),
-            unusable: receiver
-                .and_then(|r| r["control"].as_str())
-                .map(str::to_owned),
+            timing: placed.and_then(Result::ok),
+            unusable: match placed {
+                Some(Err(why)) => Some(why.to_owned()),
+                _ => control,
+            },
         }))
     }
 

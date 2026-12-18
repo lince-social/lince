@@ -435,6 +435,11 @@ impl Admission {
         if self.generation != generation(self.scope) {
             return Usable::Revoked;
         }
+        // Missing bounds are named as such before anything is compared: a capture with none is
+        // on no clock this consumer can order, so it is neither recorded nor called a reset.
+        if let Some(why) = obs.captured.unbounded_because() {
+            return Usable::Unbounded(why);
+        }
         if let Some(stored) = self.recorded.get(&obs.sequence).copied() {
             // The repeat keeps the capture recorded the first time.
             return admit(&stored, now_ns, window, limit_ns);

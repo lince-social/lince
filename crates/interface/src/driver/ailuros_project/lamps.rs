@@ -219,7 +219,27 @@ pub(crate) struct Lamps {
     /// whole-cycle energy is counted once by the interval model the moment it takes over, and the
     /// electrical load leaves at the same moment.
     accounting: Accounting,
+    /// Timer events still due at the last advance's instant ([`Lamps::advance_bounded`]).
+    backlog: usize,
+    /// Each timer event delivered, `(instant, lamp)`, in order: what a bounded run must repeat.
+    #[cfg(test)]
+    delivered: Vec<(u64, u32)>,
 }
+
+/// What one bounded advance reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reached {
+    /// The instant the lamps stand at: every event at or before it delivered.
+    pub(crate) at_ns: u64,
+    /// Timer events due by the instant asked for and not yet delivered.
+    pub(crate) backlog: usize,
+    /// Light changes this batch.
+    pub(crate) emitted: u64,
+}
+
+/// Timer events one wake of the room delivers at most: a burst of copies due at one instant is
+/// taken in turns, the interface between them.
+pub(crate) const BATCH: usize = 64;
 
 impl Lamps {
     pub(crate) fn new(circuit: Circuit) -> Lamps {
@@ -232,6 +252,9 @@ impl Lamps {
             steps: 0,
             at_ns: 0,
             accounting: Accounting::new(),
+            backlog: 0,
+            #[cfg(test)]
+            delivered: Vec::new(),
         }
     }
 
@@ -519,45 +542,37 @@ impl Lamps {
 
     /// Every lamp advanced to `now`; the light changes emitted on the way.
     pub(crate) fn advance(&mut self, now: u64) -> Result<u64, String> {
-        let mut emitted = 0;
-        for lamp in &mut self.lamps {
-            let Behavior::Detailed {
-                group,
-                trigger,
-                origin_ns,
-            } = &mut lamp.behavior
-            else {
-                continue;
-            };
-            let target = now.saturating_sub(*origin_ns);
-            if group.time_ns() >= target {
-                continue;
-            }
-            // The trigger switches on the next microstep of each crossing it locates; the
-            // capacitor's charge carries.
-            let run = trigger
-                .run_to(group, target)
-                .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
-            self.steps += run.steps;
-            let crossings = run
-                .edges
-                .iter()
-                .filter(|e| e.cause == Cause::Crossing)
-                .count() as u32;
-            lamp.edges += crossings;
-            emitted += u64::from(crossings);
-            lamp.on = trigger::lit(
-                group
-                    .amps(LED)
-                    .map_err(|e| format!("the LED cannot be read: {e:?}"))?,
-            );
+        self.advance_bounded(now, usize::MAX).map(|r| r.emitted)
+    }
+
+    /// As [`Lamps::advance`], delivering at most `budget` timer events (Fidelity,
+    /// `detail_binding`). A batch that ends early stands at the last instant whose events were
+    /// all delivered, never at `now`: the lamps in detail integrate only that far, and
+    /// [`Reached::backlog`] counts what is still due. The next batch resumes from there, in the
+    /// same order an unbounded advance takes.
+    pub(crate) fn advance_bounded(&mut self, now: u64, budget: usize) -> Result<Reached, String> {
+        if budget == 0 {
+            return Err("a batch of no events makes no progress".to_owned());
         }
+        let mut emitted = 0;
+        let mut delivered = 0usize;
+        let mut reached = now;
+        let mut early = false;
         while let Some(head) = self.agenda.peek().copied() {
             if head.stamp.time > now {
                 break;
             }
+            if delivered == budget {
+                // The head's instant is not all delivered: the clock stands just before it.
+                reached = head.stamp.time.saturating_sub(1).max(self.at_ns);
+                early = true;
+                break;
+            }
             let _ = self.agenda.pop();
+            delivered += 1;
             self.events += 1;
+            #[cfg(test)]
+            self.delivered.push((head.stamp.time, head.node));
             let index = head.node as usize;
             let Job::Fire { generation, .. } = head.job else {
                 continue;
@@ -594,8 +609,59 @@ impl Lamps {
                 Some(head.id),
             );
         }
-        self.at_ns = self.at_ns.max(now);
-        Ok(emitted)
+        for lamp in &mut self.lamps {
+            let Behavior::Detailed {
+                group,
+                trigger,
+                origin_ns,
+            } = &mut lamp.behavior
+            else {
+                continue;
+            };
+            let target = reached.saturating_sub(*origin_ns);
+            if group.time_ns() >= target {
+                continue;
+            }
+            // The trigger switches on the next microstep of each crossing it locates; the
+            // capacitor's charge carries.
+            let run = trigger
+                .run_to(group, target)
+                .map_err(|e| format!("the lamp circuit stopped solving: {e:?}"))?;
+            self.steps += run.steps;
+            let crossings = run
+                .edges
+                .iter()
+                .filter(|e| e.cause == Cause::Crossing)
+                .count() as u32;
+            lamp.edges += crossings;
+            emitted += u64::from(crossings);
+            lamp.on = trigger::lit(
+                group
+                    .amps(LED)
+                    .map_err(|e| format!("the LED cannot be read: {e:?}"))?,
+            );
+        }
+        self.at_ns = self.at_ns.max(reached);
+        let backlog = if early {
+            self.agenda
+                .sorted()
+                .iter()
+                .filter(|p| p.stamp.time <= now)
+                .count()
+        } else {
+            0
+        };
+        self.backlog = backlog;
+        Ok(Reached {
+            at_ns: self.at_ns,
+            backlog,
+            emitted,
+        })
+    }
+
+    /// Timer events still due at the last advance's instant, left for the next batch.
+    pub(crate) fn backlog(&self) -> usize {
+        self.backlog
     }
 
     /// Lamp `index` goes timed at `now`, its next deadline derived from the capacitor's actual
@@ -933,7 +999,9 @@ pub(crate) fn now(shared: &Shared) -> u64 {
 /// The lamps advanced to now, the counts written, and the next wake-up asked for.
 pub(crate) fn run(w: &mut World, shared: &Rc<Shared>) {
     let at = now(shared);
-    let advanced = shared.work.lamps.borrow_mut().advance(at);
+    // In batches: a burst due at one instant is taken in turns, and what is left wakes the room
+    // again at once (`schedule` finds it due).
+    let advanced = shared.work.lamps.borrow_mut().advance_bounded(at, BATCH);
     if let Err(why) = advanced {
         w.notices.push(Arc::from(format!("The lamps stopped: {why}")));
     }
@@ -1345,5 +1413,42 @@ mod tests {
         assert!(d.edge_error_ns < 2.0 * MS as f64, "{}", d.edge_error_ns);
         assert_eq!(cost.at_rest, (0, 1, 1, 1, 0), "{}", cost.text());
         assert!(cost.text().contains("timed is cheaper"), "{}", cost.text());
+    }
+
+    /// Fidelity line 49, `detail_binding`: 256 timed copies all due at one instant, taken ten
+    /// events a batch, deliver the same events in the same order as one unbounded advance; while
+    /// a batch ends early the room stands before the burst's instant, never at the instant asked
+    /// for, and states its backlog; a batch of nothing is refused.
+    #[test]
+    fn a_burst_in_small_batches_keeps_the_unbounded_order_and_an_honest_clock() {
+        let room = |lamps: &mut Lamps| {
+            for _ in 0..256 {
+                lamps.add_timed(0);
+            }
+        };
+        let mut whole = Lamps::new(Circuit::BLINK);
+        room(&mut whole);
+        whole.advance(600 * MS).unwrap();
+        assert_eq!(whole.delivered.len(), 256);
+
+        let mut batched = Lamps::new(Circuit::BLINK);
+        room(&mut batched);
+        assert!(batched.advance_bounded(600 * MS, 0).is_err());
+        let mut batches = 0;
+        loop {
+            let reached = batched.advance_bounded(600 * MS, 10).unwrap();
+            batches += 1;
+            assert!(batches < 64, "every batch makes progress");
+            if reached.backlog == 0 {
+                assert_eq!(reached.at_ns, 600 * MS);
+                break;
+            }
+            assert!(reached.at_ns < 500 * MS, "the clock stands before the undelivered burst");
+            assert_eq!(batched.backlog(), reached.backlog);
+        }
+        assert!(batches > 1, "the budget split the burst");
+        assert_eq!(batched.delivered, whole.delivered, "the same events, in the same order");
+        assert_eq!(batched.total_edges(), whole.total_edges());
+        assert_eq!(batched.next_due(), whole.next_due());
     }
 }

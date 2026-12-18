@@ -590,10 +590,11 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Arc::from(format!(
                 "{} electrical group(s) solving · one per lamp in detail · {} integration step(s) \
                  taken · {} live timer(s) for timed lamps; a second view or a second meter display \
-                 adds none",
+                 adds none · {} timer event(s) behind, taken in the next batch",
                 w.get(shared.work.solvers),
                 lamps.steps(),
-                lamps.live_timers()
+                lamps.live_timers(),
+                lamps.backlog()
             ))
         });
     }

@@ -283,7 +283,8 @@ impl Package {
         if !members.iter().any(|name| name == MANIFEST_NAME) {
             return Err(Error::MissingMember(MANIFEST_NAME.to_owned()));
         }
-        let manifest = Manifest::from_json(&read_manifest(source, limits)?)?;
+        // The declared version picks the reader before any entry is typed or exposed.
+        let manifest = Manifest::dispatch(&read_manifest(source, limits)?)?;
 
         if manifest.files.len() > limits.max_members {
             return Err(Error::LimitExceeded {

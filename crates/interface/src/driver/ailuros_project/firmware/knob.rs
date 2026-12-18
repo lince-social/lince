@@ -28,13 +28,25 @@
 //! response. `Save checkpoint` keeps the CPU and the circuit together; `Restore checkpoint` puts
 //! both back, and the timeline returns to that point.
 //!
-//! Everything here is a simulation; the labels the emulator states say what it is not.
+//! **A detached wiper is not a reading** (the fourth checkbox). `Detach wiper` disconnects the
+//! converter's input: a request then reads unavailable, with no bytes sent, unless `Set bias
+//! model` declares what the input settles to (a source behind a resistance). `Attach wiper` puts
+//! the track back and drops the bias model. `Program` binds another image of the open project by
+//! its path instead of the bench program; one that reaches a register the Laboratory does not
+//! model is refused with that address before anything opens, and one whose access is only known
+//! at run time is stopped at the access with the address.
+//!
+//! Everything here is a simulation; the labels the emulator states say what it is not: no
+//! installation, physical output, board calibration or claim of C3 timing belongs to this run, and
+//! the panel offers none.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros::project::counter::{self, Bench, Checkpoint, Entry, Level, Reading, Step, What};
+use lince_ailuros::project::counter::{
+    self, Bench, Bias, Checkpoint, Entry, Level, Reading, Step, What,
+};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -53,13 +65,16 @@ struct Run {
 }
 
 impl Run {
-    /// `Open bench circuit`: a fresh circuit with the bench program bound, or why not.
-    fn open(&mut self) -> String {
-        let bound = match counter::bindable(counter::ELF) {
+    /// `Open bench circuit`: a fresh circuit with `program` bound (a project path and its bytes),
+    /// or the bench program when none is named, or why not. The image is checked before it runs:
+    /// an unsupported peripheral access is refused with its address and nothing opens.
+    fn open(&mut self, program: Option<(&str, &[u8])>) -> String {
+        let (named, image) = program.unwrap_or(("bench_firmware", counter::ELF));
+        let bound = match counter::bindable(image) {
             Ok(bound) => bound,
-            Err(why) => return format!("The bench program was not bound: {why}"),
+            Err(why) => return format!("{named} was not bound: {why}"),
         };
-        match Bench::new() {
+        match Bench::with_image(image) {
             Ok(bench) => {
                 let at = bench.position();
                 self.bench = Some(bench);
@@ -67,7 +82,7 @@ impl Run {
                 self.checkpoint = None;
                 format!(
                     "Opened a separate simulated circuit: {} V across the {} kΩ track, its ideal \
-                     unloaded wiper on the Laboratory converter. Bound bench_firmware (RV32I): \
+                     unloaded wiper on the Laboratory converter. Bound {named} (RV32I): \
                      {bound}. The knob is at {}.",
                     counter::SUPPLY_VOLTS,
                     counter::TRACK_OHMS / 1000.,
@@ -95,6 +110,53 @@ impl Run {
                 percent(position)
             ),
             Err(why) => format!("The knob did not move: {why}"),
+        }
+    }
+
+    /// `Detach wiper`: the converter's input is then undetermined unless a bias model says
+    /// otherwise.
+    fn detach(&mut self) -> String {
+        let Some(bench) = self.bench.as_mut() else {
+            return "Open the bench circuit first.".to_owned();
+        };
+        bench.detach_wiper();
+        match bench.bias() {
+            Some(bias) => format!(
+                "Detached the wiper. The bias model ({} V behind {} Ω) determines the \
+                 converter's input.",
+                bias.volts, bias.ohms
+            ),
+            None => "Detached the wiper. The converter's input is undetermined: a request reads \
+                     unavailable until a bias model determines it."
+                .to_owned(),
+        }
+    }
+
+    /// `Attach wiper`: back on the track; the bias model is dropped with the detachment.
+    fn attach(&mut self) -> String {
+        let Some(bench) = self.bench.as_mut() else {
+            return "Open the bench circuit first.".to_owned();
+        };
+        bench.attach_wiper();
+        "Attached the wiper to the converter; the bias model no longer applies.".to_owned()
+    }
+
+    /// `Set bias model`: a source of `volts` behind `ohms` at the detached converter input.
+    fn bias(&mut self, volts: &str, ohms: &str) -> String {
+        let Some(bench) = self.bench.as_mut() else {
+            return "Open the bench circuit first.".to_owned();
+        };
+        let (Ok(v), Ok(r)) = (volts.trim().parse::<f64>(), ohms.trim().parse::<f64>()) else {
+            return format!(
+                "A bias model is a voltage and a resistance; `{volts}` and `{ohms}` are not"
+            );
+        };
+        match bench.bias_model(Bias { volts: v, ohms: r }) {
+            Ok(()) => format!(
+                "Bias model set: {v} V behind {r} Ω. It determines the converter's input while \
+                 the wiper is detached."
+            ),
+            Err(why) => format!("No bias model was set: {why}"),
         }
     }
 
@@ -309,10 +371,34 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         w.set(seen, next);
     };
     let row = look::wrap_row(w, section);
+    caption(w, row, "Program (project path; empty: the bench program)");
+    let program = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(220.)),
+        "Program (project path; empty: the bench program)",
+        "",
+        256,
+    );
     {
         let v = view.clone();
         look::button(w, row, "Open bench circuit", move |w| {
-            let said = knob(w).run.borrow_mut().open();
+            let path = look::field_text(w, program);
+            let said = if path.is_empty() {
+                knob(w).run.borrow_mut().open(None)
+            } else {
+                let Some(shared) = v.shared(w) else {
+                    return v.say(w, "Open or start a project to bind one of its images.");
+                };
+                let image = shared.session.borrow().bytes_of(&path).map(<[u8]>::to_vec);
+                match image {
+                    Some(image) => {
+                        let chosen = Some((path.as_str(), image.as_slice()));
+                        knob(w).run.borrow_mut().open(chosen)
+                    }
+                    None => format!("The project holds no {path}; nothing was bound."),
+                }
+            };
             bump(w);
             v.say(w, said);
         });
@@ -339,6 +425,45 @@ pub(super) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::button(w, row, "Request sample", move |w| {
             let said = knob(w).run.borrow_mut().request();
+            bump(w);
+            v.say(w, said);
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let wiper: [(&'static str, fn(&mut Run) -> String); 2] =
+        [("Detach wiper", Run::detach), ("Attach wiper", Run::attach)];
+    for (label, act) in wiper {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let said = act(&mut knob(w).run.borrow_mut());
+            bump(w);
+            v.say(w, said);
+        });
+    }
+    caption(w, row, "Bias (V)");
+    let bias_volts = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(60.)),
+        "Bias (V)",
+        "0",
+        16,
+    );
+    caption(w, row, "Bias (Ω)");
+    let bias_ohms = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(80.)),
+        "Bias (Ω)",
+        "100000",
+        16,
+    );
+    {
+        let v = view.clone();
+        look::button(w, row, "Set bias model", move |w| {
+            let volts = look::field_text(w, bias_volts);
+            let ohms = look::field_text(w, bias_ohms);
+            let said = knob(w).run.borrow_mut().bias(&volts, &ohms);
             bump(w);
             v.say(w, said);
         });
@@ -396,7 +521,7 @@ mod tests {
         let mut run = Run::default();
         assert_eq!(run.request(), "Open the bench circuit first.");
         assert_eq!(run.turn("25"), "Open the bench circuit first.");
-        let opened = run.open();
+        let opened = run.open(None);
         assert!(opened.contains("Bound bench_firmware (RV32I)"), "{opened}");
         assert!(run.circuit_line().contains("knob 50.00 %"), "{}", run.circuit_line());
 
@@ -449,7 +574,7 @@ mod tests {
     fn bench_firmware_timeline_and_checkpoint_restore_the_cpu_and_circuit_together() {
         let mut run = Run::default();
         assert_eq!(run.keep(), "Open the bench circuit first.");
-        run.open();
+        run.open(None);
         assert_eq!(run.restore(), "Save a checkpoint of this bench first.");
         run.turn("25");
         run.request();
@@ -528,7 +653,7 @@ mod tests {
     #[test]
     fn bench_firmware_one_third_and_two_thirds_travel_probe_the_register_pad_and_load() {
         let mut run = Run::default();
-        run.open();
+        run.open(None);
         assert!(run.turn("1/3").starts_with("Turned the knob to 33.33 %"));
         run.request();
         let low = run.last.unwrap();
@@ -579,6 +704,67 @@ mod tests {
         assert!(
             edges[3].starts_with("circuit response · pad 3.299 V, load 33.0 µA"),
             "{edges:?}"
+        );
+    }
+
+    /// Ailuros 14, detach the wiper, on the builder's route. Detached with no bias model, a
+    /// request reads unavailable: no voltage, no counts, no bytes. A 100 kΩ pull-down to 0 V
+    /// determines it: 0 V, 0 counts, bytes 01 00 00 00 (the program's first sequence, since the
+    /// unavailable reading sent nothing). Attaching again at one third of travel reads 1365 counts
+    /// as sequence 2. A zero-ohm bias and text are refused. A project image that loads a register
+    /// at 0x60040000, the C3's own converter, is refused with that address before anything opens,
+    /// and the bench open before it stays as it was. The panel states what the run is not.
+    #[test]
+    fn bench_firmware_detached_wiper_is_unavailable_and_an_unsupported_access_names_its_address() {
+        let mut run = Run::default();
+        assert_eq!(run.detach(), "Open the bench circuit first.");
+        run.open(None);
+        assert!(run.detach().contains("undetermined"));
+        run.request();
+        let open = run.last.unwrap();
+        assert_eq!(
+            (open.volts, open.reading, open.bytes),
+            (None, Reading::Unavailable, None)
+        );
+        let said = sample_line(&open);
+        assert!(said.contains("undetermined · reading unavailable · no bytes"), "{said}");
+        assert!(run.circuit_line().contains("wiper undetermined"), "{}", run.circuit_line());
+
+        assert!(run.bias("0", "0").starts_with("No bias model was set"));
+        assert!(run.bias("low", "1k").contains("are not"));
+        assert!(run.bias("0", "100000").starts_with("Bias model set"));
+        run.request();
+        let biased = run.last.unwrap();
+        assert!(biased.volts.unwrap().abs() < 1e-12);
+        assert_eq!(biased.reading, Reading::Counts(0));
+        assert_eq!(biased.bytes, Some([0x01, 0x00, 0x00, 0x00]));
+
+        assert!(run.attach().starts_with("Attached the wiper"));
+        run.turn("1/3");
+        run.request();
+        let attached = run.last.unwrap();
+        assert_eq!(attached.reading, Reading::Counts(1365));
+        assert_eq!(attached.bytes, Some([0x02, 0x00, 0x55, 0x05]));
+
+        // lui x1, 0x60040 ; wfi ; lw x2, 0(x1), over the start of the bench program's text.
+        let mut image = counter::ELF.to_vec();
+        image[0x1000..0x100c].copy_from_slice(
+            &[0x6004_00b7_u32, 0x1050_0073, 0x0000_a103]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<u8>>(),
+        );
+        let refused = run.open(Some(("firmware/head/build/head.elf", image.as_slice())));
+        assert_eq!(
+            refused,
+            "firmware/head/build/head.elf was not bound: unsupported peripheral access at \
+             0x60040000"
+        );
+        assert_eq!(run.last.unwrap().sequence(), Some(2), "the open bench is untouched");
+        assert!(
+            counter::LABELS
+                .iter()
+                .any(|l| l.contains("no installation, physical output, board calibration or C3"))
         );
     }
 }

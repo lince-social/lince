@@ -104,6 +104,8 @@ pub const BUDGET: u32 = 10_000;
 /// What this run is not, as the emulator states it: Laboratory time, converter and peripherals,
 /// and no installation, physical output, board calibration or C3 timing.
 pub const LABELS: [&str; 5] = mcu::LABELS;
+/// The Laboratory time quantum: one retired instruction, in device nanoseconds.
+pub const QUANTUM_NS: u64 = mcu::QUANTUM_NS;
 
 /// Whether `elf` may be bound to the bench, decided before it runs: every word is an instruction
 /// of the supported RV32I subset and every register it reaches is one the Laboratory models. Says
@@ -278,6 +280,14 @@ impl Bench {
     }
     pub fn position(&self) -> f64 {
         self.position
+    }
+    /// Whether the wiper reaches the converter.
+    pub fn attached(&self) -> bool {
+        self.attached
+    }
+    /// The bias model in force for a detached input, if one was declared.
+    pub fn bias(&self) -> Option<Bias> {
+        self.bias
     }
 
     fn note(&mut self, ns: u64, what: What) {

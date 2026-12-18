@@ -34,6 +34,7 @@ mod board;
 mod edit;
 mod history;
 mod save;
+mod status;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -67,6 +68,7 @@ pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use save::{Expectation, Handoff, OperationCheck, Receipt, Recipient, Reconciled, SaveOutcome};
+pub use status::{Published, SaveState, SelectedSource};
 
 /// The domain of the incremental facts this session memoises.
 const FACT_DOMAIN: &str = "lince-ailuros-project 2026-12-16 source fact";

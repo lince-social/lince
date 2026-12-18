@@ -1717,7 +1717,8 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// meter`, `Remove meter`, `Change part value`, `Run native solver`, `Cancel run`, `Run
 /// reference`, `Compare equivalent`, `Request battery current`, `Compile circuit`, `Run
 /// compiled circuit`, and the studies' `Operating point`, `Transient`, `Frequency response`,
-/// `Noise` and `Compare study with ngspice`; the inputs `Experiment terminal`, `Reference
+/// `Noise` and `Compare study with ngspice`, and the instruments' buttons ([`super::instruments`]);
+/// the inputs `Experiment terminal`, `Reference
 /// terminal`, `Source terminal`, `Source volts`, `Meter input resistance`, `Part`, `Part value`,
 /// `Equivalent meter`, `Held-out load`, `Lamp copy`, `Temperature`, `Run span`, `Watch terminal`,
 /// `Crossing volts`, `Drive source`, `Study output`, `From frequency`, `To frequency`, `Points` and
@@ -1726,7 +1727,8 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 /// `Reference result` and `Experiment notice`; and the values `Experiment reading`, `Equivalent
 /// comparison`, `Equivalent coverage`, `Solve groups`, `Compile findings`, `Compiled run`,
 /// `Circuit study`, `Study exposure`, `Study reference` and one `Trace` per signal of each kept
-/// trace ([`signals`]) ([`super::study`]).
+/// trace ([`signals`]) ([`super::study`]), and the instruments' inputs and values
+/// ([`super::instruments`]).
 ///
 /// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
 /// dispatched through it and nowhere else.
@@ -1753,6 +1755,9 @@ pub(crate) fn view(
     let last_run: Rc<RefCell<Option<(String, Vec<String>)>>> = Rc::new(RefCell::new(None));
     // The last circuit study and its comparison with ngspice.
     let studied: Rc<super::study::Kept> = Rc::default();
+    // The instruments the view shows: the last the project carries until the builder starts
+    // another.
+    let instruments = Rc::new(super::instruments::Held::opened(&shared.session.borrow()));
 
     if !w.is_inert(item) {
         let field = |w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32| {
@@ -2220,6 +2225,14 @@ pub(crate) fn view(
             crossing: crossing_field,
         };
         super::study::controls(w, body, &shared, fields, notice, runner, &studied);
+
+        // Probes, scope, spectrum, triggers, sweeps and assertions on the same design, at the
+        // same reference and temperature.
+        let fields = super::instruments::Fields {
+            reference: reference_field,
+            temperature: temperature_field,
+        };
+        super::instruments::controls(w, body, &shared, fields, notice, &instruments);
     }
 
     {
@@ -2403,6 +2416,7 @@ pub(crate) fn view(
         });
     }
     super::study::values(w, body, &shared, &studied);
+    super::instruments::values(w, body, &shared, &instruments);
     look::status(w, body, "Experiment notice", move |w| w.get(notice));
     body
 }

@@ -101,7 +101,7 @@ In the [example](Divider.lingua), the result in `evidence/divider-op.csv` depend
 
 Keep a connected network of electrical nodes in one solver group. Exchange integrated losses, measurements or commands with other domains through [17](17-simulation.lingua). Importing an [FMI model](FMI.lingua) should never be necessary to solve the divider.
 
-- [ ] Make the probes, scope, spectrum, triggers, sweeps and assertions in `lince-network-instruments` available from the selected schematic. Compare ideal observation with a meter of known input resistance. Store the stimuli, model choices, simulation clock, tolerances and results with the circuit revision.
+- [/] Make the probes, scope, spectrum, triggers, sweeps and assertions in `lince-network-instruments` available from the selected schematic. Compare ideal observation with a meter of known input resistance. Store the stimuli, model choices, simulation clock, tolerances and results with the circuit revision.
 - [ ] Inject an open, short or component drift into a trial. Preserve the working design. Mark incomplete captures, cancellation, missed convergence and unsupported models separately. Allow an accepted component change only after checking the base revision again.
 
 ## Evidence

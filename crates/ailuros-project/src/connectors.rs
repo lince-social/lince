@@ -32,12 +32,26 @@
 //!
 //! | Member | Contents |
 //! | --- | --- |
-//! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics? }` |
-//! | `contacts[]` | `{ number, port, role, order?, limits: [{ quantity, value, unit, range?: { min, max }, evidence: { source, revision } }] }` |
+//! **A trial matches what each side states** (02, the line after the boundary). Supply and
+//! return, the direction of every contact, the current each draws against what the host rates,
+//! the voltage levels and temperature the host applies against the window the candidate allows,
+//! the protocol revisions both speak, timing and bandwidth, and the capabilities the candidate
+//! requires against those the host offers ([`matching`]). Every condition says whether it is
+//! about a physical connection or a message ([`Layer`]). A host may share a budget among all its
+//! occupants ([`Budget`]): the draws of every occupant on the contacts that carry the budget's
+//! port add up against it, and one occupant not rated leaves the total unknown, not zero
+//! ([`shared_budgets`]).
+//!
+//! | Member | Contents |
+//! | --- | --- |
+//! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics?, terms? }` |
+//! | `contacts[]` | `{ number, port, role, order?, protocol?: { name, first, last }, limits: [{ quantity, value, unit, range?: { min, max }, evidence: { source, revision } }] }` |
 //! | `mechanics` | `{ fastenings?: [{ name, at, axis }], occupied?: [{ min, max }], removal?: [{ min, max }], loads?: [{ along, limit }], motion?: [{ freedom, axis, range }] }`, metres and degrees in the mating frame |
+//! | `terms` | `{ limits?: [limit], offers?: [capability], requires?: [capability] }`: the whole connector's conditions |
 //! | `matings` | `{ occurrence, connector, host, host_connector }`: placement slots and connector names |
-//! | `proposals` | `{ replaces, candidate, candidate_design, conditions }`: a kept trial |
+//! | `proposals` | `{ replaces, candidate, candidate_design, conditions }`: a kept trial; a condition carries its `layer?` |
 //! | `envelopes?` | `{ design, min: [3 metres], max: [3 metres], interior, evidence }`: by design |
+//! | `budgets?` | `{ design, port, limit }`: a host design's budget shared by every occupant on that port |
 //!
 //! A member marked `?` is left out when it is absent or empty, so a file written before it was
 //! described reads and writes back byte for byte. A limit read without a range stays as it was
@@ -57,6 +71,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::Error;
 use crate::scene::parse_decimal;
 
+pub mod matching;
+
+pub use matching::{BudgetCheck, Layer, Rule, Share, in_base, rule, shared_budgets};
+
 /// The schema every connectors file declares.
 pub const SCHEMA: &str = "ailuros.connectors/1";
 /// Where the project keeps its connectors.
@@ -69,6 +87,8 @@ pub const MAX_LIMITS: usize = 8;
 pub const MAX_TEXT: usize = 128;
 /// The most fastening points, occupied or removal blocks, loads or motions one connector states.
 pub const MAX_MECHANICS: usize = 16;
+/// The most capabilities one connector offers or requires.
+pub const MAX_CAPABILITIES: usize = 32;
 
 /// Which half of a mating pair a connector is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -326,8 +346,109 @@ pub struct Contact {
     /// every contact of a connector states it or none does; absent, the order is not described.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
+    /// The protocol the contact carries and the revisions it speaks, when it carries messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<Protocol>,
     #[serde(default)]
     pub limits: Vec<Limit>,
+}
+
+/// A protocol a contact speaks, revisions `first` to `last`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Protocol {
+    /// "i2c", "mipi-csi2", "lince.frame".
+    pub name: String,
+    pub first: u32,
+    pub last: u32,
+}
+
+impl Protocol {
+    /// `<name>/<first>..<last>` or `<name>/<revision>`, as typed: `i2c/3..6`, `lince.frame/1`.
+    pub fn parse(text: &str) -> Option<Protocol> {
+        let (name, revisions) = text.rsplit_once('/')?;
+        let (first, last) = match revisions.split_once("..") {
+            Some((first, last)) => (first.parse().ok()?, last.parse().ok()?),
+            None => {
+                let only = revisions.parse().ok()?;
+                (only, only)
+            }
+        };
+        Some(Protocol {
+            name: name.to_owned(),
+            first,
+            last,
+        })
+    }
+
+    /// `i2c revisions 3 to 6`, `lince.frame revision 1`.
+    pub fn describe(&self) -> String {
+        if self.first == self.last {
+            format!("{} revision {}", self.name, self.first)
+        } else {
+            format!("{} revisions {} to {}", self.name, self.first, self.last)
+        }
+    }
+}
+
+/// What a whole connector states beyond its contacts: its conditions (the temperature at a host's
+/// slot, the temperature a module allows) and the capabilities it offers or requires.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terms {
+    /// On a host what the slot applies; on a candidate what it allows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<Limit>,
+    /// What a host provides through this connector: "i2c-controller", "pwm", "camera-frames".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<String>,
+    /// What a candidate needs from the host it is plugged into.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+}
+
+impl Terms {
+    /// Whether it states nothing.
+    pub fn is_empty(&self) -> bool {
+        self.limits.is_empty() && self.offers.is_empty() && self.requires.is_empty()
+    }
+
+    /// What it states, part by part, or nothing when it states nothing.
+    pub fn describe(&self) -> String {
+        let mut parts = Vec::new();
+        if !self.limits.is_empty() {
+            let limits: Vec<String> = self.limits.iter().map(ToString::to_string).collect();
+            parts.push(format!("conditions: {}", limits.join("; ")));
+        }
+        if !self.offers.is_empty() {
+            parts.push(format!("offers: {}", self.offers.join(", ")));
+        }
+        if !self.requires.is_empty() {
+            parts.push(format!("requires: {}", self.requires.join(", ")));
+        }
+        parts.join(" · ")
+    }
+}
+
+/// A budget a host design shares among every occupant plugged into it: the draws of all of them
+/// on the host contacts that carry `port`, on any of the design's connectors, add up against
+/// `limit`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    #[serde(with = "revision_text")]
+    pub design: RevisionId,
+    /// The host port the budget is on: "V5".
+    pub port: String,
+    /// What the host can share, of a quantity occupants add up ([`Rule::Demand`]).
+    pub limit: Limit,
+}
+
+impl Budget {
+    /// The budget as a builder reads it.
+    pub fn describe(&self) -> String {
+        format!("shared {} budget on {}: {}", self.limit.quantity, self.port, self.limit)
+    }
 }
 
 /// A point that holds the mated pair together: a screw, a latch, a clip.
@@ -594,6 +715,9 @@ pub struct Connector {
     /// Its fastening points, occupied and removal volumes, loads and permitted motion.
     #[serde(default, skip_serializing_if = "Mechanics::is_empty")]
     pub mechanics: Mechanics,
+    /// Its conditions and the capabilities it offers or requires.
+    #[serde(default, skip_serializing_if = "Terms::is_empty")]
+    pub terms: Terms,
 }
 
 impl Connector {
@@ -612,9 +736,12 @@ impl Connector {
             .iter()
             .map(|contact| {
                 let limits: Vec<String> = contact.limits.iter().map(ToString::to_string).collect();
-                let order = contact
+                let mut order = contact
                     .order
                     .map_or_else(String::new, |order| format!(" order {order}"));
+                if let Some(protocol) = &contact.protocol {
+                    order.push_str(&format!(" protocol {}", protocol.describe()));
+                }
                 if limits.is_empty() {
                     format!(
                         "{} {} {}{order}",
@@ -633,14 +760,19 @@ impl Connector {
                 }
             })
             .collect();
-        format!(
+        let mut out = format!(
             "{} {}{} · frame at ({x}, {y}, {z}) m turned ({a}, {b}, {c})° · {} · {}",
             self.name,
             self.gender.word(),
             if self.keyed { " keyed" } else { "" },
             contacts.join("; "),
             self.mechanics.describe()
-        )
+        );
+        if !self.terms.is_empty() {
+            out.push_str(" · ");
+            out.push_str(&self.terms.describe());
+        }
+        out
     }
 }
 
@@ -729,13 +861,20 @@ pub struct Condition {
     pub candidate: End,
     /// Why, in a builder's words, with every number and its evidence.
     pub detail: String,
+    /// Whether it is about a physical connection or a message. Absent only in a condition kept
+    /// before the two were told apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<Layer>,
 }
 
 impl Condition {
     /// The condition in words, naming occurrences with `name`.
     pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
+        let layer = self
+            .layer
+            .map_or_else(String::new, |layer| format!(" [{}]", layer.word()));
         format!(
-            "{} {}: host {} · candidate {} · {}",
+            "{}{layer} {}: host {} · candidate {} · {}",
             self.what,
             self.verdict.word(),
             self.host.describe(name),
@@ -811,6 +950,8 @@ pub struct Connectors {
     pub proposals: Vec<Proposal>,
     /// By design, one each.
     pub envelopes: Vec<Envelope>,
+    /// By design, port and quantity.
+    pub budgets: Vec<Budget>,
 }
 
 /// The file as stored.
@@ -823,6 +964,8 @@ struct File {
     proposals: Vec<Proposal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     envelopes: Vec<Envelope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    budgets: Vec<Budget>,
 }
 
 /// A change to the connectors, published as one guarded edit
@@ -844,6 +987,15 @@ pub enum Change {
     Envelope(Envelope),
     /// Remove a design's envelope.
     ClearEnvelope { design: RevisionId },
+    /// Share a budget among a host design's occupants, replacing the one of the same port and
+    /// quantity.
+    Budget(Budget),
+    /// Remove a host design's budget of `quantity` on `port`.
+    RemoveBudget {
+        design: RevisionId,
+        port: String,
+        quantity: String,
+    },
 }
 
 impl Connectors {
@@ -875,6 +1027,7 @@ impl Connectors {
             matings: file.matings,
             proposals: file.proposals,
             envelopes: file.envelopes,
+            budgets: file.budgets,
         };
         set.validate()?;
         Ok(set)
@@ -889,6 +1042,7 @@ impl Connectors {
             matings: self.matings.clone(),
             proposals: self.proposals.clone(),
             envelopes: self.envelopes.clone(),
+            budgets: self.budgets.clone(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file).map_err(|why| bad(why.to_string()))?;
         bytes.push(b'\n');
@@ -910,6 +1064,11 @@ impl Connectors {
             .find(|c| c.design == design && c.name == name)
     }
 
+    /// The budgets design `design` shares among its occupants.
+    pub fn budgets_of(&self, design: RevisionId) -> Vec<&Budget> {
+        self.budgets.iter().filter(|b| b.design == design).collect()
+    }
+
     /// Design `design`'s envelope, if it has one.
     pub fn envelope(&self, design: RevisionId) -> Option<&Envelope> {
         self.envelopes.iter().find(|e| e.design == design)
@@ -926,6 +1085,24 @@ impl Connectors {
     /// Checks the whole set: well formed, contacts numbered 1 to n, one connector per design and
     /// name, one mating per occurrence connector, one proposal per pair, one envelope per design.
     pub fn validate(&self) -> Result<(), Error> {
+        for (i, budget) in self.budgets.iter().enumerate() {
+            if let Some(why) = budget_problem(budget) {
+                return Err(bad(format!(
+                    "the budget on {} of design {}: {why}",
+                    budget.port, budget.design
+                )));
+            }
+            if self.budgets[..i].iter().any(|b| {
+                b.design == budget.design
+                    && b.port == budget.port
+                    && b.limit.quantity == budget.limit.quantity
+            }) {
+                return Err(bad(format!(
+                    "shares the {} budget on {} of design {} twice",
+                    budget.limit.quantity, budget.port, budget.design
+                )));
+            }
+        }
         for (i, envelope) in self.envelopes.iter().enumerate() {
             if let Some(why) = envelope_problem(envelope) {
                 return Err(bad(format!("the envelope of design {}: {why}", envelope.design)));
@@ -1102,7 +1279,62 @@ impl Connectors {
                 }
                 next.envelopes.retain(|e| e.design != *design);
             }
+            Change::Budget(budget) => {
+                if !doc.definitions.contains_key(&budget.design) {
+                    return Err(Error::Refused(format!(
+                        "design {} is not in the scene, so it shares no budget",
+                        budget.design
+                    )));
+                }
+                if let Some(why) = budget_problem(budget) {
+                    return Err(Error::Refused(format!(
+                        "the budget on {}: {why}",
+                        budget.port
+                    )));
+                }
+                if budget.limit.range.is_none() {
+                    return Err(Error::Refused(format!(
+                        "the budget on {} states no range; every limit states the range its \
+                         source gives it over, as range=min..max after its unit",
+                        budget.port
+                    )));
+                }
+                let carried = self.of(budget.design).iter().any(|connector| {
+                    connector.contacts.iter().any(|c| c.port == budget.port)
+                });
+                if !carried {
+                    return Err(Error::Refused(format!(
+                        "no contact of the design's connectors carries {}, so no occupant can \
+                         draw on a budget there: define the connector first",
+                        budget.port
+                    )));
+                }
+                next.budgets.retain(|b| {
+                    !(b.design == budget.design
+                        && b.port == budget.port
+                        && b.limit.quantity == budget.limit.quantity)
+                });
+                next.budgets.push(budget.clone());
+            }
+            Change::RemoveBudget {
+                design,
+                port,
+                quantity,
+            } => {
+                let before = next.budgets.len();
+                next.budgets.retain(|b| {
+                    !(b.design == *design && b.port == *port && b.limit.quantity == *quantity)
+                });
+                if next.budgets.len() == before {
+                    return Err(Error::Refused(format!(
+                        "design {design} shares no {quantity} budget on {port}"
+                    )));
+                }
+            }
         }
+        next.budgets.sort_by(|a, b| {
+            (a.design, &a.port, &a.limit.quantity).cmp(&(b.design, &b.port, &b.limit.quantity))
+        });
         next.envelopes.sort_by_key(|e| e.design);
         next.connectors
             .sort_by(|a, b| (a.design, &a.name).cmp(&(b.design, &b.name)));
@@ -1169,9 +1401,20 @@ pub fn controllers(doc: &Document, set: &Connectors) -> Vec<SlotId> {
         .collect()
 }
 
+/// The connector of `offered` that takes the place of one named `name`: the one of that name, or
+/// the only one.
+pub(crate) fn chosen<'a>(offered: &[&'a Connector], name: &str) -> Option<&'a Connector> {
+    offered
+        .iter()
+        .find(|c| c.name == name)
+        .or_else(|| offered.first().filter(|_| offered.len() == 1))
+        .copied()
+}
+
 /// Tries fitting placement `candidate`'s design in place of `replaces`: every host connector
 /// `replaces` is plugged into is compared with the candidate's connector of the same name (or
-/// its only connector). Nothing is fitted and nothing changes.
+/// its only connector), and every budget those hosts share is added up again with the
+/// candidate's draws in place of the replaced occupant's. Nothing is fitted and nothing changes.
 pub fn trial(
     doc: &Document,
     set: &Connectors,
@@ -1200,7 +1443,11 @@ pub fn trial(
     }
     let offered = set.of(candidate_design);
     let mut conditions = Vec::new();
-    for mating in matings {
+    let mut hosts: Vec<SlotId> = Vec::new();
+    for mating in &matings {
+        if !hosts.contains(&mating.host) {
+            hosts.push(mating.host);
+        }
         let host = set
             .connector(design(mating.host)?, &mating.host_connector)
             .ok_or_else(|| {
@@ -1209,12 +1456,13 @@ pub fn trial(
                     mating.host, mating.host_connector
                 ))
             })?;
-        let chosen = offered
-            .iter()
-            .find(|c| c.name == mating.connector)
-            .or_else(|| offered.first().filter(|_| offered.len() == 1));
-        match chosen {
-            Some(plug) => conditions.extend(compare_connectors(mating.host, host, candidate, plug)),
+        match chosen(&offered, &mating.connector) {
+            Some(plug) => conditions.extend(matching::compare_connectors(
+                mating.host,
+                host,
+                candidate,
+                plug,
+            )),
             None => conditions.push(Condition {
                 what: "connector".to_owned(),
                 verdict: Verdict::Unverified,
@@ -1234,7 +1482,19 @@ pub fn trial(
                         mating.connector
                     )
                 },
+                layer: Some(Layer::Physical),
             }),
+        }
+    }
+    // Every budget the hosts share, with the candidate in the replaced occurrence's place.
+    let swap = matching::Swap {
+        replaces,
+        candidate,
+        design: candidate_design,
+    };
+    for host in hosts {
+        for check in matching::budgets_with(doc, set, host, Some(&swap)) {
+            conditions.push(check.condition(candidate));
         }
     }
     Ok(Trial {
@@ -1242,251 +1502,6 @@ pub fn trial(
         candidate,
         candidate_design,
         conditions,
-    })
-}
-
-/// The conditions of plugging `plug` (the candidate's, at `plug_at`) into `host` (at `host_at`).
-fn compare_connectors(
-    host_at: SlotId,
-    host: &Connector,
-    plug_at: SlotId,
-    plug: &Connector,
-) -> Vec<Condition> {
-    let mut out = Vec::new();
-    let mut push = |what: String, verdict, h: Option<u32>, c: Option<u32>, detail: String| {
-        out.push(Condition {
-            what,
-            verdict,
-            host: End::at(host_at, host, h),
-            candidate: End::at(plug_at, plug, c),
-            detail,
-        })
-    };
-    // The two halves.
-    if host.gender == plug.gender {
-        push(
-            "gender".to_owned(),
-            Verdict::Violated,
-            None,
-            None,
-            format!("both are {}s, which cannot mate", host.gender.word()),
-        );
-    } else {
-        push(
-            "gender".to_owned(),
-            Verdict::Met,
-            None,
-            None,
-            format!("a {} into a {}", plug.gender.word(), host.gender.word()),
-        );
-    }
-    // The key.
-    let keyed = |c: &Connector| if c.keyed { "keyed" } else { "not keyed" };
-    push(
-        "keying".to_owned(),
-        if host.keyed == plug.keyed {
-            Verdict::Met
-        } else {
-            Verdict::Violated
-        },
-        None,
-        None,
-        format!("the host is {} and the candidate {}", keyed(host), keyed(plug)),
-    );
-    // The return, judged apart from the contact order.
-    if let Some(supply) = plug.contacts.iter().find(|c| c.role == Role::Supply) {
-        let host_return = host.contacts.iter().find(|c| c.role == Role::Return);
-        let plug_return = plug.contacts.iter().find(|c| c.role == Role::Return);
-        match (host_return, plug_return) {
-            (Some(h), Some(c)) => push(
-                "return".to_owned(),
-                Verdict::Met,
-                Some(h.number),
-                Some(c.number),
-                format!(
-                    "the supply returns through host contact {} and candidate contact {}",
-                    h.number, c.number
-                ),
-            ),
-            (None, _) => push(
-                "missing return".to_owned(),
-                Verdict::Violated,
-                None,
-                Some(supply.number),
-                format!(
-                    "the candidate draws supply on contact {} and the host connector carries no \
-                     return",
-                    supply.number
-                ),
-            ),
-            (Some(h), None) => push(
-                "missing return".to_owned(),
-                Verdict::Violated,
-                Some(h.number),
-                Some(supply.number),
-                format!(
-                    "the candidate draws supply on contact {} and returns it on no contact",
-                    supply.number
-                ),
-            ),
-        }
-    }
-    // The contacts, one by one.
-    let n = host.contacts.len();
-    if n != plug.contacts.len() {
-        push(
-            "contact count".to_owned(),
-            Verdict::Violated,
-            None,
-            None,
-            format!(
-                "the host has {n} contact(s) and the candidate {}",
-                plug.contacts.len()
-            ),
-        );
-        return out;
-    }
-    let pairs: Vec<(&Contact, &Contact)> = host.contacts.iter().zip(&plug.contacts).collect();
-    let direct: Vec<u32> = pairs
-        .iter()
-        .filter(|(h, c)| !h.role.takes(c.role))
-        .map(|(h, _)| h.number)
-        .collect();
-    let mirrored = n > 1
-        && host
-            .contacts
-            .iter()
-            .zip(plug.contacts.iter().rev())
-            .all(|(h, c)| h.role.takes(c.role));
-    if !direct.is_empty() && mirrored {
-        let first = direct[0];
-        let opposite = u32::try_from(n).unwrap_or(u32::MAX) + 1 - first;
-        push(
-            "mirrored connector".to_owned(),
-            Verdict::Violated,
-            Some(first),
-            Some(first),
-            format!(
-                "the candidate's contacts mate only in reverse order: host contact {first} takes \
-                 candidate contact {opposite}"
-            ),
-        );
-        return out;
-    }
-    for (h, c) in &pairs {
-        let verdict = if h.role.takes(c.role) {
-            Verdict::Met
-        } else {
-            Verdict::Violated
-        };
-        push(
-            format!("contact {}", h.number),
-            verdict,
-            Some(h.number),
-            Some(c.number),
-            format!(
-                "host {} {} {} candidate {} {}",
-                h.port,
-                h.role.word(),
-                if verdict == Verdict::Met {
-                    "takes"
-                } else {
-                    "does not take"
-                },
-                c.port,
-                c.role.word()
-            ),
-        );
-    }
-    // The limits of every contact pair that mates.
-    for (h, c) in pairs.iter().filter(|(h, c)| h.role.takes(c.role)) {
-        let at = (Some(h.number), Some(c.number));
-        if c.role == Role::Supply && !c.limits.iter().any(|l| l.quantity == "current") {
-            push(
-                format!("current on contact {}", h.number),
-                Verdict::Unverified,
-                at.0,
-                at.1,
-                format!(
-                    "the candidate's draw on contact {} is not rated: the total is unknown, not \
-                     zero",
-                    c.number
-                ),
-            );
-        }
-        for need in &c.limits {
-            let what = format!("{} on contact {}", need.quantity, h.number);
-            let Some(offer) = h.limits.iter().find(|l| l.quantity == need.quantity) else {
-                push(
-                    what,
-                    Verdict::Unverified,
-                    at.0,
-                    at.1,
-                    format!(
-                        "the candidate states {need}; the host states no {} there",
-                        need.quantity
-                    ),
-                );
-                continue;
-            };
-            if offer.unit != need.unit {
-                push(
-                    what,
-                    Verdict::Unverified,
-                    at.0,
-                    at.1,
-                    format!(
-                        "the host states {offer} and the candidate {need}; their units are not \
-                         compared"
-                    ),
-                );
-                continue;
-            }
-            let (verdict, detail) = match need.quantity.as_str() {
-                "current" => match compare(need.value.0, offer.value.0) {
-                    Ordering::Greater => (
-                        Verdict::Violated,
-                        format!(
-                            "the candidate draws {need}, {} {} more than the host supplies: \
-                             {offer}",
-                            minus(need.value.0, offer.value.0)
-                                .map_or_else(|| "?".to_owned(), |d| d.to_string()),
-                            need.unit
-                        ),
-                    ),
-                    _ => (
-                        Verdict::Met,
-                        format!("the candidate draws {need} of {offer}"),
-                    ),
-                },
-                "voltage" => match compare(offer.value.0, need.value.0) {
-                    Ordering::Greater => (
-                        Verdict::Violated,
-                        format!("the host applies {offer}, above the candidate's {need}"),
-                    ),
-                    _ => (
-                        Verdict::Met,
-                        format!("the host applies {offer} within the candidate's {need}"),
-                    ),
-                },
-                other => (
-                    Verdict::Unverified,
-                    format!("no rule compares {other} yet: host {offer}, candidate {need}"),
-                ),
-            };
-            push(what, verdict, at.0, at.1, detail);
-        }
-    }
-    out
-}
-
-/// `a − b`, exactly, when both rescale to one scale.
-fn minus(a: Decimal, b: Decimal) -> Option<Decimal> {
-    let scale = a.scale.max(b.scale);
-    let (a, b) = (a.rescale(scale)?, b.rescale(scale)?);
-    Some(Decimal {
-        mantissa: a.mantissa.checked_sub(b.mantissa)?,
-        scale,
     })
 }
 
@@ -1571,8 +1586,21 @@ pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, E
             refuse(format!("{role:?} is not a role; one of {}", words.join(", ")))
         })?;
         let mut order = None;
+        let mut protocol = None;
         let mut limits = Vec::new();
         while let Some(stated) = tokens.next() {
+            if let Some(spoken) = stated.strip_prefix("protocol=") {
+                if protocol.is_some() {
+                    return Err(refuse("states its protocol twice".to_owned()));
+                }
+                protocol = Some(Protocol::parse(spoken).ok_or_else(|| {
+                    refuse(format!(
+                        "{spoken:?} is not a protocol; write protocol=name/first..last, as \
+                         protocol=i2c/3..6"
+                    ))
+                })?);
+                continue;
+            }
             if let Some(stage) = stated.strip_prefix("order=") {
                 if order.is_some() {
                     return Err(refuse("states its mating order twice".to_owned()));
@@ -1593,11 +1621,39 @@ pub fn parse_contacts(text: &str, evidence: &Evidence) -> Result<Vec<Contact>, E
             port: port.to_owned(),
             role,
             order,
+            protocol,
             limits,
         });
     }
     contacts.sort_by_key(|c| c.number);
     Ok(contacts)
+}
+
+/// Reads typed conditions of a whole connector: limits separated by spaces, each
+/// `<quantity>=<value> <unit> range=<min>..<max>`, stated by `evidence`.
+///
+/// `temperature=40 °C range=0..40`
+pub fn parse_limits(text: &str, evidence: &Evidence) -> Result<Vec<Limit>, Error> {
+    let mut tokens = text.split_whitespace().peekable();
+    let mut limits = Vec::new();
+    while let Some(stated) = tokens.next() {
+        limits.push(
+            parse_limit(stated, &mut tokens, evidence)
+                .map_err(|why| Error::Refused(format!("connector limits: {why}")))?,
+        );
+    }
+    Ok(limits)
+}
+
+/// Reads typed capabilities: names separated by `,`.
+///
+/// `i2c-controller, pwm`
+pub fn parse_capabilities(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Reads typed fastening points: entries separated by `;`, each
@@ -1713,12 +1769,65 @@ fn unranged(connector: &Connector) -> Option<String> {
             return Some(format!("contact {}'s {}", contact.number, limit.quantity));
         }
     }
+    if let Some(limit) = connector.terms.limits.iter().find(|l| l.range.is_none()) {
+        return Some(format!("the connector's {}", limit.quantity));
+    }
     connector
         .mechanics
         .loads
         .iter()
         .find(|l| l.limit.range.is_none())
         .map(|l| format!("the {} load along {}", l.limit.quantity, point(&l.along)))
+}
+
+/// What is wrong with `budget`, if anything.
+fn budget_problem(budget: &Budget) -> Option<String> {
+    if !valid_text(&budget.port) {
+        return Some("it names the host port it is on".to_owned());
+    }
+    if let Some(why) = limit_problem(&budget.limit) {
+        return Some(why);
+    }
+    if rule(&budget.limit.quantity) != Some(Rule::Demand) {
+        return Some(format!(
+            "{} is not a quantity occupants add up; a shared budget is of current, power or \
+             bandwidth",
+            budget.limit.quantity
+        ));
+    }
+    None
+}
+
+/// What is wrong with a connector's terms, if anything.
+fn terms_problem(terms: &Terms) -> Option<String> {
+    if terms.limits.len() > MAX_LIMITS {
+        return Some("a connector states at most eight conditions of its own".to_owned());
+    }
+    for (i, limit) in terms.limits.iter().enumerate() {
+        if let Some(why) = limit_problem(limit) {
+            return Some(format!("its conditions: {why}"));
+        }
+        if terms.limits[..i]
+            .iter()
+            .any(|l| l.quantity == limit.quantity)
+        {
+            return Some(format!("it states {} twice", limit.quantity));
+        }
+    }
+    for (what, list) in [("offers", &terms.offers), ("requires", &terms.requires)] {
+        if list.len() > MAX_CAPABILITIES {
+            return Some(format!("it {what} more than {MAX_CAPABILITIES} capabilities"));
+        }
+        for (i, capability) in list.iter().enumerate() {
+            if !valid_text(capability) {
+                return Some(format!("every capability it {what} is named"));
+            }
+            if list[..i].contains(capability) {
+                return Some(format!("it {what} {capability} twice"));
+            }
+        }
+    }
+    None
 }
 
 /// Whether a direction has a length.
@@ -1903,6 +2012,14 @@ fn check_connector(connector: &Connector) -> Result<(), Error> {
         if contact.limits.len() > MAX_LIMITS {
             return Err(named("a contact states at most eight limits"));
         }
+        if let Some(protocol) = &contact.protocol
+            && (!valid_text(&protocol.name) || protocol.first > protocol.last)
+        {
+            return Err(named(&format!(
+                "contact {}: a protocol is named and its revisions run upwards",
+                contact.number
+            )));
+        }
         for (j, limit) in contact.limits.iter().enumerate() {
             if let Some(why) = limit_problem(limit) {
                 return Err(named(&format!("contact {}: {why}", contact.number)));
@@ -1944,6 +2061,9 @@ fn check_connector(connector: &Connector) -> Result<(), Error> {
         }
     }
     if let Some(why) = mechanics_problem(&connector.mechanics) {
+        return Err(named(&why));
+    }
+    if let Some(why) = terms_problem(&connector.terms) {
         return Err(named(&why));
     }
     Ok(())

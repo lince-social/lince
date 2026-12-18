@@ -438,6 +438,7 @@ mod tests {
                 gender,
                 keyed: true,
                 mechanics: Default::default(),
+                terms: Default::default(),
                 frame: Frame {
                     origin: [zero; 3],
                     turn: [zero; 3],

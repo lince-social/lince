@@ -241,6 +241,7 @@ pub(crate) mod tests {
             gender: Gender::Plug,
             keyed: true,
             mechanics: Default::default(),
+            terms: Default::default(),
             frame: Frame {
                 origin: [zero; 3],
                 turn: [zero; 3],

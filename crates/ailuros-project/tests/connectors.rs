@@ -12,6 +12,9 @@
 //!
 //! 02-interfaces, "Describe the boundary of a module": `describe_the_boundary_of_a_module` and
 //! `a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged` below.
+//!
+//! 02-interfaces, matching every stated condition and the host's shared budgets:
+//! `a_trial_matches_each_stated_condition_and_adds_up_shared_budgets` below.
 
 use std::io::Read;
 
@@ -19,8 +22,8 @@ use lince_ailuros_package::Limits;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::Error;
 use lince_ailuros_project::connectors::{
-    self, Block, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Freedom, Gender,
-    Interior, Mating, Mechanics, Range, Role, Verdict,
+    self, Block, Budget, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Freedom,
+    Gender, Interior, Layer, Mating, Mechanics, Range, Role, Terms, Verdict,
 };
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
 use lince_scene::doc::{Decimal, Definition, DefinitionKind, DocOp, Placement, Pose};
@@ -56,6 +59,7 @@ fn connector(design: RevisionId, name: &str, gender: Gender, contacts: &str) -> 
         },
         contacts: connectors::parse_contacts(contacts, &evidence()).expect("the contacts read"),
         mechanics: Mechanics::default(),
+        terms: Terms::default(),
     }
 }
 
@@ -434,6 +438,7 @@ fn describe_the_boundary_of_a_module() {
                 loads: connectors::parse_loads(loads, &datasheet)?,
                 motion: connectors::parse_motion(motion)?,
             },
+            terms: Terms::default(),
         })
     };
 
@@ -743,4 +748,549 @@ fn a_connectors_file_from_before_the_boundary_reads_and_writes_back_unchanged() 
     };
     let why = refused(&session, Edit::Connector(Change::Define(again)));
     assert!(why.contains("connector P1: contact 1's current states no range"), "{why}");
+}
+
+/// What a whole connector states beyond its contacts, as typed: its conditions, what it offers
+/// and what it requires.
+type Typed<'a> = (&'a str, &'a str, &'a str);
+
+/// A connector of `design` with `contacts` and the `terms` typed as the fields take them.
+fn typed_connector(
+    design: RevisionId,
+    name: &str,
+    gender: Gender,
+    contacts: &str,
+    (limits, offers, requires): Typed<'_>,
+) -> Connector {
+    Connector {
+        terms: Terms {
+            limits: connectors::parse_limits(limits, &evidence()).expect("the conditions read"),
+            offers: connectors::parse_capabilities(offers),
+            requires: connectors::parse_capabilities(requires),
+        },
+        ..connector(design, name, gender, contacts)
+    }
+}
+
+/// The conditions of a trial as `(what, verdict, layer)`.
+fn layered(trial: &connectors::Trial) -> Vec<(String, Verdict, Option<Layer>)> {
+    trial
+        .conditions
+        .iter()
+        .map(|c| (c.what.clone(), c.verdict, c.layer))
+        .collect()
+}
+
+/// The one condition of `trial` that is not met.
+fn not_met(trial: &connectors::Trial) -> &connectors::Condition {
+    let found: Vec<&connectors::Condition> = trial
+        .conditions
+        .iter()
+        .filter(|c| c.verdict != Verdict::Met)
+        .collect();
+    assert_eq!(found.len(), 1, "exactly one condition is not met: {found:#?}");
+    found[0]
+}
+
+const CARRIER: &str = "1 V3 supply order=2 current=0.50 A range=0..0.50 voltage=3.3 V \
+     range=3.2..3.4; 2 GND return order=1; 3 SDA signal-out order=3 protocol=i2c/3..6 \
+     voltage=3.3 V range=0..3.4 timing=2.5 µs range=2.5..10; 4 FRAMES stream-out order=3 \
+     protocol=lince.frame/1..2 bandwidth=40 Mbit/s range=0..40";
+const CARRIER_TERMS: Typed<'static> = (
+    "temperature=45 °C range=10..45",
+    "i2c-controller, camera-frames",
+    "",
+);
+const CAMERA: &str = "1 V3 supply order=2 current=250 mA range=0..250 voltage=3.3 V \
+     range=3.0..3.6; 2 GND return order=1; 3 SDA signal-in order=3 protocol=i2c/5..7 \
+     voltage=3.3 V range=-0.3..3.6 timing=5 µs range=1..20; 4 FRAMES stream-in order=3 \
+     protocol=lince.frame/2 bandwidth=24 Mbit/s range=0..24";
+const CAMERA_TERMS: Typed<'static> = (
+    "temperature=25 °C range=-20..70",
+    "",
+    "i2c-controller, camera-frames",
+);
+
+/// 02-interfaces, "Match supply and return, current demand, allowable temperature, direction,
+/// signal levels, protocol revisions, timing, bandwidth and required capabilities. Distinguish
+/// physical connections from messages. Check the combined load of all occupants against the
+/// host's shared budgets."
+///
+/// A camera head is tried in a carrier's socket: every condition either side states is matched,
+/// each marked as a physical connection or a message. Eight candidates each change one thing and
+/// fail exactly that condition. Then three loads share a rail's 2.00 A: their draws add up, an
+/// unrated one leaves the total unknown, and a trial adds the candidate's draw in place of the
+/// occupant it replaces. Every expected number is worked here from the values typed: 0.80 A +
+/// 0.90 A + 0.40 A is 2.10 A, 0.10 A more than 2.00 A; 0.80 A + 0.90 A + 310 mA is 2.010 A.
+#[test]
+fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
+    let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
+    let (designs, slots) = placed(
+        &mut session,
+        &[
+            "Carrier",
+            "Fitted camera",
+            "Camera",
+            "Hot camera",
+            "Old-bus camera",
+            "Cool camera",
+            "Pwm camera",
+            "Quiet camera",
+            "Supply-first camera",
+            "Greedy camera",
+            "Hertz camera",
+        ],
+    );
+    let with = |from: &str, to: &str| {
+        assert_eq!(CAMERA.matches(from).count(), 1, "{from} is typed once");
+        CAMERA.replace(from, to)
+    };
+    let variations: [(String, Typed<'static>); 8] = [
+        // Allows 3.0 to 3.3 V on its supply, and the carrier applies up to 3.4 V.
+        (with("range=3.0..3.6", "range=3.0..3.3"), CAMERA_TERMS),
+        // Speaks i2c revisions 1 and 2 only; the carrier speaks 3 to 6.
+        (with("protocol=i2c/5..7", "protocol=i2c/1..2"), CAMERA_TERMS),
+        // Allows 0 to 40 °C, and the carrier's slot reaches 45 °C.
+        (
+            CAMERA.to_owned(),
+            ("temperature=25 °C range=0..40", "", "i2c-controller, camera-frames"),
+        ),
+        // Requires pwm, which the carrier does not offer.
+        (
+            CAMERA.to_owned(),
+            (
+                "temperature=25 °C range=-20..70",
+                "",
+                "i2c-controller, camera-frames, pwm",
+            ),
+        ),
+        // States no voltage it allows on SDA.
+        (with(" voltage=3.3 V range=-0.3..3.6", ""), CAMERA_TERMS),
+        // Makes its supply at order 1 and its return at order 2.
+        (
+            with("supply order=2", "supply order=1").replace("return order=1", "return order=2"),
+            CAMERA_TERMS,
+        ),
+        // Draws 48 Mbit/s of a 40 Mbit/s stream: 8 Mbit/s more.
+        (
+            with("bandwidth=24 Mbit/s range=0..24", "bandwidth=48 Mbit/s range=0..48"),
+            CAMERA_TERMS,
+        ),
+        // States its timing in kHz, which is not compared with µs.
+        (
+            with("timing=5 µs range=1..20", "timing=200 kHz range=50..1000"),
+            CAMERA_TERMS,
+        ),
+    ];
+    let mut edits = vec![
+        Edit::Connector(Change::Define(typed_connector(
+            designs[0],
+            "J1",
+            Gender::Socket,
+            CARRIER,
+            CARRIER_TERMS,
+        ))),
+        Edit::Connector(Change::Define(typed_connector(
+            designs[1],
+            "P1",
+            Gender::Plug,
+            CAMERA,
+            CAMERA_TERMS,
+        ))),
+        Edit::Connector(Change::Define(typed_connector(
+            designs[2],
+            "P1",
+            Gender::Plug,
+            CAMERA,
+            CAMERA_TERMS,
+        ))),
+    ];
+    for (design, (contacts, terms)) in designs[3..].iter().zip(&variations) {
+        edits.push(Edit::Connector(Change::Define(typed_connector(
+            *design,
+            "P1",
+            Gender::Plug,
+            contacts,
+            *terms,
+        ))));
+    }
+    edits.push(Edit::Connector(Change::Mate(Mating {
+        occurrence: slots[1],
+        connector: "P1".to_owned(),
+        host: slots[0],
+        host_connector: "J1".to_owned(),
+    })));
+    apply(&mut session, Edit::Batch(edits));
+
+    // What the contacts and terms read as.
+    let defined = set(&session);
+    let j1 = defined.connector(designs[0], "J1").expect("J1");
+    let sda = j1.contacts[2].protocol.as_ref().expect("SDA speaks a protocol");
+    assert_eq!((sda.name.as_str(), sda.first, sda.last), ("i2c", 3, 6));
+    assert_eq!(sda.describe(), "i2c revisions 3 to 6");
+    assert_eq!(j1.terms.offers, vec!["i2c-controller", "camera-frames"]);
+    assert_eq!(j1.terms.limits[0].unit, "°C");
+    assert_eq!(
+        j1.terms.limits[0].range,
+        Some(Range {
+            min: exact(10, 0),
+            max: exact(45, 0)
+        })
+    );
+    let camera = defined.connector(designs[2], "P1").expect("the camera's P1");
+    assert_eq!(camera.terms.requires, vec!["i2c-controller", "camera-frames"]);
+    assert_eq!(camera.contacts[3].protocol.as_ref().map(|p| (p.first, p.last)), Some((2, 2)));
+
+    // The camera matches every condition either side states, each on its layer.
+    let doc = session.scene().clone();
+    let trial =
+        |candidate| connectors::trial(&doc, &defined, slots[1], candidate).expect("a trial");
+    let physical = Some(Layer::Physical);
+    let message = Some(Layer::Message);
+    let met = |what: &str, layer| (what.to_owned(), Verdict::Met, layer);
+    let compatible = trial(slots[2]);
+    assert_eq!(
+        layered(&compatible),
+        vec![
+            met("gender", physical),
+            met("keying", physical),
+            met("return", physical),
+            met("contact order", physical),
+            met("contact 1", physical),
+            met("contact 2", physical),
+            met("contact 3", message),
+            met("contact 4", message),
+            met("current on contact 1", physical),
+            met("voltage on contact 1", physical),
+            met("voltage on contact 3", physical),
+            met("timing on contact 3", message),
+            met("protocol on contact 3", message),
+            met("bandwidth on contact 4", message),
+            met("protocol on contact 4", message),
+            met("temperature at the connector", physical),
+            met("capabilities", message),
+        ]
+    );
+    let detail = |trial: &connectors::Trial, what: &str| {
+        trial
+            .conditions
+            .iter()
+            .find(|c| c.what == what)
+            .unwrap_or_else(|| panic!("{what} is judged"))
+            .detail
+            .clone()
+    };
+    // 250 mA is 0.250 A of the 0.50 A the carrier supplies.
+    assert_eq!(
+        detail(&compatible, "current on contact 1"),
+        "the candidate draws current 250 mA, range 0 to 250 mA (supplier datasheet 7a, revision \
+         1) of current 0.50 A, range 0 to 0.50 A (supplier datasheet 7a, revision 1)"
+    );
+    // Revisions 5 and 6 are common to 3..6 and 5..7; the newest is spoken.
+    assert_eq!(
+        detail(&compatible, "protocol on contact 3"),
+        "both speak i2c revision 6: the host i2c revisions 3 to 6 and the candidate i2c \
+         revisions 5 to 7"
+    );
+    assert_eq!(
+        detail(&compatible, "temperature at the connector"),
+        "the host applies temperature 45 °C, range 10 to 45 °C (supplier datasheet 7a, revision \
+         1) within the candidate's temperature 25 °C, range -20 to 70 °C (supplier datasheet 7a, \
+         revision 1)"
+    );
+    assert_eq!(compatible.counts(), (17, 0, 0));
+
+    // Each variation fails exactly the condition it changes, naming both contacts.
+    let expected: [(&str, Verdict, Option<u32>, Option<u32>, Option<Layer>, &str); 8] = [
+        (
+            "voltage on contact 1",
+            Verdict::Violated,
+            Some(1),
+            Some(1),
+            physical,
+            "above the candidate's voltage 3.3 V, range 3.0 to 3.3 V",
+        ),
+        (
+            "protocol on contact 3",
+            Verdict::Violated,
+            Some(3),
+            Some(3),
+            message,
+            "no revision is common: the host speaks i2c revisions 3 to 6 and the candidate i2c \
+             revisions 1 to 2",
+        ),
+        (
+            "temperature at the connector",
+            Verdict::Violated,
+            None,
+            None,
+            physical,
+            "above the candidate's temperature 25 °C, range 0 to 40 °C",
+        ),
+        (
+            "capabilities",
+            Verdict::Violated,
+            None,
+            None,
+            message,
+            "the host does not offer pwm; it offers i2c-controller, camera-frames",
+        ),
+        (
+            "voltage on contact 3",
+            Verdict::Unverified,
+            Some(3),
+            Some(3),
+            physical,
+            "the candidate states no voltage it allows there",
+        ),
+        (
+            "contact order",
+            Verdict::Violated,
+            None,
+            Some(1),
+            physical,
+            "the candidate's supply on contact 1 makes at order 1, before its first return at \
+             order 2",
+        ),
+        (
+            "bandwidth on contact 4",
+            Verdict::Violated,
+            Some(4),
+            Some(4),
+            message,
+            "8 Mbit/s more than the host supplies",
+        ),
+        (
+            "timing on contact 3",
+            Verdict::Unverified,
+            Some(3),
+            Some(3),
+            message,
+            "µs and kHz are not compared",
+        ),
+    ];
+    for (slot, (what, verdict, host, candidate, layer, words)) in slots[3..].iter().zip(expected) {
+        let tried = trial(*slot);
+        assert_eq!(tried.conditions.len(), 17, "{what}: {:#?}", layered(&tried));
+        let failed = not_met(&tried);
+        assert_eq!(
+            (failed.what.as_str(), failed.verdict, failed.layer),
+            (what, verdict, layer)
+        );
+        assert_eq!((failed.host.contact, failed.candidate.contact), (host, candidate), "{what}");
+        assert_eq!(failed.host.occurrence, slots[0]);
+        assert_eq!(failed.candidate.occurrence, *slot);
+        assert!(failed.detail.contains(words), "{what}: {}", failed.detail);
+    }
+
+    // A rail shares 2.00 A on V5 across its three sockets.
+    let (rail, rail_slots) = placed(
+        &mut session,
+        &[
+            "Rail", "Load A", "Load B", "Load C", "Load D", "Load E", "Load U",
+        ],
+    );
+    let socket = "1 V5 supply current=2.00 A range=0..2.00; 2 GND return";
+    let load = |draw: &str| format!("1 V5 supply{draw}; 2 GND return");
+    let mut edits = Vec::new();
+    for name in ["J1", "J2", "J3"] {
+        edits.push(Edit::Connector(Change::Define(connector(
+            rail[0],
+            name,
+            Gender::Socket,
+            socket,
+        ))));
+    }
+    for (design, draw) in rail[1..].iter().zip([
+        " current=0.80 A range=0..0.80",
+        " current=0.90 A range=0..0.90",
+        " current=0.40 A range=0..0.40",
+        " current=0.30 A range=0..0.30",
+        " current=310 mA range=0..310",
+        "",
+    ]) {
+        edits.push(Edit::Connector(Change::Define(connector(
+            *design,
+            "P1",
+            Gender::Plug,
+            &load(draw),
+        ))));
+    }
+    for (occupant, host_connector) in [(rail_slots[1], "J1"), (rail_slots[2], "J2")] {
+        edits.push(Edit::Connector(Change::Mate(Mating {
+            occurrence: occupant,
+            connector: "P1".to_owned(),
+            host: rail_slots[0],
+            host_connector: host_connector.to_owned(),
+        })));
+    }
+    apply(&mut session, Edit::Batch(edits));
+    let shared = Evidence {
+        source: "synthetic rail".to_owned(),
+        revision: 1,
+    };
+    let budget = |port: &str, typed: &str| Budget {
+        design: rail[0],
+        port: port.to_owned(),
+        limit: connectors::parse_limits(typed, &shared)
+            .expect("the budget reads")
+            .remove(0),
+    };
+
+    // A budget of a quantity occupants do not add up, on a port no contact carries, or with no
+    // range is refused, and nothing changes.
+    let generation = session.generation();
+    let why = refused(
+        &session,
+        Edit::Connector(Change::Budget(budget("V5", "voltage=5 V range=4.75..5.25"))),
+    );
+    assert!(why.contains("voltage is not a quantity occupants add up"), "{why}");
+    let why = refused(
+        &session,
+        Edit::Connector(Change::Budget(budget("V9", "current=2.00 A range=0..2.00"))),
+    );
+    assert!(why.contains("no contact of the design's connectors carries V9"), "{why}");
+    let mut unranged = budget("V5", "current=2.00 A range=0..2.00");
+    unranged.limit.range = None;
+    let why = refused(&session, Edit::Connector(Change::Budget(unranged)));
+    assert!(why.contains("the budget on V5 states no range"), "{why}");
+    let why = refused(
+        &session,
+        Edit::Connector(Change::RemoveBudget {
+            design: rail[0],
+            port: "V5".to_owned(),
+            quantity: "power".to_owned(),
+        }),
+    );
+    assert!(why.contains("shares no power budget on V5"), "{why}");
+    assert_eq!(session.generation(), generation);
+
+    let sources = apply(
+        &mut session,
+        Edit::Connector(Change::Budget(budget("V5", "current=2.00 A range=0..2.00"))),
+    );
+    assert_eq!(sources, vec![connectors::PATH.to_owned()]);
+    let limit = "the shared current 2.00 A, range 0 to 2.00 A (synthetic rail, revision 1)";
+    let checks = |session: &Session| {
+        connectors::shared_budgets(session.scene(), &set(session), rail_slots[0])
+            .expect("the rail is placed")
+    };
+
+    // A and B: 0.80 A + 0.90 A = 1.70 A, within 2.00 A.
+    let two = checks(&session);
+    assert_eq!(two.len(), 1);
+    assert_eq!(two[0].verdict, Verdict::Met);
+    assert_eq!(two[0].detail, format!("0.80 A + 0.90 A = 1.70 A of {limit}"));
+    assert_eq!(
+        two[0]
+            .shares
+            .iter()
+            .map(|s| (s.occupant, s.host_connector.as_str(), s.contact))
+            .collect::<Vec<_>>(),
+        vec![(rail_slots[1], "J1", Some(1)), (rail_slots[2], "J2", Some(1))]
+    );
+
+    // C as well: 2.10 A, 0.10 A more than the rail shares, though each socket alone allows it.
+    apply(
+        &mut session,
+        Edit::Connector(Change::Mate(Mating {
+            occurrence: rail_slots[3],
+            connector: "P1".to_owned(),
+            host: rail_slots[0],
+            host_connector: "J3".to_owned(),
+        })),
+    );
+    let three = checks(&session);
+    assert_eq!(three[0].verdict, Verdict::Violated);
+    assert_eq!(
+        three[0].detail,
+        format!("0.80 A + 0.90 A + 0.40 A = 2.10 A, 0.10 A more than {limit}")
+    );
+    assert_eq!(three[0].total, Some(Decimal { mantissa: 210, scale: 2 }));
+
+    // Trying D (0.30 A) in C's place adds D's draw, not C's: 2.00 A, met.
+    let defined = set(&session);
+    let doc = session.scene().clone();
+    let rail_trial = |candidate| {
+        connectors::trial(&doc, &defined, rail_slots[3], candidate).expect("a rail trial")
+    };
+    let budget_of = |trial: &connectors::Trial| {
+        trial
+            .conditions
+            .iter()
+            .find(|c| c.what == "shared current budget on V5")
+            .expect("the shared budget is judged")
+            .clone()
+    };
+    let with_d = budget_of(&rail_trial(rail_slots[4]));
+    assert_eq!(with_d.verdict, Verdict::Met);
+    assert_eq!(with_d.layer, physical);
+    assert_eq!(
+        with_d.detail,
+        format!("0.80 A + 0.90 A + 0.30 A = 2.00 A of {limit}")
+    );
+    assert_eq!(
+        (with_d.host.occurrence, with_d.host.connector.as_str(), with_d.host.contact),
+        (rail_slots[0], "J3", Some(1))
+    );
+    assert_eq!(
+        (with_d.candidate.occurrence, with_d.candidate.contact),
+        (rail_slots[4], Some(1))
+    );
+
+    // E draws 310 mA, which is 0.310 A: 2.010 A, 0.010 A more.
+    let with_e = budget_of(&rail_trial(rail_slots[5]));
+    assert_eq!(with_e.verdict, Verdict::Violated);
+    assert_eq!(
+        with_e.detail,
+        format!("0.80 A + 0.90 A + 0.310 A = 2.010 A, 0.010 A more than {limit}")
+    );
+
+    // U states no draw: the total is unknown, not zero.
+    let with_u = budget_of(&rail_trial(rail_slots[6]));
+    assert_eq!(with_u.verdict, Verdict::Unverified);
+    assert_eq!(
+        with_u.detail,
+        format!(
+            "0.80 A + 0.90 A + unknown: the total is unknown, not zero (its current on contact 1 \
+             is not rated: the total is unknown, not zero) against {limit}"
+        )
+    );
+
+    // Saved and reopened: the budget, the protocols and the terms travel, and answer the same.
+    let dir = tempdir().expect("a scratch directory");
+    let path = dir.path().join("Rig.ailuros");
+    assert!(matches!(
+        session.save_revision(&path, Expectation::absent()),
+        Ok(SaveOutcome::Saved { .. })
+    ));
+    let bytes = std::fs::read(&path).expect("the archive");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("a ZIP");
+    let mut text = String::new();
+    zip.by_name(connectors::PATH)
+        .expect("the connectors travel")
+        .read_to_string(&mut text)
+        .expect("UTF-8");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(json["budgets"][0]["port"], "V5");
+    assert_eq!(json["budgets"][0]["limit"]["quantity"], "current");
+    assert_eq!(json["budgets"][0]["limit"]["value"], "2.00");
+    let carrier = json["connectors"]
+        .as_array()
+        .expect("connectors")
+        .iter()
+        .find(|c| c["name"] == "J1" && c["design"] == designs[0].to_string())
+        .expect("the carrier's J1");
+    assert_eq!(carrier["contacts"][2]["protocol"]["name"], "i2c");
+    assert_eq!(carrier["terms"]["offers"][1], "camera-frames");
+    assert_eq!(carrier["terms"]["limits"][0]["unit"], "°C");
+    let saved = set(&session);
+    let budgets = checks(&session);
+    drop(session);
+    let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(set(&reopened), saved);
+    assert_eq!(checks(&reopened), budgets);
+    let again = connectors::trial(reopened.scene(), &saved, slots[1], slots[2]).expect("a trial");
+    assert_eq!(again.conditions, compatible.conditions);
 }

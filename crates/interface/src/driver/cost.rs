@@ -49,10 +49,33 @@ fn status_kib(status: &str, key: &str) -> Option<u64> {
         .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
 }
 
-/// What a measurement depends on, as far as this process can read it: the build, its features,
-/// the kernel, the processor, how many of it, and the memory installed. A reference file is one of
-/// these, recorded from a run's report on the reference installation.
-pub(super) fn installation() -> Value {
+/// What the run itself froze for its measured cases (`Performance.lingua`): each marked case's
+/// input digest, its display size and scale, the providers it was given, and the workers the
+/// program ran with. The driver gathers it from the cases; [`installation`] adds the machine.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Frozen {
+    /// Each case that took a cost mark: its name, the SHA-256 of its source, its `output` size
+    /// and scale, and its `provider` lines.
+    pub(super) cases: Vec<(String, String, [u32; 2], f32, Vec<String>)>,
+    /// The SHA-256 of each asset the program carries and the marked cases read (the embedded
+    /// example archive), by name.
+    pub(super) assets: Vec<(String, String)>,
+    /// The program's backend worker threads.
+    pub(super) backend_threads: usize,
+    /// Whether the run's HOME and XDG folders are the driver's own scratch profile.
+    pub(super) scratch_profile: bool,
+    /// The application caches each marked case started with: `empty` when its case folder was
+    /// fresh, or the case before it in this run that populated the same `data` folder.
+    pub(super) cache_state: String,
+}
+
+/// What a measurement depends on, as far as this process can read it: the build and its feature
+/// set, the frozen inputs and assets, the random seed, the machine, OS, CPU and GPU, the memory
+/// installed and allowed, the power mode, the display size, scale and refresh, the worker limits,
+/// the providers and the cache state. A reference file is one of these, recorded from a run's
+/// report on the reference installation, so the baseline carries the same information. A field
+/// this process cannot read is `null`, and [`verdict`] names it.
+pub(super) fn installation(frozen: &Frozen) -> Value {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let cpuinfo = read("/proc/cpuinfo");
     let cpu = cpuinfo
@@ -61,16 +84,100 @@ pub(super) fn installation() -> Value {
         .and_then(|v| v.split_once(':'))
         .map(|(_, name)| name.trim().to_owned());
     let kernel = read("/proc/sys/kernel/osrelease").trim().to_owned();
+    let trimmed = |path: &str| Some(read(path).trim().to_owned()).filter(|t| !t.is_empty());
+    let os = read("/etc/os-release")
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .map(|v| v.trim_matches('"').to_owned());
+    let machine = trimmed("/sys/class/dmi/id/product_name").or_else(|| trimmed("/etc/hostname"));
+    // Each display adapter by its PCI vendor and device, as the kernel names them.
+    let mut gpus: Vec<String> = std::fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with("card") && !name.contains('-')
+        })
+        .filter_map(|e| {
+            let device = e.path().join("device");
+            let id = |f: &str| std::fs::read_to_string(device.join(f)).ok();
+            Some(format!("{}:{}", id("vendor")?.trim(), id("device")?.trim()))
+        })
+        .collect();
+    gpus.sort();
+    gpus.dedup();
+    let power = trimmed("/sys/firmware/acpi/platform_profile")
+        .or_else(|| trimmed("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"));
+    let cases: Vec<Value> = frozen
+        .cases
+        .iter()
+        .map(|(name, digest, size, scale, providers)| {
+            json!({
+                "case": name,
+                "sha256": digest,
+                "display": format!("{}x{}", size[0], size[1]),
+                "scale": scale,
+                "providers": providers,
+            })
+        })
+        .collect();
+    let assets: serde_json::Map<String, Value> = frozen
+        .assets
+        .iter()
+        .map(|(name, digest)| (name.clone(), json!(digest)))
+        .collect();
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "build": if cfg!(debug_assertions) { "debug" } else { "release" },
         "measure": cfg!(feature = "measure"),
         "test_clock": cfg!(feature = "test-clock"),
+        "inputs": cases,
+        "assets": assets,
+        // No bundled case draws a random number: none is seeded, and none is recorded.
+        "random_seed": "none used",
+        "machine": machine,
+        "os": os,
         "kernel": (!kernel.is_empty()).then_some(kernel),
         "cpu": cpu,
+        "gpu": (!gpus.is_empty()).then_some(gpus),
         "logical_cpus": std::thread::available_parallelism().map(|n| n.get()).ok(),
         "memory_kib": status_kib(&read("/proc/meminfo"), "MemTotal:"),
+        // The cgroup's limit, `max` when none is set.
+        "memory_allowance": trimmed("/sys/fs/cgroup/memory.max"),
+        "power_mode": power,
+        // The driver renders each case off screen at its `output` size and scale; it presents no
+        // frames, so there is no refresh rate to hold fixed.
+        "refresh": "off screen, no presented frames",
+        "backend_threads": frozen.backend_threads,
+        "cache_state": frozen.cache_state.clone(),
+        "scratch_profile": frozen.scratch_profile,
     })
+}
+
+/// Build and test jobs running beside the measurement, by process name: a measurement taken while
+/// one runs competes with it, so it is reported open.
+pub(super) fn competing_jobs() -> Vec<String> {
+    const JOBS: &[&str] = &[
+        "cargo", "rustc", "cc1", "cc1plus", "ld", "ld.lld", "mold", "clippy-driver",
+        "cargo-nextest", "rust-analyzer", "nix-build", "nix-daemon",
+    ];
+    let me = std::process::id().to_string();
+    let mut found: Vec<String> = std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.chars().all(|c| c.is_ascii_digit()) && name != me
+        })
+        .filter_map(|e| std::fs::read_to_string(e.path().join("comm")).ok())
+        .map(|comm| comm.trim().to_owned())
+        .filter(|comm| JOBS.contains(&comm.as_str()))
+        .collect();
+    found.sort();
+    found.dedup();
+    found
 }
 
 /// Each case's `cost` marks as phases, in the order they ran: the CPU time since the mark before
@@ -107,7 +214,14 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
 
 /// Whether the run measured its phases on the recorded reference installation, and every reason
 /// it did not. `reference` is the file `--reference` names, read here; `None` when none was given.
-pub(super) fn verdict(here: &Value, reference: Option<&Path>, phases: &[Value]) -> Value {
+///
+/// `competing` is the build and test jobs seen running beside the run ([`competing_jobs`]).
+pub(super) fn verdict(
+    here: &Value,
+    reference: Option<&Path>,
+    phases: &[Value],
+    competing: &[String],
+) -> Value {
     let mut open: Vec<String> = Vec::new();
     if phases.is_empty() {
         open.push("no case of this run took a cost mark".to_owned());
@@ -130,6 +244,22 @@ pub(super) fn verdict(here: &Value, reference: Option<&Path>, phases: &[Value]) 
     }
     if here["build"] != json!("release") {
         open.push("a debug build measures the debug build, not the product".to_owned());
+    }
+    if here["scratch_profile"] != json!(true) {
+        open.push("the run did not use an independent scratch profile".to_owned());
+    }
+    // An empty application cache says nothing about the OS file cache, and is not claimed to.
+    if here["cache_state"] != json!("empty") {
+        open.push(format!(
+            "the application caches were {} when the run began, not empty",
+            here["cache_state"]
+        ));
+    }
+    if !competing.is_empty() {
+        open.push(format!(
+            "build or test jobs ran beside the measurement: {}",
+            competing.join(", ")
+        ));
     }
     match reference.map(|path| (path, std::fs::read_to_string(path))) {
         None => open.push(
@@ -203,9 +333,30 @@ mod tests {
         assert!(mark["rss_kib"].as_u64().is_some_and(|k| k > 0), "{mark}");
         assert!(mark["peak_kib"].as_u64() >= mark["rss_kib"].as_u64(), "{mark}");
         assert!(mark["peak_reset"].is_boolean());
-        let here = installation();
+        let frozen = Frozen {
+            cases: vec![(
+                "blink_room".to_owned(),
+                "ab".repeat(32),
+                [360, 640],
+                1.25,
+                vec!["ngspice".to_owned()],
+            )],
+            assets: vec![("Divider.ailuros".to_owned(), "cd".repeat(32))],
+            backend_threads: 2,
+            scratch_profile: true,
+            cache_state: "empty".to_owned(),
+        };
+        let here = installation(&frozen);
         assert!(here["logical_cpus"].as_u64().is_some_and(|n| n > 0), "{here}");
         assert!(here["kernel"].is_string(), "{here}");
+        // What the run froze travels in the record, so a baseline recorded the same way compares
+        // input by input.
+        assert_eq!(here["inputs"][0]["display"], json!("360x640"));
+        assert_eq!(here["inputs"][0]["providers"], json!(["ngspice"]));
+        assert_eq!(here["assets"]["Divider.ailuros"], json!("cd".repeat(32)));
+        assert_eq!(here["backend_threads"], json!(2));
+        assert_eq!(here["scratch_profile"], json!(true));
+        assert_eq!(here["random_seed"], json!("none used"));
     }
 
     #[test]
@@ -237,7 +388,14 @@ mod tests {
     fn only_the_recorded_reference_installation_measures_and_every_gap_is_open() {
         let dir = std::env::temp_dir().join(format!("lince-cost-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a directory");
-        let here = json!({ "build": "release", "cpu": "C", "kernel": "6", "logical_cpus": 8 });
+        let here = json!({
+            "build": "release",
+            "cpu": "C",
+            "kernel": "6",
+            "logical_cpus": 8,
+            "scratch_profile": true,
+            "cache_state": "empty",
+        });
         let results = [json!({ "case": "blink_room", "steps": [
             step(1, marked("start", 10.0, 1, 1, true)),
             step(2, marked("transition", 20.0, 2, 3, true)),
@@ -253,7 +411,7 @@ mod tests {
         };
 
         // No reference named: open, and the figures are still reported.
-        let v = verdict(&here, None, &p);
+        let v = verdict(&here, None, &p, &[]);
         assert_eq!(v["state"], json!("open"));
         assert!(reasons(&v)[0].contains("drive --reference FILE"), "{v}");
         assert_eq!(v["phases"][1]["cpu_ms"], json!(10.0));
@@ -261,7 +419,7 @@ mod tests {
         // The reference recorded from this installation: measured.
         let same = dir.join("same.json");
         std::fs::write(&same, here.to_string()).expect("written");
-        let v = verdict(&here, Some(&same), &p);
+        let v = verdict(&here, Some(&same), &p, &[]);
         assert_eq!(v["state"], json!("measured"), "{v}");
         assert!(reasons(&v).is_empty());
 
@@ -271,38 +429,49 @@ mod tests {
         recorded["cpu"] = json!("D");
         recorded["logical_cpus"] = json!(4);
         std::fs::write(&other, recorded.to_string()).expect("written");
-        let v = verdict(&here, Some(&other), &p);
+        let v = verdict(&here, Some(&other), &p, &[]);
         assert_eq!(v["state"], json!("open"));
         assert!(reasons(&v)[0].ends_with("its cpu, logical_cpus differ"), "{v}");
 
         // A missing or unreadable record, a debug build, a peak not isolated, no mark at all.
-        let v = verdict(&here, Some(&dir.join("absent.json")), &p);
+        let v = verdict(&here, Some(&dir.join("absent.json")), &p, &[]);
         assert!(reasons(&v)[0].contains("absent.json"), "{v}");
         let garbled = dir.join("garbled.json");
         std::fs::write(&garbled, "not json").expect("written");
-        let v = verdict(&here, Some(&garbled), &p);
+        let v = verdict(&here, Some(&garbled), &p, &[]);
         assert!(reasons(&v)[0].contains("not an installation record"), "{v}");
         let mut debug = here.clone();
         debug["build"] = json!("debug");
         std::fs::write(&same, debug.to_string()).expect("written");
-        let v = verdict(&debug, Some(&same), &p);
+        let v = verdict(&debug, Some(&same), &p, &[]);
         assert_eq!(reasons(&v), ["a debug build measures the debug build, not the product"]);
         let lifetime = phases(&[json!({ "case": "blink_room", "steps": [
             step(1, marked("start", 10.0, 1, 1, false)),
             step(2, marked("transition", 20.0, 2, 3, true)),
         ]})]);
         std::fs::write(&same, here.to_string()).expect("written");
-        let v = verdict(&here, Some(&same), &lifetime);
+        let v = verdict(&here, Some(&same), &lifetime, &[]);
         assert_eq!(v["state"], json!("open"));
         assert!(reasons(&v)[0].starts_with("blink_room · transition: the peak could not"), "{v}");
-        let v = verdict(&here, Some(&same), &[]);
+        let v = verdict(&here, Some(&same), &[], &[]);
         assert_eq!(reasons(&v), ["no case of this run took a cost mark"]);
         // A field this machine could not read is never taken as equal.
         let mut unknown = here.clone();
         unknown["cpu"] = Value::Null;
         std::fs::write(&same, unknown.to_string()).expect("written");
-        let v = verdict(&unknown, Some(&same), &p);
+        let v = verdict(&unknown, Some(&same), &p, &[]);
         assert!(reasons(&v)[0].ends_with("its cpu differ"), "{v}");
+        // A profile that is not the driver's own, caches already warm, or a build running beside
+        // the measurement: each leaves it open, by name.
+        std::fs::write(&same, here.to_string()).expect("written");
+        let mut warm = here.clone();
+        warm["scratch_profile"] = json!(false);
+        warm["cache_state"] = json!("populated");
+        let v = verdict(&warm, None, &p, &["cargo".to_owned()]);
+        let said = reasons(&v);
+        assert!(said.contains(&"the run did not use an independent scratch profile".to_owned()));
+        assert!(said.iter().any(|r| r.contains("caches were \"populated\"")), "{said:?}");
+        assert!(said.contains(&"build or test jobs ran beside the measurement: cargo".to_owned()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

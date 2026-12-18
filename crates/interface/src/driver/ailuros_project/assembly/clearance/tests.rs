@@ -120,7 +120,10 @@ fn moving_j1_closes_the_right_gap_and_changing_only_the_opening_reopens_it() {
         [11_000_000, 5_000_000],
     )
     .expect("J1 moves");
-    assert_eq!(apply(&mut session, Edit::Sheet(moved)), vec![PCB.to_owned()]);
+    // Its three track starts move with it, as one edit of the board.
+    assert_eq!(moved.len(), 4, "J1's placement and its three track starts");
+    let moved = Edit::Batch(moved.into_iter().map(Edit::Sheet).collect());
+    assert_eq!(apply(&mut session, moved), vec![PCB.to_owned()]);
     let (right, x) = read_now(&session);
     assert!((x - 11.0).abs() <= NOMINAL_MM, "J1 at x = {x} mm");
     assert!((right + 0.5).abs() <= NOMINAL_MM, "{right}");

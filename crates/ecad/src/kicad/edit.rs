@@ -28,10 +28,11 @@ use crate::kicad::sheet::{
     LabelKind, PlacedSymbol, SheetFile, junction_node, label_node, quarter_turn, symbol_node,
     wire_node,
 };
-use crate::kicad::symbol::{SymbolDraft, SymbolLibrary, definition_node};
+use crate::kicad::symbol::{SymbolDraft, SymbolLibrary, copied_definition, definition_node};
 use crate::kicad::{Side, is_uuid, mdeg_to_deg, mm_to_nm, nm_to_mm};
 use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// Maximum edits in one staged change set.
 pub const MAX_EDITS: usize = 4096;
@@ -126,8 +127,10 @@ impl Target {
 /// A change this codec knows how to write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
-    /// Place a new symbol on a sheet. The `lib_id` must already have a definition
-    /// in the sheet's `lib_symbols`, and `uuid` must be fresh.
+    /// Place a new symbol on a sheet, and `uuid` must be fresh. A `lib_id` the sheet's
+    /// `lib_symbols` lacks is copied there from the project symbol library its nickname
+    /// names in `sym-lib-table`, as KiCad does on placement; the instance carries the
+    /// definition's `Footprint` as a hidden property.
     AddSymbol {
         /// `Nickname:Name` of the library symbol.
         lib_id: String,
@@ -248,6 +251,14 @@ pub enum Change {
     },
     /// Remove a track segment.
     RemoveSegment,
+    /// Move both ends of a track segment, keeping its identity, width, layer and net: what a
+    /// track start does when the part it leaves from moves.
+    MoveSegment {
+        /// New start point.
+        start: Point,
+        /// New end point.
+        end: Point,
+    },
     /// Add a via.
     AddVia {
         /// Centre.
@@ -291,6 +302,41 @@ pub enum Change {
     RegisterLibrary {
         /// Which of the two tables.
         kind: TableKind,
+    },
+    /// Keep a copy of another library's symbol in a project symbol library, addressed at the file
+    /// root: a part kept from a parts library lands where a sheet places it from. The copy is
+    /// renamed with its units, loses the identity of its source and names `footprint`
+    /// ([`crate::kicad::symbol::copied_definition`]). A library that already holds `name` refuses.
+    CopyLibrarySymbol {
+        /// The `(symbol ...)` text, as [`crate::kicad::symbol::definition_text`] reads it.
+        definition: String,
+        /// The name it takes in the project library.
+        name: String,
+        /// `Nickname:Name` of the footprint it names.
+        footprint: String,
+    },
+    /// Replace the kept copy `name` in a project symbol library with a newer release of it,
+    /// addressed at the file root: an accepted update of a kept part. Refused unless the library
+    /// still holds exactly `expected` (the copy as it was kept, written by [`crate::kicad::sexpr::write`]), so
+    /// a symbol changed in the library since is never written over.
+    ReplaceLibrarySymbol {
+        /// The `(symbol ...)` the library holds now, as written text.
+        expected: String,
+        /// The newer `(symbol ...)` text, as [`crate::kicad::symbol::definition_text`] reads it.
+        definition: String,
+        /// The name the copy keeps.
+        name: String,
+        /// `Nickname:Name` of the footprint it names.
+        footprint: String,
+    },
+    /// Replace a project library footprint with a newer release of it, addressed at the root of
+    /// its `.kicad_mod`: an accepted update of a kept part whose footprint bytes changed. Refused
+    /// unless the file still holds exactly `expected`; the new text keeps the file's name.
+    ReplaceLibraryFootprint {
+        /// The `.kicad_mod` text the file holds now.
+        expected: String,
+        /// The newer complete `.kicad_mod` text.
+        text: String,
     },
 }
 impl Change {
@@ -339,12 +385,16 @@ impl Change {
             Self::MoveFootprint { .. } => "move footprint",
             Self::AddSegment { .. } => "add segment",
             Self::RemoveSegment => "remove segment",
+            Self::MoveSegment { .. } => "move segment",
             Self::AddVia { .. } => "add via",
             Self::RemoveVia => "remove via",
             Self::SetPadNet { .. } => "set pad net",
             Self::AddLibrarySymbol { .. } => "author symbol",
             Self::AddLibraryFootprint { .. } => "author footprint",
             Self::RegisterLibrary { .. } => "register library nickname",
+            Self::CopyLibrarySymbol { .. } => "copy library symbol",
+            Self::ReplaceLibrarySymbol { .. } => "replace library symbol",
+            Self::ReplaceLibraryFootprint { .. } => "replace library footprint",
         }
     }
 
@@ -356,6 +406,7 @@ impl Change {
             Self::AddLibrarySymbol { .. }
                 | Self::AddLibraryFootprint { .. }
                 | Self::RegisterLibrary { .. }
+                | Self::CopyLibrarySymbol { .. }
         )
     }
 }
@@ -432,6 +483,7 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
             "move footprint",
             "add segment",
             "remove segment",
+            "move segment",
             "add via",
             "remove via",
             "set pad net",
@@ -611,6 +663,8 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
         };
         let source = &opened;
         let mut rewrites = Vec::new();
+        // Definitions this group copies into the sheet's `lib_symbols`, once each.
+        let mut embedded: BTreeMap<String, Node> = BTreeMap::new();
         for edit in group {
             if is_new && matches!(edit.change, Change::AddLibraryFootprint { .. }) {
                 continue;
@@ -626,7 +680,23 @@ pub fn apply(files: &mut BTreeMap<String, Source>, edits: &[Edit]) -> Result<Sta
                     ));
                 }
             }
-            rewrites.extend(plan(source, edit)?);
+            if let Change::AddSymbol { lib_id, .. } = &edit.change
+                && definition(source, lib_id).is_none()
+                && !embedded.contains_key(lib_id)
+            {
+                let node = library_definition(files, lib_id).map_err(|why| {
+                    format!("{name}: lib_symbols has no definition for {lib_id:?}, and {why}")
+                })?;
+                let block = source.child_named(0, "lib_symbols").ok_or_else(|| {
+                    format!("{name}: the sheet has no lib_symbols block to carry {lib_id:?}")
+                })?;
+                rewrites.push(Rewrite::Append {
+                    parent: block,
+                    node: node.clone(),
+                });
+                embedded.insert(lib_id.clone(), node);
+            }
+            rewrites.extend(plan(source, edit, &embedded)?);
         }
         let mut candidate = source.clone();
         candidate.rewrite(&rewrites)?;
@@ -1211,8 +1281,113 @@ fn known_inside(kind: &str, parent: &str, construct: &str) -> bool {
     known(parent, construct) || known(kind, construct)
 }
 
+/// The definition of `lib_id` the sheet's `lib_symbols` carries.
+fn definition<'a>(source: &'a Source, lib_id: &str) -> Option<&'a Node> {
+    let block = source.child_named(0, "lib_symbols")?;
+    source
+        .children_named(block, "symbol")
+        .into_iter()
+        .filter_map(|index| source.node(index))
+        .find(|node| node.text(1) == Some(lib_id))
+}
+
+/// The definition `lib_id` (`Nickname:Name`) names in the project's own symbol library, found
+/// through `sym-lib-table`, as a sheet's `lib_symbols` carries it: named `Nickname:Name` and
+/// without the library's identity. A derived symbol is refused: KiCad flattens it on placement,
+/// and this codec does not.
+fn library_definition(files: &BTreeMap<String, Source>, lib_id: &str) -> Result<Node> {
+    let (nickname, name) = lib_id
+        .split_once(':')
+        .filter(|(nickname, name)| !nickname.is_empty() && !name.is_empty())
+        .ok_or_else(|| format!("{lib_id:?} is not Nickname:Name"))?;
+    let table = files
+        .get(TableKind::Symbol.file())
+        .ok_or("the project has no sym-lib-table to find it in")?;
+    let table = LibraryTable::parse(table.file(), table.bytes())?;
+    let entry = table
+        .entry(nickname)
+        .ok_or_else(|| format!("sym-lib-table names no library {nickname:?}"))?;
+    let path = table.resolve(entry, Path::new(""))?;
+    let file = path
+        .to_str()
+        .ok_or_else(|| format!("the {nickname} library path is not UTF-8"))?;
+    let file = file.trim_start_matches("./");
+    let library = files.get(file).ok_or_else(|| {
+        format!(
+            "{file}, where sym-lib-table puts {nickname}, is not open in the project; accept the \
+             library edit that writes it first"
+        )
+    })?;
+    let found = library
+        .find(&["kicad_symbol_lib", "symbol"])
+        .into_iter()
+        .filter_map(|index| library.node(index))
+        .find(|node| node.text(1) == Some(name))
+        .ok_or_else(|| format!("{file} holds no symbol {name:?}"))?;
+    if found.child("extends").is_some() {
+        return Err(format!(
+            "{file}: {name} derives from another symbol, which KiCad flattens on placement and \
+             this codec does not"
+        ));
+    }
+    let mut items: Vec<Node> = found
+        .items()
+        .iter()
+        .filter(|node| node.head() != Some("uuid"))
+        .cloned()
+        .collect();
+    items[1] = Node::Atom(Atom::string(lib_id));
+    Ok(Node::List(items))
+}
+
+/// The footprint a definition names, when it names one.
+fn footprint_of(definition: &Node) -> Option<String> {
+    definition
+        .children("property")
+        .find(|p| p.text(1) == Some("Footprint"))
+        .and_then(|p| p.text(2))
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .map(str::to_owned)
+}
+
+/// The sheets whose `lib_symbols` carries a definition of one of `lib_ids` that differs from the
+/// one the project's own library now holds, as `(sheet, lib_id)`: each is an "update from
+/// library" pending. A sheet keeps its embedded copy until that update, as KiCad does; a lib_id
+/// the library does not hold is not listed. Files that do not parse are left out.
+pub fn differing_definitions(
+    files: &BTreeMap<String, Vec<u8>>,
+    lib_ids: &[String],
+) -> Vec<(String, String)> {
+    let sources: BTreeMap<String, Source> = files
+        .iter()
+        .filter(|(name, _)| {
+            name.ends_with(".kicad_sch")
+                || name.ends_with(".kicad_sym")
+                || name.as_str() == TableKind::Symbol.file()
+        })
+        .filter_map(|(name, bytes)| Some((name.clone(), Source::parse(name, bytes).ok()?)))
+        .collect();
+    let mut out = Vec::new();
+    for lib_id in lib_ids {
+        let Ok(library) = library_definition(&sources, lib_id) else {
+            continue;
+        };
+        let library = write(&library);
+        for (name, source) in &sources {
+            if name.ends_with(".kicad_sch")
+                && let Some(embedded) = definition(source, lib_id)
+                && write(embedded) != library
+            {
+                out.push((name.clone(), lib_id.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// Turn one edit into the byte rewrites that express it.
-fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
+fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Result<Vec<Rewrite>> {
     let at = |index: usize| source.where_is(index);
     let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
     let index = locate(source, &edit.target)?;
@@ -1304,6 +1479,22 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
                 with: Node::List(next),
             }])
         }
+        (Change::MoveSegment { start, end }, Some(node)) => {
+            if source.node(node).and_then(Node::head) != Some("segment") {
+                return Err(format!("{}: move segment addresses a track segment", at(node)));
+            }
+            let mut ops = Vec::new();
+            for (head, point) in [("start", start), ("end", end)] {
+                let child = source
+                    .child_named(node, head)
+                    .ok_or_else(|| format!("{}: segment has no ({head} ...)", at(node)))?;
+                ops.push(Rewrite::Replace {
+                    node: child,
+                    with: Node::list(head, vec![num(point[0]), num(point[1])]),
+                });
+            }
+            Ok(ops)
+        }
         (Change::SetPadNet { net }, Some(node)) => {
             let replacement = Node::list("net", vec![Node::Atom(Atom::string(net.clone()))]);
             match source.child_named(node, "net") {
@@ -1353,34 +1544,36 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
             }
             // The definition has to be present, or the placement would have no
             // pin anchors and the partition would silently lose its terminals.
-            let defined = source
-                .child_named(0, "lib_symbols")
-                .map(|block| {
-                    source
-                        .children_named(block, "symbol")
-                        .into_iter()
-                        .any(|index| {
-                            source.node(index).and_then(|n| n.text(1)) == Some(lib_id.as_str())
-                        })
-                })
-                .unwrap_or(false);
-            if !defined {
+            let Some(defined) = definition(source, lib_id).or_else(|| embedded.get(lib_id)) else {
                 return Err(format!(
                     "{}: lib_symbols has no definition for {lib_id:?}; placing it would leave the terminals unresolvable",
                     source.file()
                 ));
-            }
+            };
+            let footprint = footprint_of(defined);
+            // A split symbol places each of its units under one reference: a second placement
+            // of a reference is allowed only as another unit of the same symbol.
+            let unit_text = unit.to_string();
             if source
-                .find(&["kicad_sch", "symbol", "property"])
+                .find(&["kicad_sch", "symbol"])
                 .into_iter()
-                .any(|index| {
-                    let node = source.node(index);
-                    node.and_then(|n| n.text(1)) == Some("Reference")
-                        && node.and_then(|n| n.text(2)) == Some(reference.as_str())
+                .filter_map(|index| source.node(index))
+                .filter(|node| {
+                    node.children("property").any(|p| {
+                        p.text(1) == Some("Reference") && p.text(2) == Some(reference.as_str())
+                    })
+                })
+                .any(|node| {
+                    node.child("lib_id").and_then(|n| n.text(1)) != Some(lib_id.as_str())
+                        || node
+                            .child("unit")
+                            .and_then(|n| n.text(1))
+                            .unwrap_or("1")
+                            == unit_text
                 })
             {
                 return Err(format!(
-                    "{}: reference designator {reference:?} is already placed; a new symbol with a reused label cannot inherit the old one",
+                    "{}: reference designator {reference:?} is already placed; a new symbol with a reused label cannot inherit the old one, and a further unit of a split symbol must be another unit of the same symbol",
                     source.file()
                 ));
             }
@@ -1395,6 +1588,7 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
                     at: *anchor,
                     rotation_mdeg: turn,
                     unit: *unit,
+                    footprint,
                     uuid: uuid.clone(),
                     project,
                     path,
@@ -1585,6 +1779,120 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
                 node: definition_node(draft, Some(uuid)),
             }])
         }
+        (
+            Change::CopyLibrarySymbol {
+                definition,
+                name,
+                footprint,
+            },
+            None,
+        ) => {
+            if source.kind() != "kicad_symbol_lib" {
+                return Err(format!(
+                    "{}: a symbol is kept in a .kicad_sym library, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            let library = SymbolLibrary::parse(source.file(), source.bytes())?;
+            if !library.writable() {
+                return Err(format!(
+                    "{}: library version {} is newer than this codec; it stays read-only",
+                    source.file(),
+                    library.version()
+                ));
+            }
+            if library.symbols().iter().any(|s| s.name == *name) {
+                return Err(format!(
+                    "{}: already holds a symbol {name:?}; a kept copy needs a name of its own",
+                    source.file()
+                ));
+            }
+            Ok(vec![Rewrite::Append {
+                parent: 0,
+                node: copied_definition(definition, name, footprint)?,
+            }])
+        }
+        (
+            Change::ReplaceLibrarySymbol {
+                expected,
+                definition,
+                name,
+                footprint,
+            },
+            None,
+        ) => {
+            if source.kind() != "kicad_symbol_lib" {
+                return Err(format!(
+                    "{}: a kept symbol is replaced in a .kicad_sym library, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            let library = SymbolLibrary::parse(source.file(), source.bytes())?;
+            if !library.writable() {
+                return Err(format!(
+                    "{}: library version {} is newer than this codec; it stays read-only",
+                    source.file(),
+                    library.version()
+                ));
+            }
+            let index = source
+                .children_named(0, "symbol")
+                .into_iter()
+                .find(|&index| source.node(index).and_then(|n| n.text(1)) == Some(name.as_str()))
+                .ok_or_else(|| {
+                    format!("{}: holds no kept symbol {name:?} to update", source.file())
+                })?;
+            let held = source.node(index).map(write).unwrap_or_default();
+            if held != *expected {
+                return Err(format!(
+                    "{}: symbol {name:?} was changed in the library since it was kept; the update \
+                     would write over that change, so it is refused",
+                    source.file()
+                ));
+            }
+            Ok(vec![Rewrite::Replace {
+                node: index,
+                with: copied_definition(definition, name, footprint)?,
+            }])
+        }
+        (Change::ReplaceLibraryFootprint { expected, text }, None) => {
+            if source.kind() != "footprint" {
+                return Err(format!(
+                    "{}: a library footprint is replaced in its .kicad_mod, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            if source.bytes() != expected.as_bytes() {
+                return Err(format!(
+                    "{}: the footprint was changed since it was kept; the update would write over \
+                     that change, so it is refused",
+                    source.file()
+                ));
+            }
+            let held = FootprintFile::parse(source.file(), source.bytes())?;
+            let newer = FootprintFile::parse(source.file(), text.as_bytes())?;
+            if newer.footprint().name != held.footprint().name {
+                return Err(format!(
+                    "{}: the newer footprint is named {:?}, and KiCad finds this one as {:?}",
+                    source.file(),
+                    newer.footprint().name,
+                    held.footprint().name
+                ));
+            }
+            if !newer.writable() {
+                return Err(format!(
+                    "{}: the newer footprint declares a version newer than this codec",
+                    source.file()
+                ));
+            }
+            Ok(vec![Rewrite::Replace {
+                node: 0,
+                with: newer.source().root().clone(),
+            }])
+        }
         (Change::AddLibraryFootprint { .. }, None) => Err(format!(
             "{}: this footprint already exists; writing over it would change its identity, so a new \
              footprint needs a name of its own",
@@ -1631,7 +1939,10 @@ fn plan(source: &Source, edit: &Edit) -> Result<Vec<Rewrite>> {
         (
             change @ (Change::AddLibrarySymbol { .. }
             | Change::AddLibraryFootprint { .. }
-            | Change::RegisterLibrary { .. }),
+            | Change::RegisterLibrary { .. }
+            | Change::CopyLibrarySymbol { .. }
+            | Change::ReplaceLibrarySymbol { .. }
+            | Change::ReplaceLibraryFootprint { .. }),
             Some(node),
         ) => Err(format!(
             "{}: {} addresses the file root, not one object in it",
@@ -2289,11 +2600,14 @@ fn created(name: &str, group: &[&Edit]) -> Result<Source> {
         return Err(refuse("nothing would create it"));
     };
     match &first.change {
-        Change::AddLibrarySymbol { .. } => {
+        Change::AddLibrarySymbol { .. } | Change::CopyLibrarySymbol { .. } => {
             if !name.ends_with(".kicad_sym")
-                || !group
-                    .iter()
-                    .all(|e| matches!(e.change, Change::AddLibrarySymbol { .. }))
+                || !group.iter().all(|e| {
+                    matches!(
+                        e.change,
+                        Change::AddLibrarySymbol { .. } | Change::CopyLibrarySymbol { .. }
+                    )
+                })
             {
                 return Err(refuse("only symbols may create a .kicad_sym library"));
             }
@@ -2479,34 +2793,50 @@ fn verify(
                     format!("{key}: symbol {:?} lost its identity on reopen", draft.name),
                 );
             }
-            let found: Vec<(&str, &str, &str, Point, i32, i64)> = symbol
+            // Pins in file order, which is unit by unit, each with its unit, its stacking flag
+            // and its alternates.
+            type Read<'a> = (u32, &'a str, &'a str, &'a str, Point, i32, i64, bool, Vec<String>);
+            let found: Vec<Read<'_>> = symbol
                 .pins
                 .iter()
                 .map(|p| {
                     (
+                        p.unit,
                         p.number.as_str(),
                         p.name.as_str(),
                         p.electrical.name(),
                         p.at,
                         p.orientation_mdeg,
                         p.length,
+                        p.hidden,
+                        p.alternates
+                            .iter()
+                            .map(|(n, k)| format!("{n} {}", k.name()))
+                            .collect(),
                     )
                 })
                 .collect();
-            let wanted: Vec<(&str, &str, &str, Point, i32, i64)> = draft
+            let mut wanted: Vec<Read<'_>> = draft
                 .pins
                 .iter()
                 .map(|p| {
                     (
+                        u32::from(p.unit.max(1)),
                         p.number.as_str(),
                         p.name.as_str(),
                         p.electrical.name(),
                         p.at,
                         p.orientation_mdeg.rem_euclid(360_000),
                         p.length,
+                        p.hidden,
+                        p.alternates
+                            .iter()
+                            .map(|(n, k)| format!("{n} {}", k.name()))
+                            .collect(),
                     )
                 })
                 .collect();
+            wanted.sort_by_key(|pin| pin.0);
             if found != wanted {
                 note(
                     mismatches,
@@ -2526,6 +2856,68 @@ fn verify(
                         ),
                     );
                 }
+            }
+        }
+        Change::CopyLibrarySymbol {
+            definition,
+            name,
+            footprint,
+        } => {
+            let library = SymbolLibrary::parse(source.file(), source.bytes())?;
+            let Some(symbol) = library.symbols().iter().find(|s| s.name == *name) else {
+                note(
+                    mismatches,
+                    format!("{key}: symbol {name:?} is missing after reopen"),
+                );
+                return Ok(());
+            };
+            if symbol.property("Footprint").map(|p| p.value.as_str()) != Some(footprint.as_str()) {
+                note(
+                    mismatches,
+                    format!("{key}: symbol {name:?} does not name {footprint:?} after reopen"),
+                );
+            }
+            // The copy keeps every pin of the definition it was made from.
+            fn pins(node: &Node) -> usize {
+                usize::from(node.head() == Some("pin"))
+                    + node.items().iter().map(pins).sum::<usize>()
+            }
+            let wanted = Source::parse("copied symbol", definition.as_bytes())
+                .map(|s| pins(s.root()))?;
+            if symbol.pins.len() != wanted {
+                note(
+                    mismatches,
+                    format!("{key}: the pins of {name:?} differ after reopen"),
+                );
+            }
+        }
+        Change::ReplaceLibrarySymbol {
+            definition,
+            name,
+            footprint,
+            ..
+        } => {
+            let wanted = copied_definition(definition, name, footprint).map(|n| write(&n))?;
+            let held = source
+                .children_named(0, "symbol")
+                .into_iter()
+                .filter_map(|index| source.node(index))
+                .find(|node| node.text(1) == Some(name.as_str()))
+                .map(write);
+            if held.as_deref() != Some(wanted.as_str()) {
+                note(
+                    mismatches,
+                    format!("{key}: symbol {name:?} is not the newer release after reopen"),
+                );
+            }
+        }
+        Change::ReplaceLibraryFootprint { text, .. } => {
+            let wanted = Source::parse(source.file(), text.as_bytes()).map(|s| write(s.root()))?;
+            if write(source.root()) != wanted {
+                note(
+                    mismatches,
+                    format!("{key}: the footprint is not the newer release after reopen"),
+                );
             }
         }
         Change::AddLibraryFootprint { text } => {
@@ -2550,6 +2942,20 @@ fn verify(
                         entry.name,
                         entry.uri
                     ),
+                );
+            }
+        }
+        Change::MoveSegment { start, end } => {
+            let Ok(Some(index)) = locate(source, &edit.target) else {
+                note(mismatches, format!("{key}: segment missing after reopen"));
+                return Ok(());
+            };
+            let found_start = crate::kicad::symbol::read_xy(source, index, "start")?;
+            let found_end = crate::kicad::symbol::read_xy(source, index, "end")?;
+            if found_start != *start || found_end != *end {
+                note(
+                    mismatches,
+                    format!("{key}: segment endpoints differ after reopen"),
                 );
             }
         }

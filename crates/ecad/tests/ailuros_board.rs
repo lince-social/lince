@@ -946,3 +946,62 @@ fn a_circular_anchor_is_modelled_as_a_disc_and_an_unread_one_over_states() {
         );
     }
 }
+
+/// A track start moves with its part (Divider, "Move J1 to (11, 5) and move its three track starts
+/// with it"): `MoveSegment` rewrites both ends of one segment and keeps its identity, width, layer
+/// and net, the reopened board says so, and a target that is not a segment is refused by name.
+#[test]
+fn a_moved_segment_keeps_its_identity_width_layer_and_net() {
+    use lince_ecad::kicad::board::BoardFile;
+    use lince_ecad::kicad::edit::{self, Change, Edit, Target};
+    use lince_ecad::kicad::sexpr::Source;
+
+    const VIN: &str = "9a510d2b-744a-40a6-aaeb-000000000150";
+    let original = reference_board();
+    let board = BoardFile::parse("divider.kicad_pcb", &original).expect("the reference board");
+    let before = board
+        .segments()
+        .iter()
+        .find(|s| s.uuid == VIN)
+        .expect("the VIN track")
+        .clone();
+    assert_eq!((before.start, before.end), ([10_000_000, 5_000_000], [21_000_000, 5_000_000]));
+
+    let mut files = std::collections::BTreeMap::from([(
+        "divider.kicad_pcb".to_string(),
+        Source::parse("divider.kicad_pcb", &original).expect("source"),
+    )]);
+    let moved = |target: Target| Edit {
+        file: "divider.kicad_pcb".into(),
+        target,
+        change: Change::MoveSegment {
+            start: [11_000_000, 5_000_000],
+            end: [21_000_000, 5_000_000],
+        },
+    };
+    let staged = edit::apply(
+        &mut files,
+        &[moved(Target::Segment {
+            uuid: VIN.to_owned(),
+        })],
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let after = BoardFile::parse("divider.kicad_pcb", &staged.bytes["divider.kicad_pcb"])
+        .expect("the moved board");
+    let track = after
+        .segments()
+        .iter()
+        .find(|s| s.uuid == VIN)
+        .expect("the same track, by its identity");
+    assert_eq!((track.start, track.end), ([11_000_000, 5_000_000], [21_000_000, 5_000_000]));
+    assert_eq!(
+        (track.width, &track.layer, &track.net),
+        (before.width, &before.layer, &before.net)
+    );
+    assert_eq!(after.segments().len(), board.segments().len());
+
+    let j1 = placement_uuid(&board, "J1");
+    let refused = edit::apply(&mut files, &[moved(Target::Placement { uuid: j1 })])
+        .expect_err("a placement is not a segment");
+    assert!(refused.contains("move segment addresses a track segment"), "{refused}");
+}

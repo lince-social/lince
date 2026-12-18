@@ -21,10 +21,14 @@
 //! | [`connectors`] | Connectors (02): `Define connector` and `Try replacement` at the selected occurrence, its mating frame, contacts and limits as one guarded edit of `assembly/connectors.json` |
 //! | [`circuit`] | The Circuit (10): the session's sheet graph and bench graph, bound from its staged sources and compared by terminal identity |
 //! | [`bench`] | The workbench: a flat overhead view and a 3D view at physical scale sharing one selection, with a typed equivalent for every drag |
+//! | [`board`] | The board editor (11): a board added from the sheet, both faces, a net routed across layers, the cross-section and a pad's sheet pin |
 //! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
 //! | [`part`] | The part editor (04): a new part's ordered features previewed with their failed constraints and dependent mounts, accepted as one guarded edit |
 //! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
 //! | [`structure`] | Project structure (01): the root sheets, sub-sheets and boards of the open revision, read from its staged sources |
+//! | [`inventory`] | The authoring-path inventory (01): every path from the Store, the Laboratory and Karma into the model, solver, firmware and export owners, at the level a bundled case proves |
+//! | [`requirements`] | Requirements (01): each with its unit, conditions, tolerance, verification method and evidence, traced both ways, its unknowns and conflicts read before a build is accepted |
+//! | [`karma`] | The Karma Castle's way in (01): New Ailuros project and Open .ailuros, offered beside Karma |
 //! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
 //! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
 //! | [`members`] | `Edit in IDE`: the selected source opened as an IDE tab with no file grant, its saves staged in the session, the tab following the one selection |
@@ -55,13 +59,16 @@
 //! see `Continuing work` and press `Stop` (or `Pause` for the room).
 
 mod bench;
+mod board;
 mod circuit;
 mod connectors;
 mod detail;
 mod devices;
 mod firmware;
 mod inspector;
+mod inventory;
 mod jobs;
+pub(crate) mod karma;
 mod lamps;
 mod library;
 mod members;
@@ -69,6 +76,7 @@ pub(crate) mod opening;
 mod part;
 mod placements;
 mod project;
+mod requirements;
 mod sheet;
 mod status;
 mod structure;
@@ -533,6 +541,9 @@ pub(crate) struct Sessions {
     /// The writer fault a driven case armed for the next `Save revision`, outside the edit path:
     /// the save it stops writes nothing to the destination ([`arm`]).
     interrupt: Cell<Option<Interrupt>>,
+    /// What the next Castle placed from another entry does first ([`place_from`]): taken by the
+    /// first view that opens with nothing to reopen.
+    arriving: Cell<Option<Arrival>>,
     /// Moves each time a session opens here, so every view's `Join` buttons list it.
     listed: Signal<u64>,
     /// For a `.ailuros` granted to a code editor or an IDE and offered here first: what opens it
@@ -822,6 +833,7 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         asking: RefCell::default(),
         listening: Cell::new(false),
         interrupt: Cell::new(None),
+        arriving: Cell::new(None),
         listed,
         as_text: RefCell::default(),
         rows: RefCell::default(),
@@ -1572,11 +1584,70 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         open_granted(w, item, &place, &name);
     }
     let caption = title.to_owned();
+    let arrived = castle.clone();
     w.add_item(
         item,
         title,
         Rc::new(move |w, _, root| controls(w, item, root, &caption, &castle)),
     );
+    // A Castle placed from another entry does what that entry offered, once: a view reopening
+    // its own archive or an inert gallery copy never takes it.
+    if kept.source.is_none()
+        && !w.is_inert(item)
+        && let Some(arrival) = sessions(w).arriving.take()
+    {
+        arrive(w, &arrived, arrival);
+    }
+}
+
+/// What a Castle placed from another entry does first: the entry's offer, as the Castle's own
+/// `New project` and `Open` would do it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Arrival {
+    /// A blank project: one empty, valid sheet, no example part.
+    Blank,
+    /// The picker, asked for an existing `.ailuros` to open through a read grant.
+    Open,
+}
+
+/// Places one Ailuros Project that then does `arrival` ([`arrive`]): how another entry, such as
+/// the Laboratory, offers a blank project and opening an existing one.
+pub(crate) fn place_from(w: &mut World, arrival: Arrival) {
+    let sessions = sessions(w);
+    sessions.arriving.set(Some(arrival));
+    if !crate::store::add_item(w, ENTRY.kind) {
+        sessions.arriving.set(None);
+        w.notices
+            .push(Arc::from("The Ailuros Project could not be placed here."));
+    }
+}
+
+/// The Laboratory's `New Ailuros project`.
+pub(crate) fn place_blank(w: &mut World) {
+    place_from(w, Arrival::Blank);
+}
+
+/// The Laboratory's `Open .ailuros`.
+pub(crate) fn place_to_open(w: &mut World) {
+    place_from(w, Arrival::Open);
+}
+
+/// The two offers on one line of `parent`, for an entry that places Ailuros Project.
+pub(crate) fn offers(w: &mut World, parent: NodeIdx) {
+    let line = look::wrap_row(w, parent);
+    look::button(w, line, "New Ailuros project", place_blank);
+    look::button(w, line, "Open .ailuros", place_to_open);
+}
+
+/// Does `arrival` in `view`, the Castle just placed for it.
+fn arrive(w: &mut World, view: &Rc<Castle>, arrival: Arrival) {
+    match arrival {
+        Arrival::Blank => start(w, view, "", Seed::Sheet),
+        Arrival::Open => {
+            view.say(w, "Choose the .ailuros to open. It is read through the grant you give.");
+            pick(w, view.item, Ask::OpenProject);
+        }
+    }
 }
 
 fn controls(w: &mut World, item: ItemId, root: NodeIdx, caption: &str, view: &Rc<Castle>) {
@@ -1901,8 +1972,10 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 connectors::controls(w, column, &built);
                 bench::controls(w, column, &built);
                 library::controls(w, column, &built);
+                board::controls(w, column, &built);
                 part::controls(w, column, &built);
                 units::controls(w, column, &built);
+                requirements::controls(w, column, &built);
                 firmware::controls(w, column, &built);
                 members::controls(w, column, &built);
             } else {
@@ -2357,6 +2430,7 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             _ => {
                 let section = project::contents(w, parent, &built);
                 structure::status(w, section, &built);
+                inventory::status(w, section, &built);
                 section
             }
         },

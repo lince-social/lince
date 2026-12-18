@@ -9,7 +9,6 @@
 use lince_ailuros_package::Limits;
 use lince_ailuros_package::manifest::Role;
 use lince_ailuros_package::read::Archive;
-use lince_ailuros_project::Error;
 use lince_ailuros_project::parts;
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
 use lince_ecad::catalogue::{ArtifactKind, Catalogue, Fork, Package, fixture};
@@ -60,12 +59,11 @@ fn apply(session: &mut Session, edit: Edit) {
     session.apply(preview).expect("it applies");
 }
 
+/// Why the session refuses `edit`, whichever error names it.
 fn refusal(session: &Session, edit: Edit) -> String {
     match session.preview(&edit) {
-        Err(Error::Refused(why)) => why,
-        Err(Error::Unsupported { what, reason }) => format!("{what}: {reason}"),
-        Err(Error::Package(why)) => why,
-        other => panic!("expected a refusal, got {other:?}"),
+        Err(why) => why.to_string(),
+        Ok(_) => panic!("expected a refusal"),
     }
 }
 

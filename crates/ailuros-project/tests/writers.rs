@@ -428,6 +428,23 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 });
                 Edit::Batch(edits)
             }
+            // A requirement attached through its own change, written by this crate.
+            ("requirement-set", FamilyWriter::Native("requirement")) => {
+                Edit::Requirement(lince_ailuros_project::requirements::Change::Add(
+                    lince_ailuros_project::requirements::Requirement {
+                        id: "R1".to_owned(),
+                        statement: "The divider output stays near half the supply".to_owned(),
+                        quantity: "output voltage".to_owned(),
+                        unit: "V".to_owned(),
+                        bound: lince_ailuros_project::requirements::Bound::parse("2.5 ± 0.1")
+                            .expect("a bound"),
+                        conditions: Vec::new(),
+                        method: lince_ailuros_project::acceptance::Method::Test,
+                        evidence: Vec::new(),
+                        traces: Vec::new(),
+                    },
+                ))
+            }
             (id, writer) => panic!("{id} answers an unexpected writer {writer:?}"),
         };
         let sources = apply(&mut session, &edit);
@@ -440,8 +457,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        18,
-        "eighteen families have a writer: {written:?}"
+        19,
+        "nineteen families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

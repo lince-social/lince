@@ -34,6 +34,8 @@ workspace = true
 # The tests resolve `ailuros.behavior/1` model descriptors that model selections refer to.
 lince-mixed-signal = { path = "../mixed-signal" }
 tempfile = "=3.27.0"
+# The kept-part tests build the catalogue fixture, which is async.
+tokio.workspace = true
 # Reads a written archive's manifest without the package reader, so a test's expected revision
 # and entry are not asked of the code under test.
 zip.workspace = true

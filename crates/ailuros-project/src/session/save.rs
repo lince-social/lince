@@ -164,6 +164,9 @@ pub struct Handoff {
     pub blocked: Vec<Blocked>,
     /// Every required operation, checked against its original criteria.
     pub operations: Vec<OperationCheck>,
+    /// The requirements' unknowns and conflicts, shown before the build is accepted. A build
+    /// with a conflict is not accepted ([`crate::requirements::Review::accepts`]).
+    pub requirements: crate::requirements::Review,
     /// Always false. A snapshot, a result, a rollback, a restored session or a shared file cannot
     /// activate a device; explicit installation, enrollment and physical activation have their own
     /// authorization and evidence.
@@ -508,6 +511,7 @@ impl Session {
             notices: shared.notices,
             blocked,
             operations,
+            requirements: self.requirement_review()?,
             live_authority: false,
         })
     }

@@ -96,6 +96,7 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     let read = Service {
         earlier: Vec::new(),
         wear: vec![hours("PD-1", 150, 125), hours("PD-1", 190, 310)],
+        ratings: Vec::new(),
     };
     apply_all(
         &mut doc,
@@ -141,6 +142,7 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
             Service {
                 earlier: vec![interval("PD-1", 50, Some(120))],
                 wear: Vec::new(),
+                ratings: Vec::new(),
             },
         )],
     );
@@ -154,10 +156,12 @@ fn a_unit_stands_in_one_place_and_keeps_its_history_when_moved() {
     let moved_a = Service {
         earlier: vec![calibrated.ended(200)],
         wear: read.wear.clone(),
+        ratings: Vec::new(),
     };
     let moved_b = Service {
         earlier: vec![interval("PD-2", 100, Some(200))],
         wear: Vec::new(),
+        ratings: Vec::new(),
     };
     let ops = [
         install(a, Some(calibrated.clone()), None),
@@ -214,6 +218,7 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
                 Service {
                     earlier: vec![earlier],
                     wear: Vec::new(),
+                    ratings: Vec::new(),
                 },
             )],
         );
@@ -233,6 +238,7 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
                 Service {
                     earlier: Vec::new(),
                     wear,
+                    ratings: Vec::new(),
                 },
             )],
         );
@@ -249,6 +255,7 @@ fn history_must_be_in_order_and_wear_read_while_installed() {
             Service {
                 earlier: Vec::new(),
                 wear: vec![hours("PD-1", 50, 1)],
+                ratings: Vec::new(),
             },
         )],
     )

@@ -1373,6 +1373,7 @@ pub fn run_on(
                     crate::driver::experiment::worker::install_confining_shim(&mut c.w, shim);
                 }
                 crate::carry::install(&mut c.w, content_carry_grants);
+                crate::driver::ailuros_project::karma::install(&mut c.w);
                 crate::desktop::install(
                     &mut c.w,
                     desktop_settings,

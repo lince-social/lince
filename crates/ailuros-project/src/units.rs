@@ -1,5 +1,5 @@
 //! Serialized physical units at placements (01): fitting, moving, removing and calibrating a
-//! unit and recording its wear, each answered as the scene ops of one
+//! unit and recording its wear and its measured ratings, each answered as the scene ops of one
 //! [`crate::session::Edit::Scene`].
 //!
 //! **Three things stay apart.** A design revision is a definition every copy shares; a placement
@@ -14,9 +14,14 @@
 //! its history. The document refuses any edit that would install a unit in two places at once
 //! ([`lince_scene::doc::mount`]), and these commands say why before it gets there.
 //!
+//! **A measured rating belongs to the unit, not the design.** What one physical unit measured
+//! (its resistance, its forward voltage) is kept with the serial and the source it was read
+//! with, beside its wear, so two units of one design keep their own values ([`record_rating`],
+//! read back by [`ratings_of`] for 09).
+//!
 //! Instants are the caller's count, from 1: the interface passes Unix seconds.
 
-use lince_scene::doc::mount::{Installation, Service, Wear};
+use lince_scene::doc::mount::{Installation, RatingReading, Service, Wear};
 use lince_scene::doc::{Decimal, DocOp, Document, Pose};
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
@@ -176,8 +181,104 @@ pub fn record_wear(
     }])
 }
 
+/// One measured rating of a physical unit, as 09 reads it: where and when it was taken, what was
+/// measured, the exact value, its unit symbol and what it was measured with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rating {
+    /// The serial of the unit measured.
+    pub serial: String,
+    /// The placement the unit stood at when it was measured.
+    pub slot: SlotId,
+    /// The instant it was measured.
+    pub at: u64,
+    /// What was measured: `resistance`, `forward voltage`.
+    pub quantity: String,
+    /// The measured value, exact as typed.
+    pub value: Decimal,
+    /// The unit symbol of the value: `Ω`, `V`.
+    pub symbol: String,
+    /// The instrument, fixture or report it was read from.
+    pub source: String,
+}
+
+/// The op that records a measured rating of the unit installed at `slot`, taken at instant `at`
+/// with `source`: `quantity` read `value` in `symbol`. A rating may be negative (a temperature
+/// coefficient); it must name what was measured, its symbol and its source, fall inside the
+/// unit's current interval there and not precede the last rating kept there.
+pub fn record_rating(
+    doc: &Document,
+    slot: SlotId,
+    quantity: &str,
+    value: Decimal,
+    symbol: &str,
+    source: &str,
+    at: u64,
+) -> Result<Vec<DocOp>, Error> {
+    let (quantity, symbol, source) = (quantity.trim(), symbol.trim(), source.trim());
+    if quantity.is_empty() || symbol.is_empty() || source.is_empty() {
+        return Err(Error::Refused(
+            "a measured rating names what was measured, the symbol of its unit and what it was \
+             measured with"
+                .to_owned(),
+        ));
+    }
+    let here = placement(doc, slot)?;
+    let Some(now) = here.installed() else {
+        return Err(Error::Refused(
+            "no physical unit is installed at this placement now, so no rating can be measured \
+             here"
+                .to_owned(),
+        ));
+    };
+    if at < now.from {
+        return Err(Error::Refused(format!(
+            "{} was installed here at {}; a rating at {at} was measured before it arrived",
+            now.unit, now.from
+        )));
+    }
+    if let Some(last) = here.service.ratings.last()
+        && at < last.at
+    {
+        return Err(Error::Refused(format!(
+            "ratings are kept in order and the last one here was measured at {}; {at} is earlier",
+            last.at
+        )));
+    }
+    let mut kept = here.service.clone();
+    kept.ratings.push(RatingReading {
+        unit: now.unit.clone(),
+        at,
+        quantity: Text::from(quantity),
+        value,
+        symbol: Text::from(symbol),
+        source: Text::from(source),
+    });
+    Ok(vec![DocOp::Service {
+        slot,
+        from: here.service.clone(),
+        to: kept,
+    }])
+}
+
+/// Every measured rating of the unit `serial`, wherever it stood, oldest first.
+pub fn ratings_of(doc: &Document, serial: &str) -> Vec<Rating> {
+    doc.ratings_of(serial)
+        .into_iter()
+        .map(|(slot, r)| Rating {
+            serial: r.unit.to_string(),
+            slot,
+            at: r.at,
+            quantity: r.quantity.to_string(),
+            value: r.value,
+            symbol: r.symbol.to_string(),
+            source: r.source.to_string(),
+        })
+        .collect()
+}
+
 /// The history of one unit as a builder reads it, oldest first: one line per interval with its
-/// placement, its span and its pose calibration, then one line per wear reading.
+/// placement, its span and its pose calibration, then one line per wear reading and one per
+/// measured rating.
 pub fn describe(doc: &Document, serial: &str) -> Vec<String> {
     let mut out: Vec<String> = doc
         .history_of(serial)
@@ -204,6 +305,12 @@ pub fn describe(doc: &Document, serial: &str) -> Vec<String> {
         format!(
             "{serial} wear at {}: {} {} {} at {slot}",
             wear.at, wear.quantity, wear.value, wear.symbol
+        )
+    }));
+    out.extend(ratings_of(doc, serial).into_iter().map(|r| {
+        format!(
+            "{serial} rating at {}: {} {} {} at {} · measured with {}",
+            r.at, r.quantity, r.value, r.symbol, r.slot, r.source
         )
     }));
     out

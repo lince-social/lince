@@ -15,7 +15,7 @@
 //! | `document`, `root` | the document's and its root instance's scene ids |
 //! | `calibration` | `{ "canvas": decimal, "magnification": decimal }`: metres per canvas unit, and the presentation magnification |
 //! | `definitions` | design revisions, by key ascending: `key`, `part` (the object it is a revision of), `name`, `kind`, `source` (always `null`), `requires`, `local_only`, `slots` |
-//! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear` |
+//! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear`, `ratings` |
 //!
 //! A `kind` is `{"part": {}}`, `{"material": {"grade": text}}` or `{"unit": {"symbol": text}}`.
 //! A slot is `{ "slot", "definition", "pose", "parent" }`; an override `{ "path": [slot ids],
@@ -24,7 +24,9 @@
 //! from the frame's origin. An **installation** (an interval of one serialized unit at that
 //! placement) is `{ "unit": serial, "from": instant, "to": instant or null, "calibration": pose
 //! or null }`; `earlier` lists the intervals that ended there before it, and `wear` the readings
-//! `{ "unit", "at", "quantity", "value": decimal, "symbol" }` taken there.
+//! `{ "unit", "at", "quantity", "value": decimal, "symbol" }` taken there; `ratings` the measured
+//! ratings `{ "unit", "at", "quantity", "value": decimal, "symbol", "source" }` taken there. A
+//! placement written before `ratings` existed holds none, so an absent `ratings` reads as empty.
 //!
 //! **Precision is kept exactly.** A scene id is the 32 lowercase hex digits of
 //! `00000000-0000-0000-0000-000000000000`. A typed value is an exact decimal string (`"0.0250"`
@@ -40,7 +42,7 @@
 
 use std::collections::BTreeMap;
 
-use lince_scene::doc::mount::{Installation, Service, Wear};
+use lince_scene::doc::mount::{Installation, RatingReading, Service, Wear};
 use lince_scene::doc::{
     Calibration, Decimal, Definition, DefinitionKind, Document, FrameUnit, Override, Placement,
     Pose, Slot, SlotPath,
@@ -264,6 +266,21 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
             })
         })
         .collect();
+    let ratings: Vec<Value> = p
+        .service
+        .ratings
+        .iter()
+        .map(|r| {
+            json!({
+                "unit": &*r.unit,
+                "at": r.at,
+                "quantity": &*r.quantity,
+                "value": r.value.to_string(),
+                "symbol": &*r.symbol,
+                "source": &*r.source,
+            })
+        })
+        .collect();
     Ok(json!({
         "slot": slot.to_string(),
         "definition": p.definition.to_string(),
@@ -276,6 +293,7 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         "installation": p.installation.as_ref().map(installation_json),
         "earlier": p.service.earlier.iter().map(installation_json).collect::<Vec<_>>(),
         "wear": wear,
+        "ratings": ratings,
     }))
 }
 
@@ -424,6 +442,7 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             "installation",
             "earlier",
             "wear",
+            "ratings",
         ],
     )?;
     let slot = SlotId(pid(field(o, "slot")?, &format!("{at}.slot"))?);
@@ -485,6 +504,27 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             quantity: text(field(w, "quantity")?, &format!("{w_at}.quantity"))?,
             value: decimal(field(w, "value")?, &format!("{w_at}.value"))?,
             symbol: text(field(w, "symbol")?, &format!("{w_at}.symbol"))?,
+        });
+    }
+    let ratings: &[Value] = match o.get("ratings") {
+        Some(ratings) => list(ratings, &format!("{at}.ratings"))?,
+        None => &[],
+    };
+    for (i, one) in ratings.iter().enumerate() {
+        let r_at = format!("{at}.ratings[{i}]");
+        let r = object(one, &r_at)?;
+        only(
+            r,
+            &r_at,
+            &["unit", "at", "quantity", "value", "symbol", "source"],
+        )?;
+        placement.service.ratings.push(RatingReading {
+            unit: text(field(r, "unit")?, &format!("{r_at}.unit"))?,
+            at: instant(field(r, "at")?, &format!("{r_at}.at"))?,
+            quantity: text(field(r, "quantity")?, &format!("{r_at}.quantity"))?,
+            value: decimal(field(r, "value")?, &format!("{r_at}.value"))?,
+            symbol: text(field(r, "symbol")?, &format!("{r_at}.symbol"))?,
+            source: text(field(r, "source")?, &format!("{r_at}.source"))?,
         });
     }
     Ok((slot, placement))

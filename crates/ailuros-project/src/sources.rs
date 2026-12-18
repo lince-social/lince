@@ -163,6 +163,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
         "kept-part" | "kept-part-file" => Some(FamilyWriter::Native("source")),
+        "requirement-set" => Some(FamilyWriter::Native("requirement")),
         "dependency-inventory" | "requirement-decisions" => {
             Some(FamilyWriter::Native("dependency"))
         }
@@ -216,6 +217,7 @@ impl Registry {
             &DEPENDENCY_INVENTORY,
             &["ailuros.dependencies/1"],
         )));
+        registry.register(Box::new(RequirementSet));
         registry.register(Box::new(Json(
             &REQUIREMENT_DECISIONS,
             &["ailuros.decisions/1"],
@@ -489,6 +491,15 @@ pub static DEPENDENCY_INVENTORY: Family = Family {
     extensions: &["dependencies.json"],
     role: Role::Source,
     operations: &["read", "add-item", "remove-item", "record-decision"],
+};
+
+/// The requirements a person attaches, their traces and their evidence ([`crate::requirements`]).
+pub static REQUIREMENT_SET: Family = Family {
+    id: "requirement-set",
+    directory: "requirements/",
+    extensions: &["requirements.json"],
+    role: Role::Source,
+    operations: &["read", "add-requirement", "trace", "untrace", "attach-evidence"],
 };
 
 /// The builder's recorded decisions on the inventory's obligations.
@@ -1214,6 +1225,61 @@ impl SourceHandler for ConnectorSource {
 
     fn support(&self, bytes: &[u8]) -> Support {
         match crate::connectors::Connectors::read(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// The requirement set, read by [`crate::requirements::Requirements::read`].
+struct RequirementSet;
+
+impl SourceHandler for RequirementSet {
+    fn family(&self) -> &'static Family {
+        &REQUIREMENT_SET
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::requirements::Requirements::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Requirements,
+            key.clone(),
+        )?;
+        let set = crate::requirements::Requirements::read(bytes)?;
+        let found = match key {
+            ObjectKey::Source { .. } => true,
+            ObjectKey::Criterion { requirement, .. } => set.get(requirement).is_some(),
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the requirement set resolves itself and its requirements".to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::requirements::Requirements::read(bytes) {
             Ok(_) => Support::Writable,
             Err(error) => Support::read_only(error.to_string()),
         }

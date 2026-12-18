@@ -125,7 +125,7 @@ use std::collections::BTreeMap;
 use lince_scene::doc::finish::{Anchor, Feature, Shape};
 use lince_scene::doc::mount::{
     Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits as MateLimits,
-    Mate, MateKind, Service, Tolerance, Wear,
+    Mate, MateKind, RatingReading, Service, Tolerance, Wear,
 };
 use lince_scene::doc::relation::Writer as RelationWriter;
 use lince_scene::doc::surface::{Chart, FaceId};
@@ -1703,16 +1703,42 @@ impl Codec for Wear {
     }
 }
 
-/// What a placement keeps of its units (stage 01): its earlier intervals, then its wear readings.
+/// One measured rating (stage 01, for 09): the unit's serial, the instant, the quantity, the
+/// exact value, its symbol and the source it was measured with.
+impl Codec for RatingReading {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.text(&self.unit);
+        w.var(self.at);
+        w.text(&self.quantity);
+        self.value.put(w);
+        w.text(&self.symbol);
+        w.text(&self.source);
+    }
+    fn get(r: &mut Reader<'_>) -> Decoded<Self> {
+        Ok(RatingReading {
+            unit: r.text()?,
+            at: r.var()?,
+            quantity: r.text()?,
+            value: r.get()?,
+            symbol: r.text()?,
+            source: r.text()?,
+        })
+    }
+}
+
+/// What a placement keeps of its units (stage 01): its earlier intervals, its wear readings,
+/// then its measured ratings.
 impl Codec for Service {
     fn put(&self, w: &mut Writer<'_>) {
         w.put(&self.earlier);
         w.put(&self.wear);
+        w.put(&self.ratings);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(Service {
             earlier: r.get()?,
             wear: r.get()?,
+            ratings: r.get()?,
         })
     }
 }

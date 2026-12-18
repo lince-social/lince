@@ -106,6 +106,9 @@ pub enum Edit {
     /// A connector of a design, a mating of a placement or a kept replacement trial
     /// (`assembly/connectors.json`, [`crate::connectors`]).
     Connector(crate::connectors::Change),
+    /// A requirement attached, traced, untraced or given evidence
+    /// (`requirements/requirements.json`, [`crate::requirements`]).
+    Requirement(crate::requirements::Change),
     /// The whole new text of one source member, as an editor of text (the IDE) saves it:
     /// restaged exactly, previewed, applied, undone and redone like every other edit. A new
     /// member is created only where a registered family claims the path, holds it as a source
@@ -147,7 +150,7 @@ impl Edit {
                 out.insert(Discipline::Materials);
                 out.insert(region.discipline);
             }
-            Edit::Dependency(_) | Edit::Criterion(_) => {
+            Edit::Dependency(_) | Edit::Criterion(_) | Edit::Requirement(_) => {
                 out.insert(Discipline::Requirements);
             }
             Edit::Part { .. } => {
@@ -190,6 +193,7 @@ impl Edit {
             Edit::Part { .. } => "part",
             Edit::Scene(_) => "scene",
             Edit::Connector(_) => "connector",
+            Edit::Requirement(_) => "requirement",
             Edit::Source { .. } => "source",
             Edit::Batch(_) => "batch",
         }
@@ -839,6 +843,19 @@ impl Session {
                 }
                 Ok(())
             }
+            Edit::Requirement(change) => {
+                // An earlier change of the same batch is built on, not overwritten.
+                let path = crate::requirements::PATH;
+                let current = out
+                    .get(path)
+                    .or_else(|| self.staged.get(path))
+                    .map(|staged| staged.bytes.as_slice());
+                let mut set = crate::requirements::Requirements::read_or_empty(current)?;
+                set.apply(change)?;
+                self.may_write(path, &[FamilyWriter::Native("requirement")])?;
+                out.insert(path.to_owned(), Staged::new(set.write()?, Role::Source));
+                Ok(())
+            }
             Edit::Connector(change) => {
                 // An earlier change of the same batch is built on, not overwritten.
                 let path = crate::connectors::PATH;
@@ -984,9 +1001,11 @@ impl Session {
         Ok(())
     }
 
-    /// A kept part's 3D or SPICE file is kept only as one its part's pinned closure packs: the
-    /// part's fork (else its closure), as this edit leaves it, must record the file's SHA-256 for
-    /// that kind of artifact ([`crate::parts::vouched`]). Any other path passes untouched.
+    /// A kept part stays whole: each 3D or SPICE file in its folder is one its part's pinned
+    /// closure packs. The part's fork (else its closure), as this edit leaves the folder, must
+    /// record each attached file's SHA-256 for that kind of artifact ([`crate::parts::vouched`]),
+    /// so adding a file nothing vouches for is refused, and so is a new closure or fork that no
+    /// longer packs a file already kept. Any path outside `electronics/parts/` passes untouched.
     fn kept_part_vouches(
         &self,
         path: &str,
@@ -996,31 +1015,51 @@ impl Session {
         let Ok(at) = crate::parts::place(path) else {
             return Ok(());
         };
-        if at.member.artifact().is_none() {
+        let folder = at.folder();
+        // The folder as this edit leaves it: kept members, then this edit's, then this file.
+        let mut members: BTreeMap<&str, &[u8]> = BTreeMap::new();
+        for (member, staged) in self.staged.iter().chain(out.iter()) {
+            if member.starts_with(&folder) {
+                members.insert(member.as_str(), staged.bytes.as_slice());
+            }
+        }
+        members.insert(path, bytes);
+        let attached: Vec<(&str, &[u8])> = members
+            .iter()
+            .filter(|(member, _)| {
+                crate::parts::place(member).is_ok_and(|at| at.member.artifact().is_some())
+            })
+            .map(|(member, bytes)| (*member, *bytes))
+            .collect();
+        if attached.is_empty() {
             return Ok(());
         }
-        let refuse = |reason: String| Error::Unsupported {
-            what: path.to_owned(),
+        let refuse = |what: &str, reason: String| Error::Unsupported {
+            what: what.to_owned(),
             reason,
         };
-        let folder = at.folder();
-        let state = [crate::parts::FORK, crate::parts::CLOSURE]
+        let fork = format!("{folder}{}", crate::parts::FORK);
+        let closure = format!("{folder}{}", crate::parts::CLOSURE);
+        let Some((state, state_bytes)) = [fork, closure]
             .into_iter()
-            .map(|file| format!("{folder}{file}"))
-            .find_map(|state| {
-                let staged = out.get(&state).or_else(|| self.staged.get(&state))?;
-                Some((state, staged.bytes.clone()))
-            });
-        let Some((state, state_bytes)) = state else {
-            return Err(refuse(format!(
-                "no kept part holds it: keep {folder}{} or {folder}{} first, so the file is one \
-                 its part packs",
-                crate::parts::CLOSURE,
-                crate::parts::FORK
-            )));
+            .find_map(|state| members.get(state.as_str()).map(|bytes| (state, *bytes)))
+        else {
+            return Err(refuse(
+                path,
+                format!(
+                    "no kept part holds it: keep {folder}{} or {folder}{} first, so the file is \
+                     one its part packs",
+                    crate::parts::CLOSURE,
+                    crate::parts::FORK
+                ),
+            ));
         };
-        let pinned = crate::parts::pinned(&state, &state_bytes).map_err(refuse)?;
-        crate::parts::vouched(path, &super::sha256_hex(bytes), &pinned).map_err(refuse)
+        let pinned = crate::parts::pinned(&state, state_bytes).map_err(|why| refuse(path, why))?;
+        for (member, member_bytes) in attached {
+            crate::parts::vouched(member, &super::sha256_hex(member_bytes), &pinned)
+                .map_err(|why| refuse(member, format!("{why} ({state} pins the part)")))?;
+        }
+        Ok(())
     }
 
     /// The inventory and decision bytes one dependency change produces.

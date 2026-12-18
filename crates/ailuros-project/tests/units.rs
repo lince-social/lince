@@ -293,3 +293,156 @@ fn two_identical_pods_share_a_design_and_keep_separate_unit_histories() {
         ]
     );
 }
+
+/// 09 reads what each physical unit measured: two units of one design keep their own ratings,
+/// each with its serial, instant, quantity, exact value, symbol and source; a rating may be
+/// negative; one is refused when nothing stands there, before the unit arrived, out of order or
+/// without a source; undo takes it back; and every rating survives a save and a reopen.
+#[test]
+fn a_physical_unit_keeps_its_measured_ratings_through_save_and_reopen() {
+    let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
+    let design = SceneRevisionId::generate();
+    let (first, second, empty) = (SlotId::generate(), SlotId::generate(), SlotId::generate());
+    let mut ops = vec![DocOp::Define {
+        key: design,
+        definition: Definition {
+            part: ObjectId::generate(),
+            name: Text::from("Sense resistor"),
+            kind: DefinitionKind::Part,
+            source: None,
+            requires: Vec::new(),
+            local_only: false,
+            slots: Default::default(),
+        },
+    }];
+    for slot in [first, second, empty] {
+        ops.push(DocOp::Place {
+            slot,
+            placement: Placement::new(design, Pose::IDENTITY),
+        });
+    }
+    apply(&mut session, ops);
+    let fit = units::fit(session.scene(), first, "R-0001", 10).expect("fit the first");
+    apply(&mut session, fit);
+    let fit = units::fit(session.scene(), second, "R-0002", 10).expect("fit the second");
+    apply(&mut session, fit);
+
+    // Each unit measured on its own: 10.02 Ω and 9.97 Ω, then the first one's tempco.
+    let meter = "bench meter BM-2";
+    for (slot, quantity, value, symbol, instant) in [
+        (first, "resistance", dec(1002, 2), "Ω", 20),
+        (second, "resistance", dec(997, 2), "Ω", 20),
+        (first, "temperature coefficient", dec(-385, 5), "1/K", 30),
+    ] {
+        let rate =
+            units::record_rating(session.scene(), slot, quantity, value, symbol, meter, instant)
+                .expect("a rating");
+        apply(&mut session, rate);
+    }
+    let expected_first = vec![
+        units::Rating {
+            serial: "R-0001".to_owned(),
+            slot: first,
+            at: 20,
+            quantity: "resistance".to_owned(),
+            value: dec(1002, 2),
+            symbol: "Ω".to_owned(),
+            source: meter.to_owned(),
+        },
+        units::Rating {
+            serial: "R-0001".to_owned(),
+            slot: first,
+            at: 30,
+            quantity: "temperature coefficient".to_owned(),
+            value: dec(-385, 5),
+            symbol: "1/K".to_owned(),
+            source: meter.to_owned(),
+        },
+    ];
+    assert_eq!(units::ratings_of(session.scene(), "R-0001"), expected_first);
+    let second_ratings = units::ratings_of(session.scene(), "R-0002");
+    assert_eq!(second_ratings.len(), 1, "the second unit keeps only its own");
+    assert_eq!((second_ratings[0].value, second_ratings[0].at), (dec(997, 2), 20));
+    assert!(units::ratings_of(session.scene(), "R-0003").is_empty());
+
+    // Refused by name, before anything reaches the draft.
+    let rate = |slot: SlotId, source: &str, instant: u64| {
+        units::record_rating(session.scene(), slot, "resistance", dec(1, 0), "Ω", source, instant)
+    };
+    assert!(refusal(rate(empty, meter, 40)).contains("no physical unit is installed"));
+    assert!(refusal(rate(first, meter, 5)).contains("before it arrived"));
+    assert!(refusal(rate(first, meter, 25)).contains("kept in order"));
+    assert!(refusal(rate(first, "  ", 40)).contains("what it was measured with"));
+
+    // The document itself refuses a rating whose unit did not stand there at that instant.
+    let mut forged = session.scene().placements[&second].service.clone();
+    forged.ratings.push(lince_scene::doc::mount::RatingReading {
+        unit: Text::from("R-0001"),
+        at: 40,
+        quantity: Text::from("resistance"),
+        value: dec(1, 0),
+        symbol: Text::from("Ω"),
+        source: Text::from(meter),
+    });
+    let from = session.scene().placements[&second].service.clone();
+    let why = refused(
+        &session,
+        vec![DocOp::Service {
+            slot: second,
+            from,
+            to: forged,
+        }],
+    );
+    assert!(why.contains("while its unit was installed"), "{why}");
+
+    // Undo takes the last rating back; redo keeps it again.
+    session.undo().expect("undo");
+    assert_eq!(units::ratings_of(session.scene(), "R-0001"), expected_first[..1]);
+    session.redo().expect("redo");
+    assert_eq!(units::ratings_of(session.scene(), "R-0001"), expected_first);
+
+    // Saved: the archive's scene carries the ratings, read without the session.
+    let dir = tempdir().expect("a scratch directory");
+    let path = dir.path().join("Lamp.ailuros");
+    assert!(matches!(
+        session.save_revision(&path, Expectation::absent()),
+        Ok(SaveOutcome::Saved { .. })
+    ));
+    let bytes = std::fs::read(&path).expect("the archive");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("a ZIP");
+    let mut text = String::new();
+    zip.by_name("assembly/scene.json")
+        .expect("the scene travels")
+        .read_to_string(&mut text)
+        .expect("UTF-8");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let first_json = json["placements"]
+        .as_array()
+        .expect("placements")
+        .iter()
+        .find(|p| p["slot"] == first.to_string())
+        .expect("the first placement");
+    assert_eq!(
+        first_json["ratings"][1],
+        serde_json::json!({
+            "unit": "R-0001",
+            "at": 30,
+            "quantity": "temperature coefficient",
+            "value": "-0.00385",
+            "symbol": "1/K",
+            "source": meter,
+        })
+    );
+
+    // Reopened on its own, every rating reads back exactly, and the history names them.
+    let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(units::ratings_of(reopened.scene(), "R-0001"), expected_first);
+    assert_eq!(
+        units::describe(reopened.scene(), "R-0002"),
+        vec![
+            format!("R-0002 at {second} from 10 · installed now · not calibrated"),
+            format!("R-0002 rating at 20: resistance 9.97 Ω at {second} · measured with {meter}"),
+        ]
+    );
+}

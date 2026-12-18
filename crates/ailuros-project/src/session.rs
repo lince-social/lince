@@ -762,6 +762,21 @@ impl Session {
         self.store.document()
     }
 
+    /// The requirements this working branch holds (`requirements/requirements.json`), none
+    /// before the first is attached.
+    pub fn requirements(&self) -> Result<crate::requirements::Requirements, Error> {
+        crate::requirements::Requirements::read_or_empty(self.bytes_of(crate::requirements::PATH))
+    }
+
+    /// The requirements' unknowns and conflicts against this working branch: a trace holds when
+    /// its object resolves here, and evidence when its member is staged here.
+    pub fn requirement_review(&self) -> Result<crate::requirements::Review, Error> {
+        Ok(self.requirements()?.review(
+            |object| self.resolve(object).is_ok(),
+            |path| self.staged.contains_key(path),
+        ))
+    }
+
     /// The primary design of this working branch.
     pub fn entry(&self) -> &str {
         &self.entry
@@ -1745,6 +1760,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-scene" => "editor.assembly-scene",
         "assembly-connectors" => "editor.assembly-connectors",
         "kept-part" => "editor.kept-part",
+        "requirement-set" => "editor.requirement-set",
         "kept-part-file" => "editor.kept-part-file",
         "experiment-recipe" => "editor.experiment-recipe",
         "dependency-inventory" => "editor.dependency-inventory",

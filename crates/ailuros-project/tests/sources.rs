@@ -142,6 +142,29 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         valid.insert(format!("{folder}{file}"), text.as_bytes().to_vec());
     }
 
+    // The requirement set, as its own writer leaves it with one requirement.
+    let mut requirements = lince_ailuros_project::requirements::Requirements::default();
+    requirements
+        .apply(&lince_ailuros_project::requirements::Change::Add(
+            lince_ailuros_project::requirements::Requirement {
+                id: "R1".to_owned(),
+                statement: "The divider output stays near half the supply".to_owned(),
+                quantity: "output voltage".to_owned(),
+                unit: "V".to_owned(),
+                bound: lince_ailuros_project::requirements::Bound::parse("2.5 ± 0.1")
+                    .expect("a bound"),
+                conditions: Vec::new(),
+                method: lince_ailuros_project::acceptance::Method::Test,
+                evidence: Vec::new(),
+                traces: Vec::new(),
+            },
+        ))
+        .expect("a requirement is attached");
+    valid.insert(
+        lince_ailuros_project::requirements::PATH.to_owned(),
+        requirements.write().expect("the set writes"),
+    );
+
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
         let handler = registry
@@ -258,7 +281,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 19] = [
+    let broken: [(&str, &[u8]); 20] = [
         ("electronics/Head.kicad_pro", b"{ not json"),
         (
             "electronics/Head.kicad_sch",
@@ -292,6 +315,10 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             b"{\"schema\": \"ailuros.connectors/1\", \"connectors\": 3}",
         ),
         ("electronics/parts/Diodes/LED-RED-0603/closure.json", b"{}"),
+        (
+            "requirements/requirements.json",
+            b"{\"schema\": \"ailuros.requirements/1\", \"requirements\": 3}",
+        ),
         (
             "electronics/parts/Diodes/LED-RED-0603/LED_0603_Round.wrl",
             b"solid body",

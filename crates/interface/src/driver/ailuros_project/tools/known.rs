@@ -233,7 +233,7 @@ pub(crate) fn icarus(iverilog: &Program, vvp: &Program, shim: &Path) -> Result<S
 }
 
 /// One confined run of `adapter` by `program` on `inputs`: the bytes of every adopted output.
-fn confined(
+pub(crate) fn confined(
     id: &'static str,
     inputs: Vec<(&'static str, Vec<u8>)>,
     choices: BTreeMap<&'static str, &str>,

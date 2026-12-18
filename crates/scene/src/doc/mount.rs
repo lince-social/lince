@@ -81,6 +81,8 @@ pub const MAX_RATINGS: usize = 8;
 pub const MAX_EARLIER: usize = 256;
 /// The most wear readings one placement keeps: a reading every day for nearly three years.
 pub const MAX_WEAR: usize = 1024;
+/// The most measured ratings one placement keeps, as many as its wear readings.
+pub const MAX_RATING_READINGS: usize = 1024;
 
 /// Which side of its face a mounted item stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -673,21 +675,43 @@ pub struct Wear {
     pub symbol: Text,
 }
 
+/// One measured rating of a serialized unit, taken while it was installed at a placement: what
+/// the unit itself measures (a resistance, a forward voltage, a torque constant), the exact value,
+/// the symbol of its unit and the source it was read with (an instrument, a fixture, a test
+/// report). It belongs to the unit, as its wear does; unlike wear, a rating may be negative.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RatingReading {
+    /// The serial of the unit measured.
+    pub unit: Text,
+    /// The instant it was measured, in the same count as an installation's.
+    pub at: u64,
+    /// What was measured: `resistance`, `forward voltage`.
+    pub quantity: Text,
+    /// The measured value, exact as typed.
+    pub value: Decimal,
+    /// The unit symbol of the value: `Ω`, `V`.
+    pub symbol: Text,
+    /// What it was measured with or read from.
+    pub source: Text,
+}
+
 /// What a placement keeps of the physical units that stood there: the intervals that ended
-/// before its current installation, by when they began, and the wear readings taken there, by
-/// instant.
+/// before its current installation, by when they began, and the wear readings and measured
+/// ratings taken there, each by instant.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Service {
     /// Ended intervals, ascending and not overlapping, all before the current one.
     pub earlier: Vec<Installation>,
     /// Wear readings, ascending by instant.
     pub wear: Vec<Wear>,
+    /// Measured ratings, ascending by instant.
+    pub ratings: Vec<RatingReading>,
 }
 
 impl Service {
     /// Nothing kept: what a new placement, and a copy of a design, starts with.
     pub fn is_empty(&self) -> bool {
-        self.earlier.is_empty() && self.wear.is_empty()
+        self.earlier.is_empty() && self.wear.is_empty() && self.ratings.is_empty()
     }
 }
 
@@ -932,9 +956,13 @@ pub(super) fn check_service(
     current: Option<&Installation>,
     service: &Service,
 ) -> Result<(), DocError> {
-    if service.earlier.len() > MAX_EARLIER || service.wear.len() > MAX_WEAR {
+    if service.earlier.len() > MAX_EARLIER
+        || service.wear.len() > MAX_WEAR
+        || service.ratings.len() > MAX_RATING_READINGS
+    {
         return Err(DocError::Invalid(
-            "a placement keeps at most 256 earlier intervals and 1024 wear readings",
+            "a placement keeps at most 256 earlier intervals, 1024 wear readings and 1024 \
+             measured ratings",
         ));
     }
     for interval in &service.earlier {
@@ -968,11 +996,25 @@ pub(super) fn check_service(
              that is not negative, and stands in order of its instant",
         ));
     }
+    let rated = service.ratings.windows(2).all(|r| r[0].at <= r[1].at)
+        && service.ratings.iter().all(|r| {
+            valid_text(&r.unit)
+                && valid_text(&r.quantity)
+                && valid_text(&r.symbol)
+                && valid_text(&r.source)
+        });
+    if !rated {
+        return Err(DocError::Invalid(
+            "a measured rating names its unit, its quantity, its symbol and its source, and \
+             stands in order of its instant",
+        ));
+    }
     Ok(())
 }
 
-/// Checks that every wear reading a placement keeps was taken while its unit was installed
-/// there: inside one of that unit's intervals at the placement, earlier or current.
+/// Checks that every wear reading and measured rating a placement keeps was taken while its
+/// unit was installed there: inside one of that unit's intervals at the placement, earlier or
+/// current.
 fn check_wear_inside(current: Option<&Installation>, service: &Service) -> Result<(), DocError> {
     let inside = service.wear.iter().all(|w| {
         service
@@ -984,6 +1026,18 @@ fn check_wear_inside(current: Option<&Installation>, service: &Service) -> Resul
     if !inside {
         return Err(DocError::Invalid(
             "a wear reading is taken while its unit was installed at that placement",
+        ));
+    }
+    let rated_inside = service.ratings.iter().all(|r| {
+        service
+            .earlier
+            .iter()
+            .chain(current)
+            .any(|i| i.unit == r.unit && i.holds(r.at))
+    });
+    if !rated_inside {
+        return Err(DocError::Invalid(
+            "a measured rating is taken while its unit was installed at that placement",
         ));
     }
     Ok(())
@@ -1085,6 +1139,18 @@ impl Document {
             .filter(|(_, w)| &*w.unit == unit)
             .collect();
         out.sort_by_key(|(slot, w)| (w.at, *slot));
+        out
+    }
+
+    /// Every measured rating of the serialized unit `unit`, wherever it was taken, by instant.
+    pub fn ratings_of(&self, unit: &str) -> Vec<(SlotId, &RatingReading)> {
+        let mut out: Vec<(SlotId, &RatingReading)> = self
+            .placements
+            .iter()
+            .flat_map(|(slot, p)| p.service.ratings.iter().map(move |r| (*slot, r)))
+            .filter(|(_, r)| &*r.unit == unit)
+            .collect();
+        out.sort_by_key(|(slot, r)| (r.at, *slot));
         out
     }
 }

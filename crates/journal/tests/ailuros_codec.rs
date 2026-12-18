@@ -10,7 +10,7 @@ use lince_journal::codec::{Codec, DecodeError, Writer, decode, encode};
 use lince_journal::model::codec::Edit;
 use lince_scene::doc::mount::{
     Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits, Mate,
-    MateKind, Service, Tolerance, Wear,
+    MateKind, RatingReading, Service, Tolerance, Wear,
 };
 use lince_scene::doc::{
     Behavior, BehaviorModel, Decimal, Definition, DefinitionKind, Direction, DocOp, Document,
@@ -162,7 +162,8 @@ fn installation() -> Installation {
     }
 }
 
-/// An earlier interval of another unit and one wear reading of each.
+/// An earlier interval of another unit, one wear reading of each and one measured rating, negative
+/// so a sign is carried.
 fn service() -> Service {
     Service {
         earlier: vec![Installation {
@@ -187,6 +188,14 @@ fn service() -> Service {
                 symbol: text("cycles"),
             },
         ],
+        ratings: vec![RatingReading {
+            unit: text("PD-0001"),
+            at: 160,
+            quantity: text("temperature coefficient"),
+            value: dec(-385, 5),
+            symbol: text("1/K"),
+            source: text("bench meter BM-2"),
+        }],
     }
 }
 
@@ -258,6 +267,10 @@ fn every_new_type_reads_back() {
     assert_eq!(
         decode::<Wear>(&encode(&service.wear[0])),
         Ok(service.wear[0].clone())
+    );
+    assert_eq!(
+        decode::<RatingReading>(&encode(&service.ratings[0])),
+        Ok(service.ratings[0].clone())
     );
     // A tag no version wrote is refused, never guessed.
     assert_eq!(

@@ -48,7 +48,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_ailuros_project::Error;
-use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, NoJobs, Running};
+use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, Landed, NoJobs, Reply, Running};
 use lince_ailuros_project::session::Capability;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
@@ -65,6 +65,7 @@ use lince_worker::tool::profile::Profile;
 use super::{Castle, caption, group, row_button};
 use crate::driver::experiment::worker as experiment_worker;
 
+mod check;
 mod known;
 
 /// Reviewed programs no job kind or firmware chain names, selected here like any tool: `vvp` runs
@@ -292,10 +293,14 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
         spice.source.as_deref(),
         spice.version.as_deref(),
     );
+    // The independent KiCad check: the selected kicad-cli, its reviewed version and the shim.
+    let cli = providers.get("kicad-cli");
+    let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref());
     Box::new(Composed {
         providers,
         poster: Some(w.poster()),
         ngspice,
+        kicad,
     })
 }
 
@@ -307,6 +312,8 @@ struct Composed {
     poster: Option<Poster>,
     /// The ngspice installation the reference run uses, or why there is none.
     ngspice: Result<experiment_worker::Installation, String>,
+    /// The kicad-cli installation the independent KiCad check uses, or why there is none.
+    kicad: Result<check::Installation, String>,
 }
 
 impl Composed {
@@ -317,6 +324,7 @@ impl Composed {
         self.providers.admits(tool)?;
         match kind {
             JobKind::Ngspice => self.ngspice.as_ref().map(|_| ()).map_err(Clone::clone),
+            JobKind::KicadNetlist => self.kicad.as_ref().map(|_| ()).map_err(Clone::clone),
             _ => Err(format!("no reviewed {tool} adapter is registered in this build")),
         }
     }
@@ -368,6 +376,15 @@ impl Jobs for Composed {
                 // The reference ngspice run, through lince-worker's confined adapter.
                 (Ok(()), Ok(installation), Some(poster)) if spec.kind == JobKind::Ngspice => {
                     return experiment_worker::dispatch(poster, installation, spec);
+                }
+                // The independent KiCad check, through lince-worker's confined netlist adapter.
+                (Ok(()), _, Some(poster)) if spec.kind == JobKind::KicadNetlist => {
+                    match &self.kicad {
+                        Ok(installation) => {
+                            return check::dispatch(poster, installation, spec, kicad_landed);
+                        }
+                        Err(reason) => reason.clone(),
+                    }
                 }
                 (Ok(()), _, None) => "this runner has no Content thread to answer to".to_owned(),
                 (Ok(()), _, _) => format!("{} has no dispatch in this build", spec.kind.id()),
@@ -613,8 +630,122 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
                 .unwrap_or_else(|| "available for dispatch".to_owned())
         ))
     });
+    kicad_check(w, section, view);
     install_guidance(w, section, view, chosen);
     section
+}
+
+/// What each project's last KiCad check said, and the checks still out, by run id: the session
+/// they were asked in and the job they froze. A World extension, local to this program.
+#[derive(Default)]
+struct Checks {
+    asked: RefCell<BTreeMap<u64, (Rc<super::Shared>, JobSpec)>>,
+    said: RefCell<BTreeMap<lince_ailuros_project::ProjectId, String>>,
+}
+
+impl Checks {
+    fn of(w: &mut World) -> Rc<Checks> {
+        if let Some(c) = w.ext::<Checks>() {
+            return c;
+        }
+        let checks = Rc::new(Checks::default());
+        w.set_ext(checks.clone());
+        checks
+    }
+}
+
+/// `Check with KiCad` and its answer. The one way this job starts: the builder asks.
+fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
+    let row = look::wrap_row(w, section);
+    let v = view.clone();
+    look::button(w, row, "Check with KiCad", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return v.say(w, "Open or start a project before checking it with KiCad.");
+        };
+        let spec = match check::spec(&shared.session.borrow()) {
+            Ok(spec) => spec,
+            Err(why) => return v.say(w, format!("Not checked: {why}.")),
+        };
+        // Access is rechecked now, at execution: the runner's report is offered again first.
+        let runner = runner(w);
+        let started = {
+            let mut session = shared.session.borrow_mut();
+            session.offer(runner.as_ref());
+            session.run(spec.clone(), runner.as_ref())
+        };
+        let said = match started {
+            Ok(running) => {
+                Checks::of(w)
+                    .asked
+                    .borrow_mut()
+                    .insert(running.id, (shared.clone(), spec));
+                "Checking with KiCad: the staged sheet and project file, frozen by digest, are                  exported by the selected kicad-cli in a confined worker."
+                    .to_owned()
+            }
+            Err(e) => format!("Not checked: {e}. Nothing was started."),
+        };
+        Checks::of(w)
+            .said
+            .borrow_mut()
+            .insert(shared.project.clone(), said.clone());
+        shared.changed(w);
+        v.say(w, said);
+    });
+    let v = view.clone();
+    look::status(w, section, "KiCad check", move |w| {
+        let Some(shared) = v.shared(w) else {
+            return Arc::from("no project opened");
+        };
+        let _ = w.get(shared.turn);
+        Arc::from(
+            Checks::of(w)
+                .said
+                .borrow()
+                .get(&shared.project)
+                .cloned()
+                .unwrap_or_else(|| {
+                    "not run · press Check with KiCad; opening a project runs no tool".to_owned()
+                }),
+        )
+    });
+}
+
+/// A KiCad check's reply, on the Content thread: access rechecked at publication, delivered
+/// against the inputs it froze, and compared with exactly those bytes.
+fn kicad_landed(w: &mut World, reply: Reply) {
+    let checks = Checks::of(w);
+    let Some((shared, spec)) = checks.asked.borrow_mut().remove(&reply.running.id) else {
+        return;
+    };
+    let runner = runner(w);
+    let outcome = reply.outcome.clone();
+    let delivered = {
+        let mut session = shared.session.borrow_mut();
+        session.offer(runner.as_ref());
+        session.deliver(reply)
+    };
+    let said = match (delivered, outcome.refusal()) {
+        (Err(e), _) => format!("KiCad's answer was not published: {e}"),
+        (Ok(_), Some(why)) => format!("The KiCad check did not complete: {why}"),
+        (Ok(Landed::Superseded { .. }), None) => {
+            "KiCad answered a sheet that changed since it was asked: the answer is kept against              those inputs for inspection and replaces nothing newer. Press Check with KiCad again."
+                .to_owned()
+        }
+        (Ok(Landed::Stale { reason }), None) => {
+            format!("KiCad's answer was not attached: {reason}")
+        }
+        (Ok(Landed::Current { .. }), None) => match outcome
+            .outputs()
+            .and_then(|outputs| outputs.get(check::ADOPTED))
+        {
+            Some(netlist) => check::verdict(&spec, netlist).unwrap_or_else(|why| {
+                format!("KiCad's netlist was adopted but could not be compared: {why}")
+            }),
+            None => "KiCad completed but adopted no netlist".to_owned(),
+        },
+    };
+    checks.said.borrow_mut().insert(shared.project.clone(), said);
+    shared.changed(w);
 }
 
 /// Install guidance, built **on demand**: these controls exist only while the selected

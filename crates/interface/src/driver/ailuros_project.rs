@@ -178,6 +178,23 @@ const NO_PROJECT_ID: &str = "no project opened";
 /// shortcut a builder cannot.
 const ROOM: &str = "ailuros-room";
 
+/// The title of the background Castle a mixed measurement places (`drive --temperature mixed`):
+/// its room is furnished only by [`BACKGROUND_ROOM`], and a case's own [`ROOM`] never reaches it.
+pub(crate) const BACKGROUND: &str = "Ailuros Background Room";
+
+/// The event that furnishes the background Castle's room, and only it.
+const BACKGROUND_ROOM: &str = "ailuros-background-room";
+
+/// Places the background Castle under its own title.
+pub(crate) fn place_background(w: &mut World) -> bool {
+    crate::store::add_item_titled(w, ENTRY.kind, BACKGROUND)
+}
+
+/// Whether `item` is the background Castle.
+fn is_background(w: &World, item: ItemId) -> bool {
+    w.items.get(&item).is_some_and(|it| &*it.title == BACKGROUND)
+}
+
 /// The events a driven case emits to hold every bench run at its start and to release the held
 /// runs, so a run is still in flight while the case closes views. Outside the edit path: a held
 /// run computes exactly what it would have, only later.
@@ -277,17 +294,17 @@ pub(crate) fn duplicate(w: &mut World, shared: &Rc<Shared>, count: u64) -> Strin
     )
 }
 
-/// The [`ROOM`] event arrived: the copies go into the project this Workspace has open.
-fn furnish(w: &mut World, count: u64) {
+/// The [`ROOM`] event arrived: the copies go into the project this Workspace has open. With
+/// `background`, [`BACKGROUND_ROOM`] arrived and they go into the background Castle's project;
+/// otherwise the background Castle is never chosen.
+fn furnish(w: &mut World, count: u64, background: bool) {
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
     };
-    let found: Option<Rc<Castle>> = sessions
-        .views
-        .borrow()
-        .iter()
-        .find(|v| !v.gone.get() && v.is_attached())
-        .cloned();
+    let views: Vec<Rc<Castle>> = sessions.views.borrow().iter().cloned().collect();
+    let found: Option<Rc<Castle>> = views
+        .into_iter()
+        .find(|v| !v.gone.get() && v.is_attached() && is_background(w, v.item) == background);
     let attached = found.and_then(|v| v.shared(w).map(|s| (v, s)));
     let Some((view, shared)) = attached else {
         w.notices.push(Arc::from(
@@ -905,6 +922,7 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
         // A read-only affordance outside the edit path: a case asks for a room of copies, and the
         // copies are made by exactly the code a builder's own copy uses.
         let room = w.rt.event_name(ROOM);
+        let background_room = w.rt.event_name(BACKGROUND_ROOM);
         // The fault a case injects (`interrupt "point"`): armed here, honoured by the next save's
         // package writer at that point, and written nowhere by itself.
         let interrupt = w.rt.event_name(super::run::INTERRUPT_EVENT);
@@ -917,7 +935,12 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
             w.listen(release, |w, _| hold_runs(w, false));
             w.listen(room, |w, msg| {
                 if let Some(count) = msg.payload.downcast_ref::<u64>() {
-                    furnish(w, *count);
+                    furnish(w, *count, false);
+                }
+            });
+            w.listen(background_room, |w, msg| {
+                if let Some(count) = msg.payload.downcast_ref::<u64>() {
+                    furnish(w, *count, true);
                 }
             });
             w.listen(interrupt, |w, msg| {

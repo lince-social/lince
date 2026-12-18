@@ -23,10 +23,17 @@ use serde_json::{Value, json};
 /// The step's word in a record's `detail`, and the phase it names.
 const PHASE: &str = "cost";
 
-/// One `cost "phase"` mark in the program's process: CPU time so far, resident memory now and the
+/// The monotonic origin of this process's marks: the first mark's moment.
+static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// One `cost "phase"` mark in the program's process: CPU time so far, monotonic elapsed time,
+/// simulated time when the case runs a virtual clock (`sim_ns`), resident memory now and the
 /// resident peak since the previous mark (or since the process began, when no reset preceded it).
-/// The peak is reset for the next phase; `peak_reset` says whether that worked.
-pub(super) fn mark(phase: &str) -> Value {
+/// The three times are kept apart: a phase's CPU time, its wall time and the simulated time it
+/// covered answer different questions. The peak is reset for the next phase; `peak_reset` says
+/// whether that worked.
+pub(super) fn mark(phase: &str, sim_ns: Option<u64>) -> Value {
+    let elapsed = ORIGIN.get_or_init(std::time::Instant::now).elapsed();
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let kib = |key: &str| status_kib(&status, key);
     let cpu = super::run::cpu_ms();
@@ -35,6 +42,8 @@ pub(super) fn mark(phase: &str) -> Value {
     json!({
         PHASE: phase,
         "cpu_ms": (cpu > 0.0).then_some(cpu),
+        "elapsed_ms": elapsed.as_secs_f64() * 1e3,
+        "sim_ms": sim_ns.map(|ns| ns as f64 / 1e6),
         "rss_kib": rss,
         "peak_kib": peak,
         "peak_reset": reset,
@@ -64,9 +73,11 @@ pub(super) struct Frozen {
     pub(super) backend_threads: usize,
     /// Whether the run's HOME and XDG folders are the driver's own scratch profile.
     pub(super) scratch_profile: bool,
-    /// The application caches each marked case started with: `empty` when its case folder was
-    /// fresh, or the case before it in this run that populated the same `data` folder.
+    /// The application caches the marked cases started with, as observed before each started:
+    /// `empty`, `populated`, or each case's own when they differ.
     pub(super) cache_state: String,
+    /// `cold`, `warm` or `mixed` (`drive --temperature`).
+    pub(super) temperature: &'static str,
 }
 
 /// What a measurement depends on, as far as this process can read it: the build and its feature
@@ -151,6 +162,10 @@ pub(super) fn installation(frozen: &Frozen) -> Value {
         "refresh": "off screen, no presented frames",
         "backend_threads": frozen.backend_threads,
         "cache_state": frozen.cache_state.clone(),
+        "temperature": frozen.temperature,
+        // Mixed repeats the warm foreground task beside the background Castle's room.
+        "background": (frozen.temperature == "mixed")
+            .then_some("256 timed Blink lamps with an observer, in the Ailuros Background Room"),
         "scratch_profile": frozen.scratch_profile,
     })
 }
@@ -195,13 +210,18 @@ pub(super) fn phases(results: &[Value]) -> Vec<Value> {
             let Some(phase) = mark[PHASE].as_str() else {
                 continue;
             };
-            let cpu = before.and_then(|b| Some(mark["cpu_ms"].as_f64()? - b["cpu_ms"].as_f64()?));
+            let since = |key: &str| {
+                before.and_then(|b| Some(mark[key].as_f64()? - b[key].as_f64()?))
+            };
+            let cpu = since("cpu_ms");
             let isolated = before.is_some_and(|b| b["peak_reset"] == json!(true));
             out.push(json!({
                 "case": result["case"],
                 "line": step["line"],
                 "phase": phase,
                 "cpu_ms": cpu,
+                "elapsed_ms": since("elapsed_ms"),
+                "sim_ms": since("sim_ms"),
                 "rss_kib": mark["rss_kib"],
                 "peak_kib": if isolated { mark["peak_kib"].clone() } else { Value::Null },
                 "baseline": before.is_none(),
@@ -248,10 +268,16 @@ pub(super) fn verdict(
     if here["scratch_profile"] != json!(true) {
         open.push("the run did not use an independent scratch profile".to_owned());
     }
-    // An empty application cache says nothing about the OS file cache, and is not claimed to.
-    if here["cache_state"] != json!("empty") {
+    // Cold starts with empty application caches; warm and mixed start with them populated. An
+    // empty application cache says nothing about the OS file cache, and is not claimed to.
+    let wanted = match here["temperature"].as_str() {
+        Some("warm" | "mixed") => "populated",
+        _ => "empty",
+    };
+    if here["cache_state"] != json!(wanted) {
         open.push(format!(
-            "the application caches were {} when the run began, not empty",
+            "a {} run starts with its application caches {wanted}, and these were {}",
+            here["temperature"].as_str().unwrap_or("cold"),
             here["cache_state"]
         ));
     }
@@ -328,7 +354,9 @@ mod tests {
         assert_eq!(status_kib(status, "VmRSS:"), Some(1024));
         assert_eq!(status_kib(status, "VmHWM:"), Some(2048));
         assert_eq!(status_kib(status, "VmSwap:"), None);
-        let mark = mark("here");
+        let mark = mark("here", Some(1_500_000));
+        assert_eq!(mark["sim_ms"], json!(1.5));
+        assert!(mark["elapsed_ms"].as_f64().is_some_and(|ms| ms >= 0.0), "{mark}");
         assert_eq!(mark[PHASE], json!("here"));
         assert!(mark["rss_kib"].as_u64().is_some_and(|k| k > 0), "{mark}");
         assert!(mark["peak_kib"].as_u64() >= mark["rss_kib"].as_u64(), "{mark}");
@@ -345,6 +373,7 @@ mod tests {
             backend_threads: 2,
             scratch_profile: true,
             cache_state: "empty".to_owned(),
+            temperature: "cold",
         };
         let here = installation(&frozen);
         assert!(here["logical_cpus"].as_u64().is_some_and(|n| n > 0), "{here}");
@@ -382,6 +411,21 @@ mod tests {
         assert_eq!(p[2]["peak_kib"], Value::Null, "not reset before: a lifetime peak");
         // Each case counts from its own first mark.
         assert_eq!((p[3]["case"].clone(), p[3]["baseline"].clone()), (json!("other"), json!(true)));
+        // CPU, monotonic and simulated time are each a phase's own difference, never mixed.
+        let timed = |cpu: f64, elapsed: f64, sim: Option<f64>| {
+            let mut m = marked("t", cpu, 1, 1, true);
+            m["elapsed_ms"] = json!(elapsed);
+            m["sim_ms"] = json!(sim);
+            m
+        };
+        let p = phases(&[json!({ "case": "blink_room", "steps": [
+            step(1, timed(10.0, 100.0, Some(0.0))),
+            step(2, timed(15.0, 900.0, Some(60_000.0))),
+            step(3, timed(16.0, 950.0, None)),
+        ]})]);
+        assert_eq!((p[1]["cpu_ms"].clone(), p[1]["elapsed_ms"].clone()), (json!(5.0), json!(800.0)));
+        assert_eq!(p[1]["sim_ms"], json!(60_000.0));
+        assert_eq!(p[2]["sim_ms"], Value::Null, "no virtual clock at the mark: no simulated time");
     }
 
     #[test]
@@ -395,6 +439,7 @@ mod tests {
             "logical_cpus": 8,
             "scratch_profile": true,
             "cache_state": "empty",
+            "temperature": "cold",
         });
         let results = [json!({ "case": "blink_room", "steps": [
             step(1, marked("start", 10.0, 1, 1, true)),
@@ -470,7 +515,21 @@ mod tests {
         let v = verdict(&warm, None, &p, &["cargo".to_owned()]);
         let said = reasons(&v);
         assert!(said.contains(&"the run did not use an independent scratch profile".to_owned()));
-        assert!(said.iter().any(|r| r.contains("caches were \"populated\"")), "{said:?}");
+        assert!(
+            said.iter().any(|r| r.contains("a cold run starts with its application caches empty")),
+            "{said:?}"
+        );
+        // A warm run asks the opposite of its caches.
+        let mut warmed = here.clone();
+        warmed["temperature"] = json!("warm");
+        let said = reasons(&verdict(&warmed, None, &p, &[]));
+        assert!(
+            said.iter().any(|r| r.contains("a warm run starts with its application caches populated")),
+            "{said:?}"
+        );
+        warmed["cache_state"] = json!("populated");
+        let said = reasons(&verdict(&warmed, None, &p, &[]));
+        assert!(!said.iter().any(|r| r.contains("application caches")), "{said:?}");
         assert!(said.contains(&"build or test jobs ran beside the measurement: cargo".to_owned()));
         let _ = std::fs::remove_dir_all(&dir);
     }

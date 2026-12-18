@@ -303,6 +303,9 @@ pub enum Step {
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
     Interrupt(String),
+    /// `background room`: the driver's background Castle (`drive --temperature mixed`) is placed
+    /// under its own title, so a case's lookups in "Ailuros Project" never reach it.
+    BackgroundRoom,
     /// `relaunch`: this process must be a new one over the data folder a preceding case saved —
     /// not a second window of the same process, which proves neither a reopen nor a transfer.
     Relaunch,
@@ -1046,6 +1049,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Interrupt(point))
             }
             "relaunch" => Some(Step::Relaunch),
+            "background" if r.word("room") => Some(Step::BackgroundRoom),
             "revoke" => {
                 let place = r.text("the place, relative to HOME").map_err(at)?;
                 if !inside_home(&place) {

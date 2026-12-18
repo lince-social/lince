@@ -1734,6 +1734,18 @@ impl Run<'_> {
             .ok_or_else(|| format!("the store offers no “{name}”"))
     }
 
+    /// Places the background Castle of a mixed measurement under its own title.
+    fn background_room(&mut self) -> Told {
+        match find::ask(self.poster()?, |w: &mut World| {
+            crate::driver::ailuros_project::place_background(w)
+        })? {
+            true => Ok(None),
+            false => Err("the background room was not placed: the Stage has stopped or the \
+                          store is not installed"
+                .into()),
+        }
+    }
+
     fn place(&mut self, name: &str) -> Told {
         let kind = Self::kind(name)?.kind;
         match find::ask(self.poster()?, move |w: &mut World| {
@@ -2099,7 +2111,11 @@ impl Run<'_> {
             Step::Resources => Ok(Some(
                 json!({ "skipped": "the memory audit is in a build with --features measure" }),
             )),
-            Step::Cost(phase) => Ok(Some(super::cost::mark(phase))),
+            Step::Cost(phase) => Ok(Some(super::cost::mark(
+                phase,
+                self.clock.as_ref().map(|clock| clock.now()),
+            ))),
+            Step::BackgroundRoom => self.background_room(),
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
             Step::Advance(seconds) => self.advance(*seconds),

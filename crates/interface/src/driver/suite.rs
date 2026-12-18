@@ -104,6 +104,8 @@ pub struct Options {
     /// earlier report, kept as a file) the cases' `cost` marks are credited against
     /// (`super::cost::verdict`). Without it every cost figure is reported open.
     pub reference: Option<PathBuf>,
+    /// `--temperature cold|warm|mixed`: how each measured case starts ([`Temperature`]).
+    pub temperature: Temperature,
 }
 
 /// The prefix of every directory the command makes.
@@ -123,7 +125,12 @@ const CASE_BACKEND_THREADS: usize = 2;
 /// What this run froze for the cases that took cost marks (`Performance.lingua`): each one's
 /// source digest, display size and scale and providers; the embedded assets they read; the
 /// workers; whether the profile is the driver's own; and the application caches each began with.
-fn frozen(cases: &[(PathBuf, Case)], root: &Path) -> super::cost::Frozen {
+fn frozen(
+    cases: &[(PathBuf, Case)],
+    results: &[serde_json::Value],
+    root: &Path,
+    temperature: Temperature,
+) -> super::cost::Frozen {
     use sha2::{Digest, Sha256};
     let hex = |bytes: &[u8]| -> String {
         Sha256::digest(bytes)
@@ -131,18 +138,25 @@ fn frozen(cases: &[(PathBuf, Case)], root: &Path) -> super::cost::Frozen {
             .map(|b| format!("{b:02x}"))
             .collect()
     };
-    let marked = |case: &Case| case.steps.iter().any(|l| matches!(l.step, case::Step::Cost(_)));
     let mut frozen = super::cost::Frozen {
         backend_threads: CASE_BACKEND_THREADS,
         scratch_profile: made_here(&root.join("x")),
-        cache_state: "empty".to_owned(),
+        temperature: temperature.word(),
         ..Default::default()
     };
-    let mut warmed: Vec<String> = Vec::new();
-    for (i, (file, case)) in cases.iter().enumerate() {
-        if !marked(case) {
+    // The caches each measured case was seen to start with, before its process began.
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for (file, case) in cases {
+        if !measured(case) {
             continue;
         }
+        let state = results
+            .iter()
+            .find(|r| r["case"] == json!(case.name))
+            .and_then(|r| r["cache_state"].as_str())
+            .unwrap_or("not observed: the case did not start")
+            .to_owned();
+        seen.push((case.name.clone(), state));
         let source = std::fs::read(file).unwrap_or_default();
         frozen.cases.push((
             case.name.clone(),
@@ -151,23 +165,101 @@ fn frozen(cases: &[(PathBuf, Case)], root: &Path) -> super::cost::Frozen {
             case.scale,
             case.providers.clone(),
         ));
-        // A case folder another case of this run used first starts with that case's caches.
-        if let Some(data) = &case.data
-            && let Some((_, before)) = cases[..i]
-                .iter()
-                .find(|(_, other)| other.data.as_ref() == Some(data))
-        {
-            warmed.push(format!("populated by {} for {}", before.name, case.name));
-        }
     }
-    if !warmed.is_empty() {
-        frozen.cache_state = warmed.join("; ");
-    }
+    let states: std::collections::BTreeSet<&str> = seen.iter().map(|(_, state)| state.as_str()).collect();
+    frozen.cache_state = match states.into_iter().collect::<Vec<_>>().as_slice() {
+        [one] => (*one).to_owned(),
+        _ => seen
+            .iter()
+            .map(|(case, state)| format!("{case}: {state}"))
+            .collect::<Vec<_>>()
+            .join("; "),
+    };
     frozen.assets.push((
         "Divider.ailuros".to_owned(),
         hex(super::ailuros_project::example_bytes()),
     ));
     frozen
+}
+
+/// Whether a case takes cost marks: a measured case.
+fn measured(case: &Case) -> bool {
+    case.steps
+        .iter()
+        .any(|l| matches!(l.step, case::Step::Cost(_)))
+}
+
+/// How a measured case starts (`drive --temperature`, `Performance.lingua`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Temperature {
+    /// A fresh process in a profile of its own, with empty application caches.
+    #[default]
+    Cold,
+    /// The same starting revision and state in a fresh case folder, after an unmeasured priming
+    /// run of the same case populated the profile's caches.
+    Warm,
+    /// Warm, while the background Castle runs the 256 timed Blink lamps with an observer.
+    Mixed,
+}
+
+impl Temperature {
+    pub fn word(self) -> &'static str {
+        match self {
+            Temperature::Cold => "cold",
+            Temperature::Warm => "warm",
+            Temperature::Mixed => "mixed",
+        }
+    }
+
+    fn parse(word: Option<&str>) -> Result<Temperature, String> {
+        match word {
+            Some("cold") => Ok(Temperature::Cold),
+            Some("warm") => Ok(Temperature::Warm),
+            Some("mixed") => Ok(Temperature::Mixed),
+            _ => Err("--temperature needs cold, warm or mixed".to_owned()),
+        }
+    }
+}
+
+/// The steps a mixed measurement runs before the case's own: the background Castle under its own
+/// title, a project of its own, 256 copies on the timed light, and its Edge count observing them.
+const BACKGROUND_PRELUDE: &str = r#"case background_room
+timeout 60
+background room
+wait for group "Ailuros Background Room"
+wait for field "Project name" in "Ailuros Background Room"
+click field "Project name" in "Ailuros Background Room"
+type "Background room"
+click button "New project" in "Ailuros Background Room"
+wait for label "Project revision" in "Ailuros Background Room" value "Background room · unsaved draft"
+emit "ailuros-background-room" number 256
+wait for label "Room placements" in "Ailuros Background Room" value "256 copy(ies) of *"
+click button "Use simpler behavior" in "Ailuros Background Room"
+wait for label "Simulation detail" in "Ailuros Background Room" value "all 256 copy(ies) run the timed light *"
+wait for label "Edge count" in "Ailuros Background Room" other ""
+"#;
+
+/// The profile root a case's process runs in (its HOME is `home` under it):
+/// - a recipient's own clean installation, beside its case directory;
+/// - a measured case's own scratch profile, one per case name, which a warm run's priming run
+///   populates and its measured run then finds — unless it reads a producer's files from the
+///   run's shared HOME (`after`), where the cache state observed says what it started with;
+/// - otherwise the run's shared HOME.
+fn profile_root(case: &Case, dir: &Path, o: &Options) -> PathBuf {
+    if case.recipient {
+        installation(dir)
+    } else if measured(case) && case.after.is_empty() {
+        o.root.join(format!("profile-{}", case.name))
+    } else {
+        o.root.clone()
+    }
+}
+
+/// What the application cache folder under `home` holds before a case starts.
+fn cache_state(home: &Path) -> &'static str {
+    let populated = std::fs::read_dir(home.join(".cache"))
+        .is_ok_and(|mut entries| entries.next().is_some());
+    if populated { "populated" } else { "empty" }
 }
 
 /// Whether `dir` is inside a directory the command made: under the system's temporary directory,
@@ -214,6 +306,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
         pictures: None,
         patient: false,
         reference: None,
+        temperature: Temperature::Cold,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -238,6 +331,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                 let file = PathBuf::from(args.next().ok_or("--reference needs the recorded installation's file")?);
                 o.reference = Some(std::path::absolute(&file).map_err(|e| format!("--reference {}: {e}", file.display()))?);
             }
+            "--temperature" => o.temperature = Temperature::parse(args.next().as_deref())?,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
             "--one" => {
                 let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
@@ -1116,6 +1210,12 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     if o.patient {
         case.patience = 0.0;
     }
+    // Mixed: the background room comes first, then the case's own steps, unchanged.
+    if o.temperature == Temperature::Mixed && measured(&case) {
+        let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE)?;
+        let own = std::mem::take(&mut case.steps);
+        case.steps = prelude.steps.into_iter().chain(own).collect();
+    }
     let program = data_config(config, &case)?;
     survey_origin(&program, &case)?;
     prepare(&program, &case)?;
@@ -1275,7 +1375,13 @@ fn collect_delivery(case: &Case, own: &Path, shared: &Path) {
 }
 
 /// Starts this program again for one case and waits for it, at most `limit`: the case's record.
-fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value {
+fn spawn(
+    file: &Path,
+    dir: &Path,
+    case: &Case,
+    o: &Options,
+    temperature: Temperature,
+) -> serde_json::Value {
     let name = &case.name;
     let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
     let exe = match std::env::current_exe() {
@@ -1296,10 +1402,11 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
         command.arg("--patient");
     }
     command.arg("--limit").arg(o.limit.to_string());
+    command.arg("--temperature").arg(temperature.word());
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
     let own = installation(dir);
-    let env = profile(if case.recipient { &own } else { &o.root });
+    let env = profile(&profile_root(case, dir, o));
     if case.recipient
         && let Err(e) = hand_over(case, &o.root.join("home"), &own.join("home"))
     {
@@ -1455,7 +1562,38 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
-        let mut result = spawn(file, &dir, case, o);
+        let measuring = measured(case);
+        // Warm and mixed: an unmeasured priming run of the same case, from a case folder of its
+        // own, populates the profile's caches; the measured run then starts from the same
+        // starting revision and state in a fresh folder.
+        if measuring && o.temperature != Temperature::Cold {
+            let priming = root.join(format!("case-{i}-priming"));
+            let primed = std::fs::create_dir_all(&priming)
+                .map_err(|e| format!("{}: {e}", priming.display()))
+                .map(|()| spawn(file, &priming, case, o, Temperature::Warm));
+            let passed = primed
+                .as_ref()
+                .is_ok_and(|r| r["passed"] == json!(true));
+            if !passed {
+                let why = match &primed {
+                    Ok(r) => r
+                        .pointer("/failure/reason")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("it did not pass")
+                        .to_owned(),
+                    Err(e) => e.clone(),
+                };
+                let reason = format!("the {} run's priming run failed: {why}", o.temperature.word());
+                results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } }));
+                continue;
+            }
+        }
+        let started_with = cache_state(&profile_root(case, &dir, o).join("home"));
+        let mut result = spawn(file, &dir, case, o, o.temperature);
+        if measuring {
+            result["cache_state"] = json!(started_with);
+            result["temperature"] = json!(o.temperature.word());
+        }
         if o.stopped() {
             stopped = true;
             break;
@@ -1524,7 +1662,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     // The cost marks the cases took, credited only on the recorded reference installation.
     let phases = super::cost::phases(&results);
     let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
-        let frozen = frozen(&cases, &o.root);
+        let frozen = frozen(&cases, &results, &o.root, o.temperature);
         super::cost::verdict(
             &super::cost::installation(&frozen),
             o.reference.as_deref(),
@@ -1625,6 +1763,11 @@ mod tests {
             .expect("a reference");
         assert_eq!(o.reference.as_deref(), Some(Path::new("/r/reference.json")));
         assert!(args(&["--suite", "ailuros-scale", "--reference"]).is_err());
+        // How a measured case starts: cold unless asked; a wrong word is refused by name.
+        assert_eq!(args(&["--suite", "ailuros-scale"]).expect("cold").temperature, Temperature::Cold);
+        let o = args(&["--suite", "ailuros-scale", "--temperature", "mixed"]).expect("mixed");
+        assert_eq!(o.temperature, Temperature::Mixed);
+        assert!(args(&["--suite", "ailuros-scale", "--temperature", "tepid"]).is_err());
     }
 
     #[test]
@@ -1979,6 +2122,45 @@ mod tests {
         assert_eq!(unverified(&custom, &ran(false)), Some("ailuros_commodity"));
         assert_eq!(unverified(&custom, &[]), Some("ailuros_commodity"));
         assert_eq!(unverified(&named("ailuros_commodity"), &[]), None);
+    }
+
+    #[test]
+    fn a_mixed_run_places_its_room_apart_and_each_temperature_names_its_caches() {
+        // The background room: placed under its own title, and every lookup after it in there.
+        let prelude = case::parse("cases/background-room", BACKGROUND_PRELUDE).expect("it reads");
+        assert_eq!(prelude.steps[0].step, case::Step::BackgroundRoom);
+        for line in prelude.steps.iter().skip(1) {
+            assert!(
+                line.text.contains("\"Ailuros Background Room\"")
+                    || line.text.starts_with("type ")
+                    || line.text.starts_with("emit \"ailuros-background-room\""),
+                "{}",
+                line.text
+            );
+        }
+        // A measured case runs in a profile of its own; an unmeasured one in the shared HOME.
+        let all = bundled().expect("every bundled case reads");
+        let blink = all.iter().find(|c| c.name == "blink_room").expect("the room");
+        let plain = all.iter().find(|c| !measured(c) && !c.recipient).expect("a plain case");
+        let o = parse_options(&mut ["x.case"].iter().map(|s| s.to_string())).expect("options");
+        let dir = o.root.join("case-0");
+        assert_eq!(profile_root(blink, &dir, &o), o.root.join("profile-blink_room"));
+        assert_eq!(profile_root(plain, &dir, &o), o.root);
+        // What each measured case was seen to start with is what the record freezes.
+        let cases = vec![(PathBuf::from(&blink.path), blink.clone())];
+        let seen = |state: &str| vec![json!({ "case": "blink_room", "cache_state": state })];
+        let warm = frozen(&cases, &seen("populated"), &o.root, Temperature::Warm);
+        assert_eq!((warm.cache_state.as_str(), warm.temperature), ("populated", "warm"));
+        let cold = frozen(&cases, &seen("empty"), &o.root, Temperature::Cold);
+        assert_eq!((cold.cache_state.as_str(), cold.temperature), ("empty", "cold"));
+        let unseen = frozen(&cases, &[], &o.root, Temperature::Cold);
+        assert!(unseen.cache_state.starts_with("not observed"), "{}", unseen.cache_state);
+        // An empty cache folder reads empty; one with anything in it, populated.
+        let home = std::env::temp_dir().join(format!("lince-cache-{}", std::process::id()));
+        assert_eq!(cache_state(&home), "empty");
+        std::fs::create_dir_all(home.join(".cache/lince")).expect("a cache");
+        assert_eq!(cache_state(&home), "populated");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

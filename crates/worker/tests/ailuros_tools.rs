@@ -40,6 +40,7 @@ use lince_worker::tool::profile::{Profile, SelfTest, native, native_for};
 use lince_worker::tool::{
     self, Adapter, Arg, Invocation, Outcome2, Refused, Staged, adapters, declared_readable,
     interpret, isolation, preflight, preflight_invocation, prepare, prepare_tree,
+    prepare_tree_within,
 };
 use lince_worker::limits::Interfaces;
 use lince_worker::tool::espflash;
@@ -1403,8 +1404,8 @@ fn cargo_build_is_the_one_capability_that_may_run_what_it_writes() {
         .collect();
     assert_eq!(
         declaring,
-        ["cargo.build"],
-        "exactly one registered adapter compiles a program and then runs it"
+        ["cargo.build", "cargo.test"],
+        "exactly the two Cargo jobs compile a program and then run it"
     );
     assert_eq!(tool::RUNS_WHAT_IT_WRITES.to_vec(), declaring);
     // The Tools view carries it beside the rights, so a reader of the capability list sees it.
@@ -2061,7 +2062,7 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         .collect();
     assert_eq!(
         staging,
-        ["cargo.build", "cargo.vendor"],
+        ["cargo.build", "cargo.test", "cargo.vendor"],
         "the registered adapters handed a whole project"
     );
     assert_eq!(tool::STAGES_A_TREE.to_vec(), staging);
@@ -2118,6 +2119,31 @@ fn the_two_cargo_steps_are_handed_a_tree_and_a_build_needs_a_vendored_registry()
         prepare_tree(build, &forged, choices(), None, scratch.path()),
         Err(Refused::Argument { .. })
     ));
+    // A builder's whole project is one tree input: forty sources pass the default bound, which
+    // counts as many files as a flat set has handles, and travel within a project's own bound.
+    let mut large = project();
+    for n in 0..40 {
+        large
+            .add_at(&format!("src/m{n}.rs"), b"pub fn f() {}\n".to_vec())
+            .expect("a module");
+    }
+    assert!(matches!(
+        prepare_tree(build, &large, choices(), None, scratch.path()),
+        Err(Refused::Argument { .. })
+    ));
+    let whole = Limitsx {
+        max_files: 256,
+        ..Limitsx::DEFAULT
+    };
+    let staged = prepare_tree_within(build, &large, choices(), None, scratch.path(), &whole)
+        .expect("the whole project travels as one tree");
+    assert!(staged.only_fixed_parts(), "no caller string reaches argv");
+    let tight = Limitsx {
+        max_files: 40,
+        ..Limitsx::DEFAULT
+    };
+    assert!(prepare_tree_within(build, &large, choices(), None, scratch.path(), &tight).is_err());
+
     // Only an adapter that declares a tree may be prepared with one.
     let netlist = tool::adapter("kicad.sch.netlist").expect("registered");
     assert!(prepare_tree(netlist, &project(), BTreeMap::new(), None, scratch.path()).is_err());
@@ -2313,7 +2339,11 @@ fn cargo_vendor_is_the_one_capability_granted_a_network_and_nothing_else_changes
         .filter(|adapter| adapter.runs_what_it_writes())
         .map(|adapter| adapter.id)
         .collect();
-    assert_eq!(compiling, ["cargo.build"], "exactly one runs what it writes");
+    assert_eq!(
+        compiling,
+        ["cargo.build", "cargo.test"],
+        "exactly the two Cargo jobs run what they write"
+    );
     // The two grants are never held together: a fetch compiles nothing, a build has no network.
     for adapter in adapters() {
         assert!(
@@ -2922,10 +2952,10 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
     assert!(source.contains(line), "the script reads /etc/os-release");
     let scratch = tempfile::tempdir().expect("scratch");
     let ids: Vec<&str> = adapters().iter().map(|a| a.id).collect();
-    assert_eq!(ids.len(), 13);
+    assert_eq!(ids.len(), 14);
     // Every registered capability is in the script: no carve-out is left.
     let listed_ids: Vec<&str> = ids.clone();
-    assert_eq!(listed_ids.len(), 13);
+    assert_eq!(listed_ids.len(), 14);
 
     for system in ["arch", "nixos"] {
         let release = scratch.path().join(format!("os-release-{system}"));
@@ -3029,4 +3059,79 @@ fn the_install_script_lists_every_registered_capability_and_only_prints() {
             "{why}"
         );
     }
+}
+
+/// Ailuros 14, host tests apart from every other result: `cargo.test` is one reviewed invocation
+/// of fixed words. It is handed the project as a tree, resolves only from the declared vendored
+/// registry (it writes that configuration itself), runs offline, compiles and runs only the
+/// package's own library tests on a host triple, and reads each test's name and verdict from the
+/// harness's report. A bare-metal target is refused, a report without its summary is refused as
+/// unfinished, and the report is bounded.
+#[test]
+fn cargo_test_runs_only_the_projects_own_tests_offline_and_reads_each_verdict() {
+    let test = tool::adapter("cargo.test").expect("registered");
+    assert!(test.stages_a_tree() && test.runs_what_it_writes());
+    assert!(!test.needs_network(), "a test job has no network");
+    assert_eq!(test.outputs, [cargo::TEST_REPORT]);
+    assert_eq!(test.max_output_bytes, cargo::MAX_TEST_REPORT);
+
+    let scratch = tempfile::tempdir().expect("scratch");
+    let vendored = scratch.path().join("vendored");
+    fs::create_dir_all(&vendored).expect("a vendored folder");
+    let mut tree = Closure::new();
+    for (path, text) in [
+        (cargo::MANIFEST, "[package]\nname = \"head\"\nedition = \"2024\"\n"),
+        (cargo::LOCKFILE, "version = 4\n"),
+        (cargo::TOOLCHAIN_FILE, "[toolchain]\nchannel = \"1.93.0\"\n"),
+        (cargo::PROJECT_CONFIG, "[net]\noffline = true\n"),
+        ("src/lib.rs", "#[test]\nfn one() {}\n"),
+    ] {
+        tree.add_at(path, text.as_bytes().to_vec()).expect("a member");
+    }
+    let host = BTreeMap::from([("target", "x86_64-unknown-linux-gnu")]);
+    let prepared = prepare_tree(test, &tree, host, Some(vendored.as_path()), scratch.path())
+        .expect("a prepared test job");
+    assert!(prepared.only_fixed_parts(), "no caller string reaches argv");
+    let words: Vec<String> = prepared
+        .argv()
+        .iter()
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    for fixed in [
+        "test",
+        "--locked",
+        "--offline",
+        "--lib",
+        "--no-fail-fast",
+        "--test-threads=1",
+    ] {
+        assert!(words.iter().any(|w| w == fixed), "{fixed} in {words:?}");
+    }
+    // A bare-metal target is never a host the binary could run on.
+    let bare = BTreeMap::from([("target", "riscv32imc-unknown-none-elf")]);
+    assert!(prepare_tree(test, &tree, bare, Some(vendored.as_path()), scratch.path()).is_err());
+
+    let report = b"running 3 tests\n\
+                   test control::tests::stops ... ok\n\
+                   test driver::tests::the_same_logic_runs_on_a_recorded_board ... FAILED\n\
+                   test sample::tests::slow ... ignored\n\
+                   \n\
+                   test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured\n";
+    assert_eq!(
+        cargo::test_results(report),
+        [
+            ("control::tests::stops".to_owned(), true),
+            (
+                "driver::tests::the_same_logic_runs_on_a_recorded_board".to_owned(),
+                false
+            ),
+        ]
+    );
+    assert!((test.validate)(cargo::TEST_REPORT, report).is_ok());
+    let lines = (test.diagnose)(cargo::TEST_REPORT, report);
+    assert!(lines.iter().any(|l| l.ends_with("recorded_board: failed")), "{lines:?}");
+    // A compile error leaves no summary: refused, never read as a pass.
+    let broken = b"error[E0425]: cannot find value `x`\n";
+    assert!((test.validate)(cargo::TEST_REPORT, broken).is_err());
+    assert!(cargo::test_results(broken).is_empty());
 }

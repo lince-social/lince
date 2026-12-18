@@ -296,7 +296,7 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
     eprintln!("espflash: {espflash_version} ({})", espflash_path.display());
 
     let mut tools = Profile::empty();
-    for id in ["cargo.vendor", "cargo.build"] {
+    for id in ["cargo.vendor", "cargo.build", "cargo.test"] {
         tools.select(id, cargo_program.clone()).expect("selected");
         tools
             .retest(id, Some(cargo_version.clone()))
@@ -350,6 +350,34 @@ fn firmware_target_links_a_c3_image_through_isolated_jobs() {
         root.join(c3::VENDOR).join("esp-hal-1.0.0/Cargo.toml").is_file(),
         "the vendored registry holds the board layer the manifest names"
     );
+
+    // Ailuros 14, host tests as their own confined job: the controller's portable sources, as the
+    // project folder keeps them, compiled for this host and run offline with no dependency. The
+    // known sequence (`01 00 55 05`, `02 00 aa 0a`) is the driver test, and it passes.
+    let (tests, tested) = c3::chain::host_tests(
+        &root,
+        c3::chain::Jobs {
+            tools: &tools,
+            shim: &shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel: &cancel,
+            store: &mut store,
+        },
+    )
+    .unwrap_or_else(|why| panic!("the host tests did not run: {why}"));
+    for (name, passed) in &tests {
+        eprintln!("host test {name}: {}", if *passed { "passed" } else { "failed" });
+    }
+    assert_eq!(tested.capability, "cargo.test");
+    assert_eq!(tested.version.as_deref(), Some(PINNED));
+    for line in tested.held.iter().chain(&tested.diagnostics) {
+        eprintln!("cargo.test: {line}");
+    }
+    let known = "driver::tests::the_same_logic_runs_on_a_recorded_board".to_owned();
+    assert!(tests.contains(&(known, true)), "{tests:?}");
+    assert!(tests.iter().all(|(_, passed)| *passed), "{tests:?}");
+    assert_eq!(budget.free(), free, "every lease came back");
 
     // `--locked`: the build changed nothing about the dependency set.
     assert_eq!(

@@ -1,0 +1,64 @@
+# Ailuros 09 · Open a personal, project or supplier library, second half: the project the case
+# before saved, reopened in a process of its own (`relaunch`) with no parts library open. The
+# kept parts, their closures and their symbols and footprints in the project's own library are
+# read back from the reopened project alone. Then the library's next release is granted, and the
+# kept LED is reviewed three ways against it: its pins renamed upstream, its model pins swapped,
+# no local change in the way. The update is accepted offline, and the kept part says so.
+#
+# The next release is the Lince parts sample with its LED at revision 2
+# (`crates/ecad/fixtures/parts-upstream/`), placed by the head's `library ... upstream` line.
+case ailuros_parts_library_reopen
+after "ailuros_parts_library"
+tags interface ailuros
+timeout 120
+data "ailuros-parts-library"
+library "ailuros-parts-r2" upstream
+grant write "ailuros-parts-library/Blank.ailuros"
+
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-library/Blank.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Blank.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Blank · revision *"
+
+# Offline: nothing is open, and every kept part reads back from the project's own members.
+wait for label "Parts library" in "Ailuros Project" value "no parts library open · press Open parts library"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 1 · 2 terminals · * files packed · local changes: none · Resistors/R-10K-0805 revision * · 2 terminals · * files packed · local changes: none"
+wait for label "Project library" in "Ailuros Project" value "*symbol LED-RED-0603 (2 pins)*symbol R-10K-0805 (2 pins)*footprint LED_0603_Round (2 pad*)*footprint R_0805_Round (2 pad*)*"
+
+# Review needs the newer release open.
+click field "Library part" in "Ailuros Project"
+type "Diodes/LED-RED-0603"
+click button "Review update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Open the newer release of the library first."
+
+# Grant the next release.
+click button "Open parts library" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-parts-r2"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-parts-r2"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Parts library" in "Ailuros Project" value "Lince parts · a copy of * (parts.kicad_dbl) · read-only · *"
+
+# Three-way review: the kept revision is the base, the release is upstream, the local layer is
+# untouched, so every change comes from upstream and nothing is in conflict.
+click button "Review update" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Reviewing * against revision 2: * field(s) differ, 0 to decide. Nothing changes until Accept update."
+wait for label "Update review" in "Ailuros Project" value "*: revision 1 → 2 · *pin 1*"
+click button "Accept update" in "Ailuros Project"
+wait for label "Update review" in "Ailuros Project" value "no update under review"
+wait for label "Kept parts" in "Ailuros Project" value "Diodes/LED-RED-0603 revision 2 · 2 terminals · *Resistors/R-10K-0805 revision *"
+# The project library's copy followed the accept, in the same edit; no sheet places the LED, so
+# none waits for an update from the library.
+wait for label "Sheets to update from library" in "Ailuros Project" value "none"

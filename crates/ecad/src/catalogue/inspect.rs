@@ -392,7 +392,7 @@ fn read_footprint(text: &str, wanted: &str) -> Result<FootprintInfo> {
 
 /// A footprint's model path below the 3D model root: after one of KiCad's 3D model variables, or
 /// plain relative. Absolute paths and other variables are refused.
-fn model_path(path: &str) -> Option<String> {
+pub(super) fn model_path(path: &str) -> Option<String> {
     let rest = match path.strip_prefix("${") {
         Some(after) => {
             let (var, rest) = after.split_once('}')?;

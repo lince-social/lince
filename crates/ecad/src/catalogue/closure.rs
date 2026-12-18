@@ -4,6 +4,11 @@
 //! the catalogue or the library roots, and imports its part again from the files it holds.
 use super::inspect::{ArtifactKind, Inspection, Permission, Presence};
 use super::{Entry, Fetched, hex};
+use crate::kicad::component::{LIBRARY, LibraryFiles};
+use crate::kicad::edit::{Change, Edit, Target};
+use crate::kicad::library_table::TableKind;
+use crate::kicad::sexpr::write;
+use crate::kicad::symbol::{copied_definition, definition_text};
 use crate::library::{self, Manifest};
 use crate::{Part, Result};
 use serde::{Deserialize, Serialize};
@@ -34,6 +39,42 @@ pub struct Package {
     pub files: Vec<PackedFile>,
     /// Artifacts left out of the closure, and why.
     pub withheld: Vec<String>,
+}
+
+/// What a project library keeps of a part ([`Package::library_edits`]).
+struct LibraryCopy<'a> {
+    key: &'a str,
+    /// Its symbol's `(symbol ...)` text, from the kept symbol library.
+    definition: String,
+    /// Its footprint's name.
+    footprint: String,
+    /// `Ailuros:<footprint>`, as the copied symbol names it.
+    footprint_id: String,
+    /// The kept footprint file.
+    footprint_bytes: &'a [u8],
+}
+
+impl LibraryCopy<'_> {
+    /// The footprint added beside the symbol, unless the library already holds these very bytes
+    /// under its name (`held`); other bytes under that name are refused, never overwritten.
+    fn footprint_edit(&self, files: &LibraryFiles, held: Option<&[u8]>) -> Result<Option<Edit>> {
+        let path = files.footprint_file(&self.footprint);
+        match held {
+            None => Ok(Some(Edit {
+                file: path,
+                target: Target::Root,
+                change: Change::AddLibraryFootprint {
+                    text: String::from_utf8(self.footprint_bytes.to_vec())
+                        .map_err(|_| format!("{}: its footprint is not UTF-8 text", self.key))?,
+                },
+            })),
+            Some(held) if held == self.footprint_bytes => Ok(None),
+            Some(_) => Err(format!(
+                "{path} already holds another footprint named {}; a kept part never overwrites one",
+                self.footprint
+            )),
+        }
+    }
 }
 
 pub(super) fn package(f: &Fetched) -> Package {
@@ -146,6 +187,131 @@ impl Package {
             self.text(ArtifactKind::Symbol)?,
             self.text(ArtifactKind::Footprint)?,
         )
+    }
+
+    /// The KiCad edits that land this part in a project's own library (`files`), so a sheet
+    /// places it like any part of the project: its symbol copied as `Ailuros:<key>`, one symbol
+    /// per kept row, naming its footprint `Ailuros:<footprint>`; the footprint as its own
+    /// `.kicad_mod`, unless the library already holds these very bytes (`held_footprint`, a
+    /// footprint several rows share); and the `Ailuros` nickname registered where a table lacks
+    /// it. A footprint of that name with other bytes is refused, never overwritten.
+    pub fn library_edits(
+        &self,
+        files: &LibraryFiles,
+        held_footprint: Option<&[u8]>,
+    ) -> Result<Vec<Edit>> {
+        let copy = self.library_copy()?;
+        let footprint = copy.footprint_edit(files, held_footprint)?;
+        let mut edits = vec![Edit {
+            file: files.symbols.clone(),
+            target: Target::Root,
+            change: Change::CopyLibrarySymbol {
+                definition: copy.definition,
+                name: self.entry.key.clone(),
+                footprint: copy.footprint_id,
+            },
+        }];
+        edits.extend(footprint);
+        for (needed, kind) in [
+            (files.register_symbols, TableKind::Symbol),
+            (files.register_footprints, TableKind::Footprint),
+        ] {
+            if needed {
+                edits.push(Edit {
+                    file: kind.file().to_owned(),
+                    target: Target::Root,
+                    change: Change::RegisterLibrary { kind },
+                });
+            }
+        }
+        Ok(edits)
+    }
+
+    /// The KiCad edits that carry an accepted update of this kept part (`self`, as it was kept)
+    /// to `newer` in the project's own library (`files`), so the offline copy agrees with the
+    /// accepted fork: its symbol replaced in place, guarded by the copy as it was kept; its
+    /// footprint replaced when its bytes changed, guarded by the bytes as they were kept, or
+    /// added beside it when the newer release names another one (`held_footprint`: what the
+    /// library holds under that newer name, as in [`Package::library_edits`]). Nothing that did
+    /// not change is written. A footprint other kept parts share is the caller's to guard.
+    pub fn library_update(
+        &self,
+        newer: &Package,
+        files: &LibraryFiles,
+        held_footprint: Option<&[u8]>,
+    ) -> Result<Vec<Edit>> {
+        let key = &self.entry.key;
+        if newer.entry.key != *key {
+            return Err(format!(
+                "{key} is not updated by {}: they are different parts",
+                newer.entry.key
+            ));
+        }
+        let (old, new) = (self.library_copy()?, newer.library_copy()?);
+        let kept = write(&copied_definition(&old.definition, key, &old.footprint_id)?);
+        let updated = write(&copied_definition(&new.definition, key, &new.footprint_id)?);
+        let mut edits = Vec::new();
+        if kept != updated {
+            edits.push(Edit {
+                file: files.symbols.clone(),
+                target: Target::Root,
+                change: Change::ReplaceLibrarySymbol {
+                    expected: kept,
+                    definition: new.definition.clone(),
+                    name: key.clone(),
+                    footprint: new.footprint_id.clone(),
+                },
+            });
+        }
+        if new.footprint != old.footprint {
+            edits.extend(new.footprint_edit(files, held_footprint)?);
+        } else if new.footprint_bytes != old.footprint_bytes {
+            let text = |bytes: &[u8]| {
+                String::from_utf8(bytes.to_vec())
+                    .map_err(|_| format!("{key}: its footprint is not UTF-8 text"))
+            };
+            edits.push(Edit {
+                file: files.footprint_file(&new.footprint),
+                target: Target::Root,
+                change: Change::ReplaceLibraryFootprint {
+                    expected: text(old.footprint_bytes)?,
+                    text: text(new.footprint_bytes)?,
+                },
+            });
+        }
+        Ok(edits)
+    }
+
+    /// What a project library keeps of this part: its symbol's definition, its footprint's
+    /// name and bytes.
+    fn library_copy(&self) -> Result<LibraryCopy<'_>> {
+        let key = &self.entry.key;
+        let name_of = |reference: &str| {
+            reference
+                .split_once(':')
+                .map(|(_, name)| name.to_owned())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| format!("{key}: {reference:?} is not Library:Name"))
+        };
+        let symbol = name_of(&self.entry.symbol)?;
+        let footprint = name_of(&self.entry.footprint)?;
+        let kept = |kind: ArtifactKind| {
+            self.file(kind).ok_or_else(|| {
+                format!(
+                    "{key}: its {} is not kept locally, so no project library can hold it",
+                    kind.name()
+                )
+            })
+        };
+        let symbol_file = kept(ArtifactKind::Symbol)?;
+        let footprint_file = kept(ArtifactKind::Footprint)?;
+        Ok(LibraryCopy {
+            key,
+            definition: definition_text(&symbol_file.path, &symbol_file.bytes, &symbol)?,
+            footprint_id: format!("{LIBRARY}:{footprint}"),
+            footprint,
+            footprint_bytes: &footprint_file.bytes,
+        })
     }
 
     /// The files whose redistribution is allowed.

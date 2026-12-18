@@ -130,6 +130,11 @@ pub struct SymbolPin {
     pub length: i64,
     /// Whether the pin is hidden.
     pub hidden: bool,
+    /// The unit it is drawn in, from its nested unit symbol `Name_U_S`; 0 for a pin every unit
+    /// shares.
+    pub unit: u32,
+    /// The configurable functions it may take instead, `(alternate "NAME" type style)`.
+    pub alternates: Vec<(String, ElectricalType)>,
     /// Pre-order index of the `(pin ...)` node.
     pub node: usize,
 }
@@ -256,7 +261,7 @@ pub fn read_symbol(source: &Source, index: usize) -> Result<Symbol> {
         units: Vec::new(),
         node: index,
     };
-    read_body(source, index, &mut symbol)?;
+    read_body(source, index, &mut symbol, 0)?;
     if symbol.pins.len() > MAX_PINS {
         return Err(format!(
             "{}: symbol {:?} declares {} pins, above the {MAX_PINS} limit",
@@ -279,7 +284,7 @@ pub fn read_symbol(source: &Source, index: usize) -> Result<Symbol> {
     Ok(symbol)
 }
 
-fn read_body(source: &Source, index: usize, out: &mut Symbol) -> Result<()> {
+fn read_body(source: &Source, index: usize, out: &mut Symbol, unit: u32) -> Result<()> {
     for child in source.children(index) {
         let node = source
             .node(child)
@@ -287,11 +292,21 @@ fn read_body(source: &Source, index: usize, out: &mut Symbol) -> Result<()> {
         let Some(head) = node.head() else { continue };
         match head {
             "property" => out.properties.push(read_property(source, child)?),
-            "pin" => out.pins.push(read_pin(source, child)?),
+            "pin" => {
+                let mut pin = read_pin(source, child)?;
+                pin.unit = unit;
+                out.pins.push(pin);
+            }
             "symbol" => {
-                let unit = node.text(1).unwrap_or_default().to_string();
-                out.units.push(unit);
-                read_body(source, child, out)?;
+                let name = node.text(1).unwrap_or_default().to_string();
+                // `Name_U_S`: U is the unit, 0 for what every unit shares.
+                let number = name
+                    .rsplit('_')
+                    .nth(1)
+                    .and_then(|u| u.parse::<u32>().ok())
+                    .unwrap_or(0);
+                out.units.push(name);
+                read_body(source, child, out, number)?;
             }
             "rectangle" => out.graphics.push(Graphic::Rectangle {
                 start: read_xy(source, child, "start")?,
@@ -383,6 +398,15 @@ fn read_pin(source: &Source, index: usize) -> Result<SymbolPin> {
         orientation_mdeg,
         length: read_scalar(source, index, "length").unwrap_or(0),
         hidden: read_flag(source, index, "hide"),
+        unit: 0,
+        alternates: node
+            .children("alternate")
+            .filter_map(|a| {
+                let name = a.text(1)?.to_string();
+                let kind = ElectricalType::parse(a.text(2)?, &at).ok()?;
+                Some((name, kind))
+            })
+            .collect(),
         node: index,
     })
 }
@@ -543,6 +567,13 @@ pub struct PinDraft {
     pub orientation_mdeg: i32,
     /// Pin length in nanometres.
     pub length: i64,
+    /// The unit of a split symbol it is drawn in, from 1.
+    pub unit: u8,
+    /// The configurable functions it may take instead: name and electrical role.
+    pub alternates: Vec<(String, ElectricalType)>,
+    /// Hidden: a further pin stacked under a visible one at the same connection point, which is
+    /// how KiCad lands one function on several pads.
+    pub hidden: bool,
 }
 
 /// A parsed `.kicad_sym`.
@@ -752,6 +783,119 @@ impl SymbolLibrary {
     }
 }
 
+/// The text of `name`'s definition in the symbol library `bytes` (`file`), as another library
+/// copies it ([`copied_definition`]). A derived symbol is refused: copying it alone would lose the
+/// base it extends.
+pub fn definition_text(file: &str, bytes: &[u8], name: &str) -> Result<String> {
+    // Read as a tree only: a copy needs the definition, not this codec's write support for the
+    // library it comes from.
+    let source = Source::parse(file, bytes)?;
+    if source.kind() != "kicad_symbol_lib" {
+        return Err(format!("{file} is not a KiCad symbol library"));
+    }
+    let node = source
+        .children_named(0, "symbol")
+        .into_iter()
+        .filter_map(|index| source.node(index))
+        .find(|node| node.text(1) == Some(name))
+        .ok_or_else(|| format!("{file} holds no symbol {name:?}"))?;
+    if node.child("extends").is_some() {
+        return Err(format!(
+            "{file}: {name} derives from another symbol, and a copy of it alone would lose its base"
+        ));
+    }
+    Ok(crate::kicad::sexpr::write(node))
+}
+
+/// A symbol definition (`text`, one `(symbol ...)`) as a project library keeps a copy of it:
+/// named `name`, its nested units renamed with it (`Old_1_1` → `name_1_1`), without the identity
+/// of the library it came from, and its `Footprint` property naming `footprint`, hidden.
+pub fn copied_definition(text: &str, name: &str, footprint: &str) -> Result<Node> {
+    if name.trim().is_empty() || name.contains(':') || name.contains('/') {
+        return Err(format!(
+            "{name:?} cannot name a library symbol: it needs a name without ':' or '/'"
+        ));
+    }
+    let source = Source::parse("copied symbol", text.as_bytes())?;
+    let root = source.root();
+    if root.head() != Some("symbol") {
+        return Err("the copied definition is not one (symbol ...)".to_owned());
+    }
+    if root.child("extends").is_some() {
+        return Err("the copied definition derives from another symbol".to_owned());
+    }
+    let old = root
+        .text(1)
+        .ok_or("the copied definition has no name")?
+        .to_owned();
+    let old_short = old.split_once(':').map_or(old.as_str(), |(_, n)| n).to_owned();
+    let hidden_footprint = Node::list(
+        "property",
+        vec![
+            Node::Atom(Atom::string("Footprint")),
+            Node::Atom(Atom::string(footprint)),
+            Node::list(
+                "at",
+                vec![
+                    Node::Atom(Atom::number("0")),
+                    Node::Atom(Atom::number("0")),
+                    Node::Atom(Atom::number("0")),
+                ],
+            ),
+            Node::list("hide", vec![Node::Atom(Atom::symbol("yes"))]),
+            Node::list(
+                "effects",
+                vec![Node::list(
+                    "font",
+                    vec![Node::list(
+                        "size",
+                        vec![
+                            Node::Atom(Atom::number("1.27")),
+                            Node::Atom(Atom::number("1.27")),
+                        ],
+                    )],
+                )],
+            ),
+        ],
+    );
+    let mut items = vec![Node::Atom(Atom::symbol("symbol")), Node::Atom(Atom::string(name))];
+    let mut placed_footprint = false;
+    for item in root.items().iter().skip(2) {
+        match item.head() {
+            Some("uuid") => {}
+            Some("property") if item.text(1) == Some("Footprint") => {
+                if !placed_footprint {
+                    items.push(hidden_footprint.clone());
+                    placed_footprint = true;
+                }
+            }
+            Some("symbol") => {
+                let unit = item.text(1).unwrap_or_default();
+                let suffix = unit
+                    .strip_prefix(old_short.as_str())
+                    .and_then(|rest| rest.strip_prefix('_'))
+                    .ok_or_else(|| {
+                        format!("unit {unit:?} of {old:?} is not named {old_short}_<unit>_<style>")
+                    })?;
+                let mut unit_items = item.items().to_vec();
+                unit_items[1] = Node::Atom(Atom::string(format!("{name}_{suffix}")));
+                items.push(Node::List(unit_items));
+            }
+            _ => items.push(item.clone()),
+        }
+    }
+    if !placed_footprint {
+        // Properties come before the nested units, as KiCad writes them.
+        let at = items
+            .iter()
+            .skip(2)
+            .position(|n| n.head() == Some("symbol"))
+            .map_or(items.len(), |i| i + 2);
+        items.insert(at, hidden_footprint);
+    }
+    Ok(Node::List(items))
+}
+
 /// The `(symbol ...)` definition of a draft. In a `.kicad_sym` it carries `uuid` and the plain
 /// name; inside a sheet's `lib_symbols` KiCad names it `Nickname:Name` and gives it no identity of
 /// its own. Either way the nested unit is named from the part after the nickname, `Name_1_1`,
@@ -822,50 +966,75 @@ pub fn definition_node(draft: &SymbolDraft, uuid: Option<&str>) -> Node {
         .name
         .split_once(':')
         .map_or(draft.name.as_str(), |(_, name)| name);
-    let mut unit = vec![Node::Atom(Atom::string(format!("{short}_1_1")))];
-    if let Some((start, end)) = draft.body {
-        unit.push(Node::list(
-            "rectangle",
-            vec![
-                Node::list("start", vec![num(start[0]), num(start[1])]),
-                Node::list("end", vec![num(end[0]), num(end[1])]),
+    // One nested unit symbol per unit, each with the body and its own pins.
+    let units: std::collections::BTreeSet<u8> =
+        draft.pins.iter().map(|p| p.unit.max(1)).chain([1]).collect();
+    for number in units {
+        let mut unit = vec![Node::Atom(Atom::string(format!("{short}_{number}_1")))];
+        if let Some((start, end)) = draft.body {
+            unit.push(Node::list(
+                "rectangle",
+                vec![
+                    Node::list("start", vec![num(start[0]), num(start[1])]),
+                    Node::list("end", vec![num(end[0]), num(end[1])]),
+                    Node::list(
+                        "stroke",
+                        vec![
+                            Node::list("width", vec![num(254_000)]),
+                            Node::list("type", vec![Node::Atom(Atom::symbol("default"))]),
+                        ],
+                    ),
+                    Node::list(
+                        "fill",
+                        vec![Node::list("type", vec![Node::Atom(Atom::symbol("none"))])],
+                    ),
+                ],
+            ));
+        }
+        for pin in draft.pins.iter().filter(|p| p.unit.max(1) == number) {
+            let mut fields = vec![
+                Node::Atom(Atom::symbol("pin")),
+                Node::Atom(Atom::symbol(pin.electrical.name())),
+                Node::Atom(Atom::symbol("line")),
                 Node::list(
-                    "stroke",
+                    "at",
                     vec![
-                        Node::list("width", vec![num(254_000)]),
-                        Node::list("type", vec![Node::Atom(Atom::symbol("default"))]),
+                        num(pin.at[0]),
+                        num(pin.at[1]),
+                        Node::Atom(Atom::number(mdeg_to_deg(pin.orientation_mdeg))),
                     ],
                 ),
-                Node::list(
-                    "fill",
-                    vec![Node::list("type", vec![Node::Atom(Atom::symbol("none"))])],
-                ),
-            ],
+                Node::list("length", vec![num(pin.length)]),
+            ];
+            if pin.hidden {
+                fields.push(Node::list("hide", vec![Node::Atom(Atom::symbol("yes"))]));
+            }
+            fields.push(Node::list(
+                "name",
+                vec![Node::Atom(Atom::string(pin.name.clone()))],
+            ));
+            fields.push(Node::list(
+                "number",
+                vec![Node::Atom(Atom::string(pin.number.clone()))],
+            ));
+            for (name, kind) in &pin.alternates {
+                fields.push(Node::list(
+                    "alternate",
+                    vec![
+                        Node::Atom(Atom::string(name.clone())),
+                        Node::Atom(Atom::symbol(kind.name())),
+                        Node::Atom(Atom::symbol("line")),
+                    ],
+                ));
+            }
+            unit.push(Node::List(fields));
+        }
+        items.push(Node::List(
+            std::iter::once(Node::Atom(Atom::symbol("symbol")))
+                .chain(unit)
+                .collect(),
         ));
     }
-    for pin in &draft.pins {
-        unit.push(Node::List(vec![
-            Node::Atom(Atom::symbol("pin")),
-            Node::Atom(Atom::symbol(pin.electrical.name())),
-            Node::Atom(Atom::symbol("line")),
-            Node::list(
-                "at",
-                vec![
-                    num(pin.at[0]),
-                    num(pin.at[1]),
-                    Node::Atom(Atom::number(mdeg_to_deg(pin.orientation_mdeg))),
-                ],
-            ),
-            Node::list("length", vec![num(pin.length)]),
-            Node::list("name", vec![Node::Atom(Atom::string(pin.name.clone()))]),
-            Node::list("number", vec![Node::Atom(Atom::string(pin.number.clone()))]),
-        ]));
-    }
-    items.push(Node::List(
-        std::iter::once(Node::Atom(Atom::symbol("symbol")))
-            .chain(unit)
-            .collect(),
-    ));
     Node::List(
         std::iter::once(Node::Atom(Atom::symbol("symbol")))
             .chain(items)

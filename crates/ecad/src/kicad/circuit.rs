@@ -255,10 +255,26 @@ pub fn compare(intended: &[BTreeSet<PinId>], actual: &[BTreeSet<PinId>]) -> Vec<
 pub struct Projection {
     /// The projected design. Its nets are the sheet's groups and nothing else.
     pub document: Document,
-    /// Sheet terminal to projected pin.
+    /// Sheet terminal to projected pin: every symbol pin of a terminal.
     pub pins: BTreeMap<PinId, Pin>,
-    /// Projected pin to sheet terminal.
+    /// Projected pin to the sheet terminal of its first symbol pin.
     pub terminals: BTreeMap<Pin, PinId>,
+}
+
+/// One part of the sheet as a board places it ([`ProjectSheet::parts`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetPart {
+    /// The reference its sheet instance gives it.
+    pub reference: String,
+    /// The symbol, `Nickname:Name`.
+    pub symbol: String,
+    /// The footprint its symbol names, `Nickname:Name`.
+    pub footprint: String,
+    /// The KiCad instance path a board placement carries as `(path ...)`: the sheet path and the
+    /// symbol's UUID.
+    pub path: String,
+    /// Its sheet terminals by pin number.
+    pub pins: BTreeMap<String, PinId>,
 }
 
 /// One occurrence of the projection: a reference at one sheet instance path, every unit of it.
@@ -272,17 +288,8 @@ struct Occurrence {
 }
 
 impl ProjectSheet {
-    /// Project the sheet as a [`Document`] named `id`, each part read by [`local_part`] from the
-    /// project's own library: the symbol's pins and the pads of the footprint its `Footprint`
-    /// property names, a pin joined to the pad of its number as KiCad joins them. A symbol with
-    /// no footprint, a library the tables do not name, or an open pin or pad is refused by name
-    /// and line, never projected partly.
-    ///
-    /// The board pose is the sheet position until a board is bound: this projection states the
-    /// circuit, not a layout. A sub-sheet port is a terminal of the sheet graph but of no part, so
-    /// it stays out of the parts and is kept by the nets it joins.
-    pub fn project(&self, files: &BTreeMap<String, Vec<u8>>, id: Id) -> Result<Projection> {
-        // Every occurrence, by sheet instance path and reference: the units of one part are one.
+    /// Every occurrence, by sheet instance path and reference: the units of one part are one.
+    fn occurrences(&self) -> Result<BTreeMap<(String, String), Occurrence>> {
         let mut occurrences: BTreeMap<(String, String), Occurrence> = BTreeMap::new();
         let every = self
             .graph
@@ -322,6 +329,47 @@ impl ProjectSheet {
             }
             occurrence.pins.insert(pin.number.clone(), pin.clone());
         }
+        Ok(occurrences)
+    }
+
+    /// The parts a board places for this sheet: one per occurrence, every unit of it together,
+    /// with the footprint its symbol names and the KiCad instance path a board placement answers
+    /// to. A symbol with no footprint is refused by name.
+    pub fn parts(&self) -> Result<Vec<SheetPart>> {
+        Ok(self
+            .occurrences()?
+            .into_values()
+            .filter_map(|o| {
+                let first = o.pins.values().next()?.clone();
+                let path = if first.path == "/" {
+                    format!("/{}", first.symbol)
+                } else {
+                    format!("{}/{}", first.path.trim_end_matches('/'), first.symbol)
+                };
+                Some(SheetPart {
+                    reference: o.reference,
+                    symbol: o.lib_id,
+                    footprint: o.footprint,
+                    path,
+                    pins: o.pins,
+                })
+            })
+            .collect())
+    }
+}
+
+impl ProjectSheet {
+    /// Project the sheet as a [`Document`] named `id`, each part read by [`local_part`] from the
+    /// project's own library: the symbol's pins and the pads of the footprint its `Footprint`
+    /// property names, a pin joined to the pad of its number as KiCad joins them. A symbol with
+    /// no footprint, a library the tables do not name, or an open pin or pad is refused by name
+    /// and line, never projected partly.
+    ///
+    /// The board pose is the sheet position until a board is bound: this projection states the
+    /// circuit, not a layout. A sub-sheet port is a terminal of the sheet graph but of no part, so
+    /// it stays out of the parts and is kept by the nets it joins.
+    pub fn project(&self, files: &BTreeMap<String, Vec<u8>>, id: Id) -> Result<Projection> {
+        let occurrences = self.occurrences()?;
 
         // One part per symbol and footprint, read from the project's own library alone.
         let mut parts: BTreeMap<(String, String), (Id, Part)> = BTreeMap::new();
@@ -356,6 +404,7 @@ impl ProjectSheet {
             },
         };
         let mut pins = BTreeMap::new();
+        let mut named = BTreeMap::new();
         for (n, o) in occurrences.values().enumerate() {
             let (part_id, part) = &parts[&(o.lib_id.clone(), o.footprint.clone())];
             design.parts.insert(*part_id, part.clone());
@@ -368,9 +417,16 @@ impl ProjectSheet {
                 o.schematic_at,
             );
             design.instances.insert(instance, placed);
+            // Every symbol pin of a terminal answers to it: a split function's pins in each unit
+            // and the pins stacked under its visible one. The first is the one it is named by.
             for (&terminal, t) in &part.terminals {
+                for number in t.symbol_pins() {
+                    if let Some(sheet_pin) = o.pins.get(number) {
+                        pins.insert(sheet_pin.clone(), Pin { instance, terminal });
+                    }
+                }
                 if let Some(sheet_pin) = o.pins.get(&t.pin) {
-                    pins.insert(sheet_pin.clone(), Pin { instance, terminal });
+                    named.insert(Pin { instance, terminal }, sheet_pin.clone());
                 }
             }
         }
@@ -394,11 +450,10 @@ impl ProjectSheet {
                 },
             );
         }
-        let terminals = pins.iter().map(|(s, p)| (*p, s.clone())).collect();
         Ok(Projection {
             document: Document::new(id, design)?,
             pins,
-            terminals,
+            terminals: named,
         })
     }
 }

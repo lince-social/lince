@@ -7,10 +7,15 @@
 //! square, a pad with no pin is an outline instead of a filled land, a drill is a hole cut through
 //! its land, and two pins the sheet would join are ringed. An aligned body is a box crossed
 //! corner to corner over the package, and the reserved courtyard a double box around everything.
+//!
+//! A split symbol is drawn unit by unit, side by side. A pin stacked under another shares its
+//! connection point, so one point sends a line to each pad of the function. A contact left unused
+//! by design is crossed. The selected terminal is boxed twice, at every pin and every pad of it in
+//! [`component`] and at every pin anchor in [`sheet`].
 
 use std::sync::Arc;
 
-use lince_ecad::kicad::component::{ComponentDraft, PIN_LENGTH, SheetPreview};
+use lince_ecad::kicad::component::{ComponentDraft, DraftTerminal, PIN_LENGTH, SheetPreview};
 use lince_ecad::kicad::footprint::PadShape;
 
 /// The size of the component drawing, pixels.
@@ -26,9 +31,17 @@ const LINK: [u8; 4] = [90, 173, 189, 255];
 const OUTLINE: [u8; 4] = [120, 120, 128, 255];
 const OPEN: [u8; 4] = [236, 120, 110, 255];
 const RESERVE: [u8; 4] = [150, 120, 200, 255];
+const SELECTED: [u8; 4] = [250, 220, 90, 255];
+
+/// Two boxes around `at`, `r` and `r + 2` pixels out: the mark of the selected terminal.
+fn selected(canvas: &mut Canvas, at: [i64; 2], r: i64) {
+    for d in [r, r + 2] {
+        canvas.rect([at[0] - d, at[1] - d], [at[0] + d, at[1] + d], SELECTED, false);
+    }
+}
 
 /// An opaque picture of `size`, so an image key has a natural size before its first drawing.
-pub(super) fn blank_png(size: [u32; 2]) -> Vec<u8> {
+pub(in crate::driver::ailuros_project) fn blank_png(size: [u32; 2]) -> Vec<u8> {
     use image::ImageEncoder;
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     let pixels = vec![0u8; (size[0] * size[1] * 4) as usize];
@@ -40,13 +53,13 @@ pub(super) fn blank_png(size: [u32; 2]) -> Vec<u8> {
 }
 
 /// RGBA pixels with plotting helpers.
-struct Canvas {
+pub(in crate::driver::ailuros_project) struct Canvas {
     size: [u32; 2],
     pixels: Vec<u8>,
 }
 
 impl Canvas {
-    fn new(size: [u32; 2]) -> Canvas {
+    pub(in crate::driver::ailuros_project) fn new(size: [u32; 2]) -> Canvas {
         let mut pixels = vec![0u8; (size[0] * size[1] * 4) as usize];
         for p in pixels.chunks_exact_mut(4) {
             p.copy_from_slice(&BACKGROUND);
@@ -54,7 +67,7 @@ impl Canvas {
         Canvas { size, pixels }
     }
 
-    fn plot(&mut self, x: i64, y: i64, colour: [u8; 4]) {
+    pub(in crate::driver::ailuros_project) fn plot(&mut self, x: i64, y: i64, colour: [u8; 4]) {
         if x < 0 || y < 0 || x >= i64::from(self.size[0]) || y >= i64::from(self.size[1]) {
             return;
         }
@@ -63,7 +76,7 @@ impl Canvas {
     }
 
     /// A straight line, every pixel it crosses.
-    fn line(&mut self, a: [i64; 2], b: [i64; 2], colour: [u8; 4]) {
+    pub(in crate::driver::ailuros_project) fn line(&mut self, a: [i64; 2], b: [i64; 2], colour: [u8; 4]) {
         let steps = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).clamp(1, 4096);
         for i in 0..=steps {
             let x = a[0] + (b[0] - a[0]) * i / steps;
@@ -72,7 +85,7 @@ impl Canvas {
         }
     }
 
-    fn rect(&mut self, lo: [i64; 2], hi: [i64; 2], colour: [u8; 4], filled: bool) {
+    pub(in crate::driver::ailuros_project) fn rect(&mut self, lo: [i64; 2], hi: [i64; 2], colour: [u8; 4], filled: bool) {
         let (x0, x1) = (lo[0].min(hi[0]), lo[0].max(hi[0]));
         let (y0, y1) = (lo[1].min(hi[1]), lo[1].max(hi[1]));
         if filled {
@@ -89,7 +102,7 @@ impl Canvas {
         }
     }
 
-    fn disc(&mut self, centre: [i64; 2], radius: i64, colour: [u8; 4], filled: bool) {
+    pub(in crate::driver::ailuros_project) fn disc(&mut self, centre: [i64; 2], radius: i64, colour: [u8; 4], filled: bool) {
         let r = radius.clamp(1, 512);
         for dy in -r..=r {
             for dx in -r..=r {
@@ -106,19 +119,19 @@ impl Canvas {
         }
     }
 
-    fn cross(&mut self, at: [i64; 2], colour: [u8; 4]) {
+    pub(in crate::driver::ailuros_project) fn cross(&mut self, at: [i64; 2], colour: [u8; 4]) {
         self.line([at[0] - 3, at[1] - 3], [at[0] + 3, at[1] + 3], colour);
         self.line([at[0] - 3, at[1] + 3], [at[0] + 3, at[1] - 3], colour);
     }
 
-    fn done(self) -> Arc<[u8]> {
+    pub(in crate::driver::ailuros_project) fn done(self) -> Arc<[u8]> {
         self.pixels.into()
     }
 }
 
 /// A linear map from nanometres to pixels fitting `[lo, hi]` into a box of `span` pixels centred
 /// on `centre`, with y flipped when `up` (a symbol's frame grows upwards).
-struct Fit {
+pub(in crate::driver::ailuros_project) struct Fit {
     scale: f64,
     middle: [f64; 2],
     centre: [i64; 2],
@@ -126,7 +139,7 @@ struct Fit {
 }
 
 impl Fit {
-    fn new(lo: [i64; 2], hi: [i64; 2], span: [f64; 2], centre: [i64; 2], up: bool) -> Fit {
+    pub(in crate::driver::ailuros_project) fn new(lo: [i64; 2], hi: [i64; 2], span: [f64; 2], centre: [i64; 2], up: bool) -> Fit {
         let width = (hi[0] - lo[0]).max(1) as f64;
         let height = (hi[1] - lo[1]).max(1) as f64;
         Fit {
@@ -140,7 +153,7 @@ impl Fit {
         }
     }
 
-    fn at(&self, p: [i64; 2]) -> [i64; 2] {
+    pub(in crate::driver::ailuros_project) fn at(&self, p: [i64; 2]) -> [i64; 2] {
         let dx = (p[0] as f64 - self.middle[0]) * self.scale;
         let dy = (p[1] as f64 - self.middle[1]) * self.scale;
         let dy = if self.up { -dy } else { dy };
@@ -150,45 +163,59 @@ impl Fit {
         ]
     }
 
-    fn length(&self, nm: i64) -> i64 {
+    pub(in crate::driver::ailuros_project) fn length(&self, nm: i64) -> i64 {
         (nm as f64 * self.scale).round() as i64
     }
 }
 
-/// The symbol, the package and the terminal map between them.
-pub(super) fn component(draft: Option<&ComponentDraft>) -> Arc<[u8]> {
+/// The symbol, unit by unit, the package and the terminal map between them, with `chosen` boxed.
+pub(super) fn component(
+    draft: Option<&ComponentDraft>,
+    chosen: Option<&DraftTerminal>,
+) -> Arc<[u8]> {
     let mut canvas = Canvas::new(DRAWING);
     let Some(draft) = draft else {
         return canvas.done();
     };
-    // The symbol, left: the body and every pin out to its connection point, y up.
+    let pin_chosen =
+        |number: &str| chosen.is_some_and(|t| t.pins.iter().any(|n| n == number));
+    let pad_chosen =
+        |number: &str| chosen.is_some_and(|t| t.pads.iter().any(|n| n == number));
+    // The symbol, left: each unit's body and every pin out to its connection point, y up.
     let [hw, hh] = [draft.body[0] / 2, draft.body[1] / 2];
     let reach = PIN_LENGTH + 1;
-    let symbol = Fit::new(
-        [-hw - reach, -hh - reach],
-        [hw + reach, hh + reach],
-        [180.0, 172.0],
-        [100, 96],
-        true,
-    );
-    canvas.rect(symbol.at([-hw, hh]), symbol.at([hw, -hh]), BODY, false);
+    let units: std::collections::BTreeSet<u8> = draft.pins.iter().map(|p| p.unit).collect();
+    let width = 180.0 / units.len().max(1) as f64;
     let map = draft.terminal_map();
     let mut tips = Vec::new();
-    for pin in &draft.pins {
-        let tip = pin.connection(draft.body);
-        let inward = match pin.side.orientation_mdeg() {
-            0 => [PIN_LENGTH, 0],
-            180_000 => [-PIN_LENGTH, 0],
-            270_000 => [0, -PIN_LENGTH],
-            _ => [0, PIN_LENGTH],
-        };
-        let at = symbol.at(tip);
-        canvas.line(at, symbol.at([tip[0] + inward[0], tip[1] + inward[1]]), PIN);
-        if map.open_pins.contains(&pin.number) {
-            canvas.cross(at, OPEN);
-        } else {
-            canvas.rect([at[0] - 2, at[1] - 2], [at[0] + 2, at[1] + 2], LINK, true);
-            tips.push((pin.number.clone(), at));
+    for (i, unit) in units.iter().chain(units.is_empty().then_some(&1)).enumerate() {
+        let symbol = Fit::new(
+            [-hw - reach, -hh - reach],
+            [hw + reach, hh + reach],
+            [width, 172.0],
+            [10 + (width * (i as f64 + 0.5)) as i64, 96],
+            true,
+        );
+        canvas.rect(symbol.at([-hw, hh]), symbol.at([hw, -hh]), BODY, false);
+        for pin in draft.pins.iter().filter(|p| p.unit == *unit) {
+            let tip = pin.connection(draft.body);
+            let inward = match pin.side.orientation_mdeg() {
+                0 => [PIN_LENGTH, 0],
+                180_000 => [-PIN_LENGTH, 0],
+                270_000 => [0, -PIN_LENGTH],
+                _ => [0, PIN_LENGTH],
+            };
+            let at = symbol.at(tip);
+            canvas.line(at, symbol.at([tip[0] + inward[0], tip[1] + inward[1]]), PIN);
+            if map.open_pins.contains(&pin.number) {
+                canvas.cross(at, OPEN);
+            } else {
+                canvas.rect([at[0] - 2, at[1] - 2], [at[0] + 2, at[1] + 2], LINK, true);
+                tips.push((pin.number.clone(), at));
+            }
+            if pin_chosen(&pin.number) {
+                selected(&mut canvas, at, 4);
+            }
         }
     }
     // The package, right: the measured outline and every land, y down from the anchor.
@@ -241,6 +268,16 @@ pub(super) fn component(draft: Option<&ComponentDraft>) -> Arc<[u8]> {
         if let Some(drill) = pad.drill {
             canvas.disc(centre, package.length(drill / 2).max(1), BACKGROUND, true);
         }
+        // Left open by design: crossed, so it is told from a pad still waiting for a pin.
+        if pad.unused {
+            let (pa, pb) = (package.at(a), package.at(b));
+            canvas.line(pa, pb, OUTLINE);
+            canvas.line([pa[0], pb[1]], [pb[0], pa[1]], OUTLINE);
+        }
+        if pad_chosen(&pad.number) {
+            let r = package.length(pad.size[0].max(pad.size[1]) / 2).max(2);
+            selected(&mut canvas, centre, r + 2);
+        }
         centres.push((pad.number.clone(), centre));
     }
     // The map: one line from each pin that lands on a pad to that pad's centre.
@@ -252,8 +289,9 @@ pub(super) fn component(draft: Option<&ComponentDraft>) -> Arc<[u8]> {
     canvas.done()
 }
 
-/// The symbol as the new sheet read it back: its body, and every pin anchor a wire must touch.
-pub(super) fn sheet(preview: Option<&SheetPreview>) -> Arc<[u8]> {
+/// The symbol as the new sheet read it back: each unit's body, and every pin anchor a wire must
+/// touch, with the pins of `chosen` boxed.
+pub(super) fn sheet(preview: Option<&SheetPreview>, chosen: Option<&DraftTerminal>) -> Arc<[u8]> {
     let mut canvas = Canvas::new(SHEET);
     let Some(preview) = preview else {
         return canvas.done();
@@ -306,6 +344,63 @@ pub(super) fn sheet(preview: Option<&SheetPreview>) -> Arc<[u8]> {
         if shorted.contains(&&pin.number) {
             canvas.disc(at, 6, OPEN, false);
         }
+        if chosen.is_some_and(|t| t.pins.contains(&pin.number)) {
+            selected(&mut canvas, at, 4);
+        }
     }
     canvas.done()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether any pixel of `pixels` (`width` wide) between columns `columns` is `colour`.
+    fn painted(
+        pixels: &[u8],
+        width: usize,
+        columns: std::ops::Range<usize>,
+        colour: [u8; 4],
+    ) -> bool {
+        pixels
+            .chunks_exact(4)
+            .enumerate()
+            .any(|(i, p)| p == colour && columns.contains(&(i % width)))
+    }
+
+    /// GND of a split symbol, with the exposed pad stacked under it, is boxed at its pins on the
+    /// symbol half and at its pads on the package half of the component drawing, and at its
+    /// anchors on the sheet preview; with nothing selected nothing is boxed.
+    #[test]
+    fn the_selected_terminal_is_boxed_on_the_symbol_the_package_and_the_sheet() {
+        let mut draft = ComponentDraft::new("U_Test", "U").expect("a draft");
+        draft.draw_body("5.08", "7.62").expect("a body");
+        draft.add_pin("1", "IN", "input", "left").expect("IN");
+        draft.add_pin("3", "GND", "power_in", "left").expect("GND");
+        draft.set_unit("3", "2").expect("GND in unit 2");
+        for (number, x, w, h) in [
+            ("1", "-1.5", "0.6", "0.4"),
+            ("3", "1.5", "0.6", "0.4"),
+            ("EP", "0", "1.6", "2"),
+        ] {
+            draft
+                .add_pad(number, "smd", "rect", x, "0", w, h, "")
+                .expect("a pad");
+        }
+        draft.join("EP", "3").expect("EP lands on GND");
+        let ground = draft.terminal("EP").expect("EP is GND's");
+        assert_eq!(ground.pins, ["3", "EP"]);
+
+        let width = DRAWING[0] as usize;
+        let none = component(Some(&draft), None);
+        assert!(!painted(&none, width, 0..width, SELECTED));
+        let chosen = component(Some(&draft), Some(&ground));
+        assert!(painted(&chosen, width, 0..190, SELECTED), "GND's pin is boxed");
+        assert!(painted(&chosen, width, 290..width, SELECTED), "GND's pads are boxed");
+
+        let preview = draft.preview("draw").expect("a preview");
+        let width = SHEET[0] as usize;
+        assert!(!painted(&sheet(Some(&preview), None), width, 0..width, SELECTED));
+        assert!(painted(&sheet(Some(&preview), Some(&ground)), width, 0..width, SELECTED));
+    }
 }

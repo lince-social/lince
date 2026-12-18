@@ -573,6 +573,9 @@ fn a_fresh_symbol_gets_a_fresh_uuid_and_an_existing_one_keeps_its_own() {
             at: [mm("5.08"), 0],
             orientation_mdeg: 180_000,
             length: mm("2.54"),
+            unit: 1,
+            alternates: Vec::new(),
+            hidden: false,
         }],
         properties: Vec::new(),
     };
@@ -2691,4 +2694,76 @@ fn every_sheet_partition_is_the_one_kicad_derives() {
     );
     let graph = agrees_with_kicad("open", open.as_bytes());
     assert_eq!(graph.open.len(), 1, "R7.1 is marked open");
+}
+
+/// 09, the explicit terminal map read by KiCad itself: `U_Test` drawn in **New component** with a
+/// signal unit and a ground unit, pads 5 and EP joined to GND through hidden passive pins stacked
+/// under pin 3, IN configurable as SDA, placed unit by unit by the editor's own preview. IN and
+/// OUT are joined by a label so no pin is left alone. KiCad's netlist must state the same two
+/// nets Lince's sheet reader derives: U1.1 with U1.2, and U1.3 with U1.5 and U1.EP, the stacked
+/// pins joined with no wire and no hidden pin joining a net of its own name.
+#[test]
+#[ignore = "needs nix develop .#ailuros-tools"]
+fn a_split_symbol_with_stacked_pads_partitions_as_kicad_derives() {
+    use lince_ecad::kicad::component::ComponentDraft;
+    let ok = |r: Result<String, String>| r.unwrap_or_else(|why| panic!("{why}"));
+    let mut u = ComponentDraft::new("U_Test", "U").expect("a draft");
+    u.draw_body("5.08", "7.62").expect("a body");
+    u.add_pin("1", "IN", "input", "left").expect("IN");
+    u.add_pin("2", "OUT", "output", "right").expect("OUT");
+    u.add_pin("3", "GND", "power_in", "left").expect("GND");
+    ok(u.set_unit("3", "2"));
+    for (number, x, y, w, h) in [
+        ("1", "-1.5", "-1", "0.6", "0.4"),
+        ("2", "-1.5", "1", "0.6", "0.4"),
+        ("3", "1.5", "1", "0.6", "0.4"),
+        ("5", "1.5", "-1", "0.6", "0.4"),
+        ("EP", "0", "0", "1.6", "2"),
+    ] {
+        u.add_pad(number, "smd", "rect", x, y, w, h, "").expect("a pad");
+    }
+    ok(u.join("5", "3"));
+    ok(u.join("EP", "3"));
+    ok(u.add_alternate("1", "SDA", "bidirectional"));
+    let preview = u.preview("kicad-split").unwrap_or_else(|why| panic!("{why}"));
+    let anchor = |n: &str| {
+        preview
+            .pins
+            .iter()
+            .find(|p| p.number == n)
+            .map(|p| p.anchor)
+            .unwrap_or_else(|| panic!("pin {n}"))
+    };
+    let file = "preview.kicad_sch".to_string();
+    let mut files = BTreeMap::from([(
+        file.clone(),
+        Source::parse(&file, &preview.sheet).expect("the preview reparses"),
+    )]);
+    let mut ids = Identities::seeded("kicad-split");
+    let labels: Vec<Edit> = ["1", "2"]
+        .into_iter()
+        .map(|n| Edit {
+            file: file.clone(),
+            target: Target::Root,
+            change: Change::AddLabel {
+                kind: LabelKind::Local,
+                text: "S".into(),
+                at: anchor(n),
+                rotation_mdeg: 0,
+                uuid: ids.next(),
+            },
+        })
+        .collect();
+    let staged = edit::apply(&mut files, &labels).expect("labels on IN and OUT");
+    let graph = agrees_with_kicad("split", &staged.bytes[&file]);
+    let sheet = SheetFile::parse(&file, &staged.bytes[&file]).expect("reparses");
+    let groups: BTreeSet<BTreeSet<String>> = graph
+        .groups
+        .iter()
+        .map(|g| g.iter().map(|p| sheet.display(p)).collect())
+        .collect();
+    assert_eq!(
+        groups,
+        BTreeSet::from([set(&["U1.1", "U1.2"]), set(&["U1.3", "U1.5", "U1.EP"])])
+    );
 }

@@ -17,6 +17,23 @@
 //! ([`crate::library::unmapped`]), and a draft with any finding is refused before it can reach the
 //! library: a part with a dangling contact never leaves the editor.
 //!
+//! **A terminal is one function on as many pins and pads as the package needs**
+//! ([`ComponentDraft::terminals`]), each written the way KiCad itself reads it:
+//!
+//! - a split symbol draws each pin in a unit, `Name_U_1` ([`ComponentDraft::set_unit`]);
+//! - a repeated ground or an exposed thermal pad lands on the function through a hidden passive
+//!   pin stacked under the visible one at its connection point, numbered for its pad
+//!   ([`ComponentDraft::join`]), so a sheet joins them with no wire and KiCad's board gives every
+//!   one of those pads the same net;
+//! - a configurable pin lists its other functions as KiCad `alternate`s
+//!   ([`ComponentDraft::add_alternate`]);
+//! - a contact left open by design is named in the hidden [`UNUSED_PROPERTY`]
+//!   ([`ComponentDraft::mark_unused`]);
+//! - the behavior model's port of each function is the variant's terminal map
+//!   ([`MODEL_PINS_PROPERTY`]).
+//!
+//! [`local_part`] reads the same five back from the two library files alone.
+//!
 //! **The body sits where it was measured.** A linked solid is aligned on the footprint by a place
 //! and a quarter turn ([`ComponentDraft::align_body`]). A 04 part's bounding box is compared edge
 //! by edge with the measured outline, and a body standing more than [`ALIGN_TOLERANCE`] off it, or
@@ -161,6 +178,13 @@ pub struct DrawnPin {
     pub side: PinSide,
     /// Its place on that side, from the top or from the left, starting at zero.
     pub slot: usize,
+    /// The unit of a split symbol it is drawn in, from 1.
+    pub unit: u8,
+    /// The visible pin this one is stacked under, when it lands one more pad of that pin's
+    /// function: hidden, passive, at the same unit, side and place.
+    pub stacked_on: Option<String>,
+    /// The configurable functions it may take instead: name and electrical role.
+    pub alternates: Vec<(String, ElectricalType)>,
 }
 impl DrawnPin {
     /// The connection point in symbol nanometres (y up) for a body of `body` centred on the
@@ -192,6 +216,8 @@ pub struct SketchedPad {
     pub size: Point,
     /// Drill diameter of a through hole.
     pub drill: Option<i64>,
+    /// A contact left unconnected by design: no pin lands on it and no check asks for it.
+    pub unused: bool,
 }
 impl SketchedPad {
     /// The layers KiCad writes for this kind: every copper and mask layer for a through hole, the
@@ -440,6 +466,8 @@ pub struct TerminalMap {
     pub open_pins: Vec<String>,
     /// Pad numbers no pin names.
     pub open_pads: Vec<String>,
+    /// Pad numbers left unconnected by design.
+    pub unused_pads: Vec<String>,
 }
 
 /// Where a project keeps its library, project-relative inside the KiCad project directory, and
@@ -541,6 +569,75 @@ pub struct ComponentDraft {
 pub const MODEL_PROPERTY: &str = "Ailuros Model";
 /// The symbol property the variant's own terminal map is saved under: `1=VIN,2=SENSE,3=RET`.
 pub const MODEL_PINS_PROPERTY: &str = "Ailuros Model Pins";
+/// The symbol property naming the package contacts left unconnected by design: `4,6`.
+pub const UNUSED_PROPERTY: &str = "Ailuros Unused Pads";
+/// The most units a drawn symbol is split into.
+pub const MAX_UNITS: u8 = 16;
+/// The most other functions one configurable pin lists.
+pub const MAX_ALTERNATES: usize = 16;
+
+/// One terminal of a component: a logical function, the symbol pins that carry it, the package
+/// contacts it lands on and the model port it drives. [`ComponentDraft::manifest`] hands these to
+/// the library reader as they are, and [`local_part`] reads the same back from KiCad's files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftTerminal {
+    /// The function: the visible pin's name, or `unused` for a contact left open by design.
+    pub function: String,
+    /// The visible pin's type.
+    pub electrical: ElectricalType,
+    /// The unit of a split symbol it is drawn in; `None` while the symbol has one unit.
+    pub unit: Option<u8>,
+    /// The visible pin first, then the pins stacked under it. Empty for an unused contact.
+    pub pins: Vec<String>,
+    /// The sketched package contacts it lands on.
+    pub pads: Vec<String>,
+    /// The visible pin's configurable functions.
+    pub alternates: Vec<(String, ElectricalType)>,
+    /// The behavior model's port it drives, when a model is linked.
+    pub port: Option<String>,
+    /// A package contact left unconnected by design.
+    pub unused: bool,
+}
+impl DraftTerminal {
+    /// The terminal as the editor lists it:
+    /// `GND power_in, unit 2: pins 3+5 (5 stacked) → pads 3+5 · model port RET`.
+    pub fn line(&self) -> String {
+        if self.unused {
+            return format!("unused: pad {} left open by design", self.pads.join("+"));
+        }
+        let mut out = format!("{} {}", self.function, self.electrical.name());
+        if let Some(unit) = self.unit {
+            out.push_str(&format!(", unit {unit}"));
+        }
+        out.push_str(&format!(": pin{} {}", plural(self.pins.len()), self.pins.join("+")));
+        if self.pins.len() > 1 {
+            out.push_str(&format!(" ({} stacked)", self.pins[1..].join("+")));
+        }
+        out.push_str(&if self.pads.is_empty() {
+            " → no pad".to_string()
+        } else {
+            format!(" → pad{} {}", plural(self.pads.len()), self.pads.join("+"))
+        });
+        if !self.alternates.is_empty() {
+            out.push_str(&format!(
+                " · also {}",
+                self.alternates
+                    .iter()
+                    .map(|(name, kind)| format!("{name} {}", kind.name()))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if let Some(port) = &self.port {
+            out.push_str(&format!(" · model port {port}"));
+        }
+        out
+    }
+}
+
+fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
 
 /// The behavior model a variant selects. The terminal map is the variant's, written on the
 /// component, not read from the model: it is what the model's declared port order is checked
@@ -573,6 +670,21 @@ fn pin_order(a: &str, b: &str) -> std::cmp::Ordering {
         (Ok(_), Err(_)) => std::cmp::Ordering::Less,
         (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
         (Err(_), Err(_)) => a.cmp(b),
+    }
+}
+
+/// A terminal as the library reader takes it: each pin lands on the pad of its number, and an
+/// unused contact names its pad alone.
+fn mapping(terminal: u64, t: DraftTerminal) -> Mapping {
+    Mapping {
+        terminal,
+        pads: if t.unused { t.pads } else { t.pins.clone() },
+        role: if t.unused { Role::Passive } else { role_of(t.electrical) },
+        required: !t.unused,
+        model_pin: t.port,
+        unused: t.unused,
+        unit: t.unit,
+        pins: t.pins,
     }
 }
 
@@ -737,13 +849,7 @@ impl ComponentDraft {
         if self.pins.len() >= MAX_DRAWN_PINS {
             return Err(format!("a drawn symbol holds at most {MAX_DRAWN_PINS} pins"));
         }
-        let taken: BTreeSet<usize> = self
-            .pins
-            .iter()
-            .filter(|p| p.side == side)
-            .map(|p| p.slot)
-            .collect();
-        let slot = (0..).find(|s| !taken.contains(s)).unwrap_or(0);
+        let slot = self.free_slot(1, side);
         if slot >= Self::capacity(self.body, side) {
             return Err(format!(
                 "the {} side of a {} × {} mm body holds {} pin(s); draw a larger body first",
@@ -759,18 +865,192 @@ impl ComponentDraft {
             electrical,
             side,
             slot,
+            unit: 1,
+            stacked_on: None,
+            alternates: Vec::new(),
         });
         Ok(())
     }
 
-    /// Remove a pin by number.
+    /// The first place along `side` of `unit` no visible pin takes.
+    fn free_slot(&self, unit: u8, side: PinSide) -> usize {
+        let taken: BTreeSet<usize> = self
+            .pins
+            .iter()
+            .filter(|p| p.side == side && p.unit == unit && p.stacked_on.is_none())
+            .map(|p| p.slot)
+            .collect();
+        (0..).find(|s| !taken.contains(s)).unwrap_or(0)
+    }
+
+    /// Remove a pin by number, with the pins stacked under it.
     pub fn remove_pin(&mut self, number: &str) -> Result<()> {
+        let number = number.trim();
         let before = self.pins.len();
-        self.pins.retain(|p| p.number != number.trim());
+        self.pins
+            .retain(|p| p.number != number && p.stacked_on.as_deref() != Some(number));
         if self.pins.len() == before {
-            return Err(format!("no pin {} is drawn", number.trim()));
+            return Err(format!("no pin {number} is drawn"));
         }
         Ok(())
+    }
+
+    /// The visible pin a pin number belongs to: itself, or the pin it is stacked under.
+    fn host(&self, number: &str) -> Result<&DrawnPin> {
+        let number = number.trim();
+        let pin = self
+            .pins
+            .iter()
+            .find(|p| p.number == number)
+            .ok_or_else(|| format!("no pin {number} is drawn"))?;
+        match &pin.stacked_on {
+            None => Ok(pin),
+            Some(host) => self
+                .pins
+                .iter()
+                .find(|p| &p.number == host)
+                .ok_or_else(|| format!("pin {number} is stacked under pin {host}, which is gone")),
+        }
+    }
+
+    /// Draw pin `pin` in unit `unit` of a split symbol, in the first free place on its side
+    /// there; the pins stacked under it move with it. Units are numbered from 1.
+    pub fn set_unit(&mut self, pin: &str, unit: &str) -> Result<String> {
+        let host = self.host(pin)?.number.clone();
+        let unit: u8 = unit
+            .trim()
+            .parse()
+            .ok()
+            .filter(|u| (1..=MAX_UNITS).contains(u))
+            .ok_or_else(|| {
+                format!("unit {:?} is not a whole number from 1 to {MAX_UNITS}", unit.trim())
+            })?;
+        let side = self.host(&host)?.side;
+        if self.host(&host)?.unit == unit {
+            return Ok(format!("pin {host} is already drawn in unit {unit}"));
+        }
+        let slot = self.free_slot(unit, side);
+        if slot >= Self::capacity(self.body, side) {
+            return Err(format!(
+                "the {} side of unit {unit} is full; draw a larger body first",
+                side.name()
+            ));
+        }
+        for p in self
+            .pins
+            .iter_mut()
+            .filter(|p| p.number == host || p.stacked_on.as_deref() == Some(host.as_str()))
+        {
+            p.unit = unit;
+            p.slot = slot;
+        }
+        Ok(format!(
+            "pin {host} is now drawn in unit {unit}, place {} of its {} side",
+            slot + 1,
+            side.name()
+        ))
+    }
+
+    /// Give pin `pin` one more function it may be configured to: `name`, of KiCad pin type
+    /// `kind` (any type KiCad knows, since a configured function is chosen on the sheet).
+    pub fn add_alternate(&mut self, pin: &str, name: &str, kind: &str) -> Result<String> {
+        let host = self.host(pin)?.number.clone();
+        if host != pin.trim() {
+            return Err(format!(
+                "pin {} is stacked under pin {host}; give the alternate to pin {host}",
+                pin.trim()
+            ));
+        }
+        let name = plain("alternate name", name)?;
+        let electrical = ElectricalType::parse(kind.trim(), "alternate type")?;
+        let target = self
+            .pins
+            .iter_mut()
+            .find(|p| p.number == host)
+            .ok_or_else(|| format!("no pin {host} is drawn"))?;
+        if target.name == name || target.alternates.iter().any(|(n, _)| *n == name) {
+            return Err(format!("pin {host} already takes the function {name}"));
+        }
+        if target.alternates.len() >= MAX_ALTERNATES {
+            return Err(format!("a pin lists at most {MAX_ALTERNATES} alternates"));
+        }
+        target.alternates.push((name.clone(), electrical));
+        Ok(format!(
+            "pin {host} {} may also be configured as {name} ({})",
+            target.name,
+            electrical.name()
+        ))
+    }
+
+    /// Land pad `pad` on the function of pin `pin`: a hidden passive pin numbered `pad` is
+    /// stacked under `pin` at its connection point, which is how KiCad joins a repeated ground or
+    /// an exposed thermal pad to one function.
+    pub fn join(&mut self, pad: &str, pin: &str) -> Result<String> {
+        let pad = pad.trim();
+        let sketched = self
+            .pads
+            .iter()
+            .find(|p| p.number == pad)
+            .ok_or_else(|| format!("no pad {pad} is sketched"))?;
+        if sketched.unused {
+            return Err(format!(
+                "pad {pad} is marked unused; clear that before landing a function on it"
+            ));
+        }
+        if let Some(other) = self.pins.iter().find(|p| p.number == pad) {
+            return Err(format!(
+                "pad {pad} already carries pin {} {}; one pin lands on one pad",
+                other.number, other.name
+            ));
+        }
+        if self.pins.len() >= MAX_DRAWN_PINS {
+            return Err(format!("a drawn symbol holds at most {MAX_DRAWN_PINS} pins"));
+        }
+        let host = self.host(pin)?.clone();
+        self.pins.push(DrawnPin {
+            number: pad.to_string(),
+            name: host.name.clone(),
+            electrical: ElectricalType::Passive,
+            side: host.side,
+            slot: host.slot,
+            unit: host.unit,
+            stacked_on: Some(host.number.clone()),
+            alternates: Vec::new(),
+        });
+        let pads: Vec<String> = self
+            .terminal(&host.number)
+            .map(|t| t.pads)
+            .unwrap_or_default();
+        Ok(format!(
+            "pad {pad} now lands on {} with pin {}: a hidden pin {pad} is stacked under it, so \
+             pads {} are one terminal",
+            host.name,
+            host.number,
+            pads.join(", ")
+        ))
+    }
+
+    /// Mark pad `pad` as left unconnected by design, or clear the mark: no pin lands on it and no
+    /// check asks for its connection.
+    pub fn mark_unused(&mut self, pad: &str, unused: bool) -> Result<String> {
+        let pad = pad.trim();
+        if unused && let Some(pin) = self.pins.iter().find(|p| p.number == pad) {
+            return Err(format!(
+                "pin {} {} lands on pad {pad}; remove or remap it before leaving the pad open",
+                pin.number, pin.name
+            ));
+        }
+        let target = self
+            .pads
+            .iter_mut()
+            .find(|p| p.number == pad)
+            .ok_or_else(|| format!("no pad {pad} is sketched"))?;
+        target.unused = unused;
+        Ok(if unused {
+            format!("pad {pad} is left unconnected by design")
+        } else {
+            format!("pad {pad} needs a pin again")
+        })
     }
 
     /// Sketch a pad. `kind` is `thru_hole` or `smd`; `shape` is `rect`, `circle`, `oval` or
@@ -868,6 +1148,7 @@ impl ComponentDraft {
             at,
             size,
             drill,
+            unused: false,
         };
         let [lo, hi] = pad.extent();
         if [lo, hi]
@@ -1205,9 +1486,34 @@ impl ComponentDraft {
         }
     }
 
-    /// The variant's terminal map `pin=port,…` read against the drawn pins, in pin-number order.
-    /// Every drawn pin is mapped once, onto a port no other pin takes; a pin that is not drawn,
-    /// an empty side or a malformed pair is refused by name.
+    /// What keeps the terminal map from being KiCad's own: a unit with no pin between drawn ones,
+    /// and a contact marked unused that a pin lands on.
+    fn terminal_findings(&self, out: &mut Vec<String>) {
+        let units: BTreeSet<u8> = self.pins.iter().map(|p| p.unit).collect();
+        if let Some(last) = units.last() {
+            for unit in 1..*last {
+                if !units.contains(&unit) {
+                    out.push(format!(
+                        "unit {unit} draws no pin while unit {last} does: KiCad numbers units \
+                         without gaps, so move a pin into unit {unit} with Set unit"
+                    ));
+                }
+            }
+        }
+        for pad in self.pads.iter().filter(|p| p.unused) {
+            if let Some(pin) = self.pins.iter().find(|p| p.number == pad.number) {
+                out.push(format!(
+                    "pad {} is marked unused, yet pin {} {} lands on it",
+                    pad.number, pin.number, pin.name
+                ));
+            }
+        }
+    }
+
+    /// The variant's terminal map `pin=port,…` read against the drawn terminals, in pin-number
+    /// order. Every terminal is named once by its visible pin, onto a port no other terminal
+    /// takes; a pin stacked under another shares that pin's port and is not named. A pin that is
+    /// not drawn, an empty side or a malformed pair is refused by name.
     pub fn variant_ports(&self, map: &str) -> Result<Vec<(String, String)>> {
         let mut out: Vec<(String, String)> = Vec::new();
         for pair in map.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -1218,11 +1524,23 @@ impl ComponentDraft {
                 .ok_or_else(|| {
                     format!("terminal map entry {pair:?} is not written pin=port, such as 1=VIN")
                 })?;
-            if !self.pins.iter().any(|p| p.number == pin) {
-                return Err(format!(
-                    "terminal map names pin {pin}, which {} does not draw",
-                    self.name
-                ));
+            match self.pins.iter().find(|p| p.number == pin) {
+                None => {
+                    return Err(format!(
+                        "terminal map names pin {pin}, which {} does not draw",
+                        self.name
+                    ));
+                }
+                Some(DrawnPin {
+                    stacked_on: Some(host),
+                    ..
+                }) => {
+                    return Err(format!(
+                        "terminal map names pin {pin}, which is stacked under pin {host} and \
+                         shares its port; name pin {host}"
+                    ));
+                }
+                Some(_) => {}
             }
             if out.iter().any(|(p, _)| p == pin) {
                 return Err(format!("terminal map names pin {pin} twice"));
@@ -1237,6 +1555,7 @@ impl ComponentDraft {
         if let Some(open) = self
             .pins
             .iter()
+            .filter(|p| p.stacked_on.is_none())
             .find(|p| !out.iter().any(|(pin, _)| *pin == p.number))
         {
             return Err(format!(
@@ -1257,8 +1576,14 @@ impl ComponentDraft {
     /// pin per pad.
     pub fn map(&mut self, pin: &str, pad: &str) -> Result<String> {
         let (pin, pad) = (pin.trim(), pad.trim());
-        if !self.pads.iter().any(|p| p.number == pad) {
-            return Err(format!("no pad {pad} is sketched"));
+        match self.pads.iter().find(|p| p.number == pad) {
+            None => return Err(format!("no pad {pad} is sketched")),
+            Some(p) if p.unused => {
+                return Err(format!(
+                    "pad {pad} is marked unused; clear that before landing a pin on it"
+                ));
+            }
+            Some(_) => {}
         }
         let index = self
             .pins
@@ -1273,6 +1598,12 @@ impl ComponentDraft {
                 "pad {pad} already carries pin {} {}; one pin lands on one pad",
                 other.number, other.name
             ));
+        }
+        // The pins stacked under this one follow it to its new number.
+        for p in &mut self.pins {
+            if p.stacked_on.as_deref() == Some(pin) {
+                p.stacked_on = Some(pad.to_string());
+            }
         }
         self.pins[index].number = pad.to_string();
         Ok(format!(
@@ -1298,11 +1629,71 @@ impl ComponentDraft {
             }
         }
         for pad in &self.pads {
-            if !pins.contains(pad.number.as_str()) {
+            if pad.unused {
+                map.unused_pads.push(pad.number.clone());
+            } else if !pins.contains(pad.number.as_str()) {
                 map.open_pads.push(pad.number.clone());
             }
         }
         map
+    }
+
+    /// Every terminal, in the order its visible pin was drawn, then every contact left unused:
+    /// the explicit map of functions, symbol pins, package contacts and model ports.
+    pub fn terminals(&self) -> Vec<DraftTerminal> {
+        let pads: BTreeSet<&str> = self.pads.iter().map(|p| p.number.as_str()).collect();
+        let split = self.pins.iter().any(|p| p.unit > 1);
+        let mut out = Vec::new();
+        for host in self.pins.iter().filter(|p| p.stacked_on.is_none()) {
+            let pins: Vec<String> = std::iter::once(host)
+                .chain(
+                    self.pins
+                        .iter()
+                        .filter(|p| p.stacked_on.as_deref() == Some(host.number.as_str())),
+                )
+                .map(|p| p.number.clone())
+                .collect();
+            out.push(DraftTerminal {
+                function: host.name.clone(),
+                electrical: host.electrical,
+                unit: split.then_some(host.unit),
+                pads: pins
+                    .iter()
+                    .filter(|n| pads.contains(n.as_str()))
+                    .cloned()
+                    .collect(),
+                pins,
+                alternates: host.alternates.clone(),
+                port: self.model.as_ref().and_then(|m| {
+                    m.ports
+                        .iter()
+                        .find(|(pin, _)| *pin == host.number)
+                        .map(|(_, port)| port.clone())
+                }),
+                unused: false,
+            });
+        }
+        for pad in self.pads.iter().filter(|p| p.unused) {
+            out.push(DraftTerminal {
+                function: "unused".to_string(),
+                electrical: ElectricalType::NoConnect,
+                unit: None,
+                pins: Vec::new(),
+                pads: vec![pad.number.clone()],
+                alternates: Vec::new(),
+                port: None,
+                unused: true,
+            });
+        }
+        out
+    }
+
+    /// The terminal a pin or pad number belongs to.
+    pub fn terminal(&self, number: &str) -> Option<DraftTerminal> {
+        let number = number.trim();
+        self.terminals()
+            .into_iter()
+            .find(|t| t.pins.iter().chain(&t.pads).any(|n| n == number))
     }
 
     /// The symbol as the library will hold it.
@@ -1339,6 +1730,19 @@ impl ComponentDraft {
                 hidden: true,
             });
         }
+        let unused: Vec<&str> = self
+            .pads
+            .iter()
+            .filter(|p| p.unused)
+            .map(|p| p.number.as_str())
+            .collect();
+        if !unused.is_empty() {
+            properties.push(DraftProperty {
+                key: UNUSED_PROPERTY.to_string(),
+                value: unused.join(","),
+                hidden: true,
+            });
+        }
         SymbolDraft {
             name: self.name.clone(),
             reference: self.reference.clone(),
@@ -1356,6 +1760,9 @@ impl ComponentDraft {
                     at: p.connection(self.body),
                     orientation_mdeg: p.side.orientation_mdeg(),
                     length: PIN_LENGTH,
+                    unit: p.unit,
+                    alternates: p.alternates.clone(),
+                    hidden: p.stacked_on.is_some(),
                 })
                 .collect(),
             properties,
@@ -1503,8 +1910,10 @@ impl ComponentDraft {
         String::from_utf8(library.bytes().to_vec()).map_err(|e| e.to_string())
     }
 
-    /// The explicit terminal map the library reader checks: one terminal per drawn pin, joined to
-    /// the pad of its number, with the role its pin type carries.
+    /// The explicit terminal map the library reader checks: one terminal per function, its
+    /// visible pin and the pins stacked under it each joined to the pad of its number, with the
+    /// role its visible pin's type carries, its unit and its model port; then one unused terminal
+    /// per contact left open by design.
     pub fn manifest(&self) -> Manifest {
         Manifest {
             library: LIBRARY.to_string(),
@@ -1513,19 +1922,10 @@ impl ComponentDraft {
             footprint: self.name.clone(),
             license: "project".to_string(),
             mappings: self
-                .pins
-                .iter()
+                .terminals()
+                .into_iter()
                 .enumerate()
-                .map(|(i, pin)| {
-                    Mapping::one_to_one(
-                        i as u64 + 1,
-                        &pin.number,
-                        &pin.number,
-                        role_of(pin.electrical),
-                        true,
-                        None,
-                    )
-                })
+                .map(|(i, t)| mapping(i as u64 + 1, t))
                 .collect(),
         }
     }
@@ -1549,6 +1949,7 @@ impl ComponentDraft {
             );
         }
         self.body_findings(&mut out);
+        self.terminal_findings(&mut out);
         if self.pins.is_empty() || self.pads.is_empty() {
             return out;
         }
@@ -1661,70 +2062,89 @@ impl ComponentDraft {
         );
         let mut files = BTreeMap::from([(file.clone(), Source::parse(&file, text.as_bytes())?)]);
         let reference = format!("{}1", self.reference);
-        let staged = edit::apply(
-            &mut files,
-            &[Edit {
+        // Every unit of a split symbol under the one reference, side by side, a body and four
+        // pin lengths apart, so each stays on the connection grid.
+        let units: BTreeSet<u8> = self.pins.iter().map(|p| p.unit).collect();
+        let step = self.body[0] + 4 * PIN_LENGTH;
+        let placements: Vec<Edit> = units
+            .iter()
+            .enumerate()
+            .map(|(i, unit)| Edit {
                 file: file.clone(),
                 target: Target::Root,
                 change: Change::AddSymbol {
                     lib_id: lib_id.clone(),
                     reference: reference.clone(),
                     value: self.name.clone(),
-                    at: PREVIEW_AT,
+                    at: [PREVIEW_AT[0] + i as i64 * step, PREVIEW_AT[1]],
                     rotation_mdeg: 0,
-                    unit: 1,
+                    unit: *unit,
                     uuid: ids.next(),
                 },
-            }],
-        )?;
+            })
+            .collect();
+        let staged = edit::apply(&mut files, &placements)?;
         let bytes = staged
             .bytes
             .get(&file)
             .ok_or_else(|| format!("{file}: the preview placed nothing"))?;
         let sheet = SheetFile::parse(&file, bytes)?;
-        let instance = sheet
-            .symbol_by_reference(&reference)
+        let instances: Vec<_> = sheet
+            .symbols()
+            .iter()
+            .filter(|s| s.reference == reference)
+            .collect();
+        let instance = *instances
+            .first()
             .ok_or_else(|| format!("{file}: {reference} is missing after reopen"))?;
         let definition = sheet
             .lib_symbols()
             .iter()
             .find(|s| s.name == instance.lib_id)
             .ok_or_else(|| format!("{file}: {lib_id} is not embedded after reopen"))?;
-        let transform = Transform::of(instance.rotation_mdeg, instance.mirror.as_deref(), &file)?;
-        let place = |p: Point| {
-            let local = transform.apply(p);
-            [instance.at[0] + local[0], instance.at[1] + local[1]]
-        };
-        let body = definition
-            .graphics
-            .iter()
-            .filter_map(|g| match g {
-                crate::kicad::symbol::Graphic::Rectangle { start, end } => {
-                    Some([place(*start), place(*end)])
-                }
-                _ => None,
-            })
-            .collect();
         let pads: BTreeSet<&str> = self.pads.iter().map(|p| p.number.as_str()).collect();
-        let pins = sheet
-            .pin_anchors(instance)?
-            .into_iter()
-            .map(|(number, anchor, electrical)| PreviewPin {
-                name: definition
-                    .pin(&number)
-                    .map_or_else(|| "~".to_string(), |p| p.name.clone()),
-                pad: pads.contains(number.as_str()).then(|| number.clone()),
-                number,
-                anchor,
-                electrical,
-            })
-            .collect();
+        let mut body = Vec::new();
+        let mut pins = Vec::new();
+        for instance in instances.iter().copied() {
+            let transform =
+                Transform::of(instance.rotation_mdeg, instance.mirror.as_deref(), &file)?;
+            let place = |p: Point| {
+                let local = transform.apply(p);
+                [instance.at[0] + local[0], instance.at[1] + local[1]]
+            };
+            // One body rectangle is drawn in every unit; each placement shows its own.
+            if let Some([start, end]) = definition.graphics.iter().find_map(|g| match g {
+                crate::kicad::symbol::Graphic::Rectangle { start, end } => Some([*start, *end]),
+                _ => None,
+            }) {
+                body.push([place(start), place(end)]);
+            }
+            for (number, anchor, electrical) in sheet.pin_anchors(instance)? {
+                pins.push(PreviewPin {
+                    name: definition
+                        .pin(&number)
+                        .map_or_else(|| "~".to_string(), |p| p.name.clone()),
+                    pad: pads.contains(number.as_str()).then(|| number.clone()),
+                    unit: instance.unit,
+                    number,
+                    anchor,
+                    electrical,
+                });
+            }
+        }
+        let terminals = self.terminals();
         let graph = sheet.graph()?;
+        // Pins joined with no wire are a short, unless they are one terminal's stacked pins.
         let shorted = graph
             .groups
             .iter()
             .filter(|g| g.len() > 1)
-            .map(|g| g.iter().map(|p| p.number.clone()).collect())
+            .map(|g| g.iter().map(|p| p.number.clone()).collect::<Vec<String>>())
+            .filter(|numbers| {
+                !terminals
+                    .iter()
+                    .any(|t| numbers.iter().all(|n| t.pins.contains(n)))
+            })
             .collect();
         Ok(SheetPreview {
             lib_id,
@@ -1751,6 +2171,8 @@ pub struct PreviewPin {
     pub anchor: Point,
     /// The pad it lands on, when one is sketched.
     pub pad: Option<String>,
+    /// The unit placement it belongs to.
+    pub unit: u32,
 }
 
 /// The symbol placed on a new sheet and read back.
@@ -1762,9 +2184,9 @@ pub struct SheetPreview {
     pub reference: String,
     /// Its anchor on the sheet.
     pub at: Point,
-    /// Every pin the sheet reader resolves, in file order.
+    /// Every pin the sheet reader resolves, unit by unit, in file order.
     pub pins: Vec<PreviewPin>,
-    /// The body rectangles, in sheet nanometres.
+    /// The body rectangles, one per unit placed, in sheet nanometres.
     pub body: Vec<[Point; 2]>,
     /// Pin numbers the sheet would join with no wire: a short in the drawing.
     pub shorted: Vec<Vec<String>>,
@@ -1836,6 +2258,19 @@ fn own_library(
         .ok_or_else(|| format!("{}: the {nickname} library path is not UTF-8", kind.file()))
 }
 
+/// The project's own footprint `Nickname:Name`: the file it lives in and its contents, read
+/// from the project's files alone.
+pub fn local_footprint(
+    files: &BTreeMap<String, Vec<u8>>,
+    footprint: &str,
+) -> Result<(String, FootprintFile)> {
+    let (nickname, name) = split_id(footprint)?;
+    let dir = own_library(files, TableKind::Footprint, nickname)?;
+    let file = format!("{dir}/{name}.kicad_mod");
+    let parsed = FootprintFile::parse(&file, utf8(files, &file)?.as_bytes())?;
+    Ok((file, parsed))
+}
+
 /// `Nickname:Name` split in two, refused when it names no library.
 fn split_id(lib_id: &str) -> Result<(&str, &str)> {
     lib_id
@@ -1873,27 +2308,12 @@ pub fn local_part(
     let symbol = library
         .symbol(symbol_name)
         .ok_or_else(|| format!("{symbol_file} has no symbol {symbol_name}"))?;
-    let mut mappings = Vec::new();
-    let mut seen = BTreeSet::new();
-    for pin in &symbol.pins {
-        if !seen.insert(pin.number.as_str()) {
-            continue;
-        }
-        if !PIN_TYPES.iter().any(|(e, _)| *e == pin.electrical) {
-            return Err(format!(
-                "{lib_id} pin {}: its pin type takes no terminal role",
-                pin.number
-            ));
-        }
-        mappings.push(Mapping::one_to_one(
-            mappings.len() as u64 + 1,
-            &pin.number,
-            &pin.number,
-            role_of(pin.electrical),
-            true,
-            None,
-        ));
-    }
+    let mappings = symbol_terminals(symbol, &symbol_file)
+        .map_err(|why| format!("{lib_id} {why}"))?
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| mapping(i as u64 + 1, t))
+        .collect();
     let manifest = Manifest {
         library: lib_id.to_string(),
         revision: "project".to_string(),
@@ -1926,6 +2346,104 @@ pub fn local_part(
     }
     library::import(&manifest, symbol_text, footprint_text)
         .map_err(|why| format!("{symbol_name} cannot be placed on a board: {why}"))
+}
+
+/// The terminals a library symbol states, read the way KiCad joins its pins: pins of one unit at
+/// one connection point are one terminal, named by its visible pin, the hidden ones stacked under
+/// it; each pin lands on the pad of its number; [`UNUSED_PROPERTY`] names the contacts left open
+/// by design and [`MODEL_PINS_PROPERTY`] each function's model port.
+pub fn symbol_terminals(
+    symbol: &crate::kicad::symbol::Symbol,
+    file: &str,
+) -> Result<Vec<DraftTerminal>> {
+    let split = symbol.pins.iter().any(|p| p.unit > 1);
+    let ports: Vec<(String, String)> = symbol
+        .property(MODEL_PINS_PROPERTY)
+        .map(|p| {
+            p.value
+                .split(',')
+                .filter_map(|pair| pair.split_once('='))
+                .map(|(pin, port)| (pin.trim().to_string(), port.trim().to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    // Group by unit and connection point, in the order the first pin of each appears.
+    let mut groups: Vec<((u32, Point), Vec<&crate::kicad::symbol::SymbolPin>)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for pin in &symbol.pins {
+        // A pin repeated in another body style is the same pin.
+        if !seen.insert(pin.number.as_str()) {
+            continue;
+        }
+        let key = (pin.unit, pin.at);
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, pins)) => pins.push(pin),
+            None => groups.push((key, vec![pin])),
+        }
+    }
+    let mut out = Vec::new();
+    for (_, mut pins) in groups {
+        // The visible pin names the function; a group with none takes its first pin.
+        if let Some(visible) = pins.iter().position(|p| !p.hidden) {
+            let host = pins.remove(visible);
+            pins.insert(0, host);
+        }
+        let host = pins[0];
+        if !PIN_TYPES.iter().any(|(e, _)| *e == host.electrical) {
+            return Err(format!(
+                "pin {} in {file}: its pin type takes no terminal role",
+                host.number
+            ));
+        }
+        let numbers: Vec<String> = pins.iter().map(|p| p.number.clone()).collect();
+        out.push(DraftTerminal {
+            function: host.name.clone(),
+            electrical: host.electrical,
+            unit: split.then(|| u8::try_from(host.unit).unwrap_or(u8::MAX)),
+            pads: numbers.clone(),
+            pins: numbers,
+            alternates: host.alternates.clone(),
+            port: ports
+                .iter()
+                .find(|(pin, _)| *pin == host.number)
+                .map(|(_, port)| port.clone()),
+            unused: false,
+        });
+    }
+    if let Some(unused) = symbol.property(UNUSED_PROPERTY) {
+        for pad in unused.value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            out.push(DraftTerminal {
+                function: "unused".to_string(),
+                electrical: ElectricalType::NoConnect,
+                unit: None,
+                pins: Vec::new(),
+                pads: vec![pad.to_string()],
+                alternates: Vec::new(),
+                port: None,
+                unused: true,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The terminal of the project's own symbol `lib_id` (`Nickname:Name`) that pin or pad `number`
+/// belongs to, read from the project's files alone: what every view shows when one pin or one pad
+/// of a placed part is selected. `None` when no terminal of the symbol names that number.
+pub fn local_terminal(
+    files: &BTreeMap<String, Vec<u8>>,
+    lib_id: &str,
+    number: &str,
+) -> Result<Option<DraftTerminal>> {
+    let (nickname, name) = split_id(lib_id)?;
+    let file = own_library(files, TableKind::Symbol, nickname)?;
+    let library = SymbolLibrary::parse(&file, utf8(files, &file)?.as_bytes())?;
+    let symbol = library
+        .symbol(name)
+        .ok_or_else(|| format!("{file} has no symbol {name}"))?;
+    Ok(symbol_terminals(symbol, &file)?
+        .into_iter()
+        .find(|t| t.pins.iter().chain(&t.pads).any(|n| n == number)))
 }
 
 /// Every symbol of the project's own library, checked as [`local_part`] checks it: the footprint

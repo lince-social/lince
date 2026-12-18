@@ -14,9 +14,13 @@
 //!
 //! A fetched part's closure is pinned and forked locally by [`Fork`] and refreshed against an
 //! upstream revision in a three-way [`Review`] (stage 114).
+//!
+//! A library a person grants is opened from a local copy of its folder ([`mirror`]): a database
+//! library as it is, a KiCad symbol library through an index of its own. No sample library ships
+//! here: the Lince parts sample is test input (`crates/ecad/fixtures/parts/`).
 mod closure;
-pub mod fixture;
 mod inspect;
+pub mod mirror;
 mod quantity;
 mod refresh;
 

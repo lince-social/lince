@@ -244,6 +244,13 @@ fn pad_site(footprint_file: &str, pad: &str) -> String {
 fn pin_site(symbol_file: &str, pin: &str) -> String {
     locate(symbol_file, &format!("(number \"{pin}\""))
 }
+/// Whether a pin is hidden: `(hide yes)`, or the bare `hide` older files write.
+fn hidden(pin: &S) -> bool {
+    pin.list().iter().any(|item| match item {
+        S::Atom(word) => word == "hide",
+        S::List(_) => item.get(0).ok() == Some("hide") && item.get(1).ok() != Some("no"),
+    })
+}
 fn pin_role(kind: &str, role: &Role) -> bool {
     matches!(
         (kind, role),
@@ -637,14 +644,22 @@ pub fn import(manifest: &Manifest, symbol_file: &str, footprint_file: &str) -> R
         // against the unit the manifest says it is drawn in.
         let mut label = None;
         let mut symbol_at = [0, 0];
-        for name in &m.pins {
+        for (index, name) in m.pins.iter().enumerate() {
             let pin = pins.remove(name.as_str()).ok_or_else(|| {
                 format!(
                     "symbol pin {name} at {} is not in this revision",
                     pin_site(symbol_file, name)
                 )
             })?;
-            if !pin_role(pin.get(1)?, &m.role) {
+            // A further pin may be stacked under the first: hidden, passive and at the first
+            // pin's connection point, which is how KiCad lands one function on several pads
+            // without a hidden power pin joining a global net of its name.
+            let at = pin.child("at")?;
+            let stacked = index > 0
+                && pin.get(1)? == "passive"
+                && hidden(pin)
+                && [nm(at.get(1)?)?, nm(at.get(2)?)?] == symbol_at;
+            if !stacked && !pin_role(pin.get(1)?, &m.role) {
                 return Err(format!(
                     "symbol pin {name} at {} has an incompatible pin role",
                     pin_site(symbol_file, name)

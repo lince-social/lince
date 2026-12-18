@@ -140,6 +140,28 @@ click button "Accept library edit" in "Ailuros Project"
 wait for label "Project library" in "Ailuros Project" value "Ailuros.kicad_sym: symbol J1_Test (3 pins) · Ailuros.pretty/J1_Test.kicad_mod: footprint J1_Test (3 pads)"
 wait for label "Component draft" in "Ailuros Project" value "J1_Test · body 5.08 × 10.16 mm · 3 pin(s) · 3 pad(s) · outline 2.54 × 7.62 mm measured · limits: power 250 mW · 0 findings · accepted into the project library"
 
+# The explicit terminal map beyond one pin on one pad (09, "Map logical functions…"): VIN may be
+# configured as VREF, RET moves to a second unit, and RET is selected. Worked out by hand from the
+# draft: units are named once the symbol is split, and the alternate rides on its pin's terminal.
+click field "Alternate name" in "Ailuros Project"
+key Ctrl+A
+type "VREF"
+click field "Alternate type" in "Ailuros Project"
+key Ctrl+A
+type "power_in"
+click button "Add alternate" in "Ailuros Project"
+click field "Unit pin" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Set unit" in "Ailuros Project"
+wait for label "Terminals" in "Ailuros Project" value "VIN passive, unit 1: pin 1 → pad 1 · also VREF power_in · SENSE passive, unit 1: pin 2 → pad 2 · RET passive, unit 2: pin 3 → pad 3"
+click field "Terminal number" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click button "Select terminal" in "Ailuros Project"
+wait for label "Selected terminal" in "Ailuros Project" value "RET passive, unit 2: pin 3 → pad 3"
+wait for image "Component drawing" in "Ailuros Project"
+
 # Save. The reopen is the next case's.
 click button "Save revision" in "Ailuros Project"
 wait for field "Name" in "File picker"

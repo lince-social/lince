@@ -3,10 +3,13 @@
 //! has pads 1 to 5 and an exposed pad, is associated by the catalogue's pin map
 //! `1=1 2=2 3+5=3,5,EP =4`. It is inspected, imported, pinned, reopened and compared without
 //! losing a symbol pin, a pad, a unit or an unused contact. The Lince parts fixture
-//! (`lince_ecad::catalogue::fixture`) is built in a scratch directory and its connector row is
+//! (`tests/support/parts.rs`) is built in a scratch directory and its connector row is
 //! pointed at the part.
+#[path = "support/parts.rs"]
+mod fixture;
+
 use lince_ecad::catalogue::{
-    Catalogue, Fetched, Fork, Key, MappingSource, ModelPin, Outcome, Package, PinField, fixture,
+    Catalogue, Fetched, Fork, Key, MappingSource, ModelPin, Outcome, Package, PinField,
 };
 use lince_ecad::{Board, Design, Document, Id, Module, Part, Role};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};

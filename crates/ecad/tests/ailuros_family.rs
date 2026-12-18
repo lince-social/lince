@@ -2,8 +2,11 @@
 //! package and tolerance correction stands; every affected placement and verdict is listed before
 //! adoption; one update is rejected and another adopted in the same review; the previously built
 //! revision stays reproducible; and a revoked library connection leaves the pinned copy readable.
+#[path = "support/parts.rs"]
+mod fixture;
+
 use lince_ecad::catalogue::{
-    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField, fixture,
+    self, Catalogue, Choice, Fork, Key, LocalEdit, Outcome, Package, PinField,
 };
 use lince_ecad::{Board, Design, Document, Instance, Module, Net, Pin, prototype::j1_test};
 use std::collections::{BTreeMap, BTreeSet};

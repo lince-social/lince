@@ -4,7 +4,15 @@
 //! **New component** opens a component in the project library and these controls draw it, in the
 //! order 09 gives: `Draw body` draws the symbol, `Add pin` numbers its pins, `Add pad` sketches the
 //! package's pads, `Measured outline` records the body as measured, `Enter limits` takes the
-//! package limits with their units, and `Map terminal` lands a pin on a pad. `Link solid` offers
+//! package limits with their units, and `Map terminal` lands a pin on a pad. The terminal map is
+//! explicit beyond one pin on one pad: `Set unit` draws a pin in a unit of a split symbol, `Join
+//! pad` lands one more pad (a repeated ground, an exposed thermal pad) on a pin's function through
+//! a hidden pin stacked under it, `Add alternate` lists a configurable pin's other functions, and
+//! `Leave pad unused` marks a contact open by design. `Terminals` lists every function with its
+//! pins, pads, unit, alternates and model port. `Select terminal` selects one by a pin or pad
+//! number: both drawings box it, and once the part is on the sheet it becomes the project's one
+//! selection, the pin's sheet terminal, which the board view boxes on every face its pads are on.
+//! A sheet pin or a board pad of this part selected elsewhere is boxed here too. `Link solid` offers
 //! the solids the project already carries: its STEP files and every 04 part (`New part`,
 //! `mechanical/<name>.json`) whose features build a body. A STEP file becomes KiCad's 3D model; a
 //! 04 part is named on the symbol, and the measured outline stays the body KiCad shows until 04
@@ -17,6 +25,10 @@
 //! symbol on a new sheet and reads it back; `Accept library edit` publishes the symbol, the
 //! footprint and any missing library table as one guarded journal edit, and only for the draft
 //! exactly as it was last previewed. A refused command changes nothing in the draft.
+//!
+//! **Parts library** opens a personal, project or supplier library through a folder grant, searches
+//! and inspects it, keeps a part in the project as its offline copy and reviews a newer release of
+//! it three ways ([`catalogue`]).
 //!
 //! The drawing and its checks are [`lince_ecad::kicad::component`]'s; this module reads the
 //! builder's fields, keeps the draft between presses and shows what the model says.
@@ -35,13 +47,17 @@
 //! placeable: a refused model never becomes zero resistance, zero load or a passed check.
 
 mod behavior;
-mod draw;
+mod catalogue;
+pub(super) mod draw;
+
+pub(crate) use catalogue::folder_granted;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
 use lince_ailuros_project::session::Edit;
 use lince_content::image::ImageFit;
 use lince_content::reactive::RtExt;
@@ -50,9 +66,11 @@ use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
 use lince_ecad::kicad::Identities;
+use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::{
-    ALIGN_TOLERANCE, ComponentDraft, LibraryFiles, LimitKind, PinSide, SOLID_PROPERTY,
-    SheetPreview, SolidKind, library_contents, local_parts, solid_kind, terminal_line,
+    ALIGN_TOLERANCE, ComponentDraft, DraftTerminal, LIBRARY, LibraryFiles, LimitKind, PinSide,
+    SOLID_PROPERTY, SheetPreview, SolidKind, library_contents, local_parts, solid_kind,
+    terminal_line,
 };
 use lince_world::cad::history as features;
 use lince_ecad::kicad::nm_to_mm;
@@ -72,6 +90,10 @@ pub(crate) struct Library {
     model: RefCell<Option<behavior::Authored>>,
     /// Why the last model was refused, when one was.
     refused: RefCell<Option<String>>,
+    /// The pin or pad number of the terminal selected in this editor, for a part not yet placed.
+    terminal: RefCell<Option<String>>,
+    /// The parts library opened here, its search, the part inspected and the update under review.
+    parts: catalogue::Parts,
 }
 
 impl Library {
@@ -81,6 +103,8 @@ impl Library {
             previewed: RefCell::default(),
             model: RefCell::default(),
             refused: RefCell::default(),
+            terminal: RefCell::default(),
+            parts: catalogue::Parts::default(),
         }
     }
 }
@@ -130,6 +154,77 @@ fn change(
         Ok(text) => v.say(w, text),
         Err(why) => v.say(w, format!("Refused, and the draft is unchanged: {why}")),
     }
+}
+
+/// The terminal of `draft` that the drawings box: a sheet pin or a board pad of a placed instance
+/// of this part when the one selection is one, else the terminal selected in this editor.
+fn shown_terminal(shared: &Shared, draft: &ComponentDraft) -> Option<DraftTerminal> {
+    let lib_id = format!("{LIBRARY}:{}", draft.name);
+    let files = kicad_files(shared);
+    let from_selection = (|| {
+        let parts = ProjectSheet::read(&files).ok()?.parts().ok()?;
+        let number = match shared.selected()?.key {
+            ObjectKey::SheetPin {
+                sheet_path,
+                symbol,
+                pin,
+            } => parts
+                .iter()
+                .any(|p| {
+                    p.symbol == lib_id
+                        && p.pins
+                            .values()
+                            .any(|id| id.path == sheet_path && id.symbol == symbol)
+                })
+                .then_some(pin)?,
+            ObjectKey::BoardPad {
+                board,
+                footprint,
+                pad,
+            } => {
+                let session = shared.session.borrow();
+                let bytes = session.bytes_of(&board)?;
+                let parsed = lince_ecad::kicad::board::BoardFile::parse(&board, bytes).ok()?;
+                let reference = parsed.placement(&footprint)?.reference()?.to_owned();
+                parts
+                    .iter()
+                    .any(|p| p.symbol == lib_id && p.reference == reference)
+                    .then_some(pad)?
+            }
+            _ => return None,
+        };
+        draft.terminal(&number)
+    })();
+    from_selection.or_else(|| {
+        let chosen = shared.work.library.terminal.borrow().clone()?;
+        draft.terminal(&chosen)
+    })
+}
+
+/// The sheet pin of `terminal` on the first placed instance of `draft`, as the project's one
+/// selection, with the reference it is placed as. `None` while the part is on no sheet, or for a
+/// contact left unused, which has no pin.
+fn placed_pin(
+    shared: &Shared,
+    draft: &ComponentDraft,
+    terminal: &DraftTerminal,
+) -> Option<(ObjectRef, String)> {
+    let lib_id = format!("{LIBRARY}:{}", draft.name);
+    let parts = ProjectSheet::read(&kicad_files(shared)).ok()?.parts().ok()?;
+    let part = parts.iter().find(|p| p.symbol == lib_id)?;
+    let pin = terminal.pins.iter().find_map(|n| part.pins.get(n))?;
+    let object = ObjectRef::new(
+        shared.project.clone(),
+        Vec::new(),
+        Discipline::Electronics,
+        ObjectKey::SheetPin {
+            sheet_path: pin.path.clone(),
+            symbol: pin.symbol.clone(),
+            pin: pin.number.clone(),
+        },
+    )
+    .ok()?;
+    Some((object, format!("{}.{}", part.reference, pin.number)))
 }
 
 /// A point in millimetres, as a builder reads it.
@@ -278,6 +373,7 @@ fn accepted(shared: &Shared, name: &str) -> bool {
 /// The Library group.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Library");
+    catalogue::controls(w, section, view);
     component_controls(w, section, view);
     behavior_controls(w, section, view);
 }
@@ -317,6 +413,7 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     shared.work.library.previewed.borrow_mut().take();
                     shared.work.library.model.borrow_mut().take();
                     shared.work.library.refused.borrow_mut().take();
+                    shared.work.library.terminal.borrow_mut().take();
                     shared.changed(w);
                     v.say(w, said);
                 }
@@ -498,6 +595,92 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Map terminal", move |w| {
             let (pin, pad) = (look::field_text(w, map_pin), look::field_text(w, map_pad));
             change(w, &v, |draft| draft.map(&pin, &pad));
+        });
+    }
+
+    // Beyond one pin on one pad: a split symbol, a further pad of one function, a configurable
+    // pin and a contact left open by design.
+    let row = look::wrap_row(w, section);
+    let unit_pin = field(w, row, "Unit pin", "1", 50.);
+    let unit = field(w, row, "Pin unit", "2", 40.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Set unit", move |w| {
+            let (pin, unit) = (look::field_text(w, unit_pin), look::field_text(w, unit));
+            change(w, &v, |draft| draft.set_unit(&pin, &unit));
+        });
+    }
+    let join_pad = field(w, row, "Join pad", "EP", 50.);
+    let join_pin = field(w, row, "Onto pin", "1", 50.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Join pad", move |w| {
+            let (pad, pin) = (look::field_text(w, join_pad), look::field_text(w, join_pin));
+            change(w, &v, |draft| draft.join(&pad, &pin));
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let alternate_pin = field(w, row, "Alternate pin", "1", 50.);
+    let alternate_name = field(w, row, "Alternate name", "SDA", 80.);
+    let alternate_kind = field(w, row, "Alternate type", "bidirectional", 90.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Add alternate", move |w| {
+            let typed = [alternate_pin, alternate_name, alternate_kind].map(|f| look::field_text(w, f));
+            change(w, &v, |draft| draft.add_alternate(&typed[0], &typed[1], &typed[2]));
+        });
+    }
+    let unused_pad = field(w, row, "Unused pad", "4", 50.);
+    for (label, unused) in [("Leave pad unused", true), ("Clear unused", false)] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let pad = look::field_text(w, unused_pad);
+            change(w, &v, |draft| draft.mark_unused(&pad, unused));
+        });
+    }
+    let row = look::wrap_row(w, section);
+    let chosen = field(w, row, "Terminal number", "1", 50.);
+    {
+        let v = view.clone();
+        look::button(w, row, "Select terminal", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let number = look::field_text(w, chosen).trim().to_owned();
+            let Some(draft) = shared.work.library.component.borrow().clone() else {
+                return v.say(w, "Press New component first: there is no terminal to select.");
+            };
+            let Some(terminal) = draft.terminal(&number) else {
+                return v.say(
+                    w,
+                    format!("Nothing selected: {} has no pin or pad {number}.", draft.name),
+                );
+            };
+            *shared.work.library.terminal.borrow_mut() = Some(number);
+            match placed_pin(&shared, &draft, &terminal) {
+                Some((object, at)) => {
+                    shared.select(w, Some(object));
+                    v.say(
+                        w,
+                        format!(
+                            "Selected {}; it is sheet pin {at} of the project, so the sheet and \
+                             the board show it too.",
+                            terminal.line()
+                        ),
+                    );
+                }
+                None => {
+                    shared.changed(w);
+                    v.say(
+                        w,
+                        format!(
+                            "Selected {}; the part is on no sheet yet, so the two drawings here \
+                             show it.",
+                            terminal.line()
+                        ),
+                    );
+                }
+            }
         });
     }
 
@@ -885,6 +1068,44 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
+        look::status(w, section, "Terminals", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let Some(draft) = shared.work.library.component.borrow().clone() else {
+                return Arc::from("no component open");
+            };
+            let terminals = draft.terminals();
+            Arc::from(if terminals.is_empty() {
+                "no terminals yet".to_owned()
+            } else {
+                terminals
+                    .iter()
+                    .map(DraftTerminal::line)
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Selected terminal", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let Some(draft) = shared.work.library.component.borrow().clone() else {
+                return Arc::from("no component open");
+            };
+            Arc::from(match shown_terminal(&shared, &draft) {
+                Some(terminal) => terminal.line(),
+                None => "none · type a pin or pad number and press Select terminal".to_owned(),
+            })
+        });
+    }
+    {
+        let v = view.clone();
         look::status(w, section, "Sheet preview", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("no project opened");
@@ -989,18 +1210,27 @@ fn drawings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     }
     let v = view.clone();
     w.effect(move |w| {
-        let (draft, preview) = match v.shared(w) {
+        let (draft, preview, chosen) = match v.shared(w) {
             Some(shared) => {
                 let _ = w.get(shared.turn);
                 let library = &shared.work.library;
                 let draft = library.component.borrow().clone();
                 let preview = library.previewed.borrow().as_ref().map(|(_, p)| p.clone());
-                (draft, preview)
+                let chosen = draft.as_ref().and_then(|d| shown_terminal(&shared, d));
+                (draft, preview, chosen)
             }
-            None => (None, None),
+            None => (None, None, None),
         };
-        w.set_image_pixels(drawing, draw::DRAWING, draw::component(draft.as_ref()));
-        w.set_image_pixels(sheet, draw::SHEET, draw::sheet(preview.as_ref()));
+        w.set_image_pixels(
+            drawing,
+            draw::DRAWING,
+            draw::component(draft.as_ref(), chosen.as_ref()),
+        );
+        w.set_image_pixels(
+            sheet,
+            draw::SHEET,
+            draw::sheet(preview.as_ref(), chosen.as_ref()),
+        );
     });
 }
 
@@ -1348,6 +1578,6 @@ mod tests {
             draft.dimensions()
         );
         // The picture draws the body and the courtyard without failing on either.
-        assert!(!draw::component(Some(&draft)).is_empty());
+        assert!(!draw::component(Some(&draft), None).is_empty());
     }
 }

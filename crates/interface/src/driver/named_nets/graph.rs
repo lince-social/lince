@@ -480,8 +480,9 @@ pub fn read(intended: &Partition, realized: &Partition, pin: Pin) -> Reading {
 pub struct Bound {
     /// The sheet: the intended circuit.
     pub document: Document,
-    /// The physical assembly: what actually touches.
-    pub prototype: Prototype,
+    /// The physical assembly: what actually touches; `Err` says why there is none (a project
+    /// with no bench yet, or a bench that does not bind to the sheet).
+    pub prototype: Result<Prototype, String>,
 }
 
 impl Bound {
@@ -489,8 +490,22 @@ impl Bound {
     pub fn new(document: Document, prototype: Prototype) -> Bound {
         Bound {
             document,
-            prototype,
+            prototype: Ok(prototype),
         }
+    }
+
+    /// A sheet with no assembly bound to it, and why: its drawn groups read, and every reading
+    /// that needs the assembly says `why`.
+    pub fn sheet_only(document: Document, why: String) -> Bound {
+        Bound {
+            document,
+            prototype: Err(why),
+        }
+    }
+
+    /// The assembly, or why there is none.
+    fn assembly(&self) -> Result<&Prototype, String> {
+        self.prototype.as_ref().map_err(Clone::clone)
     }
 
     /// All three partitions from one read of the sheet and the assembly.
@@ -499,7 +514,7 @@ impl Bound {
     /// [`Pin`] with no names at all, and the names below are recovered for display only.
     #[cfg(test)]
     pub fn partitions(&self) -> Result<wiring::Partitions, String> {
-        wiring::partitions(&self.document, &self.prototype)
+        wiring::partitions(&self.document, self.assembly()?)
     }
 
     /// The intended partition.
@@ -509,12 +524,12 @@ impl Bound {
 
     /// The realized partition.
     pub fn realized(&self) -> Result<Partition, String> {
-        strip_partition(&self.document, &self.prototype)
+        strip_partition(&self.document, self.assembly()?)
     }
 
     /// The routed partition, or why there is none.
     pub fn routed(&self) -> Result<Partition, String> {
-        routed_partition(&self.document, &self.prototype)
+        routed_partition(&self.document, self.assembly()?)
     }
 
     /// The partition of the selected implementation.
@@ -532,12 +547,12 @@ impl Bound {
     /// because a session that holds both sources already granted the read, and it is passed
     /// explicitly rather than assumed inside this module.
     pub fn comparison(&self) -> Result<wiring::Comparison, String> {
-        wiring::Comparison::inspect(&self.document, &self.prototype, true)
+        wiring::Comparison::inspect(&self.document, self.assembly()?, true)
     }
 
     /// The terminal seated at a named contact.
     pub fn at_contact(&self, hole: &str) -> Result<Pin, String> {
-        let topology = self.prototype.topology(&self.document)?;
+        let topology = self.assembly()?.topology(&self.document)?;
         topology
             .pin_hole
             .iter()

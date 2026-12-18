@@ -1,10 +1,26 @@
 //! **Add board from sheet**: a KiCad board authored from the accepted sheet, as one proposal.
 //!
 //! The board is written through the ECAD edit codec, never assembled as text here: a blank board
-//! with the chosen copper stack and outline, then one placement per symbol with the pads of the
-//! footprint the symbol names, then the net of every pad taken from the sheet's connectivity.
-//! Each step is reopened and compared by the codec before the next one reads it, so a footprint
-//! or a net the codec cannot write refuses the proposal instead of being left out.
+//! with the chosen copper stack and outline, then one `PlaceLibraryFootprint` per symbol. That
+//! change copies the library footprint whole (pads, graphics, the courtyard reserved in 09 and its
+//! hidden properties) onto the planned face, and gives every pad the net the sheet gives its pin.
+//! The codec reopens and compares what it wrote, so a footprint or a net it cannot write refuses
+//! the proposal instead of being left out.
+//!
+//! The builder chooses the copper stack, the outline, any footprint other than the one a symbol
+//! names, and where each footprint goes ([`BoardPlan`]). A chosen footprint is refused unless every
+//! pin of the symbol still lands on a pad of it and every pad on a pin, and so is the footprint a
+//! symbol names ([`local_part`]): a pad with no pin would otherwise reach the board with no net.
+//! A plan typed as text ([`BoardPlan::typed`]) leaves placement to the starting row: front side,
+//! unturned, in reference order, [`ROW_GAP`] apart across the middle of the outline, and a part
+//! that does not fit is refused by name. The proposal is refused while the Custom dependency
+//! review blocks adoption, naming each blocked item.
+//!
+//! **The sheet is the whole hierarchy.** Parts are the occurrences [`ProjectSheet::parts`] reads
+//! from the root the `.kicad_pro` names down through every child sheet, each placed once with the
+//! instance path KiCad cross-probes through. A pad's net is the projection's net of its pin
+//! ([`ProjectSheet::project`]): a labelled group by its label, any other `Net-<group>`, the names
+//! the board view gives them.
 //!
 //! Tracks and vias are not invented. Routing is the builder's next edit ([`Edit::Sheet`] with
 //! `AddSegment` and `AddVia`), and the islands the routed copper actually forms are what the
@@ -13,9 +29,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use lince_ecad::Point;
+use lince_ecad::kicad::circuit::ProjectSheet;
+use lince_ecad::kicad::component::local_part;
+use lince_ecad::kicad::new_board::{self, ROW_GAP};
+use lince_ecad::{MAX_COORD, Point};
 use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
-use lince_ecad::kicad::footprint::{FootprintFile, Pad, PadShape};
+use lince_ecad::kicad::footprint::{FootprintFile, Pad};
 use lince_ecad::kicad::library_table::LibraryTable;
 use lince_ecad::kicad::sexpr::{Atom, Node, Source};
 use lince_ecad::kicad::sheet::{PinId, SheetFile};
@@ -43,27 +62,79 @@ pub struct PlannedPlacement {
     pub side: Side,
 }
 
-/// What a builder chooses when adding the board: the copper stack, the outline and where each
-/// footprint goes.
+/// What becomes of a symbol the plan gives no placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unplaced {
+    /// Refused by name: the builder places every part.
+    Refuse,
+    /// Laid in the starting row across the middle of the outline, front side, unturned, in
+    /// reference order, [`ROW_GAP`] apart; a part that does not fit is refused by name.
+    Row,
+}
+
+/// What a builder chooses when adding the board: the copper stack, the outline, the footprints
+/// and where each one goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardPlan {
     /// Copper layers from the front face down: `F.Cu`, any `In<n>.Cu`, then `B.Cu`.
     pub copper: Vec<String>,
     /// The rectangular outline's far corner in nanometres; the near corner is the origin.
     pub outline: Point,
-    /// Each symbol's placement, by reference designator. A symbol with none is refused by name.
+    /// Each symbol's placement, by reference designator.
     pub placements: BTreeMap<String, PlannedPlacement>,
+    /// A footprint other than the one the symbol names, by reference: `Nickname:Name`.
+    pub footprints: BTreeMap<String, String>,
+    /// What becomes of a symbol [`BoardPlan::placements`] does not name.
+    pub unplaced: Unplaced,
 }
 
 impl BoardPlan {
-    /// A two-layer board.
+    /// A two-layer board whose every part the builder places.
     pub fn two_sided(outline: Point) -> BoardPlan {
         BoardPlan {
             copper: vec!["F.Cu".to_owned(), "B.Cu".to_owned()],
             outline,
             placements: BTreeMap::new(),
+            footprints: BTreeMap::new(),
+            unplaced: Unplaced::Refuse,
         }
     }
+
+    /// A plan from the typed fields of **Add board from sheet**: the stack (`2` or `4`, optionally
+    /// followed by `layers`), the outline's width and height in mm, and `REF=Nickname:Name`
+    /// footprint choices separated by commas (empty for none). Read by the ECAD plan reader, so
+    /// the field rules are the board view's own. Every part starts in the row.
+    pub fn typed(
+        stack: &str,
+        width: &str,
+        height: &str,
+        footprints: &str,
+    ) -> Result<BoardPlan, Error> {
+        let typed = new_board::BoardPlan::parse(stack, width, height, footprints).map_err(
+            |reason| Error::Unsupported {
+                what: "add board from sheet".to_owned(),
+                reason,
+            },
+        )?;
+        Ok(BoardPlan {
+            copper: typed
+                .stack
+                .copper()
+                .iter()
+                .map(|layer| (*layer).to_owned())
+                .collect(),
+            outline: typed.outline,
+            placements: BTreeMap::new(),
+            footprints: typed.footprints,
+            unplaced: Unplaced::Row,
+        })
+    }
+}
+
+/// The accepted KiCad project: its files by their name inside it, and its flattened sheets.
+struct Accepted {
+    files: BTreeMap<String, Vec<u8>>,
+    sheet: ProjectSheet,
 }
 
 /// One symbol the board must carry: its identity, the footprint it names and its pad nets.
@@ -72,6 +143,8 @@ struct Wanted {
     value: String,
     path: String,
     lib_id: String,
+    /// The library footprint's whole `.kicad_mod` text, copied onto the board.
+    text: String,
     pads: Vec<Pad>,
     nets: BTreeMap<String, String>,
 }
@@ -83,12 +156,16 @@ impl Session {
     /// The layout is a proposal to edit, not a placement decision; [`Session::add_board_from_sheet_with`]
     /// takes the builder's own stack, outline and placements.
     pub fn add_board_from_sheet(&self) -> Result<Preview, Error> {
-        let (_, sheet) = self.accepted_sheet()?;
-        let references: BTreeSet<String> = sheet
-            .symbols()
-            .iter()
-            .filter(|symbol| !symbol.reference.starts_with('#'))
-            .map(|symbol| symbol.reference.clone())
+        let accepted = self.accepted_project()?;
+        let references: BTreeSet<String> = accepted
+            .sheet
+            .parts()
+            .map_err(|reason| Error::Unsupported {
+                what: "add board from sheet".to_owned(),
+                reason,
+            })?
+            .into_iter()
+            .map(|part| part.reference)
             .collect();
         const PITCH: i64 = 10_000_000;
         const MARGIN: i64 = 5_000_000;
@@ -114,29 +191,32 @@ impl Session {
     /// The proposal stays editable until it is applied, and applying it is one guarded edit that
     /// adds `electronics/<sheet>.kicad_pcb` and nothing else: the bench contact map is retained as
     /// the earlier physical implementation, and a displaced lead stays visible after the board
-    /// exists.
+    /// exists. Refused while the Custom dependency review blocks adoption (11, "After 09–10 and
+    /// the Custom dependency review"), naming each blocked item.
     pub fn add_board_from_sheet_with(&self, plan: &BoardPlan) -> Result<Preview, Error> {
         let refuse = |reason: String| Error::Unsupported {
             what: "add board from sheet".to_owned(),
             reason,
         };
-        let (sheet_path, sheet) = self.accepted_sheet()?;
+        if let Err(blocked) = self.verified_review().adoptable(dependencies::Phase::Custom) {
+            let each: Vec<String> = blocked.iter().map(ToString::to_string).collect();
+            return Err(refuse(format!(
+                "the Custom dependency review blocks it: {}",
+                each.join("; ")
+            )));
+        }
+        let accepted = self.accepted_project()?;
         if self.first_under("electronics/", ".kicad_pcb").is_some() {
             return Err(refuse("this revision already carries a board".to_owned()));
         }
-        if !sheet.sheets().is_empty() {
-            return Err(refuse(format!(
-                "{sheet_path} has child sheets; placing a hierarchical design is not supported yet, \
-                 so no board is proposed"
-            )));
-        }
         let prefix = directory(Discipline::Electronics);
-        let board_path = sheet_path.replace(".kicad_sch", ".kicad_pcb");
-        let board_name = board_path
-            .strip_prefix(prefix)
-            .unwrap_or(&board_path)
-            .to_owned();
-        let wanted = self.wanted_placements(&sheet, plan)?;
+        // The root sheet's stem, so KiCad opens the board with the project.
+        let root = accepted.sheet.root();
+        let sheet_path = format!("{prefix}{root}");
+        let board_name = format!("{}.kicad_pcb", root.trim_end_matches(".kicad_sch"));
+        let board_path = format!("{prefix}{board_name}");
+        let wanted = self.wanted_placements(&accepted, plan)?;
+        let placements = resolve_placements(plan, &wanted)?;
         let mut ids = Identities::fresh();
 
         // 1. The blank board: the stack and the outline.
@@ -146,40 +226,32 @@ impl Session {
             Source::parse(&board_name, blank.as_bytes()).map_err(refuse)?,
         )]);
 
-        // 2. One placement per symbol, with its footprint's pads on the planned face.
-        let mut placed: Vec<(String, Vec<String>)> = Vec::new();
-        let mut adds = Vec::new();
-        for one in &wanted {
-            let at = plan.placements[&one.reference];
-            let uuid = ids.next();
-            let pads = one
-                .pads
-                .iter()
-                .map(|pad| on_face(pad, at, &mut ids))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(refuse)?;
-            placed.push((
-                uuid.clone(),
-                pads.iter().map(|pad| pad.number.clone()).collect(),
-            ));
-            adds.push(KicadEdit {
-                file: board_name.clone(),
-                target: Target::Root,
-                change: Change::AddFootprint {
-                    lib_id: one.lib_id.clone(),
-                    uuid,
-                    at: at.at,
-                    rotation_mdeg: at.rotation_mdeg,
-                    side: at.side,
-                    path: Some(one.path.clone()),
-                    reference: one.reference.clone(),
-                    value: one.value.clone(),
-                    pads,
-                },
-            });
-        }
+        // 2. One placement per symbol: the library footprint copied whole (pads, graphics,
+        // courtyard and hidden properties), on the planned face, each pad with its sheet net.
+        let adds: Vec<KicadEdit> = wanted
+            .iter()
+            .map(|one| {
+                let at = placements[&one.reference];
+                KicadEdit {
+                    file: board_name.clone(),
+                    target: Target::Root,
+                    change: Change::PlaceLibraryFootprint {
+                        text: one.text.clone(),
+                        lib_id: one.lib_id.clone(),
+                        uuid: ids.next(),
+                        at: at.at,
+                        rotation_mdeg: at.rotation_mdeg,
+                        side: at.side,
+                        path: Some(one.path.clone()),
+                        reference: one.reference.clone(),
+                        value: one.value.clone(),
+                        nets: one.nets.clone(),
+                    },
+                }
+            })
+            .collect();
         // A sheet with nothing to place yet still gets its board: the stack and the outline.
-        let with_parts = if adds.is_empty() {
+        let bytes = if adds.is_empty() {
             blank.into_bytes()
         } else {
             let staged = lince_ecad::kicad::edit::apply(&mut files, &adds).map_err(refuse)?;
@@ -189,50 +261,8 @@ impl Session {
                 .cloned()
                 .ok_or_else(|| refuse("the codec staged no board".to_owned()))?
         };
-        files.insert(
-            board_name.clone(),
-            Source::parse(&board_name, &with_parts).map_err(refuse)?,
-        );
-
-        // 3. The net of every pad, from the sheet's connectivity.
-        let mut nets = Vec::new();
-        for (one, (uuid, numbers)) in wanted.iter().zip(&placed) {
-            for number in numbers {
-                let Some(net) = one.nets.get(number) else {
-                    continue;
-                };
-                nets.push(KicadEdit {
-                    file: board_name.clone(),
-                    target: Target::Pad {
-                        footprint: uuid.clone(),
-                        pad: number.clone(),
-                    },
-                    change: Change::SetPadNet { net: net.clone() },
-                });
-            }
-        }
-        let bytes = if nets.is_empty() {
-            with_parts
-        } else {
-            let staged = lince_ecad::kicad::edit::apply(&mut files, &nets).map_err(refuse)?;
-            staged
-                .bytes
-                .get(&board_name)
-                .cloned()
-                .ok_or_else(|| refuse("the codec staged no board".to_owned()))?
-        };
 
         let mut findings = self.check(None)?.findings;
-        if let Err(blocked) = self.verified_review().adoptable(dependencies::Phase::Custom) {
-            for one in blocked {
-                findings.push(Finding::plain(
-                    "board.custom-review.blocked",
-                    Severity::Error,
-                    Vec::new(),
-                    &one.to_string(),
-                ));
-            }
-        }
         if let Some(contacts) = self.first_under("bench/", "contacts.csv") {
             findings.push(Finding::plain(
                 "board.bench-map.passed",
@@ -260,15 +290,16 @@ impl Session {
         self.pending.borrow_mut().insert(
             token,
             PendingEdit {
-                edit: Edit::Batch(adds.into_iter().chain(nets).map(Edit::Sheet).collect()),
+                edit: Edit::Batch(adds.into_iter().map(Edit::Sheet).collect()),
                 generation: self.generation,
                 bytes,
-                // The sheet the board was derived from must still be the one the preview read.
+                // Every sheet the board was derived from must still be the one the preview read.
                 base: self
                     .staged
-                    .get(&sheet_path)
-                    .map(|staged| BTreeMap::from([(sheet_path.clone(), staged.digest.clone())]))
-                    .unwrap_or_default(),
+                    .iter()
+                    .filter(|(path, _)| path.starts_with(prefix) && path.ends_with(".kicad_sch"))
+                    .map(|(path, staged)| (path.clone(), staged.digest.clone()))
+                    .collect(),
                 targets: targets.clone(),
                 stale: stale.clone(),
             },
@@ -294,61 +325,105 @@ impl Session {
         })
     }
 
-    /// The accepted root sheet, parsed.
-    fn accepted_sheet(&self) -> Result<(String, SheetFile), Error> {
-        let path = self
-            .first_under("electronics/", ".kicad_sch")
-            .ok_or_else(|| Error::Unsupported {
-                what: "add board from sheet".to_owned(),
-                reason: "this revision has no accepted sheet to start from".to_owned(),
-            })?;
-        let bytes = &self.staged[&path].bytes;
-        let name = path.rsplit('/').next().unwrap_or(&path);
-        let sheet = SheetFile::parse(name, bytes).map_err(|reason| Error::Unsupported {
-            what: path.clone(),
-            reason,
-        })?;
-        Ok((path, sheet))
-    }
-
-    /// Every symbol the board must carry, with the footprint pads it names and the net of each
-    /// pin, refusing by name a symbol with no placement, no footprint or a footprint this
-    /// snapshot does not hold.
-    fn wanted_placements(&self, sheet: &SheetFile, plan: &BoardPlan) -> Result<Vec<Wanted>, Error> {
+    /// The accepted KiCad project: its files by their name inside it, and its sheets read and
+    /// flattened from the root the `.kicad_pro` names, every child sheet included.
+    fn accepted_project(&self) -> Result<Accepted, Error> {
         let refuse = |reason: String| Error::Unsupported {
             what: "add board from sheet".to_owned(),
             reason,
         };
-        let graph = sheet.graph().map_err(refuse)?;
         let prefix = directory(Discipline::Electronics);
-        let table = match self.staged.get(&format!("{prefix}fp-lib-table")) {
-            Some(staged) => {
-                Some(LibraryTable::parse("fp-lib-table", &staged.bytes).map_err(refuse)?)
+        let files: BTreeMap<String, Vec<u8>> = self
+            .staged
+            .iter()
+            .filter_map(|(path, staged)| {
+                path.strip_prefix(prefix)
+                    .map(|name| (name.to_owned(), staged.bytes.clone()))
+            })
+            .collect();
+        if !files.keys().any(|name| name.ends_with(".kicad_sch")) {
+            return Err(refuse(
+                "this revision has no accepted sheet to start from".to_owned(),
+            ));
+        }
+        let sheet = ProjectSheet::read(&files).map_err(refuse)?;
+        Ok(Accepted { files, sheet })
+    }
+
+    /// Every symbol the board must carry, with the pads of its footprint (the plan's choice, else
+    /// the one the symbol names) and the net of each pin, refusing by name a symbol with no
+    /// placement the plan requires, no footprint, a footprint this snapshot does not hold, or a
+    /// footprint some pin of the symbol does not land on or some pad of which no pin reaches.
+    fn wanted_placements(
+        &self,
+        accepted: &Accepted,
+        plan: &BoardPlan,
+    ) -> Result<Vec<Wanted>, Error> {
+        let refuse = |reason: String| Error::Unsupported {
+            what: "add board from sheet".to_owned(),
+            reason,
+        };
+        let Accepted { files, sheet } = accepted;
+        let parts = sheet.parts().map_err(refuse)?;
+        if parts.len() > MAX_PLACEMENTS {
+            return Err(refuse(format!(
+                "the sheet holds more than {MAX_PLACEMENTS} parts to place"
+            )));
+        }
+        // Each sheet terminal's net, named as the board view names it: the projection's net of
+        // the terminal, a labelled group by its label and any other by `Net-<group>`. Every
+        // symbol pin of a terminal takes its net, so a pad landed through a stacked pin carries
+        // the net of the function it joins.
+        let mut net_of: BTreeMap<PinId, String> = BTreeMap::new();
+        if !parts.is_empty() {
+            let projection = sheet.project(files, 1).map_err(refuse)?;
+            let mut named = BTreeMap::new();
+            for net in projection.document.design().nets.values() {
+                for pin in &net.pins {
+                    named.insert(*pin, net.name.clone());
+                }
             }
+            for (sheet_pin, pin) in &projection.pins {
+                if let Some(name) = named.get(pin) {
+                    net_of.insert(sheet_pin.clone(), name.clone());
+                }
+            }
+        }
+        // Each placed symbol's value, by its UUID, from whichever sheet holds it.
+        let mut values: BTreeMap<String, String> = BTreeMap::new();
+        for (name, bytes) in files.iter().filter(|(n, _)| n.ends_with(".kicad_sch")) {
+            let parsed = SheetFile::parse(name, bytes).map_err(refuse)?;
+            for symbol in parsed.symbols() {
+                values.insert(symbol.uuid.clone(), symbol.value.clone());
+            }
+        }
+        let prefix = directory(Discipline::Electronics);
+        let table = match files.get("fp-lib-table") {
+            Some(bytes) => Some(LibraryTable::parse("fp-lib-table", bytes).map_err(refuse)?),
             None => None,
         };
         let mut seen = BTreeSet::new();
         let mut wanted = Vec::new();
-        for symbol in sheet.symbols() {
-            if symbol.reference.starts_with('#') || !seen.insert(symbol.reference.clone()) {
-                continue;
-            }
-            if wanted.len() == MAX_PLACEMENTS {
+        for part in parts {
+            let reference = &part.reference;
+            if !seen.insert(reference.clone()) {
                 return Err(refuse(format!(
-                    "the sheet holds more than {MAX_PLACEMENTS} symbols to place"
+                    "{reference} names two parts of the sheet; annotate it before adding its board"
                 )));
             }
-            let reference = &symbol.reference;
-            if !plan.placements.contains_key(reference) {
+            if plan.unplaced == Unplaced::Refuse && !plan.placements.contains_key(reference) {
                 return Err(refuse(format!(
                     "the plan places no footprint for {reference}"
                 )));
             }
-            let lib_id = symbol
-                .footprint
-                .clone()
-                .filter(|f| !f.is_empty())
-                .ok_or_else(|| refuse(format!("{reference} names no footprint on the sheet")))?;
+            let lib_id = plan
+                .footprints
+                .get(reference)
+                .cloned()
+                .unwrap_or_else(|| part.footprint.clone());
+            // Every pin lands on a pad of the footprint and every pad on a pin.
+            local_part(files, &part.symbol, &lib_id)
+                .map_err(|why| refuse(format!("{reference} cannot take {lib_id}: {why}")))?;
             let (nickname, name) = lib_id.split_once(':').ok_or_else(|| {
                 refuse(format!(
                     "{reference} names footprint {lib_id:?} without a library"
@@ -378,36 +453,31 @@ impl Session {
                 })?
                 .bytes;
             let footprint = FootprintFile::parse(&file, bytes).map_err(refuse)?;
+            let text = String::from_utf8(bytes.clone())
+                .map_err(|_| refuse(format!("{file} is not UTF-8 text")))?;
             let pads: Vec<Pad> = footprint.footprint().pads.clone();
-            let mut nets = BTreeMap::new();
-            for pad in &pads {
-                if pad.number.is_empty() {
-                    continue;
-                }
-                // The pin with the pad's number: the footprint's pad numbers are the symbol's
-                // pin numbers, which is the mapping KiCad itself uses.
-                let pin = PinId::root(&symbol.uuid, &pad.number);
-                let Some(group) = graph.group_of(&pin) else {
-                    continue;
-                };
-                let net = match graph.names.get(&group) {
-                    Some(name) => name.clone(),
-                    None => {
-                        let first = graph.groups[group].iter().next().cloned().unwrap_or(pin);
-                        format!(
-                            "Net-({}-Pad{})",
-                            sheet.reference_of(&first.symbol).unwrap_or("?"),
-                            first.number
-                        )
-                    }
-                };
-                nets.insert(pad.number.clone(), net);
-            }
+            // The pin with the pad's number: the footprint's pad numbers are the symbol's pin
+            // numbers, which is the mapping KiCad itself uses.
+            let nets = pads
+                .iter()
+                .filter_map(|pad| {
+                    let net = net_of.get(part.pins.get(&pad.number)?)?;
+                    Some((pad.number.clone(), net.clone()))
+                })
+                .collect();
+            let value = part
+                .pins
+                .values()
+                .next()
+                .and_then(|pin| values.get(&pin.symbol))
+                .cloned()
+                .unwrap_or_default();
             wanted.push(Wanted {
                 reference: reference.clone(),
-                value: symbol.value.clone(),
-                path: format!("/{}", symbol.uuid),
+                value,
+                path: part.path.clone(),
                 lib_id,
+                text,
                 pads,
                 nets,
             });
@@ -421,41 +491,91 @@ impl Session {
                 "the plan places {extra}, which the sheet does not carry"
             )));
         }
+        if let Some(extra) = plan
+            .footprints
+            .keys()
+            .find(|reference| !seen.contains(*reference))
+        {
+            return Err(refuse(format!(
+                "the sheet has no part {extra} to give a footprint"
+            )));
+        }
         Ok(wanted)
     }
 }
 
-/// A library pad as it stands on the board: on the back face its contents are mirrored about the
-/// footprint's x axis as KiCad stores them (y and the pad's own angle negate, the layer set faces
-/// the other way), and its angle on the board includes the placement's.
-fn on_face(pad: &Pad, at: PlannedPlacement, ids: &mut Identities) -> Result<Pad, String> {
-    let mut pad = pad.clone();
-    if matches!(pad.shape, PadShape::Custom) {
-        return Err(format!(
-            "pad {:?} has a custom outline, which this proposal cannot place",
-            pad.number
-        ));
-    }
-    if at.side == Side::Back {
-        pad.at[1] = -pad.at[1];
-        pad.rotation_mdeg = -pad.rotation_mdeg;
-        if let Some(drill) = pad.drill.as_mut() {
-            drill.offset[1] = -drill.offset[1];
+/// Where every wanted part goes: the plan's placement, else the starting row. The row runs across
+/// the middle of the outline from its left edge, front side, unturned, in reference order, each
+/// footprint's lands [`ROW_GAP`] from the last and from the outline; a part that does not fit is
+/// refused by name.
+fn resolve_placements(
+    plan: &BoardPlan,
+    wanted: &[Wanted],
+) -> Result<BTreeMap<String, PlannedPlacement>, Error> {
+    let refuse = |reason: String| Error::Unsupported {
+        what: "add board from sheet".to_owned(),
+        reason,
+    };
+    let [width, height] = plan.outline;
+    let mut by_reference: Vec<&Wanted> = wanted.iter().collect();
+    by_reference.sort_by(|a, b| a.reference.cmp(&b.reference));
+    let mut out = BTreeMap::new();
+    let mut cursor = ROW_GAP;
+    for one in by_reference {
+        if let Some(planned) = plan.placements.get(&one.reference) {
+            out.insert(one.reference.clone(), *planned);
+            continue;
         }
-        pad.layers = pad.layers.iter().map(|layer| facing(layer)).collect();
+        let [lo, hi] = extent(&one.pads).ok_or_else(|| {
+            refuse(format!(
+                "{}: {} has no pads a row can be laid from",
+                one.reference, one.lib_id
+            ))
+        })?;
+        let at = [cursor - lo[0], height / 2 - (lo[1] + hi[1]) / 2];
+        if at[0] + hi[0] > width - ROW_GAP || at[1] + lo[1] < 0 || at[1] + hi[1] > height {
+            return Err(refuse(format!(
+                "{} does not fit the {} × {} mm outline after the parts before it; widen the \
+                 outline",
+                one.reference,
+                lince_ecad::kicad::nm_to_mm(width),
+                lince_ecad::kicad::nm_to_mm(height)
+            )));
+        }
+        cursor = at[0] + hi[0] + ROW_GAP;
+        out.insert(
+            one.reference.clone(),
+            PlannedPlacement {
+                at,
+                rotation_mdeg: 0,
+                side: Side::Front,
+            },
+        );
     }
-    pad.rotation_mdeg = (pad.rotation_mdeg + at.rotation_mdeg).rem_euclid(360_000);
-    pad.uuid = Some(ids.next());
-    Ok(pad)
+    Ok(out)
 }
 
-/// The layer on the other face: `F.Paste` ↔ `B.Paste`; a wildcard such as `*.Cu` spans both.
-fn facing(layer: &str) -> String {
-    match layer.split_once('.') {
-        Some(("F", rest)) => format!("B.{rest}"),
-        Some(("B", rest)) => format!("F.{rest}"),
-        _ => layer.to_owned(),
+/// The lands' bounding box in footprint coordinates, `[min, max]`: each pad reaches half its
+/// larger side from its centre. `None` for a footprint with no pads or one beyond the board's
+/// coordinate range.
+fn extent(pads: &[Pad]) -> Option<[Point; 2]> {
+    let mut out: Option<[Point; 2]> = None;
+    for pad in pads {
+        let reach = pad.size[0].max(pad.size[1]) / 2;
+        let lo = [pad.at[0] - reach, pad.at[1] - reach];
+        let hi = [pad.at[0] + reach, pad.at[1] + reach];
+        if lo.iter().chain(&hi).any(|v| v.abs() > MAX_COORD / 4) {
+            return None;
+        }
+        out = Some(match out {
+            None => [lo, hi],
+            Some([a, b]) => [
+                [a[0].min(lo[0]), a[1].min(lo[1])],
+                [b[0].max(hi[0]), b[1].max(hi[1])],
+            ],
+        });
     }
+    out
 }
 
 /// A board with the planned copper stack, the usual technical layers and a rectangular outline,
@@ -507,6 +627,8 @@ fn blank_board(plan: &BoardPlan, ids: &mut Identities) -> Result<String, Error> 
         (1, "F.Mask"),
         (3, "B.Mask"),
         (25, "Edge.Cuts"),
+        (31, "F.CrtYd"),
+        (29, "B.CrtYd"),
         (35, "F.Fab"),
         (33, "B.Fab"),
     ] {

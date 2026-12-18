@@ -499,3 +499,253 @@ fn each_physical_implementation_is_checked_against_the_sheet_on_its_own() {
     );
     assert_eq!(after[1].differences, board_before, "the board's answer is its own");
 }
+
+/// 11-boards: "Select the stack, outline and footprints." The fields typed in the board view make
+/// the plan: every part starts in one row, a chosen footprint replaces the one the symbol names
+/// only when every pin still lands on a pad of it, and a part that does not fit is refused.
+#[test]
+fn a_typed_plan_chooses_the_stack_the_outline_and_each_footprint() {
+    let mut session = sheet_only();
+    // A second footprint for a resistor, through-hole and 5.08 mm long, in the project's library.
+    let alternative = "(footprint \"R_Alt\" (version 20260206) (generator \"lince\")\n  \
+        (layer \"F.Cu\")\n  \
+        (property \"Reference\" \"REF**\" (at 0 -2 0) (layer \"F.SilkS\")\n    \
+        (effects (font (size 1 1) (thickness 0.15))))\n  \
+        (property \"Value\" \"R_Alt\" (at 0 7 0) (layer \"F.Fab\")\n    \
+        (effects (font (size 1 1) (thickness 0.15))))\n  \
+        (attr through_hole)\n  \
+        (fp_rect (start -1.2 -1.2) (end 1.2 6.28) (stroke (width 0.05) (type default)) \
+        (fill no) (layer \"F.CrtYd\"))\n  \
+        (pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\" \"*.Mask\"))\n  \
+        (pad \"2\" thru_hole circle (at 0 5.08) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\" \"*.Mask\")))\n";
+    let staged = session
+        .preview(&Edit::Source {
+            path: "electronics/Ailuros.pretty/R_Alt.kicad_mod".to_owned(),
+            bytes: alternative.as_bytes().to_vec(),
+        })
+        .expect("the footprint previews");
+    session.apply(staged).expect("the footprint is staged");
+
+    // Refusals, each naming the part: a footprint J1's three pins do not all land on, a part the
+    // sheet does not carry, an outline too narrow for the first part of the row, a third stack.
+    for (fields, named) in [
+        (["2", "60", "25", "J1=Ailuros:R_Test"], "J1"),
+        (["2", "60", "25", "R9=Ailuros:R_Test"], "R9"),
+        (["2", "8", "25", ""], "J1"),
+    ] {
+        let plan = BoardPlan::typed(fields[0], fields[1], fields[2], fields[3]).expect("it parses");
+        match session.add_board_from_sheet_with(&plan) {
+            Err(Error::Unsupported { reason, .. }) => {
+                assert!(reason.contains(named), "{fields:?}: {reason}")
+            }
+            other => panic!("{fields:?}: expected a refusal naming {named}, got {other:?}"),
+        }
+    }
+    assert!(BoardPlan::typed("3", "60", "25", "").is_err(), "a board has 2 or 4 layers");
+
+    let plan = BoardPlan::typed("4 layers", "60", "25", "R1=Ailuros:R_Alt").expect("it parses");
+    let preview = session
+        .add_board_from_sheet_with(&plan)
+        .expect("the typed plan is proposed");
+    session.apply(preview).expect("it is adopted");
+    let bytes = session.bytes_of(BOARD).expect("the board").to_vec();
+    let board = BoardFile::parse("divider.kicad_pcb", &bytes).expect("the board parses");
+    assert_eq!(
+        board.copper_layers().into_iter().collect::<BTreeSet<_>>(),
+        group(&["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]),
+        "the four-layer stack"
+    );
+    let footprints: BTreeMap<String, String> = board
+        .placements()
+        .iter()
+        .map(|p| (p.reference().expect("a reference").to_owned(), p.lib_id.clone()))
+        .collect();
+    assert_eq!(
+        footprints,
+        BTreeMap::from([
+            ("J1".to_owned(), "Ailuros:J1_Test".to_owned()),
+            ("R1".to_owned(), "Ailuros:R_Alt".to_owned()),
+            ("R2".to_owned(), "Ailuros:R_Test".to_owned()),
+        ])
+    );
+    let ours = placed(&bytes);
+    // J1's lands reach 0.9 mm around pads at y 0 to 5.08 mm: the row starts 5 mm in, so its anchor
+    // is 5.9 mm from the left, and the lands are centred on the 25 mm outline's middle.
+    assert_eq!(ours["J1"].1, [5_900_000, 9_960_000]);
+    assert!(ours.values().all(|(mirror, ..)| !mirror), "the row is on the front");
+    assert!(
+        ours["J1"].1[0] < ours["R1"].1[0] && ours["R1"].1[0] < ours["R2"].1[0],
+        "in reference order"
+    );
+    // The chosen footprint is copied whole: its courtyard travels with it.
+    let text = String::from_utf8(bytes.clone()).expect("the board is text");
+    assert_eq!(
+        text.matches("(layer \"F.CrtYd\")").count(),
+        1,
+        "R_Alt's courtyard is on the board"
+    );
+    // The chosen footprint carries the nets the published board gives R1's pins.
+    let nets = |p: &Placed, r: &str| -> BTreeMap<String, String> {
+        p[r].2.iter().map(|(pad, (_, net))| (pad.clone(), net.clone())).collect()
+    };
+    assert_eq!(nets(&ours, "R1"), nets(&placed(&card_board()), "R1"));
+}
+
+/// A module placed twice: R1 in `pod-left`, R2 in `pod-right`, its pin 1 on the shared global
+/// `V5` and its pin 2 on the pod's own hierarchical `FB`.
+const POD_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
+  (uuid "11111111-0000-4000-8000-000000000001") (paper "A4")
+  (lib_symbols
+    (symbol "Ailuros:R_Test" (pin_names (hide yes)) (in_bom yes) (on_board yes)
+      (property "Reference" "R" (at 5.08 1.27 0))
+      (symbol "R_Test_1_1"
+        (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
+        (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2")))))
+  (symbol (lib_id "Ailuros:R_Test") (at 100 50 0) (unit 1)
+    (uuid "11111111-0000-4000-8000-00000000000a")
+    (property "Reference" "R1" (at 105 49 0))
+    (property "Value" "1k" (at 105 52 0))
+    (property "Footprint" "Ailuros:R_Test" (at 100 50 0) (hide yes))
+    (pin "1" (uuid "11111111-0000-4000-8000-00000000000b"))
+    (pin "2" (uuid "11111111-0000-4000-8000-00000000000c"))
+    (instances (project "divider"
+      (path "/22222222-0000-4000-8000-000000000001/22222222-0000-4000-8000-0000000000a1"
+        (reference "R1") (unit 1))
+      (path "/22222222-0000-4000-8000-000000000001/22222222-0000-4000-8000-0000000000a2"
+        (reference "R2") (unit 1)))))
+  (wire (pts (xy 100 46.19) (xy 110 46.19)) (uuid "11111111-0000-4000-8000-000000000010"))
+  (global_label "V5" (shape passive) (at 110 46.19 0) (uuid "11111111-0000-4000-8000-000000000011"))
+  (wire (pts (xy 100 53.81) (xy 110 53.81)) (uuid "11111111-0000-4000-8000-000000000020"))
+  (hierarchical_label "FB" (shape passive) (at 110 53.81 0) (uuid "11111111-0000-4000-8000-000000000021"))
+  (sheet_instances (path "/" (page "1"))))
+"#;
+
+/// The root: the pod placed twice, and R3 and R4 joined by a bare wire, a net no label names.
+const TOP_SHEET: &str = r#"(kicad_sch (version 20260306) (generator "lince")
+  (uuid "22222222-0000-4000-8000-000000000001") (paper "A4")
+  (lib_symbols
+    (symbol "Ailuros:R_Test" (pin_names (hide yes)) (in_bom yes) (on_board yes)
+      (property "Reference" "R" (at 5.08 1.27 0))
+      (symbol "R_Test_1_1"
+        (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
+        (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2")))))
+  (symbol (lib_id "Ailuros:R_Test") (at 150 50 0) (unit 1)
+    (uuid "22222222-0000-4000-8000-0000000000c3")
+    (property "Reference" "R3" (at 155 49 0))
+    (property "Value" "10k" (at 155 52 0))
+    (property "Footprint" "Ailuros:R_Test" (at 150 50 0) (hide yes))
+    (instances (project "divider"
+      (path "/22222222-0000-4000-8000-000000000001" (reference "R3") (unit 1)))))
+  (symbol (lib_id "Ailuros:R_Test") (at 150 70 0) (unit 1)
+    (uuid "22222222-0000-4000-8000-0000000000c4")
+    (property "Reference" "R4" (at 155 69 0))
+    (property "Value" "10k" (at 155 72 0))
+    (property "Footprint" "Ailuros:R_Test" (at 150 70 0) (hide yes))
+    (instances (project "divider"
+      (path "/22222222-0000-4000-8000-000000000001" (reference "R4") (unit 1)))))
+  (wire (pts (xy 150 53.81) (xy 150 66.19)) (uuid "22222222-0000-4000-8000-0000000000d1"))
+  (sheet (at 20 20) (size 20 20) (uuid "22222222-0000-4000-8000-0000000000a1")
+    (property "Sheetname" "pod-left") (property "Sheetfile" "pod.kicad_sch")
+    (pin "FB" passive (at 40 25 0) (uuid "22222222-0000-4000-8000-0000000000b1")))
+  (sheet (at 20 60) (size 20 20) (uuid "22222222-0000-4000-8000-0000000000a2")
+    (property "Sheetname" "pod-right") (property "Sheetfile" "pod.kicad_sch")
+    (pin "FB" passive (at 40 65 0) (uuid "22222222-0000-4000-8000-0000000000b2")))
+  (sheet_instances
+    (path "/" (page "1"))
+    (path "/22222222-0000-4000-8000-0000000000a1" (page "2"))
+    (path "/22222222-0000-4000-8000-0000000000a2" (page "3"))))
+"#;
+
+/// 11-boards, a hierarchical sheet: the module placed twice becomes two placements, each with the
+/// instance path KiCad cross-probes through, and every pad carries the net the sheet gives its
+/// pin, named as the board view names it: a global label by its text, a sub-sheet's
+/// hierarchical label qualified by its sheet instance path, and an unlabelled group `Net-<n>`,
+/// its place among the connected groups ordered by their smallest terminal.
+#[test]
+fn a_hierarchical_sheet_becomes_a_board_with_the_board_views_nets() {
+    let mut session = sheet_only();
+    let staged = session
+        .preview(&Edit::Batch(vec![
+            Edit::Source {
+                path: "electronics/divider.kicad_sch".to_owned(),
+                bytes: TOP_SHEET.as_bytes().to_vec(),
+            },
+            Edit::Source {
+                path: "electronics/pod.kicad_sch".to_owned(),
+                bytes: POD_SHEET.as_bytes().to_vec(),
+            },
+        ]))
+        .expect("the hierarchy previews");
+    session.apply(staged).expect("the hierarchy is staged");
+
+    let plan = BoardPlan::typed("2", "100", "40", "").expect("the plan parses");
+    let preview = session
+        .add_board_from_sheet_with(&plan)
+        .expect("the hierarchy is proposed");
+    assert_eq!(preview.sources, vec![BOARD.to_owned()]);
+    session.apply(preview).expect("it is adopted");
+    let bytes = session.bytes_of(BOARD).expect("the board").to_vec();
+
+    // Per placement: its footprint, its instance path and its pads' nets.
+    type Summary = BTreeMap<String, (String, Option<String>, BTreeMap<String, String>)>;
+    let ours: Summary = BoardFile::parse("divider.kicad_pcb", &bytes)
+        .expect("the board parses")
+        .placements()
+        .iter()
+        .map(|p| {
+            (
+                p.reference().expect("a reference").to_owned(),
+                (p.lib_id.clone(), p.path.clone(), p.nets.clone()),
+            )
+        })
+        .collect();
+
+    // Read off the two sheets by hand. The connected groups, by smallest terminal (sheet path,
+    // symbol UUID, pin): pod-left's FB at the root's sheet port a1, pod-right's at a2, the bare
+    // wire at R3.2 (c3), then V5, whose terminals all sit in the pods. R3.1 and R4.2 touch
+    // nothing and carry no net. So the bare wire is the third group: `Net-3`.
+    const ROOT: &str = "22222222-0000-4000-8000-000000000";
+    const POD_R: &str = "11111111-0000-4000-8000-00000000000a";
+    let left = format!("/{ROOT}0a1");
+    let right = format!("/{ROOT}0a2");
+    let nets = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(pad, net)| ((*pad).to_owned(), (*net).to_owned()))
+            .collect()
+    };
+    let left_fb = format!("{left}/FB");
+    let right_fb = format!("{right}/FB");
+    let resistor = "Ailuros:R_Test".to_owned();
+    let expected: Summary = BTreeMap::from([
+        (
+            "R1".to_owned(),
+            (
+                resistor.clone(),
+                Some(format!("{left}/{POD_R}")),
+                nets(&[("1", "V5"), ("2", left_fb.as_str())]),
+            ),
+        ),
+        (
+            "R2".to_owned(),
+            (
+                resistor.clone(),
+                Some(format!("{right}/{POD_R}")),
+                nets(&[("1", "V5"), ("2", right_fb.as_str())]),
+            ),
+        ),
+        (
+            "R3".to_owned(),
+            (
+                resistor.clone(),
+                Some(format!("/{ROOT}0c3")),
+                nets(&[("2", "Net-3")]),
+            ),
+        ),
+        (
+            "R4".to_owned(),
+            (resistor, Some(format!("/{ROOT}0c4")), nets(&[("1", "Net-3")])),
+        ),
+    ]);
+    assert_eq!(ours, expected);
+}

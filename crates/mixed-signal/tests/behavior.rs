@@ -1189,3 +1189,63 @@ fn units_and_dimensions_are_inferred_through_an_expression() {
         })
     );
 }
+
+/// `diode_curve` (Behavior.lingua): the native diode against `I = Is × (exp(V / Vt) − 1)` with
+/// the synthetic Is = 1 nA and Vt = 25 mV, at −0.10, 0 and +0.10 V across anode and cathode,
+/// signed current within 1 pA, then with the orientation reversed. By hand: e^4 = 54.598150,
+/// so +0.10 V carries 53.598150 nA and −0.10 V carries (e^−4 − 1) nA = −0.981684 nA. Optical
+/// output, reverse breakdown and self-heating are outside this claim and the model says so.
+#[test]
+fn diode_curve() {
+    use lince_mixed_signal::behavior::curve;
+    let text = r#"{"schema":"ailuros.behavior/1","id":"signal-diode","revision":"1",
+        "interface":"diode/1","evaluator":"lince-network-solver/0.1.0",
+        "ports":["ANODE","CATHODE"],
+        "elements":[{"id":"d1","kind":"diode","pins":["ANODE","CATHODE"],
+            "saturation_amps":{"value":1e-9,"unit":"ampere"},
+            "thermal_volts":{"value":0.025,"unit":"volt"}}],
+        "analyses":["dc"],
+        "limits":{"optical":"unmodeled","breakdown":"unmodeled","self_heating":"unmodeled"},
+        "provenance":{"origin":"synthetic","validation":"analytic only"}}"#;
+    let diode = parse(text.as_bytes()).expect("the diode parses");
+    diode.check(&Limits::default()).expect("the diode checks");
+    let inputs = Inputs::new(&diode, 1, Analysis::Dc);
+    let shockley = |v: f64| 1e-9 * ((v / 0.025).exp() - 1.);
+    let volts = [-0.10, 0., 0.10];
+
+    let forward = curve(&diode, &inputs, ("ANODE", "CATHODE"), &volts).expect("it solves");
+    assert_eq!(forward.len(), 3);
+    for point in &forward {
+        let expected = shockley(point.volts);
+        assert!(
+            (point.amps - expected).abs() <= 1e-12,
+            "{} V: {} A against {expected} A",
+            point.volts,
+            point.amps
+        );
+    }
+    // The hand values, so the formula above is checked too.
+    assert!((forward[2].amps - 53.598150e-9).abs() <= 1e-12, "{:?}", forward[2]);
+    assert!((forward[0].amps + 0.981684e-9).abs() <= 1e-12, "{:?}", forward[0]);
+    assert!(forward[1].amps.abs() <= 1e-12, "{:?}", forward[1]);
+
+    // Reversed: the stimulus holds the cathode V above the anode, so the diode sees −V and the
+    // current entering the cathode is the diode's own current reversed.
+    let reverse = curve(&diode, &inputs, ("CATHODE", "ANODE"), &volts).expect("it solves");
+    for point in &reverse {
+        let expected = -shockley(-point.volts);
+        assert!(
+            (point.amps - expected).abs() <= 1e-12,
+            "reversed, {} V: {} A against {expected} A",
+            point.volts,
+            point.amps
+        );
+    }
+    assert!((reverse[2].amps - 0.981684e-9).abs() <= 1e-12, "{:?}", reverse[2]);
+
+    // A port outside the stimulus, or one the model lacks, is refused.
+    assert!(curve(&diode, &inputs, ("ANODE", "GATE"), &volts).is_err());
+    assert!(curve(&diode, &inputs, ("ANODE", "ANODE"), &volts).is_err());
+    let limits = diode.limits.get("breakdown").map(String::as_str);
+    assert_eq!(limits, Some("unmodeled"), "outside the claim, and said");
+}

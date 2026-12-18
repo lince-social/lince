@@ -9,6 +9,13 @@
 //! - **Linear potentiometer**, the variable resistor with a wiper: ports `VIN`, `SENSE`, `RET`,
 //!   the `track` parameter defaulting to the typed value and the `position` control from 1% to
 //!   99%, starting at 50%, exactly as `Potentiometer.lingua` states it.
+//! - **Diode**: ports `A`, `K`, the native diode of the typed saturation current and a thermal
+//!   voltage of 25 mV, its optical output, breakdown and self-heating declared unmodeled
+//!   (Behavior, `diode_curve`).
+//!
+//! **A two-port model shows its response before it is kept.** [`describe`] holds −0.10, 0 and
+//! +0.10 V across the two ports and states the current the native solver finds entering the
+//! first ([`lince_mixed_signal::behavior::curve`]).
 //!
 //! **Pin order is checked against the variant, not read from the model.** The variant's terminal
 //! map (`1=VIN,2=SENSE,3=RET`) is written on the component, read against its drawn pins in
@@ -27,6 +34,9 @@ pub(crate) enum Family {
     Resistor,
     /// The variable resistor with a wiper: a linear track and its position.
     Potentiometer,
+    /// The native junction diode `I = Is × (exp(V / Vt) − 1)`, from anode to cathode, of a
+    /// typed saturation current and a thermal voltage of 25 mV.
+    Diode,
 }
 
 impl Family {
@@ -37,9 +47,10 @@ impl Family {
             "linear potentiometer" | "potentiometer" | "variable resistor" => {
                 Ok(Family::Potentiometer)
             }
+            "diode" => Ok(Family::Diode),
             other => Err(format!(
-                "Component family {other:?} has no behavior here; use Resistor or Linear \
-                 potentiometer"
+                "Component family {other:?} has no behavior here; use Resistor, Linear \
+                 potentiometer or Diode"
             )),
         }
     }
@@ -49,9 +60,26 @@ impl Family {
         match self {
             Family::Resistor => &["A", "B"],
             Family::Potentiometer => &["VIN", "SENSE", "RET"],
+            Family::Diode => &["A", "K"],
+        }
+    }
+
+    /// The unit its typed value is given in, and what that value is.
+    fn value(self) -> (&'static str, &'static str) {
+        match self {
+            Family::Resistor => ("Ω", "resistance"),
+            Family::Potentiometer => ("Ω", "track resistance"),
+            Family::Diode => ("A", "saturation current"),
         }
     }
 }
+
+/// The thermal voltage of the diode family: the synthetic 25 mV of Behavior's `diode_curve`.
+const THERMAL_VOLTS: f64 = 0.025;
+
+/// The test stimulus a two-port model's response is shown against, volts from its first port
+/// to its second: Behavior's `diode_curve` points.
+const STIMULUS: [f64; 3] = [-0.10, 0., 0.10];
 
 /// A model written and read back: the document, its bytes and where the project keeps it.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,20 +101,18 @@ fn slug(ohms: f64) -> String {
 /// document the reader refuses is refused by name, and nothing is kept.
 pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Authored, String> {
     let quantity = super::super::bench::parse(value)?;
-    if quantity.unit != "Ω" {
+    let (unit, what) = family.value();
+    if quantity.unit != unit {
         return Err(format!(
-            "{}: a {} is given in ohms, not {}",
+            "{}: a {what} is given in {}, not {}",
             quantity.text,
-            match family {
-                Family::Resistor => "resistance",
-                Family::Potentiometer => "track resistance",
-            },
+            if unit == "Ω" { "ohms" } else { "amperes" },
             quantity.unit
         ));
     }
     let ohms = quantity.value;
     if !(ohms.is_finite() && ohms > 0.) {
-        return Err(format!("{}: a resistance is above zero", quantity.text));
+        return Err(format!("{}: a {what} is above zero", quantity.text));
     }
     behavior::admit(behavior::SCHEMA, evaluator.trim()).map_err(|e| {
         format!(
@@ -142,6 +168,29 @@ pub(crate) fn author(family: Family, value: &str, evaluator: &str) -> Result<Aut
                 ],
                 "analyses": ["dc", "transient"],
                 "limits": {"taper": "linear", "wiper": "ideal", "temperature": "unmodeled"},
+                "provenance": provenance,
+            });
+            (id, document)
+        }
+        Family::Diode => {
+            let amps = ohms;
+            let id = format!("diode-{}-ampere", slug(amps));
+            let document = json!({
+                "schema": behavior::SCHEMA,
+                "id": id,
+                "revision": "1",
+                "interface": "diode/1",
+                "evaluator": evaluator.trim(),
+                "ports": Family::Diode.ports(),
+                "elements": [
+                    {"id": "junction", "kind": "diode", "pins": ["A", "K"],
+                     "saturation_amps": {"value": amps, "unit": "ampere"},
+                     "thermal_volts": {"value": THERMAL_VOLTS, "unit": "volt"}}
+                ],
+                "analyses": ["dc", "transient"],
+                "limits": {"thermal_volts": format!("{THERMAL_VOLTS} V, not a temperature"),
+                           "optical": "unmodeled", "breakdown": "unmodeled",
+                           "self_heating": "unmodeled"},
                 "provenance": provenance,
             });
             (id, document)
@@ -213,7 +262,7 @@ pub(crate) fn describe(authored: &Authored) -> String {
         })
         .collect::<Vec<_>>();
     format!(
-        "{} revision {} · {} · ports {} · parameters: {} · controls: {} · elements: {}",
+        "{} revision {} · {} · ports {} · parameters: {} · controls: {} · elements: {}{}",
         d.id,
         d.revision,
         d.interface,
@@ -232,8 +281,29 @@ pub(crate) fn describe(authored: &Authored) -> String {
             .iter()
             .map(|e| format!("{} {} {}", e.id, e.kind, e.pins.join("–")))
             .collect::<Vec<_>>()
-            .join(", ")
+            .join(", "),
+        response(d)
     )
+}
+
+/// A two-port model's response to [`STIMULUS`], solved by the native solver at its defaults:
+/// ` · response …`, or why there is none. A model of more ports shows none.
+fn response(d: &Definition) -> String {
+    let [plus, minus] = d.ports.as_slice() else {
+        return String::new();
+    };
+    let inputs = behavior::Inputs::new(d, 1, behavior::Analysis::Dc);
+    match behavior::curve(d, &inputs, (plus.as_str(), minus.as_str()), &STIMULUS) {
+        Ok(points) => format!(
+            " · response into {plus}, {plus} against {minus}: {}",
+            points
+                .iter()
+                .map(|p| format!("{:+} V {:.6e} A", p.volts, p.amps))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Err(why) => format!(" · no response: {why}"),
+    }
 }
 
 #[cfg(test)]
@@ -362,5 +432,43 @@ mod tests {
         let short = link(&pot, &knob, "1=VIN,2=SENSE").expect_err("pin 3 unmapped");
         assert!(short.contains("pin 3 is drawn"), "{short}");
         assert!(describe(&pot).contains("position 0.5 1 (0.01–0.99)"), "{}", describe(&pot));
+    }
+
+    /// `diode_curve` from the Behavior editor: a 1 nA diode authored as a builder types it,
+    /// linked through an anode-first map, its response at −0.10, 0 and +0.10 V shown before
+    /// publishing. By hand, with Vt = 25 mV: 1 nA × (e^4 − 1) = 53.598150 nA forward and
+    /// 1 nA × (e^−4 − 1) = −0.981684 nA reverse.
+    #[test]
+    fn a_diode_behavior_shows_its_curve_and_refuses_a_reversed_map() {
+        let family = Family::parse("Diode").expect("a diode family");
+        let diode = author(family, "1 nA", behavior::EVALUATORS[0]).expect("authored");
+        assert_eq!(diode.definition.ports, ["A", "K"]);
+        let models = diode
+            .definition
+            .evaluate(&Inputs::new(&diode.definition, 1, Analysis::Dc))
+            .expect("the model evaluates");
+        assert_eq!(
+            models["junction"],
+            Model::Diode {
+                saturation_amps: 1e-9,
+                thermal_volts: 0.025,
+            }
+        );
+        let said = describe(&diode);
+        assert!(
+            said.contains(
+                "response into A, A against K: -0.1 V -9.816844e-10 A, +0 V 0.000000e0 A, \
+                 +0.1 V 5.359815e-8 A"
+            ),
+            "{said}"
+        );
+        assert!(diode.definition.limits.get("breakdown").is_some_and(|l| l == "unmodeled"));
+
+        let drawn = drawn("D_1N4148", "D", &[("1", "A"), ("2", "K")]);
+        link(&diode, &drawn, "1=A,2=K").expect("anode on pin 1");
+        let reversed = link(&diode, &drawn, "1=K,2=A").expect_err("cathode first");
+        assert!(reversed.contains("port 0 is \"A\""), "{reversed}");
+        let ohms = author(family, "1 kΩ", behavior::EVALUATORS[0]).expect_err("not amperes");
+        assert!(ohms.contains("in amperes"), "{ohms}");
     }
 }

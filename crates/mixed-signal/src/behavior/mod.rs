@@ -28,6 +28,7 @@
 //! references, so recursion is structurally impossible rather than merely
 //! refused. Opening a project never executes an imported model — expansion and
 //! evaluation happen only when a caller asks for a study.
+pub mod curve;
 pub mod expand;
 pub mod expression;
 
@@ -36,6 +37,7 @@ pub use expand::{
     REGISTRY, Refusal, Resolved, Setting, Sign, Supplied, aggregate_check, aggregate_check_with,
     primitive,
 };
+pub use curve::{Point, curve};
 pub use expression::{Context, Dimension, Measure, NAMED_UNITS, Operator, Table, Value};
 
 use crate::dialect::{EVALUATOR, NATIVE_DIALECT, SPICE_DIALECT};

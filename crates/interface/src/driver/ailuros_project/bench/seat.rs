@@ -29,8 +29,9 @@
 //! says nothing about the board.
 //!
 //! **Seating a part the sheet already draws writes no symbol** ([`seating`]): a reference drawn
-//! with the sheet tools (J1, R1, …) is posed and previewed the same way, then written as one
-//! contact row per lead and its port records, bound to the symbol pins the sheet already holds,
+//! with the sheet tools (J1, R1, …) is posed and previewed the same way, then seated as a guarded
+//! Seat ([`seat_command`]) that the bench's prototype accepts and writes as one contact row per
+//! lead, with its port records bound to the symbol pins the sheet already holds,
 //! with the model selection insertion writes when the symbol links a behavior model.
 //! A reference the sheet does not hold, or one already seated, is refused whole.
 
@@ -771,18 +772,53 @@ pub(crate) fn seating(
         .iter()
         .filter_map(|l| l.hole.clone().map(|hole| (l.pin.clone(), hole)))
         .collect();
-    for (pin, socket) in &seated {
-        edits.push(Edit::Bench(Command::Occupy {
-            part: reference.clone(),
-            pin: pin.clone(),
-            socket: socket.clone(),
-        }));
-    }
+    // The seat itself is accepted on the bench's prototype, the guard, which writes one contact
+    // row per lead where the pose puts it: the rows the preview showed.
+    edits.push(Edit::Bench(seat_command(session, &reference, &part, pose)?));
     Ok(Insertion {
         edit: Edit::Batch(edits),
         reference,
         seated,
         right_nm: 0,
+    })
+}
+
+/// The guarded Seat of `reference`, a part the sheet draws, posed by `pose`: its occurrence in the
+/// projected sheet, its first lead anchored in the pose's first hole, and the pose's turn. A valid
+/// flip is the turn it equals ([`flip_equals`]), since a lead pattern that can be turned over is
+/// its own mirror image.
+pub(crate) fn seat_command(
+    session: &Session,
+    reference: &str,
+    part: &Part,
+    pose: &Pose,
+) -> Result<Command, String> {
+    let files = kicad_files(session);
+    let projection = ProjectSheet::read(&files)?
+        .project(&files, 1)
+        .map_err(|why| {
+            format!("{reference} cannot be seated: the sheet does not project: {why}")
+        })?;
+    let instance = projection
+        .document
+        .design()
+        .instances
+        .iter()
+        .find(|(_, placed)| placed.label == reference)
+        .map(|(&id, _)| id)
+        .ok_or_else(|| format!("{reference} is not an occurrence of the projected sheet"))?;
+    let anchor_terminal = leads_of(part)?[0].0;
+    let flip = if pose.flipped {
+        flip_equals(part)
+            .ok_or_else(|| format!("{reference} cannot be turned over and stay in its holes"))?
+    } else {
+        0
+    };
+    Ok(Command::Seat {
+        instance,
+        anchor_terminal,
+        anchor_hole: pose.first.clone(),
+        quarter_turns: (pose.quarter_turns + flip) % 4,
     })
 }
 

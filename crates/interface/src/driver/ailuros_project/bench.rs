@@ -206,82 +206,19 @@ const CONTACTS: &str = "bench/contacts.csv";
 /// The hole-to-hole spacing of the board this Castle draws: 2.54 mm in nanometres.
 pub(crate) const PITCH_NM: i64 = 2_540_000;
 
-/// How the bench discipline turns its own typed command into new source bytes.
+/// How the bench discipline turns its own typed command into new source bytes: the session's
+/// own bench writer ([`lince_ailuros_project::bench::writer`]).
 ///
 /// Installed on every session this Castle opens ([`Session::install_writer`]), so an
-/// `Edit::Bench` really restages the contact table and the layout rather than publishing an edit
-/// that changes no byte. The geometry-only commands belong to the ECAD prototype editor, which
-/// holds the state they act on; they are refused here **by name**, so an edit this view cannot
-/// write is reported and never written as something else.
+/// `Edit::Bench` really restages the contact table and the layout. Occupy, Vacate, DefineHole and
+/// DefineJumper edit the two files directly; Seat, Attach, Reconnect, Reshape and Solder are
+/// accepted on the ECAD prototype the two files state over the sheet, which is the guard, and
+/// written back in the same edit or not at all.
 pub(crate) fn writer(
     edit: &lince_ailuros_project::session::Edit,
     staged: &BTreeMap<String, lince_ailuros_project::session::Staged>,
 ) -> Result<BTreeMap<String, Vec<u8>>, lince_ailuros_project::Error> {
-    use lince_ailuros_project::Error;
-    use lince_ailuros_project::bench::{Command, Contacts, LayoutDoc};
-    use lince_ailuros_project::session::Edit;
-
-    fn collect<'a>(edit: &'a Edit, out: &mut Vec<&'a Command>) {
-        match edit {
-            Edit::Bench(command) => out.push(command),
-            Edit::Batch(each) => {
-                for one in each {
-                    collect(one, out);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut commands: Vec<&Command> = Vec::new();
-    collect(edit, &mut commands);
-    if commands.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let mut layout = match staged.get(LAYOUT) {
-        Some(staged) => serde_json::from_slice::<LayoutDoc>(&staged.bytes)
-            .map_err(|e| Error::Package(format!("{LAYOUT} could not be typed: {e}")))?,
-        None => LayoutDoc::new("bench board", PITCH_NM),
-    };
-    let mut contacts = match staged.get(CONTACTS) {
-        Some(staged) => Contacts::read(&staged.bytes).unwrap_or_default(),
-        None => Contacts::new(),
-    };
-    for command in commands {
-        match command {
-            Command::Occupy { part, pin, socket } => contacts.occupy(part, pin, socket)?,
-            Command::Vacate { part, pin } => {
-                contacts.vacate(part, pin)?;
-            }
-            Command::DefineHole {
-                name,
-                group,
-                at,
-                surface,
-            } => layout.define_hole(name, group, *at, *surface)?,
-            Command::DefineJumper { id, jumper } => layout.define_jumper(*id, jumper.clone())?,
-            other => {
-                return Err(Error::Unsupported {
-                    what: format!("{other:?}"),
-                    reason: "a seating, jumper geometry or solder command is written by the ECAD \
-                             prototype editor, which holds the placement state it acts on; this \
-                             view writes the contact table and the layout document"
-                        .to_owned(),
-                });
-            }
-        }
-    }
-    let mut out = BTreeMap::new();
-    out.insert(
-        LAYOUT.to_owned(),
-        layout
-            .write()
-            .map_err(|e| Error::Package(format!("{LAYOUT} could not be written: {e}")))?,
-    );
-    out.insert(
-        CONTACTS.to_owned(),
-        contacts.write(&|object| object.key.to_string()),
-    );
-    Ok(out)
+    lince_ailuros_project::bench::writer(edit, staged)
 }
 
 /// The Protoboard group, the Parts group that stages a part on it, then the Bench group.

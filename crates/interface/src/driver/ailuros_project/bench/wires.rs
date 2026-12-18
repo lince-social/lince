@@ -12,7 +12,8 @@
 //!
 //! - **A wire is a jumper.** Its two ends are rows of `bench/contacts.csv` under a `W` reference,
 //!   its bends and colour are `bench/layout.json`'s; both change in one guarded edit, which Undo
-//!   takes back whole.
+//!   takes back whole. Placing a wire is Attach and moving an end is Reconnect, each accepted on
+//!   the bench's prototype, the guard, before either file is written.
 //! - **Only its ends make contact.** Connectivity is read from the ends alone
 //!   ([`lince_ailuros_project::bench::groups`]): a bend over a hole, a crossing with another wire
 //!   or a body near one joins nothing.
@@ -28,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros_project::bench::{Command, Contacts, JumperDoc, LayoutDoc, groups};
+use lince_ailuros_project::bench::{Command, Contacts, JumperDoc, LayoutDoc, Tip, groups};
 use lince_ailuros_project::objects::ObjectKey;
 use lince_ailuros_project::session::{Edit, Session};
 use lince_content::reactive::RtExt;
@@ -246,18 +247,16 @@ pub(crate) fn plan_new(
         }
     )];
     lines.extend(affected((layout, contacts), (&layout_after, &after)));
+    // Declared, then attached through the prototype guard, which writes its two end rows.
+    let attach = Command::Attach {
+        id,
+        ends: [start.to_owned(), end.to_owned()],
+        bends: jumper.bends.clone(),
+        rgb: jumper.rgb,
+    };
     let edit = Edit::Batch(vec![
         Edit::Bench(Command::DefineJumper { id, jumper }),
-        Edit::Bench(Command::Occupy {
-            part: part.clone(),
-            pin: "1".to_owned(),
-            socket: start.to_owned(),
-        }),
-        Edit::Bench(Command::Occupy {
-            part,
-            pin: "2".to_owned(),
-            socket: end.to_owned(),
-        }),
+        Edit::Bench(attach),
     ]);
     Ok(Planned { edit, lines })
 }
@@ -335,17 +334,31 @@ pub(crate) fn plan_move(
     after.occupy(part, pin, to).map_err(|e| e.to_string())?;
     let mut lines = vec![format!("{part} end {pin}: {from} → {to}")];
     lines.extend(affected((layout, contacts), (layout, &after)));
-    let edit = Edit::Batch(vec![
-        Edit::Bench(Command::Vacate {
-            part: part.to_owned(),
-            pin: pin.to_owned(),
+    // A jumper's end moves through the prototype guard (Reconnect); a part's lead bent to another
+    // hole is no rigid seat, so its row moves in the contact table.
+    let jumper = layout
+        .jumpers
+        .iter()
+        .find(|(_, j)| j.part == part)
+        .map(|(&id, _)| id);
+    let edit = match (jumper, pin) {
+        (Some(id), "1" | "2") => Edit::Bench(Command::Reconnect {
+            id,
+            tip: if pin == "1" { Tip::Start } else { Tip::End },
+            hole: to.to_owned(),
         }),
-        Edit::Bench(Command::Occupy {
-            part: part.to_owned(),
-            pin: pin.to_owned(),
-            socket: to.to_owned(),
-        }),
-    ]);
+        _ => Edit::Batch(vec![
+            Edit::Bench(Command::Vacate {
+                part: part.to_owned(),
+                pin: pin.to_owned(),
+            }),
+            Edit::Bench(Command::Occupy {
+                part: part.to_owned(),
+                pin: pin.to_owned(),
+                socket: to.to_owned(),
+            }),
+        ]),
+    };
     Ok(Planned { edit, lines })
 }
 

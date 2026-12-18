@@ -44,7 +44,7 @@ use std::cell::RefCell;
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::{Divergence, ProjectSheet, Projection, Realized, compare};
 use lince_ecad::kicad::sheet::PinId;
-use lince_ecad::prototype::{self, Command, Prototype, Seat};
+use lince_ecad::prototype::Prototype;
 use lince_ecad::wiring;
 
 use super::{Castle, group};
@@ -94,76 +94,19 @@ pub(crate) fn bench(session: &Session) -> Result<Option<(LayoutDoc, Contacts)>, 
 /// The projected document's identity. It is never saved, so it needs no other.
 const PROJECTED: lince_ecad::Id = 1;
 
-/// The [`Prototype`] the bench states over the projected document: its holes and strips, every
-/// jumper the contact table ends, and every part whose leads sit as one rigid seat (an anchor
-/// lead in its hole and the rest where the footprint puts them, in one of four quarter turns).
+/// The [`Prototype`] the bench states over the projected document, as the session's bench writer
+/// derives it ([`lince_ailuros_project::bench::derive_prototype`]): its holes and strips, every
+/// attached jumper, every kept solder bridge, and every part whose leads sit as one rigid seat.
 /// A part whose leads are bent to other holes, or not all in the contact table, is not seated
-/// here and is named in the second value: a rigid seat cannot state it, and the bench's own
-/// groups stay the actual graph.
+/// and is named in the second value: a rigid seat cannot state it, and the bench's own groups
+/// stay the actual graph. The preview and the guarded accept derive the same prototype.
 pub(crate) fn derive_prototype(
     projection: &Projection,
     layout: &LayoutDoc,
     contacts: &Contacts,
 ) -> Result<(Prototype, Vec<String>), String> {
-    let document = &projection.document;
-    let holes = prototype::Layout::from_groups(layout.to_holes(), layout.pitch_nm)?;
-    let mut built = Prototype::on(PROJECTED, document, holes);
-    for (id, wire) in layout.to_jumpers(contacts).map_err(|e| e.to_string())? {
-        let revision = built.revision();
-        built.accept(document, revision, &Command::Attach { id, wire })?;
-    }
-    let mut bent = Vec::new();
-    for (&instance, placed) in &document.design().instances {
-        let part = &document.design().parts[&placed.part];
-        // Where the contact table puts each lead of this occurrence, by terminal.
-        let wanted: BTreeMap<lince_ecad::Id, &str> = part
-            .terminals
-            .iter()
-            .filter_map(|(&terminal, t)| {
-                contacts
-                    .socket_of(&placed.label, &t.pin)
-                    .map(|socket| (terminal, socket))
-            })
-            .collect();
-        let Some((&anchor, &hole)) = wanted.iter().next() else {
-            continue;
-        };
-        let mut seated = false;
-        for quarter_turns in 0..4 {
-            let mut trial = built.clone();
-            let pose = Seat {
-                anchor_terminal: anchor,
-                anchor_hole: hole.to_owned(),
-                quarter_turns,
-            };
-            let revision = trial.revision();
-            if trial
-                .accept(document, revision, &Command::Seat { instance, pose })
-                .is_err()
-            {
-                continue;
-            }
-            let Ok(topology) = trial.topology(document) else {
-                continue;
-            };
-            let agrees = part.terminals.keys().all(|&terminal| {
-                let at = topology
-                    .pin_hole
-                    .get(&lince_ecad::Pin { instance, terminal })
-                    .map(String::as_str);
-                at == wanted.get(&terminal).copied()
-            });
-            if agrees {
-                built = trial;
-                seated = true;
-                break;
-            }
-        }
-        if !seated {
-            bent.push(placed.label.clone());
-        }
-    }
-    Ok((built, bent))
+    lince_ailuros_project::bench::derive_prototype(projection, layout, contacts)
+        .map_err(|e| e.to_string())
 }
 
 /// The circuit of one session as it stands: the intended graph, its projection as a

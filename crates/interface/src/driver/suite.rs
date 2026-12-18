@@ -380,6 +380,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-connectors.case"),
     ),
     (
+        "ailuros-loaded-probe.case",
+        include_str!("../../cases/ailuros-loaded-probe.case"),
+    ),
+    (
+        "ailuros-loaded-probe-reopen.case",
+        include_str!("../../cases/ailuros-loaded-probe-reopen.case"),
+    ),
+    (
         "ailuros-tools-provider.case",
         include_str!("../../cases/ailuros-tools-provider.case"),
     ),
@@ -806,6 +814,46 @@ fn data_config(config: &Config, case: &Case) -> Result<Config, String> {
     })
 }
 
+/// What the case's project folder holds before this process prepares it, written to
+/// [`super::run::ORIGIN`] there: the originating journal, the Cell and scene files a process
+/// before it wrote. `relaunch` reads it to tell a recovery (the journal is there) from a transfer
+/// (a recipient, which has none). A case without a `data "…"` folder has no project folder of its
+/// own and writes nothing.
+fn survey_origin(config: &Config, case: &Case) -> Result<(), String> {
+    if case.data.is_none() {
+        return Ok(());
+    }
+    fn count(dir: &Path, files: &mut u64, bytes: &mut u64) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                count(&entry.path(), files, bytes);
+            } else if kind.is_file() {
+                *files += 1;
+                *bytes += entry.metadata().map_or(0, |m| m.len());
+            }
+        }
+    }
+    let (mut files, mut bytes) = (0, 0);
+    for root in [config.cell_dir(), config.scene_dir()] {
+        count(&root, &mut files, &mut bytes);
+    }
+    let path = config.data_dir.join(super::run::ORIGIN);
+    std::fs::write(
+        &path,
+        json!({
+            "pid": std::process::id(),
+            "case": case.name,
+            "journal": { "files": files, "bytes": bytes },
+        })
+        .to_string(),
+    )
+    .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
     let file = o
@@ -817,6 +865,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         case.patience = 0.0;
     }
     let program = data_config(config, &case)?;
+    survey_origin(&program, &case)?;
     prepare(&program, &case)?;
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
@@ -1394,6 +1443,8 @@ mod tests {
             "ailuros_bracket_part",
             "ailuros_open_example",
             "ailuros_connectors",
+            "ailuros_loaded_probe",
+            "ailuros_loaded_probe_reopen",
         ];
         assert_eq!(
             &names[1..=fast.len()],

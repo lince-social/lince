@@ -290,6 +290,10 @@ struct Run<'a> {
     /// What the process before left over this case's project ([`LAUNCH`]); `None`: this is the
     /// first process over it, or the case keeps no `data "…"` folder.
     launch: Option<serde_json::Value>,
+    /// What the project's folder held before this process prepared it ([`ORIGIN`]): the
+    /// originating journal a reopen in the same installation recovers from, and a transfer must
+    /// not have.
+    origin: Option<serde_json::Value>,
     /// `recipient`: the case runs on a clean installation of its own.
     recipient: bool,
     /// The paths the case's grants name, resolved inside the run's scratch HOME.
@@ -299,6 +303,19 @@ struct Run<'a> {
 /// The file in a case's project folder naming the process that last opened it: how `relaunch`
 /// tells a new process over the same data directory from a second window of the same process.
 pub(super) const LAUNCH: &str = "launch.json";
+
+/// The file in a case's project folder recording what the folder held before this process
+/// prepared it: the originating journal, the Cell and scene a case before it wrote there. Written
+/// by `suite` before the case's Cell is opened, so this process's own writes are never counted.
+pub(super) const ORIGIN: &str = "origin.json";
+
+/// What the folder held before this process ([`ORIGIN`]); `None` for a case without a `data "…"`
+/// folder.
+fn read_origin(case: &Case) -> Option<serde_json::Value> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let text = std::fs::read_to_string(home.join(case.data.as_ref()?).join(ORIGIN)).ok()?;
+    serde_json::from_str(&text).ok()
+}
 
 /// The event a case's `interrupt` puts to the root scope: a fault the Castle's writer honours at
 /// the named point. The step itself writes nothing of the document.
@@ -371,12 +388,24 @@ fn mark_launch(case: &Case) -> Option<serde_json::Value> {
 /// is a clean installation, and `missing` the granted places that are not there.
 fn relaunched(
     mark: Option<&serde_json::Value>,
+    origin: Option<&serde_json::Value>,
     me: u32,
     recipient: bool,
     missing: &[String],
     granted: usize,
 ) -> Result<serde_json::Value, String> {
+    // The originating journal: the Cell and scene files a process before this one left in the
+    // project's folder.
+    let journal = origin
+        .and_then(|o| o.pointer("/journal/files"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
     if recipient {
+        if journal > 0 {
+            return Err(format!(
+                "this installation already holds an originating journal ({journal} Cell and scene file(s) written before it started): a transfer must open the archive alone, never recover from the sender's journal"
+            ));
+        }
         if let Some(mark) = mark {
             return Err(format!(
                 "this installation is not clean: {} opened the project before it, so a transfer would be proved by the sender's own leftovers ({mark})",
@@ -391,7 +420,13 @@ fn relaunched(
                 missing.join(", ")
             ));
         }
-        return Ok(json!({ "recipient": true, "pid": me, "granted": granted }));
+        return Ok(json!({
+            "recipient": true,
+            "shape": "transfer",
+            "pid": me,
+            "granted": granted,
+            "originating_journal": 0
+        }));
     }
     let Some(mark) = mark else {
         return Err(
@@ -410,7 +445,20 @@ fn relaunched(
             missing.join(", ")
         ));
     }
-    Ok(json!({ "pid": me, "was_opened_by": mark }))
+    // A reopen in the same installation is a recovery: the journal the case before it wrote is
+    // there to recover from. Without it this proves neither a recovery nor a transfer.
+    if journal == 0 {
+        return Err(
+            "the project's folder holds no originating journal (no Cell or scene written before this process): a recovery reopens over the journal of the case before it"
+                .into(),
+        );
+    }
+    Ok(json!({
+        "shape": "recovery",
+        "pid": me,
+        "was_opened_by": mark,
+        "originating_journal": origin.and_then(|o| o.get("journal")),
+    }))
 }
 
 /// The case's granted places, resolved inside the run's scratch HOME (the only HOME a case has).
@@ -1461,6 +1509,12 @@ impl Run<'_> {
     /// and XDG folders are its own and empty, so there is no mark to find and no journal of the
     /// sender to recover from. The step then requires exactly that — nothing left over — and that
     /// every place the case was granted is there, which is all it was given.
+    ///
+    /// **Transfer and recovery are told apart by the originating journal** ([`ORIGIN`]): the Cell
+    /// and scene files a process before this one wrote into the project's folder, surveyed before
+    /// this process opened its own Cell. A recovery (a relaunch in the same installation) requires
+    /// that journal to be there; a transfer (a recipient) requires that there is none. The record
+    /// names which of the two this was.
     fn relaunch(&mut self) -> Told {
         let missing: Vec<String> = self
             .grants
@@ -1470,6 +1524,7 @@ impl Run<'_> {
             .collect();
         relaunched(
             self.launch.as_ref(),
+            self.origin.as_ref(),
             std::process::id(),
             self.recipient,
             &missing,
@@ -2134,6 +2189,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         case_deadline: None,
         clock,
         launch,
+        origin: read_origin(case),
         recipient: case.recipient,
         grants: granted(case),
     };
@@ -2572,9 +2628,13 @@ mod tests {
     #[test]
     fn a_second_window_in_the_same_process_is_not_a_relaunch() {
         let mark = |pid: u32, case: &str| json!({ "pid": pid, "case": case });
+        let journal = json!({ "pid": 42, "journal": { "files": 3, "bytes": 4096 } });
+        let none = json!({ "pid": 42, "journal": { "files": 0, "bytes": 0 } });
+        let (journal, none) = (Some(&journal), Some(&none));
         // A new process over the project: the mark names the one before it.
         let ok = relaunched(
             Some(&mark(41, "ailuros_project_round_trip")),
+            journal,
             42,
             false,
             &[],
@@ -2582,19 +2642,26 @@ mod tests {
         )
         .expect("a relaunch");
         assert_eq!(ok["pid"], json!(42));
+        assert_eq!(ok["shape"], json!("recovery"));
+        assert_eq!(ok["originating_journal"]["files"], json!(3));
+        // A new process, but nothing of the case before it to recover from: not a recovery.
+        let e = relaunched(Some(&mark(41, "x")), none, 42, false, &[], 0)
+            .expect_err("no originating journal");
+        assert!(e.contains("no originating journal"), "{e}");
         // The same process, however many windows it opens.
-        let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), 42, false, &[], 0)
+        let e = relaunched(Some(&mark(42, "ailuros_project_reopen")), journal, 42, false, &[], 0)
             .expect_err("a second window");
         assert!(
             e.contains("a second window in the same process is not a relaunch"),
             "{e}"
         );
         // Nothing before it at all: the case was written without the project folder.
-        let e = relaunched(None, 42, false, &[], 0).expect_err("the first process");
+        let e = relaunched(None, none, 42, false, &[], 0).expect_err("the first process");
         assert!(e.contains("the first process over the project"), "{e}");
         // A granted place that is not there is named.
         let e = relaunched(
             Some(&mark(41, "x")),
+            journal,
             42,
             false,
             &["read /home/run/handoff/Head.ailuros".into()],
@@ -2603,18 +2670,22 @@ mod tests {
         .expect_err("nothing to open");
         assert!(e.contains("Head.ailuros"), "{e}");
         // A recipient is clean: no mark, and only what it was granted.
-        let clean = relaunched(None, 42, true, &[], 1).expect("a clean installation");
+        let clean = relaunched(None, none, 42, true, &[], 1).expect("a clean installation");
         assert_eq!(
             (clean["recipient"].clone(), clean["granted"].clone()),
             (json!(true), json!(1))
         );
-        let e = relaunched(Some(&mark(41, "ailuros_commodity")), 42, true, &[], 1)
+        assert_eq!(clean["shape"], json!("transfer"));
+        // A recipient that finds a journal written before it would be recovering, not receiving.
+        let e = relaunched(None, journal, 42, true, &[], 1).expect_err("the sender's journal");
+        assert!(e.contains("already holds an originating journal"), "{e}");
+        let e = relaunched(Some(&mark(41, "ailuros_commodity")), none, 42, true, &[], 1)
             .expect_err("the sender's leftovers");
         assert!(
             e.contains("ailuros_commodity") && e.contains("not clean"),
             "{e}"
         );
-        let e = relaunched(None, 42, true, &["read /home/run/x.ailuros".into()], 1)
+        let e = relaunched(None, none, 42, true, &["read /home/run/x.ailuros".into()], 1)
             .expect_err("given nothing");
         assert!(e.contains("was given nothing to open"), "{e}");
     }

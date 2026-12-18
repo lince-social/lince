@@ -4,7 +4,7 @@ Use the interfaces in 02 and solids in 04. Move a sensor head between the statio
 ## Rust implementation in Lince
 
 - [ ] After 02 and 04, use **Add occurrence**, **Mate** and **Check removal** in the assembly. Pick faces directly in 3D. Drag a joint within its limits and inspect the first collision along a removal path. Start with the bench envelope. Use the board geometry once 11 is available.
-- [ ] Extend `crates/scene/src/doc/mount.rs` and the journal codec to store paired local frames, mate type, tolerances, limits and harness endpoints. Solve placements from these inputs. In `crates/world/src/interference.rs` retain error bounds through orientation and motion. Return witness points keyed to the two occurrences. Save mates and removal steps under `assembly/`. Derive visual meshes separately.
+- [/] Extend `crates/scene/src/doc/mount.rs` and the journal codec to store paired local frames, mate type, tolerances, limits and harness endpoints. Solve placements from these inputs. In `crates/world/src/interference.rs` retain error bounds through orientation and motion. Return witness points keyed to the two occurrences. Save mates and removal steps under `assembly/`. Derive visual meshes separately.
 - [ ] Test `connector_clearance` with the board and opening below. Move J1 and see the right gap change from +0.50 to −0.50 mm. Change only the opening, reopen and recover +0.50 mm. Assert that the board did not move again and the seven electrical terminals stayed connected.
 
 ## Build the assembly

@@ -35,6 +35,7 @@ mod consumers;
 mod drafts;
 mod edit;
 mod history;
+mod implementations;
 mod save;
 mod status;
 mod work;
@@ -74,6 +75,7 @@ pub use consumers::{Evidence, Inspection, Local, Reads, Started};
 pub use drafts::{Head, PendingSave, Recovered};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
+pub use implementations::Implementation;
 pub use save::{
     Expectation, Handoff, OperationCheck, Prepared, Receipt, Recipient, Reconciled, SaveOutcome,
 };
@@ -2006,6 +2008,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-model-selections" => "editor.assembly-model-selections",
         "assembly-scene" => "editor.assembly-scene",
         "assembly-connectors" => "editor.assembly-connectors",
+        "assembly-removals" => "editor.assembly-removals",
         "kept-part" => "editor.kept-part",
         "requirement-set" => "editor.requirement-set",
         "kept-part-file" => "editor.kept-part-file",

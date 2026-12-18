@@ -174,6 +174,13 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         BENCH_DEVICES.as_bytes().to_vec(),
     );
 
+    // The removal steps of an assembly that names none yet, as `removals::Removals::write` writes
+    // an empty set.
+    valid.insert(
+        lince_ailuros_project::removals::PATH.to_owned(),
+        b"{\n  \"removals\": [],\n  \"schema\": \"ailuros.removals/1\"\n}\n".to_vec(),
+    );
+
     // The firmware records of one folder, as Devices writes them.
     valid.insert(
         "firmware/head/installation.json".to_owned(),
@@ -300,7 +307,11 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 23] = [
+    let broken: [(&str, &[u8]); 24] = [
+        (
+            "assembly/removals.json",
+            b"{\"schema\": \"ailuros.removals/1\", \"removals\": [], \"extra\": 1}",
+        ),
         (
             "firmware/head/installation.json",
             b"{\"schema\": \"ailuros.firmware-installation/1\", \"enabled\": true}",

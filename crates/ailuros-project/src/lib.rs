@@ -28,6 +28,7 @@
 //! | [`power`] | Supply and return path compilation (12) |
 //! | [`requirements`] | Requirements with units, conditions, tolerances, method and evidence, traced both ways (01) |
 //! | [`release`] | One manufacturing handoff and its independent readback (19) |
+//! | [`removals`] | `assembly/removals.json`: removal steps (05) |
 //! | [`scene`] | `assembly/scene.json`: definitions, placements and installed units as `ailuros.scene/1` (01) |
 //! | [`session`] | [`session::Session`]: open, new project, preview, apply, check, run, save |
 //! | [`sources`] | The per-source-family reader, writer, validator and selection resolver |
@@ -64,6 +65,7 @@ pub mod objects;
 pub mod parts;
 pub mod power;
 pub mod release;
+pub mod removals;
 pub mod requirements;
 pub mod scene;
 pub mod session;

@@ -418,3 +418,37 @@ fn the_bound_grows_through_a_turn_and_is_never_reset() {
     assert!(coarse.bound_mm > 0.);
     assert!(Placed::tessellated(&rounded, 16).bound_mm < coarse.bound_mm);
 }
+
+/// The bound is carried through a turning motion, not only at its ends (05, "retain error bounds
+/// through orientation and motion"). A bar 4 × 2 mm centred 10 mm out on x turns a quarter turn
+/// about the assembly's origin past a 2 mm cube centred at 45°, (7.0711, 7.0711) mm. Both ends
+/// clear it by 7.0711 − 1 − 1 = 5.0711 mm, yet at 45° the bar's centre stands on the cube's. No
+/// point of the bar moves farther than its reach, |(12, 1)| = 12.0416 mm, times π/2 = 18.9150 mm,
+/// so the gap in between is at least (5.0711 + 5.0711 − 18.9150) / 2 = −4.3864 mm: the minimum
+/// may not read as clear. The same turn past a cube far away stays clear.
+#[test]
+fn a_turning_path_carries_its_bound_between_the_ends() {
+    use std::f64::consts::FRAC_PI_2;
+    let bar = vec![SlotId::generate()];
+    let cube = vec![SlotId::generate()];
+    let moving = Body::box_mm(bar.clone(), [10., 0., 1.], [4., 2., 2.]);
+    let at = 10. * std::f64::consts::FRAC_1_SQRT_2;
+    let fixed = Body::box_mm(cube.clone(), [at, at, 1.], [2., 2., 2.]);
+    let path = [Transform::IDENTITY, Transform::turn(FRAC_PI_2)];
+
+    let result = interference::along_path(&moving, &fixed, &path, 0.);
+    let ends = at - 2.;
+    assert!((result.minimum.gap_mm - ends).abs() <= NOMINAL_MM, "{:?}", result.minimum);
+    let reach = 12f64.hypot(1.);
+    let lowest = (2. * ends - reach * FRAC_PI_2) / 2.;
+    let (lower, _) = result.minimum.interval_mm();
+    assert!(lower <= lowest + NOMINAL_MM, "{lower} reaches down to {lowest}");
+    assert!(!result.minimum.clear(), "{:?}", result.minimum);
+    assert!(result.minimum.needs_refinement());
+    // Nothing in between was solved, so no contact is claimed either.
+    assert!(result.first_collision.is_none());
+
+    let far = Body::box_mm(cube, [50., 50., 1.], [2., 2., 2.]);
+    let away = interference::along_path(&moving, &far, &path, 0.);
+    assert!(away.minimum.clear(), "{:?}", away.minimum);
+}

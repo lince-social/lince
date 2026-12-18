@@ -15,7 +15,7 @@
 //! | `document`, `root` | the document's and its root instance's scene ids |
 //! | `calibration` | `{ "canvas": decimal, "magnification": decimal }`: metres per canvas unit, and the presentation magnification |
 //! | `definitions` | design revisions, by key ascending: `key`, `part` (the object it is a revision of), `name`, `kind`, `source` (always `null`), `requires`, `local_only`, `slots` |
-//! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear`, `ratings` |
+//! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear`, `ratings`, and `mates` and `harness` when it holds them |
 //!
 //! A `kind` is `{"part": {}}`, `{"material": {"grade": text}}` or `{"unit": {"symbol": text}}`.
 //! A slot is `{ "slot", "definition", "pose", "parent" }`; an override `{ "path": [slot ids],
@@ -28,6 +28,23 @@
 //! ratings `{ "unit", "at", "quantity", "value": decimal, "symbol", "source" }` taken there. A
 //! placement written before `ratings` existed holds none, so an absent `ratings` reads as empty.
 //!
+//! **Mates and harnesses (05).** A placement's `mates` pair occurrences below it, in the order of
+//! the occurrences they pair, as the journal holds them: `{ "a": side, "b": side, "kind":
+//! "fixed" | "revolute" | "prismatic" | "cylindrical" | "planar" | "spherical" | "keyed",
+//! "tolerance": { "linear": decimal metres, "angular": decimal degrees }, "limits": { "lower":
+//! decimal, "upper": decimal }, "ratings": [bounded] }`. A side is `{ "path": [slot ids],
+//! "frame": { "name", "pose" }, "envelope": null | { "measured": { "min": [3 decimals], "max": [3
+//! decimals], "source" } } | { "modelled": definition key } }`: the paired local frame, posed in
+//! that occurrence's own frame. A limit is in the joint's own unit: metres for a slide, degrees
+//! for a turn. A `harness` is `{ "ends": [[end, end]], "length": decimal metres, "shield": bool,
+//! "rating": null | bounded }`, an end `{ "path": [slot ids], "port": port id, "cavity" }`, and a
+//! bounded value `{ "value": decimal, "unit", "source", "revision": integer from 1 }`. A
+//! placement that holds no mate writes no `mates` and one with no harness no `harness`, so a
+//! scene written before 05 reads and writes byte for byte as it did. Where the mated occurrences
+//! stand is solved from these inputs ([`lince_scene::doc::solve`]); the solved poses travel as
+//! the placement's `overrides`. No mesh travels here: a view derives what it draws from the
+//! parts' own sources.
+//!
 //! **Precision is kept exactly.** A scene id is the 32 lowercase hex digits of
 //! `00000000-0000-0000-0000-000000000000`. A typed value is an exact decimal string (`"0.0250"`
 //! keeps its four digits); a binary value is the shortest decimal string that reads back to the
@@ -35,19 +52,22 @@
 //!
 //! **What version 1 cannot carry is refused by name, never dropped**: a device or behavior-model
 //! definition, a definition published by another document, behavior selections, mounts,
-//! supports, walls, relations, exact part histories, mates, harnesses and the canvas link. A
+//! supports, walls, relations, exact part histories and the canvas link. A
 //! save that would leave one behind writes nothing; an edit that would add one is refused before
 //! it is applied. A reader refuses an unknown key, an unknown kind and a newer schema, so a later
 //! version is preserved untouched rather than half read.
 
 use std::collections::BTreeMap;
 
-use lince_scene::doc::mount::{Installation, RatingReading, Service, Wear};
+use lince_scene::doc::mount::{
+    Attachment, Bounded, Envelope, Frame, Harness, HarnessEnd, Installation, Limits, Mate, MateKind,
+    RatingReading, Service, Tolerance, Wear,
+};
 use lince_scene::doc::{
     Calibration, Decimal, Definition, DefinitionKind, Document, FrameUnit, Override, Placement,
     Pose, Slot, SlotPath,
 };
-use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, RecordId, RevisionId, SlotId};
+use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
 use lince_scene::pid::Pid;
 use serde_json::{Map, Value, json};
@@ -238,8 +258,6 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         (p.wall.is_some(), "a wall"),
         (!p.relations.is_empty(), "relations to its parent"),
         (p.shape.is_some(), "an exact part history"),
-        (!p.mates.is_empty(), "mates"),
-        (p.harness.is_some(), "a harness"),
     ];
     if let Some((_, held)) = unsupported.iter().find(|(holds, _)| *holds) {
         return Err(cannot(
@@ -281,7 +299,7 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
             })
         })
         .collect();
-    Ok(json!({
+    let mut out = json!({
         "slot": slot.to_string(),
         "definition": p.definition.to_string(),
         "pose": pose_json(&p.pose),
@@ -294,7 +312,81 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         "earlier": p.service.earlier.iter().map(installation_json).collect::<Vec<_>>(),
         "wear": wear,
         "ratings": ratings,
-    }))
+    });
+    // Written only when held, so a scene with neither reads back byte for byte as before 05.
+    if let Some(o) = out.as_object_mut() {
+        if !p.mates.is_empty() {
+            o.insert(
+                "mates".to_owned(),
+                Value::Array(p.mates.iter().map(mate_json).collect()),
+            );
+        }
+        if let Some(harness) = &p.harness {
+            o.insert("harness".to_owned(), harness_json(harness));
+        }
+    }
+    Ok(out)
+}
+
+fn mate_json(m: &Mate) -> Value {
+    json!({
+        "a": attachment_json(&m.a),
+        "b": attachment_json(&m.b),
+        "kind": m.kind.word(),
+        "tolerance": {
+            "linear": m.tolerance.linear.to_string(),
+            "angular": m.tolerance.angular.to_string(),
+        },
+        "limits": {
+            "lower": m.limits.lower.to_string(),
+            "upper": m.limits.upper.to_string(),
+        },
+        "ratings": m.ratings.iter().map(bounded_json).collect::<Vec<_>>(),
+    })
+}
+
+fn attachment_json(a: &Attachment) -> Value {
+    let envelope = match &a.envelope {
+        None => Value::Null,
+        Some(Envelope::Measured { min, max, source }) => json!({
+            "measured": {
+                "min": min.map(|d| d.to_string()),
+                "max": max.map(|d| d.to_string()),
+                "source": &**source,
+            }
+        }),
+        Some(Envelope::Modelled(key)) => json!({ "modelled": key.to_string() }),
+    };
+    json!({
+        "path": path_json(&a.path),
+        "frame": { "name": &*a.frame.name, "pose": pose_json(&a.frame.pose) },
+        "envelope": envelope,
+    })
+}
+
+fn bounded_json(b: &Bounded) -> Value {
+    json!({
+        "value": b.value.to_string(),
+        "unit": &*b.unit,
+        "source": &*b.source,
+        "revision": b.revision,
+    })
+}
+
+fn harness_json(h: &Harness) -> Value {
+    let end = |e: &HarnessEnd| {
+        json!({
+            "path": path_json(&e.path),
+            "port": e.port.to_string(),
+            "cavity": &*e.cavity,
+        })
+    };
+    json!({
+        "ends": h.ends.iter().map(|[x, y]| json!([end(x), end(y)])).collect::<Vec<_>>(),
+        "length": h.length.to_string(),
+        "shield": h.shield,
+        "rating": h.rating.as_ref().map(bounded_json),
+    })
 }
 
 fn installation_json(i: &Installation) -> Value {
@@ -443,6 +535,8 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             "earlier",
             "wear",
             "ratings",
+            "mates",
+            "harness",
         ],
     )?;
     let slot = SlotId(pid(field(o, "slot")?, &format!("{at}.slot"))?);
@@ -527,7 +621,171 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             source: text(field(r, "source")?, &format!("{r_at}.source"))?,
         });
     }
+    // A placement written before 05 holds neither: absent reads as none.
+    if let Some(mates) = o.get("mates") {
+        let mates_at = format!("{at}.mates");
+        for (i, one) in list(mates, &mates_at)?.iter().enumerate() {
+            placement
+                .mates
+                .push(read_mate(one, &format!("{mates_at}[{i}]"))?);
+        }
+    }
+    if let Some(harness) = o.get("harness") {
+        placement.harness = optional(harness, |v| read_harness(v, &format!("{at}.harness")))?;
+    }
     Ok((slot, placement))
+}
+
+fn read_mate(value: &Value, at: &str) -> Result<Mate, Error> {
+    let o = object(value, at)?;
+    only(o, at, &["a", "b", "kind", "tolerance", "limits", "ratings"])?;
+    let kind_at = format!("{at}.kind");
+    let word = field(o, "kind")?
+        .as_str()
+        .ok_or_else(|| bad(&kind_at, "is not text".to_owned()))?;
+    let kind = MateKind::ALL
+        .into_iter()
+        .find(|k| k.word() == word)
+        .ok_or_else(|| {
+            bad(
+                &kind_at,
+                format!(
+                    "is {word:?}, not one of {}",
+                    MateKind::ALL.map(MateKind::word).join(", ")
+                ),
+            )
+        })?;
+    let t_at = format!("{at}.tolerance");
+    let t = object(field(o, "tolerance")?, &t_at)?;
+    only(t, &t_at, &["linear", "angular"])?;
+    let l_at = format!("{at}.limits");
+    let l = object(field(o, "limits")?, &l_at)?;
+    only(l, &l_at, &["lower", "upper"])?;
+    let ratings = list(field(o, "ratings")?, &format!("{at}.ratings"))?
+        .iter()
+        .enumerate()
+        .map(|(i, v)| read_bounded(v, &format!("{at}.ratings[{i}]")))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Mate {
+        a: read_attachment(field(o, "a")?, &format!("{at}.a"))?,
+        b: read_attachment(field(o, "b")?, &format!("{at}.b"))?,
+        kind,
+        tolerance: Tolerance {
+            linear: decimal(field(t, "linear")?, &format!("{t_at}.linear"))?,
+            angular: decimal(field(t, "angular")?, &format!("{t_at}.angular"))?,
+        },
+        limits: Limits {
+            lower: decimal(field(l, "lower")?, &format!("{l_at}.lower"))?,
+            upper: decimal(field(l, "upper")?, &format!("{l_at}.upper"))?,
+        },
+        ratings,
+    })
+}
+
+fn read_attachment(value: &Value, at: &str) -> Result<Attachment, Error> {
+    let o = object(value, at)?;
+    only(o, at, &["path", "frame", "envelope"])?;
+    let f_at = format!("{at}.frame");
+    let f = object(field(o, "frame")?, &f_at)?;
+    only(f, &f_at, &["name", "pose"])?;
+    let envelope = optional(field(o, "envelope")?, |v| {
+        read_envelope(v, &format!("{at}.envelope"))
+    })?;
+    Ok(Attachment {
+        path: read_path(field(o, "path")?, &format!("{at}.path"))?,
+        frame: Frame {
+            name: text(field(f, "name")?, &format!("{f_at}.name"))?,
+            pose: read_pose(field(f, "pose")?, &format!("{f_at}.pose"))?,
+        },
+        envelope,
+    })
+}
+
+fn read_envelope(value: &Value, at: &str) -> Result<Envelope, Error> {
+    let o = object(value, at)?;
+    let Some((name, body)) = o.iter().next().filter(|_| o.len() == 1) else {
+        return Err(bad(at, "names exactly one envelope".to_owned()));
+    };
+    let body_at = format!("{at}.{name}");
+    match name.as_str() {
+        "measured" => {
+            let m = object(body, &body_at)?;
+            only(m, &body_at, &["min", "max", "source"])?;
+            let corner = |key: &str| -> Result<[Decimal; 3], Error> {
+                let c_at = format!("{body_at}.{key}");
+                let items = fixed(field(m, key)?, &c_at, 3)?;
+                Ok([
+                    decimal(&items[0], &format!("{c_at}[0]"))?,
+                    decimal(&items[1], &format!("{c_at}[1]"))?,
+                    decimal(&items[2], &format!("{c_at}[2]"))?,
+                ])
+            };
+            Ok(Envelope::Measured {
+                min: corner("min")?,
+                max: corner("max")?,
+                source: text(field(m, "source")?, &format!("{body_at}.source"))?,
+            })
+        }
+        "modelled" => Ok(Envelope::Modelled(RevisionId(pid(body, &body_at)?))),
+        other => Err(bad(
+            at,
+            format!("is {other:?}, not a measured or a modelled envelope"),
+        )),
+    }
+}
+
+fn read_bounded(value: &Value, at: &str) -> Result<Bounded, Error> {
+    let o = object(value, at)?;
+    only(o, at, &["value", "unit", "source", "revision"])?;
+    let r_at = format!("{at}.revision");
+    let revision = field(o, "revision")?
+        .as_u64()
+        .and_then(|r| u32::try_from(r).ok())
+        .filter(|r| *r >= 1)
+        .ok_or_else(|| bad(&r_at, "is not a revision: a whole number from 1".to_owned()))?;
+    Ok(Bounded {
+        value: decimal(field(o, "value")?, &format!("{at}.value"))?,
+        unit: text(field(o, "unit")?, &format!("{at}.unit"))?,
+        source: text(field(o, "source")?, &format!("{at}.source"))?,
+        revision,
+    })
+}
+
+fn read_harness(value: &Value, at: &str) -> Result<Harness, Error> {
+    let o = object(value, at)?;
+    only(o, at, &["ends", "length", "shield", "rating"])?;
+    let end = |v: &Value, e_at: &str| -> Result<HarnessEnd, Error> {
+        let e = object(v, e_at)?;
+        only(e, e_at, &["path", "port", "cavity"])?;
+        Ok(HarnessEnd {
+            path: read_path(field(e, "path")?, &format!("{e_at}.path"))?,
+            port: PortId(pid(field(e, "port")?, &format!("{e_at}.port"))?),
+            cavity: text(field(e, "cavity")?, &format!("{e_at}.cavity"))?,
+        })
+    };
+    let mut ends = Vec::new();
+    for (i, pair) in list(field(o, "ends")?, &format!("{at}.ends"))?
+        .iter()
+        .enumerate()
+    {
+        let p_at = format!("{at}.ends[{i}]");
+        let both = fixed(pair, &p_at, 2)?;
+        ends.push([
+            end(&both[0], &format!("{p_at}[0]"))?,
+            end(&both[1], &format!("{p_at}[1]"))?,
+        ]);
+    }
+    let shield = field(o, "shield")?
+        .as_bool()
+        .ok_or_else(|| bad(&format!("{at}.shield"), "is not true or false".to_owned()))?;
+    Ok(Harness {
+        ends,
+        length: decimal(field(o, "length")?, &format!("{at}.length"))?,
+        shield,
+        rating: optional(field(o, "rating")?, |v| {
+            read_bounded(v, &format!("{at}.rating"))
+        })?,
+    })
 }
 
 fn read_installation(value: &Value, at: &str) -> Result<Installation, Error> {
@@ -716,8 +974,8 @@ fn cannot(what: &str, why: &str) -> Error {
         what: format!("{what} in {PATH}"),
         reason: format!(
             "{why}; nothing was written, and the design is intact (version 1 carries parts, \
-             materials, units, slots, placements, overrides, hidden occurrences, Record bindings \
-             and installed units with their history)"
+             materials, units, slots, placements, overrides, hidden occurrences, Record bindings, \
+             mates, harnesses and installed units with their history)"
         ),
     }
 }

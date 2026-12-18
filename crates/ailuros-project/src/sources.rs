@@ -162,6 +162,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
+        "assembly-removals" => Some(FamilyWriter::Native("source")),
         "kept-part"
         | "kept-part-file"
         | "bench-devices"
@@ -216,6 +217,7 @@ impl Registry {
         )));
         registry.register(Box::new(ModelSelections));
         registry.register(Box::new(SceneSource));
+        registry.register(Box::new(crate::removals::RemovalsSource));
         registry.register(Box::new(ConnectorSource));
         registry.register(Box::new(KeptPart));
         registry.register(Box::new(KeptPartFile));
@@ -468,6 +470,8 @@ pub static ASSEMBLY_SCENE: Family = Family {
         "remove-unit",
         "calibrate-installation",
         "record-wear",
+        "mate",
+        "harness",
     ],
 };
 

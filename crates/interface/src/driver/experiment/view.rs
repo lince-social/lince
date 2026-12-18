@@ -3,32 +3,47 @@
 //! The names are the Castle's accessible-control contract: the buttons `As drawn`, `As wired`,
 //! `As routed`, `Attach meter`, `Detach meter`, `Attach scope`, `Run simulation`, `Run`,
 //! `Start run` and `Stop`; the inputs `Probe load` and `Component value`; the labels `Meter
-//! reading`, `Supply current`, `Run status` and `Last valid result`.
+//! reading`, `Supply current`, `Circuit findings`, `Circuit finding`, `Run status` and `Last valid
+//! result`.
 //!
-//! **One bench per session, however many views.** [`Bench`] is the session's: the editable
-//! experiment, the one solve that answers the readings, the run in flight and who owns it, all
-//! made once in the root scope when the session opens. [`view`] only draws controls over it and
-//! labels that read its signals, so opening another view of the session adds no solver and no
-//! worker, and closing a view cancels nothing: a run belongs to the session, and the view that
-//! started it is its owner until the Castle hands it on (the owner cell [`Bench::new`] is given is
-//! the session's own).
+//! **The bench solves the session's own circuit** ([`live`], Ailuros Workbench "Compile the
+//! selected topology and part models into the native network groups"): the accepted sheet, the
+//! bench's contacts As wired, the board As routed, and every selected part model, compiled by 13's
+//! compiler into one `lince-network-instruments` bench per connected group. There is no fixture:
+//! with no project bound, or a project that does not compile, the readings say why.
 //!
-//! Four rules the bench keeps, each visible in the code below:
+//! **One bench per session, however many views.** [`Bench`] is the session's: the compiled
+//! circuit, the one solve of each group, the run in flight and who owns it, all made once in the
+//! root scope when the session opens. [`view`] only draws controls over it and labels that read
+//! its committed samples, so opening another view of the session, or resizing one, adds no
+//! solve, no circuit and no load, and closing a view cancels nothing: a run belongs to the
+//! session, and the view that started it is its owner until the Castle hands it on (the owner
+//! cell [`Bench::new`] is given is the session's own).
 //!
+//! The rules the bench keeps, each visible in the code below:
+//!
+//! - **One solve per question.** The circuit is compiled again only when the topology, the
+//!   session's draft generation or the bench's typed values change; the meter is attached again
+//!   only when the observed terminal or its load changes. Anything else (another view, a resize,
+//!   a selection of something that is not a terminal) reads the committed sample. `solves`
+//!   counts every compile and every attachment, and nothing else.
+//! - **A loaded meter changes the circuit once.** Attaching moves the one meter: the previous
+//!   probe's loading leaves its group before the new one enters ([`live::Live::observe`]).
 //! - **`Run` renders the plan; `Start run` starts it.** Pressing `Run` calls
 //!   [`lince_network_instruments::Experiment::check`] and shows the plan. Nothing runs until
 //!   `Start run`.
 //! - **A stale result is kept, not deleted.** `Run status` and `Last valid result` are two labels,
-//!   and the second never replaces the first. Staleness is decided by
-//!   [`lince_network_instruments::Results::reproduces`].
+//!   and the second never replaces the first. A trace stays readable when its inputs move.
 //! - **A cancelled run adopts nothing.** `Stop` advances a serial, so a reply that lands
-//!   afterwards is rejected and [`Editable::adopt`] is never reached for it.
-//! - **A loaded meter changes the circuit once.** `Attach meter` sets the probe's input
-//!   resistance and the design revision is reported beside the reading, so an edit to the sheet
-//!   would be visible immediately.
+//!   afterwards is rejected and nothing is recorded for it.
+//! - **A run answers the circuit it started on.** `Start run` holds the read set and the circuit
+//!   it plans against. A run that lands after either moved is kept under what it started with,
+//!   and leaves `Last valid result` as it was.
+
+pub(crate) mod live;
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -37,14 +52,23 @@ use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::{vocab::ItemId, world::World};
 use lince_controls::look;
+use lince_network_instruments::Reading;
+use lince_network_instruments::experiment::RevisionId;
 
-use super::circuit::{Which, value};
-use super::editable::{Editable, METER, SUPPLY};
-use crate::driver::named_nets::graph::pin_text;
+use super::circuit::Which;
+use super::editable::{Landed, Started};
+use super::recipe::{Recipe, Study, Trace};
+use super::selected::{Terminal, part_value_edit};
+use crate::driver::ailuros_project::Shared;
+use lince_ailuros_project::objects::ObjectKey;
+use live::Live;
 
 /// The longest a held run waits for its release before it goes on by itself, so a case that
 /// fails before releasing it never leaves a thread waiting for good.
 const HOLD_LIMIT: Duration = Duration::from_secs(60);
+
+/// The id of the study the bench's runs are kept under.
+const STUDY: &str = "bench";
 
 /// A run held at its start, an injected fault outside the edit path: a driven case arms it so a
 /// run is still in flight while the case closes views, then releases it. It changes nothing the
@@ -69,12 +93,37 @@ impl Hold {
     }
 }
 
-/// The bench of one session: one editable experiment, one solve, one run in flight and its owner.
+/// What the circuit was compiled for: the topology, the draft generation and the typed values
+/// (as bits, so equal values are equal questions).
+type Compiled = (Which, u64, Vec<(String, u64)>);
+
+/// What the meter was attached for: the observed terminal and its input resistance, as bits.
+type Observed = (Terminal, Option<u64>);
+
+/// The bench of one session: its compiled circuit, one solve per group, one run in flight and its
+/// owner.
 ///
 /// Made once per session in the root scope ([`Bench::new`]), never per view. Every view's labels
-/// read these signals, and every view's controls act on this one experiment.
+/// read these signals, and every view's controls act on this one circuit.
 pub struct Bench {
-    editable: Rc<RefCell<Result<Editable, String>>>,
+    /// The session it reads, bound by the first view mounted over it. Weak: the session owns the
+    /// bench, not the other way round.
+    shared: RefCell<Weak<Shared>>,
+    /// Advanced when the bench is bound, so the one solve runs again.
+    bound: Signal<u64>,
+    /// The session's compiled circuit, or why there is none.
+    live: RefCell<Result<Live, String>>,
+    compiled_for: RefCell<Option<Compiled>>,
+    observed_for: RefCell<Option<Observed>>,
+    /// Whether the meter is attached, and its input resistance (`None`: ideal).
+    attached: Cell<bool>,
+    load_ohms: Cell<Option<f64>>,
+    /// Whether the scope shows the meter's terminal in a run.
+    scope: Cell<bool>,
+    /// The last committed sample of the meter and of the supply current.
+    samples: Cell<(Reading, Reading)>,
+    /// The runs kept, with the recipe they answer.
+    study: RefCell<Option<Study>>,
     /// Advanced by `Start run` and `Stop`: a reply that lands under an older serial is rejected.
     serial: Rc<Cell<u64>>,
     /// Which implementation runs, for the whole session.
@@ -86,8 +135,8 @@ pub struct Bench {
     /// The same findings one per line, each its own named value (`Circuit finding`).
     each: Signal<Rc<Vec<String>>>,
     last: Signal<Arc<str>>,
-    /// How many times the session's circuit was solved for its readings. A read-only counter:
-    /// it is what shows that another view adds no solve.
+    /// How many times the session's circuit was compiled or had its meter attached. A read-only
+    /// counter: it is what shows that another view adds no solve.
     solves: Signal<u64>,
     /// Whether a run is in flight now.
     running: Rc<Cell<bool>>,
@@ -100,17 +149,26 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// The session's bench, made in `root` so it outlives every view: the experiment, its signals
-    /// and the one effect that solves the readings when the implementation or an instrument
-    /// changes.
+    /// The session's bench, made in `root` so it outlives every view: its signals and the one
+    /// effect that solves the readings when the topology, the session, the typed values or an
+    /// instrument changes.
     pub fn new(w: &mut World, root: ScopeId, owner: Rc<Cell<Option<ItemId>>>) -> Rc<Bench> {
         let bench = w.within(root, |w| {
             Rc::new(Bench {
-                editable: Rc::new(RefCell::new(Editable::divider())),
+                shared: RefCell::new(Weak::new()),
+                bound: w.signal(0u64),
+                live: RefCell::new(Err("no project is bound to this bench yet".to_owned())),
+                compiled_for: RefCell::default(),
+                observed_for: RefCell::default(),
+                attached: Cell::new(false),
+                load_ohms: Cell::new(None),
+                scope: Cell::new(false),
+                samples: Cell::new((Reading::Unavailable, Reading::Unavailable)),
+                study: RefCell::default(),
                 serial: Rc::new(Cell::new(0)),
                 which: w.signal(Which::default()),
                 meter: w.signal(Arc::<str>::from("not attached")),
-                supply: w.signal(Arc::<str>::from("not attached")),
+                supply: w.signal(Arc::<str>::from("not solved yet")),
                 status: w.signal(Arc::<str>::from("no plan yet")),
                 findings: w.signal(Arc::<str>::from("not checked yet")),
                 each: w.signal(Rc::new(Vec::new())),
@@ -126,74 +184,181 @@ impl Bench {
         bench
     }
 
-    /// The one solve: the readings of the selected implementation, and its findings.
+    /// Bind the bench to its session, once: every later call is the same session.
+    pub(crate) fn bind(&self, w: &mut World, shared: &Rc<Shared>) {
+        if self.shared.borrow().upgrade().is_some() {
+            return;
+        }
+        *self.shared.borrow_mut() = Rc::downgrade(shared);
+        let n = w.peek(self.bound).unwrap_or(0);
+        w.set(self.bound, n.wrapping_add(1));
+    }
+
+    /// The one solve: compile when the question changed, attach the meter when its terminal or
+    /// load changed, and commit the samples every view reads.
     fn solve(&self, w: &mut World) {
         let choice = w.get(self.which);
-        let (reading, current, solved) = {
-            let mut borrowed = self.editable.borrow_mut();
-            match borrowed.as_mut() {
-                Ok(editable) => {
-                    editable.which = choice;
-                    let answered = match editable.restate().and_then(|()| editable.readings()) {
-                        Ok(readings) => {
-                            let find = |name: &str| {
-                                readings
-                                    .iter()
-                                    .find(|m| m.name == name)
-                                    .map(|m| (m.value, m.unit))
-                            };
-                            (
-                                find(METER).map_or_else(
-                                    || "not attached".to_string(),
-                                    |(v, unit)| {
-                                        format!(
-                                            "{v:.6} {unit} · {choice} · revision {} · probe {}",
-                                            editable.document.revision(),
-                                            match editable.load_ohms {
-                                                Some(ohms) => format!("{ohms} Ω input resistance"),
-                                                None => "ideal".to_string(),
-                                            }
-                                        )
-                                    },
-                                ),
-                                find(SUPPLY).map_or_else(
-                                    || "not attached".to_string(),
-                                    |(v, unit)| format!("{v:.6} {unit}"),
-                                ),
-                            )
+        let _ = w.get(self.bound);
+        let Some(shared) = self.shared.borrow().upgrade() else {
+            let why = "no project is open: start or open one, and the bench solves its circuit";
+            w.set(self.meter, Arc::from(why));
+            w.set(self.supply, Arc::from(why));
+            w.set(
+                self.findings,
+                Arc::from(format!("{choice} · not compiled: {why}")),
+            );
+            w.set(self.each, Rc::new(Vec::new()));
+            return;
+        };
+        let _ = w.get(shared.turn);
+        let selection = shared.selected();
+        let values = shared.work.values.borrow().clone();
+        // Every borrow is released before any signal is written.
+        let (meter, supply, found, each, solved) = {
+            let session = shared.session.borrow();
+            let mut solved = 0u64;
+            let key: Compiled = (
+                choice,
+                session.generation().0,
+                values
+                    .iter()
+                    .map(|(name, v)| (name.clone(), v.to_bits()))
+                    .collect(),
+            );
+            if self.compiled_for.borrow().as_ref() != Some(&key) {
+                *self.live.borrow_mut() = Live::build(&session, choice, &values);
+                *self.compiled_for.borrow_mut() = Some(key);
+                *self.observed_for.borrow_mut() = None;
+                self.samples
+                    .set((Reading::Unavailable, Reading::Unavailable));
+                solved += 1;
+            }
+            let mut live = self.live.borrow_mut();
+            match live.as_mut() {
+                Ok(live) => {
+                    let mut why_not = None;
+                    if self.attached.get() {
+                        match live.terminal(&session, selection.as_ref()) {
+                            Ok(observed) => {
+                                let want: Observed =
+                                    (observed, self.load_ohms.get().map(f64::to_bits));
+                                if self.observed_for.borrow().as_ref() != Some(&want) {
+                                    if let Err(why) =
+                                        live.observe(want.0.clone(), self.load_ohms.get())
+                                    {
+                                        why_not = Some(why);
+                                    }
+                                    *self.observed_for.borrow_mut() = Some(want);
+                                    let (_, supply) = self.samples.get();
+                                    self.samples.set((Reading::Unavailable, supply));
+                                    solved += 1;
+                                }
+                            }
+                            // Nothing the selection names can be observed: the meter leaves
+                            // the circuit rather than loading a terminal no one asked about.
+                            Err(why) => {
+                                if self.observed_for.borrow_mut().take().is_some() {
+                                    solved += 1;
+                                }
+                                if let Err(failed) = live.unobserve() {
+                                    why_not = Some(failed);
+                                } else {
+                                    why_not = Some(why);
+                                }
+                            }
                         }
-                        Err(why) => (why.clone(), why),
+                    } else if self.observed_for.borrow_mut().take().is_some() {
+                        if let Err(why) = live.unobserve() {
+                            why_not = Some(why);
+                        }
+                        solved += 1;
+                    }
+                    let meter = match (why_not, live.meter()) {
+                        (Some(why), _) => self.commit_meter(Err(why), live, choice),
+                        (None, None) => "not attached".to_owned(),
+                        (None, Some(read)) => self.commit_meter(read, live, choice),
                     };
-                    (answered.0, answered.1, true)
+                    let supply = self.commit_supply(live.supply_amps());
+                    self.restate(live);
+                    let each = live.findings();
+                    let found = if each.is_empty() {
+                        format!("{choice} · no finding")
+                    } else {
+                        format!("{choice} · {}", each.join(" · "))
+                    };
+                    (meter, supply, found, each, solved)
                 }
-                Err(why) => (why.clone(), why.clone(), false),
+                Err(why) => (
+                    why.clone(),
+                    why.clone(),
+                    format!("{choice} · not compiled: {why}"),
+                    Vec::new(),
+                    solved,
+                ),
             }
         };
-        if solved {
+        if solved > 0 {
             let n = w.peek(self.solves).unwrap_or(0);
-            w.set(self.solves, n.wrapping_add(1));
+            w.set(self.solves, n.wrapping_add(solved));
         }
-        w.set(self.meter, Arc::from(reading));
-        w.set(self.supply, Arc::from(current));
-        // The selected implementation's own findings, said at the terminals a builder picked: an
-        // As wired fault is found where it is, without changing the intended circuit.
-        let (found, each) = {
-            let borrowed = self.editable.borrow();
-            match borrowed.as_ref() {
-                Ok(editable) => match super::circuit::diagnose(
-                    &editable.document,
-                    choice,
-                    editable.prototype.as_ref(),
-                ) {
-                    Ok(found) if found.is_empty() => (format!("{choice} · no finding"), found),
-                    Ok(found) => (format!("{choice} · {}", found.join(" · ")), found),
-                    Err(why) => (format!("{choice} · not checked: {why}"), Vec::new()),
-                },
-                Err(why) => (why.clone(), Vec::new()),
-            }
-        };
+        w.set(self.meter, Arc::from(meter));
+        w.set(self.supply, Arc::from(supply));
         w.set(self.findings, Arc::from(found));
         w.set(self.each, Rc::new(each));
+    }
+
+    /// Commit the meter's sample and say it: the value first, where it is, and what it is of. A
+    /// reading that fails keeps the last valid one, marked stale.
+    fn commit_meter(&self, read: Result<f64, String>, live: &Live, choice: Which) -> String {
+        let (before, supply) = self.samples.get();
+        let (now, text) = match read {
+            Ok(v) => (
+                Reading::Valid(v),
+                format!(
+                    "{v:.6} V · {} · {choice} · revision {} · probe {}",
+                    live.observed().unwrap_or_default(),
+                    live.revision,
+                    match self.load_ohms.get() {
+                        Some(ohms) => format!("{ohms} Ω input resistance"),
+                        None => "ideal".to_owned(),
+                    }
+                ),
+            ),
+            Err(why) => stale(before, why, "V"),
+        };
+        self.samples.set((now, supply));
+        text
+    }
+
+    /// Commit the supply current's sample and say it.
+    fn commit_supply(&self, read: Result<f64, String>) -> String {
+        let (meter, before) = self.samples.get();
+        let (now, text) = match read {
+            Ok(a) => (Reading::Valid(a), format!("{a:.6} A")),
+            Err(why) => stale(before, why, "A"),
+        };
+        self.samples.set((meter, now));
+        text
+    }
+
+    /// Put the kept study's recipe onto the question the circuit now asks, keeping every trace.
+    /// A restatement that asks exactly the same question keeps its record, so staleness follows
+    /// the inputs, not how often a view redrew; a moved circuit leaves the earlier traces
+    /// readable and stale ([`Study::stale`]).
+    fn restate(&self, live: &Live) {
+        let mut study = self.study.borrow_mut();
+        let Some(study) = study.as_mut() else {
+            return;
+        };
+        let Ok(mut experiment) = live.recipe(self.scope.get()) else {
+            return;
+        };
+        let old = &study.recipe.experiment;
+        if old.circuit == experiment.circuit && old.fingerprint() == experiment.fingerprint() {
+            experiment.recorded = old.recorded;
+        }
+        study.recipe.experiment = experiment;
+        study.recipe.which = live.which;
     }
 
     /// Which implementation the session runs: `As drawn`, `As wired` or `As routed`.
@@ -238,11 +403,89 @@ impl Bench {
             hold.release();
         }
     }
+
+    /// Adopt a completed run that started on `held` and `circuit`: the trace is kept under the
+    /// read set it started with; it becomes the recipe's result only while the circuit it ran is
+    /// still the one in place.
+    fn adopt(
+        &self,
+        held: &Started,
+        which: Which,
+        circuit: RevisionId,
+        experiment: lince_network_instruments::Experiment,
+        results: lince_network_instruments::experiment::Results,
+    ) -> Landed {
+        let landed = match &*self.live.borrow() {
+            Ok(live) if live.read == held.read && live.circuit().id() == circuit => {
+                Landed::Current {
+                    revision: held.revision,
+                }
+            }
+            Ok(live) => Landed::Superseded {
+                ran: held.revision,
+                now: live.revision,
+            },
+            Err(_) => Landed::Superseded {
+                ran: held.revision,
+                now: held.revision,
+            },
+        };
+        let mut study = self.study.borrow_mut();
+        let study =
+            study.get_or_insert_with(|| Study::new(STUDY, Recipe::new(experiment.clone(), which)));
+        if matches!(landed, Landed::Current { .. }) {
+            study.recipe.experiment = experiment;
+            study.recipe.which = which;
+            study.recipe.experiment.record(&results);
+        }
+        study.traces.push(Trace {
+            read: held.read.clone(),
+            results,
+        });
+        landed
+    }
+}
+
+/// A failed reading as it is said: why, and the last valid value kept stale, or unavailable when
+/// there never was one. The bench's groups stand at time 0: a sample is not aged.
+fn stale(before: Reading, why: String, unit: &str) -> (Reading, String) {
+    match before {
+        Reading::Valid(last) | Reading::Stale { last, .. } => (
+            Reading::Stale {
+                last,
+                at_ns: 0,
+                age_ns: 0,
+            },
+            format!("{why} · last valid {last:.6} {unit}, stale"),
+        ),
+        Reading::Unavailable => (Reading::Unavailable, why),
+    }
+}
+
+/// A typed input resistance: a positive quantity in ohms, with its unit (`1 kΩ`).
+fn input_resistance(text: &str) -> Result<f64, String> {
+    let q = lince_ailuros_project::bench::parse_quantity(text)
+        .map_err(|e| format!("Probe load {text:?}: {e}"))?;
+    if q.unit != "Ω" {
+        return Err(format!(
+            "Probe load {text:?} is in {}, not ohms; type it as 1 kΩ",
+            q.unit
+        ));
+    }
+    if !(q.value.is_finite() && q.value > 0.) {
+        return Err(format!("Probe load {text:?} is not a positive resistance"));
+    }
+    Ok(q.value)
 }
 
 /// The experiment's controls over the session's `bench`. Nothing here solves or runs on its own:
 /// a second view of the session draws the same labels over the same signals.
 pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> NodeIdx {
+    // The view's session is the bench's: the first view mounted binds it.
+    let castle = crate::driver::ailuros_project::view_of(w, item);
+    if let Some(shared) = castle.as_ref().and_then(|c| c.shared(w)) {
+        bench.bind(w, &shared);
+    }
     let body = look::column(w, parent, look::CASTLE_GAP);
     let which = bench.which;
     let status = bench.status;
@@ -259,38 +502,52 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             instruments,
             LayoutStyle::default().w(Sizing::Fixed(90.)),
             "Probe load",
-            "1k",
+            "1 kΩ",
             32,
         );
-        let attach = bench.editable.clone();
-        look::button(w, instruments, "Attach meter", move |w| {
-            let text = look::field_text(w, load);
-            let ohms = if text.is_empty() { None } else { value(&text) };
-            if !text.is_empty() && ohms.is_none_or(|v| v <= 0.) {
-                w.set(
-                    status,
-                    Arc::from(format!("{text:?} is not a positive input resistance")),
-                );
-                return;
+        // Attaching reads the typed load: empty is an ideal meter. Submitting the load attaches
+        // the meter with it too.
+        let attach = {
+            let bench = bench.clone();
+            move |w: &mut World| {
+                let text = look::field_text(w, load);
+                let ohms = if text.trim().is_empty() {
+                    None
+                } else {
+                    match input_resistance(&text) {
+                        Ok(ohms) => Some(ohms),
+                        Err(why) => {
+                            w.set(status, Arc::from(why));
+                            return;
+                        }
+                    }
+                };
+                bench.attached.set(true);
+                bench.load_ohms.set(ohms);
+                retouch(w, which);
             }
-            if let Ok(editable) = attach.borrow_mut().as_mut() {
-                editable.load_ohms = ohms;
-            }
-            retouch(w, which);
-        });
-        let detach = bench.editable.clone();
+        };
+        let submitted = attach.clone();
+        look::button(w, instruments, "Attach meter", attach);
+        look::on_submit(w, load, move |w| submitted(w));
+        let detach = bench.clone();
         look::button(w, instruments, "Detach meter", move |w| {
-            if let Ok(editable) = detach.borrow_mut().as_mut() {
-                editable.load_ohms = None;
-            }
+            detach.attached.set(false);
             retouch(w, which);
         });
-        let scope = bench.editable.clone();
+        let scope = bench.clone();
         look::button(w, instruments, "Attach scope", move |w| {
-            if let Ok(editable) = scope.borrow_mut().as_mut() {
-                editable.scope = !editable.scope;
-            }
-            retouch(w, which);
+            let on = !scope.scope.get();
+            scope.scope.set(on);
+            w.set(
+                status,
+                Arc::from(if on {
+                    "scope attached: a run records the meter's terminal on its own ideal channel, \
+                     with no load and no second solve"
+                } else {
+                    "scope detached"
+                }),
+            );
         });
 
         let edits = look::wrap_row(w, body);
@@ -302,65 +559,42 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             "1k",
             32,
         );
-        let edited = bench.editable.clone();
+        let edited = bench.clone();
         look::on_submit(w, component, move |w| {
             let text = look::field_text(w, component);
-            let said = {
-                let mut borrowed = edited.borrow_mut();
-                match borrowed.as_mut() {
-                    Ok(editable) => match editable.set_value(&text) {
-                        Ok(()) => {
-                            let stale = editable.stale();
-                            format!(
-                                "R2 is now {text} · revision {} · {} earlier result{} stale and \
-                                 still readable",
-                                editable.document.revision(),
-                                stale.len(),
-                                if stale.len() == 1 { "" } else { "s" }
-                            )
-                        }
-                        Err(why) => why,
-                    },
-                    Err(why) => why.clone(),
-                }
-            };
-            w.set(status, Arc::from(said));
-            retouch(w, which);
+            component_value(w, item, &edited, &text);
         });
 
         let runs = look::wrap_row(w, body);
-        let checked = bench.editable.clone();
+        let described = bench.clone();
         look::button(w, runs, "Run simulation", move |w| {
-            let borrowed = checked.borrow();
-            let text = match borrowed.as_ref() {
-                Ok(editable) => describe(editable),
-                Err(why) => why.clone(),
+            let text = match &*described.live.borrow() {
+                Ok(live) => live.describe(),
+                Err(why) => format!("cannot compile · {why}"),
             };
             w.set(status, Arc::from(text));
         });
-        let planned = bench.editable.clone();
+        let planned = bench.clone();
         look::button(w, runs, "Run", move |w| {
-            let borrowed = planned.borrow();
-            let text = match borrowed
-                .as_ref()
-                .map_err(String::clone)
-                .and_then(|e| e.plan())
-            {
-                Ok((plan, experiment, _)) => format!(
-                    "planned · {} candidate{} · {} samples · {} unknowns · at most {} solver steps \
-                     · {} assertion{} · nothing has started",
-                    plan.candidates.len(),
-                    if plan.candidates.len() == 1 { "" } else { "s" },
-                    plan.samples,
-                    plan.unknowns,
-                    plan.steps,
-                    experiment.assertions.len(),
-                    if experiment.assertions.len() == 1 {
-                        ""
-                    } else {
-                        "s"
-                    }
-                ),
+            let text = match &*planned.live.borrow() {
+                Ok(live) => match live.experiment(planned.scope.get()) {
+                    Ok((plan, experiment)) => format!(
+                        "planned · {} candidate{} · {} samples · {} unknowns · at most {} solver \
+                         steps · {} probe{} · nothing has started",
+                        plan.candidates.len(),
+                        if plan.candidates.len() == 1 { "" } else { "s" },
+                        plan.samples,
+                        plan.unknowns,
+                        plan.steps,
+                        experiment.probes.len(),
+                        if experiment.probes.len() == 1 {
+                            ""
+                        } else {
+                            "s"
+                        }
+                    ),
+                    Err(why) => format!("cannot run · {why}"),
+                },
                 Err(why) => format!("cannot run · {why}"),
             };
             w.set(status, Arc::from(text));
@@ -369,14 +603,23 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
         look::button(w, runs, "Start run", move |w| {
             let generation = started.serial.get().wrapping_add(1);
             started.serial.set(generation);
-            let prepared = {
-                let borrowed = started.editable.borrow();
-                borrowed
-                    .as_ref()
-                    .map_err(String::clone)
-                    .and_then(|e| e.plan())
+            // What the run plans against is held now, so a reply that lands after an edit is
+            // filed under these inputs and never under the circuit as it stands then.
+            let prepared = match &*started.live.borrow() {
+                Ok(live) => live.experiment(started.scope.get()).map(|(_, experiment)| {
+                    (
+                        Started {
+                            read: live.read.clone(),
+                            revision: live.revision,
+                        },
+                        live.circuit().clone(),
+                        experiment,
+                        live.which,
+                    )
+                }),
+                Err(why) => Err(why.clone()),
             };
-            let (_, experiment, instrumented) = match prepared {
+            let (held, circuit, experiment, ran_on) = match prepared {
                 Ok(ready) => ready,
                 Err(why) => {
                     started.running.set(false);
@@ -390,8 +633,8 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             started.owner.set(Some(item));
             w.set(status, Arc::from("running"));
             let landing = started.clone();
-            let circuit = instrumented.circuit.clone();
             let ran = experiment.clone();
+            let id = circuit.id();
             let hold = started.hold.borrow().clone();
             crate::study_waiter::wait(
                 w,
@@ -412,28 +655,12 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
                         return;
                     }
                     landing.running.set(false);
-                    // The borrow is released before any signal is written, so nothing a label
-                    // recomputes can re-enter the experiment while it is being adopted.
                     let (said, valid) = match result {
                         Ok(results) => {
                             let digest = results.digest();
-                            let mut borrowed = landing.editable.borrow_mut();
-                            match borrowed.as_mut() {
-                                Ok(editable) => {
-                                    editable.study.recipe.experiment = experiment;
-                                    match editable.adopt(false, results) {
-                                        Ok(()) => (
-                                            format!("completed · digest {digest:016x}"),
-                                            Some(format!(
-                                                "digest {digest:016x} on revision {} · current",
-                                                editable.document.revision()
-                                            )),
-                                        ),
-                                        Err(why) => (why, None),
-                                    }
-                                }
-                                Err(why) => (why.clone(), None),
-                            }
+                            landing
+                                .adopt(&held, ran_on, id, experiment, results)
+                                .said(digest)
                         }
                         Err(why) => (format!("failed · {why}"), None),
                     };
@@ -477,42 +704,92 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     body
 }
 
-/// Nudge the implementation signal so every reading recomputes after an instrument change.
+/// Set the value of the part the selection names, through the session's guarded edit: a design
+/// edit, which takes the next draft generation and leaves every earlier trace readable and stale.
+fn component_value(w: &mut World, item: ItemId, bench: &Rc<Bench>, text: &str) {
+    let status = bench.status;
+    let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
+        return;
+    };
+    let Some(shared) = castle.shared(w) else {
+        w.set(
+            status,
+            Arc::from("open a project before setting a component value"),
+        );
+        return;
+    };
+    let part = {
+        let session = shared.session.borrow();
+        let selection = shared.selected();
+        match &*bench.live.borrow() {
+            // Only a pin, or a contact a lead is in, names a part; anything else would fall back
+            // to SENSE and edit a part nobody chose.
+            Ok(live) => selection
+                .as_ref()
+                .filter(|object| {
+                    matches!(
+                        object.key,
+                        ObjectKey::SheetPin { .. } | ObjectKey::Contact { .. }
+                    )
+                })
+                .ok_or_else(|| {
+                    "select a pin of the part, or the contact its lead is in, to set its value"
+                        .to_owned()
+                })
+                .and_then(|object| live.terminal(&session, Some(object)))
+                .and_then(|terminal| {
+                    live.reference_of(&terminal)
+                        .ok_or_else(|| "the selection names no placed part".to_owned())
+                })
+                .and_then(|part| part_value_edit(&session, &part, text).map(|edit| (part, edit))),
+            Err(why) => Err(why.clone()),
+        }
+    };
+    let (part, edit) = match part {
+        Ok(ready) => ready,
+        Err(why) => {
+            w.set(status, Arc::from(format!("Component value · {why}")));
+            return;
+        }
+    };
+    let before = shared.session.borrow().generation();
+    crate::driver::ailuros_project::apply_edit(w, &castle, &shared, "Component value", edit);
+    if shared.session.borrow().generation() == before {
+        return;
+    }
+    // A trace is stale once any source it read has moved: decided from its own read set, so it
+    // does not wait for the next solve to restate the recipe.
+    let stale = {
+        let session = shared.session.borrow();
+        let sources = session.sources();
+        bench.study.borrow().as_ref().map_or(0, |study| {
+            study
+                .traces
+                .iter()
+                .filter(|trace| {
+                    trace
+                        .read
+                        .iter()
+                        .any(|(path, digest)| sources.get(path).map(|s| &s.digest) != Some(digest))
+                })
+                .count()
+        })
+    };
+    w.set(
+        status,
+        Arc::from(format!(
+            "{part} is now {text} · revision {} · {stale} earlier result{} stale and still readable",
+            shared.session.borrow().generation().0,
+            if stale == 1 { "" } else { "s" }
+        )),
+    );
+}
+
+/// Nudge the implementation signal so the solve runs again after an instrument change.
 ///
 /// Setting a signal to its own value is a no-op, so the effect is re-run by writing the value
-/// through `set_always`: the inputs did not change, the circuit did.
+/// through `set_always`: the inputs did not change, the instruments did.
 fn retouch(w: &mut World, which: Signal<Which>) {
     let choice = w.peek(which).unwrap_or_default();
     w.set_always(which, choice);
-}
-
-/// What the selected implementation compiles to, in one line.
-fn describe(editable: &Editable) -> String {
-    let (circuit, _, unsupported) = match editable.compiled() {
-        Ok(compiled) => compiled,
-        Err(why) => return format!("cannot compile · {why}"),
-    };
-    let design = editable.document.design();
-    let blocked: Vec<String> = unsupported
-        .iter()
-        .map(|u| {
-            format!(
-                "{} is {} and blocks {}",
-                pin_text(design, u.pin),
-                u.kind,
-                u.analyses.join(", ")
-            )
-        })
-        .collect();
-    format!(
-        "{} · {} element{} · {}",
-        circuit.name,
-        circuit.elements.len(),
-        if circuit.elements.len() == 1 { "" } else { "s" },
-        if blocked.is_empty() {
-            "every model is supported".to_string()
-        } else {
-            blocked.join("; ")
-        }
-    )
 }

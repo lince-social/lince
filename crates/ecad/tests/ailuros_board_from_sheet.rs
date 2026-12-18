@@ -1,20 +1,24 @@
-//! Ailuros 11, **Add board from sheet**: the divider's sheet becomes a new two-layer board, SENSE
-//! is routed across both layers through a via, R2 is flipped and picked from the underside, and a
-//! picked pad answers to its sheet pin.
+//! Ailuros 11, the board editor's codec side of **Add board from sheet**: the divider's sheet
+//! becomes a new two-layer board (written as the project's writer writes it, `support/board.rs`),
+//! SENSE is routed across both layers through a via, R2 is flipped and picked from the underside,
+//! and a picked pad answers to its sheet pin. The writer's own refusals (a row that does not fit,
+//! a footprint that does not take the symbol, a second board) are tested where it lives, in
+//! `lince-ailuros-project`.
 //!
 //! The sheet is the reference package's `electronics/divider.kicad_sch` (J1, R1 and R2 on VIN,
 //! SENSE and RET), with the package's own board left out so the project starts without one. Every
 //! anchor and pad position below is worked out by hand from the Record's footprints: J1_Test's
 //! 1.8 mm lands at y 0, 2.54 and 5.08 mm, and R_Test's 1.2 mm lands at y 0 and -2.54 mm, laid in a
 //! row 5 mm apart across the middle of a 40 × 20 mm outline.
+#[path = "support/board.rs"]
+mod support;
+
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::board::{BoardFile, PadRef};
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::edit::{self, Change, Edit, Target};
 use lince_ecad::kicad::layout;
-use lince_ecad::kicad::new_board::{
-    BoardPlan, RouteRequest, Stack, add_board_from_sheet, board_pad, route_net,
-};
+use lince_ecad::kicad::new_board::{BoardPlan, RouteRequest, Stack, board_pad, route_net};
 use lince_ecad::kicad::sexpr::Source;
 use lince_ecad::routing::{self, View};
 use lince_ecad::{Pin, Side};
@@ -84,6 +88,14 @@ fn picked(board: &BoardFile, at: [i64; 2], side: Side) -> Option<String> {
     Some(format!("{}.{}", seen.package, seen.footprint_pad))
 }
 
+/// The starting row on a 40 × 20 mm outline: each part 5 mm after the lands of the one before,
+/// centred across the middle by its own lands.
+const ROW: [(&str, [i64; 2]); 3] = [
+    ("J1", [5_900_000, 7_460_000]),
+    ("R1", [12_400_000, 11_270_000]),
+    ("R2", [18_600_000, 11_270_000]),
+];
+
 #[test]
 fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside() {
     let files = sheet_only();
@@ -95,35 +107,32 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     assert!(BoardPlan::parse("2", "40", "20", "R1").is_err(), "no footprint named");
     let plan = BoardPlan::parse("2 layers", "40", "20", "").expect("a plan");
     assert_eq!(plan.stack, Stack::Two);
-    let tiny = BoardPlan::parse("2", "12", "20", "").expect("a plan");
-    let err = add_board_from_sheet(&files, &tiny, &mut Identities::seeded("t"))
-        .expect_err("three parts do not fit 12 mm");
-    assert!(err.starts_with("R1 does not fit the 12 × 20 mm outline"), "{err}");
-    let wrong = BoardPlan::parse("2", "40", "20", "R1=Ailuros:J1_Test").expect("a plan");
-    let err = add_board_from_sheet(&files, &wrong, &mut Identities::seeded("t"))
-        .expect_err("a three-pad footprint for a two-pin symbol");
-    assert!(err.starts_with("R1 cannot take Ailuros:J1_Test"), "{err}");
 
     // ---- added: placements and nets as worked out by hand ------------------------------------
-    let new = add_board_from_sheet(&files, &plan, &mut Identities::seeded("board"))
-        .unwrap_or_else(|why| panic!("{why}"));
-    assert_eq!(new.file, "divider.kicad_pcb");
-    assert_eq!(
-        new.placed,
-        [
-            "J1 Ailuros:J1_Test at (5.9, 7.46) mm: 1 VIN, 2 SENSE, 3 RET",
-            "R1 Ailuros:R_Test at (12.4, 11.27) mm: 1 VIN, 2 SENSE",
-            "R2 Ailuros:R_Test at (18.6, 11.27) mm: 1 SENSE, 2 RET",
-        ]
-    );
-    let mut with_board = files.clone();
-    with_board.insert(new.file.clone(), new.text.clone().into_bytes());
-    assert!(
-        add_board_from_sheet(&with_board, &plan, &mut Identities::seeded("again"))
-            .expect_err("added once")
-            .contains("already has divider.kicad_pcb")
-    );
-    let board = BoardFile::parse(&new.file, new.text.as_bytes()).expect("the codec reads it");
+    let (file, board) = support::placed(
+        &files,
+        Stack::Two.copper(),
+        plan.outline,
+        &ROW,
+        &mut Identities::seeded("board"),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(file, "divider.kicad_pcb");
+    let nets = |reference: &str| {
+        let placement = board
+            .placements()
+            .iter()
+            .find(|p| p.reference() == Some(reference))
+            .unwrap_or_else(|| panic!("{reference} is placed"));
+        placement
+            .nets
+            .iter()
+            .map(|(pad, net)| format!("{pad} {net}"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(nets("J1"), ["1 VIN", "2 SENSE", "3 RET"]);
+    assert_eq!(nets("R1"), ["1 VIN", "2 SENSE"]);
+    assert_eq!(nets("R2"), ["1 SENSE", "2 RET"]);
     assert_eq!(board.copper_layers(), ["F.Cu", "B.Cu"]);
     for (label, at) in [
         ("J1.2", [mm("5.9"), mm("10")]),
@@ -158,7 +167,7 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     let mut ids = Identities::seeded("route");
     let err = route_net(
         &board,
-        &new.file,
+        &file,
         &route("VIN", "J1.1", "R1.2", ("F.Cu", "F.Cu"), None),
         &mut ids,
     )
@@ -166,7 +175,7 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     assert_eq!(err, "R1.2 is on SENSE, not on VIN");
     let err = route_net(
         &board,
-        &new.file,
+        &file,
         &route("SENSE", "J1.2", "R1.2", ("B.Cu", "B.Cu"), None),
         &mut ids,
     )
@@ -174,7 +183,7 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     assert!(err.starts_with("R1.2 has copper on F.Cu only"), "{err}");
     let mut edits = route_net(
         &board,
-        &new.file,
+        &file,
         &route("SENSE", "J1.2", "R1.2", ("B.Cu", "F.Cu"), Some([mm("9"), mm("10")])),
         &mut ids,
     )
@@ -187,7 +196,7 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     edits.extend(
         route_net(
             &board,
-            &new.file,
+            &file,
             &route("SENSE", "R1.2", "R2.1", ("F.Cu", "F.Cu"), None),
             &mut ids,
         )
@@ -206,11 +215,11 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     let flipped = applied(
         &routed,
         &[Edit {
-            file: new.file.clone(),
+            file: file.clone(),
             target: Target::Placement {
                 uuid: r2.uuid.clone(),
             },
-            change: Change::flip(r2.at, r2.rotation_mdeg, Side::Bottom),
+            change: Change::flip(r2.at, r2.rotation_mdeg, lince_ecad::kicad::Side::Back),
         }],
     );
     assert_eq!(picked(&flipped, [mm("18.6"), mm("11.27")], Side::Top), None);
@@ -230,7 +239,7 @@ fn the_sheet_becomes_a_board_routed_across_layers_and_picked_from_its_underside(
     );
     let err = route_net(
         &flipped,
-        &new.file,
+        &file,
         &route("RET", "J1.3", "R2.2", ("F.Cu", "F.Cu"), None),
         &mut ids,
     )
@@ -260,13 +269,15 @@ fn a_four_layer_board_shows_its_cross_section() {
     );
     assert_eq!(section.iter().map(|(_, t)| t).sum::<i64>(), mm("1.6"));
     assert_eq!(Stack::Two.section().iter().map(|(_, t)| t).sum::<i64>(), mm("1.6"));
-    let new = add_board_from_sheet(
+    let plan = BoardPlan::parse("4", "40", "20", "").expect("a plan");
+    let (_, board) = support::placed(
         &sheet_only(),
-        &BoardPlan::parse("4", "40", "20", "").expect("a plan"),
+        plan.stack.copper(),
+        plan.outline,
+        &ROW,
         &mut Identities::seeded("four"),
     )
     .unwrap_or_else(|why| panic!("{why}"));
-    let board = BoardFile::parse(&new.file, new.text.as_bytes()).expect("the codec reads it");
     assert_eq!(board.copper_layers(), ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]);
     // A through-hole land reaches the inner layers; a surface land does not.
     let (_, j1) = board_pad(&board, "J1.2").expect("a pad");

@@ -1,22 +1,9 @@
-//! **Add board from sheet** (Ailuros 11): the project's sheet becomes a new `.kicad_pcb` with the
-//! stack, outline and footprints the builder selected, every pad carrying the net the sheet gives
-//! its pin.
-//!
-//! **The sheet is the authority.** Each part is one occurrence of [`ProjectSheet::parts`], placed
-//! once whatever number of units it is drawn in, with the `(path ...)` KiCad cross-probes through,
-//! so a pad answers to its sheet pin ([`crate::kicad::board::BoardFile::cross_probe`]). A pad's net
-//! is the sheet net of the pin of its number, named as [`ProjectSheet::project`] names it. A
-//! footprint other than the one the symbol names may be selected, and it is refused unless every
-//! pin of the symbol still lands on a pad of it and every pad on a pin ([`local_part`]).
-//!
-//! **Copied, not redrawn.** A library footprint is copied whole: its pads, its graphics (the
-//! fabrication outline, the courtyard reserved in 09) and its hidden properties. Only its name, its
-//! reference and value, its identity and each pad's net and identity are the board's own.
-//!
-//! **Laid out to be moved.** The parts start in one row across the middle of the outline, front
-//! side, unturned, in reference order, 5 mm apart; a row that does not fit the outline is refused
-//! with the part that overflowed. Nothing is routed: a new board is the circuit's copper still to
-//! be laid.
+//! **Add board from sheet** (Ailuros 11), the board editor's own pieces: the typed plan
+//! ([`BoardPlan::parse`]: the copper stack, the outline and any footprint other than the one a
+//! symbol names), the stack's cross-section, and the routes laid on the board after it exists. The
+//! board itself is written by the project's writer (`Session::add_board_from_sheet_with` in
+//! `lince-ailuros-project`), which places each library footprint whole through
+//! [`Change::PlaceLibraryFootprint`] in a row [`ROW_GAP`] apart, at most [`MAX_OUTLINE`] a side.
 //!
 //! [`Stack::section`] is the cross-section the board view shows: each copper layer and the
 //! dielectric between, from the front face down, as a standard 1.6 mm build.
@@ -31,13 +18,10 @@ use std::collections::BTreeMap;
 
 use crate::kicad::board::{BoardFile, Placement};
 use crate::kicad::edit::{Change, Edit, Target};
-use crate::kicad::circuit::ProjectSheet;
-use crate::kicad::component::{local_footprint, local_part};
 use crate::kicad::footprint::Pad;
 use crate::kicad::layout;
-use crate::kicad::sexpr::{Atom, Node, write};
-use crate::kicad::{BOARD_VERSION, GENERATOR, Identities, mm_to_nm, nm_to_mm};
-use crate::{MAX_COORD, Point, Result};
+use crate::kicad::{Identities, mm_to_nm, nm_to_mm};
+use crate::{Point, Result};
 
 /// The gap between two parts of the first row, and between the row and the outline, nm.
 pub const ROW_GAP: i64 = 5_000_000;
@@ -90,23 +74,6 @@ impl Stack {
             ],
         }
     }
-
-    /// KiCad's layer table: the copper of this stack and the technical layers a footprint uses,
-    /// by KiCad 10's own numbers.
-    fn layers(self) -> String {
-        let copper = match self {
-            Self::Two => r#"(0 "F.Cu" signal) (2 "B.Cu" signal)"#,
-            Self::Four => {
-                r#"(0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal)"#
-            }
-        };
-        format!(
-            "  (layers\n    {copper}\n    (1 \"F.Mask\" user) (3 \"B.Mask\" user) (13 \"F.Paste\" user) \
-             (15 \"B.Paste\" user)\n    (5 \"F.SilkS\" user) (7 \"B.SilkS\" user) (25 \"Edge.Cuts\" \
-             user)\n    (31 \"F.CrtYd\" user) (29 \"B.CrtYd\" user) (35 \"F.Fab\" user) (33 \"B.Fab\" \
-             user))\n"
-        )
-    }
 }
 
 /// What the builder selected for a new board.
@@ -155,207 +122,6 @@ impl BoardPlan {
             footprints: chosen,
         })
     }
-}
-
-/// A new board, not yet written to the project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NewBoard {
-    /// Its file in the KiCad project: the root sheet's stem with `.kicad_pcb`, so KiCad opens it
-    /// with the project.
-    pub file: String,
-    pub text: String,
-    /// One line per placed part: reference, footprint, anchor and its pads' nets.
-    pub placed: Vec<String>,
-}
-
-/// The sheet of `files` (the KiCad project's own files, by name) as a new board, following
-/// `plan`. Refused when the project already has that board, when a part cannot be placed by its
-/// footprint, or when the parts do not fit the outline. The text is read back by the board codec
-/// and the layout reader before it is returned.
-pub fn add_board_from_sheet(
-    files: &BTreeMap<String, Vec<u8>>,
-    plan: &BoardPlan,
-    ids: &mut Identities,
-) -> Result<NewBoard> {
-    let sheet = ProjectSheet::read(files)?;
-    let stem = sheet
-        .root()
-        .strip_suffix(".kicad_sch")
-        .ok_or("the root sheet is not a .kicad_sch")?
-        .to_owned();
-    let file = format!("{stem}.kicad_pcb");
-    if files.contains_key(&file) {
-        return Err(format!(
-            "the project already has {file}; a board is added once and then edited"
-        ));
-    }
-    let parts = sheet.parts()?;
-    if let Some(unknown) = plan
-        .footprints
-        .keys()
-        .find(|r| !parts.iter().any(|p| &p.reference == *r))
-    {
-        return Err(format!("the sheet has no part {unknown} to give a footprint"));
-    }
-    // The net of every sheet terminal, named as the projection names it.
-    let projection = sheet.project(files, 1)?;
-    // Every symbol pin of a terminal takes its net, so a pad landed through a stacked pin
-    // carries the net of the function it joins.
-    let mut net_of = BTreeMap::new();
-    for net in projection.document.design().nets.values() {
-        for pin in &net.pins {
-            net_of.insert(*pin, net.name.clone());
-        }
-    }
-    let nets: BTreeMap<_, String> = projection
-        .pins
-        .iter()
-        .filter_map(|(sheet_pin, pin)| Some((sheet_pin.clone(), net_of.get(pin)?.clone())))
-        .collect();
-
-    let [width, height] = plan.outline;
-    let mut text = format!(
-        "(kicad_pcb (version {BOARD_VERSION}) (generator \"{GENERATOR}\")\n  (general (thickness \
-         1.6)) (paper \"A4\")\n{}  (setup (pad_to_mask_clearance 0))\n  (gr_rect (start 0 0) (end \
-         {} {}) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \
-         \"{}\"))\n",
-        plan.stack.layers(),
-        nm_to_mm(width),
-        nm_to_mm(height),
-        ids.next()
-    );
-    let mut placed = Vec::new();
-    let mut cursor = ROW_GAP;
-    for part in &parts {
-        let footprint = plan
-            .footprints
-            .get(&part.reference)
-            .unwrap_or(&part.footprint);
-        // Every pin lands on a pad of the chosen footprint and every pad on a pin.
-        local_part(files, &part.symbol, footprint)
-            .map_err(|why| format!("{} cannot take {footprint}: {why}", part.reference))?;
-        let (from, library) = local_footprint(files, footprint)
-            .map_err(|why| format!("{}: {why}", part.reference))?;
-        let pads = &library.footprint().pads;
-        let [lo, hi] = extent(pads).ok_or_else(|| format!("{from} has no pads"))?;
-        let at = [cursor - lo[0], height / 2 - (lo[1] + hi[1]) / 2];
-        if at[0] + hi[0] > width - ROW_GAP || at[1] + lo[1] < 0 || at[1] + hi[1] > height {
-            return Err(format!(
-                "{} does not fit the {} × {} mm outline after the parts before it; widen the \
-                 outline",
-                part.reference,
-                nm_to_mm(width),
-                nm_to_mm(height)
-            ));
-        }
-        cursor = at[0] + hi[0] + ROW_GAP;
-        let mut pad_nets = Vec::new();
-        let mut items = vec![
-            Node::Atom(Atom::symbol("footprint")),
-            Node::Atom(Atom::string(footprint.clone())),
-            Node::list("layer", vec![Node::Atom(Atom::string("F.Cu"))]),
-            Node::list("uuid", vec![Node::Atom(Atom::string(ids.next()))]),
-            Node::list(
-                "at",
-                vec![
-                    Node::Atom(Atom::number(nm_to_mm(at[0]))),
-                    Node::Atom(Atom::number(nm_to_mm(at[1]))),
-                ],
-            ),
-        ];
-        for (key, value, layer) in [
-            ("Reference", part.reference.as_str(), "F.SilkS"),
-            ("Value", footprint_name(footprint), "F.Fab"),
-        ] {
-            items.push(Node::list(
-                "property",
-                vec![
-                    Node::Atom(Atom::string(key)),
-                    Node::Atom(Atom::string(value)),
-                    Node::list(
-                        "at",
-                        vec![
-                            Node::Atom(Atom::number("0")),
-                            Node::Atom(Atom::number("0")),
-                            Node::Atom(Atom::number("0")),
-                        ],
-                    ),
-                    Node::list("layer", vec![Node::Atom(Atom::string(layer))]),
-                ],
-            ));
-        }
-        items.push(Node::list(
-            "path",
-            vec![Node::Atom(Atom::string(part.path.clone()))],
-        ));
-        let library_root = library.source().root();
-        for item in library_root.items().iter().skip(2) {
-            match item.head() {
-                Some("version" | "generator" | "generator_version" | "uuid" | "layer" | "at") => {}
-                Some("property") if matches!(item.text(1), Some("Reference" | "Value")) => {}
-                Some("pad") => {
-                    let number = item.text(1).unwrap_or_default().to_owned();
-                    let Node::List(fields) = item else { continue };
-                    let mut fields: Vec<Node> = fields
-                        .iter()
-                        .filter(|f| !matches!(f.head(), Some("uuid" | "net")))
-                        .cloned()
-                        .collect();
-                    if let Some(name) = part.pins.get(&number).and_then(|pin| nets.get(pin)) {
-                        fields.push(Node::list("net", vec![Node::Atom(Atom::string(name))]));
-                        pad_nets.push(format!("{number} {name}"));
-                    }
-                    fields.push(Node::list("uuid", vec![Node::Atom(Atom::string(ids.next()))]));
-                    items.push(Node::List(fields));
-                }
-                _ => items.push(item.clone()),
-            }
-        }
-        text.push_str("  ");
-        text.push_str(&write(&Node::List(items)));
-        text.push('\n');
-        placed.push(format!(
-            "{} {footprint} at ({}, {}) mm: {}",
-            part.reference,
-            nm_to_mm(at[0]),
-            nm_to_mm(at[1]),
-            pad_nets.join(", ")
-        ));
-    }
-    text.push_str(")\n");
-
-    // Read back by the board codec and the layout reader every later edit goes through.
-    let board = BoardFile::parse(&file, text.as_bytes())?;
-    layout::design(&board)?;
-    Ok(NewBoard { file, text, placed })
-}
-
-/// The lands' bounding box in footprint coordinates, `[min, max]`.
-fn extent(pads: &[Pad]) -> Option<[Point; 2]> {
-    let mut out: Option<[Point; 2]> = None;
-    for pad in pads {
-        let reach = pad.size[0].max(pad.size[1]) / 2;
-        let [lo, hi] = [
-            [pad.at[0] - reach, pad.at[1] - reach],
-            [pad.at[0] + reach, pad.at[1] + reach],
-        ];
-        if lo.iter().chain(&hi).any(|v| v.abs() > MAX_COORD / 4) {
-            return None;
-        }
-        out = Some(match out {
-            None => [lo, hi],
-            Some([a, b]) => [
-                [a[0].min(lo[0]), a[1].min(lo[1])],
-                [b[0].max(hi[0]), b[1].max(hi[1])],
-            ],
-        });
-    }
-    out
-}
-
-/// `Name` of `Nickname:Name`.
-fn footprint_name(lib_id: &str) -> &str {
-    lib_id.split_once(':').map_or(lib_id, |(_, name)| name)
 }
 
 /// The largest track a route takes, nm (5 mm), and the narrowest (0.1 mm).

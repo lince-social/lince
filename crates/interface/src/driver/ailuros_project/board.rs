@@ -4,11 +4,13 @@
 //!
 //! `Add board from sheet` takes the selected `Stack` (2 or 4 copper layers), the `Outline width`
 //! and `Outline height` in millimetres and any `Footprints` other than the ones the symbols name
-//! (`R1=Ailuros:R_Other`), and writes `electronics/<project>.kicad_pcb` as one guarded journal edit
-//! ([`lince_ecad::kicad::new_board`]): every part of the sheet placed once, every pad on the net
-//! of its sheet pin, read back by the board codec before it is published. It waits on the
-//! project's dependency review: while the review blocks the Custom phase, nothing is written and
-//! each blocked item is named ([`add_board`]).
+//! (`R1=Ailuros:R_Other`), and proposes `electronics/<project>.kicad_pcb` through the project's
+//! own writer: every part of the sheet placed once with its library footprint copied whole, every
+//! pad on the net of its sheet pin, read back by the board codec. The proposal is the project's
+//! one Board proposal, written as one guarded edit by `Accept board proposal`; `Board footprints`
+//! then lists each placement with its footprint, anchor and pad nets, read from the applied board.
+//! It waits on the project's dependency review: while the review blocks the Custom phase, nothing
+//! is proposed and each blocked item is named ([`add_board`]).
 //!
 //! `Route net` lays one net from pad to pad: a track on the `First layer`, a through via at `Via
 //! X`, `Via Y` when the route changes layer, and a track on the `Last layer`. A pad that is not on
@@ -18,6 +20,16 @@
 //! board outline is refused. Every track start on one of the part's pads moves with it, keeping
 //! its identity, so a net routed to the part stays joined; the far end of each track stays, and
 //! `Board` says whether each net is still joined.
+//!
+//! `Remove via` removes the via whose land covers `Via X`, `Via Y`, and `Add track` lays one track
+//! from `Track from X`, `Track from Y` to `Track to X`, `Track to Y` on the `First layer`, named
+//! `Net`, `Track width` wide: the two edits a builder breaks and bridges copper with, each one
+//! guarded edit the project's Undo reverts. `Copper check` compares the copper with the sheet by
+//! terminal identity and copper contact alone ([`copper_text`]): a net name written on a track
+//! decides nothing, so a missing via is an open that names the pieces each pad lands on
+//! (`J1.2 | R1.2, R2.1`), and a track named SENSE touching RET is a short whatever it is called.
+//! `Board bindings` follows each hardware binding to the pad its sheet pin answers to, and says
+//! whether the layout fields it stored still name that pad ([`bindings_text`]).
 //!
 //! The `Board drawing` shows the board twice: on the left as seen from the front, on the right as
 //! seen from the back, mirrored as a person turning the board over sees it. A pad drawn filled is on
@@ -45,22 +57,22 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_ailuros_project::bindings::Bindings;
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
-use lince_ailuros_project::session::{Edit, Session};
+use lince_ailuros_project::session::{BoardPlan, Edit, Preview, Session};
 use lince_content::image::ImageFit;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
 use lince_controls::look;
-use lince_ecad::kicad::board::{BoardFile, PadRef};
+use lince_ecad::kicad::board::{BoardFile, DiscrepancyKind, PadRef};
+use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::local_terminal;
 use lince_ecad::kicad::edit::{self as kicad_edit, Change, Target};
 use lince_ecad::kicad::layout;
 use lince_ecad::kicad::sheet::PinId;
-use lince_ecad::kicad::new_board::{
-    BoardPlan, RouteRequest, Stack, add_board_from_sheet, route_net,
-};
+use lince_ecad::kicad::new_board::{MAX_TRACK, MIN_TRACK, RouteRequest, Stack, route_net};
 use lince_ecad::kicad::frame;
 use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm};
 use lince_ecad::routing::{self, View};
@@ -258,16 +270,14 @@ pub(super) fn pick_pad(
     Ok(Some((uuid, seen.footprint_pad, seen.package)))
 }
 
-/// What `Add board from sheet` writes for the typed `Stack`, `Outline width`, `Outline height`
-/// and `Footprints`: the new `electronics/<project>.kicad_pcb` as one edit, and the line that
-/// names it. Refused while the project's dependency review blocks the Custom phase (11, "After
-/// 09–10 and the Custom dependency review"), naming each blocked item, and refused by the board
-/// writer when the project already has a board or a part has no footprint.
-pub(super) fn add_board(
-    session: &Session,
-    typed: &[String; 4],
-    ids: &mut Identities,
-) -> Result<(Edit, String), String> {
+/// The proposal `Add board from sheet` makes from the typed `Stack`, `Outline width`, `Outline
+/// height` and `Footprints`: the project's own writer
+/// ([`Session::add_board_from_sheet_with`]), which places every library footprint whole through
+/// the codec, each pad on its sheet net, in a row across the outline. Nothing is written until the
+/// proposal is accepted. Refused while the project's dependency review blocks the Custom phase
+/// (11, "After 09–10 and the Custom dependency review"), naming each blocked item, and refused by
+/// the writer when the revision already carries a board or a part has no footprint.
+pub(super) fn add_board(session: &Session, typed: &[String; 4]) -> Result<Preview, String> {
     if let Err(blocked) = session
         .verified_review()
         .adoptable(lince_ailuros_project::dependencies::Phase::Custom)
@@ -278,16 +288,42 @@ pub(super) fn add_board(
             each.join("; ")
         ));
     }
-    let files = super::circuit::kicad_files(session);
-    let plan = BoardPlan::parse(&typed[0], &typed[1], &typed[2], &typed[3])?;
-    let new = add_board_from_sheet(&files, &plan, ids)?;
-    Ok((
-        Edit::Source {
-            path: format!("{ELECTRONICS}{}", new.file),
-            bytes: new.text.into_bytes(),
-        },
-        format!("Add board from sheet: {}", new.placed.join("; ")),
-    ))
+    let plan = BoardPlan::typed(&typed[0], &typed[1], &typed[2], &typed[3])
+        .map_err(|e| super::refusal("Add board from sheet", &e))?;
+    session
+        .add_board_from_sheet_with(&plan)
+        .map_err(|e| super::refusal("Add board from sheet", &e))
+}
+
+/// Each placement of the applied board on one line: its reference, the footprint it carries, its
+/// anchor and every pad's net, read from the board file itself (`J1 Ailuros:J1_Test at (5.9,
+/// 7.46) mm: 1 VIN, 2 SENSE, 3 RET`).
+pub(super) fn placed_text(board: &BoardFile) -> String {
+    let mut lines: Vec<String> = board
+        .placements()
+        .iter()
+        .map(|p| {
+            let nets: Vec<String> = p
+                .nets
+                .iter()
+                .map(|(pad, net)| format!("{pad} {net}"))
+                .collect();
+            format!(
+                "{} {} at ({}, {}) mm: {}",
+                p.reference().unwrap_or("?"),
+                p.lib_id,
+                nm_to_mm(p.at[0]),
+                nm_to_mm(p.at[1]),
+                if nets.is_empty() {
+                    "no net".to_owned()
+                } else {
+                    nets.join(", ")
+                }
+            )
+        })
+        .collect();
+    lines.sort();
+    lines.join("; ")
 }
 
 /// The sheet pin `pad` of `board` answers to, through its placement's path, with the name a
@@ -417,10 +453,22 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let t = [stack, width, height, footprints].map(|f| look::field_text(w, f));
-            let made = add_board(&shared.session.borrow(), &t, &mut Identities::fresh());
+            let made = add_board(&shared.session.borrow(), &t);
             match made {
                 Err(why) => v.say(w, format!("No board was added: {why}")),
-                Ok((edit, what)) => super::apply_edit(w, &v, &shared, &what, edit),
+                Ok(preview) => {
+                    let summary = format!(
+                        "Board proposal · {} target(s) · {} finding(s) · {} conflict(s). Nothing \
+                         is written until Accept board proposal; Board footprints then lists \
+                         what was placed.",
+                        preview.targets.len(),
+                        preview.findings.len(),
+                        preview.conflicts.len()
+                    );
+                    *shared.work.board.borrow_mut() = Some(preview);
+                    shared.changed(w);
+                    v.say(w, summary);
+                }
             }
         });
     }
@@ -520,6 +568,20 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     {
         let v = view.clone();
+        look::status(w, section, "Board footprints", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                Some(Ok((_, _, board))) => placed_text(&board),
+                Some(Err(why)) => format!("the board cannot be read: {why}"),
+                None => "no board yet".to_owned(),
+            })
+        });
+    }
+    {
+        let v = view.clone();
         look::status(w, section, "Board frame", move |w| {
             let Some(shared) = v.shared(w) else {
                 return Arc::from("no project opened");
@@ -528,6 +590,44 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(match board_of(&shared) {
                 Some(Ok((_, _, board))) => frame_text(&board),
                 _ => "no board yet".to_owned(),
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Copper check", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                None => "no board yet".to_owned(),
+                Some(Err(why)) => format!("the board cannot be read: {why}"),
+                Some(Ok((_, _, board))) => match super::circuit::sheet(&shared.session.borrow()) {
+                    Ok(sheet) => copper_text(&sheet, &board),
+                    Err(why) => format!("no sheet to compare with: {why}"),
+                },
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Board bindings", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                None => "no board yet".to_owned(),
+                Some(Err(why)) => format!("the board cannot be read: {why}"),
+                Some(Ok((_, name, board))) => {
+                    match lince_ailuros_project::bindings::of_project(
+                        shared.session.borrow().sources(),
+                    ) {
+                        Ok(bindings) => bindings_text(&bindings, &name, &board),
+                        Err(why) => format!("the bindings cannot be read: {why}"),
+                    }
+                }
             })
         });
     }
@@ -574,6 +674,83 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     &shared,
                     &format!("Route {} from {} to {}", t[0].trim(), t[1].trim(), t[2].trim()),
                     Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+                ),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Remove via", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let t = [via_x, via_y].map(|f| look::field_text(w, f));
+            let removed = the_board(&shared).and_then(|(_, name, board)| {
+                let at = [length("via x", &t[0])?, length("via y", &t[1])?];
+                remove_via(&board, &name, at)
+            });
+            match removed {
+                Err(why) => v.say(w, format!("No via removed: {why}")),
+                Ok((edit, which)) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!("Remove {which}"),
+                    Edit::Sheet(edit),
+                ),
+            }
+        });
+    }
+
+    // Lay one free track: the bridge a builder draws, or a repair.
+    let row = look::wrap_row(w, section);
+    let ends = [
+        field(w, row, "Track from X", "", 50.),
+        field(w, row, "Track from Y", "", 50.),
+        field(w, row, "Track to X", "", 50.),
+        field(w, row, "Track to Y", "", 50.),
+    ];
+    {
+        let v = view.clone();
+        look::button(w, row, "Add track", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let t = ends.map(|f| look::field_text(w, f));
+            let [named, layer, wide] = [net, first, track].map(|f| look::field_text(w, f));
+            let laid = the_board(&shared).and_then(|(_, name, board)| {
+                let ends = [
+                    [length("track from x", &t[0])?, length("track from y", &t[1])?],
+                    [length("track to x", &t[2])?, length("track to y", &t[3])?],
+                ];
+                let width = length("track width", &wide)?;
+                let edit = add_track(
+                    &board,
+                    &name,
+                    ends,
+                    layer.trim(),
+                    &named,
+                    width,
+                    &mut Identities::fresh(),
+                )?;
+                Ok((edit, ends))
+            });
+            match laid {
+                Err(why) => v.say(w, format!("No track added: {why}")),
+                Ok((edit, [a, b])) => super::apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    &format!(
+                        "Add a {} track on {} from ({}, {}) to ({}, {}) mm",
+                        named.trim(),
+                        layer.trim(),
+                        nm_to_mm(a[0]),
+                        nm_to_mm(a[1]),
+                        nm_to_mm(b[0]),
+                        nm_to_mm(b[1])
+                    ),
+                    Edit::Sheet(edit),
                 ),
             }
         });
@@ -650,27 +827,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let reference = look::field_text(w, part).trim().to_owned();
-            let flip = the_board(&shared).and_then(|(_, name, board)| {
-                let placement = board
-                    .placements()
-                    .iter()
-                    .find(|p| p.reference() == Some(reference.as_str()))
-                    .ok_or_else(|| format!("the board has no part {reference:?}"))?;
-                let onto = match placement.side {
-                    Placed::Front => Placed::Back,
-                    Placed::Back => Placed::Front,
-                };
-                Ok((
-                    onto,
-                    kicad_edit::Edit {
-                        file: name,
-                        target: Target::Placement {
-                            uuid: placement.uuid.clone(),
-                        },
-                        change: Change::flip(placement.at, placement.rotation_mdeg, onto),
-                    },
-                ))
-            });
+            let flip = the_board(&shared)
+                .and_then(|(_, name, board)| flip_part(&board, &name, &reference));
             match flip {
                 Err(why) => v.say(w, format!("Not flipped: {why}")),
                 Ok((onto, edit)) => super::apply_edit(
@@ -752,6 +910,263 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Open 05 beside the board", move |w| {
             super::assembly::open_beside_board(w, &v);
         });
+    }
+}
+
+/// The edit that turns part `reference` of `board` (the KiCad file `name`) over onto the other
+/// face through the KiCad writer's own flip, and the face it lands on.
+pub(super) fn flip_part(
+    board: &BoardFile,
+    name: &str,
+    reference: &str,
+) -> Result<(Placed, kicad_edit::Edit), String> {
+    let placement = board
+        .placements()
+        .iter()
+        .find(|p| p.reference() == Some(reference))
+        .ok_or_else(|| format!("the board has no part {reference:?}"))?;
+    let onto = match placement.side {
+        Placed::Front => Placed::Back,
+        Placed::Back => Placed::Front,
+    };
+    Ok((
+        onto,
+        kicad_edit::Edit {
+            file: name.to_owned(),
+            target: Target::Placement {
+                uuid: placement.uuid.clone(),
+            },
+            change: Change::flip(placement.at, placement.rotation_mdeg, onto),
+        },
+    ))
+}
+
+/// The edit that removes the via whose land covers `at` on `board` (the KiCad file `name`), and
+/// the via it removes in words (`the SENSE via at (16, 7.54) mm`). Refused when no via covers
+/// `at`.
+pub(super) fn remove_via(
+    board: &BoardFile,
+    name: &str,
+    at: Point,
+) -> Result<(kicad_edit::Edit, String), String> {
+    let covers = |centre: Point, size: i64| {
+        let (dx, dy) = (
+            i128::from(centre[0]) - i128::from(at[0]),
+            i128::from(centre[1]) - i128::from(at[1]),
+        );
+        let r = i128::from(size) / 2;
+        dx * dx + dy * dy <= r * r
+    };
+    let via = board
+        .vias()
+        .iter()
+        .find(|v| covers(v.at, v.size))
+        .ok_or_else(|| {
+            format!(
+                "no via at ({}, {}) mm",
+                nm_to_mm(at[0]),
+                nm_to_mm(at[1])
+            )
+        })?;
+    Ok((
+        kicad_edit::Edit {
+            file: name.to_owned(),
+            target: Target::Via {
+                uuid: via.uuid.clone(),
+            },
+            change: Change::RemoveVia,
+        },
+        format!(
+            "the {} via at ({}, {}) mm",
+            via.net.as_deref().unwrap_or("unnamed"),
+            nm_to_mm(via.at[0]),
+            nm_to_mm(via.at[1])
+        ),
+    ))
+}
+
+/// The edit that lays one track on `board` (the KiCad file `name`) between its two `ends` on
+/// `layer`, written with the net name `net` (none when empty) and `width` nm wide. The name is
+/// what the file says, not what the copper joins: a track named SENSE laid onto RET is still a
+/// short in [`copper_text`]. Refused when its ends are one point or off the outline, its layer is
+/// not copper of this board, or its width is out of range.
+pub(super) fn add_track(
+    board: &BoardFile,
+    name: &str,
+    ends: [Point; 2],
+    layer: &str,
+    net: &str,
+    width: i64,
+    ids: &mut Identities,
+) -> Result<kicad_edit::Edit, String> {
+    let [start, end] = ends;
+    if start == end {
+        return Err("a track has two different ends".to_owned());
+    }
+    if !(MIN_TRACK..=MAX_TRACK).contains(&width) {
+        return Err(format!(
+            "a track is {} to {} mm wide",
+            nm_to_mm(MIN_TRACK),
+            nm_to_mm(MAX_TRACK)
+        ));
+    }
+    let copper = board.copper_layers();
+    if !copper.iter().any(|c| c == layer) {
+        return Err(format!(
+            "{layer} is not a copper layer of this board; its stack is {}",
+            copper.join(", ")
+        ));
+    }
+    let outline = layout::design(board)?.design.board;
+    for p in [start, end] {
+        if (0..2).any(|k| p[k] < outline.min[k] || p[k] > outline.max[k]) {
+            return Err(format!(
+                "({}, {}) mm is off the board outline",
+                nm_to_mm(p[0]),
+                nm_to_mm(p[1])
+            ));
+        }
+    }
+    let net = net.trim();
+    Ok(kicad_edit::Edit {
+        file: name.to_owned(),
+        target: Target::Root,
+        change: Change::AddSegment {
+            start,
+            end,
+            width,
+            layer: layer.to_owned(),
+            net: (!net.is_empty()).then(|| net.to_owned()),
+            uuid: ids.next(),
+        },
+    })
+}
+
+/// `pads` by the name a builder reads them by (`J1.2`), sorted and joined.
+fn pad_labels<'a>(board: &BoardFile, pads: impl IntoIterator<Item = &'a PadRef>) -> String {
+    let mut labels: Vec<String> = pads
+        .into_iter()
+        .map(|pad| {
+            let reference = board
+                .placement(&pad.footprint)
+                .and_then(|p| p.reference())
+                .unwrap_or("?");
+            format!("{reference}.{}", pad.pad)
+        })
+        .collect();
+    labels.sort();
+    labels.join(", ")
+}
+
+/// The board's copper against the sheet ([`BoardFile::compare_checked`]): every pad found by its
+/// sheet terminal's identity, every group found from what the copper touches, so no net name
+/// written on a track or a pad decides anything. Each open names the pieces of copper its pads
+/// land on (`J1.2 | R1.2, R2.1`); each short the pads one piece joins across sheet nets. With no
+/// difference, the groups the copper forms.
+pub(super) fn copper_text(sheet: &ProjectSheet, board: &BoardFile) -> String {
+    let checked = (|| -> Result<_, String> {
+        Ok((board.compare_checked(sheet.graph())?, board.islands()?))
+    })();
+    let (found, islands) = match checked {
+        Ok(both) => both,
+        Err(why) => return format!("its copper cannot be read: {why}"),
+    };
+    if found.is_empty() {
+        let mut groups: Vec<String> = islands
+            .iter()
+            .filter(|i| !i.pads.is_empty())
+            .map(|i| pad_labels(board, &i.pads))
+            .collect();
+        groups.sort();
+        return format!(
+            "agrees with the sheet · the copper forms {} group(s): {}",
+            groups.len(),
+            groups.join(" · ")
+        );
+    }
+    let lines: Vec<String> = found
+        .iter()
+        .map(|d| match d.kind {
+            DiscrepancyKind::Short => format!(
+                "short: {} share one piece of copper across sheet nets {}",
+                pad_labels(board, &d.pads),
+                d.nets.join(", ")
+            ),
+            DiscrepancyKind::Open => {
+                let mut pieces: Vec<String> = islands
+                    .iter()
+                    .filter(|i| d.pads.iter().any(|p| i.pads.contains(p)))
+                    .map(|i| pad_labels(board, i.pads.iter().filter(|p| d.pads.contains(*p))))
+                    .collect();
+                pieces.sort();
+                format!(
+                    "open: sheet net {} lands on {} pieces of copper: {}",
+                    d.nets.join(", "),
+                    pieces.len(),
+                    pieces.join(" | ")
+                )
+            }
+            DiscrepancyKind::Unrouted => format!(
+                "unrouted: {} on sheet net {} reach no copper beyond their pads",
+                pad_labels(board, &d.pads),
+                d.nets.join(", ")
+            ),
+        })
+        .collect();
+    format!("{} difference(s) from the sheet · {}", lines.len(), lines.join(" · "))
+}
+
+/// Where each hardware binding lands on `board` (the KiCad file `name`), found from its sheet
+/// terminal (symbol UUID and pin) alone, and whether the layout fields it stored still name that
+/// pad (`head-test.sense → J1.2 on the front · stored pad agrees`). A stored footprint or pad this
+/// board no longer carries is named, not silently followed.
+pub(super) fn bindings_text(bindings: &Bindings, name: &str, board: &BoardFile) -> String {
+    let mut lines = Vec::new();
+    for b in bindings.records() {
+        let port = format!("{}.{}", b.occurrence, b.port);
+        let (Some(symbol), Some(pin)) = (&b.symbol_uuid, &b.pin) else {
+            lines.push(format!("{port} → no sheet pin yet"));
+            continue;
+        };
+        let found = board
+            .cross_probe_pin(&PinId::root(symbol, pin))
+            .and_then(|pad| Some((board.placement(&pad.footprint)?, pad)));
+        let Some((placement, pad)) = found else {
+            lines.push(format!("{port} → pin {pin} of symbol {symbol} has no pad on {name}"));
+            continue;
+        };
+        let pad_uuid = placement
+            .footprint
+            .pad(&pad.pad)
+            .and_then(|p| p.uuid.as_deref());
+        let stored = if !b.has_layout() {
+            "no layout stored yet".to_owned()
+        } else if b.board.as_deref() != Some(name) {
+            format!(
+                "stored for {}, not this board",
+                b.board.as_deref().unwrap_or("no board")
+            )
+        } else if b.footprint_uuid.as_deref() != Some(placement.uuid.as_str()) {
+            format!(
+                "its stored footprint {} is not this placement: rebind it",
+                b.footprint_uuid.as_deref().unwrap_or("none")
+            )
+        } else if pad_uuid.is_some_and(|u| b.pad_uuids.iter().any(|s| s == u)) {
+            "stored pad agrees".to_owned()
+        } else {
+            "its stored pads are not this pad: rebind it".to_owned()
+        };
+        lines.push(format!(
+            "{port} → {}.{} on the {} · {stored}",
+            placement.reference().unwrap_or("?"),
+            pad.pad,
+            placed(placement.side)
+        ));
+    }
+    if lines.is_empty() {
+        "no binding".to_owned()
+    } else {
+        lines.join(" · ")
     }
 }
 
@@ -911,156 +1326,21 @@ mod tests {
         files
     }
 
-    /// The board view's words on a new two-layer divider board, worked out by hand: J1, R1 and R2
-    /// in a row on the front, nothing joined; then a pick on the back finds nothing until R2 is
-    /// flipped, and finds R2.1 once it is.
-    #[test]
-    fn the_board_view_states_faces_nets_and_section_and_picks_either_face() {
-        let plan = BoardPlan::parse("2", "40", "20", "").expect("a plan");
-        let new = add_board_from_sheet(&sheet_only(), &plan, &mut Identities::seeded("view"))
-            .expect("a board");
-        let board = BoardFile::parse(&new.file, new.text.as_bytes()).expect("parsed");
-        assert_eq!(
-            board_text(&new.file, &board),
-            "divider.kicad_pcb · 2 copper layers (F.Cu, B.Cu) · J1 front at (5.9, 7.46) mm, \
-             R1 front at (12.4, 11.27) mm, R2 front at (18.6, 11.27) mm · nets: RET open in 2 \
-             pieces, SENSE open in 3 pieces, VIN open in 2 pieces"
-        );
-        assert_eq!(
-            section_text(&board),
-            "F.Cu 0.035 mm: no tracks · core 1.53 mm · B.Cu 0.035 mm: no tracks"
-        );
-        // The frame 05 and 19 share: the typed 40 × 20 mm rectangle, J1's three plated holes and
-        // the three placements as written, all on the front at 0°.
-        assert_eq!(
-            frame_text(&board),
-            "outline 40 × 20 mm over 4 point(s), no cutout · 3 hole(s): 3 plated pad hole(s), 0 \
-             unplated, 0 via(s) · 3 placement(s): J1 front 0°, R1 front 0°, R2 front 0°"
-        );
-        let at = [mm_to_nm("18.6", "x").expect("x"), mm_to_nm("11.27", "y").expect("y")];
-        assert_eq!(pick_pad(&board, at, Side::Bottom), Ok(None));
-        let Ok(Some((uuid, pad, reference))) = pick_pad(&board, at, Side::Top) else {
-            panic!("R2.1 is on the front");
-        };
-        assert_eq!((pad.as_str(), reference.as_str()), ("1", "R2"));
-
-        let r2 = board.placement(&uuid).expect("R2");
-        let mut files = BTreeMap::from([(
-            new.file.clone(),
-            lince_ecad::kicad::sexpr::Source::parse(&new.file, board.bytes()).expect("source"),
-        )]);
-        let staged = kicad_edit::apply(
-            &mut files,
-            &[kicad_edit::Edit {
-                file: new.file.clone(),
-                target: Target::Placement { uuid: uuid.clone() },
-                change: Change::flip(r2.at, r2.rotation_mdeg, Placed::Back),
-            }],
-        )
-        .expect("flipped");
-        let flipped = BoardFile::parse(&new.file, &staged.bytes[&new.file]).expect("parsed");
-        assert!(board_text(&new.file, &flipped).contains("R2 back at (18.6, 11.27) mm"));
-        assert_eq!(pick_pad(&flipped, at, Side::Top), Ok(None));
-        let Ok(Some((_, pad, reference))) = pick_pad(&flipped, at, Side::Bottom) else {
-            panic!("R2.1 is on the back now");
-        };
-        assert_eq!((pad.as_str(), reference.as_str()), ("1", "R2"));
-        let picked = PadRef {
-            footprint: uuid,
-            pad: "1".to_owned(),
-        };
-        assert!(!draw(&flipped, std::slice::from_ref(&picked)).is_empty());
-
-        // The selected terminal follows either selection onto the flipped part's back: R2's
-        // sheet pin 1 and R2's pad 1 both name pad 1 of the R2 placement.
-        let sheet_files = sheet_only();
-        let r2_pin = lince_ecad::kicad::circuit::ProjectSheet::read(&sheet_files)
-            .and_then(|sheet| sheet.parts())
-            .expect("the divider sheet reads")
-            .into_iter()
-            .find(|p| p.reference == "R2")
-            .and_then(|p| p.pins.get("1").cloned())
-            .expect("R2 pin 1");
-        let path = format!("{ELECTRONICS}{}", new.file);
-        let expected = Some((
-            vec![picked.clone()],
-            "R2 ~ passive: pin 1 → pad 1 · on the back, flipped".to_owned(),
-        ));
-        let by_pin = ObjectKey::SheetPin {
-            sheet_path: r2_pin.path.clone(),
-            symbol: r2_pin.symbol.clone(),
-            pin: "1".to_owned(),
-        };
-        assert_eq!(
-            selected_terminal(&sheet_files, Some(&by_pin), &path, &flipped),
-            Ok(expected.clone())
-        );
-        let by_pad = ObjectKey::BoardPad {
-            board: path.clone(),
-            footprint: picked.footprint.clone(),
-            pad: "1".to_owned(),
-        };
-        assert_eq!(
-            selected_terminal(&sheet_files, Some(&by_pad), &path, &flipped),
-            Ok(expected)
-        );
-        // Move part: R2 to (30, 10) mm on the back it was flipped to; its pads keep their nets.
-        let to = [mm_to_nm("30", "x").expect("x"), mm_to_nm("10", "y").expect("y")];
-        let moved = move_part(&flipped, &new.file, "R2", to).expect("a move");
-        let mut files = BTreeMap::from([(
-            new.file.clone(),
-            lince_ecad::kicad::sexpr::Source::parse(&new.file, flipped.bytes()).expect("source"),
-        )]);
-        assert_eq!(moved.len(), 1, "no track reaches R2 yet, so only the placement moves");
-        let staged = kicad_edit::apply(&mut files, &moved).expect("moved");
-        let after = BoardFile::parse(&new.file, &staged.bytes[&new.file]).expect("parsed");
-        let r2_after = after.placement(&picked.footprint).expect("R2");
-        let r2_before = flipped.placement(&picked.footprint).expect("R2");
-        assert_eq!(r2_after.at, to);
-        assert_eq!(r2_after.side, Placed::Back);
-        assert_eq!(r2_after.nets, r2_before.nets);
-        assert!(board_text(&new.file, &after).contains("R2 back at (30, 10) mm"));
-        assert_eq!(
-            move_part(&flipped, &new.file, "R2", [to[0] * 2, to[1]]).map(|_| ()),
-            Err("(60, 10) mm is off the board outline (0, 0)–(40, 20) mm".to_owned())
-        );
-        assert_eq!(
-            move_part(&flipped, &new.file, "R9", to).map(|_| ()),
-            Err("the board has no part \"R9\"".to_owned())
-        );
-
-        // A pad of another board names nothing here.
-        let elsewhere = ObjectKey::BoardPad {
-            board: "electronics/other.kicad_pcb".to_owned(),
-            footprint: picked.footprint.clone(),
-            pad: "1".to_owned(),
-        };
-        assert_eq!(
-            selected_terminal(&sheet_files, Some(&elsewhere), &path, &flipped),
-            Ok(None)
-        );
+    /// Apply `edit` to `session` as one guarded edit.
+    fn apply(session: &mut Session, edit: Edit) {
+        let preview = session.preview(&edit).unwrap();
+        session.apply(preview).unwrap();
     }
 
-    /// 11, "choose **Add board from sheet**. Select the stack, outline and footprints. Route a net
-    /// across layers in the board view, inspect a cross-section and jump to a selected pad's sheet
-    /// pin": a blank project takes the published divider's library, the sheet tools draw and name
-    /// its three nets, and the Board editor's own calls add the board (behind the Custom dependency
-    /// review), route SENSE from J1.2 on the back through a via to R1.2 on the front as one edit,
-    /// state both layers in the cross-section, pick J1.2 from the back and follow it to its sheet
-    /// pin. Undo takes the route back whole.
-    #[test]
-    fn a_board_from_the_sheet_is_routed_across_layers_and_jumps_to_its_pin() {
+    /// A blank project holding the published divider's library, with the divider drawn by the
+    /// sheet tools where the published sheet draws it and its three nets labelled.
+    fn drawn_divider() -> Session {
         use lince_ailuros_project::session::Seed;
         use lince_ecad::kicad::component::LibraryFiles;
         use lince_ecad::kicad::library_table::TableKind;
         use lince_ecad::kicad::symbol::definition_text;
-
         let published = sheet_only();
         let (mut session, _) = Session::new_project("Divider", Seed::Sheet).unwrap();
-        let apply = |session: &mut Session, edit: Edit| {
-            let preview = session.preview(&edit).unwrap();
-            session.apply(preview).unwrap();
-        };
 
         // The published library: J1_Test and R_Test with their footprints.
         let library = LibraryFiles::resolve(
@@ -1125,12 +1405,15 @@ mod tests {
             let edit = super::super::sheet::label(&session, terminal, net, &mut ids).unwrap();
             apply(&mut session, Edit::Sheet(edit));
         }
+        session
+    }
 
-        // Add board from sheet: two layers, 40 mm by 20 mm, the footprints the symbols name.
-        let typed = ["2", "40", "20", ""].map(str::to_owned);
-        let (edit, what) = add_board(&session, &typed, &mut Identities::seeded("board")).unwrap();
-        assert!(what.starts_with("Add board from sheet: "), "{what}");
-        apply(&mut session, edit);
+    /// `Add board from sheet` on `session` with the typed fields, accepted as the Board proposal
+    /// is: the board's member path and its name in the KiCad project.
+    fn add_and_accept(session: &mut Session, typed: [&str; 4]) -> (String, String) {
+        let preview =
+            add_board(session, &typed.map(str::to_owned)).unwrap_or_else(|e| panic!("{e}"));
+        session.apply(preview).unwrap_or_else(|e| panic!("{e:?}"));
         let path = session
             .sources()
             .keys()
@@ -1138,17 +1421,170 @@ mod tests {
             .cloned()
             .expect("the board is a member of the project");
         let name = path[ELECTRONICS.len()..].to_owned();
+        (path, name)
+    }
+
+    /// The board view's words on a new two-layer divider board, worked out by hand: J1, R1 and R2
+    /// in a row on the front, nothing joined; then a pick on the back finds nothing until R2 is
+    /// flipped, and finds R2.1 once it is.
+    #[test]
+    fn the_board_view_states_faces_nets_and_section_and_picks_either_face() {
+        let mut session = drawn_divider();
+        let (path, file) = add_and_accept(&mut session, ["2", "40", "20", ""]);
+        let board =
+            BoardFile::parse(&file, session.bytes_of(&path).expect("the board")).expect("parsed");
+        assert_eq!(
+            board_text(&file, &board),
+            format!(
+                "{file} · 2 copper layers (F.Cu, B.Cu) · J1 front at (5.9, 7.46) mm, R1 front at \
+                 (12.4, 11.27) mm, R2 front at (18.6, 11.27) mm · nets: RET open in 2 pieces, \
+                 SENSE open in 3 pieces, VIN open in 2 pieces"
+            )
+        );
+        assert_eq!(
+            section_text(&board),
+            "F.Cu 0.035 mm: no tracks · core 1.53 mm · B.Cu 0.035 mm: no tracks"
+        );
+        // The frame 05 and 19 share: the typed 40 × 20 mm rectangle, J1's three plated holes and
+        // the three placements as written, all on the front at 0°.
+        assert_eq!(
+            frame_text(&board),
+            "outline 40 × 20 mm over 4 point(s), no cutout · 3 hole(s): 3 plated pad hole(s), 0 \
+             unplated, 0 via(s) · 3 placement(s): J1 front 0°, R1 front 0°, R2 front 0°"
+        );
+        let at = [mm_to_nm("18.6", "x").expect("x"), mm_to_nm("11.27", "y").expect("y")];
+        assert_eq!(pick_pad(&board, at, Side::Bottom), Ok(None));
+        let Ok(Some((uuid, pad, reference))) = pick_pad(&board, at, Side::Top) else {
+            panic!("R2.1 is on the front");
+        };
+        assert_eq!((pad.as_str(), reference.as_str()), ("1", "R2"));
+
+        let r2 = board.placement(&uuid).expect("R2");
+        let mut files = BTreeMap::from([(
+            file.clone(),
+            lince_ecad::kicad::sexpr::Source::parse(&file, board.bytes()).expect("source"),
+        )]);
+        let staged = kicad_edit::apply(
+            &mut files,
+            &[kicad_edit::Edit {
+                file: file.clone(),
+                target: Target::Placement { uuid: uuid.clone() },
+                change: Change::flip(r2.at, r2.rotation_mdeg, Placed::Back),
+            }],
+        )
+        .expect("flipped");
+        let flipped = BoardFile::parse(&file, &staged.bytes[&file]).expect("parsed");
+        assert!(board_text(&file, &flipped).contains("R2 back at (18.6, 11.27) mm"));
+        assert_eq!(pick_pad(&flipped, at, Side::Top), Ok(None));
+        let Ok(Some((_, pad, reference))) = pick_pad(&flipped, at, Side::Bottom) else {
+            panic!("R2.1 is on the back now");
+        };
+        assert_eq!((pad.as_str(), reference.as_str()), ("1", "R2"));
+        let picked = PadRef {
+            footprint: uuid,
+            pad: "1".to_owned(),
+        };
+        assert!(!draw(&flipped, std::slice::from_ref(&picked)).is_empty());
+
+        // The selected terminal follows either selection onto the flipped part's back: R2's
+        // sheet pin 1 and R2's pad 1 both name pad 1 of the R2 placement.
+        let sheet_files = super::super::circuit::kicad_files(&session);
+        let r2_pin = lince_ecad::kicad::circuit::ProjectSheet::read(&sheet_files)
+            .and_then(|sheet| sheet.parts())
+            .expect("the divider sheet reads")
+            .into_iter()
+            .find(|p| p.reference == "R2")
+            .and_then(|p| p.pins.get("1").cloned())
+            .expect("R2 pin 1");
+        let expected = Some((
+            vec![picked.clone()],
+            "R2 ~ passive: pin 1 → pad 1 · on the back, flipped".to_owned(),
+        ));
+        let by_pin = ObjectKey::SheetPin {
+            sheet_path: r2_pin.path.clone(),
+            symbol: r2_pin.symbol.clone(),
+            pin: "1".to_owned(),
+        };
+        assert_eq!(
+            selected_terminal(&sheet_files, Some(&by_pin), &path, &flipped),
+            Ok(expected.clone())
+        );
+        let by_pad = ObjectKey::BoardPad {
+            board: path.clone(),
+            footprint: picked.footprint.clone(),
+            pad: "1".to_owned(),
+        };
+        assert_eq!(
+            selected_terminal(&sheet_files, Some(&by_pad), &path, &flipped),
+            Ok(expected)
+        );
+        // Move part: R2 to (30, 10) mm on the back it was flipped to; its pads keep their nets.
+        let to = [mm_to_nm("30", "x").expect("x"), mm_to_nm("10", "y").expect("y")];
+        let moved = move_part(&flipped, &file, "R2", to).expect("a move");
+        let mut files = BTreeMap::from([(
+            file.clone(),
+            lince_ecad::kicad::sexpr::Source::parse(&file, flipped.bytes()).expect("source"),
+        )]);
+        assert_eq!(moved.len(), 1, "no track reaches R2 yet, so only the placement moves");
+        let staged = kicad_edit::apply(&mut files, &moved).expect("moved");
+        let after = BoardFile::parse(&file, &staged.bytes[&file]).expect("parsed");
+        let r2_after = after.placement(&picked.footprint).expect("R2");
+        let r2_before = flipped.placement(&picked.footprint).expect("R2");
+        assert_eq!(r2_after.at, to);
+        assert_eq!(r2_after.side, Placed::Back);
+        assert_eq!(r2_after.nets, r2_before.nets);
+        assert!(board_text(&file, &after).contains("R2 back at (30, 10) mm"));
+        assert_eq!(
+            move_part(&flipped, &file, "R2", [to[0] * 2, to[1]]).map(|_| ()),
+            Err("(60, 10) mm is off the board outline (0, 0)–(40, 20) mm".to_owned())
+        );
+        assert_eq!(
+            move_part(&flipped, &file, "R9", to).map(|_| ()),
+            Err("the board has no part \"R9\"".to_owned())
+        );
+
+        // A pad of another board names nothing here.
+        let elsewhere = ObjectKey::BoardPad {
+            board: "electronics/other.kicad_pcb".to_owned(),
+            footprint: picked.footprint.clone(),
+            pad: "1".to_owned(),
+        };
+        assert_eq!(
+            selected_terminal(&sheet_files, Some(&elsewhere), &path, &flipped),
+            Ok(None)
+        );
+    }
+
+    /// 11, "choose **Add board from sheet**. Select the stack, outline and footprints. Route a net
+    /// across layers in the board view, inspect a cross-section and jump to a selected pad's sheet
+    /// pin": a blank project takes the published divider's library, the sheet tools draw and name
+    /// its three nets, and the Board editor's own calls add the board (behind the Custom dependency
+    /// review), route SENSE from J1.2 on the back through a via to R1.2 on the front as one edit,
+    /// state both layers in the cross-section, pick J1.2 from the back and follow it to its sheet
+    /// pin. Undo takes the route back whole.
+    #[test]
+    fn a_board_from_the_sheet_is_routed_across_layers_and_jumps_to_its_pin() {
+        let mut session = drawn_divider();
+
+        // Add board from sheet: two layers, 40 mm by 20 mm, the footprints the symbols name,
+        // proposed by the project's writer and accepted as the Board proposal.
+        let (path, name) = add_and_accept(&mut session, ["2", "40", "20", ""]);
         let read = |session: &Session| {
             BoardFile::parse(&name, session.bytes_of(&path).expect("the board")).expect("it reads")
         };
         let board = read(&session);
         assert_eq!(board.copper_layers(), ["F.Cu", "B.Cu"]);
         assert_eq!(board.placements().len(), 3);
-        assert!(
-            add_board(&session, &typed, &mut Identities::seeded("again"))
-                .unwrap_err()
-                .contains("already has"),
-            "a board is added once"
+        let again = add_board(&session, &["2", "40", "20", ""].map(str::to_owned))
+            .expect_err("a board is added once");
+        assert!(again.contains("already carries a board"), "{again}");
+        // Each placement with its whole library footprint and its pads' sheet nets, read from the
+        // applied board: the row is J1, R1, R2 across the middle of the 40 × 20 mm outline.
+        assert_eq!(
+            placed_text(&board),
+            "J1 Ailuros:J1_Test at (5.9, 7.46) mm: 1 VIN, 2 SENSE, 3 RET; R1 Ailuros:R_Test at \
+             (12.4, 11.27) mm: 1 VIN, 2 SENSE; R2 Ailuros:R_Test at (18.6, 11.27) mm: 1 SENSE, 2 \
+             RET"
         );
         let text = board_text(&name, &board);
         assert!(text.contains("SENSE open in 3 pieces"), "{text}");
@@ -1200,5 +1636,270 @@ mod tests {
         session.undo().unwrap();
         assert!(section_text(&read(&session)).contains("F.Cu 0.035 mm: no tracks"));
         assert!(read(&session).vias().is_empty());
+    }
+
+    /// The saved card's board, in the project and in the KiCad project.
+    const CARD_BOARD: &str = "electronics/divider.kicad_pcb";
+    const CARD_NAME: &str = "divider.kicad_pcb";
+
+    /// The copper of the card's routed divider, as `Copper check` states it: the three groups of
+    /// Divider.lingua's net table, from copper contact alone.
+    const ROUTED: &str = "agrees with the sheet · the copper forms 3 group(s): J1.1, R1.1 · \
+                          J1.2, R1.2, R2.1 · J1.3, R2.2";
+
+    /// The saved card (`examples/Divider.ailuros`) as a session: its sheet, its bench map, J1.2's
+    /// binding and its routed board.
+    fn card() -> Session {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/trails/ailuros/examples/Divider.ailuros"
+        );
+        let mut archive = Archive::open_path(std::path::Path::new(path)).expect("opens");
+        Session::open(&mut archive, Limits::DEFAULT)
+            .expect("the archive opens as a project")
+            .0
+    }
+
+    fn board_in(session: &Session) -> BoardFile {
+        BoardFile::parse(CARD_NAME, session.bytes_of(CARD_BOARD).expect("a board"))
+            .expect("the codec reads it")
+    }
+
+    fn copper_of(session: &Session) -> String {
+        let sheet = super::super::circuit::sheet(session).expect("the sheet reads");
+        copper_text(&sheet, &board_in(session))
+    }
+
+    fn bindings_of(session: &Session) -> String {
+        let bindings = lince_ailuros_project::bindings::of_project(session.sources())
+            .expect("the bindings read");
+        bindings_text(&bindings, CARD_NAME, &board_in(session))
+    }
+
+    /// 11, "Test `board_from_sheet` by routing the divider from the saved bench file": the card
+    /// without its board is the sheet and the bench map. The board editor adds the board, moves
+    /// and flips the parts to the Record's placements (J1 on the front at (10, 5) mm, R1 and R2 on
+    /// the back at (21, 5) and (30, 7.54) mm) and routes the three nets as the Record does, SENSE
+    /// through a via at (16, 7.54) mm. The copper then forms the same groups the published card's
+    /// copper forms, read by the same check from the card itself.
+    #[test]
+    fn the_saved_divider_is_routed_in_the_board_editor_into_the_cards_groups() {
+        assert_eq!(copper_of(&card()), ROUTED, "the published card's own copper");
+
+        let mut session = card();
+        session
+            .unstage_source(CARD_BOARD)
+            .expect("the card carries its board");
+        let contacts = session
+            .bytes_of("bench/contacts.csv")
+            .expect("the bench map")
+            .to_vec();
+        let (path, file) = add_and_accept(&mut session, ["2", "40", "25", ""]);
+        assert_eq!((path.as_str(), file.as_str()), (CARD_BOARD, CARD_NAME));
+        // Nets are names on pads, not copper: every terminal is its own piece until routed.
+        let unrouted = copper_of(&session);
+        assert!(unrouted.starts_with("6 difference(s) from the sheet · "), "{unrouted}");
+        let sense = "open: sheet net SENSE lands on 3 pieces of copper: J1.2 | R1.2 | R2.1";
+        assert!(unrouted.contains(sense), "{unrouted}");
+
+        for (reference, to) in [
+            ("J1", [10_000_000, 5_000_000]),
+            ("R1", [21_000_000, 5_000_000]),
+            ("R2", [30_000_000, 7_540_000]),
+        ] {
+            let edits = move_part(&board_in(&session), &file, reference, to)
+                .unwrap_or_else(|e| panic!("{e}"));
+            apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        }
+        for reference in ["R1", "R2"] {
+            let (onto, edit) =
+                flip_part(&board_in(&session), &file, reference).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(onto, Placed::Back);
+            apply(&mut session, Edit::Sheet(edit));
+        }
+        let mut ids = Identities::seeded("route-the-card");
+        for (net, from, to, layers, via) in [
+            ("VIN", "J1.1", "R1.1", ("B.Cu", "B.Cu"), None),
+            ("RET", "J1.3", "R2.2", ("B.Cu", "B.Cu"), None),
+            ("SENSE", "J1.2", "R1.2", ("F.Cu", "B.Cu"), Some([16_000_000, 7_540_000])),
+            ("SENSE", "R1.2", "R2.1", ("B.Cu", "B.Cu"), None),
+        ] {
+            let request = RouteRequest {
+                net: net.to_owned(),
+                from: from.to_owned(),
+                to: to.to_owned(),
+                layers: (layers.0.to_owned(), layers.1.to_owned()),
+                via,
+                width: 250_000,
+            };
+            let edits = route_net(&board_in(&session), &file, &request, &mut ids)
+                .unwrap_or_else(|e| panic!("{net} {from}–{to}: {e}"));
+            apply(&mut session, Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()));
+        }
+        assert_eq!(copper_of(&session), ROUTED, "the editor's copper forms the card's groups");
+        assert!(
+            board_text(&file, &board_in(&session)).contains(
+                "J1 front at (10, 5) mm, R1 back at (21, 5) mm, R2 back at (30, 7.54) mm"
+            )
+        );
+
+        // The bench map stays the earlier implementation, byte for byte.
+        assert_eq!(session.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
+        // J1.2's binding is found on the new board by its sheet terminal alone; the layout
+        // fields it stored name the card's placement, which this board replaced, and are named.
+        assert_eq!(
+            bindings_of(&session),
+            "head-test.sense → J1.2 on the front · its stored footprint \
+             9a510d2b-744a-40a6-aaeb-000000000100 is not this placement: rebind it"
+        );
+    }
+
+    /// 11, "Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET
+    /// and require a short. Reopen after repair. Verify the original bench map, bottom-side
+    /// placement and J1.2 binding independently", on the saved card, with Divider.lingua's two
+    /// changes: remove the via at (16, 7.54) mm, then connect (21, 7.54) to (21, 10.08) mm with a
+    /// SENSE track on B.Cu. Every track keeps the net name it was written with, so each fault is
+    /// found from copper contact and terminal identity alone.
+    #[test]
+    fn a_removed_via_and_a_bridge_are_found_from_copper_and_the_repair_reopens() {
+        let mut session = card();
+        let routed = session.bytes_of(CARD_BOARD).expect("the board").to_vec();
+        let contacts = session
+            .bytes_of("bench/contacts.csv")
+            .expect("the bench map")
+            .to_vec();
+        assert_eq!(copper_of(&session), ROUTED);
+
+        // Delete the SENSE via: J1.2 is left alone on its piece of copper.
+        let (edit, which) = remove_via(&board_in(&session), CARD_NAME, [16_000_000, 7_540_000])
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(which, "the SENSE via at (16, 7.54) mm");
+        apply(&mut session, Edit::Sheet(edit));
+        let open = board_in(&session);
+        assert_eq!(
+            copper_of(&session),
+            "1 difference(s) from the sheet · open: sheet net SENSE lands on 2 pieces of copper: \
+             J1.2 | R1.2, R2.1"
+        );
+        assert!(
+            open.segments().iter().filter(|s| s.net.as_deref() == Some("SENSE")).count() == 3,
+            "the SENSE tracks are all still there and still named SENSE"
+        );
+        // The isolated contact, inspected: picked on the front where J1.2 is, it is J1's pad 2.
+        let (_, pad, reference) = pick_pad(&open, [10_000_000, 7_540_000], Side::Top)
+            .expect("the copper reads")
+            .expect("a pad is there");
+        assert_eq!((reference.as_str(), pad.as_str()), ("J1", "2"));
+        assert_eq!(
+            remove_via(&open, CARD_NAME, [16_000_000, 7_540_000]).map(|(_, which)| which),
+            Err("no via at (16, 7.54) mm".to_owned())
+        );
+
+        // Restore it: the board is the card's again.
+        session.undo().expect("the via is restored");
+        assert_eq!(session.bytes_of(CARD_BOARD), Some(routed.as_slice()));
+        assert_eq!(copper_of(&session), ROUTED);
+
+        // Bridge SENSE to RET with a track named SENSE: a short, though no name changed.
+        let bridge = add_track(
+            &board_in(&session),
+            CARD_NAME,
+            [[21_000_000, 7_540_000], [21_000_000, 10_080_000]],
+            "B.Cu",
+            "SENSE",
+            250_000,
+            &mut Identities::seeded("bridge"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        apply(&mut session, Edit::Sheet(bridge));
+        assert_eq!(
+            copper_of(&session),
+            "1 difference(s) from the sheet · short: J1.2, J1.3, R1.2, R2.1, R2.2 share one piece \
+             of copper across sheet nets RET, SENSE"
+        );
+        assert!(
+            add_track(
+                &board_in(&session),
+                CARD_NAME,
+                [[21_000_000, 7_540_000], [21_000_000, 7_540_000]],
+                "B.Cu",
+                "SENSE",
+                250_000,
+                &mut Identities::seeded("again"),
+            )
+            .is_err(),
+            "a track of one point is refused"
+        );
+        assert!(
+            add_track(
+                &board_in(&session),
+                CARD_NAME,
+                [[21_000_000, 7_540_000], [21_000_000, 10_080_000]],
+                "In1.Cu",
+                "SENSE",
+                250_000,
+                &mut Identities::seeded("again"),
+            )
+            .is_err_and(|e| e.starts_with("In1.Cu is not a copper layer of this board")),
+            "a layer the stack does not have is refused"
+        );
+
+        // Repair, save and reopen.
+        session.undo().expect("the bridge is removed");
+        assert_eq!(session.bytes_of(CARD_BOARD), Some(routed.as_slice()));
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let destination = scratch.path().join("Divider.ailuros");
+        session
+            .save_revision(
+                &destination,
+                lince_ailuros_package::write::Expectation::absent(),
+            )
+            .expect("the save runs")
+            .receipt()
+            .expect("a receipt");
+        let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
+        let reopened = Session::open(&mut archive, Limits::DEFAULT)
+            .expect("it reopens")
+            .0;
+        assert_eq!(reopened.bytes_of(CARD_BOARD), Some(routed.as_slice()));
+        assert_eq!(copper_of(&reopened), ROUTED);
+
+        // Each, independently. The original bench map: its bytes, and the sockets of the SENSE
+        // leads read from it alone.
+        assert_eq!(reopened.bytes_of("bench/contacts.csv"), Some(contacts.as_slice()));
+        let map = lince_ailuros_project::bench::Contacts::read(
+            reopened.bytes_of("bench/contacts.csv").expect("the bench map"),
+        )
+        .expect("it reads");
+        let socket = |label: &str| {
+            map.rows()
+                .iter()
+                .find(|row| row.label() == label)
+                .map(|row| row.socket.clone())
+        };
+        assert_eq!(
+            ["J1.2", "R1.2", "R2.1"].map(socket),
+            [Some("A2".to_owned()), Some("B6".to_owned()), Some("D2".to_owned())]
+        );
+        // The bottom-side placement: both resistors flipped onto the back, J1 on the front.
+        let board = board_in(&reopened);
+        let faces: Vec<(String, Placed, bool)> = board
+            .placements()
+            .iter()
+            .map(|p| (p.reference().unwrap_or("?").to_owned(), p.side, p.mirror))
+            .collect();
+        assert_eq!(
+            faces,
+            [
+                ("J1".to_owned(), Placed::Front, false),
+                ("R1".to_owned(), Placed::Back, true),
+                ("R2".to_owned(), Placed::Back, true),
+            ]
+        );
+        // J1.2's binding: found from its sheet terminal, on J1's pad 2, the pad it stored.
+        assert_eq!(
+            bindings_of(&reopened),
+            "head-test.sense → J1.2 on the front · stored pad agrees"
+        );
     }
 }

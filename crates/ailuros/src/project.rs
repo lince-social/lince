@@ -21,6 +21,7 @@ use crate::{
 const SDK: &str = "5.5.2";
 pub mod c3;
 pub mod counter;
+pub mod coupled;
 pub mod iroh;
 pub mod revision;
 /// The portable sample encoding of Ailuros 14, compiled here from the same file the C3 project

@@ -259,6 +259,78 @@ pub struct Projection {
     pub pins: BTreeMap<PinId, Pin>,
     /// Projected pin to the sheet terminal of its first symbol pin.
     pub terminals: BTreeMap<Pin, PinId>,
+    /// Each instance of the document as the sheet view names it: its sheet instance path, its
+    /// reference and the symbol of each unit, the `sheet_path` and `symbol` a
+    /// `SheetPin` selection carries.
+    pub occurrences: BTreeMap<Id, SheetOccurrence>,
+}
+
+/// One instance of a [`Projection`], by the identity the sheet gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetOccurrence {
+    /// The sheet instance path, `/` for the root sheet.
+    pub sheet_path: String,
+    /// The reference its sheet instance gives it.
+    pub reference: String,
+    /// The UUID of each of its symbols, one per unit.
+    pub symbols: BTreeSet<String>,
+}
+
+impl Projection {
+    /// The instance a sheet selection names: a symbol of one of its units at `sheet_path`.
+    pub fn instance(&self, sheet_path: &str, symbol: &str) -> Option<Id> {
+        self.occurrences
+            .iter()
+            .find(|(_, o)| o.sheet_path == sheet_path && o.symbols.contains(symbol))
+            .map(|(&id, _)| id)
+    }
+
+    /// The instance a bench contact row names by reference (`R1`), when exactly one sheet
+    /// instance carries that reference; `None` when none does or several do.
+    pub fn instance_named(&self, reference: &str) -> Option<Id> {
+        let mut found = self
+            .occurrences
+            .iter()
+            .filter(|(_, o)| o.reference == reference)
+            .map(|(&id, _)| id);
+        let first = found.next()?;
+        found.next().is_none().then_some(first)
+    }
+
+    /// The projected pin a bench contact row names (`R1`, `2`): the terminal its symbol pin
+    /// `number` lands on, through any unit and any stacked pin.
+    pub fn pin_named(&self, reference: &str, number: &str) -> Option<Pin> {
+        let occurrence = &self.occurrences[&self.instance_named(reference)?];
+        self.pins
+            .iter()
+            .find(|(sheet, _)| {
+                sheet.path == occurrence.sheet_path
+                    && sheet.number == number
+                    && occurrence.symbols.contains(&sheet.symbol)
+            })
+            .map(|(_, &pin)| pin)
+    }
+
+    /// The document's nets as the sheet terminals they join: for each net, every sheet pin that
+    /// lands on one of its pins, ordered as [`SheetGraph::groups`] orders its groups. On a sheet
+    /// whose every group holds a part's pin, this is the sheet's own grouping.
+    pub fn sheet_groups(&self) -> Vec<BTreeSet<PinId>> {
+        let mut groups: Vec<BTreeSet<PinId>> = self
+            .document
+            .design()
+            .nets
+            .values()
+            .map(|net| {
+                self.pins
+                    .iter()
+                    .filter(|(_, pin)| net.pins.contains(pin))
+                    .map(|(sheet, _)| sheet.clone())
+                    .collect()
+            })
+            .collect();
+        groups.sort();
+        groups
+    }
 }
 
 /// One part of the sheet as a board places it ([`ProjectSheet::parts`]).
@@ -405,7 +477,8 @@ impl ProjectSheet {
         };
         let mut pins = BTreeMap::new();
         let mut named = BTreeMap::new();
-        for (n, o) in occurrences.values().enumerate() {
+        let mut instances = BTreeMap::new();
+        for (n, ((sheet_path, _), o)) in occurrences.iter().enumerate() {
             let (part_id, part) = &parts[&(o.lib_id.clone(), o.footprint.clone())];
             design.parts.insert(*part_id, part.clone());
             let instance = n as Id + 1;
@@ -417,6 +490,14 @@ impl ProjectSheet {
                 o.schematic_at,
             );
             design.instances.insert(instance, placed);
+            instances.insert(
+                instance,
+                SheetOccurrence {
+                    sheet_path: sheet_path.clone(),
+                    reference: o.reference.clone(),
+                    symbols: o.pins.values().map(|p| p.symbol.clone()).collect(),
+                },
+            );
             // Every symbol pin of a terminal answers to it: a split function's pins in each unit
             // and the pins stacked under its visible one. The first is the one it is named by.
             for (&terminal, t) in &part.terminals {
@@ -454,6 +535,7 @@ impl ProjectSheet {
             document: Document::new(id, design)?,
             pins,
             terminals: named,
+            occurrences: instances,
         })
     }
 }

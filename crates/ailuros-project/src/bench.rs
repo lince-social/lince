@@ -2721,6 +2721,108 @@ pub fn stage(
     })
 }
 
+/// `bench/contacts.csv` as a change set that renames sheet references must leave it, or `None`
+/// when it renames no part the table seats (02, "Rename J1, save and reopen. Resolve the same
+/// contact").
+///
+/// A row's part is a display label; its identity is the sheet pin its label resolves to before
+/// the change, by symbol UUID ([`Contacts::resolve`]). Written back against the sheet after the
+/// change ([`Contacts::write`]), a renamed symbol's rows carry its new reference and keep their
+/// sockets, so J1 renamed J5 keeps A2. A row the sheet before the change cannot answer (a jumper,
+/// a reference drawn at two sheet instances, a symbol the change deletes) keeps its label.
+///
+/// `staged` is the sources before the change set, `out` what it writes. Refused when a renamed
+/// label would meet another row's label, so a lead never silently takes another part's socket.
+pub fn follow_renames(
+    staged: &BTreeMap<String, crate::session::Staged>,
+    out: &BTreeMap<String, crate::session::Staged>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    if !out
+        .keys()
+        .any(|path| path.starts_with(prefix) && path.ends_with(".kicad_sch"))
+    {
+        return Ok(None);
+    }
+    let Some(table) = out.get(CONTACTS_PATH).or_else(|| staged.get(CONTACTS_PATH)) else {
+        return Ok(None);
+    };
+    let mut contacts = Contacts::read(&table.bytes)?;
+    let files = |overlay: Option<&BTreeMap<String, crate::session::Staged>>| {
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for source in std::iter::once(staged).chain(overlay) {
+            for (path, one) in source {
+                if let Some(name) = path.strip_prefix(prefix) {
+                    files.insert(name.to_owned(), one.bytes.clone());
+                }
+            }
+        }
+        files
+    };
+    let parts = |files: &BTreeMap<String, Vec<u8>>| {
+        lince_ecad::kicad::circuit::ProjectSheet::read(files).and_then(|sheet| sheet.parts())
+    };
+    // A sheet that does not read on either side names nothing to follow; its own readers say why.
+    let (Ok(before), Ok(after)) = (parts(&files(None)), parts(&files(Some(out)))) else {
+        return Ok(None);
+    };
+    let project = crate::ProjectId("bench-contacts".to_owned());
+    contacts.resolve(&|part, pin| {
+        let mut drawn = before.iter().filter(|p| p.reference == part);
+        let (Some(one), None) = (drawn.next(), drawn.next()) else {
+            return None;
+        };
+        let id = one.pins.get(pin)?;
+        Some(ObjectRef {
+            project: project.clone(),
+            occurrence: Vec::new(),
+            discipline: crate::objects::Discipline::Electronics,
+            key: ObjectKey::SheetPin {
+                sheet_path: id.path.clone(),
+                symbol: id.symbol.clone(),
+                pin: id.number.clone(),
+            },
+        })
+    });
+    let reference_in = |parts: &[lince_ecad::kicad::circuit::SheetPart], object: &ObjectRef| {
+        let ObjectKey::SheetPin {
+            sheet_path, symbol, ..
+        } = &object.key
+        else {
+            return None;
+        };
+        parts
+            .iter()
+            .find(|p| {
+                p.pins
+                    .values()
+                    .any(|id| id.symbol == *symbol && id.path == *sheet_path)
+            })
+            .map(|p| p.reference.clone())
+    };
+    // Deleted by the change: the label it had.
+    let names = |object: &ObjectRef| {
+        reference_in(after.as_slice(), object)
+            .or_else(|| reference_in(before.as_slice(), object))
+            .unwrap_or_default()
+    };
+    let renamed = contacts.rows().iter().any(|row| {
+        row.object
+            .as_ref()
+            .is_some_and(|object| names(object) != row.part)
+    });
+    if !renamed {
+        return Ok(None);
+    }
+    let bytes = contacts.write(&names);
+    Contacts::read(&bytes).map_err(|why| {
+        Error::Refused(format!(
+            "the renamed references would meet in {CONTACTS_PATH}, so nothing was renamed: {why}"
+        ))
+    })?;
+    Ok(Some(bytes))
+}
+
 /// The project's sheet as the KiCad change set `kicad` would leave it, projected: what a part
 /// staged together with its new symbol is staged over. Nothing is written.
 pub fn project_with(

@@ -425,3 +425,121 @@ fn a_new_symbol_that_shifts_the_numbering_seats_the_part_it_names() {
         assert_eq!(table.socket_of("J1", pin), Some(hole), "J1 did not move");
     }
 }
+
+/// The card's sheet with each `(from, to)` rewritten as KiCad writes a rename: the Reference
+/// field and the instance's reference together, each written once.
+fn renamed_sheet(session: &Session, renames: &[(&str, &str)]) -> Vec<u8> {
+    let sheet = "electronics/divider.kicad_sch";
+    let mut text = String::from_utf8(session.bytes_of(sheet).expect("the sheet").to_vec())
+        .expect("the sheet is text");
+    // Through placeholders, so a swap does not rename one reference twice.
+    for (n, (from, _)) in renames.iter().enumerate() {
+        let field = format!("(property \"Reference\" \"{from}\"");
+        let instance = format!("(reference \"{from}\")");
+        assert_eq!(
+            (
+                text.matches(&field).count(),
+                text.matches(&instance).count()
+            ),
+            (1, 1),
+            "{from} is written once as a field and once as an instance"
+        );
+        text = text
+            .replace(&field, &format!("(property \"Reference\" \"@{n}\""))
+            .replace(&instance, &format!("(reference \"@{n}\")"));
+    }
+    for (n, (_, to)) in renames.iter().enumerate() {
+        text = text
+            .replace(
+                &format!("(property \"Reference\" \"@{n}\""),
+                &format!("(property \"Reference\" \"{to}\""),
+            )
+            .replace(
+                &format!("(reference \"@{n}\")"),
+                &format!("(reference \"{to}\")"),
+            );
+    }
+    text.into_bytes()
+}
+
+/// 02, "Rename J1, save and reopen. Resolve the same contact": a rename rewrites the contact
+/// table's labels in the same edit, by symbol UUID, so J5 keeps the sockets J1 held, through a
+/// save and a reopen. A swap moves both parts' labels; a rename onto a reference another seated
+/// part already carries is refused whole.
+#[test]
+fn a_renamed_reference_keeps_its_sockets_in_the_same_edit() {
+    let mut session = card();
+    let sheet = "electronics/divider.kicad_sch";
+    let edit = Edit::Source {
+        path: sheet.to_owned(),
+        bytes: renamed_sheet(&session, &[("J1", "J5")]),
+    };
+    let preview = session
+        .preview(&edit)
+        .unwrap_or_else(|why| panic!("the rename previews: {why}"));
+    assert!(
+        preview
+            .sources
+            .iter()
+            .any(|path| path == bench::CONTACTS_PATH),
+        "the contact table is restaged by the same edit: {:?}",
+        preview.sources
+    );
+    session.apply(preview).expect("it applies");
+    let table = contacts(&session);
+    for (pin, hole) in [("1", "A1"), ("2", "A2"), ("3", "A3")] {
+        assert_eq!(
+            table.socket_of("J5", pin),
+            Some(hole),
+            "J5 keeps J1's sockets"
+        );
+        assert_eq!(table.socket_of("J1", pin), None, "no row still says J1");
+    }
+    assert_eq!(
+        table.socket_of("W1", "1"),
+        Some("C2"),
+        "a jumper's rows are untouched"
+    );
+
+    let scratch = tempdir().expect("a scratch directory");
+    let destination = scratch.path().join("Divider.ailuros");
+    session
+        .save_revision(&destination, Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt");
+    let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
+    let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    reopened.install_writer(Discipline::Bench, bench::writer);
+    assert_eq!(contacts(&reopened).socket_of("J5", "2"), Some("A2"));
+
+    // A swap: R1's rows become R2's and R2's become R1's, each keeping its sockets.
+    let swap = Edit::Source {
+        path: sheet.to_owned(),
+        bytes: renamed_sheet(&reopened, &[("R1", "R2"), ("R2", "R1")]),
+    };
+    let preview = reopened
+        .preview(&swap)
+        .unwrap_or_else(|why| panic!("the swap previews: {why}"));
+    reopened.apply(preview).expect("it applies");
+    let table = contacts(&reopened);
+    assert_eq!(table.socket_of("R2", "1"), Some("B1"));
+    assert_eq!(table.socket_of("R2", "2"), Some("B6"));
+    assert_eq!(table.socket_of("R1", "1"), Some("D2"));
+    assert_eq!(table.socket_of("R1", "2"), Some("D7"));
+
+    // R2 renamed R1 while R1 stays R1: two parts would claim R1.1, so nothing is written.
+    let before = contacts(&reopened);
+    let clash = Edit::Source {
+        path: sheet.to_owned(),
+        bytes: renamed_sheet(&reopened, &[("R2", "R1")]),
+    };
+    let generation = reopened.generation();
+    let why = match reopened.preview(&clash) {
+        Err(why) => why.to_string(),
+        Ok(_) => panic!("a rename onto a seated part's reference is refused"),
+    };
+    assert!(why.contains("would meet"), "{why}");
+    assert_eq!(reopened.generation(), generation);
+    assert_eq!(contacts(&reopened), before);
+}

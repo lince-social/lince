@@ -780,6 +780,16 @@ impl Session {
             self.compose_kicad(&kicad, &mut out)?;
         }
         self.compose_into(edit, &mut out)?;
+        // A renamed sheet reference renames its rows of the contact table in the same edit, by
+        // symbol UUID (`bench::follow_renames`), wherever the bench's writer is installed.
+        if self.writers.contains_key(&Discipline::Bench)
+            && let Some(bytes) = crate::bench::follow_renames(&self.staged, &out)?
+        {
+            let path = crate::bench::CONTACTS_PATH;
+            self.may_write(path, &[FamilyWriter::Installed(Discipline::Bench)])?;
+            let role = self.registry.role_of(path);
+            out.insert(path.to_owned(), Staged::new(bytes, role));
+        }
         Ok(out)
     }
 

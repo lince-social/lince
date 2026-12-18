@@ -54,7 +54,7 @@ Follow [component behavior](Behavior.lingua) from a family through a specific va
 ## Change a design without changing its past
 
 - [ ] Compare substitutions by fit, function, limits, availability and [rights to use the supplied assets](Openness.lingua). Review the part, symbol, footprint, solid and simulation model separately. Preview affected placements, circuits, firmware pin assignments, purchases and tests. Apply an approved change to one occurrence or selected designs. Preserve the original revision for an already built head.
-- [ ] Review local edits alongside supplier changes. Require a decision on ambiguous pin renumbering. Preserve a local tolerance correction through a library refresh, undo and offline reopen.
+- [/] Review local edits alongside supplier changes. Require a decision on ambiguous pin renumbering. Preserve a local tolerance correction through a library refresh, undo and offline reopen.
 
 ## Evidence
 

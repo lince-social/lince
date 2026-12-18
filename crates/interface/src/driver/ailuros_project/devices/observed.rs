@@ -305,28 +305,54 @@ pub(crate) fn from_row(rehearsal: &Rehearsal, row: &Row) -> Observed {
     }
 }
 
-/// A sample kept as evidence, read back from its timing record at `path`.
-pub(crate) fn from_kept(kept: &KeptSample, path: &str, frame: Option<[u32; 2]>) -> Observed {
+/// A sample kept as evidence, read back from its timing record at `path` with its kept `body`,
+/// a reading in `unit`: a camera board's or a USB camera's frame, or a scalar head's reading.
+pub(crate) fn from_kept(
+    kept: &KeptSample,
+    path: &str,
+    body: Option<&[u8]>,
+    unit: Option<&str>,
+) -> Observed {
+    let source = match (&kept.device, &kept.signal, kept.key_epoch, &kept.camera) {
+        (Some(device), Some(signal), Some(epoch), _) => {
+            format!("device {device} on Signal {signal}, signed under key epoch {epoch}, as kept")
+        }
+        (_, _, _, Some(camera)) => format!(
+            "camera {camera:?} attached to the computer running the Workspace, no Karma device, \
+             as kept"
+        ),
+        _ => "no source stated".to_owned(),
+    };
+    let unstated = || Measure::Unstated(format!("{} bytes of {}", kept.bytes, kept.content_type));
+    let measure = match (kept.content_type.as_str(), body) {
+        ("image/jpeg", Some(body)) => jpeg_size(body).map_or_else(unstated, Measure::Frame),
+        ("text/decimal", Some(body)) => match std::str::from_utf8(body) {
+            Ok(value) => Measure::Reading {
+                value: value.trim().to_owned(),
+                unit: unit.unwrap_or("not stated").to_owned(),
+            },
+            Err(_) => unstated(),
+        },
+        _ => unstated(),
+    };
+    // A camera board's capture is the device's own stamp; a scalar head's is the Cell's
+    // acceptance; a USB camera's is this computer's.
+    let clock = match (&kept.receiver, &kept.device) {
+        (Some(_), _) => "the device's clock",
+        (None, Some(_)) => "the Cell's clock, where it was accepted",
+        (None, None) => "this computer's clock",
+    };
     Observed {
         origin: Origin::Recorded {
             from: path.to_owned(),
         },
-        source: format!(
-            "device {} on Signal {}, signed under key epoch {}, as kept",
-            kept.device, kept.signal, kept.key_epoch
-        ),
-        measure: frame.map_or_else(
-            || Measure::Unstated(format!("{} bytes of {}", kept.bytes, kept.content_type)),
-            Measure::Frame,
-        ),
+        source,
+        measure,
         sequence: Some(kept.sequence),
-        time: format!(
-            "captured {} on the device's clock",
-            stamp(kept.captured_at_ms)
-        ),
+        time: format!("captured {} on {clock}", stamp(kept.captured_at_ms)),
         age_ms: Some((
             kept.age_ns / 1_000_000,
-            Some(kept.receiver.error_ns.div_ceil(1_000_000)),
+            kept.receiver.map(|r| r.error_ns.div_ceil(1_000_000)),
         )),
         limit_ms: kept.max_age_ms,
         verdict: format!("{} when kept", kept.verdict),

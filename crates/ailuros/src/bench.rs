@@ -331,19 +331,23 @@ pub struct Timing {
     pub error_ns: u64,
 }
 
-/// One observation of a bound unit that the operator consents to keep.
+/// One observation of a bound unit that the operator chooses to keep: a camera board's frame, a
+/// scalar head's reading or a frame of a USB camera of the computer running the Workspace.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample<'a> {
-    /// The enrolled device that signed it, as the receiver states it.
-    pub device: &'a str,
-    pub key_epoch: i64,
+    /// The enrolled device that signed it and the key epoch it signed under, as the receiver
+    /// states them; `None` for a frame of a camera of the computer running the Workspace.
+    pub signer: Option<(&'a str, i64)>,
     pub sequence: u64,
-    /// The device's own capture stamp, Unix milliseconds.
+    /// Its capture stamp, Unix milliseconds: the device's own, or this computer's for a USB
+    /// camera.
     pub captured_at_ms: i64,
     pub content_type: &'a str,
     pub bytes: &'a [u8],
-    pub timing: Timing,
-    /// Its age on the receiver's clock when it was kept.
+    /// Where the Cell's receiver placed its capture; `None` for a USB camera's frame, timed on
+    /// this computer's own clock.
+    pub timing: Option<Timing>,
+    /// Its age when it was observed: on the receiver's clock, or this computer's for a USB camera.
     pub age_ns: u64,
     /// Whether a consumer of the placement's interface would have taken it, in words.
     pub verdict: &'a str,
@@ -355,9 +359,14 @@ struct Record<'a> {
     schema: &'static str,
     placement: &'a str,
     unit: &'a str,
-    device: &'a str,
-    key_epoch: i64,
-    signal: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_epoch: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signal: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    camera: Option<&'a str>,
     session: u32,
     sequence: u64,
     captured_at_ms: i64,
@@ -365,15 +374,18 @@ struct Record<'a> {
     file: &'a str,
     bytes: usize,
     sha256: String,
-    receiver: Timing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    receiver: Option<Timing>,
     age_ns: u64,
     max_age_ms: u64,
     verdict: &'a str,
     retention: Retention,
 }
 
-/// The schema of a sample's timing record.
-pub const SAMPLE_SCHEMA: &str = "lince.bench-sample/1";
+/// The schema of a sample's timing record this build writes.
+pub const SAMPLE_SCHEMA: &str = "lince.bench-sample/2";
+/// The schema written while only a camera board's signed frames were kept: it reads as one.
+pub const SAMPLE_SCHEMA_V1: &str = "lince.bench-sample/1";
 
 /// A sample kept as evidence, read back from its timing record: a recorded sample of a live
 /// session, never live itself.
@@ -383,9 +395,16 @@ pub struct KeptSample {
     pub schema: String,
     pub placement: String,
     pub unit: String,
-    pub device: String,
-    pub key_epoch: i64,
-    pub signal: String,
+    /// The signing device, its key epoch and Signal; `None` for a USB camera's frame.
+    #[serde(default)]
+    pub device: Option<String>,
+    #[serde(default)]
+    pub key_epoch: Option<i64>,
+    #[serde(default)]
+    pub signal: Option<String>,
+    /// The USB camera of the computer running the Workspace that took it.
+    #[serde(default)]
+    pub camera: Option<String>,
     pub session: u32,
     pub sequence: u64,
     pub captured_at_ms: i64,
@@ -393,7 +412,8 @@ pub struct KeptSample {
     pub file: String,
     pub bytes: usize,
     pub sha256: String,
-    pub receiver: Timing,
+    #[serde(default)]
+    pub receiver: Option<Timing>,
     pub age_ns: u64,
     pub max_age_ms: u64,
     pub verdict: String,
@@ -405,13 +425,43 @@ impl KeptSample {
     pub fn read(bytes: &[u8]) -> Result<KeptSample> {
         let kept: KeptSample = serde_json::from_slice(bytes)
             .map_err(|e| format!("A kept sample's timing record does not read: {e}"))?;
-        if kept.schema != SAMPLE_SCHEMA {
+        if kept.schema != SAMPLE_SCHEMA && kept.schema != SAMPLE_SCHEMA_V1 {
             return Err(format!(
-                "A kept sample's timing record declares {:?}; this build reads {SAMPLE_SCHEMA}",
+                "A kept sample's timing record declares {:?}; this build reads {SAMPLE_SCHEMA} \
+                 and {SAMPLE_SCHEMA_V1}",
                 kept.schema
             ));
         }
+        let signed = (&kept.device, kept.key_epoch, &kept.signal, &kept.camera);
+        match signed {
+            (Some(_), Some(_), Some(_), None) => {}
+            (None, None, None, Some(_)) if kept.schema == SAMPLE_SCHEMA => {}
+            _ => {
+                return Err(
+                    "A kept sample names either its signing device, key epoch and Signal, or the \
+                     USB camera that took it"
+                        .into(),
+                );
+            }
+        }
         Ok(kept)
+    }
+
+    /// Whether `body` is the kept sample this record names: as many bytes, and the same SHA-256.
+    /// A body that is missing, cut short or changed is refused, never rehearsed as recorded.
+    pub fn check(&self, body: &[u8]) -> Result<()> {
+        let digest: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
+        if body.len() != self.bytes || digest != self.sha256 {
+            return Err(format!(
+                "{} is not the sample its record kept: {} byte(s) with SHA-256 {digest}, and the \
+                 record states {} byte(s) with SHA-256 {}",
+                self.file,
+                body.len(),
+                self.bytes,
+                self.sha256
+            ));
+        }
+        Ok(())
     }
 
     /// The folder [`Bindings::evidence`] keeps the samples of `placement`'s `session` in.
@@ -922,7 +972,9 @@ impl Bindings {
     /// its timing record, at paths named by placement, session and sequence.
     ///
     /// Refused unless a unit is bound there, its session retains consented samples, the sample
-    /// was signed by that unit and arrives as the placement's interface expects.
+    /// arrives as the placement's interface expects, and it was signed by that unit when the unit
+    /// is a microcontroller, or signed by nobody when it is a camera of the computer running the
+    /// Workspace, whose record names the camera instead.
     pub fn evidence(&self, placement: &str, sample: &Sample) -> Result<[(String, Vec<u8>); 2]> {
         let binding = self.of(placement).ok_or_else(|| {
             "Bind a device to this placement before keeping one of its samples".to_owned()
@@ -936,20 +988,33 @@ impl Bindings {
                 binding.session
             ));
         }
-        let (Some(device), Some(signal)) = (binding.device.as_deref(), binding.signal.as_deref())
-        else {
-            return Err(format!(
-                "{} is {}: this record keeps only samples a Karma device signed",
-                binding.unit,
-                Host::Workspace.describe()
-            ));
+        // A microcontroller's sample is signed by the bound device; a USB camera's is not signed.
+        let (device, key_epoch, signal, camera) = match (binding.host(), sample.signer) {
+            (Host::Controller, Some((device, key_epoch))) => {
+                if binding.device.as_deref() != Some(device) {
+                    return Err(format!(
+                        "The sample comes from device {device}, not the bound unit {} ({})",
+                        binding.unit,
+                        binding.device.as_deref().unwrap_or("none")
+                    ));
+                }
+                (Some(device), Some(key_epoch), binding.signal.as_deref(), None)
+            }
+            (Host::Controller, None) => {
+                return Err(format!(
+                    "The sample names no signing device, so it is not an observation of {}",
+                    binding.unit
+                ));
+            }
+            (Host::Workspace, None) => (None, None, None, binding.camera.as_deref()),
+            (Host::Workspace, Some((device, _))) => {
+                return Err(format!(
+                    "The sample is signed by device {device}, and {} is a camera {}",
+                    binding.unit,
+                    Host::Workspace.describe()
+                ));
+            }
         };
-        if sample.device != device {
-            return Err(format!(
-                "The sample comes from device {}, not the bound unit {} ({device})",
-                sample.device, binding.unit
-            ));
-        }
         if sample.content_type != interface.content_type {
             return Err(format!(
                 "The sample is {}, and the placement expects {}",
@@ -961,6 +1026,7 @@ impl Bindings {
         }
         let extension = match sample.content_type {
             "image/jpeg" => "jpg",
+            "text/decimal" => "txt",
             _ => "bin",
         };
         let folder = KeptSample::folder(placement, binding.session);
@@ -969,9 +1035,10 @@ impl Bindings {
             schema: SAMPLE_SCHEMA,
             placement,
             unit: &binding.unit,
-            device: sample.device,
-            key_epoch: sample.key_epoch,
+            device,
+            key_epoch,
             signal,
+            camera,
             session: binding.session,
             sequence: sample.sequence,
             captured_at_ms: sample.captured_at_ms,
@@ -1197,20 +1264,21 @@ mod tests {
             error_ns: 500_000,
         };
         let sample = Sample {
-            device: "e_1",
-            key_epoch: 3,
+            signer: Some(("e_1", 3)),
             sequence: 7,
             captured_at_ms: 1_900_000_000_210,
             content_type: "image/jpeg",
             bytes: &[0xff, 0xd8, 0xff, 0xd9],
-            timing,
+            timing: Some(timing),
             age_ns: 40_000_000,
             verdict: "admitted",
         };
         assert!(bindings.evidence("p1", &sample).unwrap_err().contains("retains nothing"));
         bindings.retain("p1", Retention::Consented).unwrap();
-        let other = Sample { device: "e_2", ..sample };
+        let other = Sample { signer: Some(("e_2", 3)), ..sample };
         assert!(bindings.evidence("p1", &other).unwrap_err().contains("not the bound unit"));
+        let unsigned = Sample { signer: None, ..sample };
+        assert!(bindings.evidence("p1", &unsigned).unwrap_err().contains("no signing device"));
         let scalar = Sample { content_type: "text/decimal", ..sample };
         assert!(bindings.evidence("p1", &scalar).unwrap_err().contains("expects image/jpeg"));
         let [(frame, bytes), (record, json)] = bindings.evidence("p1", &sample).unwrap();
@@ -1220,7 +1288,7 @@ mod tests {
         let kept: serde_json::Value = serde_json::from_slice(&json).unwrap();
         let back = KeptSample::read(&json).unwrap();
         assert_eq!((back.sequence, back.session, back.unit.as_str()), (7, 1, "A"));
-        assert_eq!(back.receiver, timing);
+        assert_eq!(back.receiver, Some(timing));
         assert_eq!(KeptSample::folder("p1", 1), "evidence/bench/p1/session-1");
         assert_eq!(kept["schema"], SAMPLE_SCHEMA);
         assert_eq!(kept["unit"], "A");
@@ -1348,5 +1416,76 @@ mod tests {
         let read = Bindings::read(Some(old)).unwrap();
         assert_eq!(read.of("p1").unwrap().profile, Profile::GoouuuEsp32S3Cam);
         assert!(String::from_utf8(read.bytes().unwrap()).unwrap().contains(SCHEMA));
+    }
+
+    /// 03, choosing which observations to retain: a scalar head's reading and a USB camera's
+    /// frame are kept like a camera board's frame, under the session's consent. The reading is
+    /// kept as its decimal text with its signer; the USB frame names its camera and no device,
+    /// and a USB frame claiming a signer is refused. Both read back, and a record of schema 1
+    /// still reads.
+    #[test]
+    fn scalar_readings_and_usb_frames_are_kept_under_consent() {
+        let mut bindings = Bindings::default();
+        bindings
+            .bind("head", Profile::Esp32C3, &head("e_t", "T", None), "T")
+            .unwrap();
+        bindings
+            .bind("cam", Profile::UsbCamera, &usb("USB Camera"), "U")
+            .unwrap();
+        bindings.retain("head", Retention::Consented).unwrap();
+        let reading = Sample {
+            signer: Some(("e_t", 2)),
+            sequence: 41,
+            captured_at_ms: 9_000,
+            content_type: "text/decimal",
+            bytes: b"2048",
+            timing: None,
+            age_ns: 1_500_000_000,
+            verdict: "fresh",
+        };
+        let [(value, bytes), (record, json)] = bindings.evidence("head", &reading).unwrap();
+        assert_eq!(value, "evidence/bench/head/session-1/sequence-41.txt");
+        assert_eq!(bytes, b"2048");
+        assert_eq!(record, "evidence/bench/head/session-1/sequence-41.json");
+        let back = KeptSample::read(&json).unwrap();
+        assert_eq!(
+            (back.device.as_deref(), back.key_epoch, back.signal.as_deref()),
+            (Some("e_t"), Some(2), Some("r_e_t"))
+        );
+        assert_eq!(back.max_age_ms, Interface::SCALAR_MAX_AGE_MS);
+        back.check(b"2048").unwrap();
+        assert!(back.check(b"2049").unwrap_err().contains("not the sample"));
+
+        let frame = Sample {
+            signer: None,
+            sequence: 7,
+            captured_at_ms: 1_000,
+            content_type: "image/jpeg",
+            bytes: &[0xff, 0xd8, 0xff, 0xd9],
+            timing: None,
+            age_ns: 40_000_000,
+            verdict: "fresh",
+        };
+        assert!(bindings.evidence("cam", &frame).unwrap_err().contains("retains nothing"));
+        bindings.retain("cam", Retention::Consented).unwrap();
+        let signed = Sample { signer: Some(("e_t", 2)), ..frame };
+        assert!(bindings.evidence("cam", &signed).unwrap_err().contains("is a camera"));
+        let [_, (_, json)] = bindings.evidence("cam", &frame).unwrap();
+        let back = KeptSample::read(&json).unwrap();
+        assert_eq!(
+            (back.camera.as_deref(), back.device.as_deref(), back.receiver),
+            (Some("USB Camera"), None, None)
+        );
+        let text = String::from_utf8(json).unwrap();
+        assert!(!text.contains("\"device\""), "{text}");
+
+        // Schema 1, as the first Keep sample wrote it.
+        let old = br#"{"schema": "lince.bench-sample/1", "placement": "p1", "unit": "A",
+            "device": "e_1", "key_epoch": 3, "signal": "r_e_1", "session": 1, "sequence": 7,
+            "captured_at_ms": 1, "content_type": "image/jpeg", "file": "sequence-7.jpg",
+            "bytes": 4, "sha256": "00", "receiver": {"device_ns": 1, "monotonic_ns": 2,
+            "offset_ns": 1, "drift_ppm": 0.0, "error_ns": 1}, "age_ns": 1, "max_age_ms": 100,
+            "verdict": "admitted", "retention": "consented"}"#;
+        assert_eq!(KeptSample::read(old).unwrap().device.as_deref(), Some("e_1"));
     }
 }

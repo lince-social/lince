@@ -51,6 +51,20 @@
 //! session retains consented samples. The interface the placement expects is kept in
 //! `bench/devices.json` beside the binding, and stays when the unit changes.
 //!
+//! **Every unit's observations may be retained.** `Keep sample` keeps the newest observation of
+//! the running session, whichever unit it comes from: a camera board's admitted frame, the scalar
+//! head's signed reading or a USB camera's frame at the size the camera opens at, each with its
+//! timing record ([`keep_held`]). The operator chooses which: a session retains nothing until
+//! `Retain consented samples`, and nothing is kept but what `Keep sample` keeps. `Capture` shows
+//! what is being captured and that `Stop live view` ends it.
+//!
+//! **A disconnected rehearsal replays what was kept** ([`offline`]). `Rehearse kept samples`
+//! decides the placement's kept samples against its binding now, reading the project alone: no
+//! Cell, credential or camera, so it runs the same on a reopened project with no device. Real
+//! device access stays separately granted: only `Watch live` reaches a device, through the Cell's
+//! enrolment or this computer's camera list, and a rehearsal refuses to run while this view
+//! captures.
+//!
 //! **A replay reaches nothing live.** `Replay observations` reads a recording through a file grant
 //! and decides each row against the placement's unit, session and the bench consumer's freshness
 //! ([`lince_av::feed::recording::rehearse`]); every row is handed to the replay consumer, whose
@@ -82,6 +96,7 @@ use crate::driver::camera_feeds::live;
 mod from_karma;
 mod heads;
 mod observed;
+mod offline;
 
 /// The freshness the bench consumer of these observations requires, in milliseconds (03: "a
 /// consumer requiring samples at most 100 ms old").
@@ -103,11 +118,28 @@ struct Bench {
     profiles: std::cell::RefCell<Vec<(ItemId, Profile)>>,
 }
 
-/// One recording replayed against one placement.
+/// One recording, or the placement's kept samples, replayed against one placement.
 struct Replay {
     project: ProjectId,
     placement: String,
     rehearsal: Rehearsal,
+    /// Whether it rehearses the placement's kept samples rather than a granted recording.
+    kept: bool,
+    /// The timing record of each kept sample, in the order they were decided.
+    members: Vec<String>,
+    /// The newest accepted kept sample, as the bench shows it.
+    shown: Option<observed::Observed>,
+}
+
+impl Replay {
+    /// What it was read back from, in a builder's words.
+    fn read_back_from(&self) -> String {
+        if self.kept {
+            self.rehearsal.recording.clone()
+        } else {
+            format!("the recording {}", self.rehearsal.recording)
+        }
+    }
 }
 
 /// One view's live session of one placement under one session.
@@ -117,6 +149,8 @@ struct Live {
     placement: String,
     session: u32,
     stop: mpsc::Sender<()>,
+    /// The newest observation a scalar head's or a USB camera's session holds for `Keep sample`.
+    held: heads::Slot,
 }
 
 impl Live {
@@ -564,6 +598,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             // Each unit through what Ailuros already has: a camera board through the Cell's
             // receiver, a scalar head through its accepted readings, a USB camera through the
             // media adapter's camera.
+            let held = heads::Slot::default();
             let started = match (binding.host(), binding.kind) {
                 (Host::Controller, Kind::Camera) => {
                     let target = live::Target {
@@ -577,17 +612,31 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     };
                     live::start(w, &shown, target)
                 }
-                (Host::Controller, Kind::Scalar) => {
-                    heads::readings(w, &shown, observation, binding.clone(), interface.clone())
-                }
-                (Host::Workspace, _) => heads::usb(
+                (Host::Controller, Kind::Scalar) => heads::readings(
                     w,
-                    v.item,
                     &shown,
                     observation,
+                    held.clone(),
                     binding.clone(),
                     interface.clone(),
                 ),
+                (Host::Workspace, _) => {
+                    // Frames are numbered on past the session's kept samples.
+                    let first = newest_kept(&shared.session.borrow(), &id, binding.session)
+                        .map_or(0, |(_, kept, _)| kept.sequence.saturating_add(1));
+                    heads::usb(
+                        w,
+                        v.item,
+                        &shown,
+                        observation,
+                        heads::Numbered {
+                            slot: held.clone(),
+                            first,
+                        },
+                        binding.clone(),
+                        interface.clone(),
+                    )
+                }
             };
             match started {
                 Ok(stop) => {
@@ -598,6 +647,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         placement: id,
                         session: binding.session,
                         stop,
+                        held,
                     });
                     shared.changed(w);
                     v.say(
@@ -661,6 +711,75 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let shown = p.borrow().clone();
             let seen = shown.and_then(|shown| w.peek(shown.seen)).flatten();
             let said = keep(w, &v, &shared, seen);
+            v.say(w, said);
+        });
+    }
+    {
+        let (v, p) = (view.clone(), panel.clone());
+        look::button(w, row, "Rehearse kept samples", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (id, object) = match placement(&shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, why),
+            };
+            let bench = bench(w);
+            if bench.live.borrow().iter().any(|l| l.item == v.item && l.running()) {
+                return v.say(
+                    w,
+                    "Stop live view first: a rehearsal runs disconnected, and capture is the live \
+                     view's alone.",
+                );
+            }
+            let found = offline::rehearse(&shared.session.borrow(), &id, &describe(&object));
+            let rehearsed = match found {
+                Ok(rehearsed) => rehearsed,
+                Err(why) => return v.say(w, why),
+            };
+            let r = &rehearsed.rehearsal;
+            let said = format!(
+                "Rehearsed {} kept sample(s) of {} offline against unit {} in session {}: {} \
+                 accepted · {} live consumer(s) reached · {} device action(s) · {} Karma \
+                 grant(s) used. No Cell, credential or camera was used; Watch live alone reaches \
+                 the unit.",
+                r.decisions.len(),
+                describe(&object),
+                r.bound.unit,
+                r.bound.session,
+                r.accepted(),
+                r.consumers_reached,
+                r.device_actions,
+                r.karma_grants
+            );
+            // The viewer shows the newest accepted kept frame, marked as a rehearsal.
+            if let Some(shown) = p.borrow().clone() {
+                if let Some((size, rgba)) = rehearsed.latest().and_then(offline::picture) {
+                    w.set_image_pixels(shown.key, size, rgba.into());
+                }
+                w.set(
+                    shown.status,
+                    Arc::from(format!(
+                        "Rehearsal · recorded samples, not live · {} of {} accepted · nothing is \
+                         captured",
+                        r.accepted(),
+                        r.decisions.len()
+                    )),
+                );
+            }
+            {
+                let mut replays = bench.replays.borrow_mut();
+                replays.retain(|r| !(r.project == shared.project && r.placement == id));
+                replays.push(Replay {
+                    project: shared.project.clone(),
+                    placement: id,
+                    members: rehearsed.kept.iter().map(|k| k.path.clone()).collect(),
+                    rehearsal: rehearsed.rehearsal,
+                    kept: true,
+                    shown: rehearsed.shown,
+                });
+            }
+            shared.changed(w);
             v.say(w, said);
         });
     }
@@ -772,18 +891,45 @@ fn devices_list(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     );
 }
 
-/// Keeps `seen`, the newest frame the live view took for the selected placement, as evidence of
-/// its session: the frame and its timing record, staged as immutable evidence members.
+/// Keeps the newest observation of the selected placement's running session as evidence of it:
+/// `seen`, the camera board's newest frame, or what a scalar head's or a USB camera's session
+/// holds. The observation and its timing record are staged as immutable evidence members.
 fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>) -> String {
     let (id, object, binding) = match current(shared) {
         Ok(found) => found,
         Err(why) => return format!("No sample was kept: {why}"),
     };
-    if !watching(&bench(w), view.item, &shared.project, &id, binding.session) {
+    let bench = bench(w);
+    if !watching(&bench, view.item, &shared.project, &id, binding.session) {
         return format!(
-            "Watch {} live first: only a frame of the running session is kept.",
+            "Watch {} live first: only an observation of the running session is kept.",
             describe(&object)
         );
+    }
+    if (binding.host(), binding.kind) != (Host::Controller, Kind::Camera) {
+        let held = bench
+            .live
+            .borrow()
+            .iter()
+            .find(|l| l.item == view.item && l.running())
+            .and_then(|l| l.held.lock().ok().and_then(|h| h.clone()));
+        let Some(held) = held else {
+            return "No observation has arrived yet, so nothing was kept.".into();
+        };
+        let kept = keep_held(&mut shared.session.borrow_mut(), &id, &held);
+        return match kept {
+            Ok((sequence, path)) => {
+                *shared.work.contents.borrow_mut() =
+                    super::project::staged_contents(&shared.session.borrow());
+                shared.changed(w);
+                format!(
+                    "Kept sequence {sequence} of {} (session {}) as evidence: {path} and its \
+                     timing record. They are saved with the next revision and never change after.",
+                    binding.unit, binding.session
+                )
+            }
+            Err(why) => format!("Nothing was kept: {why}"),
+        };
     }
     let Some(seen) = seen else {
         return "No frame has arrived yet, so nothing was kept.".into();
@@ -799,19 +945,18 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
     };
     let t = source.received.timing;
     let sample = file::Sample {
-        device: &source.device,
-        key_epoch: source.key_epoch,
+        signer: Some((source.device.as_str(), source.key_epoch)),
         sequence: seen.sequence,
         captured_at_ms: seen.captured_at_ms,
         content_type: &seen.content_type,
         bytes: &seen.bytes,
-        timing: file::Timing {
+        timing: Some(file::Timing {
             device_ns: t.device_ns,
             monotonic_ns: t.monotonic_ns,
             offset_ns: t.offset_ns,
             drift_ppm: t.drift_ppm,
             error_ns: t.error_ns,
-        },
+        }),
         age_ns: seen.age_ns,
         verdict: &seen.verdict,
     };
@@ -833,6 +978,73 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
         binding.session,
         members[0].0
     )
+}
+
+/// Keeps `held`, what a scalar head's or a USB camera's session holds for `placement`, as
+/// evidence in `session`: the reading as its decimal text, signed by the head, or the frame
+/// encoded as JPEG, naming the camera. Answers its sequence and the kept body's path.
+fn keep_held(
+    session: &mut Session,
+    placement: &str,
+    held: &heads::Held,
+) -> Result<(u64, String), String> {
+    let all = Bindings::read(session.bytes_of(file::PATH))?;
+    let encoded;
+    let sample = match held {
+        heads::Held::Reading {
+            device,
+            key_epoch,
+            sequence,
+            value,
+            received_at_ms,
+            age_ns,
+            verdict,
+        } => file::Sample {
+            signer: Some((device.as_str(), *key_epoch)),
+            sequence: *sequence,
+            captured_at_ms: *received_at_ms,
+            content_type: "text/decimal",
+            bytes: value.as_bytes(),
+            timing: None,
+            age_ns: *age_ns,
+            verdict: verdict.as_str(),
+        },
+        heads::Held::Frame {
+            frame,
+            sequence,
+            captured_ms,
+            age_ns,
+            verdict,
+        } => {
+            encoded = jpeg(frame)?;
+            file::Sample {
+                signer: None,
+                sequence: *sequence,
+                captured_at_ms: *captured_ms,
+                content_type: "image/jpeg",
+                bytes: &encoded,
+                timing: None,
+                age_ns: *age_ns,
+                verdict: verdict.as_str(),
+            }
+        }
+    };
+    let members = all.evidence(placement, &sample)?;
+    keep_in(session, &members)?;
+    Ok((sample.sequence, members[0].0.clone()))
+}
+
+/// A USB camera's frame as the JPEG a camera board would send.
+fn jpeg(frame: &lince_av::camera::Frame) -> Result<Vec<u8>, String> {
+    let [width, height] = frame.size;
+    if frame.rgb.len() != width as usize * height as usize * 3 {
+        return Err("the camera's frame is incomplete".into());
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 90)
+        .encode(&frame.rgb, width, height, image::ExtendedColorType::Rgb8)
+        .map_err(|e| format!("the camera's frame could not be encoded: {e}"))?;
+    Ok(bytes)
 }
 
 /// Stages a kept sample's members as evidence. A member already recorded is never replaced.
@@ -950,6 +1162,21 @@ fn answers(
         });
     }
     {
+        let (v, p) = (view.clone(), panel.clone());
+        look::status(w, section, "Capture", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("not capturing · no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = follow(w, &p);
+            let (id, _, binding) = match current(&shared) {
+                Ok(found) => found,
+                Err(why) => return Arc::from(format!("not capturing · {why}")),
+            };
+            Arc::from(capture_line(&bench(w), v.item, &shared.project, &id, &binding))
+        });
+    }
+    {
         let v = view.clone();
         look::status(w, section, "Observation session", move |w| {
             let Some(shared) = v.shared(w) else {
@@ -995,9 +1222,11 @@ fn answers(
                     && r.rehearsal.bound.session == binding.session
             }) {
                 Some(r) => Arc::from(format!(
-                    "replay · read back from the recording {} · reached {} live consumer(s) and \
-                     performed {} device action(s)",
-                    r.rehearsal.recording, r.rehearsal.consumers_reached, r.rehearsal.device_actions
+                    "replay · read back from {} · reached {} live consumer(s) and performed {} \
+                     device action(s)",
+                    r.read_back_from(),
+                    r.rehearsal.consumers_reached,
+                    r.rehearsal.device_actions
                 )),
                 None => Arc::from(format!(
                     "simulated · nothing has been observed at {}; a model's value is not an \
@@ -1076,19 +1305,31 @@ fn answers(
                     && r.placement == id
                     && r.rehearsal.bound.session == binding.session
             });
-            match replay.map(|r| (r.rehearsal.latest(), &r.rehearsal)) {
-                Some((Some(row), rehearsal)) => Arc::from(format!(
-                    "{} ms · line {} · measured on the recording's clock, receive − capture · at \
-                     most {FRESH_MS} ms accepted · {} of {} row(s) accepted",
+            match replay.map(|r| (r.rehearsal.latest(), r)) {
+                Some((Some(row), r)) if r.kept => Arc::from(format!(
+                    "{} ms · kept sample {} of {} · measured on its own recorded clock, the age \
+                     it was kept at · at most {} ms accepted · {} of {} accepted",
                     row.age_ms().unwrap_or(0),
                     row.line,
-                    rehearsal.accepted(),
-                    rehearsal.decisions.len()
+                    r.rehearsal.decisions.len(),
+                    r.rehearsal.bound.limit_ms,
+                    r.rehearsal.accepted(),
+                    r.rehearsal.decisions.len()
                 )),
-                Some((None, rehearsal)) => Arc::from(format!(
+                Some((Some(row), r)) => Arc::from(format!(
+                    "{} ms · line {} · measured on the recording's clock, receive − capture · at \
+                     most {} ms accepted · {} of {} row(s) accepted",
+                    row.age_ms().unwrap_or(0),
+                    row.line,
+                    r.rehearsal.bound.limit_ms,
+                    r.rehearsal.accepted(),
+                    r.rehearsal.decisions.len()
+                )),
+                Some((None, r)) => Arc::from(format!(
                     "no observation accepted · none of {} replayed row(s) qualified · the \
-                     consumer requires at most {FRESH_MS} ms",
-                    rehearsal.decisions.len()
+                     consumer requires at most {} ms",
+                    r.rehearsal.decisions.len(),
+                    r.rehearsal.bound.limit_ms
                 )),
                 None => Arc::from(format!(
                     "no observation · the consumer requires at most {FRESH_MS} ms"
@@ -1190,11 +1431,20 @@ fn answers(
         }) else {
             return Arc::from("no recording replayed");
         };
-        let mut lines: Vec<String> = r.rehearsal.decisions.iter().map(|d| d.line()).collect();
+        let mut lines: Vec<String> = r
+            .rehearsal
+            .decisions
+            .iter()
+            .zip(r.members.iter().map(Some).chain(std::iter::repeat(None)))
+            .map(|(d, member)| match member {
+                Some(member) => format!("{member} · {}", d.line()),
+                None => d.line(),
+            })
+            .collect();
         lines.push(format!(
             "{} · unit {} · session {} · {} of {} accepted · {} live consumer(s) reached · {} \
              device action(s) · {} Karma grant(s) used",
-            r.rehearsal.recording,
+            r.read_back_from(),
             r.rehearsal.bound.unit,
             r.rehearsal.bound.session,
             r.rehearsal.accepted(),
@@ -1205,6 +1455,46 @@ fn answers(
         ));
         Arc::from(lines.join("\n"))
     });
+}
+
+/// What view `item` captures of `placement`, bound as `binding`: whether a device is being read
+/// and how to stop it, what the session retains, and that a rehearsal captures nothing.
+fn capture_line(
+    bench: &Bench,
+    item: ItemId,
+    project: &ProjectId,
+    placement: &str,
+    binding: &Binding,
+) -> String {
+    if watching(bench, item, project, placement, binding.session) {
+        return format!(
+            "capturing {} in session {} · {} · {} · Stop live view ends capture; Keep sample keeps \
+             the newest observation",
+            binding.unit,
+            binding.session,
+            binding.source_line(),
+            binding.retention.describe()
+        );
+    }
+    let rehearsing = bench
+        .replays
+        .borrow()
+        .iter()
+        .find(|r| &r.project == project && r.placement == placement && r.kept)
+        .map(|r| {
+            format!(
+                " · rehearsing {} kept sample(s) offline, with no Cell, credential or camera",
+                r.rehearsal.decisions.len()
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "not capturing{rehearsing} · device access is granted only by Watch live: {}",
+        match binding.host() {
+            Host::Controller => "the Cell's enrolment of the bound device and its own access",
+            Host::Workspace => "this computer's camera list, where physical cameras are allowed",
+        }
+    )
 }
 
 /// The line `Observation` shows for the selected placement: the live session's newest
@@ -1248,14 +1538,24 @@ fn observation_line(
         r.project == shared.project
             && r.placement == id
             && r.rehearsal.bound.session == binding.session
-    }) && let Some(row) = r.rehearsal.latest()
-    {
-        return observed::from_row(&r.rehearsal, row).line();
+    }) {
+        if let Some(shown) = &r.shown {
+            return shown.line();
+        }
+        if let Some(row) = r.rehearsal.latest() {
+            return observed::from_row(&r.rehearsal, row).line();
+        }
     }
     drop(replays);
     let session = shared.session.borrow();
     match newest_kept(&session, &id, binding.session) {
-        Some((path, kept, frame)) => observed::from_kept(&kept, &path, frame).line(),
+        Some((path, kept, body)) => observed::from_kept(
+            &kept,
+            &path,
+            body.as_deref(),
+            binding.profile.reading_unit(),
+        )
+        .line(),
         None => format!(
             "{} · {}",
             observed::nothing(&describe(&object), interface.max_age_ms),
@@ -1265,12 +1565,12 @@ fn observation_line(
 }
 
 /// The newest sample kept for `placement`'s `session`: its timing record's path, the record, and
-/// the frame size its kept bytes state.
+/// its kept body.
 fn newest_kept(
     session: &Session,
     placement: &str,
     number: u32,
-) -> Option<(String, file::KeptSample, Option<[u32; 2]>)> {
+) -> Option<(String, file::KeptSample, Option<Vec<u8>>)> {
     let folder = format!("{}/", file::KeptSample::folder(placement, number));
     session
         .sources()
@@ -1282,10 +1582,10 @@ fn newest_kept(
         })
         .max_by_key(|(_, kept)| kept.sequence)
         .map(|(path, kept)| {
-            let frame = session
+            let body = session
                 .bytes_of(&format!("{folder}{}", kept.file))
-                .and_then(observed::jpeg_size);
-            (path, kept, frame)
+                .map(<[u8]>::to_vec);
+            (path, kept, body)
         })
 }
 
@@ -1435,6 +1735,9 @@ fn replay(
             project: project.clone(),
             placement: placement.to_owned(),
             rehearsal,
+            kept: false,
+            members: Vec::new(),
+            shown: None,
         });
     }
     shared.changed(w);
@@ -1497,9 +1800,9 @@ pub(crate) fn measurement(w: &mut World, view: &Castle, shared: &Shared) -> Stri
         r.project == shared.project && r.placement == id && r.rehearsal.bound.session == binding.session
     }) {
         return format!(
-            "measurement: untested, the observations are a replay of the recording {}, a \
-             rehearsal and not a measurement",
-            r.rehearsal.recording
+            "measurement: untested, the observations are a replay of {}, a rehearsal and not a \
+             measurement",
+            r.read_back_from()
         );
     }
     format!(
@@ -1538,6 +1841,7 @@ mod tests {
             placement: "slot-1".to_owned(),
             session,
             stop,
+            held: heads::Slot::default(),
         };
         bench.live.borrow_mut().push(live(1, 3, running));
         bench.live.borrow_mut().push(live(2, 3, lost));
@@ -1933,19 +2237,18 @@ mod tests {
 
         let frame = [0xff, 0xd8, 0xff, 0xd9];
         let sample = file::Sample {
-            device: "e_a",
-            key_epoch: 1,
+            signer: Some(("e_a", 1)),
             sequence: 9,
             captured_at_ms: 1_900_000_000_210,
             content_type: "image/jpeg",
             bytes: &frame,
-            timing: file::Timing {
+            timing: Some(file::Timing {
                 device_ns: 1_900_000_000_210_000_000,
                 monotonic_ns: 5_000_000_000,
                 offset_ns: -1_899_999_995_210_000_000,
                 drift_ppm: 0.0,
                 error_ns: 500_000,
-            },
+            }),
             age_ns: 42_000_000,
             verdict: "admitted",
         };
@@ -2204,29 +2507,28 @@ mod tests {
             .evidence(
                 &id,
                 &file::Sample {
-                    device: "e_a",
-                    key_epoch: 1,
+                    signer: Some(("e_a", 1)),
                     sequence: 9,
                     captured_at_ms: 1_000,
                     content_type: "image/jpeg",
                     bytes: &jpeg,
-                    timing: file::Timing {
+                    timing: Some(file::Timing {
                         device_ns: 1_000_000_000,
                         monotonic_ns: 1_040_000_000,
                         offset_ns: 40_000_000,
                         drift_ppm: 0.0,
                         error_ns: 1_000_000,
-                    },
+                    }),
                     age_ns: 40_000_000,
                     verdict: "fresh",
                 },
             )
             .expect("a consented sample of the bound unit");
         keep_in(&mut session, &members).expect("kept");
-        let (path, kept, frame) = newest_kept(&session, &id, 1).expect("the kept sample");
+        let (path, kept, body) = newest_kept(&session, &id, 1).expect("the kept sample");
         assert_eq!(path, members[1].0);
-        assert_eq!(frame, Some([640, 480]));
-        let shown = observed::from_kept(&kept, &path, frame);
+        assert_eq!(body.as_deref().and_then(observed::jpeg_size), Some([640, 480]));
+        let shown = observed::from_kept(&kept, &path, body.as_deref(), None);
         assert!(!shown.keepable(), "a recorded sample is never kept again as live");
         let line = shown.line();
         for part in [
@@ -2239,5 +2541,147 @@ mod tests {
         ] {
             assert!(line.contains(part), "{part:?} in {line}");
         }
+    }
+
+    /// Ailuros 03, a disconnected rehearsal with recorded observations: the operator retains a
+    /// scalar head's signed readings and a USB camera's frames, as `Keep sample` keeps what each
+    /// session holds, and `Rehearse kept samples` decides them on their own recorded clocks. The
+    /// expected decisions are worked out by hand from the kept ages and the interfaces' limits
+    /// (2000 ms for a reading, 100 ms for a frame). The rehearsal reads the project alone: it is
+    /// the same twice, the same after save and reopen with no Cell, credential or camera, and it
+    /// reaches no consumer, device or grant. A rebinding leaves the old session's samples
+    /// `unbound_session`.
+    #[test]
+    fn bench_offline_rehearsal_replays_kept_scalar_and_usb_samples() {
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [head, camera] = <[ObjectRef; 2]>::try_from(place(&mut session, 2)).expect("two");
+        install(&mut session, &head, "T-1", 1);
+        install(&mut session, &camera, "U-1", 2);
+        let t = Candidate::Karma(Device {
+            uid: "e_t".into(),
+            name: "T".into(),
+            signal: "r_e_t".into(),
+            stream: None,
+        });
+        let usb = Candidate::Workspace(lince_ailuros::bench::LocalCamera {
+            name: "USB Camera".into(),
+        });
+        bind_in(&mut session, &head, Profile::Esp32C3, &t).expect("the head binds");
+        bind_in(&mut session, &camera, Profile::UsbCamera, &usb).expect("the camera binds");
+        let (h, c) = (named(&head), named(&camera));
+        let retain = |session: &mut Session, placement: &str| {
+            let mut all = Bindings::read(session.bytes_of(file::PATH)).expect("the record");
+            all.retain(placement, Retention::Consented).expect("bound");
+            stage(session, &all, "Retain consented samples").expect("the choice stages");
+        };
+        let reading = |sequence: u64, value: &str, received_at_ms: i64, age_ms: u64| {
+            heads::Held::Reading {
+                device: "e_t".into(),
+                key_epoch: 1,
+                sequence,
+                value: value.into(),
+                received_at_ms,
+                age_ns: age_ms * 1_000_000,
+                verdict: if age_ms <= 2_000 { "fresh" } else { "stale" }.into(),
+            }
+        };
+        let frame = |index: u64, captured_ms: i64, age_ms: u64| heads::Held::Frame {
+            frame: lince_av::camera::Frame {
+                size: [4, 2],
+                rgb: (0..24u8).map(|v| v * 10).collect(),
+                at: 0,
+                index,
+            },
+            sequence: index,
+            captured_ms,
+            age_ns: age_ms * 1_000_000,
+            verdict: if age_ms <= 100 { "fresh" } else { "stale" }.into(),
+        };
+
+        // Nothing is retained until the operator chooses to.
+        let refused = keep_held(&mut session, &c, &frame(7, 5_000, 40)).expect_err("no consent");
+        assert!(refused.contains("retains nothing"), "{refused}");
+        retain(&mut session, &h);
+        retain(&mut session, &c);
+        let (sequence, body) = keep_held(&mut session, &h, &reading(41, "2048", 10_000, 1_500))
+            .expect("a fresh reading is kept");
+        assert_eq!(sequence, 41);
+        assert!(body.ends_with("/session-1/sequence-41.txt"), "{body}");
+        assert_eq!(session.bytes_of(&body), Some(&b"2048"[..]));
+        keep_held(&mut session, &h, &reading(42, "2050", 12_000, 2_500)).expect("kept stale");
+        keep_held(&mut session, &c, &frame(7, 5_000, 40)).expect("a frame is kept");
+        keep_held(&mut session, &c, &frame(8, 5_100, 150)).expect("a late frame is kept");
+        let again = keep_held(&mut session, &c, &frame(8, 5_100, 150)).expect_err("kept once");
+        assert!(again.contains("already recorded"), "{again}");
+        // A camera that reopens numbers its frames on past the kept ones.
+        let (_, newest, _) = newest_kept(&session, &c, 1).expect("frames are kept");
+        assert_eq!(newest.sequence + 1, 9);
+
+        let decided = |o: &offline::Offline| -> Vec<(u64, u32, &'static str)> {
+            o.rehearsal
+                .decisions
+                .iter()
+                .map(|d| (d.row.sequence, d.row.session, d.verdict.word()))
+                .collect()
+        };
+        let heads_offline = offline::rehearse(&session, &h, "the head").expect("it rehearses");
+        assert_eq!(decided(&heads_offline), [(41, 1, "accept"), (42, 1, "stale")]);
+        let shown = heads_offline.shown.clone().expect("the accepted reading is shown");
+        assert!(!shown.keepable(), "a rehearsed sample is never kept again as live");
+        let line = shown.line();
+        for part in [
+            "recorded sample · read back from evidence/bench/",
+            "device e_t on Signal r_e_t, signed under key epoch 1, as kept",
+            "reading 2048 · unit: ADC counts (12-bit, 0–4095, uncalibrated)",
+            "sequence 41",
+            "on the Cell's clock",
+            "1500 ms old · at most 2000 ms accepted · fresh when kept",
+        ] {
+            assert!(line.contains(part), "{part:?} in {line}");
+        }
+        let frames = offline::rehearse(&session, &c, "the camera").expect("it rehearses");
+        assert_eq!(decided(&frames), [(7, 1, "accept"), (8, 1, "stale")]);
+        let latest = frames.latest().expect("frame 7 was accepted");
+        assert_eq!(latest.record.camera.as_deref(), Some("USB Camera"));
+        assert_eq!(latest.record.device, None);
+        assert_eq!(observed::jpeg_size(&latest.body), Some([4, 2]));
+        let (size, rgba) = offline::picture(latest).expect("the kept frame decodes");
+        assert_eq!((size, rgba.len()), (live::PREVIEW, (size[0] * size[1] * 4) as usize));
+        let line = frames.shown.as_ref().expect("shown").line();
+        assert!(line.contains("camera \"USB Camera\" attached to the computer"), "{line}");
+        assert!(line.contains("frame 4×2 px"), "{line}");
+        for o in [&heads_offline, &frames] {
+            let r = &o.rehearsal;
+            assert_eq!((r.consumers_reached, r.device_actions, r.karma_grants), (0, 0, 0));
+        }
+
+        // Reproducible: again, and after save and reopen with nothing connected.
+        let twice = offline::rehearse(&session, &h, "the head").expect("again");
+        assert_eq!(twice.rehearsal, heads_offline.rehearsal);
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let path = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&path, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        drop(session);
+        let mut archive = Archive::open_path(&path).expect("the archive opens");
+        let (mut reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        let after = offline::rehearse(&reopened, &h, "the head").expect("offline after reopen");
+        assert_eq!(after.rehearsal, heads_offline.rehearsal);
+        assert_eq!(after.shown, heads_offline.shown);
+        let after = offline::rehearse(&reopened, &c, "the camera").expect("offline after reopen");
+        assert_eq!(after.rehearsal, frames.rehearsal);
+
+        // A rebinding starts session 2: the samples of session 1 no longer qualify.
+        bind_in(&mut reopened, &head, Profile::Esp32C3, &t).expect("rebinds");
+        retain(&mut reopened, &h);
+        keep_held(&mut reopened, &h, &reading(43, "2047", 14_000, 500)).expect("kept");
+        let rebound = offline::rehearse(&reopened, &h, "the head").expect("it rehearses");
+        assert_eq!(
+            decided(&rebound),
+            [(41, 1, "unbound_session"), (42, 1, "unbound_session"), (43, 2, "accept")]
+        );
     }
 }

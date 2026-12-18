@@ -14,14 +14,19 @@
 //! Each session posts its newest observation ([`Observed`]) and its connection state beside the
 //! viewer, and ends on `Stop live view` (its `stop` channel), on a refusal or when the unit stops
 //! answering, with the reason in the viewer's status.
+//!
+//! Each also holds its newest observation in its [`Slot`], whole, for `Keep sample`: the scalar
+//! head's signed reading, or the USB camera's newest frame at the size the camera is asked to
+//! open at ([`WANT_SIZE`]) rather than the preview's. Nothing held is kept unless the operator
+//! keeps it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lince_ailuros::bench::{Binding, Enrolled, Interface};
-use lince_av::camera::{Camera, CameraState};
+use lince_av::camera::{Camera, CameraState, Frame, WANT_SIZE};
 use lince_content::image::ImageKey;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
@@ -40,6 +45,45 @@ use crate::driver::furnish_room::live::Setup;
 const READING_TURN: Duration = Duration::from_millis(500);
 /// How often a USB camera's newest frame is taken.
 const FRAME_TURN: Duration = Duration::from_millis(40);
+
+/// The newest observation a scalar head's or a USB camera's session holds for `Keep sample`.
+#[derive(Clone, Debug)]
+pub(crate) enum Held {
+    /// A signed reading the Cell accepted from the bound head.
+    Reading {
+        device: String,
+        key_epoch: i64,
+        sequence: u64,
+        value: String,
+        /// When the Cell accepted it, Unix milliseconds: the instant its age is counted from.
+        received_at_ms: i64,
+        age_ns: u64,
+        verdict: String,
+    },
+    /// A frame of the bound USB camera, numbered on from the session's kept samples.
+    Frame {
+        frame: Frame,
+        sequence: u64,
+        /// When it was captured, Unix milliseconds on this computer's clock.
+        captured_ms: i64,
+        age_ns: u64,
+        verdict: String,
+    },
+}
+
+/// Where a session holds its newest observation, read by `Keep sample` on the view's thread.
+pub(crate) type Slot = Arc<Mutex<Option<Held>>>;
+
+/// Where a USB camera's session holds its newest frame, and the number its first frame takes.
+pub(crate) struct Numbered {
+    pub(crate) slot: Slot,
+    pub(crate) first: u64,
+}
+
+/// Holds `held` in `slot`, handing back what it replaces.
+fn hold(slot: &Slot, held: Held) -> Option<Held> {
+    slot.lock().ok().and_then(|mut s| s.replace(held))
+}
 
 /// Unix milliseconds on this computer's clock.
 fn wall_ms() -> i64 {
@@ -89,6 +133,7 @@ pub(super) fn readings(
     w: &mut World,
     panel: &Panel,
     observed: Signal<Option<Observed>>,
+    held: Slot,
     binding: Binding,
     interface: Interface,
 ) -> Result<mpsc::Sender<()>, String> {
@@ -141,13 +186,29 @@ pub(super) fn readings(
                         let signer = Some(reading.device.as_str());
                         match binding.source(signer, reading.key_epoch, epoch) {
                             Ok(()) => {
+                                let now = wall_ms();
                                 let seen = observed::from_reading(
                                     &reading,
                                     &binding,
                                     &interface,
-                                    wall_ms(),
+                                    now,
                                     "attached to the Cell's receiver · the head sends readings \
                                      itself",
+                                );
+                                let age_ms = now.saturating_sub(reading.received_at_ms);
+                                hold(
+                                    &held,
+                                    Held::Reading {
+                                        device: reading.device.clone(),
+                                        key_epoch: reading.key_epoch,
+                                        sequence: u64::try_from(reading.sequence).unwrap_or(0),
+                                        value: reading.value.clone(),
+                                        received_at_ms: reading.received_at_ms,
+                                        age_ns: u64::try_from(age_ms)
+                                            .unwrap_or(0)
+                                            .saturating_mul(1_000_000),
+                                        verdict: seen.verdict.clone(),
+                                    },
                                 );
                                 post.say(
                                     format!(
@@ -186,12 +247,15 @@ pub(super) fn readings(
 }
 
 /// Runs the USB camera bound by `binding` for the view `item` and answers its stop. The camera
-/// is found by name through the media adapter; the session starts once it answers.
+/// is found by name through the media adapter; the session starts once it answers. Its frames
+/// are held in `held.slot` and numbered from `held.first`, past every sample of the session
+/// already kept, so a frame kept after the camera reopens never takes an earlier one's number.
 pub(super) fn usb(
     w: &mut World,
     item: ItemId,
     panel: &Panel,
     observed: Signal<Option<Observed>>,
+    held: Numbered,
     binding: Binding,
     interface: Interface,
 ) -> Result<mpsc::Sender<()>, String> {
@@ -260,7 +324,15 @@ pub(super) fn usb(
             w.set(status, Arc::from("Opening the camera…"));
             let thread = std::thread::Builder::new()
                 .name("bench-usb-camera".into())
-                .spawn(move || frames(&camera, rx, &post, key, &binding, &interface));
+                .spawn(move || {
+                    let into = Sink {
+                        post,
+                        key,
+                        held: held.slot,
+                        first: held.first,
+                    };
+                    frames(&camera, rx, &into, &binding, &interface);
+                });
             if let Err(e) = thread {
                 w.set(status, Arc::from(format!("The camera session could not start: {e}")));
             }
@@ -269,17 +341,32 @@ pub(super) fn usb(
     Ok(tx)
 }
 
-/// Takes the camera's newest frame each turn, paints it in the viewer and posts it beside it.
+/// Where a USB camera's session puts what it takes: the viewer, the observation beside it and
+/// the slot `Keep sample` reads, with the number its first frame takes.
+struct Sink {
+    post: Post,
+    key: ImageKey,
+    held: Slot,
+    first: u64,
+}
+
+/// Takes the camera's newest frame each turn, paints it in the viewer, posts it beside it and
+/// holds it whole for `Keep sample`.
 fn frames(
     camera: &Camera,
     mut rx: mpsc::Receiver<()>,
-    post: &Post,
-    key: ImageKey,
+    into: &Sink,
     binding: &Binding,
     interface: &Interface,
 ) {
+    let (post, key) = (&into.post, into.key);
     let taps = match camera.frames(PREVIEW, None) {
         Ok(taps) => taps,
+        Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
+    };
+    // The frame `Keep sample` keeps, at the size the camera is asked to open at.
+    let whole = match camera.frames(WANT_SIZE, None) {
+        Ok(whole) => whole,
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
     };
     let ended = loop {
@@ -309,14 +396,40 @@ fn frames(
                 binding,
                 interface,
                 size,
-                index,
+                into.first.saturating_add(index),
                 age_ns,
                 captured_ms,
                 "open on this computer · frames arrive as the camera takes them",
             );
+            if let Some(full) = whole.take() {
+                let age_ns = lince_wire::time::now_ns().saturating_sub(full.at);
+                let captured_ms = wall_ms()
+                    .saturating_sub(i64::try_from(age_ns / 1_000_000).unwrap_or(i64::MAX));
+                let verdict = if age_ns / 1_000_000 <= interface.max_age_ms {
+                    "fresh"
+                } else {
+                    "stale"
+                };
+                let sequence = into.first.saturating_add(full.index);
+                let held = Held::Frame {
+                    frame: full,
+                    sequence,
+                    captured_ms,
+                    age_ns,
+                    verdict: verdict.to_owned(),
+                };
+                if let Some(Held::Frame { frame, .. }) = hold(&into.held, held) {
+                    whole.give_back(frame);
+                }
+            }
             post.picture(key, shown, rgba);
             post.say(
-                format!("Watching {} · frame {index} · {}", binding.unit, seen.freshness()),
+                format!(
+                    "Watching {} · frame {} · {}",
+                    binding.unit,
+                    into.first.saturating_add(index),
+                    seen.freshness()
+                ),
                 Some(seen),
             );
         }

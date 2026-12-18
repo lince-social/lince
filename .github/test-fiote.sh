@@ -42,10 +42,12 @@ case "${1:-}" in
         run cargo test --locked -p engine --lib presence
         run cargo test --locked -p transport --lib
         run cargo test --locked -p protein --lib
+        # Keyboard focus the Castle relies on (Tab, Shift+Tab as ISO_Left_Tab).
+        run cargo test --locked -p lince-content --lib
         ;;
     interface)
         run cargo test --locked -p lince-interface --lib -- \
-            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote
+            geist::coverage_tests::voice_tests canvas_host::desk::tests:: fiote driver::case::tests:: driver::provider::tests::
         ;;
     cases)
         cargo build --locked -p lince-interface --bin lince-interface

@@ -144,7 +144,8 @@ impl Host {
             if thread.kind != RecordKind::Thread.as_str()
                 || parents.len() != 1
                 || parents[0].uid != conversation.target
-                || self.thread_fiote(&conversation.thread).await? != conversation.target
+                || self.thread_fiote_of(&conversation.thread).await?.as_deref()
+                    != Some(conversation.target.as_str())
             {
                 return Err("This conversation no longer belongs to the chosen Fiote. End it and choose again.".into());
             }
@@ -251,18 +252,7 @@ impl Host {
             let thread = if let Some(conversation) = conversation {
                 conversation.thread
             } else {
-                self.engine
-                    .act(
-                        Action::CreateThread {
-                            target: target.clone(),
-                            head: "Assistant request".into(),
-                        },
-                        None,
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?
-                    .created
-                    .ok_or("Assistant conversation was not created.")?
+                self.fiote_thread(&target, "Assistant request").await?
             };
             receipt.thread = Some(thread.clone());
             save(&path, &receipt)?;

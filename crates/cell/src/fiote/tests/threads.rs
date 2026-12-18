@@ -1,6 +1,5 @@
 //! Threads with several participants: standing recipients, one reply per addressed Fiote,
-//! waiting, stopping and asking again, the sidebar's list, new threads, writing and the files of
-//! threads from before.
+//! waiting, stopping and asking again, the sidebar's list, new threads and writing.
 
 use super::*;
 use fiote::config::{Activity, ParticipantKind, Recipient, ThreadQuery, ThreadRow};
@@ -762,56 +761,61 @@ async fn writing_travels_as_presence_without_text_and_ends_at_once() {
 }
 
 #[tokio::test]
-async fn files_of_threads_from_before_are_read_as_their_fiotes() {
-    let (host, script, _root, design, thread) = fixture(false).await;
-    let research = add_fiote(&host, &design, "Research").await;
-    let legacy = |prefix: &str| host.directory.join(format!("{prefix}-{thread}.json"));
-    save(
-        &legacy("instructions"),
-        &json!({"fiote": design, "sources": [], "system": "Old pinned system"}),
-    )
-    .unwrap();
-    save(
-        &legacy("context"),
-        &json!({"thread": thread, "fiote": design}),
-    )
-    .unwrap();
-    save(&legacy("usage"), &json!([])).unwrap();
-    save(&legacy("agent-session"), &json!({"session": "older"})).unwrap();
+async fn without_recipients_only_a_mention_starts_a_reply() {
+    let (host, _, _root, design, thread) = fixture(false).await;
+    // A thread of a Fiote made without recipients: nobody answers it unless mentioned.
+    let bare = host
+        .engine
+        .act(
+            Action::CreateThread {
+                target: design.clone(),
+                head: "Bare".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap()
+        .created
+        .unwrap();
+    let status = host
+        .handle(Request::InspectThread {
+            thread: bare.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(status.recipients.is_empty());
+    let rows = list(&host, ThreadQuery::default()).await;
     assert!(
-        host.instruction_snapshot(&thread, &research)
-            .unwrap()
-            .is_none()
+        row(&rows, &bare)
+            .participants
+            .iter()
+            .all(|participant| participant.id != design)
     );
-    assert!(
-        legacy("instructions").exists(),
-        "another Fiote adopts nothing"
-    );
-    host.handle(Request::InspectThread {
+    assert!(host.send(&bare, "A note").await.unwrap().is_none());
+    host.send(&bare, &format!("@{design} look"))
+        .await
+        .unwrap()
+        .unwrap();
+    settle(&host).await;
+    assert_eq!(count(&authors(&host, &bare).await, &design), 1);
+
+    // Clearing a thread's recipients leaves nobody, never its own Fiote.
+    host.handle(Request::Recipients {
         thread: thread.clone(),
+        recipients: Vec::new(),
     })
     .await
     .unwrap();
-    for prefix in ["instructions", "context", "usage", "agent-session"] {
-        assert!(!legacy(prefix).exists(), "{prefix}");
-        assert!(host.run_path(prefix, &thread, &design).exists(), "{prefix}");
-    }
-    assert_eq!(
-        host.instruction_snapshot(&thread, &design)
-            .unwrap()
-            .unwrap()["system"],
-        "Old pinned system"
-    );
-    host.send(&thread, "hello").await.unwrap().unwrap();
+    let status = host
+        .handle(Request::InspectThread {
+            thread: thread.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(status.recipients.is_empty());
+    assert!(host.send(&thread, "plain").await.unwrap().is_none());
     settle(&host).await;
-    {
-        let observed = script.observed.lock().unwrap();
-        let (prompt, _) = observed.last().unwrap();
-        assert!(prompt.contains("Old pinned system"));
-    }
-    // Reading again changes nothing.
-    host.adopt_run_files(&thread, &design).unwrap();
-    assert!(host.run_path("usage", &thread, &design).exists());
+    assert_eq!(count(&authors(&host, &thread).await, &design), 0);
 }
 
 #[tokio::test]
@@ -1011,7 +1015,7 @@ async fn automatic_asks_the_fiote_the_hierarchy_picks_when_nobody_else_answers()
 }
 
 #[tokio::test]
-async fn each_fiote_keeps_its_own_session_entry_and_older_sessions_are_read() {
+async fn each_fiote_keeps_its_own_session_entry() {
     let (host, _, _root, design, thread) = fixture(false).await;
     let research = add_fiote(&host, &design, "Research").await;
     host.handle(Request::Recipients {
@@ -1035,7 +1039,7 @@ async fn each_fiote_keeps_its_own_session_entry_and_older_sessions_are_read() {
         );
         assert!(host.thread_participant(&thread, fiote).await.unwrap());
     }
-    // The thread's Fiote is its first recipient, else the latest Fiote that answered.
+    // The thread's Fiote is its first recipient that is a Fiote.
     assert_eq!(host.thread_fiote(&thread).await.unwrap(), research);
     host.handle(Request::Recipients {
         thread: thread.clone(),
@@ -1047,48 +1051,18 @@ async fn each_fiote_keeps_its_own_session_entry_and_older_sessions_are_read() {
         .handle(send(&thread, &format!("@{design} one more")))
         .await;
     settle(&host).await;
-    assert_eq!(host.thread_fiote(&thread).await.unwrap(), design);
-
-    // A session saved before keeps its Fiote when another one pins its instructions.
-    let older = host
-        .engine
-        .act(
-            Action::CreateThread {
-                target: design.clone(),
-                head: "Older".into(),
-            },
-            None,
-        )
-        .await
-        .unwrap()
-        .created
-        .unwrap();
-    let revision = "0".repeat(64);
-    let sources = json!([{"record": design, "revision": revision}]);
-    host.engine
-        .act(
-            Action::SetExtension {
-                target: older.clone(),
-                namespace: "lince.fiote-session".into(),
-                fds: json!({"fiote": design, "sources": sources}),
-            },
-            None,
-        )
+    // Without recipients the thread has no Fiote of its own, and its status names none.
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
+    let status = host
+        .handle(Request::InspectThread {
+            thread: thread.clone(),
+        })
         .await
         .unwrap();
-    host.engine
-        .record_fiote_session(&older, &research, &[(research.as_str(), revision.as_str())])
-        .await
-        .unwrap();
-    let saved =
-        store::records::get_extension(&host.engine.store.pool, &older, "lince.fiote-session")
-            .await
-            .unwrap()
-            .unwrap();
-    assert_eq!(saved["fiote"], research);
-    assert_eq!(saved["fiotes"][design.as_str()]["sources"], sources);
-    assert!(host.thread_participant(&older, &design).await.unwrap());
-    assert!(host.thread_participant(&older, &research).await.unwrap());
+    assert_eq!(status.record, "");
+    assert!(status.recipients.is_empty());
+    assert!(status.fiotes.iter().any(|fiote| fiote.record == design));
+    assert!(host.thread_participant(&thread, &design).await.unwrap());
 }
 
 #[tokio::test]

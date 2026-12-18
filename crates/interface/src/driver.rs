@@ -17,6 +17,7 @@
 //! | [`find`] | Controls by role and name, on the Content thread; the accessible tree as text |
 //! | [`input`] | Keys and chords as the Stage's key path takes them |
 //! | [`run`] | The steps carried out; waits, expectations, the paint check, pictures, stress |
+//! | [`provider`] | `provider scripted`: a case's own model provider on 127.0.0.1, two models and scripted replies |
 //! | [`requirements`] | The requirements of `Lince.lingua` tied to their cases |
 //! | [`suite`] | `lince-interface drive`: the selection, a process and a directory per case, the report |
 //! | [`laboratory`] | "open-laboratory": the panel opened from the running program; a report in one line |
@@ -137,6 +138,7 @@ pub mod parts;
 pub mod place_packages;
 pub mod planet_position;
 pub mod possess;
+pub mod provider;
 pub mod recompute;
 pub(crate) mod relaxation_cycle;
 pub mod requirements;

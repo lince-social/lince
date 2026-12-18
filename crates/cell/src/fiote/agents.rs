@@ -686,6 +686,7 @@ impl Host {
                 stop,
             },
         );
+        self.changes.bump();
         let thread = thread.to_string();
         let body = body.to_string();
         let content = content.to_vec();

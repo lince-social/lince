@@ -1,0 +1,84 @@
+# Fiote.md F4, "Native visual review": the Castle's pages and the compact Sand drawn by the GPU
+# in the Comfy Pink theme preset, for a person to look at. One file per preset (look-dark,
+# look-light, look-pink, look-moss), each walking the same pages. Run them on a machine with a GPU:
+#
+#     lince-interface drive --host headless --pictures DIR institute/trails/design/evidence/fiote/look-*.case
+#
+# They check only that each page is reached; the pictures are the evidence.
+case fiote_look_pink
+tags fiote-look
+output 1600x1000
+timeout 300
+patience 15
+
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+
+edit on
+wait for group "Edit panel"
+click button "Customization"
+wait for button "Workspace, canvas and interface"
+click button "Workspace, canvas and interface"
+wait for combo "Theme"
+click combo "Theme"
+click button "Comfy Pink"
+click button "Done editing"
+wait gone group "Edit panel"
+wait rest
+
+# Comfy Pink.
+snapshot "pink-new-thread"
+click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+wait rest
+snapshot "pink-conversation"
+click button "Thread menu" in "Fiote Castle"
+wait for button "Thread details" in "Thread menu"
+snapshot "pink-thread-menu"
+click button "Thread details" in "Thread menu"
+wait rest
+snapshot "pink-thread-details"
+key Escape
+click button "Settings" in "Fiote Castle"
+wait for button "Providers" in "Fiote Castle" selected
+wait rest
+snapshot "pink-providers"
+click button "Add" in "Fiote Castle"
+wait for field "Search providers" in "Fiote Castle"
+wait rest
+snapshot "pink-connect"
+click button "Back to providers" in "Fiote Castle"
+click button "Fiotes" in "Fiote Castle"
+wait for button "Lince Fiote" in "Fiote Castle"
+wait rest
+snapshot "pink-fiotes"
+click button "Lince Fiote" in "Fiote Castle"
+wait for button "Back to fiotes" in "Fiote Castle"
+wait rest
+snapshot "pink-fiote"
+click button "Threads" in "Fiote Castle"
+wait for combo "Include" in "Fiote Castle"
+wait rest
+snapshot "pink-threads"
+click button "Voice" in "Fiote Castle"
+wait for button "Check microphone (3 seconds)" in "Fiote Castle"
+wait rest
+snapshot "pink-voice"
+click button "Permissions" in "Fiote Castle"
+wait rest
+snapshot "pink-permissions"
+click button "Advanced" in "Fiote Castle"
+wait for button "Stop everything" in "Fiote Castle"
+wait rest
+snapshot "pink-advanced"
+click button "←*" in "Fiote Castle"
+wait for button "Thread 1*" in "Fiote Castle"
+click button "Thread 1*" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+wait for button "Place on canvas" in "Thread menu"
+click button "Place on canvas" in "Thread menu"
+wait for button "Open in the Fiote Castle" in "Fiote"
+wait rest
+snapshot "pink-sand"

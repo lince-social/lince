@@ -134,7 +134,6 @@ struct Raw {
     title: String,
     source: Option<String>,
     source_title: String,
-    source_fiote: bool,
     task: Option<String>,
     activity: String,
     last: Option<String>,
@@ -200,8 +199,8 @@ impl Host {
         self.directory.join("recipients.json")
     }
 
-    /// The standing recipients of `thread`, when the person chose them. A thread without them
-    /// answers as it always did: its own Fiote, or the one a message mentions.
+    /// The standing recipients of `thread`, when the person chose them or the thread was made
+    /// for a Fiote. Without them only the Fiotes a message mentions answer it.
     pub(super) fn stored_recipients(&self, thread: &str) -> Result<Option<Vec<Recipient>>, String> {
         Ok(load::<Standing>(&self.standing_path())?
             .threads
@@ -432,7 +431,6 @@ impl Host {
             String,
             Option<String>,
             String,
-            i64,
             Option<String>,
             String,
             Option<String>,
@@ -459,8 +457,6 @@ impl Host {
                     AND (?13 IS NULL OR t.uid = ?13)
                )
                SELECT th.uid, th.head, th.source, COALESCE(s.head, ''),
-                      EXISTS (SELECT 1 FROM record_extension sf
-                               WHERE sf.record_uid = th.source AND sf.namespace = 'lince.fiote'),
                       json_extract(task.fds, '$.task'),
                       COALESCE(m.created_at, th.created_at) AS activity,
                       th.last,
@@ -530,7 +526,6 @@ impl Host {
                     title,
                     source,
                     source_title,
-                    source_fiote,
                     task,
                     activity,
                     last,
@@ -544,7 +539,6 @@ impl Host {
                             title,
                             source,
                             source_title,
-                            source_fiote: source_fiote != 0,
                             task,
                             activity,
                             last,
@@ -750,17 +744,10 @@ impl Host {
         for writer in &writers {
             others.push((writer.as_str(), Activity::Writing));
         }
-        let recipients = context.standing.threads.get(thread);
-        for recipient in recipients.into_iter().flatten() {
+        for recipient in context.standing.threads.get(thread).into_iter().flatten() {
             if recipient.id != "automatic" {
                 others.push((recipient.id.as_str(), Activity::Rest));
             }
-        }
-        if recipients.is_none()
-            && raw.source_fiote
-            && let Some(source) = &raw.source
-        {
-            others.push((source.as_str(), Activity::Rest));
         }
         for (id, activity) in others {
             match people.iter_mut().find(|someone| someone.id == id) {
@@ -1014,6 +1001,20 @@ impl Host {
         Ok(thread)
     }
 
+    /// A new thread of Fiote `fiote` that it always answers, made as `NewThread` makes one.
+    pub(super) async fn fiote_thread(&self, fiote: &str, title: &str) -> Result<String, String> {
+        self.new_thread(
+            None,
+            title.into(),
+            vec![Recipient {
+                id: fiote.into(),
+                mode: RecipientMode::Always,
+            }],
+            Vec::new(),
+        )
+        .await
+    }
+
     /// Whether `record` is a Fiote.
     pub(super) async fn is_fiote(&self, record: &str) -> Result<bool, String> {
         Ok(nucleus::valid_uid(record, "r")
@@ -1127,53 +1128,13 @@ impl Host {
         Ok(())
     }
 
-    /// The Fiotes a thread without standing recipients answers with: its own enabled Fiote.
-    async fn default_recipients(&self, thread: &str) -> Result<Vec<Recipient>, String> {
-        let pool = &self.engine.store.pool;
-        let Some(thread_of) = store::concepts::resolve(pool, "thread-of")
-            .await
-            .map_err(|error| error.to_string())?
-        else {
-            return Ok(Vec::new());
-        };
-        let task = store::records::get_extension(pool, thread, "lince.fiote-task")
-            .await
-            .map_err(|error| error.to_string())?;
-        let mut recipients = Vec::new();
-        for parent in store::assertions::objects_from_subject(pool, thread, &thread_of)
-            .await
-            .map_err(|error| error.to_string())?
-        {
-            if task
-                .as_ref()
-                .and_then(|task| task["fiote"].as_str())
-                .is_some_and(|fiote| fiote != parent.uid)
-            {
-                continue;
-            }
-            if self
-                .load(&parent.uid)?
-                .is_some_and(|config| config.settings.enabled)
-            {
-                recipients.push(Recipient {
-                    id: parent.uid,
-                    mode: RecipientMode::Always,
-                });
-            }
-        }
-        Ok(recipients)
-    }
-
     pub(super) async fn thread_people(
         &self,
         thread: &str,
     ) -> Result<(Vec<Recipient>, Vec<ThreadChoice>, Vec<Participant>), String> {
-        let standing: Standing = load(&self.standing_path())?;
-        let recipients = match standing.threads.get(thread) {
-            Some(recipients) => recipients.clone(),
-            None => self.default_recipients(thread).await?,
-        };
-        let choices = standing.choices.get(thread).cloned().unwrap_or_default();
+        let mut standing: Standing = load(&self.standing_path())?;
+        let recipients = standing.threads.remove(thread).unwrap_or_default();
+        let choices = standing.choices.remove(thread).unwrap_or_default();
         let participants = self
             .list(
                 ThreadQuery {
@@ -1189,5 +1150,21 @@ impl Host {
             .map(|row| row.participants)
             .unwrap_or_default();
         Ok((recipients, choices, participants))
+    }
+
+    /// The status of a thread no Fiote answers: who is in it, whom the next message addresses
+    /// and the Fiotes that could be added. It names no Fiote: `record` is empty.
+    pub(super) async fn people_status(&self, thread: &str) -> Result<Status, String> {
+        self.checked_thread(thread).await?;
+        let (recipients, thread_choices, participants) = self.thread_people(thread).await?;
+        Ok(Status {
+            recipients,
+            thread_choices,
+            participants,
+            fiotes: self.fiote_choices().await?,
+            providers: self.catalog.descriptors.clone(),
+            me: Some(self.local_uid().await?),
+            ..Status::default()
+        })
     }
 }

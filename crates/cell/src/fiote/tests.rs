@@ -70,19 +70,7 @@ async fn physical_workspace_requests_use_existing_fiote_conversations_and_exact_
 #[tokio::test]
 async fn physical_workspace_cancellation_keeps_the_other_fiote_thread_running() {
     let (host, _, _root, record, thread) = fixture(true).await;
-    let second = host
-        .engine
-        .act(
-            Action::CreateThread {
-                target: record.clone(),
-                head: "Second surface".into(),
-            },
-            None,
-        )
-        .await
-        .unwrap()
-        .created
-        .unwrap();
+    let second = host.fiote_thread(&record, "Second surface").await.unwrap();
     let first = host
         .start_physical_request("first", &thread, "First task")
         .await
@@ -776,6 +764,16 @@ async fn fixture(block: bool) -> (Arc<Host>, Arc<Script>, tempfile::TempDir, Str
     })
     .await
     .unwrap();
+    // The thread answers with its Fiote, as a thread made for it does.
+    host.set_recipients(
+        &thread,
+        vec![fiote::config::Recipient {
+            id: record.clone(),
+            mode: RecipientMode::Always,
+        }],
+    )
+    .await
+    .unwrap();
     (host, script, root, record, thread)
 }
 
@@ -834,6 +832,64 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
         .await
         .remove(&(thread.clone(), record.clone()));
     assert_eq!(host.live_digest(&record).await, changed);
+}
+
+/// What a view at rest waits on instead of asking again (`Host::changes`): reads leave it quiet;
+/// a request that changes something, a message starting to wait, a stop and a run ending each
+/// mark it.
+#[tokio::test]
+async fn the_change_counter_marks_changes_and_not_reads() {
+    let (host, _script, _root, record, thread) = fixture(false).await;
+    let mut changes = host.changes();
+    for request in [
+        Request::Inspect {
+            record: record.clone(),
+        },
+        Request::InspectDashboard {
+            record: record.clone(),
+        },
+        Request::InspectThread {
+            thread: thread.clone(),
+        },
+        Request::Directory,
+    ] {
+        host.handle(request).await.unwrap();
+    }
+    assert!(!changes.has_changed().unwrap(), "a read marked a change");
+    host.handle(Request::Behavior {
+        record: record.clone(),
+        prompt_parent: None,
+        run_assigned: false,
+    })
+    .await
+    .unwrap();
+    assert!(
+        changes.has_changed().unwrap(),
+        "a request that changes something marked none"
+    );
+    changes.borrow_and_update();
+    host.wait_for(&thread, &record, vec!["message".into()])
+        .await;
+    assert!(
+        changes.has_changed().unwrap(),
+        "a message waiting marked none"
+    );
+    changes.borrow_and_update();
+    host.stop_thread(&thread).await;
+    assert!(changes.has_changed().unwrap(), "a stop marked none");
+    let run = (thread.clone(), record.clone());
+    let (stop, _) = watch::channel(false);
+    host.running.lock().await.insert(
+        run.clone(),
+        Running {
+            record: record.clone(),
+            stop: stop.clone(),
+        },
+    );
+    changes.borrow_and_update();
+    host.run_ended(&run, &stop).await;
+    assert!(changes.has_changed().unwrap(), "a run ending marked none");
+    assert!(host.running.lock().await.is_empty());
 }
 
 async fn wait(host: &Host) {
@@ -1600,7 +1656,8 @@ async fn mentioning_a_fiote_replies_in_the_record_with_only_recent_context() {
         }),
         "{projection:?}"
     );
-    assert_eq!(host.thread_fiote(&thread).await.unwrap(), agent);
+    // A mention makes no Fiote the thread's own: it still has none.
+    assert_eq!(host.thread_fiote_of(&thread).await.unwrap(), None);
     let status = host
         .handle(Request::OpenTools {
             record: record.clone(),
@@ -1732,6 +1789,13 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
     host.send(&thread, "hello again").await.unwrap();
     wait(&host).await;
     assert!(saved_session.exists());
+    // With nobody answering by default, only the mentioned Reviewer answers.
+    host.handle(Request::Recipients {
+        thread: thread.clone(),
+        recipients: Vec::new(),
+    })
+    .await
+    .unwrap();
     host.send(&thread, "@Reviewer hello").await.unwrap();
     wait(&host).await;
     // The Reviewer answers with its own instructions and session; the thread's Fiote keeps
@@ -1759,7 +1823,9 @@ async fn mentioning_another_fiote_keeps_every_participants_instructions_and_sess
         .unwrap();
     wait(&host).await;
     assert_eq!(rows(&host, &thread).await.len(), count + 3);
-    host.send(&thread, "hello original Fiote").await.unwrap();
+    host.send(&thread, &format!("@{agent} hello original Fiote"))
+        .await
+        .unwrap();
     wait(&host).await;
     {
         let observed = script.observed.lock().unwrap();
@@ -2236,19 +2302,7 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
         )
         .await
         .unwrap();
-    let second = host
-        .engine
-        .act(
-            Action::CreateThread {
-                target: record.clone(),
-                head: "Second session".into(),
-            },
-            None,
-        )
-        .await
-        .unwrap()
-        .created
-        .unwrap();
+    let second = host.fiote_thread(&record, "Second session").await.unwrap();
     local(&host).handle(send(&second, "hello")).await;
     wait(&host).await;
     {
@@ -3202,6 +3256,23 @@ async fn development_seed_inherits_default_and_preserves_user_changes() {
     let threads = host.record_threads(&development).await.unwrap();
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].head, "Thread 1");
+    // Its thread answers with it: the To line names it and messages go to it.
+    let answered = vec![fiote::config::Recipient {
+        id: development.clone(),
+        mode: RecipientMode::Always,
+    }];
+    assert_eq!(
+        host.stored_recipients(&threads[0].uid).unwrap(),
+        Some(answered.clone())
+    );
+    let status = host
+        .handle(Request::InspectThread {
+            thread: threads[0].uid.clone(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(status.record, development);
+    assert_eq!(status.recipients, answered);
     host.engine
         .act(
             Action::EditRecordText {

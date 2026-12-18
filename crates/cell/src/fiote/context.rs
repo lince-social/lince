@@ -83,7 +83,6 @@ impl Host {
         if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(fiote, "r") {
             return Err("Invalid context thread".into());
         }
-        self.adopt_run_files(thread, fiote)?;
         let mut context = match std::fs::read(self.run_path("context", thread, fiote)) {
             Ok(bytes) if bytes.len() <= 1024 * 1024 => {
                 serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|e| e.to_string())?
@@ -98,7 +97,7 @@ impl Host {
         let receipts = self.handoff_receipts(Some(thread), None).await?;
         let mut owners = HashMap::new();
         for (uid, _) in &rows {
-            if let Ok(owner) = self.thread_fiote(uid).await {
+            if let Ok(Some(owner)) = self.thread_fiote_of(uid).await {
                 owners.insert(uid.clone(), owner);
             }
         }
@@ -110,10 +109,9 @@ impl Host {
             child["thread"] = serde_json::json!(uid);
             child["source"] = serde_json::json!("reported child session");
             child["context_available"] = serde_json::json!(
-                self.directory.join(format!("context-{uid}.json")).is_file()
-                    || owners
-                        .get(&uid)
-                        .is_some_and(|owner| self.run_path("context", &uid, owner).is_file())
+                owners
+                    .get(&uid)
+                    .is_some_and(|owner| self.run_path("context", &uid, owner).is_file())
             );
             if let Some(receipt) = receipts
                 .iter()

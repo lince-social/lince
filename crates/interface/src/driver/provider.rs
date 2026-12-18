@@ -1,0 +1,551 @@
+//! `provider scripted`: a model provider of the case's own, so a case can connect a Fiote and
+//! hear it answer without a network or an account.
+//!
+//! A case whose head says `provider scripted` gets, before its program starts and for as long as
+//! its process lives, a small HTTP server on 127.0.0.1 at a port the system picks. It speaks the
+//! OpenAI-compatible API the model library calls for a custom endpoint: `GET …/models` and
+//! `POST …/chat/completions`, streamed (server-sent events) or not. Its address, ending in `/v1/`,
+//! is what `{provider}` stands for in the case's `type` steps.
+//!
+//! **Models.** It lists two, with an identifier and a human name each ([`MODELS`]).
+//!
+//! **Replies.** What it answers depends on the last user message of the request, ignoring case:
+//! - containing "fail once": an HTTP 500 the first time that text is asked, an ordinary reply
+//!   after (the failed reply, then Ask again);
+//! - else containing "fail": an HTTP 500, every time;
+//! - containing "bring in NAME": "@NAME, over to you.", and " Take it slow." when the message
+//!   also contains "slow" (one Fiote mentions another, whose reply is then slow);
+//! - containing "slow": the ordinary reply and a long tail, streamed over about 8 seconds (working,
+//!   Stop and the faces can be watched);
+//! - otherwise: "MODEL answers “FIRST WORDS”." in a few chunks, MODEL the human name of the model
+//!   the request asked for (so a case sees which model a request used) and FIRST WORDS the
+//!   message's first five words without "@" (so the reply mentions nobody).
+//!
+//! Each reply reports its token use. Nothing is read from or written to disk, and no credential is
+//! asked for: an `Authorization` header is accepted and ignored.
+
+use std::collections::HashSet;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::case::{Case, Step};
+
+/// The models the provider lists: (identifier, human name).
+pub const MODELS: [(&str, &str); 2] = [
+    ("brisk-1", "Scripted Brisk"),
+    ("careful-2", "Scripted Careful"),
+];
+
+/// What `{provider}` in a `type` step stands for.
+pub const PLACEHOLDER: &str = "{provider}";
+
+/// How long a slow reply takes to stream.
+const SLOW: Duration = Duration::from_secs(8);
+
+/// The most bytes a request's head or body may have.
+const MAX_HEAD: usize = 64 * 1024;
+const MAX_BODY: usize = 16 * 1024 * 1024;
+
+/// The running provider; dropping it stops taking new connections.
+pub struct Scripted {
+    url: String,
+    address: SocketAddr,
+    stop: Arc<AtomicBool>,
+}
+
+impl Scripted {
+    /// Starts the provider on 127.0.0.1 at a free port.
+    pub fn start() -> Result<Self, String> {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .map_err(|e| format!("the scripted provider cannot listen: {e}"))?;
+        let address = listener
+            .local_addr()
+            .map_err(|e| format!("the scripted provider has no address: {e}"))?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let failed_once: Arc<Mutex<HashSet<String>>> = Arc::default();
+        let stopping = stop.clone();
+        thread::Builder::new()
+            .name("scripted-provider".into())
+            .spawn(move || {
+                for stream in listener.incoming() {
+                    if stopping.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let Ok(stream) = stream else { continue };
+                    let failed_once = failed_once.clone();
+                    let _ = thread::Builder::new()
+                        .name("scripted-reply".into())
+                        .spawn(move || {
+                            let _ = serve(stream, &failed_once);
+                        });
+                }
+            })
+            .map_err(|e| format!("the scripted provider cannot start: {e}"))?;
+        Ok(Self {
+            url: format!("http://{address}/v1/"),
+            address,
+            stop,
+        })
+    }
+
+    /// The endpoint a person would type: `http://127.0.0.1:PORT/v1/`.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// Puts the endpoint in every `type` step that names `{provider}`.
+    pub fn fill(&self, case: &mut Case) {
+        for line in &mut case.steps {
+            if let Step::Type(text) = &mut line.step {
+                *text = text.replace(PLACEHOLDER, &self.url);
+            }
+        }
+    }
+}
+
+impl Drop for Scripted {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        // Wakes the listener so it sees the stop.
+        let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(200));
+    }
+}
+
+/// One request read: its method, path and body.
+struct Request {
+    method: String,
+    path: String,
+    body: Vec<u8>,
+}
+
+fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let end = loop {
+        if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            break at + 4;
+        }
+        if buffer.len() > MAX_HEAD {
+            return Err("request head too large".into());
+        }
+        let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("closed before a request".into());
+        }
+        buffer.extend_from_slice(&chunk[..n]);
+    };
+    let head = String::from_utf8_lossy(&buffer[..end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next().unwrap_or_default().split_whitespace();
+    let method = first.next().unwrap_or_default().to_string();
+    let path = first.next().unwrap_or_default().to_string();
+    let (mut length, mut chunked) = (0usize, false);
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let (name, value) = (name.trim().to_ascii_lowercase(), value.trim());
+        if name == "content-length" {
+            length = value.parse().map_err(|_| "bad content-length")?;
+        } else if name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked") {
+            chunked = true;
+        }
+    }
+    let mut body = buffer[end..].to_vec();
+    if chunked {
+        // Until the last chunk ("0\r\n\r\n"), then decoded.
+        while !body.windows(5).any(|w| w == b"0\r\n\r\n") {
+            if body.len() > MAX_BODY {
+                return Err("request body too large".into());
+            }
+            let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            body.extend_from_slice(&chunk[..n]);
+        }
+        body = unchunk(&body);
+    } else {
+        if length > MAX_BODY {
+            return Err("request body too large".into());
+        }
+        while body.len() < length {
+            let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            body.extend_from_slice(&chunk[..n]);
+        }
+        body.truncate(length);
+    }
+    Ok(Request { method, path, body })
+}
+
+/// A chunked body's bytes.
+fn unchunk(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(at) = raw.windows(2).position(|w| w == b"\r\n") {
+        let size = std::str::from_utf8(&raw[..at])
+            .ok()
+            .and_then(|s| usize::from_str_radix(s.split(';').next().unwrap_or("").trim(), 16).ok())
+            .unwrap_or(0);
+        raw = &raw[at + 2..];
+        if size == 0 || raw.len() < size {
+            break;
+        }
+        out.extend_from_slice(&raw[..size]);
+        raw = raw.get(size + 2..).unwrap_or_default();
+    }
+    out
+}
+
+fn respond(stream: &mut TcpStream, status: &str, body: &Value) -> std::io::Result<()> {
+    let body = body.to_string();
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )?;
+    stream.flush()
+}
+
+fn serve(mut stream: TcpStream, failed_once: &Mutex<HashSet<String>>) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    stream.set_nodelay(true)?;
+    let request = match read_request(&mut stream) {
+        Ok(request) => request,
+        Err(reason) => {
+            return respond(&mut stream, "400 Bad Request", &error(&reason));
+        }
+    };
+    let path = request.path.split('?').next().unwrap_or_default();
+    match (request.method.as_str(), path) {
+        ("GET", p) if p.ends_with("/models") => respond(&mut stream, "200 OK", &models()),
+        ("POST", p) if p.ends_with("/chat/completions") => {
+            let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+                return respond(
+                    &mut stream,
+                    "400 Bad Request",
+                    &error("the request is not JSON"),
+                );
+            };
+            chat(&mut stream, &body, failed_once)
+        }
+        _ => respond(
+            &mut stream,
+            "404 Not Found",
+            &error("the scripted provider answers /models and /chat/completions"),
+        ),
+    }
+}
+
+fn error(message: &str) -> Value {
+    json!({ "error": { "message": message, "type": "scripted_error" } })
+}
+
+fn models() -> Value {
+    json!({
+        "object": "list",
+        "data": MODELS.iter().map(|(id, name)| json!({
+            "id": id,
+            "object": "model",
+            "created": 0,
+            "owned_by": "lince-driver",
+            "name": name,
+            "display_name": name,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// The human name of a model identifier, else the identifier.
+fn model_name(id: &str) -> &str {
+    MODELS
+        .iter()
+        .find(|(m, _)| *m == id)
+        .map_or(id, |(_, name)| *name)
+}
+
+/// The text of the last user message of a chat request: a string, or its text parts.
+fn last_user_text(body: &Value) -> String {
+    let Some(message) = body["messages"]
+        .as_array()
+        .and_then(|all| all.iter().rev().find(|m| m["role"] == "user"))
+    else {
+        return String::new();
+    };
+    match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// What the provider does for one request.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Fail,
+    /// The reply's chunks and the pause after each.
+    Reply(Vec<String>, Duration),
+}
+
+/// The reply rules (the module's doc), for the last user message `said` and model `model`.
+fn answer(said: &str, model: &str, failed_once: &Mutex<HashSet<String>>) -> Answer {
+    // ASCII lowercase keeps every byte where it was, so an index in `lower` is one in `said`.
+    let lower = said.to_ascii_lowercase();
+    if lower.contains("fail once") {
+        let mut seen = failed_once.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.insert(said.to_string()) {
+            return Answer::Fail;
+        }
+    } else if lower.contains("fail") {
+        return Answer::Fail;
+    }
+    if let Some(at) = lower.find("bring in ") {
+        let name: String = said[at + "bring in ".len()..]
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if !name.is_empty() {
+            let mut text = format!("@{name}, over to you.");
+            if lower.contains("slow") {
+                text.push_str(" Take it slow.");
+            }
+            return Answer::Reply(words(&text, 3), Duration::from_millis(80));
+        }
+    }
+    let first: Vec<&str> = said.split_whitespace().take(5).collect();
+    let quoted = first.join(" ").replace('@', "");
+    let reply = format!("{} answers “{quoted}”.", model_name(model));
+    if lower.contains("slow") {
+        let tail = " Slowly, one piece at a time, so that whoever watches sees it being written.";
+        let chunks = words(&format!("{reply}{tail}"), 16);
+        let pause = SLOW / chunks.len().max(1) as u32;
+        Answer::Reply(chunks, pause)
+    } else {
+        Answer::Reply(words(&reply, 4), Duration::from_millis(80))
+    }
+}
+
+/// `text` in `pieces` chunks (fewer when it has fewer words), split between words; joined,
+/// they are `text`.
+fn words(text: &str, pieces: usize) -> Vec<String> {
+    let all: Vec<&str> = text.split_inclusive(' ').collect();
+    let n = pieces.clamp(1, all.len().max(1));
+    (0..n)
+        .map(|i| all[i * all.len() / n..(i + 1) * all.len() / n].concat())
+        .collect()
+}
+
+fn chat(
+    stream: &mut TcpStream,
+    body: &Value,
+    failed_once: &Mutex<HashSet<String>>,
+) -> std::io::Result<()> {
+    let model = body["model"].as_str().unwrap_or("scripted").to_string();
+    let said = last_user_text(body);
+    let (chunks, pause) = match answer(&said, &model, failed_once) {
+        Answer::Fail => {
+            return respond(
+                stream,
+                "500 Internal Server Error",
+                &error("The scripted provider failed on purpose."),
+            );
+        }
+        Answer::Reply(chunks, pause) => (chunks, pause),
+    };
+    let text = chunks.concat();
+    let prompt_tokens = (body.to_string().len() / 4).max(1);
+    let completion_tokens = text.split_whitespace().count().max(1);
+    let usage = json!({
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": prompt_tokens + completion_tokens,
+    });
+    if body["stream"] != true {
+        return respond(
+            stream,
+            "200 OK",
+            &json!({
+                "id": "chatcmpl-scripted",
+                "object": "chat.completion",
+                "created": 0,
+                "model": model,
+                "choices": [{
+                    "index": 0,
+                    "message": { "role": "assistant", "content": text },
+                    "finish_reason": "stop",
+                }],
+                "usage": usage,
+            }),
+        );
+    }
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+    )?;
+    stream.flush()?;
+    let event = |stream: &mut TcpStream, data: &Value| -> std::io::Result<()> {
+        write!(stream, "data: {data}\n\n")?;
+        stream.flush()
+    };
+    for (i, piece) in chunks.iter().enumerate() {
+        let delta = if i == 0 {
+            json!({ "role": "assistant", "content": piece })
+        } else {
+            json!({ "content": piece })
+        };
+        // A write that fails is a reply stopped by the other side: it ends here.
+        event(
+            &mut *stream,
+            &json!({
+                "id": "chatcmpl-scripted",
+                "object": "chat.completion.chunk",
+                "created": 0,
+                "model": model,
+                "choices": [{ "index": 0, "delta": delta, "finish_reason": null }],
+            }),
+        )?;
+        thread::sleep(pause);
+    }
+    event(
+        &mut *stream,
+        &json!({
+            "id": "chatcmpl-scripted",
+            "object": "chat.completion.chunk",
+            "created": 0,
+            "model": model,
+            "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+            "usage": usage,
+        }),
+    )?;
+    write!(stream, "data: [DONE]\n\n")?;
+    stream.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One request to the provider at `url`, and all it answered.
+    fn exchange(url: &str, request: &str) -> String {
+        let address = url
+            .trim_start_matches("http://")
+            .trim_end_matches("/v1/")
+            .to_string();
+        let mut stream = TcpStream::connect(address).expect("the provider listens");
+        stream.write_all(request.as_bytes()).expect("sent");
+        let mut out = String::new();
+        stream.read_to_string(&mut out).expect("an answer");
+        out
+    }
+
+    #[test]
+    fn it_lists_two_models_with_human_names() {
+        let p = Scripted::start().expect("it starts");
+        assert!(p.url().starts_with("http://127.0.0.1:") && p.url().ends_with("/v1/"));
+        let out = exchange(
+            p.url(),
+            "GET /v1/models HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer \r\n\r\n",
+        );
+        assert!(out.starts_with("HTTP/1.1 200 OK"), "{out}");
+        let body: Value = serde_json::from_str(out.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        let ids: Vec<&str> = body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["brisk-1", "careful-2"]);
+        assert_eq!(body["data"][1]["name"], "Scripted Careful");
+    }
+
+    #[test]
+    fn it_streams_a_reply_naming_the_model_and_the_first_words() {
+        let p = Scripted::start().expect("it starts");
+        let body = json!({"model":"careful-2","stream":true,"messages":[
+            {"role":"system","content":"You are Design."},
+            {"role":"user","content":"Where does adding a contact get confusing?"}]})
+        .to_string();
+        let out = exchange(
+            p.url(),
+            &format!(
+                "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        );
+        assert!(out.contains("text/event-stream"), "{out}");
+        let mut text = String::new();
+        for line in out.lines().filter_map(|l| l.strip_prefix("data: ")) {
+            if line == "[DONE]" {
+                continue;
+            }
+            let v: Value = serde_json::from_str(line).unwrap();
+            if let Some(c) = v["choices"][0]["delta"]["content"].as_str() {
+                text.push_str(c);
+            }
+        }
+        assert_eq!(
+            text,
+            "Scripted Careful answers “Where does adding a contact”."
+        );
+        assert!(out.trim_end().ends_with("data: [DONE]"));
+    }
+
+    #[test]
+    fn the_rules_fail_bring_in_slow_and_quote_without_mentions() {
+        let seen = Mutex::default();
+        assert_eq!(answer("This will fail", "brisk-1", &seen), Answer::Fail);
+        assert_eq!(answer("This will fail", "brisk-1", &seen), Answer::Fail);
+        assert_eq!(answer("Should FAIL once.", "brisk-1", &seen), Answer::Fail);
+        let Answer::Reply(again, _) = answer("Should FAIL once.", "brisk-1", &seen) else {
+            panic!("asked again, it answers");
+        };
+        assert_eq!(
+            again.concat(),
+            "Scripted Brisk answers “Should FAIL once.”."
+        );
+        let Answer::Reply(chunks, _) = answer("Bring in Research, slowly.", "careful-2", &seen)
+        else {
+            panic!("a mention");
+        };
+        assert_eq!(chunks.concat(), "@Research, over to you. Take it slow.");
+        let Answer::Reply(chunks, pause) =
+            answer("@Research, over to you. Take it slow.", "brisk-1", &seen)
+        else {
+            panic!("a slow reply");
+        };
+        let text = chunks.concat();
+        assert!(text.starts_with("Scripted Brisk answers “Research, over to you. Take”."));
+        assert!(!text.contains('@'));
+        assert!(chunks.len() >= 12, "{chunks:?}");
+        let total = pause * chunks.len() as u32;
+        assert!(total > Duration::from_secs(7) && total <= SLOW, "{total:?}");
+        let Answer::Reply(chunks, _) = answer("Hi", "unknown-model", &seen) else {
+            panic!("a reply");
+        };
+        assert_eq!(chunks.concat(), "unknown-model answers “Hi”.");
+    }
+
+    #[test]
+    fn a_case_types_the_endpoint_where_it_says_provider() {
+        let p = Scripted::start().expect("it starts");
+        let mut case = super::super::case::parse(
+            "p.case",
+            "provider scripted\ntype \"{provider}\"\ntype \"plain\"\n",
+        )
+        .expect("the case reads");
+        p.fill(&mut case);
+        assert_eq!(case.steps[0].step, Step::Type(p.url().to_string()));
+        assert_eq!(case.steps[1].step, Step::Type("plain".into()));
+    }
+}

@@ -1766,6 +1766,26 @@ impl Run<'_> {
                 thread::sleep(duration);
                 Ok(Some(sample.finish(self.r.status)))
             }
+            Step::Idle(seconds) => {
+                let duration = Duration::from_secs_f64(*seconds);
+                self.check_duration(duration)?;
+                let runs = crate::adapter::runs::activity();
+                let sample = Sample::start(self.r.status);
+                thread::sleep(duration);
+                let mut detail = sample.finish(self.r.status);
+                let now = crate::adapter::runs::activity();
+                let (asked, progressed) = (now.0 - runs.0, now.1 - runs.1);
+                detail["runs_asked"] = json!(asked);
+                detail["runs_progressed"] = json!(progressed);
+                let count = |key: &str| detail[key].as_u64().unwrap_or(0);
+                let drawn = count("submitted").saturating_sub(count("spin_writes"));
+                if drawn + asked + progressed > 0 {
+                    return Err(format!(
+                        "not idle for {seconds} s: {drawn} frames beyond a clock hand's steps, {asked} asks of the Cell by runs, {progressed} progress reports"
+                    ));
+                }
+                Ok(Some(detail))
+            }
             Step::SampleFrames(count) => {
                 let sample = Sample::start(self.r.status);
                 let (mean, worst) = self.frame_ms(*count)?;

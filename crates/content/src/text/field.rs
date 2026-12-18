@@ -424,6 +424,7 @@ impl Field {
                 Edit::Submit
             }
             keysym::TAB => Edit::FocusNext(shift),
+            keysym::ISO_LEFT_TAB => Edit::FocusNext(true),
             keysym::ESCAPE => Edit::Blur,
             keysym::LOWER_A if word => {
                 a.select_all();
@@ -592,6 +593,11 @@ mod tests {
         assert_eq!(f.key(&mut sys, keysym::RETURN, Mods(0), None), Edit::Submit);
         assert_eq!(
             f.key(&mut sys, keysym::TAB, Mods(Mods::SHIFT), None),
+            Edit::FocusNext(true)
+        );
+        // Shift+Tab as XKB sends it: ISO_Left_Tab, backwards.
+        assert_eq!(
+            f.key(&mut sys, keysym::ISO_LEFT_TAB, Mods(Mods::SHIFT), None),
             Edit::FocusNext(true)
         );
     }

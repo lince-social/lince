@@ -38,14 +38,12 @@ impl Host {
         Ok(self.run_path("instructions", thread, fiote))
     }
 
-    /// Fiote `fiote`'s pinned instructions for `thread`. A thread from before several
-    /// participants keeps one file for its Fiote; it is read as that Fiote's.
+    /// Fiote `fiote`'s pinned instructions for `thread`.
     pub(super) fn instruction_snapshot(
         &self,
         thread: &str,
         fiote: &str,
     ) -> Result<Option<serde_json::Value>, String> {
-        self.adopt_run_files(thread, fiote)?;
         match std::fs::read(self.instruction_path(thread, fiote)?) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map(Some)
@@ -55,68 +53,64 @@ impl Host {
         }
     }
 
-    /// The Fiote a thread shows and acts for when no Fiote is named: its first standing Fiote
-    /// recipient, else the latest Fiote that answered there, else its task's or its Record's.
+    /// The Fiote a thread shows and acts for. See [`Self::thread_fiote_of`].
     pub(super) async fn thread_fiote(&self, thread: &str) -> Result<String, String> {
+        self.thread_fiote_of(thread)
+            .await?
+            .ok_or_else(|| "No Fiote answers in this thread. Choose one in To.".into())
+    }
+
+    /// The Fiote a thread shows and acts for: its first standing recipient that is a Fiote, else
+    /// the Fiote it was made for ([`Self::named_fiote`]), else none.
+    pub(super) async fn thread_fiote_of(&self, thread: &str) -> Result<Option<String>, String> {
         if !nucleus::valid_uid(thread, "r") {
             return Err("Choose a valid thread identifier.".into());
         }
-        for recipient in self
-            .stored_recipients(thread)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-        {
+        for recipient in self.stored_recipients(thread)?.unwrap_or_default() {
             if self.is_fiote(&recipient.id).await? {
-                return Ok(recipient.id);
+                return Ok(Some(recipient.id));
             }
         }
-        if let Some(value) =
-            store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-session")
+        self.named_fiote(thread).await
+    }
+
+    /// The Fiote a thread was made for, as its assigned task, its Laboratory check or its
+    /// activation names it, when that Fiote is one of the thread's Records. A thread without
+    /// standing recipients answers only this Fiote, and the Fiotes a message mentions.
+    pub(super) async fn named_fiote(&self, thread: &str) -> Result<Option<String>, String> {
+        let pool = &self.engine.store.pool;
+        let mut named = None;
+        for (namespace, field) in [
+            ("lince.fiote-task", "fiote"),
+            (laboratory::NAMESPACE, "record"),
+            ("lince.fiote-activation", "fiote"),
+        ] {
+            if let Some(value) = store::records::get_extension(pool, thread, namespace)
                 .await
-                .map_err(|e| e.to_string())?
-        {
-            let fiotes = session_fiotes(&value);
-            if fiotes.len() > 1
-                && let Some(latest) = self.latest_answer(thread, &fiotes).await?
+                .map_err(|error| error.to_string())?
+                && let Some(fiote) = value[field].as_str()
             {
-                return Ok(latest);
-            }
-            if let Some(fiote) = value["fiote"].as_str() {
-                return Ok(fiote.into());
+                named = Some(fiote.to_string());
+                break;
             }
         }
-        if let Some(value) =
-            store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-task")
-                .await
-                .map_err(|e| e.to_string())?
-        {
-            return value["fiote"]
-                .as_str()
-                .map(str::to_string)
-                .ok_or("Missing task Fiote.".into());
-        }
-        let predicate = store::concepts::resolve(&self.engine.store.pool, "thread-of")
+        let Some(named) = named else {
+            return Ok(None);
+        };
+        let Some(thread_of) = store::concepts::resolve(pool, "thread-of")
             .await
-            .map_err(|e| e.to_string())?
-            .ok_or("This thread has no owner.")?;
-        let parents =
-            store::assertions::objects_from_subject(&self.engine.store.pool, thread, &predicate)
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(None);
+        };
+        Ok(
+            store::assertions::objects_from_subject(pool, thread, &thread_of)
                 .await
-                .map_err(|e| e.to_string())?;
-        for parent in &parents {
-            if store::records::get_extension(&self.engine.store.pool, &parent.uid, "lince.fiote")
-                .await
-                .map_err(|e| e.to_string())?
-                .is_some()
-            {
-                return Ok(parent.uid.clone());
-            }
-        }
-        parents
-            .first()
-            .map(|row| row.uid.clone())
-            .ok_or("This thread has no owner.".into())
+                .map_err(|error| error.to_string())?
+                .iter()
+                .any(|parent| parent.uid == named)
+                .then_some(named),
+        )
     }
 
     pub(super) async fn behavior(&self, record: &str) -> Result<Behavior, String> {
@@ -254,16 +248,7 @@ impl Host {
         }
         let threads = self.record_threads(record).await?;
         if threads.is_empty() {
-            self.engine
-                .act(
-                    Action::CreateThread {
-                        target: record.into(),
-                        head: String::new(),
-                    },
-                    None,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
+            self.fiote_thread(record, "Thread 1").await?;
         }
         Ok(())
     }
@@ -394,16 +379,8 @@ impl Host {
             )
             .await
             .map_err(|e| e.to_string())?;
-        self.engine
-            .act(
-                Action::CreateThread {
-                    target: record.clone(),
-                    head: String::new(),
-                },
-                None,
-            )
-            .await
-            .map_err(|e| e.to_string())?;
+        // Its first thread answers with it, as a new thread chosen for it does.
+        self.fiote_thread(&record, "Thread 1").await?;
         save(&path, &record)
     }
 
@@ -491,7 +468,6 @@ impl Host {
         {
             return Err("This thread does not belong to this Fiote.".into());
         }
-        self.adopt_run_files(thread, record)?;
         self.pin_instructions(record, thread).await?;
         self.agents.close_thread(thread, record).await;
         let path = self.run_path("agent-session", thread, record);
@@ -640,7 +616,7 @@ impl Host {
         thread: &str,
         fiote: &str,
     ) -> Result<bool, String> {
-        if self.thread_fiote(thread).await? == fiote {
+        if self.thread_fiote_of(thread).await?.as_deref() == Some(fiote) {
             return Ok(true);
         }
         Ok(
@@ -650,49 +626,13 @@ impl Host {
                 .is_some_and(|value| session_fiotes(&value).iter().any(|kept| kept == fiote)),
         )
     }
-
-    /// The Fiote among `fiotes` whose message in `thread` is the latest.
-    async fn latest_answer(
-        &self,
-        thread: &str,
-        fiotes: &[String],
-    ) -> Result<Option<String>, String> {
-        let pool = &self.engine.store.pool;
-        let Some(message_in) = store::concepts::resolve(pool, "message-in")
-            .await
-            .map_err(|e| e.to_string())?
-        else {
-            return Ok(None);
-        };
-        store::sqlx::query_scalar(
-            "SELECT json_extract(e.fds, '$.author')
-               FROM record_assertion a
-               JOIN record m ON m.uid = a.subject_uid AND m.kind = 'message' AND m.deleted_at IS NULL
-               JOIN record_extension e ON e.record_uid = m.uid AND e.namespace = 'lince.message'
-              WHERE a.object_uid = ?1 AND a.predicate_uid = ?2 AND a.retracted_at IS NULL
-                AND json_extract(e.fds, '$.author') IN (SELECT value FROM json_each(?3))
-              ORDER BY m.created_at DESC, m.uid DESC LIMIT 1",
-        )
-        .bind(thread)
-        .bind(&message_in)
-        .bind(serde_json::to_string(fiotes).map_err(|e| e.to_string())?)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| e.to_string())
-    }
 }
 
-/// The Fiotes that pinned their instructions in a thread, from its `lince.fiote-session` value:
-/// one entry each, or the single Fiote of an older session.
+/// The Fiotes that pinned their instructions in a thread: the entries of its
+/// `lince.fiote-session` value, one per Fiote.
 pub(super) fn session_fiotes(value: &serde_json::Value) -> Vec<String> {
-    let mut fiotes: Vec<String> = value["fiotes"]
+    value["fiotes"]
         .as_object()
         .map(|fiotes| fiotes.keys().cloned().collect())
-        .unwrap_or_default();
-    if let Some(fiote) = value["fiote"].as_str()
-        && !fiotes.iter().any(|kept| kept == fiote)
-    {
-        fiotes.push(fiote.into());
-    }
-    fiotes
+        .unwrap_or_default()
 }

@@ -109,11 +109,51 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     Ok(Some(Reply::new(snapshot(status)?)))
 }
 
+/// How long a burst of changes settles before a view reads again.
+const SETTLE: Duration = Duration::from_millis(150);
+/// While something visibly moves, what lives only in memory is compared this often.
+const TICK: Duration = Duration::from_secs(1);
+
+/// After a wake: the burst settles, and what came meanwhile counts as seen, so the next read
+/// answers all of it once.
+async fn settle(
+    records: &mut engine::GeneralQueryChanges,
+    changes: &mut tokio::sync::watch::Receiver<u64>,
+) {
+    tokio::time::sleep(SETTLE).await;
+    // Polled once: it takes a record change that came meanwhile, and waits for no other.
+    let _ = tokio::time::timeout(Duration::ZERO, records.changed()).await;
+    changes.borrow_and_update();
+}
+
+/// Whether Fiote `record`'s live state is still `seen` (`Host::live_digest`, from memory); with
+/// no Fiote to compare, it never is.
+async fn same(host: &cell::fiote::Host, record: &str, seen: Option<u64>) -> bool {
+    match seen {
+        Some(seen) => host.live_digest(record).await == seen,
+        None => false,
+    }
+}
+
+/// A Fiote's status for the Castle (`Watch`): sent as progress only when it changed. At rest it
+/// asks for nothing (Fiote.md, Quiet at rest). It reads again when Records change (messages,
+/// threads, settings: never Karma's quantities alone), when the Fiote host's live state changed
+/// for this Fiote (a reply started or ended, a message waits, a request changed something), or
+/// when who writes in its thread changed. While a reply runs, a browser sign-in waits or someone
+/// writes, what lives only in memory (an agent's step, the sign-in ending, a writing lease ending)
+/// is compared every second, and read only when it changed. It lives until the Castle forgets
+/// it; a hidden Castle forgets it.
 async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) -> Outcome {
     let host = cell
         .fiote
         .as_deref()
         .ok_or("Fiote is unavailable in this Cell")?;
+    // The thread whose writers its status shows (none for a Fiote's own pages).
+    let thread = if query.thread.is_empty() {
+        Vec::new()
+    } else {
+        vec![query.thread.clone()]
+    };
     let request = if !query.thread.is_empty() {
         cell::FioteRequest::InspectThread {
             thread: query.thread,
@@ -135,11 +175,19 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         | cell::FioteRequest::InspectDashboard { record } => record.clone(),
         _ => String::new(),
     };
+    let mut records = cell.engine.watch_general_query_changes();
+    let mut changes = host.changes();
+    let mut presence = cell.engine.presence.changes();
+    let (mut stored, mut live, mut present) = (true, true, !thread.is_empty());
     loop {
+        if ctx.stopped() {
+            return Ok(None);
+        }
         let seen = (!record.is_empty()).then_some(host.live_digest(&record).await);
+        let writing = writers(&cell.engine, &thread);
+        ctx.asked();
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
-        let pending =
-            status.login_pending || !status.questions.is_empty() || !status.running.is_empty();
+        let moving = status.login_pending || !status.running.is_empty();
         let answered = status.record.clone();
         let next = snapshot(status)?;
         if previous.as_ref() != Some(&next) {
@@ -149,44 +197,94 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
             });
             previous = Some(next);
         }
-        if pending || answered != record || seen.is_none() {
+        if answered != record {
+            // A thread's status named its Fiote: read again with that Fiote's digest.
             record = answered;
-            let delay = Duration::from_secs(if pending { 1 } else { 2 });
-            tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
-        } else if let Some(seen) = seen {
-            let changed = ctx.changed();
-            tokio::pin!(changed);
-            loop {
-                tokio::select! {
-                    _ = &mut changed => break,
-                    _ = tokio::time::sleep(Duration::from_secs(2)) => if host.live_digest(&record).await != seen { break },
+            continue;
+        }
+        let tick = tokio::time::sleep(TICK);
+        tokio::pin!(tick);
+        loop {
+            tokio::select! {
+                changed = records.changed(), if stored => {
+                    if changed.is_err() {
+                        stored = false;
+                        continue;
+                    }
+                    break;
                 }
+                changed = changes.changed(), if live => {
+                    if changed.is_err() {
+                        live = false;
+                        continue;
+                    }
+                    // Another Fiote's change leaves this one's status as it was.
+                    if !same(host, &record, seen).await {
+                        break;
+                    }
+                }
+                changed = presence.changed(), if present => {
+                    if changed.is_err() {
+                        present = false;
+                        continue;
+                    }
+                    if writers(&cell.engine, &thread) != writing {
+                        break;
+                    }
+                }
+                () = &mut tick, if moving || !writing.is_empty() => {
+                    let kept = !moving || same(host, &record, seen).await;
+                    if !kept || writers(&cell.engine, &thread) != writing {
+                        break;
+                    }
+                    tick.as_mut().reset(tokio::time::Instant::now() + TICK);
+                }
+                // The Cell is closing: nothing will change again.
+                else => return Ok(None),
             }
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        settle(&mut records, &mut changes).await;
+        presence.borrow_and_update();
     }
 }
 
-/// Whether a thread list's participants are working, writing or waiting.
-fn moving(visible: &serde_json::Value) -> bool {
-    visible["thread_list"]["rows"].as_array().is_some_and(|rows| {
-        rows.iter().any(|row| {
-            row["participants"].as_array().is_some_and(|people| {
-                people.iter().any(|p| {
-                    matches!(
-                        p["activity"].as_str(),
-                        Some("working" | "writing" | "waiting")
-                    )
-                })
-            })
+/// The threads a thread list shows.
+fn listed(visible: &serde_json::Value) -> Vec<String> {
+    visible["thread_list"]["rows"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row["thread"].as_str().map(str::to_owned))
+                .collect()
         })
-    })
+        .unwrap_or_default()
+}
+
+/// Who writes in `threads` now, from presence in memory: a presence change (a cursor moving in
+/// any Record) wakes the list only when this changed.
+fn writers(cell: &engine::Engine, threads: &[String]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = cell
+        .presence
+        .cursors_for(threads.iter().map(String::as_str))
+        .into_iter()
+        .flat_map(|(thread, cursors)| {
+            cursors
+                .into_iter()
+                .filter(|cursor| cursor.property == engine::presence::WRITING)
+                .map(move |cursor| (thread.to_owned(), cursor.session))
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// The Fiote Castle's sidebar: its threads for `query` (`fiote::config::ThreadQuery`), as
-/// progress only when they changed, asked again every second while someone in them works,
-/// writes or waits and every three seconds otherwise, and at once when the data changes. It
-/// lives until the sidebar forgets it.
+/// progress only when they changed. At rest it asks for nothing (Fiote.md, Quiet at rest). It
+/// reads again when Records change (never Karma's quantities alone), when the Fiote host's
+/// replies or what waits change, or when who writes in its threads changes. While someone writes,
+/// who writes is compared every second, as a writing lease ends with no event; the list is read
+/// only when that changed. It lives until the sidebar forgets it; a hidden Castle forgets it.
 async fn threads(
     cell: cell::CellRuntime,
     query: serde_json::Value,
@@ -199,14 +297,20 @@ async fn threads(
     let request: cell::FioteRequest =
         serde_json::from_value(serde_json::json!({"ThreadList": {"query": query}}))
             .map_err(|e| e.to_string())?;
+    let mut records = cell.engine.watch_general_query_changes();
+    let mut changes = host.changes();
+    let mut presence = cell.engine.presence.changes();
+    let (mut stored, mut live, mut present) = (true, true, true);
     let mut previous = None;
     loop {
         if ctx.stopped() {
             return Ok(None);
         }
+        ctx.asked();
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
         let next = snapshot(status)?;
-        let busy = moving(&next.visible);
+        let threads = listed(&next.visible);
+        let writing = writers(&cell.engine, &threads);
         if previous.as_ref() != Some(&next) {
             ctx.progress(crate::bus::Progress {
                 partial: Some(Reply::new(next.clone())),
@@ -214,8 +318,45 @@ async fn threads(
             });
             previous = Some(next);
         }
-        let delay = Duration::from_secs(if busy { 1 } else { 3 });
-        tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
+        let tick = tokio::time::sleep(TICK);
+        tokio::pin!(tick);
+        loop {
+            tokio::select! {
+                changed = records.changed(), if stored => {
+                    if changed.is_err() {
+                        stored = false;
+                        continue;
+                    }
+                    break;
+                }
+                changed = changes.changed(), if live => {
+                    if changed.is_err() {
+                        live = false;
+                        continue;
+                    }
+                    break;
+                }
+                changed = presence.changed(), if present => {
+                    if changed.is_err() {
+                        present = false;
+                        continue;
+                    }
+                    if writers(&cell.engine, &threads) != writing {
+                        break;
+                    }
+                }
+                () = &mut tick, if !writing.is_empty() => {
+                    if writers(&cell.engine, &threads) != writing {
+                        break;
+                    }
+                    tick.as_mut().reset(tokio::time::Instant::now() + TICK);
+                }
+                // The Cell is closing: nothing will change again.
+                else => return Ok(None),
+            }
+        }
+        settle(&mut records, &mut changes).await;
+        presence.borrow_and_update();
     }
 }
 

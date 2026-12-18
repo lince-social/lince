@@ -331,6 +331,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-sand.case"),
     ),
     (
+        "fiote-tour.case",
+        include_str!("../../cases/fiote-tour.case"),
+    ),
+    (
         "ailuros-project-round-trip.case",
         include_str!("../../cases/ailuros-project-round-trip.case"),
     ),
@@ -750,6 +754,14 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     }
     let program = data_config(config, &case)?;
     prepare(&program, &case)?;
+    // The case's own model provider, from before the program starts until the case ends.
+    let provider = if case.scripted_provider {
+        let provider = super::provider::Scripted::start()?;
+        provider.fill(&mut case);
+        Some(provider)
+    } else {
+        None
+    };
     let picture = o.host == DriveHost::Headless;
     let out_dir = o.pictures.as_deref().map_or_else(
         || config.data_dir.join("report"),
@@ -773,6 +785,7 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
         ..WindowOptions::default()
     };
     let ran = crate::window::run(&program, &options);
+    drop(provider);
     let result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
@@ -894,9 +907,11 @@ fn collect_delivery(case: &Case, own: &Path, shared: &Path) {
     }
 }
 
-/// Starts this program again for one case and waits for it, at most `limit`: the case's record.
+/// Starts this program again for one case and waits for it, at most `limit` seconds (the run's
+/// `--limit`, or the case's own `limit` when longer): the case's record.
 fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value {
     let name = &case.name;
+    let limit = case.limit.map_or(o.limit, |own| own.max(o.limit));
     let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
@@ -915,7 +930,7 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
     if o.patient {
         command.arg("--patient");
     }
-    command.arg("--limit").arg(o.limit.to_string());
+    command.arg("--limit").arg(limit.to_string());
     command.arg(file).stdout(std::process::Stdio::null());
     // A recipient is a clean installation: its own HOME, holding only what it was granted.
     let env = profile(if case.recipient { dir } else { &o.root });
@@ -927,12 +942,21 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
     for (name, value) in env {
         command.env(name, value);
     }
+    // A case's scripted provider is on this computer: never through a proxy.
+    for var in ["NO_PROXY", "no_proxy"] {
+        let mut hosts = std::env::var(var).unwrap_or_default();
+        if !hosts.is_empty() {
+            hosts.push(',');
+        }
+        hosts.push_str("127.0.0.1,localhost");
+        command.env(var, hosts);
+    }
     lince_stage::gpu::driver_env::remove_from(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => return failed(format!("the case's process did not start: {e}")),
     };
-    let deadline = Instant::now() + Duration::from_secs(o.limit);
+    let deadline = Instant::now() + Duration::from_secs(limit);
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
@@ -963,7 +987,7 @@ fn spawn(file: &Path, dir: &Path, case: &Case, o: &Options) -> serde_json::Value
             name,
             file,
             &journal,
-            format!("the case took longer than {} s and was stopped", o.limit),
+            format!("the case took longer than {limit} s and was stopped"),
         ),
         (None, Some(status)) => without_result(
             name,

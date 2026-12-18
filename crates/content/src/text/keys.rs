@@ -5,6 +5,8 @@
 pub mod keysym {
     pub const BACKSPACE: u32 = 0xff08;
     pub const TAB: u32 = 0xff09;
+    /// Tab with Shift held, as XKB gives it: backwards, whatever the modifiers say.
+    pub const ISO_LEFT_TAB: u32 = 0xfe20;
     pub const RETURN: u32 = 0xff0d;
     pub const ESCAPE: u32 = 0xff1b;
     pub const DELETE: u32 = 0xffff;

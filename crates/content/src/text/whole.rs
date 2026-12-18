@@ -273,6 +273,7 @@ impl Whole {
                 return Edit::Submit;
             }
             keysym::TAB => return Edit::FocusNext(shift),
+            keysym::ISO_LEFT_TAB => return Edit::FocusNext(true),
             keysym::ESCAPE => return Edit::Blur,
             keysym::LOWER_A if word => d.select_all(),
             keysym::LOWER_C if word => {

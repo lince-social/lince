@@ -897,9 +897,10 @@ impl Content {
             if self.root_key(item, NIL, ks, mods, repeat) {
                 return;
             }
-            if ks == keysym::TAB {
+            if ks == keysym::TAB || ks == keysym::ISO_LEFT_TAB {
                 let order = self.w.focus_order(item);
-                self.w.set_focus(order.first().copied());
+                let back = ks == keysym::ISO_LEFT_TAB || mods.has(Mods::SHIFT);
+                self.w.set_focus(if back { order.last() } else { order.first() }.copied());
                 return;
             }
             self.forward_undo(ks, mods);
@@ -914,6 +915,7 @@ impl Content {
         }
         match ks {
             keysym::TAB => return self.focus_next(n, mods.has(Mods::SHIFT), seq),
+            keysym::ISO_LEFT_TAB => return self.focus_next(n, true, seq),
             keysym::RETURN | keysym::SPACE if !repeat => {
                 if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
                     return self.run_action(&a, n);

@@ -1,0 +1,536 @@
+# The whole Fiote, once (Fiote.md, F1–F4): one run from a Record and no account to two Fiotes
+# talking in a pinned thread, checking on the way everything the plan says should work, in its
+# own words. Every step runs and every failure is reported (the driver never stops at the first),
+# so one run lists all that is still wrong.
+#
+# The case's own provider (`provider scripted`, driver/provider.rs) stands in for an account: a
+# custom endpoint on 127.0.0.1 with two models, "Scripted Brisk" (brisk-1) and "Scripted
+# Careful" (careful-2). A reply says which model answered and quotes the message's first words,
+# "Scripted Careful answers “Where does adding a contact”."; a message with "slow" streams for
+# about 8 s, one with "fail once" fails the first time, and one with "bring in NAME" answers
+# "@NAME, over to you.". No network and no credentials.
+#
+# What one process cannot show is left to other cases or to this machine: a restart (the F1 exit
+# check's "restart"; fiote-steps-reopen.case reopens a saved Cell), faces' arcs and dots moving
+# within their budget (the null host draws nothing), reduced motion, a peer's writing signal, the
+# asking strip (permissions, questions), the workspace rehearsal and the four theme presets.
+case fiote_tour
+tags fiote
+output 1600x900
+timeout 60
+patience 10
+limit 1800
+provider scripted
+record plain "Organ redesign" "The contacts page"
+
+# 1. A Record's Fiote button opens New thread with that Record as the source (Settled choices),
+#    the caret in the message, at 880 × 660. The Record stays an ordinary Record.
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Organ redesign"
+wait for button "Organ redesign*" in "Matches"
+click button "Organ redesign*" in "Matches"
+wait for button "Fiote" in "Record Castle"
+click button "Fiote" in "Record Castle"
+wait for field "Message" in "Fiote" focused
+settle 2
+expect group "Fiote" width 880 within 1
+expect group "Fiote" height 660 within 1
+expect label "New thread" in "Fiote" shown
+expect combo "In" in "Fiote" value "Organ redesign"
+expect button "To" in "Fiote" value "Automatic"
+expect any "Lince picks who answers" in "Fiote" shown
+expect field "Title" in "Record Castle" value "Organ redesign"
+wait for button "Thread 1*" in "Fiote"
+
+# 2. New thread: "A Fiote that cannot answer is marked here, before sending, with its repair."
+#    With no account the Development Fiote cannot answer, and connecting is its repair. To's
+#    picker opens at To; Escape gives the keyboard back to To.
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" checked
+click button "Development Fiote" in "To"
+wait for button "Development Fiote" in "To" checked
+expect button "Automatic" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" focused
+expect button "To" in "Fiote" value "Development Fiote"
+expect any "Development Fiote can't answer" in "Fiote" shown
+expect button "Connect*" in "Fiote" shown
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" unchecked
+click button "Automatic" in "To"
+wait for button "Automatic" in "To" checked
+expect button "Development Fiote" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "Automatic"
+
+# 3. The no-account moment in a conversation: "The portrait, “Connect a provider to talk with
+#    Fiote” and Connect a provider. Below it, “You can write to people without one”. The composer
+#    works." The seeded thread stores its Fiote (F3, No legacy paths), so To names it.
+click button "Thread 1*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Thread 1"
+expect any "Connect a provider to talk with Fiote" in "Fiote" shown
+expect button "Connect a provider" in "Fiote" shown
+expect any "You can write to people without one" in "Fiote" shown
+expect button "To" in "Fiote" value "Development Fiote"
+click field "Message" in "Fiote"
+type "Hello"
+expect field "Message" in "Fiote" value "Hello"
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+expect field "Message" in "Fiote" value ""
+click button "Connect a provider" in "Fiote"
+wait for label "Connect a provider" in "Fiote"
+click button "← Thread 1" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Thread 1"
+
+# 4. F1, one entry point: Settings → Providers → Add → Connect a provider. "Found on this
+#    computer" first, then Continue with ChatGPT, then one searchable field for every service that
+#    takes a key; More ways holds the custom endpoint. Ctrl+N first, from wherever part 3 left.
+key Ctrl+N
+wait for label "New thread" in "Fiote"
+click button "Settings" in "Fiote"
+wait for button "← New thread" in "Fiote"
+click button "Providers" in "Fiote"
+wait for button "Providers" in "Fiote" selected
+wait for any "No provider is connected yet." in "Fiote"
+expect tabs "*" in "Fiote" absent
+click button "Add" in "Fiote"
+wait for label "Connect a provider" in "Fiote"
+expect button "Continue with ChatGPT" in "Fiote" shown
+expect field "Search providers" in "Fiote" shown
+click button "More ways" in "Fiote"
+wait for field "Endpoint" in "Fiote"
+click field "Endpoint" in "Fiote"
+type "{provider}"
+click button "Connect endpoint" in "Fiote"
+settle 3
+# Connected, the page returns to where Add was pressed; a refusal stays here and says why (the
+# tree records it).
+tree
+wait gone button "Connect endpoint" in "Fiote"
+expect label "Connect status" in "Fiote" absent
+
+# 5. The account: one row with its state and who uses it, no button when healthy. Its page:
+#    Check, Models by human name with the identifier in secondary ink, Send a test message, and
+#    "Answered a test, 10:40" only after a real answer.
+key Ctrl+N
+wait for label "New thread" in "Fiote"
+click button "Settings" in "Fiote"
+wait for button "← New thread" in "Fiote"
+click button "Providers" in "Fiote"
+wait for button "Providers" in "Fiote" selected
+# The endpoint speaks the OpenAI protocol, so its account is listed under that provider's name.
+wait for button "OpenAI" in "Fiote"
+expect any "No key needed" in "Fiote" shown
+expect any "*used by*" in "Fiote" shown
+expect any "No provider is connected yet." in "Fiote" absent
+expect button "Sign in again" in "Fiote" absent
+click button "OpenAI" in "Fiote"
+wait for button "Check" in "Fiote"
+click button "Check" in "Fiote"
+wait for button "Scripted Brisk" in "Fiote"
+expect button "Scripted Careful" in "Fiote" shown
+expect any "brisk-1*" in "Fiote" shown
+expect any "careful-2*" in "Fiote" shown
+expect check "Favorite Scripted Careful" in "Fiote" unchecked
+expect any "Answered a test*" in "Fiote" absent
+click button "Send a test message" in "Fiote"
+wait for any "Answered a test, *" in "Fiote"
+
+# 6. F1 exit check: a Fiote, Design, takes the second model without typing an ID; the Save bar
+#    says "Unsaved: Model", then "Saved"; leave and come back, still chosen. A new Fiote is turned
+#    on beside its state ("Turn on"), as a person does.
+click button "Fiotes" in "Fiote"
+wait for button "Fiotes" in "Fiote" selected
+wait for button "Lince Fiote" in "Fiote"
+click button "Add" in "Fiote"
+wait for field "Name" in "Fiote" focused
+type "Design"
+key Enter
+wait for button "Back to fiotes" in "Fiote"
+wait for combo "Model" in "Fiote"
+expect button "Save changes" in "Fiote" absent
+click combo "Model" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+expect button "Scripted Brisk*" in "Model choices" shown
+expect button "Scripted Careful*" in "Model choices" shown
+click button "*areful*" in "Model choices"
+wait gone field "Search Model"
+wait for combo "Model" in "Fiote" value "Scripted Careful*"
+wait for button "Save changes" in "Fiote"
+expect any "Unsaved: Model" in "Fiote" shown
+expect button "Cancel" in "Fiote" shown
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+click button "Turn on" in "Fiote"
+wait for button "Save changes" in "Fiote"
+expect any "Unsaved: On" in "Fiote" shown
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+wait for any "Ready" in "Fiote"
+expect check "On" in "Fiote" checked
+click button "Back to fiotes" in "Fiote"
+wait for button "Design" in "Fiote"
+click button "Design" in "Fiote"
+wait for combo "Model" in "Fiote" value "Scripted Careful*"
+expect any "Ready" in "Fiote" shown
+expect check "On" in "Fiote" checked
+
+# 7. A second Fiote, Research, uses the same account without signing in: the first model, found
+#    by its search.
+click button "Back to fiotes" in "Fiote"
+wait for button "Lince Fiote" in "Fiote"
+click button "Add" in "Fiote"
+wait for field "Name" in "Fiote" focused
+type "Research"
+key Enter
+wait for button "Back to fiotes" in "Fiote"
+wait for combo "Model" in "Fiote"
+click combo "Model" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+type "brisk"
+wait gone button "*areful*" in "Model choices"
+click button "*risk*" in "Model choices"
+wait for combo "Model" in "Fiote" value "Scripted Brisk*"
+click button "Turn on" in "Fiote"
+wait for button "Save changes" in "Fiote"
+expect any "Unsaved: On, Model" in "Fiote" shown
+click button "Save changes" in "Fiote"
+wait for label "Save state" in "Fiote" value "Saved*"
+wait for any "Ready" in "Fiote"
+
+# 8. F2, the normal path: New thread → type → Enter. In is the Record; Design in To has one line
+#    for its model and thinking, by the model's human name. The thread is created with the first
+#    message and named from it; Design answers with its own model.
+key Ctrl+N
+wait for label "New thread" in "Fiote"
+wait for field "Message" in "Fiote" focused
+expect combo "In" in "Fiote" value "Organ redesign"
+expect button "To" in "Fiote" value "Automatic"
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" checked
+click button "Design" in "To"
+wait for button "Design" in "To" checked
+expect button "Automatic" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "Design"
+expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
+expect any "Design can't answer" in "Fiote" absent
+click field "Message" in "Fiote"
+type "Where does adding a contact get confusing?"
+key Enter
+wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+wait for button "Organ redesign" in "Fiote"
+wait for label "Scripted Careful answers*Where does adding*" in "Fiote"
+expect label "Where does adding a contact get confusing?" in "Fiote" shown
+expect button "To" in "Fiote" value "Design"
+expect image "Design" in "Fiote" shown
+# No model badge or identifier in chat (F2, Conversation): models wait in Thread details.
+expect any "*careful-2*" in "Fiote" absent
+expect combo "Model for Design" in "Fiote" absent
+expect field "Message" in "Fiote" focused
+
+# 9. The sidebar row: faces, title, one line (the source Record at rest) and when; its
+#    accessible name says all of it. Pin it from …: Pinned, and the source still shows.
+wait for button "Where does adding a contact* · Organ redesign · *" in "Fiote"
+click button "Thread menu" in "Fiote"
+wait for button "Pin" in "Thread menu"
+expect button "Rename" in "Thread menu" shown
+expect button "Call" in "Thread menu" shown
+expect button "Place on canvas" in "Thread menu" shown
+expect button "Thread details" in "Thread menu" shown
+expect button "Delete thread" in "Thread menu" shown
+click button "Pin" in "Thread menu"
+wait gone button "Pin" in "Thread menu"
+wait for label "Pinned" in "Fiote"
+wait for button "Where does adding a contact* · Organ redesign · *" in "Fiote"
+
+# 10. Search and filters. Focusing Search opens the filters (Record, Protein, participant, this
+#     workspace, Group by Record); an active filter is one removable line with its count; a search
+#     that finds nothing says so with Clear filter, never the first-use message.
+click field "Search" in "Fiote"
+expect combo "Record" in "Fiote" shown
+expect combo "Participant" in "Fiote" shown
+expect any "Protein*" in "Fiote" shown
+expect button "Group by Record" in "Fiote" shown
+type "contact"
+wait for label "Threads found" in "Fiote" value "“contact” · 1 thread"
+expect button "Thread 1*" in "Fiote" absent
+expect button "Where does adding a contact*" in "Fiote" shown
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+key Backspace
+wait gone label "Threads found" in "Fiote"
+type "zzqx"
+wait for label "Threads found" in "Fiote" value "No threads match “zzqx”"
+expect any "Connect a provider to talk with Fiote" in "Fiote" absent
+click button "Clear filter" in "Fiote"
+wait gone label "Threads found" in "Fiote"
+expect field "Search" in "Fiote" value ""
+click field "Search" in "Fiote"
+choose combo "Participant" in "Fiote" "Design"
+wait for label "Threads found" in "Fiote" value "Design · 1 thread"
+expect button "Thread 1*" in "Fiote" absent
+click button "Clear filters" in "Fiote"
+wait gone label "Threads found" in "Fiote"
+wait for button "Thread 1*" in "Fiote"
+
+# 11. Thread details: five short sections, each with its current answer: Who answers (each Fiote
+#     with its model, and Use Fiote's settings again), Instructions, Use (tokens per reply, cost
+#     when reported, "Not reported" when not), Folders, Outside access. Escape returns.
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+click button "Thread menu" in "Fiote"
+wait for button "Thread details" in "Thread menu"
+click button "Thread details" in "Thread menu"
+wait for label "Thread details" in "Fiote"
+expect label "Who answers" in "Fiote" shown
+expect label "Instructions" in "Fiote" shown
+expect label "Use" in "Fiote" shown
+expect label "Folders" in "Fiote" shown
+expect label "Outside access" in "Fiote" shown
+expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
+expect button "Use Fiote's settings again" in "Fiote" shown
+expect any "*tokens*" in "Fiote" shown
+expect any "*Not reported*" in "Fiote" shown
+key Escape
+wait for button "Thread menu" in "Fiote" focused
+expect label "Thread details" in "Fiote" absent
+
+# 12. A mention for one message (F3, Addressing): @Research picked from the list; To says
+#     "Design, Research this time"; both answer once; the next untagged message returns to Design.
+click field "Message" in "Fiote"
+type "@Res"
+wait for button "@* · Research"
+click button "@* · Research"
+type "what do you think about the page?"
+wait for button "To" in "Fiote" value "Design, Research this time"
+key Enter
+wait for label "Scripted Careful answers*what do*" in "Fiote"
+wait for label "Scripted Brisk answers*what do*" in "Fiote"
+wait for button "To" in "Fiote" value "Design"
+click field "Message" in "Fiote"
+type "Thanks, noted."
+key Enter
+wait for label "Scripted Careful answers*Thanks, noted*" in "Fiote"
+sleep 3
+expect label "Scripted Brisk answers*Thanks, noted*" in "Fiote" absent
+expect label "Scripted Careful answers*what do*" in "Fiote" count 1
+expect label "Scripted Brisk answers*what do*" in "Fiote" count 1
+
+# 13. Fiotes talk to each other: Design's reply mentions Research, who answers once in the same
+#     thread; the row says "Design and Research are talking · 1 of 4" meanwhile.
+click field "Message" in "Fiote"
+type "Bring in Research on this, slowly."
+key Enter
+wait for any "*over to you. Take it slow*" in "Fiote"
+wait for button "Where does adding a contact* · *are talking · * of 4*" in "Fiote"
+wait for label "Scripted Brisk answers*over to you*" in "Fiote"
+wait gone button "* · *are talking · *" in "Fiote"
+sleep 3
+expect label "Scripted Brisk answers*over to you*" in "Fiote" count 1
+
+# 14. Working, Waiting and Stop (Settled choices): while Design writes, "Design is working" in
+#     the row and the conversation, and Stop; a message sent meanwhile is posted at once and says
+#     "Waits for Design"; Stop ends the reply and clears what waited: nothing follows by itself.
+click field "Message" in "Fiote"
+type "Take it slow and explain the form."
+key Enter
+wait for label "Who is writing" in "Fiote" value "Design is working…"
+wait for button "Where does adding a contact* · Design is working · *" in "Fiote"
+expect button "Stop" in "Fiote" shown
+type "One more thing."
+key Enter
+wait for any "*Waits for Design*" in "Fiote"
+expect label "One more thing." in "Fiote" shown
+click button "Stop" in "Fiote"
+wait gone button "Stop" in "Fiote"
+wait for button "Where does adding a contact* · Stopped · *" in "Fiote"
+wait gone any "*Waits for Design*" in "Fiote"
+sleep 3
+expect label "Scripted Careful answers*One more thing*" in "Fiote" absent
+
+# 15. A reply fails: in its place "Design couldn't answer" with its reason and Ask again; the
+#     thread needs you. Ask again asks only Design, and the message stays single.
+click field "Message" in "Fiote"
+type "This should fail once."
+key Enter
+wait for button "Ask Design again" in "Fiote"
+expect any "Design couldn't answer*" in "Fiote" shown
+wait for label "Needs you" in "Fiote"
+click button "Ask Design again" in "Fiote"
+wait for label "Scripted Careful answers*This should fail once*" in "Fiote"
+wait gone button "Ask Design again" in "Fiote"
+wait gone label "Needs you" in "Fiote"
+expect label "This should fail once." in "Fiote" count 1
+
+# 16. Automatic: New thread starts with the last recipients here (Design); Automatic instead
+#     shows "Lince picks who answers" and no model lines; exactly one Fiote answers.
+key Ctrl+N
+wait for label "New thread" in "Fiote"
+expect combo "In" in "Fiote" value "Organ redesign"
+expect button "To" in "Fiote" value "Design"
+click button "To" in "Fiote"
+wait for button "Design" in "To" checked
+click button "Automatic" in "To"
+wait for button "Automatic" in "To" checked
+expect button "Design" in "To" unchecked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "Automatic"
+expect any "Lince picks who answers" in "Fiote" shown
+expect any "Model for *" in "Fiote" absent
+click field "Message" in "Fiote"
+type "Who should review the contact page?"
+key Enter
+wait for field "Thread title" in "Fiote" value "Who should review the contact*"
+wait for label "Scripted * answers*Who should review*" in "Fiote"
+sleep 3
+expect label "Scripted * answers*Who should review*" in "Fiote" count 1
+
+# 17. Two Fiotes in To ("Review this": Design and Research each respond once). Then Stop with
+#     two replies opens the names and Stop all: stopping Design lets Research go on; Stop all
+#     ends both.
+key Ctrl+N
+wait for label "New thread" in "Fiote"
+expect button "To" in "Fiote" value "Automatic"
+click button "To" in "Fiote"
+wait for button "Automatic" in "To" checked
+click button "Design" in "To"
+click button "Research" in "To"
+wait for button "Research" in "To" checked
+expect button "Design" in "To" checked
+key Escape
+wait gone button "Automatic" in "To"
+expect button "To" in "Fiote" value "Design, Research"
+expect combo "Model for Design" in "Fiote" value "Scripted Careful*"
+expect combo "Model for Research" in "Fiote" value "Scripted Brisk*"
+click field "Message" in "Fiote"
+type "Review this, please."
+key Enter
+wait for field "Thread title" in "Fiote" value "Review this, please."
+wait for button "To" in "Fiote" value "Design, Research"
+wait for label "Scripted Careful answers*Review this*" in "Fiote"
+wait for label "Scripted Brisk answers*Review this*" in "Fiote"
+sleep 3
+expect label "Scripted Careful answers*Review this*" in "Fiote" count 1
+expect label "Scripted Brisk answers*Review this*" in "Fiote" count 1
+click field "Message" in "Fiote"
+type "Slowly, both of you."
+key Enter
+wait for label "Who is writing" in "Fiote" value "* and * are working…"
+click button "Stop" in "Fiote"
+wait for button "Stop Design"
+expect button "Stop Research" shown
+expect button "Stop all" shown
+click button "Stop Design"
+wait for label "Who is writing" in "Fiote" value "Research is working…"
+wait for label "Scripted Brisk answers*Slowly, both*" in "Fiote"
+wait gone button "Stop" in "Fiote"
+click field "Message" in "Fiote"
+type "Slowly again, both."
+key Enter
+wait for label "Who is writing" in "Fiote" value "* and * are working…"
+click button "Stop" in "Fiote"
+wait for button "Stop all"
+click button "Stop all"
+wait gone button "Stop" in "Fiote"
+wait for button "Review this, please.* · Stopped · *" in "Fiote"
+
+# 18. Keyboard (F2): Tab goes header (title, source, …), transcript, composer (To, the message,
+#     + and Send). Enter on To opens its picker; Escape closes it and gives the keyboard back.
+#     The message is empty here, so an Enter that lands in it sends nothing.
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact*"
+click field "Thread title" in "Fiote"
+key Tab
+expect button "Organ redesign" in "Fiote" focused
+key Tab
+expect button "Thread menu" in "Fiote" focused
+click field "Message" in "Fiote"
+key Shift+Tab
+expect button "To" in "Fiote" focused
+key Enter
+wait for button "Always · Design"
+expect button "When mentioned · Research" shown
+key Escape
+wait gone button "Always · Design"
+expect button "To" in "Fiote" focused
+key Tab
+expect field "Message" in "Fiote" focused
+key Tab
+expect button "Add to message" in "Fiote" focused
+key Tab
+expect button "Send message" in "Fiote" focused
+
+# 19. The draft survives Settings and back ("← title" returns to the same thread and draft).
+click field "Message" in "Fiote"
+type "An unsent note"
+click button "Settings" in "Fiote"
+wait for button "← Where does adding a contact*" in "Fiote"
+expect field "Search" in "Fiote" absent
+click button "Threads" in "Fiote"
+wait for button "Threads" in "Fiote" selected
+click button "← Where does adding a contact*" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent note"
+expect field "Message" in "Fiote" focused
+expect field "Thread title" in "Fiote" value "Where does adding a contact*"
+
+# 20. Quiet at rest (F4): an idle thread without workspace access, at 880 × 660, exposes only
+#     Search, New thread, the visible rows, Settings, title, source, …, To, the message field, +
+#     and Send. Buttons: New thread, 4 rows, Settings, the source, …, To, + and Send = 11. Fields:
+#     Search, the title, the message. Nothing moves, nothing asks the Cell.
+click button "Who should review the contact*" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Who should review the contact*"
+settle 2
+expect group "Fiote" width 880 within 1
+expect group "Fiote" height 660 within 1
+wait for list "Threads" in "Fiote" value "4 threads"
+expect button "*" in "Fiote" showing 11
+expect field "*" in "Fiote" showing 3
+expect combo "*" in "Fiote" absent
+expect check "*" in "Fiote" absent
+expect slider "*" in "Fiote" absent
+expect tabs "*" in "Fiote" absent
+expect any "Workspace access" in "Fiote" absent
+expect button "Stop" in "Fiote" absent
+expect button "Ask * again" in "Fiote" absent
+expect any "Model for *" in "Fiote" absent
+wait rest
+idle 3
+
+# 21. Compact Sand: … → Place on canvas puts the thread beside the work, 420 × 520, no sidebar,
+#     the same draft (two views of one thread share one draft). ⤢ opens the Castle on this
+#     thread with the draft and the caret where they were; the Sand stays.
+click button "Where does adding a contact*" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent note"
+click button "Thread menu" in "Fiote"
+wait for button "Place on canvas" in "Thread menu"
+click button "Place on canvas" in "Thread menu"
+wait for button "Open in the Fiote Castle" in "Fiote"
+settle 1
+expect group "Fiote" width 420 within 1
+expect group "Fiote" height 520 within 1
+expect field "Message" #2 in "Fiote" value "An unsent note"
+expect field "Thread title" #2 in "Fiote" value "Where does adding a contact*"
+expect button "Settings" in "Fiote" count 1
+expect field "Search" in "Fiote" count 1
+click button "Open in the Fiote Castle" in "Fiote"
+wait for field "Message" in "Fiote" focused
+expect field "Message" in "Fiote" value "An unsent note"
+expect field "Thread title" in "Fiote" value "Where does adding a contact*"
+# The Sand stays on the canvas, wherever the view went.
+expect button "Open in the Fiote Castle" in "Fiote" count 1
+tree

@@ -481,17 +481,8 @@ async fn handoff_busy_limit_preserves_request_and_stop_marks_a_child_interrupted
     let mut threads = vec![thread.clone()];
     for index in 0..7 {
         let thread = host
-            .engine
-            .act(
-                Action::CreateThread {
-                    target: record.clone(),
-                    head: format!("Busy fixture {index}"),
-                },
-                None,
-            )
+            .fiote_thread(&record, &format!("Busy fixture {index}"))
             .await
-            .unwrap()
-            .created
             .unwrap();
         host.send(&thread, "Wait until stopped").await.unwrap();
         threads.push(thread);

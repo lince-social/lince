@@ -30,6 +30,19 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::bus::{MutationId, Progress, Reply};
 
+/// Every run's asks of the Cell ([`RunCtx::asked`]) and progress reports ([`RunCtx::progress`]),
+/// counted for the program's life: what a case's `idle` step compares (`driver::run`).
+static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PROGRESSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How often the runs asked the Cell, and reported progress, since the program started.
+pub fn activity() -> (u64, u64) {
+    (
+        ASKED.load(Ordering::Relaxed),
+        PROGRESSED.load(Ordering::Relaxed),
+    )
+}
+
 /// What a run hands back at its end.
 pub type Outcome = Result<Option<Reply>, Arc<str>>;
 /// A run's work, as a future on the Cell's runtime.
@@ -101,9 +114,16 @@ impl RunCtx {
         self.stop.load(Ordering::Acquire)
     }
 
+    /// Counts one ask of the Cell for what the run follows (a status read), for [`activity`]:
+    /// a run at rest asks nothing.
+    pub fn asked(&self) {
+        ASKED.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// How far the run got. It replaces the progress not sent yet, and wakes the adapter only
     /// when none was waiting.
     pub fn progress(&self, p: Progress) {
+        PROGRESSED.fetch_add(1, Ordering::Relaxed);
         let was_empty = self
             .progress
             .lock()

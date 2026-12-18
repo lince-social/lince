@@ -183,7 +183,6 @@ pub(super) async fn apply_pending(
 impl Host {
     pub(in crate::fiote) async fn reset_session(&self, thread: &str) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
-        self.adopt_run_files(thread, &record)?;
         let running = self.running.lock().await;
         if running.contains_key(&(thread.to_string(), record.clone())) {
             return Err("Stop the current reply before resetting conversation choices.".into());
@@ -206,7 +205,6 @@ impl Host {
         directories: Vec<PathBuf>,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
-        self.adopt_run_files(thread, &record)?;
         let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
         if running.contains_key(&key) {
@@ -250,7 +248,6 @@ impl Host {
         thread: &str,
         fiote: &str,
     ) -> Result<Option<fiote::config::AgentSession>, String> {
-        self.adopt_run_files(thread, fiote)?;
         let runtime = self
             .agents
             .sessions
@@ -318,7 +315,6 @@ impl Host {
         thread: &str,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
-        self.adopt_run_files(thread, &record)?;
         let running = self.running.lock().await;
         if running.contains_key(&(thread.to_string(), record.clone())) {
             return Ok(record);
@@ -354,7 +350,6 @@ impl Host {
         value: &Value,
     ) -> Result<String, String> {
         let record = self.thread_fiote(thread).await?;
-        self.adopt_run_files(thread, &record)?;
         let key = (thread.to_string(), record.clone());
         let running = self.running.lock().await;
         let runtime = self

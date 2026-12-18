@@ -7,18 +7,6 @@ use super::*;
 /// The runs in progress, by thread and Fiote.
 pub(super) type Runs = HashMap<(String, String), Running>;
 
-/// The files a run keeps per thread and Fiote. Instructions come last: they name the Fiote an
-/// older thread-only file belongs to, so they stay until every other file has moved.
-const RUN_FILES: [&str; 7] = [
-    "summary",
-    "usage",
-    "agent-session",
-    "agent-options",
-    "agent-state",
-    "context",
-    "instructions",
-];
-
 /// The most messages that wait for one Fiote in one thread.
 const WAITING_LIMIT: usize = 64;
 
@@ -80,40 +68,6 @@ impl Host {
             .join(format!("{prefix}-{thread}-{fiote}.json"))
     }
 
-    /// Gives the files of a thread from before several participants to the Fiote they belong
-    /// to: the one its instruction snapshot, or else its context, names. Running it again
-    /// changes nothing.
-    pub(super) fn adopt_run_files(&self, thread: &str, fiote: &str) -> Result<(), String> {
-        if !nucleus::valid_uid(thread, "r") || !nucleus::valid_uid(fiote, "r") {
-            return Err("Choose a valid thread and Fiote.".into());
-        }
-        let owner = ["instructions", "context"].iter().find_map(|prefix| {
-            let bytes =
-                std::fs::read(self.directory.join(format!("{prefix}-{thread}.json"))).ok()?;
-            serde_json::from_slice::<serde_json::Value>(&bytes).ok()?["fiote"]
-                .as_str()
-                .map(str::to_string)
-        });
-        if owner.as_deref() != Some(fiote) {
-            return Ok(());
-        }
-        let receipts = self.directory.join(format!("summary-{thread}.receipts"));
-        let adopted = self
-            .directory
-            .join(format!("summary-{thread}-{fiote}.receipts"));
-        if receipts.exists() && !adopted.exists() {
-            std::fs::rename(receipts, adopted).map_err(|error| error.to_string())?;
-        }
-        for prefix in RUN_FILES {
-            let old = self.directory.join(format!("{prefix}-{thread}.json"));
-            let new = self.run_path(prefix, thread, fiote);
-            if old.exists() && !new.exists() {
-                std::fs::rename(old, new).map_err(|error| error.to_string())?;
-            }
-        }
-        Ok(())
-    }
-
     /// Keeps `messages` for Fiote `fiote` in `thread` until it is free.
     pub(super) async fn wait_for(&self, thread: &str, fiote: &str, messages: Vec<String>) {
         let mut waiting = self.waiting.lock().await;
@@ -135,6 +89,8 @@ impl Host {
                 messages,
             });
         }
+        drop(waiting);
+        self.changes.bump();
     }
 
     /// Stops every reply in `thread` and clears what waited there. The Fiotes it stopped.
@@ -161,6 +117,7 @@ impl Host {
         });
         self.end_talk(thread).await;
         drop(running);
+        self.changes.bump();
         stopped
     }
 
@@ -182,6 +139,7 @@ impl Host {
         // Fiotes answering each other stop here too, until a person writes.
         self.end_talk(thread).await;
         drop(running);
+        self.changes.bump();
         stopped || cleared
     }
 
@@ -219,6 +177,7 @@ impl Host {
             let Some(next) = next else {
                 break;
             };
+            self.changes.bump();
             if next.messages.is_empty() {
                 continue;
             }
@@ -460,6 +419,7 @@ impl Host {
                 running.remove(run);
             }
         }
+        self.changes.bump();
         if !self.waiting.lock().await.is_empty() {
             self.dispatch_waiting().await;
         }

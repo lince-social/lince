@@ -1422,7 +1422,11 @@ impl StageDouble {
     /// `Key`.
     pub fn press_key(&mut self, ks: u32, mods: Mods) {
         let text = match ks {
-            keysym::RETURN | keysym::TAB | keysym::ESCAPE | keysym::BACKSPACE => None,
+            keysym::RETURN
+            | keysym::TAB
+            | keysym::ISO_LEFT_TAB
+            | keysym::ESCAPE
+            | keysym::BACKSPACE => None,
             k if (0x20..0x7f).contains(&k) && !mods.has(Mods::CTRL) => {
                 char::from_u32(k).map(|c| c.to_string())
             }

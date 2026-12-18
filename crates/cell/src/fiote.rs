@@ -138,23 +138,39 @@ pub struct Host {
     /// The requests that changed something, counted as each one ends: part of
     /// [`Host::live_digest`], so a view at rest sees what another surface changed.
     revision: Arc<AtomicU64>,
+    /// Bumped with [`Host::revision`] and whenever a reply starts or ends or a message starts or
+    /// stops waiting: what a view at rest waits on instead of asking again ([`Host::changes`]).
+    changes: Changes,
+}
+
+/// A counter the views that follow Fiote's live state wait on.
+#[derive(Clone, Default)]
+struct Changes(Arc<watch::Sender<u64>>);
+
+impl Changes {
+    fn bump(&self) {
+        self.0.send_modify(|n| *n = n.wrapping_add(1));
+    }
 }
 
 /// Counts a change in [`Host::revision`] when dropped: at the end of the request that made it,
 /// whichever way it returns.
-struct Changed<'a>(&'a AtomicU64);
+struct Changed<'a>(&'a AtomicU64, &'a Changes);
 
 impl Drop for Changed<'_> {
     fn drop(&mut self) {
         self.0.fetch_add(1, Ordering::Release);
+        self.1.bump();
     }
 }
 
 /// The requests that only read: a view asks them again and again, so they count no change.
+/// Writing counts none either: it changes presence only, which the views follow themselves.
 fn reads(request: &Request) -> bool {
     matches!(
         request,
         Request::Directory
+            | Request::Writing { .. }
             | Request::AssistantDirectory { .. }
             | Request::AssistantInspect { .. }
             | Request::InspectThread { .. }
@@ -174,6 +190,13 @@ impl Host {
 
     pub(crate) fn shared_credentials(&self) -> Arc<credentials::Store> {
         self.credentials.clone()
+    }
+
+    /// Changes whenever [`Host::live_digest`] may have: a request changed something, a reply
+    /// started or ended, a message started or stopped waiting. A view at rest waits on this
+    /// (and on the data) instead of asking again.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changes.0.subscribe()
     }
 
     /// A digest of what changes in Fiote `record`'s status with no change in the data: its runs,
@@ -247,6 +270,7 @@ impl Host {
             connections: Default::default(),
             assignment_wake: Default::default(),
             revision: Default::default(),
+            changes: Default::default(),
             engine,
             directory,
             running: Default::default(),
@@ -645,6 +669,7 @@ impl Host {
             let _ = run.stop.send(true);
         }
         self.waiting.lock().await.clear();
+        self.changes.bump();
         self.end_all_talk().await;
         self.agents.close_all().await;
         for (_, open) in self.connections.lock().await.drain() {
@@ -785,7 +810,7 @@ impl Service for Host {
         source: fiote::assistant::Source,
         request: fiote::assistant::Delegate,
     ) -> Result<fiote::assistant::Handoff, String> {
-        let _changed = Changed(&self.revision);
+        let _changed = Changed(&self.revision, &self.changes);
         self.delegate_request(source, request).await
     }
 
@@ -797,11 +822,11 @@ impl Service for Host {
         &self,
         request: fiote::acp::terminal::TerminalRequest,
     ) -> Result<fiote::acp::terminal::TerminalFrame, String> {
-        let _changed = Changed(&self.revision);
+        let _changed = Changed(&self.revision, &self.changes);
         self.login_terminal(request).await
     }
     async fn handle(&self, request: Request) -> Result<Status, String> {
-        let _changed = (!reads(&request)).then(|| Changed(&self.revision));
+        let _changed = (!reads(&request)).then(|| Changed(&self.revision, &self.changes));
         if let Request::AssistantSend { request } = request {
             let receipt = self.assistant_send(request).await?;
             let mut status = self.status(&receipt.target).await?;
@@ -1047,7 +1072,10 @@ impl Host {
                 record
             }
 
-            Request::InspectThread { thread } => self.thread_fiote(&thread).await?,
+            Request::InspectThread { thread } => match self.thread_fiote_of(&thread).await? {
+                Some(fiote) => fiote,
+                None => return self.people_status(&thread).await,
+            },
             Request::Activate {
                 record,
                 value,
@@ -1320,9 +1348,22 @@ impl Host {
             Request::Inspect { record } => record,
             Request::InspectDashboard { record } => return self.dashboard_status(&record).await,
             Request::InspectToolHistory { thread, message } => {
-                let record = self.thread_fiote(&thread).await?;
+                let history = self.saved_tool_history(&thread, &message).await?;
+                // The status of the Fiote that wrote the reply.
+                let author = store::records::get_extension(
+                    &self.engine.store.pool,
+                    &message,
+                    "lince.message",
+                )
+                .await
+                .map_err(|error| error.to_string())?
+                .and_then(|metadata| metadata["author"].as_str().map(str::to_string));
+                let record = match author {
+                    Some(author) if self.is_fiote(&author).await? => author,
+                    _ => self.thread_fiote(&thread).await?,
+                };
                 let mut status = self.status(&record).await?;
-                status.tool_history = Some(self.saved_tool_history(&thread, &message).await?);
+                status.tool_history = Some(history);
                 return Ok(status);
             }
             Request::Configure {
@@ -1526,33 +1567,26 @@ impl Host {
                 targets.push(Target { record, config });
             }
         } else if mentioned.is_empty() {
-            // A thread without standing recipients and with no mention answers as it always
-            // did: with its own Fiote.
-            let mut selected = None;
-            for record in parents {
-                if pin_recipient.is_some_and(|target| target != record.uid) {
-                    continue;
-                }
-                if task
-                    .as_ref()
-                    .and_then(|task| task["fiote"].as_str())
-                    .is_some_and(|uid| uid != record.uid)
-                {
-                    continue;
-                }
-                if let Some(config) = self.load(&record.uid)?
-                    && (config.settings.enabled
-                        || laboratory
-                            .as_ref()
-                            .is_some_and(|policy| policy["record"] == record.uid))
-                {
-                    if selected.is_some() {
-                        return Err("This thread belongs to more than one enabled Fiote.".into());
-                    }
-                    selected = Some(Target { record, config });
-                }
+            // Without standing recipients only work that names its Fiote is answered: pinned and
+            // forwarded work, and a thread made for an assigned task, an activation or a
+            // Laboratory check. Anything else is an ordinary message.
+            let tasked = task.as_ref().and_then(|task| task["fiote"].as_str());
+            let named = match pin_recipient {
+                Some(pinned) => Some(pinned.to_string()),
+                None => self.named_fiote(thread).await?,
+            };
+            // The named Fiote answers only in a thread of its own.
+            if let Some(named) = named
+                && tasked.is_none_or(|fiote| fiote == named)
+                && let Some(record) = parents.into_iter().find(|parent| parent.uid == named)
+                && let Some(config) = self.load(&record.uid)?
+                && (config.settings.enabled
+                    || laboratory
+                        .as_ref()
+                        .is_some_and(|policy| policy["record"] == record.uid))
+            {
+                targets.push(Target { record, config });
             }
-            targets.extend(selected);
         }
         // Every Fiote the message mentions answers it too, each once.
         for (record, config) in mentioned {
@@ -1724,7 +1758,6 @@ impl Host {
         if self.record(&config.author).await?.kind != RecordKind::Person.as_str() {
             return Err("Fiote's author must be a Person or Agent Record.".into());
         }
-        self.adopt_run_files(thread, &record.uid)?;
         if let Some(agent) = config.agent {
             return Box::pin(self.start_agent_turn(
                 record,
@@ -1969,6 +2002,7 @@ impl Host {
                 stop,
             },
         );
+        self.changes.bump();
         let host = self.clone();
         let thread = thread.to_string();
         let credentials = self.credentials.clone();

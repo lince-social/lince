@@ -252,9 +252,9 @@ impl Host {
         };
         save(&path, &receipt)?;
         let started = async {
-            let thread = self.engine.act(Action::CreateThread {
-                target: request.target.clone(), head: format!("Delegated from {}", self.record(&source.fiote).await?.head),
-            }, None).await.map_err(|e| e.to_string())?.created.ok_or("The child conversation was not created.")?;
+            let head = format!("Delegated from {}", self.record(&source.fiote).await?.head);
+            // The side thread answers with its recipient when someone writes there later.
+            let thread = self.fiote_thread(&request.target, &head).await?;
             receipt.thread = Some(thread.clone());
             save(&path, &receipt)?;
             self.engine.record_fiote_handoff(&thread, engine::operation_origin::Handoff {

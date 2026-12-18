@@ -44,7 +44,9 @@ impl Host {
         text: &str,
     ) -> Result<Admission, String> {
         self.record(&conversation.target).await?;
-        if self.thread_fiote(&conversation.thread).await? != conversation.target {
+        if self.thread_fiote_of(&conversation.thread).await?.as_deref()
+            != Some(conversation.target.as_str())
+        {
             return Err("The voice conversation no longer belongs to its Fiote.".into());
         }
         let mut configuration = self

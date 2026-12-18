@@ -28,9 +28,12 @@
 //! scratch HOME before the program starts, where a case saves what the next one opens), `data
 //! "relative/path"` (the case's Cell and saved scene kept in that folder of the run's scratch HOME
 //! instead of its own directory, so a later case naming the same folder reopens, in a new
-//! process, the canvas this one saved) and `continue` (read and kept for the cases that say it:
-//! every case now goes on after a failed step to the next one, and reports every failure,
-//! `super::run`).
+//! process, the canvas this one saved), `provider scripted` (a model provider of the case's own on
+//! 127.0.0.1, started before the program and kept for the case's lifetime, whose address `{provider}`
+//! stands for in `type` steps: two models, scripted replies, `super::provider`), `limit SECONDS`
+//! (the seconds the case's process may take when that is more than the run's `--limit`: a long
+//! case) and `continue` (read and kept for the cases that say it: every case now goes on after a
+//! failed step to the next one, and reports every failure, `super::run`).
 //!
 //! **The head of a journey** (the same place, for the cases that walk a project through its
 //! phases): `clock virtual` (time moves only when an `advance` step moves it, so a sixty-second
@@ -204,7 +207,9 @@ pub enum Step {
     /// control whose release comes after other steps (a click elsewhere, focus lost meanwhile).
     Hold(String, bool),
     /// `type "text"`: typed into whatever has the keyboard; `{home}` in the text types the case's
-    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`).
+    /// scratch HOME (a new file named there: `type "{home}/candidate.gltf"`), and `{provider}` the
+    /// address of the case's scripted provider, `http://127.0.0.1:PORT/v1/` (only in a case whose
+    /// head says `provider scripted`).
     Type(String),
     /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
     Choose(Target, String),
@@ -223,6 +228,10 @@ pub enum Step {
     Sample(f64),
     /// `sample frames COUNT`: request full redraws and time their submissions.
     SampleFrames(usize),
+    /// `idle SECONDS`: `sample SECONDS`, failed when the program was not idle all along: a frame
+    /// drawn beyond a clock hand's steps, or a run that asked the Cell or reported progress (a
+    /// view polling what it follows).
+    Idle(f64),
     /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
     Place(String),
     /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
@@ -387,6 +396,11 @@ pub struct Case {
     /// `data "…"`: the folder of the run's scratch HOME, relative to it, that holds the case's Cell
     /// and saved scene (its own directory otherwise), for a later case to reopen.
     pub data: Option<String>,
+    /// `provider scripted`: the case's own model provider runs while it does
+    /// (`super::provider`).
+    pub scripted_provider: bool,
+    /// `limit SECONDS`: the seconds its process may take, when more than the run's `--limit`.
+    pub limit: Option<u64>,
     /// `clock virtual`: the program's time stands still between `advance` steps.
     pub clock: Clock,
     /// `grant …` lines: the bounded places this case may open, in the order written.
@@ -648,6 +662,8 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         steps: Vec::new(),
         folders: Vec::new(),
         data: None,
+        scripted_provider: false,
+        limit: None,
         clock: Clock::Real,
         grants: Vec::new(),
         recipient: false,
@@ -739,6 +755,27 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 case.data = Some(folder);
+                None
+            }
+            "provider" => {
+                head(&case).map_err(at)?;
+                match r.bare("scripted").map_err(at)?.as_str() {
+                    "scripted" => case.scripted_provider = true,
+                    other => {
+                        return Err(at(format!(
+                            "provider {other}: the only provider is provider scripted"
+                        )));
+                    }
+                }
+                None
+            }
+            "limit" => {
+                head(&case).map_err(at)?;
+                let seconds = r.number::<u64>("seconds").map_err(at)?;
+                if !(1..=86_400).contains(&seconds) {
+                    return Err(at("a case's limit is 1 to 86400 seconds".into()));
+                }
+                case.limit = Some(seconds);
                 None
             }
             "clock" => {
@@ -946,6 +983,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::SampleFrames(count))
             }
             "sample" => Some(Step::Sample(r.sample_seconds().map_err(at)?)),
+            "idle" => Some(Step::Idle(r.sample_seconds().map_err(at)?)),
             "settle" => Some(Step::Settle(if r.words.is_empty() {
                 3.0
             } else {
@@ -1066,6 +1104,17 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     }
     if case.steps.is_empty() {
         return Err(format!("{path}: the case has no steps"));
+    }
+    if !case.scripted_provider
+        && let Some(line) = case
+            .steps
+            .iter()
+            .find(|l| matches!(&l.step, Step::Type(t) if t.contains("{provider}")))
+    {
+        return Err(format!(
+            "{path}:{}: {{provider}} needs provider scripted in the case's head",
+            line.line
+        ));
     }
     Ok(case)
 }
@@ -1222,10 +1271,13 @@ mod tests {
             )
         );
         assert_eq!(measured.steps[2].step, Step::SampleFrames(120));
+        let idle = parse("d.case", "idle 3\n").unwrap();
+        assert_eq!(idle.steps[0].step, Step::Idle(3.));
         for invalid in [
             "sample frames 0",
             "sample NaN",
             "sample 601",
+            "idle 0",
             "drag group \"Card\" to 2 3 over 0",
             "drag group \"Card\" to 1 inf over 2",
         ] {
@@ -1400,5 +1452,26 @@ mod tests {
         assert_eq!(never.patience, 0.0);
         let e = parse("x.case", "key Tab\npatience 3\n").expect_err("the head after a step");
         assert!(e.contains("before the first step"), "{e}");
+    }
+
+    #[test]
+    fn a_case_asks_for_its_scripted_provider_and_a_longer_limit() {
+        let plain = parse("x.case", "type \"{home}\"\n").expect("a case");
+        assert!(!plain.scripted_provider && plain.limit.is_none());
+        let long = parse(
+            "x.case",
+            "provider scripted\nlimit 1200\ntype \"{provider}\"\n",
+        )
+        .expect("a case with its provider");
+        assert!(long.scripted_provider);
+        assert_eq!(long.limit, Some(1200));
+        let e = parse("x.case", "key Tab\ntype \"{provider}\"\n").expect_err("no provider");
+        assert!(
+            e.starts_with("x.case:2: {provider} needs provider scripted"),
+            "{e}"
+        );
+        assert!(parse("x.case", "provider real\nkey Tab\n").is_err());
+        assert!(parse("x.case", "limit 0\nkey Tab\n").is_err());
+        assert!(parse("x.case", "key Tab\nprovider scripted\n").is_err());
     }
 }

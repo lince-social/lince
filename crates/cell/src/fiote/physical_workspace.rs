@@ -202,6 +202,8 @@ impl Host {
             entry.messages.retain(|message| *message != turn.source);
         }
         waiting.retain(|entry| !entry.messages.is_empty());
+        drop(waiting);
+        self.changes.bump();
         Ok(())
     }
 }
@@ -223,41 +225,31 @@ impl Host {
         {
             return Err("Choose a Fiote conversation Record.".into());
         }
-        let predicate = store::concepts::resolve(&self.engine.store.pool, "thread-of")
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or("No conversation relationship")?;
-        let mut selected = None;
-        for parent in
-            store::assertions::objects_from_subject(&self.engine.store.pool, thread, &predicate)
+        // The Fiote the conversation names: its recipient, or the Fiote it was made for.
+        let fiote = self
+            .thread_fiote_of(thread)
+            .await?
+            .ok_or("Choose a conversation a Fiote answers.")?;
+        let config = self
+            .load(&fiote)?
+            .filter(|config| config.settings.enabled)
+            .ok_or("Enable a Fiote model for the selected conversation.")?;
+        if config.agent.is_some()
+            || config.author != fiote
+            || self.record(&config.author).await?.kind != RecordKind::Person.as_str()
+            || !store::people::is_active(&self.engine.store.pool, &config.author)
                 .await
                 .map_err(|e| e.to_string())?
         {
-            let Some(config) = self.load(&parent.uid)? else {
-                continue;
-            };
-            if !config.settings.enabled {
-                continue;
-            }
-            if selected.is_some()
-                || config.agent.is_some()
-                || config.author != parent.uid
-                || self.record(&config.author).await?.kind != RecordKind::Person.as_str()
-                || !store::people::is_active(&self.engine.store.pool, &config.author)
-                    .await
-                    .map_err(|e| e.to_string())?
-            {
-                return Err("Choose a conversation with one active Fiote model connection.".into());
-            }
-            let settings = config.settings;
-            selected = Some(WorkspaceModel {
-                agent: config.author,
-                thread: thread.into(),
-                provider: format!("{} / {}", settings.provider.0, settings.model),
-                settings,
-            });
+            return Err("Choose a conversation with one active Fiote model connection.".into());
         }
-        selected.ok_or_else(|| "Enable a Fiote model for the selected conversation.".into())
+        let settings = config.settings;
+        Ok(WorkspaceModel {
+            agent: config.author,
+            thread: thread.into(),
+            provider: format!("{} / {}", settings.provider.0, settings.model),
+            settings,
+        })
     }
 
     /// Require a real, active Person for the human side of a local desk grant.

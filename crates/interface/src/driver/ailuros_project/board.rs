@@ -27,7 +27,10 @@
 //! sheet pin of a part placed on it, so a repeated ground or an exposed thermal pad shows with its
 //! pin, and a flipped part's pads show on the back. `Board terminal` names it. `Board` states
 //! the placements, their faces and whether each net is joined in copper, and `Cross-section` the
-//! stack from the front down with what lies on each copper layer.
+//! stack from the front down with what lies on each copper layer. `Board frame` states the
+//! accepted outline, every hole through it and every placement with its face and angle, the one
+//! frame the assembly (05) and manufacturing (19) read ([`lince_ecad::kicad::frame`]), and names a
+//! hole off the board.
 //!
 //! `Pick pad` picks the pad under `Pick X`, `Pick Y` on the `Face` (`front` or `back`), so a
 //! surface pad of a flipped part is picked from the back alone; it becomes the one selection of
@@ -58,7 +61,8 @@ use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::kicad::new_board::{
     BoardPlan, RouteRequest, Stack, add_board_from_sheet, route_net,
 };
-use lince_ecad::kicad::{Identities, mm_to_nm, nm_to_mm};
+use lince_ecad::kicad::frame;
+use lince_ecad::kicad::{Identities, Side as Placed, mm_to_nm, nm_to_mm};
 use lince_ecad::routing::{self, View};
 use lince_ecad::{Point, Side};
 
@@ -120,6 +124,14 @@ fn face(side: Side) -> &'static str {
     }
 }
 
+/// The face a placement sits on, as the board file states it.
+fn placed(side: Placed) -> &'static str {
+    match side {
+        Placed::Front => "front",
+        Placed::Back => "back",
+    }
+}
+
 /// What the board holds, in one line: its file, its copper, each placement with its face and
 /// anchor, and each net joined in copper or still open.
 pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
@@ -136,7 +148,7 @@ pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
             format!(
                 "{} {} at ({}, {}) mm",
                 p.reference().unwrap_or("?"),
-                face(p.side),
+                placed(p.side),
                 nm_to_mm(p.at[0]),
                 nm_to_mm(p.at[1])
             )
@@ -164,6 +176,15 @@ pub(super) fn board_text(name: &str, board: &BoardFile) -> String {
         }
     }
     parts.join(" · ")
+}
+
+/// The board's accepted frame, the outline, holes and placements the assembly (05) and
+/// manufacturing (19) read ([`frame::frame`]), or why it cannot be accepted.
+pub(super) fn frame_text(board: &BoardFile) -> String {
+    match frame::frame(board) {
+        Ok(frame) => frame.text(),
+        Err(why) => format!("not accepted: {why}"),
+    }
 }
 
 /// The stack from the front face down, each copper layer with the tracks and vias on it by net.
@@ -374,7 +395,7 @@ pub(super) fn selected_terminal(
             "{} {} · on the {}{}",
             part.reference,
             terminal.line(),
-            face(placement.side),
+            placed(placement.side),
             if placement.mirror { ", flipped" } else { "" }
         ),
     )))
@@ -493,6 +514,19 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let _ = w.get(shared.turn);
             Arc::from(match board_of(&shared) {
                 Some(Ok((_, _, board))) => section_text(&board),
+                _ => "no board yet".to_owned(),
+            })
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Board frame", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(match board_of(&shared) {
+                Some(Ok((_, _, board))) => frame_text(&board),
                 _ => "no board yet".to_owned(),
             })
         });
@@ -622,7 +656,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     .iter()
                     .find(|p| p.reference() == Some(reference.as_str()))
                     .ok_or_else(|| format!("the board has no part {reference:?}"))?;
-                let onto = placement.side.flipped();
+                let onto = match placement.side {
+                    Placed::Front => Placed::Back,
+                    Placed::Back => Placed::Front,
+                };
                 Ok((
                     onto,
                     kicad_edit::Edit {
@@ -640,7 +677,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                     w,
                     &v,
                     &shared,
-                    &format!("Flip {reference} onto the {}", face(onto)),
+                    &format!("Flip {reference} onto the {}", placed(onto)),
                     Edit::Sheet(edit),
                 ),
             }
@@ -893,6 +930,13 @@ mod tests {
             section_text(&board),
             "F.Cu 0.035 mm: no tracks · core 1.53 mm · B.Cu 0.035 mm: no tracks"
         );
+        // The frame 05 and 19 share: the typed 40 × 20 mm rectangle, J1's three plated holes and
+        // the three placements as written, all on the front at 0°.
+        assert_eq!(
+            frame_text(&board),
+            "outline 40 × 20 mm over 4 point(s), no cutout · 3 hole(s): 3 plated pad hole(s), 0 \
+             unplated, 0 via(s) · 3 placement(s): J1 front 0°, R1 front 0°, R2 front 0°"
+        );
         let at = [mm_to_nm("18.6", "x").expect("x"), mm_to_nm("11.27", "y").expect("y")];
         assert_eq!(pick_pad(&board, at, Side::Bottom), Ok(None));
         let Ok(Some((uuid, pad, reference))) = pick_pad(&board, at, Side::Top) else {
@@ -910,7 +954,7 @@ mod tests {
             &[kicad_edit::Edit {
                 file: new.file.clone(),
                 target: Target::Placement { uuid: uuid.clone() },
-                change: Change::flip(r2.at, r2.rotation_mdeg, Side::Bottom),
+                change: Change::flip(r2.at, r2.rotation_mdeg, Placed::Back),
             }],
         )
         .expect("flipped");
@@ -973,7 +1017,7 @@ mod tests {
         let r2_after = after.placement(&picked.footprint).expect("R2");
         let r2_before = flipped.placement(&picked.footprint).expect("R2");
         assert_eq!(r2_after.at, to);
-        assert_eq!(r2_after.side, Side::Bottom);
+        assert_eq!(r2_after.side, Placed::Back);
         assert_eq!(r2_after.nets, r2_before.nets);
         assert!(board_text(&new.file, &after).contains("R2 back at (30, 10) mm"));
         assert_eq!(

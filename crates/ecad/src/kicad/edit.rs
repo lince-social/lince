@@ -29,7 +29,7 @@ use crate::kicad::sheet::{
     wire_node,
 };
 use crate::kicad::symbol::{SymbolDraft, SymbolLibrary, copied_definition, definition_node};
-use crate::kicad::{Side, is_uuid, mdeg_to_deg, mm_to_nm, nm_to_mm};
+use crate::kicad::{Identities, Side, deg_to_mdeg, is_uuid, mdeg_to_deg, mm_to_nm, nm_to_mm};
 use crate::{Point, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -222,6 +222,36 @@ pub enum Change {
         /// Pads, already expressed in the side's frame.
         pads: Vec<Pad>,
     },
+    /// Place a copy of a library footprint on a board, addressed at the board root: every item
+    /// the `.kicad_mod` holds comes with it — pads, courtyard, fab and silk outlines, hidden
+    /// properties, attributes and the 3D model — where [`Change::AddFootprint`] writes pads alone.
+    /// The copy takes `lib_id`, `uuid`, the pose, `path`, the `Reference` and `Value` texts and a
+    /// net on each pad `nets` names. Every identity nested inside it is minted afresh from `uuid`
+    /// ([`Identities::seeded`]), so two placements of one footprint never share one, and the same
+    /// change always plans the same bytes. A back-side copy is mirrored by the same flip
+    /// [`Change::MoveFootprint`] uses, so a construct the flip cannot carry refuses by name.
+    PlaceLibraryFootprint {
+        /// The library footprint: the complete `.kicad_mod` text as the library stores it.
+        text: String,
+        /// `Nickname:Name`.
+        lib_id: String,
+        /// Fresh identity.
+        uuid: String,
+        /// Anchor in board nanometres.
+        at: Point,
+        /// Rotation in millidegrees on the board; any angle is allowed.
+        rotation_mdeg: i32,
+        /// Which side.
+        side: Side,
+        /// Schematic symbol instance path this placement answers to.
+        path: Option<String>,
+        /// Reference designator.
+        reference: String,
+        /// Value text.
+        value: String,
+        /// Net name per pad number. A pad not named here is written without a net.
+        nets: BTreeMap<String, String>,
+    },
     /// Move a footprint placement, and flip it when `side` is not the side it is on.
     MoveFootprint {
         /// New anchor in board nanometres.
@@ -362,6 +392,7 @@ impl Change {
             | Self::AddSegment { uuid, .. }
             | Self::AddVia { uuid, .. }
             | Self::AddFootprint { uuid, .. }
+            | Self::PlaceLibraryFootprint { uuid, .. }
             | Self::AddLibrarySymbol { uuid, .. } => Some(uuid),
             _ => None,
         }
@@ -382,6 +413,7 @@ impl Change {
             Self::RemoveJunction => "remove junction",
             Self::RenameLabel { .. } => "rename label",
             Self::AddFootprint { .. } => "add footprint placement",
+            Self::PlaceLibraryFootprint { .. } => "place library footprint",
             Self::MoveFootprint { .. } => "move footprint",
             Self::AddSegment { .. } => "add segment",
             Self::RemoveSegment => "remove segment",
@@ -480,6 +512,7 @@ pub fn operations_for(kind: &str) -> Vec<&'static str> {
         ],
         "kicad_pcb" => vec![
             "add footprint placement",
+            "place library footprint",
             "move footprint",
             "add segment",
             "remove segment",
@@ -1763,6 +1796,20 @@ fn plan(source: &Source, edit: &Edit, embedded: &BTreeMap<String, Node>) -> Resu
                 node: Node::list("footprint", items),
             }])
         }
+        (change @ Change::PlaceLibraryFootprint { uuid, .. }, _) => {
+            if source.kind() != "kicad_pcb" {
+                return Err(format!(
+                    "{}: a library footprint is placed on a .kicad_pcb board, not in {:?}",
+                    source.file(),
+                    source.kind()
+                ));
+            }
+            fresh(source, uuid, "placement")?;
+            Ok(vec![Rewrite::Append {
+                parent: 0,
+                node: library_placement(source, change)?,
+            }])
+        }
         (Change::AddLibrarySymbol { draft, uuid }, None) => {
             if source.kind() != "kicad_symbol_lib" {
                 return Err(format!(
@@ -2664,6 +2711,189 @@ fn fresh(source: &Source, uuid: &str, construct: &str) -> Result<()> {
     Ok(())
 }
 
+/// `node` with every `(uuid ...)` inside it replaced by the next identity `minted` gives.
+fn renewed(node: &Node, minted: &mut Identities) -> Node {
+    match node {
+        Node::Atom(_) => node.clone(),
+        Node::List(_) if node.head() == Some("uuid") => {
+            Node::list("uuid", vec![Node::Atom(Atom::string(minted.next()))])
+        }
+        Node::List(parts) => Node::List(parts.iter().map(|p| renewed(p, minted)).collect()),
+    }
+}
+
+/// `item` with its own `(at x y φ)` turned `by` further. Inside a board a pad's and a text's angle
+/// is their angle on the board, which includes the placement's, while a graphic's points stay in
+/// the footprint's unturned frame (see [`crate::kicad::layout`]). A trailing `unlocked` stays.
+fn turned(item: Node, by: i32, whence: &str) -> Result<Node> {
+    let mut parts = match item {
+        Node::List(parts) if by != 0 => parts,
+        other => return Ok(other),
+    };
+    if let Some(at) = parts.iter_mut().find(|p| p.head() == Some("at")) {
+        let existing = match at.text(3) {
+            Some("unlocked") | None => None,
+            Some(text) => Some(deg_to_mdeg(text, whence)?),
+        };
+        let angle = Node::Atom(Atom::number(mdeg_to_deg(
+            (existing.unwrap_or(0) + by).rem_euclid(360_000),
+        )));
+        if let Node::List(fields) = at
+            && fields.len() >= 3
+        {
+            if existing.is_some() {
+                fields[3] = angle;
+            } else {
+                fields.insert(3, angle);
+            }
+        }
+    }
+    Ok(Node::List(parts))
+}
+
+/// The board form of a library footprint, for [`Change::PlaceLibraryFootprint`]: the library's
+/// own items in their own order behind the placement's name, face, identity and anchor, with the
+/// `Reference` and `Value` texts, the symbol path after the last property and each named pad's
+/// net. What a library file states about itself (`version`, `generator`, `tedit`) and what the
+/// placement states anew (`layer`, `uuid`, `at`, `path`) are not copied. Built on the front and
+/// flipped onto the back by [`flip`] on a one-line scratch copy, so both faces come from one
+/// mirror.
+fn library_placement(board: &Source, change: &Change) -> Result<Node> {
+    let Change::PlaceLibraryFootprint {
+        text,
+        lib_id,
+        uuid,
+        at,
+        rotation_mdeg,
+        side,
+        path,
+        reference,
+        value,
+        nets,
+    } = change
+    else {
+        return Err(format!(
+            "{}: only a library placement is built from a library footprint",
+            board.file()
+        ));
+    };
+    let library = FootprintFile::parse(lib_id, text.as_bytes()).map_err(|why| {
+        format!(
+            "{}: the library footprint {lib_id} does not read: {why}",
+            board.file()
+        )
+    })?;
+    let missing: Vec<&String> = nets
+        .keys()
+        .filter(|number| library.footprint().pad(number).is_none())
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{}: {lib_id} has no pad {missing:?} to carry a net",
+            board.file()
+        ));
+    }
+    let num = |v: i64| Node::Atom(Atom::number(nm_to_mm(v)));
+    let turn = rotation_mdeg.rem_euclid(360_000);
+    let mut anchor = vec![num(at[0]), num(at[1])];
+    if turn != 0 {
+        anchor.push(Node::Atom(Atom::number(mdeg_to_deg(turn))));
+    }
+    let mut items = vec![
+        Node::Atom(Atom::symbol("footprint")),
+        Node::Atom(Atom::string(lib_id.clone())),
+        Node::list("layer", vec![Node::Atom(Atom::string(Side::Front.layer()))]),
+        Node::list("uuid", vec![Node::Atom(Atom::string(uuid.clone()))]),
+        Node::list("at", anchor),
+    ];
+    let mut minted = Identities::seeded(&format!("{uuid}.items"));
+    let mut named = BTreeSet::new();
+    // Built on the front and mirrored after, so a back placement's angle enters negated.
+    let by = if *side == Side::Front { turn } else { -turn };
+    let whence = format!("{}: {lib_id}", board.file());
+    for item in library.source().root().items().iter().skip(2) {
+        match item.head() {
+            Some("version" | "generator" | "generator_version" | "tedit" | "layer" | "uuid"
+            | "at" | "path") => {}
+            Some("property") => {
+                let key = item.text(1).unwrap_or_default().to_owned();
+                let mut copy = turned(renewed(item, &mut minted), by, &whence)?;
+                let text = match key.as_str() {
+                    "Reference" => Some(reference),
+                    "Value" => Some(value),
+                    _ => None,
+                };
+                if let (Some(text), Node::List(parts)) = (text, &mut copy)
+                    && parts.len() > 2
+                {
+                    parts[2] = Node::Atom(Atom::string(text.clone()));
+                    named.insert(key);
+                }
+                items.push(copy);
+            }
+            Some("pad") => {
+                let number = item.text(1).unwrap_or_default().to_owned();
+                let mut copy = turned(renewed(item, &mut minted), by, &whence)?;
+                if let Node::List(parts) = &mut copy {
+                    parts.retain(|p| p.head() != Some("net"));
+                    if let Some(net) = nets.get(&number) {
+                        let before = parts
+                            .iter()
+                            .position(|p| p.head() == Some("uuid"))
+                            .unwrap_or(parts.len());
+                        parts.insert(
+                            before,
+                            Node::list("net", vec![Node::Atom(Atom::string(net.clone()))]),
+                        );
+                    }
+                }
+                items.push(copy);
+            }
+            Some("fp_text") => items.push(turned(renewed(item, &mut minted), by, &whence)?),
+            _ => items.push(renewed(item, &mut minted)),
+        }
+    }
+    // A library footprint without one of the two texts still names its placement.
+    for (key, text, layer) in [
+        ("Reference", reference, "F.SilkS"),
+        ("Value", value, "F.Fab"),
+    ] {
+        if !named.contains(key) {
+            items.insert(
+                5,
+                Node::list(
+                    "property",
+                    vec![
+                        Node::Atom(Atom::string(key)),
+                        Node::Atom(Atom::string(text.clone())),
+                        Node::list("at", vec![num(0), num(0), Node::Atom(Atom::number("0"))]),
+                        Node::list("layer", vec![Node::Atom(Atom::string(layer))]),
+                    ],
+                ),
+            );
+        }
+    }
+    if let Some(path) = path {
+        let after = items
+            .iter()
+            .rposition(|i| i.head() == Some("property"))
+            .map_or(5, |k| k + 1);
+        items.insert(
+            after,
+            Node::list("path", vec![Node::Atom(Atom::string(path.clone()))]),
+        );
+    }
+    let front = Node::List(items);
+    if *side == Side::Front {
+        return Ok(front);
+    }
+    let mut scratch = Source::parse(board.file(), write(&front).as_bytes())?;
+    let ops = flip(&scratch, 0, Side::Back)
+        .map_err(|why| format!("{lib_id} cannot be placed on the back: {why}"))?;
+    scratch.rewrite(&ops)?;
+    Ok(scratch.root().clone())
+}
+
 /// Check one reopened file against the edit that produced it.
 fn verify(
     source: &Source,
@@ -3128,6 +3358,75 @@ fn verify(
                 }
                 if names != vec![layers.0.clone(), layers.1.clone()] {
                     return Err(format!("{key}: via span differs after reopen"));
+                }
+                Ok(())
+            })?;
+        }
+        Change::PlaceLibraryFootprint {
+            text,
+            lib_id,
+            uuid,
+            at: point,
+            rotation_mdeg,
+            side,
+            reference,
+            value,
+            nets,
+            ..
+        } => {
+            check_added(source, uuid, &key, mismatches, |index| {
+                let (found, angle) = crate::kicad::symbol::read_at(source, index)?;
+                if found != *point || angle != rotation_mdeg.rem_euclid(360_000) {
+                    return Err(format!("{key}: placement pose differs after reopen"));
+                }
+                let placed = crate::kicad::footprint::read_footprint(source, index)?;
+                if placed.layer != side.layer() {
+                    return Err(format!(
+                        "{key}: placement side is {:?} after reopen, not {:?}",
+                        placed.layer,
+                        side.layer()
+                    ));
+                }
+                let library = FootprintFile::parse(lib_id, text.as_bytes())?;
+                let library = library.footprint();
+                if placed.pads.len() != library.pads.len()
+                    || placed.graphics.len() != library.graphics.len()
+                    || placed.properties.len() < library.properties.len()
+                {
+                    return Err(format!(
+                        "{key}: the placement holds {} pad(s), {} graphic item(s) and {} property(ies) after reopen, where the library footprint holds {}, {} and {}",
+                        placed.pads.len(),
+                        placed.graphics.len(),
+                        placed.properties.len(),
+                        library.pads.len(),
+                        library.graphics.len(),
+                        library.properties.len()
+                    ));
+                }
+                if placed.property("Reference") != Some(reference.as_str())
+                    || placed.property("Value") != Some(value.as_str())
+                {
+                    return Err(format!(
+                        "{key}: the placement reads {:?} {:?} after reopen, not {reference:?} {value:?}",
+                        placed.property("Reference"),
+                        placed.property("Value")
+                    ));
+                }
+                for (number, net) in nets {
+                    let written = source
+                        .children_named(index, "pad")
+                        .into_iter()
+                        .find(|&pad| {
+                            source.node(pad).and_then(|n| n.text(1)) == Some(number.as_str())
+                        })
+                        .and_then(|pad| source.child_named(pad, "net"))
+                        .and_then(|n| source.node(n))
+                        .and_then(|n| n.text(1));
+                    if written != Some(net.as_str()) {
+                        return Err(format!(
+                            "{key}: pad {number} is on {written:?} after reopen, not {net:?}"
+                        ));
+                    }
                 }
                 Ok(())
             })?;

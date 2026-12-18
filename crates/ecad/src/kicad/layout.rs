@@ -29,9 +29,11 @@
 //!
 //! Anything this reader cannot carry into a design — an arc track, a custom pad, an unplated or
 //! unnumbered pad, a repeated pad number, a non-rectangular outline — refuses the board with the
-//! object named, rather than leaving it out of the copper the review checks.
+//! object named, rather than leaving it out of the copper the review checks. The outline is the
+//! board's accepted one ([`crate::kicad::frame`]), shared with the assembly and manufacturing.
 use crate::kicad::board::BoardFile;
 use crate::kicad::footprint::{DrillHole, Pad, PadKind, PadShape};
+use crate::kicad::frame;
 use crate::kicad::rotate;
 use crate::routing::Layers;
 use crate::{
@@ -163,42 +165,37 @@ fn face(layers: &Layers, name: &str, whence: &str) -> Result<(Side, Option<(usiz
     })
 }
 
-/// The rectangle the `Edge.Cuts` outline draws: one `gr_rect`, or axis-aligned `gr_line`s that
-/// meet only at the corners of their bounding box. Any other outline is refused by item.
+/// The rectangle the board's accepted outline draws ([`frame::outline`], the same outline 05 and
+/// 19 read): one closed contour of four axis-aligned sides and no cutout, whether drawn as one
+/// `gr_rect` or as four `gr_line`s in any order. Any other outline is refused, naming the items
+/// that draw it.
 fn extent(board: &BoardFile) -> Result<(Point, Point)> {
-    let edges = board.edge_cuts();
-    if edges.is_empty() {
-        return Err("the board has no Edge.Cuts outline".into());
+    let (outline, cutouts) = frame::outline(board)?;
+    if let Some(cut) = cutouts.first() {
+        return Err(format!(
+            "the board outline has {} cutout(s), the first drawn by {}; only a rectangular board without cutouts is read into a design",
+            cutouts.len(),
+            cut.items.join(", ")
+        ));
     }
-    let mut low = [i64::MAX, i64::MAX];
-    let mut high = [i64::MIN, i64::MIN];
-    for e in &edges {
-        let axis_aligned = e.points.len() == 2
-            && (e.points[0][0] == e.points[1][0] || e.points[0][1] == e.points[1][1]);
-        let readable = match e.construct.as_str() {
-            "gr_rect" => e.points.len() == 2,
-            "gr_line" => axis_aligned,
-            _ => false,
-        };
-        if !readable {
-            return Err(format!(
-                "the {} outline item at node {} is not a rectangle side; only a rectangular board is read into a design",
-                e.construct, e.node
-            ));
-        }
-        for p in &e.points {
-            for k in 0..2 {
-                low[k] = low[k].min(p[k]);
-                high[k] = high[k].max(p[k]);
-            }
-        }
-    }
-    if edges.iter().any(|e| e.construct == "gr_line") {
-        let on_edge =
-            |p: &Point| (p[0] == low[0] || p[0] == high[0]) && (p[1] == low[1] || p[1] == high[1]);
-        if edges.len() != 4 || edges.iter().any(|e| !e.points.iter().all(on_edge)) {
-            return Err("the Edge.Cuts lines do not close one rectangle".into());
-        }
+    let [low, high] = outline.extent();
+    let n = outline.points.len();
+    let corner =
+        |p: &Point| (p[0] == low[0] || p[0] == high[0]) && (p[1] == low[1] || p[1] == high[1]);
+    let square = (0..n).all(|k| {
+        let (a, b) = (outline.points[k], outline.points[(k + 1) % n]);
+        a[0] == b[0] || a[1] == b[1]
+    });
+    if n != 4
+        || !square
+        || !outline.points.iter().all(corner)
+        || low[0] == high[0]
+        || low[1] == high[1]
+    {
+        return Err(format!(
+            "the board outline drawn by {} is not a rectangle; only a rectangular board is read into a design",
+            outline.items.join(", ")
+        ));
     }
     Ok((low, high))
 }

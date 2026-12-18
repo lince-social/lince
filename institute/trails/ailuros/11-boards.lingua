@@ -4,7 +4,7 @@ Start with the schematic in 10. Use `divider.kicad_pcb` as the editable layout, 
 ## Rust implementation in Lince
 
 - [/] After 09–10 and the Custom dependency review, choose **Add board from sheet**. Select the stack, outline and footprints. Route a net across layers in the board view, inspect a cross-section and jump to a selected pad's sheet pin. Open 05 beside the board when checking fit.
-- [ ] Extend `crates/ecad/src/routing.rs`, `rules` and the KiCad codec with layer IDs, physical spans, pad shapes, arbitrary placement transforms and copper regions. Replace the quarter-turn placement assumption. Construct physical islands across all touching copper before comparing against the intended nets. Check shorts across differently named nets. Share the accepted outline, holes and placements with 05, 12 and 19.
+- [/] Extend `crates/ecad/src/routing.rs`, `rules` and the KiCad codec with layer IDs, physical spans, pad shapes, arbitrary placement transforms and copper regions. Replace the quarter-turn placement assumption. Construct physical islands across all touching copper before comparing against the intended nets. Check shorts across differently named nets. Share the accepted outline, holes and placements with 05, 12 and 19.
 - [ ] Test `board_from_sheet` by routing the divider from the saved bench file. Delete the SENSE via and inspect the isolated contact. Restore it, bridge SENSE to RET and require a short. Reopen after repair. Verify the original bench map, bottom-side placement and J1.2 binding independently.
 
 ## The first Custom revision

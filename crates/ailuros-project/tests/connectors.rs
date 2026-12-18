@@ -1294,3 +1294,118 @@ fn a_trial_matches_each_stated_condition_and_adds_up_shared_budgets() {
     let again = connectors::trial(reopened.scene(), &saved, slots[1], slots[2]).expect("a trial");
     assert_eq!(again.conditions, compatible.conditions);
 }
+
+/// 02-interfaces, line 8: `replacement_preview` with the three loads of the Record. A synthetic
+/// rail limited to 2.00 A carries 0.80 A and 0.90 A loads together; a 0.40 A fan tried in place of
+/// an idle occupant is 0.10 A short (0.80 + 0.90 + 0.40 = 2.10 A); with the fan's rating removed
+/// the total is unverified, never zero. The rename and the redrawn symbol are
+/// `renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding` in `endpoints.rs`.
+#[test]
+fn replacement_preview() {
+    let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
+    let (designs, slots) = placed(
+        &mut session,
+        &["Rail", "Sense load", "Heater load", "Idle load", "Fan"],
+    );
+    let [rail, sense, heater, idle, fan] = <[SlotId; 5]>::try_from(slots).expect("five");
+    let socket = "1 V5 supply current=2.00 A range=0..2.00; 2 GND return";
+    let mut edits = Vec::new();
+    for name in ["J1", "J2", "J3"] {
+        edits.push(Edit::Connector(Change::Define(connector(
+            designs[0],
+            name,
+            Gender::Socket,
+            socket,
+        ))));
+    }
+    for (design, contacts) in designs[1..].iter().zip([
+        "1 V5 supply current=0.80 A range=0..0.80; 2 GND return",
+        "1 V5 supply current=0.90 A range=0..0.90; 2 GND return",
+        "1 V5 unused; 2 GND return",
+        "1 V5 supply current=0.40 A range=0..0.40; 2 GND return",
+    ]) {
+        edits.push(Edit::Connector(Change::Define(connector(
+            *design,
+            "P1",
+            Gender::Plug,
+            contacts,
+        ))));
+    }
+    for (occupant, host_connector) in [(sense, "J1"), (heater, "J2"), (idle, "J3")] {
+        edits.push(Edit::Connector(Change::Mate(Mating {
+            occurrence: occupant,
+            connector: "P1".to_owned(),
+            host: rail,
+            host_connector: host_connector.to_owned(),
+        })));
+    }
+    edits.push(Edit::Connector(Change::Budget(Budget {
+        design: designs[0],
+        port: "V5".to_owned(),
+        limit: connectors::parse_limits(
+            "current=2.00 A range=0..2.00",
+            &Evidence {
+                source: "synthetic rail".to_owned(),
+                revision: 1,
+            },
+        )
+        .expect("the budget reads")
+        .remove(0),
+    })));
+    apply(&mut session, Edit::Batch(edits));
+    let limit = "the shared current 2.00 A, range 0 to 2.00 A (synthetic rail, revision 1)";
+
+    // 0.80 A and 0.90 A together, the idle occupant drawing nothing: 1.70 A of 2.00 A.
+    let now = connectors::shared_budgets(session.scene(), &set(&session), rail).expect("placed");
+    assert_eq!(now.len(), 1);
+    assert_eq!(now[0].verdict, Verdict::Met);
+    assert_eq!(now[0].detail, format!("0.80 A + 0.90 A + 0 A = 1.70 A of {limit}"));
+
+    // The fan in the idle occupant's place: 2.10 A, a 0.10 A shortfall, with both endpoints.
+    let budget_condition = |session: &Session| {
+        let trial = connectors::trial(session.scene(), &set(session), idle, fan).expect("a trial");
+        let found = trial
+            .conditions
+            .iter()
+            .find(|c| c.what == "shared current budget on V5")
+            .expect("the shared budget is judged")
+            .clone();
+        (trial.counts(), found)
+    };
+    let (counts, short) = budget_condition(&session);
+    assert_eq!(counts, (6, 1, 0), "only the shared budget fails");
+    assert_eq!(short.verdict, Verdict::Violated);
+    assert_eq!(
+        short.detail,
+        format!("0.80 A + 0.90 A + 0.40 A = 2.10 A, 0.10 A more than {limit}")
+    );
+    assert_eq!(
+        (short.host.occurrence, short.host.connector.as_str(), short.host.contact),
+        (rail, "J3", Some(1))
+    );
+    assert_eq!(
+        (short.candidate.occurrence, short.candidate.connector.as_str(), short.candidate.contact),
+        (fan, "P1", Some(1))
+    );
+
+    // The fan's rating removed: the total is unknown, not zero, and not a pass.
+    apply(
+        &mut session,
+        Edit::Connector(Change::Define(connector(
+            designs[4],
+            "P1",
+            Gender::Plug,
+            "1 V5 supply; 2 GND return",
+        ))),
+    );
+    let (counts, unknown) = budget_condition(&session);
+    assert_eq!(counts, (5, 0, 2), "its own contact and the shared total are unverified");
+    assert_eq!(unknown.verdict, Verdict::Unverified);
+    assert_eq!(
+        unknown.detail,
+        format!(
+            "0.80 A + 0.90 A + unknown: the total is unknown, not zero (its current on contact 1 \
+             is not rated: the total is unknown, not zero) against {limit}"
+        )
+    );
+}

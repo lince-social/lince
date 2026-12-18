@@ -655,12 +655,19 @@ const SHEET: &str = "electronics/divider.kicad_sch";
 /// The symbol drawn again where J1 stood, with a fresh identity.
 const REDRAWN: &str = "9a510d2b-744a-40a6-aaeb-0000000009aa";
 
-/// 02's contact followed through the editors: J1 renamed as KiCad writes it, saved and reopened,
-/// resolves to the same symbol, pin and pad; deleted and drawn again under the old label, it
-/// resolves to nothing and requires explicit rebinding. The record is never rewritten.
+/// 02's contact followed through the editors: J1 renamed to J5 through the sheet editor, its
+/// contact-table rows renamed in the same edit, saved and reopened, resolves to the same symbol,
+/// pin, socket and pad; deleted and drawn again under the old label, it resolves to nothing and
+/// requires explicit rebinding. The record is never rewritten.
 #[test]
 fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     let (mut session, slot, sense) = card_with_head();
+    // The bench's writer is installed, as the editor installs it, so a renamed reference renames
+    // its rows of `bench/contacts.csv` in the same edit.
+    session.install_writer(
+        lince_ailuros_project::objects::Discipline::Bench,
+        lince_ailuros_project::bench::writer,
+    );
     let binding = session
         .bytes_of(bindings::ONE_PATH)
         .expect("the card's binding")
@@ -669,9 +676,20 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
     let start = at_start.get(KEY, "sense").expect("head-test.sense");
     let pads = start.pads.clone();
     assert!(matches!(pads, Link::Found(_)), "{pads:?}");
+    assert_eq!(start.socket.as_deref(), Some("A2"));
+    let contacts = |session: &Session| {
+        lince_ailuros_project::bench::Contacts::read(
+            session
+                .bytes_of(lince_ailuros_project::bench::CONTACTS_PATH)
+                .expect("the contact table"),
+        )
+        .expect("the contact table reads")
+    };
+    assert_eq!(contacts(&session).socket_of("J1", "2"), Some("A2"));
 
-    // Rename J1 to J5 as KiCad writes a rename: the Reference field and the instance's
-    // reference together, each written once in the card's sheet.
+    // Rename J1 to J5 through the sheet editor: the Reference field and the instance's
+    // reference together, each written once in the card's sheet, and J1's rows of the contact
+    // table, as one edit.
     let text = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
         .expect("UTF-8");
     let field = "(property \"Reference\" \"J1\"";
@@ -681,16 +699,41 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
         (1, 1),
         "J1 is written once as a field and once as an instance"
     );
-    let renamed = text
-        .replace(field, "(property \"Reference\" \"J5\"")
-        .replace(instance, "(reference \"J5\")");
+    let generation = session.generation();
     let preview = session
-        .preview(&Edit::Source {
-            path: SHEET.to_owned(),
-            bytes: renamed.into_bytes(),
-        })
-        .expect("the renamed sheet previews");
+        .preview(&Edit::Sheet(SheetEdit {
+            file: "divider.kicad_sch".to_owned(),
+            target: Target::Symbol {
+                uuid: J1.to_owned(),
+            },
+            change: SheetChange::RenameReference {
+                reference: "J5".to_owned(),
+            },
+        }))
+        .expect("the rename previews");
+    let mut restaged = preview.sources.clone();
+    restaged.sort();
+    assert_eq!(
+        restaged,
+        vec![
+            lince_ailuros_project::bench::CONTACTS_PATH.to_owned(),
+            SHEET.to_owned()
+        ],
+        "the sheet and the contact table change together"
+    );
     session.apply(preview).expect("it applies");
+    assert_eq!(session.generation(), generation.next(), "one guarded edit");
+    let text = String::from_utf8(session.bytes_of(SHEET).expect("the sheet").to_vec())
+        .expect("UTF-8");
+    assert_eq!(
+        (
+            text.matches("(property \"Reference\" \"J5\"").count(),
+            text.matches("(reference \"J5\")").count(),
+            text.matches(field).count() + text.matches(instance).count()
+        ),
+        (1, 1, 0),
+        "J5 replaces both copies of J1, and no copy of J1 is left"
+    );
 
     // Save and reopen.
     let scratch = tempdir().expect("a scratch directory");
@@ -715,6 +758,10 @@ fn renaming_j1_keeps_the_contact_and_a_redrawn_j1_needs_explicit_rebinding() {
         ("J5", J1, "2")
     );
     assert_eq!(same.pads, pads);
+    assert_eq!(same.socket.as_deref(), Some("A2"), "the same socket, read under J5");
+    let table = contacts(&reopened);
+    assert_eq!(table.socket_of("J5", "2"), Some("A2"));
+    assert_eq!(table.socket_of("J1", "2"), None, "no row is left under the old label");
     assert_eq!(
         reopened.bytes_of(bindings::ONE_PATH),
         Some(binding.as_slice())

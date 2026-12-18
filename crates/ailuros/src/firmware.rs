@@ -21,6 +21,9 @@
 //! digest of the sources it ran over ([`sources`]), so an edit makes it stale rather than leaving
 //! an old pass on show; [`Results::line`] says which.
 
+pub mod origin;
+pub mod record;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};

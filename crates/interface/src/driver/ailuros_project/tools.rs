@@ -49,7 +49,8 @@ use std::sync::Arc;
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::jobs::{JobKind, JobSpec, Jobs, KINDS, Landed, NoJobs, Reply, Running};
-use lince_ailuros_project::session::Capability;
+use lince_ailuros_project::objects::ObjectRef;
+use lince_ailuros_project::session::{Capability, Started};
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -296,11 +297,14 @@ pub(crate) fn runner(w: &mut World) -> Box<dyn Jobs> {
     // The independent KiCad check: the selected kicad-cli, its reviewed version and the shim.
     let cli = providers.get("kicad-cli");
     let kicad = check::installation(w, cli.source.as_deref(), cli.version.as_deref());
+    // The pinned firmware chain: cargo and espflash admitted in Tools and the confining shim.
+    let cargo = super::firmware::build::installation(w);
     Box::new(Composed {
         providers,
         poster: Some(w.poster()),
         ngspice,
         kicad,
+        cargo,
     })
 }
 
@@ -314,6 +318,8 @@ struct Composed {
     ngspice: Result<experiment_worker::Installation, String>,
     /// The kicad-cli installation the independent KiCad check uses, or why there is none.
     kicad: Result<check::Installation, String>,
+    /// The firmware chain a C3 build runs with, or why there is none.
+    cargo: Result<super::firmware::build::Chain, String>,
 }
 
 impl Composed {
@@ -325,6 +331,7 @@ impl Composed {
         match kind {
             JobKind::Ngspice => self.ngspice.as_ref().map(|_| ()).map_err(Clone::clone),
             JobKind::KicadNetlist => self.kicad.as_ref().map(|_| ()).map_err(Clone::clone),
+            JobKind::CargoBuild => self.cargo.as_ref().map(|_| ()).map_err(Clone::clone),
             _ => Err(format!("no reviewed {tool} adapter is registered in this build")),
         }
     }
@@ -386,6 +393,11 @@ impl Jobs for Composed {
                         Err(reason) => reason.clone(),
                     }
                 }
+                // The firmware build, through the pinned chain and its confining shim.
+                (Ok(()), _, Some(poster)) if spec.kind == JobKind::CargoBuild => match &self.cargo {
+                    Ok(chain) => return super::firmware::build::dispatch(poster, chain, spec),
+                    Err(reason) => reason.clone(),
+                },
                 (Ok(()), _, None) => "this runner has no Content thread to answer to".to_owned(),
                 (Ok(()), _, _) => format!("{} has no dispatch in this build", spec.kind.id()),
                 (Err(reason), _, _) => reason,
@@ -412,6 +424,9 @@ impl Jobs for Composed {
         // stopped by that view, which owns it.
         if running.kind == JobKind::Ngspice {
             experiment_worker::cancel(running.id);
+        }
+        if running.kind == JobKind::CargoBuild {
+            super::firmware::build::cancel(running.id);
         }
         Ok(())
     }
@@ -631,6 +646,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
         ))
     });
     kicad_check(w, section, view);
+    super::superseded::controls(w, section, view);
     install_guidance(w, section, view, chosen);
     section
 }
@@ -641,6 +657,8 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> NodeId
 struct Checks {
     asked: RefCell<BTreeMap<u64, (Rc<super::Shared>, JobSpec)>>,
     said: RefCell<BTreeMap<lince_ailuros_project::ProjectId, String>>,
+    /// The verdict each current KiCad result gave, so a reuse can say it again.
+    verdicts: RefCell<BTreeMap<ObjectRef, String>>,
 }
 
 impl Checks {
@@ -666,20 +684,29 @@ fn kicad_check(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             Ok(spec) => spec,
             Err(why) => return v.say(w, format!("Not checked: {why}.")),
         };
-        // Access is rechecked now, at execution: the runner's report is offered again first.
+        // Access is rechecked now, at execution: the runner's report is offered again first. The
+        // same sheet and project at the same digests reuse the current result, grant checked.
         let runner = runner(w);
         let started = {
             let mut session = shared.session.borrow_mut();
             session.offer(runner.as_ref());
-            session.run(spec.clone(), runner.as_ref())
+            session.run_or_reuse(spec.clone(), runner.as_ref())
         };
         let said = match started {
-            Ok(running) => {
+            Ok(Started::Reused(result)) => {
+                let verdict = Checks::of(w).verdicts.borrow().get(&result).cloned();
+                format!(
+                    "KiCad check reused, inputs unchanged · {}",
+                    verdict.unwrap_or_else(|| format!("the current result {result}"))
+                )
+            }
+            Ok(Started::Running(running)) => {
                 Checks::of(w)
                     .asked
                     .borrow_mut()
                     .insert(running.id, (shared.clone(), spec));
-                "Checking with KiCad: the staged sheet and project file, frozen by digest, are                  exported by the selected kicad-cli in a confined worker."
+                "Checking with KiCad: the staged sheet and project file, frozen by digest, are \
+                 exported by the selected kicad-cli in a confined worker."
                     .to_owned()
             }
             Err(e) => format!("Not checked: {e}. Nothing was started."),
@@ -727,22 +754,29 @@ fn kicad_landed(w: &mut World, reply: Reply) {
     let said = match (delivered, outcome.refusal()) {
         (Err(e), _) => format!("KiCad's answer was not published: {e}"),
         (Ok(_), Some(why)) => format!("The KiCad check did not complete: {why}"),
-        (Ok(Landed::Superseded { .. }), None) => {
-            "KiCad answered a sheet that changed since it was asked: the answer is kept against              those inputs for inspection and replaces nothing newer. Press Check with KiCad again."
+        (Ok(Landed::Superseded { result, .. }), None) => {
+            super::superseded::kept(w, &shared, &result);
+            "KiCad answered a sheet that changed since it was asked: the answer is kept against \
+             those inputs and replaces nothing newer. Press Inspect to see what moved, or Check \
+             with KiCad again."
                 .to_owned()
         }
         (Ok(Landed::Stale { reason }), None) => {
             format!("KiCad's answer was not attached: {reason}")
         }
-        (Ok(Landed::Current { .. }), None) => match outcome
-            .outputs()
-            .and_then(|outputs| outputs.get(check::ADOPTED))
-        {
-            Some(netlist) => check::verdict(&spec, netlist).unwrap_or_else(|why| {
-                format!("KiCad's netlist was adopted but could not be compared: {why}")
-            }),
-            None => "KiCad completed but adopted no netlist".to_owned(),
-        },
+        (Ok(Landed::Current { result }), None) => {
+            let verdict = match outcome
+                .outputs()
+                .and_then(|outputs| outputs.get(check::ADOPTED))
+            {
+                Some(netlist) => check::verdict(&spec, netlist).unwrap_or_else(|why| {
+                    format!("KiCad's netlist was adopted but could not be compared: {why}")
+                }),
+                None => "KiCad completed but adopted no netlist".to_owned(),
+            };
+            checks.verdicts.borrow_mut().insert(result, verdict.clone());
+            verdict
+        }
     };
     checks.said.borrow_mut().insert(shared.project.clone(), said);
     shared.changed(w);
@@ -1193,6 +1227,55 @@ fn digest_of(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// Authoring, "Keep device access outside simulation and compilation workers": no reviewed
+    /// worker invocation can reach a device. Each may read and execute only the loader and its
+    /// declared runtime paths, and none of those is a device node, a device's sysfs or udev entry
+    /// or a bus, `/dev/null` (empty, read only) excepted. No argument is a free path, so no port
+    /// can be named: every argument is a fixed word, a staged input, a declared output or a
+    /// choice from a closed set, and no fixed word or choice names a port or a device. Installing
+    /// an image on a device is Karma's own action, outside every worker.
+    #[test]
+    fn no_worker_invocation_can_reach_a_device() {
+        use lince_worker::tool::{Arg, adapters, declared_readable};
+        let reaches_a_device = |path: &str| {
+            (path.starts_with("/dev") && path != "/dev/null")
+                || path.starts_with("/sys")
+                || path.starts_with("/run/udev")
+                || path.starts_with("/proc/bus")
+        };
+        // The words esptool and espflash take to reach a board, and any device node.
+        let names_a_device = |word: &str| {
+            let word = word.to_ascii_lowercase();
+            word.starts_with("/dev")
+                || word.starts_with("--port")
+                || word.starts_with("--baud")
+                || word.contains("tty")
+                || ["flash", "write-flash", "write_flash", "monitor", "board-info"]
+                    .contains(&word.as_str())
+        };
+        assert!(!adapters().is_empty());
+        for adapter in adapters() {
+            for path in declared_readable(adapter) {
+                assert!(!reaches_a_device(path), "{} may read {path}", adapter.id);
+            }
+            for arg in adapter.arguments {
+                match arg {
+                    Arg::Word(word) => {
+                        assert!(!names_a_device(word), "{} passes {word}", adapter.id);
+                    }
+                    Arg::Choice { name, allowed } => {
+                        for word in allowed.iter().chain(std::iter::once(name)) {
+                            assert!(!names_a_device(word), "{} offers {word}", adapter.id);
+                        }
+                    }
+                    Arg::Input(_) | Arg::Output(_) => {}
+                }
+            }
+        }
+        // The rule above is a real rule: it refuses a port and a device node.
+        assert!(names_a_device("--port") && reaches_a_device("/dev/ttyACM0"));
+    }
+
     /// The Tools rows tell the truth about the bundled evaluator: the three circuit kinds the
     /// Castle solves are bundled, the native kinds it has no evaluator for say so, and an external
     /// kind names its tool and why it is unavailable.
@@ -1237,6 +1320,8 @@ mod tests {
             providers: Rc::new(Providers::default()),
             poster: None,
             ngspice: Err("no local ngspice installation has been selected here".to_owned()),
+            kicad: Err("no local kicad-cli installation has been selected here".to_owned()),
+            cargo: Err("no local cargo installation has been selected here".to_owned()),
         };
         for capability in composed.capabilities() {
             let kind = KINDS

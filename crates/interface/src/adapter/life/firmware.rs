@@ -13,6 +13,8 @@ use std::sync::Arc;
 use engine::actions::Action;
 use engine::signal_endpoints::Request;
 use lince_ailuros::configuration::{CameraPins, Configuration, Destination, Setup, Workflow};
+use lince_ailuros::firmware::origin;
+use lince_ailuros::project::revision::Bound;
 use lince_ailuros::project::{self, Toolchain};
 use lince_ailuros::serial::{Cancellation, Session};
 use serde_json::{Value as J, json};
@@ -83,6 +85,44 @@ fn selected(form: &J) -> Result<Device, String> {
         return Err("The connected firmware key differs from this enrolled device".into());
     }
     Ok(device)
+}
+
+/// One of the three device actions Karma keeps apart (Authoring 74): installing an image,
+/// enrolling a unit and enabling its access. Each answers its own record: the action, what
+/// authorized it and the evidence it left. No record names or implies another action.
+fn action(action: &str, authorized: String, evidence: String) -> J {
+    json!({
+        "action": action,
+        "authorized": authorized,
+        "evidence": evidence,
+        "at": chrono::Utc::now().to_rfc3339(),
+    })
+}
+
+/// The device record of the folder at `root` for its project, when that folder was exported from
+/// an Ailuros project ([`lince_ailuros::firmware::origin`]): `{"origin", "record"}` for Karma to
+/// hand to the open project, which stages it only when its id and placement match. A folder with
+/// no origin answers nothing; an unreadable origin answers why, and the record stays in Karma.
+async fn project_record(
+    root: PathBuf,
+    make: impl FnOnce(&origin::Origin, Option<Bound>) -> origin::ProjectRecord + Send + 'static,
+) -> Option<J> {
+    if root.as_os_str().is_empty() {
+        return None;
+    }
+    let answered = local(move |_| {
+        let Some(found) = origin::read_folder(&root)? else {
+            return Ok(None);
+        };
+        let record = make(&found, origin::board_revision(&root)?);
+        let text = String::from_utf8(record.bytes()?).map_err(|e| e.to_string())?;
+        Ok(Some(json!({ "origin": found, "record": text })))
+    })
+    .await;
+    match answered {
+        Ok(found) => found,
+        Err(why) => Some(json!({ "refused": why })),
+    }
 }
 
 /// Whether the form's workflow sends pictures (a JPEG stream) or a plain value (K129).
@@ -317,13 +357,6 @@ fn c3_chain(
     cancellation: &Cancellation,
 ) -> Result<(project::Artifact, Vec<project::c3::chain::Ran>), String> {
     let shim = std::env::current_exe().map_err(|e| e.to_string())?;
-    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mut store = lince_worker::ContentDir::new(scratch.path().join("store"))
-        .map_err(|e| e.to_string())?;
-    let jobs = scratch.path().join("jobs");
-    std::fs::create_dir_all(&jobs).map_err(|e| e.to_string())?;
-    let limits = lince_worker::Limits::FIRMWARE_BUILD;
-    let budget = lince_worker::Budget::new(limits.memory, limits.cores);
     let cancel = lince_worker::Cancel::new().map_err(|e| e.to_string())?;
     let finished = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -337,17 +370,7 @@ fn c3_chain(
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
         });
-        let built = project::c3::chain::build(
-            root,
-            project::c3::chain::Jobs {
-                tools,
-                shim: &shim,
-                scratch: &jobs,
-                budget: &budget,
-                cancel: &cancel,
-                store: &mut store,
-            },
-        );
+        let built = crate::firmware_tools::chain(root, tools, &shim, &cancel);
         finished.store(true, std::sync::atomic::Ordering::Release);
         built
     })
@@ -503,8 +526,10 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 .ok_or(
                     "Probe the selected ESP and check its hardware identity before installation",
                 )?;
-            local(move |cancel| {
-                project::flash(
+            let (mac, image, port_shown) = (probe.mac.clone(), fingerprint.clone(), port.clone());
+            let (root, chip) = (project.clone(), probe.chip.clone());
+            let installed = local(move |cancel| {
+                project::flash_verified(
                     &project,
                     &artifact,
                     &fingerprint,
@@ -515,9 +540,48 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 )
             })
             .await?;
-            Ok(
-                json!({ "identity": null, "status": "Firmware write confirmed. Inspect the running firmware, then enroll its key." }),
-            )
+            // Success is recorded only from the verified installation: every image read back
+            // unchanged from the same device, and the application seen starting.
+            let evidence = format!(
+                "image {image} written to ESP {mac} ({chip}), read back unchanged at {}, {}",
+                installed
+                    .images
+                    .iter()
+                    .map(|(offset, _)| format!("{offset:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                installed.started.as_deref().map_or_else(
+                    || "its start not observable".to_owned(),
+                    |line| format!("seen starting: {line}")
+                )
+            );
+            let recorded = action(
+                "install",
+                format!("the probed ESP {mac} on {port_shown} and the compiled image {image}"),
+                evidence,
+            );
+            let said = recorded.clone();
+            let record = project_record(root, move |found, board| {
+                origin::installation(
+                    found,
+                    &installed,
+                    board,
+                    origin::Said {
+                        authorized: text(&said, "authorized"),
+                        evidence: text(&said, "evidence"),
+                        at: text(&said, "at"),
+                    },
+                )
+            })
+            .await;
+            Ok(json!({
+                "identity": null,
+                "status": "Firmware write verified: read back unchanged and seen starting. The \
+                           unit is not enrolled: inspect the running firmware, then enroll its \
+                           key.",
+                "action": recorded,
+                "project_record": record,
+            }))
         }
         "enroll" => {
             let identity = identity(form).ok_or("Inspect installed Lince firmware first")?;
@@ -541,11 +605,49 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 .find(|e| Some(e.uid.as_str()) == data.get("saved").and_then(J::as_str))
                 .ok_or("Cell did not confirm enrollment")?;
             let row = super::karma::device_row(saved, chrono::Utc::now().timestamp());
+            let enrolled = action(
+                "enroll",
+                "this Cell's own Karma access, asked from this program".to_owned(),
+                format!(
+                    "key {} saved as device {} at revision {}, its access {}",
+                    saved.public_key,
+                    saved.uid,
+                    saved.revision,
+                    if saved.enabled { "enabled" } else { "disabled" }
+                ),
+            );
             let selected = json!({ "id": super::karma::id_text(&saved.uid), "revision": saved.revision, "data": row["life_data"] });
-            Ok(match prepare(engine, form, &saved.signal_uid).await {
-                Ok(status) => json!({ "selected": selected, "status": status }),
-                Err(why) => json!({ "selected": selected, "status": why }),
+            let (said, uid, revision, key) = (
+                enrolled.clone(),
+                saved.uid.clone(),
+                saved.revision,
+                saved.public_key.clone(),
+            );
+            let record = project_record(project.clone(), move |found, board| {
+                origin::enrollment(
+                    found,
+                    board,
+                    &uid,
+                    revision,
+                    &key,
+                    origin::Said {
+                        authorized: text(&said, "authorized"),
+                        evidence: text(&said, "evidence"),
+                        at: text(&said, "at"),
+                    },
+                )
             })
+            .await;
+            let status = match prepare(engine, form, &saved.signal_uid).await {
+                Ok(status) => status.to_owned(),
+                Err(why) => why,
+            };
+            Ok(json!({
+                "selected": selected,
+                "status": status,
+                "action": enrolled,
+                "project_record": record,
+            }))
         }
         "prepare" => {
             let device = selected(form)?;
@@ -567,37 +669,59 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
             let (password, key) = (configuration.password.clone(), device.public_key.clone());
             local(move |cancel| Session::open(&port)?.configure(&configuration, &key, cancel))
                 .await?;
+            // Provisioning writes the unit's own configuration and nothing else: its access stays
+            // as Karma has it until `Enable access`, a separate action (Authoring 74).
+            Ok(json!({
+                "password_written": password,
+                "status": "Configuration stored on the ESP. Its access is unchanged; choose Enable \
+                           access once you have reviewed it.",
+            }))
+        }
+        "enable" => {
+            // Enabling is Karma's own action, authorized by this Cell's access to the selected
+            // device at the revision the builder reviewed; neither installing nor enrolling did it.
+            let device = selected(form)?;
             let (_, endpoints, _) = access(engine, Request::Inspect).await?;
-            let unchanged = endpoints
+            if !endpoints
                 .iter()
-                .any(|e| e.uid == device.uid && e.revision == device.revision);
-            let status = if !unchanged {
-                "Configuration stored on the ESP, but access changed during provisioning. Review access before enabling it."
-            } else {
-                match access(
-                    engine,
-                    Request::SetEnabled {
-                        endpoint: device.uid.clone(),
-                        expected_revision: device.revision,
-                        enabled: true,
-                    },
-                )
-                .await
-                {
-                    Ok((_, endpoints, _))
-                        if endpoints.iter().any(|e| {
-                            e.uid == device.uid && e.enabled && e.public_key == device.public_key
-                        }) =>
-                    {
-                        "Device configuration and access confirmed. Open Video Castle; the ESP can now use wall USB power."
-                    }
-                    Ok(_) => {
-                        "Cell did not confirm enabled device access; refresh and review access before continuing."
-                    }
-                    Err(why) => return Ok(json!({ "password_written": password, "status": why })),
-                }
+                .any(|e| e.uid == device.uid && e.revision == device.revision)
+            {
+                return Err("Access changed since this device was selected. Select it again and \
+                            review its access before enabling it"
+                    .into());
+            }
+            let (_, endpoints, _) = access(
+                engine,
+                Request::SetEnabled {
+                    endpoint: device.uid.clone(),
+                    expected_revision: device.revision,
+                    enabled: true,
+                },
+            )
+            .await?;
+            let confirmed = endpoints.iter().find(|e| {
+                e.uid == device.uid && e.enabled && e.public_key == device.public_key
+            });
+            let Some(now) = confirmed else {
+                return Err("Cell did not confirm enabled device access; refresh and review access \
+                            before continuing"
+                    .into());
             };
-            Ok(json!({ "password_written": password, "status": status }))
+            Ok(json!({
+                "status": "Device access enabled and confirmed. Open Video Castle; the ESP can now \
+                           use wall USB power.",
+                "action": action(
+                    "enable",
+                    format!(
+                        "this Cell's own Karma access to device {} at revision {}",
+                        device.uid, device.revision
+                    ),
+                    format!(
+                        "device {} with key {} enabled at revision {}",
+                        now.uid, now.public_key, now.revision
+                    ),
+                ),
+            }))
         }
         "status" => {
             let device = selected(form)?;

@@ -39,6 +39,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub mod chain;
+pub mod emulation;
+pub mod host;
 
 use crate::{
     Result,
@@ -977,11 +979,12 @@ fn default_features_are_locked(root: &Path, locked: &[String]) -> Result<()> {
 /// `rust-toolchain.toml`, `.cargo/config.toml`, `src/**` and the pin bindings the board profile
 /// resolved. This is what a confined build is given; nothing else travels.
 ///
-/// **Nothing is walked.** Every path is named here or by [`controller_source`], read back as a
-/// bounded regular file and checked to be relative before it enters the map. `LICENSE`,
-/// `requirements/dependencies.json`, `target.json`, `board.json`, `build/`, `target/` and
-/// anything a builder left beside them are not named, so they cannot travel — the same reason a
-/// closure has no `from_dir`.
+/// **Only `src/` is walked, for Rust sources.** Every other path is named here, read back as a
+/// bounded regular file and checked to be relative before it enters the map; under `src/` every
+/// regular `.rs` file travels, so a module the builder adds builds, within the bounds of
+/// `rust_sources`. `LICENSE`, `requirements/dependencies.json`, `target.json`, `board.json`,
+/// `build/`, `target/` and anything a builder left beside them are not named, so they cannot
+/// travel — the same reason a closure has no `from_dir`.
 ///
 /// The project's own locked inputs are read first ([`locked`]), so a tree that would not have
 /// described a reproducible build is refused here rather than at the compiler. Nothing is
@@ -1012,20 +1015,9 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
     for (path, limit) in TREE {
         named.push((path.to_owned(), regular_bytes(&root.join(path), limit)?));
     }
-    for (path, _) in controller_source() {
-        named.push((path.to_owned(), regular_bytes(&root.join(path), 1024 * 1024)?));
-    }
-    // The binary target's entry point, when the project has one. A library leaves no ELF and the
-    // image step has nothing to read, so a project that declares a binary must carry its entry
-    // point into the build job; one that declares none carries nothing extra, which is not an
-    // error here ([`steps`] is where that is refused). Named, never walked.
-    let main = root.join("src/main.rs");
-    if main.is_file() {
-        named.push((
-            "src/main.rs".to_owned(),
-            regular_bytes(&main, 1024 * 1024)?,
-        ));
-    }
+    // Every Rust source the builder keeps under `src/`, the entry point included when the
+    // project has one ([`steps`] refuses a project without), and modules the builder added.
+    named.extend(rust_sources(root)?);
     // The bindings travel as the document the project holds, already validated above. A project
     // with no pin map carries none, which is not an error: there is nothing to carry.
     let pins = root.join("pins.json");
@@ -1033,6 +1025,12 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
         named.push(("pins.json".to_owned(), regular_bytes(&pins, 65536)?));
     }
 
+    if named.len() > TREE_FILES {
+        return Err(format!(
+            "A firmware project travels at most {TREE_FILES} files, and this one has {}",
+            named.len()
+        ));
+    }
     let mut tree = BTreeMap::new();
     for (path, bytes) in named {
         travels(&path)?;
@@ -1041,6 +1039,57 @@ pub fn tree(root: &Path, chip: Chip) -> Result<BTreeMap<String, Vec<u8>>> {
         }
     }
     Ok(tree)
+}
+
+/// The most files a firmware project's tree may hold, its sources and manifests together. The
+/// tree travels to the Cargo jobs as one input, so this is its whole bound
+/// ([`chain`]'s tree limits), not the launcher's handle count.
+pub const TREE_FILES: usize = 256;
+
+/// The most Rust sources a firmware project's `src/` may hold, how deep its folders may nest and
+/// how large one source may be.
+const SOURCES: (usize, usize, u64) = (TREE_FILES, 8, 1024 * 1024);
+
+/// Every Rust source under `root/src`, by its project-relative path: regular `.rs` files only,
+/// within [`SOURCES`]. A link is refused by name rather than followed, and anything that is not a
+/// Rust source (notes, keys, build output) stays behind.
+fn rust_sources(root: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    let (most, deepest, largest) = SOURCES;
+    let mut found = Vec::new();
+    let mut folders = vec![(root.join("src"), "src".to_owned(), 0usize)];
+    while let Some((folder, at, depth)) = folders.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            if depth == 0 {
+                continue;
+            }
+            return Err(format!("Firmware source folder `{at}` cannot be read"));
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| format!("A name in `{at}` is not UTF-8"))?;
+            let path = format!("{at}/{name}");
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_symlink() {
+                return Err(format!("Firmware source `{path}` is a link, which never travels"));
+            }
+            if kind.is_dir() {
+                if depth + 1 >= deepest {
+                    return Err(format!("Firmware sources nest deeper than {deepest} folders"));
+                }
+                folders.push((entry.path(), path, depth + 1));
+            } else if kind.is_file() && name.ends_with(".rs") {
+                found.push((path, regular_bytes(&entry.path(), largest)?));
+                if found.len() > most {
+                    return Err(format!("A firmware project carries at most {most} Rust sources"));
+                }
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// Whether a project-relative path may travel in a staged tree: relative, `/`-separated, with no

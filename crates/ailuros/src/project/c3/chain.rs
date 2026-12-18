@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use lince_worker::tool::profile::Profile;
-use lince_worker::tool::{self, Outcome2, cargo, espflash, prepare, prepare_tree};
+use lince_worker::tool::{self, Outcome2, cargo, espflash, prepare, prepare_tree_within};
 use lince_worker::{Adopt, Budget, Cancel, Closure, Input, SealedBlob};
 
 use crate::Result;
@@ -91,6 +91,15 @@ pub fn plan(root: &Path, tools: &Profile) -> Result<Vec<Step>> {
     Ok(steps)
 }
 
+/// How large a firmware project the Cargo jobs are handed may be: the whole tree counts as one
+/// input, bounded by its own files ([`super::TREE_FILES`]), 1 MiB a member and the default bytes
+/// and path length, never by the launcher's handle count.
+const TREE_LIMITS: lince_worker::closure::Limitsx = lince_worker::closure::Limitsx {
+    max_files: super::TREE_FILES,
+    max_file_bytes: 1024 * 1024,
+    ..lince_worker::closure::Limitsx::DEFAULT
+};
+
 /// The project tree the Cargo jobs are handed: exactly what [`tree`] names.
 fn closure_of(root: &Path) -> Result<Closure> {
     let mut closure = Closure::new();
@@ -142,18 +151,26 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
                     });
                     continue;
                 }
-                prepare_tree(adapter, &closure, BTreeMap::new(), None, scratch)
-                    .map_err(refused)?
+                prepare_tree_within(
+                    adapter,
+                    &closure,
+                    BTreeMap::new(),
+                    None,
+                    scratch,
+                    &TREE_LIMITS,
+                )
+                .map_err(refused)?
                     .produces_into(into)
             }
             Step::Build {
                 target, vendored, ..
-            } => prepare_tree(
+            } => prepare_tree_within(
                 adapter,
                 &closure,
                 BTreeMap::from([("target", target.as_str())]),
                 Some(Path::new(vendored)),
                 scratch,
+                &TREE_LIMITS,
             )
             .map_err(refused)?
             .produces_into(root.join(cargo::TARGET_DIR)),
@@ -210,7 +227,18 @@ pub fn build(root: &Path, jobs: Jobs) -> Result<(Artifact, Vec<Ran>)> {
     Ok((artifact, ran))
 }
 
+/// Runs the host tests of the project folder `root` ([`super::host::run`]) from the files it
+/// keeps: its toolchain pin and its portable sources.
+pub fn host_tests(root: &Path, jobs: Jobs) -> Result<(Vec<(String, bool)>, Ran)> {
+    let mut project = BTreeMap::new();
+    for path in super::emulation::INPUTS {
+        project.insert(path.to_owned(), regular_bytes(&root.join(path), 1024 * 1024)?);
+    }
+    super::host::run(&project, jobs)
+}
+
 #[cfg(test)]
+mod tests {#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -336,12 +336,67 @@ pub fn read_digest(read: &BTreeMap<String, String>) -> String {
     hasher.finish().to_hex()
 }
 
+/// The most files one tree input may hold, restating `lince_ailuros::project::c3::TREE_FILES`:
+/// a firmware project's tree travels to its Cargo jobs as one input, so this is its whole bound.
+pub const TREE_FILES: usize = 256;
+
 /// Refuse an over-expanded input set before dispatch, naming the excess.
 ///
 /// The excess is the paths beyond `limits.max_inputs` in sorted order, so a builder sees exactly
 /// which files to remove from the closure rather than a bare count.
+///
+/// **A tree is one input.** When `settings["tree"]` names a folder, the read set is that folder's
+/// tree, which travels as one input bounded at [`TREE_FILES`] files rather than
+/// [`Budget::MAX_INPUTS`] handles. Every path must lie under the folder; one outside it is
+/// refused by name, never admitted beside the tree. The read set keeps one digest per file, so
+/// a result stays current file by file.
 pub fn check_inputs(spec: &JobSpec) -> Result<(), Error> {
+    if let Some(tree) = spec.settings.get("tree") {
+        return check_tree(spec, tree);
+    }
     let allowed = spec.limits.max_inputs.min(Budget::MAX_INPUTS);
+    refuse_excess(spec, allowed, "input handles")
+}
+
+/// [`check_inputs`] for a spec whose `settings["tree"]` is given.
+fn check_tree(spec: &JobSpec, tree: &serde_json::Value) -> Result<(), Error> {
+    let folder = tree
+        .as_str()
+        .map(|folder| folder.trim_end_matches('/'))
+        .filter(|folder| {
+            !folder.is_empty()
+                && !folder.starts_with('/')
+                && folder
+                    .split('/')
+                    .all(|part| !part.is_empty() && part != "." && part != "..")
+                && !folder.chars().any(char::is_control)
+        })
+        .ok_or_else(|| {
+            Error::Refused(format!(
+                "{} names the tree {tree}, which is not a package folder",
+                spec.kind.id()
+            ))
+        })?;
+    let prefix = format!("{folder}/");
+    let outside: Vec<&str> = spec
+        .read
+        .keys()
+        .filter(|path| !path.starts_with(&prefix) || path.len() == prefix.len())
+        .map(String::as_str)
+        .collect();
+    if !outside.is_empty() {
+        return Err(Error::Refused(format!(
+            "{} reads the tree {prefix} as one input, and {} lie outside it: {}",
+            spec.kind.id(),
+            outside.len(),
+            outside.join(", ")
+        )));
+    }
+    refuse_excess(spec, TREE_FILES, &format!("files in the tree {prefix}"))
+}
+
+/// Refuse a read set of more than `allowed` entries, naming the excess in sorted order.
+fn refuse_excess(spec: &JobSpec, allowed: usize, what: &str) -> Result<(), Error> {
     if spec.read.len() <= allowed {
         return Ok(());
     }
@@ -352,8 +407,8 @@ pub fn check_inputs(spec: &JobSpec) -> Result<(), Error> {
         .map(String::as_str)
         .collect();
     Err(Error::Refused(format!(
-        "{} declares {} input handles but at most {allowed} are admitted; remove {} from the \
-         reviewed closure: {}",
+        "{} declares {} {what} but at most {allowed} are admitted; remove {} from the reviewed \
+         closure: {}",
         spec.kind.id(),
         spec.read.len(),
         excess.len(),
@@ -602,7 +657,8 @@ impl Ledger {
     /// The source behind `target` changed: anything in flight for it can no longer be current.
     ///
     /// Returns the new generation. This is what an accepted edit calls for each object it makes
-    /// stale.
+    /// stale, and what `Session::run` calls before each run starts, so only the newest run of a
+    /// target can land current.
     pub fn advance(&mut self, target: &ObjectRef) -> u64 {
         let id = self.intern(target);
         self.heads.advance(id)

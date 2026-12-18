@@ -417,8 +417,28 @@ fn a_staged_tree_carries_the_project_and_nothing_beside_it() {
     // A private sibling left beside the project. Nothing walks the folder, so it is absent for a
     // structural reason: it was never named.
     fs::write(folder.path().join("salary.txt"), b"private").unwrap();
+    // A module the builder added travels with the sources; a note beside it does not.
+    fs::create_dir_all(folder.path().join("src/filters")).unwrap();
+    fs::write(folder.path().join("src/filters/mod.rs"), b"pub fn mean() {}\n").unwrap();
+    fs::write(folder.path().join("src/filters/notes.txt"), b"private").unwrap();
 
     let tree = c3::tree(folder.path(), Chip::Esp32C3).unwrap();
+    assert_eq!(tree["src/filters/mod.rs"], b"pub fn mean() {}\n");
+    assert!(!tree.contains_key("src/filters/notes.txt"));
+    // A builder's own project is larger than a flat job's 32 handles: it travels as one tree,
+    // bounded by its own file count.
+    for n in 0..40 {
+        fs::write(folder.path().join(format!("src/filters/f{n}.rs")), b"\n").unwrap();
+    }
+    assert!(c3::tree(folder.path(), Chip::Esp32C3).unwrap().len() > 40);
+    for n in 40..c3::TREE_FILES {
+        fs::write(folder.path().join(format!("src/filters/f{n}.rs")), b"\n").unwrap();
+    }
+    let refused = c3::tree(folder.path(), Chip::Esp32C3).unwrap_err();
+    assert!(refused.contains("at most 256"), "{refused}");
+    for n in 40..c3::TREE_FILES {
+        fs::remove_file(folder.path().join(format!("src/filters/f{n}.rs"))).unwrap();
+    }
     for named in [
         "Cargo.toml",
         "Cargo.lock",
@@ -1465,6 +1485,8 @@ struct Fake {
     writes: usize,
     corrupt: bool,
     mac_after_write: Option<String>,
+    /// The cable is lost after this many images of a write.
+    interrupt_after: Option<usize>,
     on_identify: Option<Box<dyn FnMut()>>,
     console: String,
 }
@@ -1506,7 +1528,10 @@ impl project::Device for &mut Fake {
 
     fn write(&mut self, _chip: Chip, images: &[(u32, &[u8])]) -> Result<(), String> {
         self.writes += 1;
-        for (offset, bytes) in images {
+        for (index, (offset, bytes)) in images.iter().enumerate() {
+            if self.interrupt_after == Some(index) {
+                return Err("the serial link closed during the write".into());
+            }
             let mut bytes = bytes.to_vec();
             if self.corrupt && *offset == 0x10000 {
                 bytes[0] ^= 0xff;
@@ -1550,6 +1575,69 @@ fn install(folder: &Path, artifact: &Artifact, fake: &mut Fake) -> Result<projec
         &Cancellation::default(),
         || Ok(fake),
     )
+}
+
+/// Ailuros 14, recovery after interruption: a write cut off part-way records nothing and says how
+/// to recover over the cable; the same installation run again goes through every check from the
+/// start and leaves the verified running image. Its record is physical evidence for the board
+/// revision it was made on: after moving to a Custom revision, with the Rust sources unchanged,
+/// it no longer counts, and the bench image is refused before any device.
+#[test]
+fn an_interrupted_write_records_nothing_and_recovers_by_installing_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let artifact = wired_project(folder.path());
+
+    let mut fake = Fake::board();
+    fake.interrupt_after = Some(1);
+    let refused = install(folder.path(), &artifact, &mut fake).unwrap_err();
+    assert!(refused.contains("The write was interrupted"), "{refused}");
+    assert!(refused.contains("Nothing was recorded"), "{refused}");
+    assert!(refused.contains("download mode"), "the recovery path is named: {refused}");
+    assert_eq!((fake.writes, fake.identified), (1, 1), "nothing after the cut was read");
+    assert_eq!(fake.flash.len(), 1, "the device holds part of the image");
+    assert!(!fake.flash.contains_key(&0x10000));
+
+    // Recovery: the same installation again, from the start.
+    fake.interrupt_after = None;
+    let installed = install(folder.path(), &artifact, &mut fake).unwrap();
+    assert_eq!((fake.writes, fake.identified), (2, 3));
+    assert_eq!(fake.flash[&0x10000], APPLICATION_BYTES.to_vec());
+    assert!(installed.started.is_some(), "seen starting before it is recorded");
+
+    // The record holds for the board revision it was made on.
+    let origin = firmware::origin::Origin {
+        schema: firmware::origin::SCHEMA.into(),
+        project: "project-1".into(),
+        placement: "slot-1".into(),
+        folder: "head".into(),
+        revision: None,
+    };
+    let bench = firmware::origin::board_revision(folder.path()).unwrap();
+    assert!(bench.is_some(), "the wired project is bound to a verified revision");
+    let said = firmware::origin::Said {
+        authorized: "the probed ESP and the compiled image",
+        evidence: "read back unchanged and seen starting",
+        at: "t",
+    };
+    let record = firmware::origin::installation(&origin, &installed, bench.clone(), said);
+    assert!(firmware::origin::standing(&record, bench.as_ref()).is_ok());
+
+    // Moving to Custom: the Rust sources are the same, the board revision is not.
+    let main = fs::read(folder.path().join("src/main.rs")).unwrap();
+    let mut custom = revision_record();
+    custom.board = c3::BOARD.into();
+    custom.revision = "custom-1".into();
+    custom.evidence = "Measured on the first custom carrier by the builder".into();
+    write_revision(folder.path(), &custom);
+    assert_eq!(fs::read(folder.path().join("src/main.rs")).unwrap(), main);
+    let now = firmware::origin::board_revision(folder.path()).unwrap();
+    let stale = firmware::origin::standing(&record, now.as_ref()).unwrap_err();
+    assert!(stale.contains("new physical evidence"), "{stale}");
+    assert!(stale.contains("custom-1"), "{stale}");
+    let mut untouched = Fake::board();
+    let refused = install(folder.path(), &artifact, &mut untouched).unwrap_err();
+    assert!(refused.contains("board revision changed"), "{refused}");
+    assert_eq!(untouched.identified, 0, "fresh pin validation comes before any device");
 }
 
 #[test]

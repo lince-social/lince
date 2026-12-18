@@ -26,6 +26,7 @@ use std::sync::Arc;
 use lince_ailuros::firmware::{self as fw, Controller, Controllers, Results, Stage};
 use lince_ailuros::profile::{self, Chip};
 use lince_ailuros::project::c3::{PinBindings, TargetDescriptor};
+use lince_ailuros::project::revision;
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::connectors::{self, Connectors};
 use lince_ailuros_project::objects::ObjectKey;
@@ -39,8 +40,10 @@ use lince_controls::look;
 use super::{Castle, Shared, caption, describe, group, row_button};
 
 mod board;
+pub(crate) mod build;
 mod knob;
 mod on_circuit;
+pub(crate) mod origin;
 
 /// The results this window holds for each firmware project, by project and folder. The jobs
 /// that produce them record here; the Inspector only reads.
@@ -136,14 +139,18 @@ fn add_in(
     Ok(controller)
 }
 
-/// The digest of `controller`'s firmware sources as they stand.
+/// The digest of `controller`'s firmware sources as they stand. What a build kept under `build/`
+/// is its output, not a source, so staging it leaves its own result current; so are the device
+/// records Karma gives back ([`fw::origin::is_device_record`]).
 fn sources_now(session: &Session, controller: &Controller) -> String {
     let prefix = controller.path("");
+    let outputs = controller.path(fw::record::BUILD);
     fw::sources(
         session
             .sources()
             .iter()
-            .filter(|(path, _)| path.starts_with(&prefix))
+            .filter(|(path, _)| path.starts_with(&prefix) && !path.starts_with(&outputs))
+            .filter(|(path, _)| !fw::origin::is_device_record(&path[prefix.len()..]))
             .map(|(path, staged)| (path.as_str(), staged.bytes.as_slice())),
     )
 }
@@ -266,6 +273,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     pin_map(w, section, view);
     results(w, section, view);
     board::controls(w, body, view);
+    build::controls(w, body, view);
+    let exported = group(w, body, "Firmware folder (export, and Karma's records back)");
+    origin::controls(w, exported, view);
     knob::controls(w, body, view);
     on_circuit::controls(w, body, view);
 }
@@ -505,6 +515,34 @@ fn map_pin(shared: &Shared, signal: &str, gpio: &str, role: &str, net: &str) -> 
     }
 }
 
+/// The installation or enrollment Karma gave back to the project ([`origin`]), as evidence for the
+/// board revision the project describes now ([`fw::origin::standing`]): passed on that very
+/// revision, stale on any other, moving to Custom included, even when the same source builds.
+/// `None` when no such record is kept, or for another stage.
+fn device_evidence(session: &Session, controller: &Controller, stage: Stage) -> Option<String> {
+    let file = match stage {
+        Stage::Installation => fw::origin::INSTALLATION_FILE,
+        Stage::Enrollment => fw::origin::ENROLLMENT_FILE,
+        _ => return None,
+    };
+    let bytes = session.bytes_of(&controller.path(file))?;
+    let record = match fw::origin::ProjectRecord::read(bytes) {
+        Ok(record) => record,
+        Err(why) => return Some(format!("unreadable · {why}")),
+    };
+    let current = match session.bytes_of(&controller.path(revision::REVISION)) {
+        None => None,
+        Some(bytes) => match revision::Revision::parse(bytes).and_then(|r| r.bound()) {
+            Ok(bound) => Some(bound),
+            Err(why) => return Some(format!("stale · the board revision does not read: {why}")),
+        },
+    };
+    Some(match fw::origin::standing(&record, current.as_ref()) {
+        Ok(line) => format!("passed · {line}"),
+        Err(why) => format!("stale · {why}"),
+    })
+}
+
 /// The five results of the selected controller's firmware, each on its own line.
 fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Firmware results");
@@ -519,6 +557,9 @@ fn results(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 Ok(found) => found,
                 Err(why) => return Arc::from(why),
             };
+            if let Some(line) = device_evidence(&shared.session.borrow(), &controller, stage) {
+                return Arc::from(line);
+            }
             let now = sources_now(&shared.session.borrow(), &controller);
             let kept = firmware(w);
             let results = kept.results.borrow();

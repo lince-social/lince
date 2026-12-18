@@ -8,7 +8,7 @@
 //! admits a selection here once it is verified and self-tested, and withdraws it when it changes.
 //!
 //! **The Program builds the worker's profile from it** ([`profile`]) for each chain it runs:
-//! `cargo` provides `cargo.vendor` and `cargo.build`, `espflash` provides `espflash.save-image`.
+//! `cargo` provides `cargo.vendor`, `cargo.build` and `cargo.test`, `espflash` provides `espflash.save-image`.
 //! A tool not admitted leaves its capabilities unselected, and the chain is refused before any job
 //! with that reason (`lince_ailuros::project::c3::chain::plan`).
 
@@ -20,7 +20,7 @@ use lince_worker::tool::profile::Profile;
 
 /// Each tool the chain needs, and the capabilities it provides.
 pub(crate) const TOOLS: [(&str, &[&str]); 2] = [
-    ("cargo", &["cargo.vendor", "cargo.build"]),
+    ("cargo", &["cargo.vendor", "cargo.build", "cargo.test"]),
     ("espflash", &["espflash.save-image"]),
 ];
 
@@ -86,6 +86,103 @@ pub(crate) fn profile(
     Ok(profile)
 }
 
+/// Runs the C3 chain of the project folder `root` with `tools`, each step its own confined job
+/// started through `shim`'s `bounded-tool`, under the firmware build budget, until `cancel` is
+/// cancelled: `cargo.vendor`, then `cargo.build` offline and locked, then `espflash.save-image`,
+/// and the image adopted with its build record ([`lince_ailuros::project::c3::adopt_build`]).
+/// Karma's compile and the Ailuros project's `job.cargo-build` both build through here.
+pub(crate) fn chain(
+    root: &std::path::Path,
+    tools: &Profile,
+    shim: &std::path::Path,
+    cancel: &lince_worker::Cancel,
+) -> Result<
+    (
+        lince_ailuros::project::Artifact,
+        Vec<lince_ailuros::project::c3::chain::Ran>,
+    ),
+    String,
+> {
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = lince_worker::ContentDir::new(scratch.path().join("store"))
+        .map_err(|e| e.to_string())?;
+    let jobs = scratch.path().join("jobs");
+    std::fs::create_dir_all(&jobs).map_err(|e| e.to_string())?;
+    let limits = lince_worker::Limits::FIRMWARE_BUILD;
+    let budget = lince_worker::Budget::new(limits.memory, limits.cores);
+    lince_ailuros::project::c3::chain::build(
+        root,
+        lince_ailuros::project::c3::chain::Jobs {
+            tools,
+            shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel,
+            store: &mut store,
+        },
+    )
+}
+
+/// Builds the controller's portable half (`project`, its firmware files by their path inside its
+/// folder) for the Laboratory's RV32I subset with `tools`, one confined `cargo.build` job under
+/// the firmware build budget, until `cancel` is cancelled
+/// ([`lince_ailuros::project::c3::emulation::build`]).
+pub(crate) fn emulation(
+    project: &BTreeMap<String, Vec<u8>>,
+    tools: &Profile,
+    shim: &std::path::Path,
+    cancel: &lince_worker::Cancel,
+) -> Result<(Vec<u8>, lince_ailuros::project::c3::chain::Ran, String), String> {
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = lince_worker::ContentDir::new(scratch.path().join("store"))
+        .map_err(|e| e.to_string())?;
+    let jobs = scratch.path().join("jobs");
+    std::fs::create_dir_all(&jobs).map_err(|e| e.to_string())?;
+    let limits = lince_worker::Limits::FIRMWARE_BUILD;
+    let budget = lince_worker::Budget::new(limits.memory, limits.cores);
+    lince_ailuros::project::c3::emulation::build(
+        project,
+        lince_ailuros::project::c3::chain::Jobs {
+            tools,
+            shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel,
+            store: &mut store,
+        },
+    )
+}
+
+/// Runs the controller's own tests (`project`, its firmware files by their path inside its
+/// folder) on this host with `tools`, one confined `cargo.test` job under the firmware build
+/// budget, until `cancel` is cancelled ([`lince_ailuros::project::c3::host::run`]): each test by
+/// its full name and whether it passed.
+pub(crate) fn host_tests(
+    project: &BTreeMap<String, Vec<u8>>,
+    tools: &Profile,
+    shim: &std::path::Path,
+    cancel: &lince_worker::Cancel,
+) -> Result<(Vec<(String, bool)>, lince_ailuros::project::c3::chain::Ran), String> {
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = lince_worker::ContentDir::new(scratch.path().join("store"))
+        .map_err(|e| e.to_string())?;
+    let jobs = scratch.path().join("jobs");
+    std::fs::create_dir_all(&jobs).map_err(|e| e.to_string())?;
+    let limits = lince_worker::Limits::FIRMWARE_BUILD;
+    let budget = lince_worker::Budget::new(limits.memory, limits.cores);
+    lince_ailuros::project::c3::host::run(
+        project,
+        lince_ailuros::project::c3::chain::Jobs {
+            tools,
+            shim,
+            scratch: &jobs,
+            budget: &budget,
+            cancel,
+            store: &mut store,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,7 +202,7 @@ mod tests {
             }
         };
         let built = profile(resolve).unwrap();
-        for capability in ["cargo.vendor", "cargo.build"] {
+        for capability in ["cargo.vendor", "cargo.build", "cargo.test"] {
             let provider = built.provider(capability).unwrap();
             assert_eq!(provider.version.as_deref(), Some("1.93.0"));
             assert!(provider.reviewed, "{capability}");

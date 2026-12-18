@@ -11,9 +11,10 @@
 //! controller's supply net; a part with no model, a net the circuit does not hold or a signal
 //! with no net is refused by name before anything runs.
 //!
-//! **The program.** The controller's own image (`firmware/<folder>/build/head.elf`) when the
-//! project holds one, else the bench program; either is checked against the RV32I subset first,
-//! and a C3 RV32IMC build is refused with the instruction it cannot run.
+//! **The program.** The controller's own program built for the RV32I subset
+//! (`firmware/<folder>/build/emulation.elf`, `Build for emulation`) when the project holds one,
+//! else its target image (`build/head.elf`), else the bench program; each is checked against the
+//! RV32I subset first, and a C3 RV32IMC build is refused with the instruction it cannot run.
 //!
 //! **One timeline in the shared selection.** Each entry that names a net is a row of that net's
 //! sheet pin, and an entry with no net names the controller's placement: choosing a row selects
@@ -33,7 +34,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros::project::c3::{DEBUG_ELF, PinBindings};
+use lince_ailuros::project::c3::{DEBUG_ELF, PinBindings, emulation};
 use lince_ailuros::project::counter;
 use lince_ailuros::project::coupled::{Checkpoint, Coupled, Entry, What, Wiring};
 use lince_ailuros_project::ProjectId;
@@ -196,11 +197,18 @@ fn start(shared: &Shared, reference: &str, supply: &str) -> Result<(Run, String)
     let session = shared.session.borrow();
     let (_, _, pins) = target_and_pins(&session, &controller)?;
     let circuit = circuit(&session, &pins, reference.trim(), supply.trim())?;
+    // The controller's own program built for the Laboratory's RV32I subset (`Build for
+    // emulation`) first; then the target image, which a C3 RV32IMC build fails by instruction.
+    let emulated = controller.path(&format!("build/{}", emulation::ELF));
     let built = controller.path(&format!("build/{DEBUG_ELF}"));
-    let (image, bytes): (String, Vec<u8>) = match session.bytes_of(&built) {
-        Some(bytes) => (format!("the project's image {built}"), bytes.to_vec()),
-        None => (
-            format!("the bench program (no image is built at {built} yet)"),
+    let (image, bytes): (String, Vec<u8>) = match (
+        session.bytes_of(&emulated),
+        session.bytes_of(&built),
+    ) {
+        (Some(bytes), _) => (format!("the project's RV32I program {emulated}"), bytes.to_vec()),
+        (None, Some(bytes)) => (format!("the project's image {built}"), bytes.to_vec()),
+        (None, None) => (
+            format!("the bench program (no program is built at {emulated} yet)"),
             counter::ELF.to_vec(),
         ),
     };

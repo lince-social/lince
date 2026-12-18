@@ -53,6 +53,8 @@ pub enum Field {
     /// What a placement keeps of the units that stood there: earlier intervals and wear
     /// readings (stage 01).
     Service(SlotId),
+    /// A placement's local key, the name other editors bind its ports by (stage 02).
+    Key(SlotId),
 }
 
 impl Field {
@@ -75,6 +77,7 @@ impl Field {
             | Field::Installation(s)
             | Field::Harness(s)
             | Field::Service(s)
+            | Field::Key(s)
             | Field::Shape(s) => Some(*s),
             Field::Definition(_) | Field::Link | Field::Calibration => None,
         }
@@ -135,6 +138,9 @@ fn whole(slot: SlotId, placement: &super::Placement, out: &mut Vec<Field>) {
     if !placement.service.is_empty() {
         out.push(Field::Service(slot));
     }
+    if placement.key.is_some() {
+        out.push(Field::Key(slot));
+    }
 }
 
 /// The support an attached mount stands on: a placement it refers to.
@@ -178,6 +184,7 @@ impl DocOp {
             DocOp::Install { slot, .. } => out.push(Field::Installation(*slot)),
             DocOp::Harness { slot, .. } => out.push(Field::Harness(*slot)),
             DocOp::Service { slot, .. } => out.push(Field::Service(*slot)),
+            DocOp::Key { slot, .. } => out.push(Field::Key(*slot)),
         }
         tidy(out)
     }
@@ -285,6 +292,11 @@ impl DocOp {
             }
             DocOp::Harness { slot, .. } => {
                 out.extend([Field::Placed(*slot), Field::Harness(*slot)]);
+            }
+            // Uniqueness reads every other placement's key when the op applies; the fields
+            // named here are the placement's own.
+            DocOp::Key { slot, .. } => {
+                out.extend([Field::Placed(*slot), Field::Key(*slot)]);
             }
         }
         tidy(out)

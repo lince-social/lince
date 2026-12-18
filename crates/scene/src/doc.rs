@@ -341,6 +341,11 @@ pub struct Placement {
     /// What it keeps of the physical units that stood here before the current one: their ended
     /// intervals and the wear readings taken here (stage 01). Empty for a new placement.
     pub service: mount::Service,
+    /// Its local placement key (stage 02), `head-test`: the name other editors bind its ports
+    /// by (`assembly/bindings.json`). Unique in the document, and independent of the physical
+    /// unit fitted here, so fitting, moving or removing a unit never changes it ([`DocOp::Key`]).
+    /// `None`: no editor names it yet.
+    pub key: Option<Text>,
 }
 
 impl Placement {
@@ -365,6 +370,7 @@ impl Placement {
             installation: None,
             harness: None,
             service: mount::Service::default(),
+            key: None,
         }
     }
 
@@ -547,6 +553,32 @@ impl fmt::Display for DocError {
 }
 
 impl std::error::Error for DocError {}
+
+/// A placement key is plain text, and no other placement of `doc` holds it: refused as
+/// [`DocError::Exists`] naming the placement that does.
+fn check_key(doc: &Document, slot: SlotId, key: &str) -> Result<(), DocError> {
+    if !valid_text(key) {
+        return Err(DocError::Invalid(
+            "a placement key is non-empty plain text with no surrounding space",
+        ));
+    }
+    if let Some((other, _)) = doc
+        .placements
+        .iter()
+        .find(|(other, p)| **other != slot && p.key.as_deref() == Some(key))
+    {
+        return Err(DocError::Exists(other.pid()));
+    }
+    Ok(())
+}
+
+/// The placement whose local key is `key`, if one holds it.
+pub fn keyed(doc: &Document, key: &str) -> Option<SlotId> {
+    doc.placements
+        .iter()
+        .find(|(_, p)| p.key.as_deref() == Some(key))
+        .map(|(slot, _)| *slot)
+}
 
 fn valid_text(text: &str) -> bool {
     !text.is_empty()
@@ -740,6 +772,9 @@ fn check_placement(doc: &Document, slot: SlotId, placement: &Placement) -> Resul
     }
     if let Some(wall) = &placement.wall {
         check_wall(wall)?;
+    }
+    if let Some(key) = &placement.key {
+        check_key(doc, slot, key)?;
     }
     if placement.overrides.len() > MAX_OVERRIDES
         || placement
@@ -968,6 +1003,13 @@ pub enum DocOp {
         from: mount::Service,
         to: mount::Service,
     },
+    /// Gives placement `slot` its local key (`to`), renames it, or takes it away (`None`)
+    /// (stage 02). A key is plain text and names one placement of the document.
+    Key {
+        slot: SlotId,
+        from: Option<Text>,
+        to: Option<Text>,
+    },
 }
 
 impl DocOp {
@@ -991,6 +1033,7 @@ impl DocOp {
             | DocOp::Install { slot, .. }
             | DocOp::Harness { slot, .. }
             | DocOp::Service { slot, .. }
+            | DocOp::Key { slot, .. }
             | DocOp::Shape { slot, .. } => Some(*slot),
             DocOp::Define { .. }
             | DocOp::Undefine { .. }
@@ -1130,6 +1173,11 @@ impl DocOp {
                 to: from.clone(),
             },
             DocOp::Service { slot, from, to } => DocOp::Service {
+                slot: *slot,
+                from: to.clone(),
+                to: from.clone(),
+            },
+            DocOp::Key { slot, from, to } => DocOp::Key {
                 slot: *slot,
                 from: to.clone(),
                 to: from.clone(),
@@ -1639,6 +1687,28 @@ impl DocOp {
                     .ok_or(DocError::Missing(slot.pid()))?;
                 placement.service = to.clone();
                 Ok(DocOp::Service {
+                    slot: *slot,
+                    from: to.clone(),
+                    to: from.clone(),
+                })
+            }
+            DocOp::Key { slot, from, to } => {
+                let held = doc
+                    .placements
+                    .get(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                if held.key != *from {
+                    return Err(DocError::Changed(slot.pid()));
+                }
+                if let Some(key) = to {
+                    check_key(doc, *slot, key)?;
+                }
+                let placement = doc
+                    .placements
+                    .get_mut(slot)
+                    .ok_or(DocError::Missing(slot.pid()))?;
+                placement.key = to.clone();
+                Ok(DocOp::Key {
                     slot: *slot,
                     from: to.clone(),
                     to: from.clone(),

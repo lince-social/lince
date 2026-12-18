@@ -17,7 +17,8 @@
 //! | `definitions` | design revisions, by key ascending: `key`, `part` (the object it is a revision of), `name`, `kind`, `source` (always `null`), `requires`, `local_only`, `slots` |
 //! | `placements` | placements in this configuration, by slot ascending: `slot`, `definition`, `pose`, `parent`, `record`, `unit_metres`, `overrides`, `hidden`, `installation`, `earlier`, `wear`, `ratings`, and `mates` and `harness` when it holds them |
 //!
-//! A `kind` is `{"part": {}}`, `{"material": {"grade": text}}` or `{"unit": {"symbol": text}}`.
+//! A `kind` is `{"part": {}}`, `{"material": {"grade": text}}`, `{"unit": {"symbol": text}}` or
+//! `{"device": {"revision": integer from 1, "ports": [port]}}` (02).
 //! A slot is `{ "slot", "definition", "pose", "parent" }`; an override `{ "path": [slot ids],
 //! "pose" }`; `hidden` a list of slot paths. A **pose** is `{ "cell": [3 integers], "offset":
 //! [3 binary], "typed": [3 decimals or null], "rotation": [4 binary], "scale": binary }`, in metres
@@ -45,12 +46,21 @@
 //! the placement's `overrides`. No mesh travels here: a view derives what it draws from the
 //! parts' own sources.
 //!
+//! **Devices and placement keys (02).** A device's `ports` are its typed interface, by port id
+//! ascending: `{ "id", "name", "signal", "kind" }`, where `kind` is `{"signal": {"direction":
+//! "input" | "output"}}`, `{"terminal": {"domain": "electrical" | "thermal" | "rotation" |
+//! "translation" | "hydraulic"}}` or `{"stream": {"direction", "format"}}`. A port's stored
+//! direction is the one its kind carries, so it is not written twice. A placement's `key` is its
+//! local placement key (`"head-test"`), the name `assembly/bindings.json` binds its ports by; it
+//! is written only when the placement holds one, so a scene with no key and no device reads and
+//! writes byte for byte as it did before 02, and an absent `key` reads as none.
+//!
 //! **Precision is kept exactly.** A scene id is the 32 lowercase hex digits of
 //! `00000000-0000-0000-0000-000000000000`. A typed value is an exact decimal string (`"0.0250"`
 //! keeps its four digits); a binary value is the shortest decimal string that reads back to the
 //! same `f64`, so a pose survives the round trip bit for bit. Instants are integers.
 //!
-//! **What version 1 cannot carry is refused by name, never dropped**: a device or behavior-model
+//! **What version 1 cannot carry is refused by name, never dropped**: a behavior-model
 //! definition, a definition published by another document, behavior selections, mounts,
 //! supports, walls, relations, exact part histories and the canvas link. A
 //! save that would leave one behind writes nothing; an edit that would add one is refused before
@@ -64,8 +74,8 @@ use lince_scene::doc::mount::{
     RatingReading, Service, Tolerance, Wear,
 };
 use lince_scene::doc::{
-    Calibration, Decimal, Definition, DefinitionKind, Document, FrameUnit, Override, Placement,
-    Pose, Slot, SlotPath,
+    Calibration, Decimal, Definition, DefinitionKind, Direction, Document, FrameUnit, Interface,
+    Override, Placement, Port, PortKind, Pose, Slot, SlotPath, TerminalKind,
 };
 use lince_scene::ids::{DocumentId, ObjectId, OccurrenceId, PortId, RecordId, RevisionId, SlotId};
 use lince_scene::model::{Text, WorldPos};
@@ -207,12 +217,7 @@ fn definition_json(key: RevisionId, d: &Definition) -> Result<Value, Error> {
         DefinitionKind::Part => json!({ "part": {} }),
         DefinitionKind::Material { grade } => json!({ "material": { "grade": &**grade } }),
         DefinitionKind::Unit { symbol } => json!({ "unit": { "symbol": &**symbol } }),
-        DefinitionKind::Device { .. } => {
-            return Err(cannot(
-                &what,
-                "a device's typed interface has no version 1 encoding",
-            ));
-        }
+        DefinitionKind::Device { interface } => json!({ "device": interface_json(interface) }),
         DefinitionKind::Behavior(_) => {
             return Err(cannot(
                 &what,
@@ -248,6 +253,36 @@ fn definition_json(key: RevisionId, d: &Definition) -> Result<Value, Error> {
         "local_only": d.local_only,
         "slots": slots,
     }))
+}
+
+fn interface_json(interface: &Interface) -> Value {
+    let ports: Vec<Value> = interface
+        .ports
+        .iter()
+        .map(|port| {
+            let kind = match &port.kind {
+                PortKind::Signal(way) => json!({ "signal": { "direction": way_word(*way) } }),
+                PortKind::Terminal(domain) => json!({ "terminal": { "domain": domain.word() } }),
+                PortKind::Stream { direction, format } => json!({
+                    "stream": { "direction": way_word(*direction), "format": &**format }
+                }),
+            };
+            json!({
+                "id": port.id.to_string(),
+                "name": &*port.name,
+                "signal": &*port.signal,
+                "kind": kind,
+            })
+        })
+        .collect();
+    json!({ "revision": interface.revision, "ports": ports })
+}
+
+fn way_word(way: Direction) -> &'static str {
+    match way {
+        Direction::Input => "input",
+        Direction::Output => "output",
+    }
 }
 
 fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
@@ -323,6 +358,10 @@ fn placement_json(slot: SlotId, p: &Placement) -> Result<Value, Error> {
         }
         if let Some(harness) = &p.harness {
             o.insert("harness".to_owned(), harness_json(harness));
+        }
+        // Written only when held, so a scene with no key reads back byte for byte as before 02.
+        if let Some(key) = &p.key {
+            o.insert("key".to_owned(), Value::from(&**key));
         }
     }
     Ok(out)
@@ -510,9 +549,86 @@ fn read_kind(value: &Value, at: &str) -> Result<DefinitionKind, Error> {
                 symbol: text(field(body, "symbol")?, &format!("{body_at}.symbol"))?,
             })
         }
+        "device" => {
+            only(body, &body_at, &["revision", "ports"])?;
+            Ok(DefinitionKind::Device {
+                interface: read_interface(body, &body_at)?,
+            })
+        }
         other => Err(bad(
             at,
-            format!("is {other:?}, not a part, a material or a unit"),
+            format!("is {other:?}, not a part, a material, a unit or a device"),
+        )),
+    }
+}
+
+fn read_interface(body: &Map<String, Value>, at: &str) -> Result<Interface, Error> {
+    let revision_at = format!("{at}.revision");
+    let revision = field(body, "revision")?
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| bad(&revision_at, "is not an integer from 1".to_owned()))?;
+    let mut ports = Vec::new();
+    for (i, one) in list(field(body, "ports")?, &format!("{at}.ports"))?
+        .iter()
+        .enumerate()
+    {
+        let port_at = format!("{at}.ports[{i}]");
+        let o = object(one, &port_at)?;
+        only(o, &port_at, &["id", "name", "signal", "kind"])?;
+        let kind = read_port_kind(field(o, "kind")?, &format!("{port_at}.kind"))?;
+        ports.push(Port {
+            id: PortId(pid(field(o, "id")?, &format!("{port_at}.id"))?),
+            name: text(field(o, "name")?, &format!("{port_at}.name"))?,
+            direction: kind.direction(),
+            signal: text(field(o, "signal")?, &format!("{port_at}.signal"))?,
+            kind,
+        });
+    }
+    Ok(Interface { revision, ports })
+}
+
+fn read_port_kind(value: &Value, at: &str) -> Result<PortKind, Error> {
+    let o = object(value, at)?;
+    let Some((name, body)) = o.iter().next().filter(|_| o.len() == 1) else {
+        return Err(bad(at, "names exactly one port kind".to_owned()));
+    };
+    let body_at = format!("{at}.{name}");
+    let body = object(body, &body_at)?;
+    let way = |body: &Map<String, Value>| -> Result<Direction, Error> {
+        let way_at = format!("{body_at}.direction");
+        match field(body, "direction")?.as_str() {
+            Some("input") => Ok(Direction::Input),
+            Some("output") => Ok(Direction::Output),
+            _ => Err(bad(&way_at, "is not \"input\" or \"output\"".to_owned())),
+        }
+    };
+    match name.as_str() {
+        "signal" => {
+            only(body, &body_at, &["direction"])?;
+            Ok(PortKind::Signal(way(body)?))
+        }
+        "terminal" => {
+            only(body, &body_at, &["domain"])?;
+            let domain_at = format!("{body_at}.domain");
+            let word = field(body, "domain")?.as_str();
+            TerminalKind::ALL
+                .into_iter()
+                .find(|k| Some(k.word()) == word)
+                .map(PortKind::Terminal)
+                .ok_or_else(|| bad(&domain_at, "is not a terminal domain".to_owned()))
+        }
+        "stream" => {
+            only(body, &body_at, &["direction", "format"])?;
+            Ok(PortKind::Stream {
+                direction: way(body)?,
+                format: text(field(body, "format")?, &format!("{body_at}.format"))?,
+            })
+        }
+        other => Err(bad(
+            at,
+            format!("is {other:?}, not a signal, a terminal or a stream"),
         )),
     }
 }
@@ -537,6 +653,7 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
             "ratings",
             "mates",
             "harness",
+            "key",
         ],
     )?;
     let slot = SlotId(pid(field(o, "slot")?, &format!("{at}.slot"))?);
@@ -632,6 +749,10 @@ fn read_placement(value: &Value, at: &str) -> Result<(SlotId, Placement), Error>
     }
     if let Some(harness) = o.get("harness") {
         placement.harness = optional(harness, |v| read_harness(v, &format!("{at}.harness")))?;
+    }
+    // A placement written before 02 holds no key: absent reads as none.
+    if let Some(key) = o.get("key") {
+        placement.key = Some(text(key, &format!("{at}.key"))?);
     }
     Ok((slot, placement))
 }

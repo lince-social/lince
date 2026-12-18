@@ -44,6 +44,7 @@
 //! | 44     | install a serialized physical unit                      | 01        |
 //! | 45     | the harness a placement carries                         | 05        |
 //! | 46     | what a placement keeps of its units (`DocOp::Service`)  | 01        |
+//! | 47     | a placement's local key (`DocOp::Key`)                  | 02        |
 //! | 50     | relate: a placement's joints and mates                  | 034       |
 //! | 51     | shape: a placement's exact part history                 | 062       |
 //!
@@ -67,6 +68,7 @@
 //! | 9   | the unit installed (`mount::Installation`) | 01    | 22          |
 //! | 10  | the harness carried (`mount::Harness`)     | 05    | 23          |
 //! | 11  | earlier intervals, wear (`mount::Service`) | 01    | 24          |
+//! | 12  | the local placement key (`Text`)           | 02    | 25          |
 //!
 //! Stage 01's installation (bit 9, op 44) writes its pose calibration as an optional pose. Its
 //! earlier layout, a calibration revision id, was written only on this unmerged branch and is
@@ -76,7 +78,7 @@
 //! decimals, 5 Records (005b); 6 cells, 7 rotations, 8 scales, 9 frame parents, 10 overrides
 //! (005c); then one column per optional field, as in the table above, written only by a leaf one
 //! of whose placements holds that field. Columns 14 and 16 are free; a new optional field takes
-//! the next free column from 25. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
+//! the next free column from 26. **Definition leaf columns**: 1 keys, 2 parts, 3 names, 4 kinds,
 //! 5 sources, 6 requirements, 7 local only (005b); 8 slots (005c).
 //!
 //! **Definition kinds** ([`DefinitionKind`]); a new kind takes the next free tag from 7:
@@ -826,6 +828,7 @@ fn placement_v2(r: &mut Reader<'_>) -> Decoded<Placement> {
         installation: None,
         harness: None,
         service: Service::default(),
+        key: None,
     })
 }
 
@@ -1044,6 +1047,9 @@ const WITH_INSTALLATION: u64 = 1 << 9;
 const WITH_HARNESS: u64 = 1 << 10;
 /// Bit 11: the earlier intervals and wear readings the placement keeps (stage 01).
 const WITH_SERVICE: u64 = 1 << 11;
+/// Bit 12: the placement's local key, which other editors bind its ports by (stage 02). A
+/// placement written before it holds none, so an older record reads as `key: None`.
+const WITH_KEY: u64 = 1 << 12;
 /// The bits this version reads.
 const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_UNIT
@@ -1056,7 +1062,8 @@ const KNOWN_FIELDS: u64 = WITH_BEHAVIORS
     | WITH_MATES
     | WITH_INSTALLATION
     | WITH_HARNESS
-    | WITH_SERVICE;
+    | WITH_SERVICE
+    | WITH_KEY;
 
 /// The optional fields `p` holds, as flag bits: none for a placement stage 005c could write.
 fn placement_fields(p: &Placement) -> u64 {
@@ -1096,6 +1103,9 @@ fn placement_fields(p: &Placement) -> u64 {
     }
     if !p.service.is_empty() {
         flags |= WITH_SERVICE;
+    }
+    if p.key.is_some() {
+        flags |= WITH_KEY;
     }
     flags
 }
@@ -1142,6 +1152,9 @@ impl Codec for Placement {
         }
         if flags & WITH_SERVICE != 0 {
             self.service.put(w);
+        }
+        if let Some(key) = &self.key {
+            w.text(key);
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -1201,6 +1214,9 @@ impl Codec for Placement {
             if placement.service.is_empty() {
                 return Err(bad("empty placement field", 11));
             }
+        }
+        if flags & WITH_KEY != 0 {
+            placement.key = Some(r.text()?);
         }
         Ok(placement)
     }
@@ -1908,6 +1924,12 @@ impl Codec for DocOp {
                 from.put(w);
                 to.put(w);
             }
+            DocOp::Key { slot, from, to } => {
+                w.u8(47);
+                slot.put(w);
+                w.put(from);
+                w.put(to);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -2064,6 +2086,11 @@ impl Codec for DocOp {
                 from: r.get()?,
                 to: r.get()?,
             },
+            47 => DocOp::Key {
+                slot: r.get()?,
+                from: r.get()?,
+                to: r.get()?,
+            },
             tag => return Err(bad("model op", tag)),
         })
     }
@@ -2153,6 +2180,10 @@ impl Codec for Field {
                 w.u8(23);
                 slot.put(w);
             }
+            Field::Key(slot) => {
+                w.u8(24);
+                slot.put(w);
+            }
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
@@ -2177,6 +2208,7 @@ impl Codec for Field {
             21 => Field::Shape(r.get()?),
             22 => Field::Harness(r.get()?),
             23 => Field::Service(r.get()?),
+            24 => Field::Key(r.get()?),
             tag => return Err(bad("field", tag)),
         })
     }

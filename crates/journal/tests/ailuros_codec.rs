@@ -520,12 +520,12 @@ fn a_placement_record_carries_the_new_fields() {
     let mut bytes = Vec::new();
     let mut w = Writer { buf: &mut bytes };
     put_placement_v2(&mut w, &base);
-    w.var(1 << 12);
+    w.var(1 << 13);
     assert_eq!(
         decode::<Placement>(&bytes),
         Err(DecodeError::Tag {
             what: "placement field",
-            tag: 12
+            tag: 13
         })
     );
     let mut bytes = Vec::new();
@@ -622,10 +622,10 @@ fn every_new_op_reads_back_and_its_inverse_is_exact() {
     }
     // A field tag this version does not know is refused.
     assert_eq!(
-        decode::<Field>(&[24]),
+        decode::<Field>(&[25]),
         Err(DecodeError::Tag {
             what: "field",
-            tag: 24
+            tag: 25
         })
     );
 }
@@ -750,4 +750,65 @@ fn a_required_parameter_survives_the_round_trip() {
         }),
     };
     assert_eq!(decode::<DocOp>(&encode(&selection)), Ok(selection));
+}
+
+/// Stage 02's placement key: flag bit 12 after bit 11's service, op tag 47 and field tag 24. A
+/// placement written before it carries no bit 12 and reads back with no key.
+#[test]
+fn a_placement_key_takes_bit_12_op_47_and_field_24() {
+    let base = plain();
+    let keyed = Placement {
+        key: Some(text("head-test")),
+        ..base.clone()
+    };
+    let mut expected = Vec::new();
+    let mut w = Writer { buf: &mut expected };
+    put_placement_v2(&mut w, &keyed);
+    w.var(1 << 12);
+    w.text("head-test");
+    assert_eq!(encode(&keyed), expected);
+    assert_eq!(decode::<Placement>(&expected), Ok(keyed.clone()));
+
+    // With service (bit 11) too, the key comes after it.
+    let both = Placement {
+        service: service(),
+        ..keyed.clone()
+    };
+    let mut expected = Vec::new();
+    let mut w = Writer { buf: &mut expected };
+    put_placement_v2(&mut w, &both);
+    w.var((1 << 11) | (1 << 12));
+    both.service.put(&mut w);
+    w.text("head-test");
+    assert_eq!(encode(&both), expected);
+    assert_eq!(decode::<Placement>(&expected), Ok(both));
+
+    // An older placement, with no key, keeps stage 005c's bytes and reads back with none.
+    let old = encode(&base);
+    assert_eq!(decode::<Placement>(&old).map(|p| p.key), Ok(None));
+
+    let slot = SlotId::generate();
+    for op in [
+        DocOp::Key {
+            slot,
+            from: None,
+            to: Some(text("head-test")),
+        },
+        DocOp::Key {
+            slot,
+            from: Some(text("head-test")),
+            to: Some(text("pod-2")),
+        },
+    ] {
+        let bytes = encode(&op);
+        assert_eq!(bytes[0], 47);
+        assert_eq!(decode::<DocOp>(&bytes), Ok(op.clone()));
+        let inverse = op.inverse();
+        assert_eq!(decode::<DocOp>(&encode(&inverse)), Ok(inverse.clone()));
+        assert_eq!(inverse.inverse(), op);
+        assert_eq!(op.writes(), vec![Field::Key(slot)]);
+    }
+    let bytes = encode(&Field::Key(slot));
+    assert_eq!(bytes[0], 24);
+    assert_eq!(decode::<Field>(&bytes), Ok(Field::Key(slot)));
 }

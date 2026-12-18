@@ -688,32 +688,7 @@ pub fn writer(
     if changes.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let single = staged.get(ONE_PATH).filter(|one| {
-        serde_json::from_slice::<serde_json::Value>(&one.bytes)
-            .ok()
-            .and_then(|value| value.get("schema").cloned())
-            == Some(serde_json::Value::from(SCHEMA))
-    });
-    let mut files: Vec<(&str, &[u8])> = Vec::new();
-    if let Some(one) = single {
-        files.push((ONE_PATH, one.bytes.as_slice()));
-    }
-    files.extend(
-        staged
-            .iter()
-            .filter(|(path, _)| path.starts_with(DIR_PATH))
-            .map(|(path, one)| (path.as_str(), one.bytes.as_slice())),
-    );
-    // Every record, and the file each one lives in.
-    let mut set = Bindings::new();
-    let mut held: BTreeMap<(String, String), String> = BTreeMap::new();
-    for (path, bytes) in files {
-        let binding = Binding::read(bytes)
-            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
-        held.insert(binding.key(), path.to_owned());
-        set.insert(binding)
-            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
-    }
+    let (mut set, mut held) = project_records(staged)?;
     let mut touched: BTreeSet<(String, String)> = BTreeSet::new();
     for change in changes {
         set.apply(change)?;
@@ -755,6 +730,46 @@ pub fn writer(
         }
     }
     Ok(out)
+}
+
+/// Every binding record a project holds, from both forms together: the single-contact
+/// `assembly/bindings.json` and every file under `assembly/bindings/`. A pair held twice, in any
+/// two files, is refused rather than merged; a seed file with no record counts as none.
+pub fn of_project(staged: &BTreeMap<String, crate::session::Staged>) -> Result<Bindings, Error> {
+    project_records(staged).map(|(set, _)| set)
+}
+
+/// [`of_project`], with the file each record was read from.
+fn project_records(
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<(Bindings, BTreeMap<(String, String), String>), Error> {
+    let single = staged.get(ONE_PATH).filter(|one| {
+        serde_json::from_slice::<serde_json::Value>(&one.bytes)
+            .ok()
+            .and_then(|value| value.get("schema").cloned())
+            == Some(serde_json::Value::from(SCHEMA))
+    });
+    let mut files: Vec<(&str, &[u8])> = Vec::new();
+    if let Some(one) = single {
+        files.push((ONE_PATH, one.bytes.as_slice()));
+    }
+    files.extend(
+        staged
+            .iter()
+            .filter(|(path, _)| path.starts_with(DIR_PATH))
+            .map(|(path, one)| (path.as_str(), one.bytes.as_slice())),
+    );
+    // Every record, and the file each one lives in.
+    let mut set = Bindings::new();
+    let mut held: BTreeMap<(String, String), String> = BTreeMap::new();
+    for (path, bytes) in files {
+        let binding = Binding::read(bytes)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+        held.insert(binding.key(), path.to_owned());
+        set.insert(binding)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+    }
+    Ok((set, held))
 }
 
 /// The file a new record gets under `assembly/bindings/`: `<occurrence>.<port>.json`, with every

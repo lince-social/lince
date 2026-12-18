@@ -18,6 +18,7 @@
 //! | [`connectors`] | `assembly/connectors.json`: connectors, matings and replacement trials (02) |
 //! | [`coupled`] | The graph compiler over `lince_kernel::ports` (17) |
 //! | [`dependencies`] | The Openness review: keyed by item, adoption and release gating |
+//! | [`endpoints`] | Bound occurrence ports as `lince_kernel::ports` endpoints, with their sheet pin, socket and pads (02) |
 //! | [`fidelity`] | `ailuros.fidelity/1` policy resolution |
 //! | [`firmware_records`] | `firmware/<folder>/installation.json` and `enrollment.json`: records that never enable anything (14) |
 //! | [`fmi`] | The optional FMI 3 provider: a second opinion, never a requirement |
@@ -57,6 +58,7 @@ pub mod check;
 pub mod connectors;
 pub mod coupled;
 pub mod dependencies;
+pub mod endpoints;
 pub mod error;
 pub mod fidelity;
 pub mod firmware_records;

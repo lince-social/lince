@@ -1151,6 +1151,8 @@ impl Desk {
                     // Nor any history: the units that stood at the source, and their wear,
                     // belong to it.
                     service: lince_scene::doc::mount::Service::default(),
+                    // A key names one placement: the copy is named by its own editor, if ever.
+                    key: None,
                 };
                 let edit = Edit {
                     request,

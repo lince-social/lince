@@ -511,6 +511,8 @@ impl Kinds {
             // Which physical unit is fitted is evidence about real hardware, of its own kind; so
             // is the history of the units that stood there and their wear.
             Field::Installation(_) | Field::Service(_) => Kinds::INSTALLATION,
+            // A placement's local key (stage 02) names it for other editors, as its Record does.
+            Field::Key(_) => Kinds::RECORD,
         }
     }
 }
@@ -577,6 +579,7 @@ impl Grant {
 fn strip(placement: &mut Placement, read: Kinds) {
     if !read.has(Kinds::RECORD) {
         placement.record = None;
+        placement.key = None;
     }
     if !read.has(Kinds::OVERRIDE) {
         placement.overrides.clear();
@@ -651,6 +654,9 @@ pub fn project_op(op: &DocOp, read: Kinds) -> Option<DocOp> {
         // Fitting a physical unit, and keeping the history of the units that stood there
         // (stage 01): sent only where installations are read.
         DocOp::Install { .. } | DocOp::Service { .. } => readable(Kinds::INSTALLATION),
+        // Naming a placement (stage 02): sent where Record bindings are, the other name other
+        // editors bind it by.
+        DocOp::Key { .. } => readable(Kinds::RECORD),
     }
 }
 

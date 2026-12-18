@@ -725,6 +725,51 @@ impl Review {
                 });
             }
         }
+        // Acceptance is withheld when the last way to perform an operation is gone (Openness,
+        // "Withhold acceptance if the last way to verify, fabricate or repair the design
+        // disappears"). A way is an item serving the operation that can still be obtained,
+        // travels inside the package, or whose current decision cites an independent procedure
+        // that passed. Each item responsible is named beside the operation.
+        let mut ways: BTreeMap<&str, Vec<(&Key, &Entry, bool)>> = BTreeMap::new();
+        for (key, entry) in &self.entries {
+            if key.which != Use::Run {
+                continue;
+            }
+            let current = self.recorded_at.get(&key.item) == Some(&key.at);
+            let proven = self.decisions.get(&key.item).is_some_and(|decision| {
+                current && decision.accepted && !decision.evidence.is_empty()
+            });
+            ways.entry(key.operation.as_str()).or_default().push((
+                key,
+                entry,
+                entry.obtainable || entry.included || proven,
+            ));
+        }
+        for (operation, serving) in ways {
+            if serving.iter().any(|(_, _, way)| *way) {
+                continue;
+            }
+            for (key, entry, _) in serving {
+                if blocked
+                    .iter()
+                    .any(|one| one.item == key.item && one.operation == operation)
+                {
+                    continue;
+                }
+                blocked.push(Blocked {
+                    item: key.item.clone(),
+                    operation: operation.to_owned(),
+                    reason: format!(
+                        "the last way to {operation} is gone: {} can no longer be obtained, does \
+                         not travel with the project, and no independent procedure has passed \
+                         without it",
+                        key.item
+                    ),
+                    terms: entry.license.clone(),
+                    replacement: entry.alternative.clone(),
+                });
+            }
+        }
         finish(blocked)
     }
 

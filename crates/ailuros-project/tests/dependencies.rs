@@ -826,3 +826,109 @@ fn the_published_study_keeps_its_two_tool_entries_as_incomplete_inventories() {
         "the example entries are kept as they arrived"
     );
 }
+
+/// Openness line 88: from Custom onward every required operation keeps a way to be performed.
+/// Two CAM tools can fabricate the board; the vendor's can no longer be obtained and its bytes
+/// never travelled. While the open one remains, the design adopts. Once the open one is removed,
+/// the last way to fabricate the board is gone: the save keeps the draft but withholds adoption,
+/// naming the operation and the vendor tool responsible, and the revision adopted before opens
+/// with its decisions intact. A replacement procedure that passed restores a way.
+#[test]
+fn acceptance_is_withheld_when_the_last_way_to_fabricate_disappears() {
+    use lince_ailuros_package::Limits;
+    use lince_ailuros_package::read::Archive;
+    use lince_ailuros_package::write::Expectation;
+    use lince_ailuros_project::dependencies::Change;
+    use lince_ailuros_project::session::{Edit, SaveOutcome, Seed, Session};
+
+    fn change(session: &mut Session, change: Change) {
+        let preview = session
+            .preview(&Edit::Dependency(change))
+            .expect("the change previews");
+        session.apply(preview).expect("the change applies");
+    }
+    let operation = "fabricate the board";
+    let mut vendor = item("shop-cam", "proprietary", "prohibited", &[operation]);
+    vendor.source = "unavailable".to_owned();
+    vendor.included = false;
+    vendor.alternative = Some("open CAM rerun of the same revision".to_owned());
+    let open = item("open-cam", "GPL-3.0-or-later", "permitted", &[operation]);
+
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    for declared in [vendor.clone(), open] {
+        let id = declared.id.clone();
+        change(&mut session, Change::Add(Box::new(declared)));
+        change(
+            &mut session,
+            Change::Record(Box::new(Decision::accept(&id, "builder"))),
+        );
+    }
+
+    // The open tool is still a way: the design adopts.
+    let first = scratch.path().join("Head.ailuros");
+    let adopted = match session
+        .save_revision(&first, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("a design with a way to fabricate adopts, got {other:?}"),
+    };
+
+    // The open tool is removed: the vendor tool was the last way, and it is gone.
+    change(
+        &mut session,
+        Change::Remove {
+            item: "open-cam".to_owned(),
+        },
+    );
+    let second = scratch.path().join("Head-2.ailuros");
+    let blocked = match session
+        .save_revision(&second, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Blocked { receipt, blocked } => {
+            assert!(receipt.is_some(), "the draft is kept");
+            blocked
+        }
+        other => panic!("losing the last way must withhold adoption, got {other:?}"),
+    };
+    let one = blocked
+        .iter()
+        .find(|one| one.operation == operation)
+        .expect("the blocked operation is named");
+    assert_eq!(one.item, "shop-cam", "with the dependency responsible");
+    assert!(
+        one.reason.contains("the last way to fabricate the board is gone"),
+        "{}",
+        one.reason
+    );
+    assert_eq!(
+        one.replacement.as_deref(),
+        Some("open CAM rerun of the same revision")
+    );
+    assert_eq!(session.base(), Some(&adopted), "the earlier adoption stands");
+
+    // The revision adopted before is intact, with both decisions.
+    let mut archive = Archive::open_path(&first).expect("the earlier revision opens");
+    let (earlier, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert!(earlier.review().decision("open-cam").is_some());
+    assert!(earlier.review().decision("shop-cam").is_some());
+    earlier
+        .review()
+        .adoptable(Phase::Custom)
+        .expect("the earlier revision still has its way");
+
+    // A replacement procedure that passed is a way again.
+    let project = ProjectId("Head".to_owned());
+    let mut review = Review::from_inventory(&Inventory::new(vec![vendor]));
+    review
+        .record(Decision {
+            evidence: vec![evidence(&project, "open-cam-rerun")],
+            ..Decision::accept("shop-cam", "builder")
+        })
+        .expect("the replacement is recorded");
+    review
+        .adoptable(Phase::Custom)
+        .expect("a passing replacement restores the way");
+}

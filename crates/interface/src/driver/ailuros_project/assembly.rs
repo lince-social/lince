@@ -40,8 +40,8 @@
 //! the assembly definition; everything else is derived from it. `Make subassembly` makes the
 //! `Subassembly occurrences` one rigid design `subassembly:<Subassembly name>` without moving
 //! them ([`model::make_subassembly`]); `Add occurrence` places it again, and one nests inside
-//! another. `Pick as` takes a face, an axis (the picked face's nearest edge) or a frame (the
-//! occurrence's origin), so a `fixed`, `hinge` (revolute) or `sliding` (prismatic) mate joins
+//! another. `Pick as` takes a face, an axis (the picked face's nearest edge, or over a board's
+//! drilled hole that hole's axis) or a frame (the occurrence's origin), so a `fixed`, `hinge` (revolute) or `sliding` (prismatic) mate joins
 //! faces, edges or origins. `Freedoms` says what the mates leave each occurrence and the Kutzbach
 //! count; a loop that does not close is refused naming every mate around it. `Solved poses` are
 //! where the definition places each occurrence, every joint at zero, and `Export assembly STEP`
@@ -960,7 +960,10 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                             scene.boxes.clone()
                         };
                         let (from, dir) = camera.ray(p.at);
-                        match model::pick(&shown, from, dir, mode) {
+                        // An axis over a board's drilled hole is that hole's axis.
+                        let picked = model::pick(&shown, from, dir, mode)
+                            .map(|pick| model::bored(pick, &scene.designs));
+                        match picked {
                             Some(pick) => {
                                 let said = {
                                     let mut s = st.borrow_mut();

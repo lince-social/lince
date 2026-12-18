@@ -11,7 +11,9 @@
 //!
 //! **Geometry is read each time, from the source.** The bench envelope is the workbench's own
 //! board and part bodies ([`super::super::bench::assembly::assembly_of`]); a part is its feature
-//! history's closed-form extent; a board is its `Edge.Cuts` outline and its placements' pads.
+//! history's closed-form extent; a board is the accepted frame 11 reads once for 05, 12 and 19
+//! ([`lince_ecad::kicad::frame::frame`]): boxed over its outline, each drilled hole an axis to
+//! pick, and a body over each placement's pads, turned and faced as the placement is.
 //! Every dimension no source states is listed in [`Design::assumed`].
 //!
 //! **Removal is solved, not sampled.** [`removal`] carries each block of the moving occurrence
@@ -25,6 +27,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lince_ailuros_project::session::Session;
 use lince_ecad::kicad::Side;
 use lince_ecad::kicad::board::BoardFile;
+use lince_ecad::kicad::footprint::{DrillHole, PadKind};
+use lince_ecad::kicad::frame as board_frame;
 use lince_scene::doc::mount::{Attachment, Frame, Limits, Mate, MateKind, Tolerance};
 use lince_scene::doc::solve::{self, MateKey};
 use lince_scene::doc::{
@@ -93,11 +97,40 @@ impl Block {
     }
 }
 
+/// A hole drilled through a board, in the occurrence's own frame: an axis a mate may take.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Bore {
+    /// `J1.2`, `H1 hole`, `via <uuid>`, as the board frame names it.
+    pub(crate) name: String,
+    /// Its centre in the board's plane, millimetres.
+    pub(crate) at: [f64; 2],
+    /// A round hole's diameter, or a slot's width and length.
+    pub(crate) diameter_mm: f64,
+    pub(crate) slot_mm: Option<[f64; 2]>,
+    pub(crate) plated: bool,
+}
+
+impl Bore {
+    fn size(&self) -> String {
+        match self.slot_mm {
+            None => format!("Ø{} mm", mm(self.diameter_mm)),
+            Some([a, b]) => format!("slot {} × {} mm", mm(a), mm(b)),
+        }
+    }
+    /// Whether a point of the board's plane lies in it: within a round hole, or within the
+    /// circle a slot's width draws about its centre.
+    fn holds(&self, p: [f64; 2]) -> bool {
+        (p[0] - self.at[0]).hypot(p[1] - self.at[1]) <= self.diameter_mm / 2.0
+    }
+}
+
 /// What a design is made of in the assembly.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Design {
     pub(crate) key: String,
     pub(crate) blocks: Vec<Block>,
+    /// The holes through its first block, when it is a board; none for any other design.
+    pub(crate) holes: Vec<Bore>,
     /// Every dimension of it that no source states.
     pub(crate) assumed: Vec<String>,
 }
@@ -203,6 +236,7 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
     Ok(Design {
         key: BENCH.to_owned(),
         blocks,
+        holes: Vec::new(),
         assumed,
     })
 }
@@ -245,24 +279,28 @@ pub(crate) fn part_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     Ok(Design {
         key: key.to_owned(),
         blocks: vec![Block::upright("body", centre, half, 0.0)],
+        holes: Vec::new(),
         assumed,
     })
 }
 
-/// A board: its outline over its `Edge.Cuts` points and a body over each placement's pads, in
-/// the board's assembly frame: x right, y up the page (the file's y turned), z out of the top
-/// face.
+/// A board, from the accepted frame 11 reads once for the assembly, power and manufacturing
+/// ([`board_frame::frame`]), in the board's assembly frame: x right, y up the page (the file's y
+/// turned), z out of the top face.
+///
+/// - **Shape.** One block over the accepted outline, arcs and circles included; a board whose
+///   `Edge.Cuts` does not close is refused as 11 refuses it. Cutouts are listed, not subtracted.
+/// - **Holes.** Each hole on the board is a [`Bore`] a pick may take as its axis.
+/// - **Placements.** A body over each placement's pads, turned by the placement's angle and on
+///   its face; unplated holes are no pads, so a mounting hole has no body.
 pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
     let name = key.strip_prefix(ELECTRONICS).unwrap_or(key);
     let board = BoardFile::parse(name, bytes).map_err(|e| format!("{key} does not read: {e}"))?;
+    let frame = board_frame::frame(&board).map_err(|e| format!("{key} has no accepted outline: {e}"))?;
     let at = |p: [i64; 2]| [p[0] as f64 / 1e6, -(p[1] as f64) / 1e6];
-    let outline: Vec<[f64; 2]> = board
-        .edge_cuts()
-        .iter()
-        .flat_map(|g| g.points.iter().copied().map(at))
-        .collect();
+    let outline: Vec<[f64; 2]> = frame.outline.points.iter().copied().map(at).collect();
     let Some((lo, hi)) = extent(&outline) else {
-        return Err(format!("{key} has no outline on Edge.Cuts"));
+        return Err(format!("{key}'s outline encloses no area"));
     };
     let mut blocks = vec![Block::upright(
         "board",
@@ -271,37 +309,88 @@ pub(crate) fn board_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
         0.0,
     )];
     let mut assumed = vec![format!(
-        "board: {BOARD_MM} mm thick; its outline is boxed over its Edge.Cuts points"
+        "board: {BOARD_MM} mm thick; boxed over its accepted outline"
     )];
+    if !frame.cutouts.is_empty() {
+        assumed.push(format!(
+            "board: its {} cutout(s) are inside the box, not subtracted from it",
+            frame.cutouts.len()
+        ));
+    }
+    let mut holes = Vec::new();
+    for hole in &frame.holes {
+        if !frame.on_board(hole.at) {
+            assumed.push(format!(
+                "board: {} lies off the board or in a cutout, so it is no axis",
+                hole.name
+            ));
+            continue;
+        }
+        let (diameter_mm, slot_mm) = match hole.hole {
+            DrillHole::Circle(d) => (d as f64 / 1e6, None),
+            DrillHole::Oval([a, b]) => {
+                let (a, b) = (a as f64 / 1e6, b as f64 / 1e6);
+                (a.min(b), Some([a, b]))
+            }
+        };
+        holes.push(Bore {
+            name: hole.name.clone(),
+            at: at(hole.at),
+            diameter_mm,
+            slot_mm,
+            plated: hole.plated,
+        });
+    }
     for placement in board.placements() {
+        // The frame's seat gives the placement's face and angle, as 12 and 19 read them.
+        let Some(seat) = frame.seats.iter().find(|s| s.uuid == placement.uuid) else {
+            continue;
+        };
+        let anchor = at(seat.at);
+        // The file turns counter-clockwise as drawn, which y turned up keeps counter-clockwise.
+        let yaw = f64::from(seat.rotation_mdeg) / 1000.0 * std::f64::consts::PI / 180.0;
+        let (sin, cos) = yaw.sin_cos();
+        // Each pad in the placement's own turned frame, so the body is turned with it. An
+        // unplated hole is mechanical, no part's pad: a mounting hole has no body over it.
         let mut corners = Vec::new();
-        for pad in &placement.footprint.pads {
+        for pad in placement
+            .footprint
+            .pads
+            .iter()
+            .filter(|pad| pad.kind != PadKind::NpThruHole)
+        {
             let c = at(placement.pad_at(pad));
+            let d = [c[0] - anchor[0], c[1] - anchor[1]];
+            let local = [cos * d[0] + sin * d[1], -sin * d[0] + cos * d[1]];
             let r = pad.size[0].max(pad.size[1]) as f64 / 2e6;
-            corners.push([c[0] - r, c[1] - r]);
-            corners.push([c[0] + r, c[1] + r]);
+            corners.push([local[0] - r, local[1] - r]);
+            corners.push([local[0] + r, local[1] + r]);
         }
         let Some((lo, hi)) = extent(&corners) else {
             continue;
         };
-        let label = placement
-            .reference()
-            .map_or_else(|| placement.uuid.clone(), str::to_owned);
-        let z = match placement.side {
+        let label = seat.reference.clone().unwrap_or_else(|| seat.uuid.clone());
+        let z = match seat.side {
             Side::Back => -BOARD_MM - BODY_MM / 2.0,
             Side::Front => BODY_MM / 2.0,
         };
+        let middle = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
         blocks.push(Block::upright(
             &label,
-            [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, z],
+            [
+                anchor[0] + cos * middle[0] - sin * middle[1],
+                anchor[1] + sin * middle[0] + cos * middle[1],
+                z,
+            ],
             [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0, BODY_MM / 2.0],
-            0.0,
+            yaw,
         ));
         assumed.push(format!("{label}: {BODY_MM} mm high, sized over its pads"));
     }
     Ok(Design {
         key: key.to_owned(),
         blocks,
+        holes,
         assumed,
     })
 }
@@ -458,9 +547,11 @@ pub(crate) fn subassembly_design(
             }
         }
     }
+    // A board's holes stay its own: a subassembly's axes are its occurrences' edges and frames.
     Ok(Design {
         key: key.to_owned(),
         blocks,
+        holes: Vec::new(),
         assumed,
     })
 }
@@ -845,7 +936,8 @@ impl PickMode {
 }
 
 /// What a pick is: a face; the edge of that face running along block axis `along`, on the
-/// `positive` or negative side of block axis `side`; or the occurrence's own frame.
+/// `positive` or negative side of block axis `side`; the occurrence's own frame; or, as an axis
+/// picked on a board's face over a drilled hole, that hole's axis ([`Pick::bore`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PickKind {
     Face,
@@ -855,6 +947,7 @@ pub(crate) enum PickKind {
         positive: bool,
     },
     Frame,
+    Bore,
 }
 
 /// A face picked in the view: the occurrence, the block, the face, where the ray met it and what
@@ -869,6 +962,10 @@ pub(crate) struct Pick {
     pub(crate) face: Face,
     pub(crate) point_mm: V3,
     pub(crate) kind: PickKind,
+    /// Where the ray met the block, in the block's own frame from its centre, millimetres.
+    pub(crate) local_mm: V3,
+    /// The hole taken, when `kind` is [`PickKind::Bore`].
+    pub(crate) bore: Option<Bore>,
 }
 
 fn axis_word(k: usize) -> &'static str {
@@ -892,6 +989,17 @@ impl Pick {
                 axis_word(side)
             ),
             PickKind::Frame => "origin frame".to_owned(),
+            PickKind::Bore => match &self.bore {
+                Some(b) => format!(
+                    "{} hole {} {}{} axis on the {} face",
+                    self.block_name,
+                    b.name,
+                    b.size(),
+                    if b.plated { " plated" } else { "" },
+                    self.face.word()
+                ),
+                None => format!("{} {} hole axis", self.block_name, self.face.word()),
+            },
         };
         format!(
             "occurrence {} ({}) {what} at ({}, {}, {}) mm",
@@ -976,8 +1084,30 @@ pub(crate) fn face_frame(pick: &Pick, block: &Block, outward: bool) -> Frame {
 /// other, so the two faces close face to face about the hinge. A frame is the occurrence's own
 /// origin and axes.
 pub(crate) fn pick_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
+    match (pick.kind, &pick.bore) {
+        (PickKind::Bore, Some(bore)) => bore_frame(pick, bore, block),
+        _ => edge_or_face_frame(pick, block, first),
+    }
+}
+
+/// A hole's axis as a mate's frame, in the occurrence's own frame (metres): at the hole's centre
+/// on the picked face, its z axis the block's z (the board's normal, the same for both sides, so
+/// two holes or a hole and an edge line up along it) and its x axis the block's x.
+fn bore_frame(pick: &Pick, bore: &Bore, block: &Block) -> Frame {
+    let axes = block.axes();
+    let face_z = block.centre[2] + pick.face.sign() * block.half[2];
+    Frame {
+        name: Text::from(
+            format!("{} hole {} axis", pick.block_name, bore.name).as_str(),
+        ),
+        pose: Pose::at([bore.at[0], bore.at[1], face_z].map(|v| Coordinate::binary(v / 1e3)))
+            .turned_to(rotation_of(axes[0], axes[1], axes[2])),
+    }
+}
+
+fn edge_or_face_frame(pick: &Pick, block: &Block, first: bool) -> Frame {
     match pick.kind {
-        PickKind::Face => face_frame(pick, block, first),
+        PickKind::Face | PickKind::Bore => face_frame(pick, block, first),
         PickKind::Axis {
             along,
             side,
@@ -1645,6 +1775,7 @@ pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Opt
             }
         }
     };
+    let local_mm = [0, 1, 2].map(|k| dot(sub(point_mm, b.centre), b.axes[k]));
     Some(Pick {
         slot: b.slot,
         number: b.number,
@@ -1654,7 +1785,31 @@ pub(crate) fn pick(boxes: &[WorldBox], from: V3, dir: V3, mode: PickMode) -> Opt
         face,
         point_mm,
         kind,
+        local_mm,
+        bore: None,
     })
+}
+
+/// An axis picked on a board's top or bottom face over one of its drilled holes takes that
+/// hole's axis instead of the face's nearest edge. Any other pick is returned as it was.
+pub(crate) fn bored(mut pick: Pick, designs: &BTreeMap<String, Design>) -> Pick {
+    if !matches!(pick.kind, PickKind::Axis { .. }) || pick.face.axis != 2 || pick.block != 0 {
+        return pick;
+    }
+    let Some(design) = designs.get(&pick.design) else {
+        return pick;
+    };
+    let Some(block) = design.blocks.first() else {
+        return pick;
+    };
+    // The met point in the occurrence's frame, where the holes are stated.
+    let axes = block.axes();
+    let at = (0..3).fold(block.centre, |p, k| add(p, scale(axes[k], pick.local_mm[k])));
+    if let Some(bore) = design.holes.iter().find(|h| h.holds([at[0], at[1]])) {
+        pick.kind = PickKind::Bore;
+        pick.bore = Some(bore.clone());
+    }
+    pick
 }
 
 /// The first collision along a removal path.

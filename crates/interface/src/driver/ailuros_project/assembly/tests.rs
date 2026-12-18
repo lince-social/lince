@@ -48,6 +48,7 @@ fn designs() -> BTreeMap<String, Design> {
                 Design {
                     key: key.to_owned(),
                     blocks: vec![block(size)],
+                    holes: Vec::new(),
                     assumed: Vec::new(),
                 },
             )
@@ -196,6 +197,146 @@ fn a_board_is_its_outline_and_a_body_over_each_placement() {
     assert!(close(u1.half, [1.5, 0.5, 1.25]), "{u1:?}");
     assert!(design.assumed.iter().any(|a| a.contains("1.6 mm thick")));
     assert!(design.assumed.iter().any(|a| a.starts_with("U1: 2.5 mm high")));
+}
+
+/// A board drawn as 11's accepted frame reads it (Electronics 11#7): a 30 × 20 mm outline with
+/// one corner rounded by an arc, a round cutout at (6, 14), the mounting hole H1 at (25, 15), a
+/// via left inside the cutout, and U1 turned 90° at (12, 6). `@LEFT@` is the left side.
+const DRAWN: &str = r#"(kicad_pcb (version 20260206) (generator "lince")
+  (general (thickness 1.6)) (paper "A4")
+  (layers
+    (0 "F.Cu" signal) (2 "B.Cu" signal) (13 "F.Paste" user) (1 "F.Mask" user) (3 "B.Mask" user)
+    (5 "F.SilkS" user) (25 "Edge.Cuts" user))
+  (setup (pad_to_mask_clearance 0))
+  (footprint "Ailuros:Pair" (layer "F.Cu") (uuid "7d4e1a50-0000-4000-8000-000000000100") (at 12 6 90)
+    (property "Reference" "U1" (at 0 -2 90) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15))))
+    (attr smd)
+    (pad "1" smd rect (at -1 0 90) (size 1 1) (layers "F.Cu" "F.Paste" "F.Mask")
+      (net "A") (pintype "passive") (uuid "7d4e1a50-0000-4000-8000-000000000101"))
+    (pad "2" smd rect (at 1 0 90) (size 1 1) (layers "F.Cu" "F.Paste" "F.Mask")
+      (net "B") (pintype "passive") (uuid "7d4e1a50-0000-4000-8000-000000000102")))
+  (footprint "Ailuros:MountingHole" (layer "F.Cu") (uuid "7d4e1a50-0000-4000-8000-000000000200") (at 25 15)
+    (property "Reference" "H1" (at 0 -3 0) (layer "F.SilkS")
+      (effects (font (size 1 1) (thickness 0.15))))
+    (pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask")
+      (uuid "7d4e1a50-0000-4000-8000-000000000201")))
+  (gr_line (start 30 20) (end 30 2) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "7d4e1a50-0000-4000-8000-000000000401"))
+  (gr_line (start 0 0) (end 28 0) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "7d4e1a50-0000-4000-8000-000000000402"))
+  (gr_line (start 0 20) (end 30 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "7d4e1a50-0000-4000-8000-000000000403"))
+  (gr_arc (start 28 0) (mid 29.414214 0.585786) (end 30 2) (stroke (width 0.05) (type default))
+    (layer "Edge.Cuts") (uuid "7d4e1a50-0000-4000-8000-000000000404"))
+  @LEFT@
+  (gr_circle (center 6 14) (end 8 14) (stroke (width 0.05) (type default)) (fill no)
+    (layer "Edge.Cuts") (uuid "7d4e1a50-0000-4000-8000-000000000406"))
+  (via (at 6 14) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "A")
+    (uuid "7d4e1a50-0000-4000-8000-000000000500")))
+"#;
+const LEFT: &str = r#"(gr_line (start 0 0) (end 0 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts")
+    (uuid "7d4e1a50-0000-4000-8000-000000000405"))"#;
+
+/// Electronics 11#7: a board is boxed over the frame 11 accepts, not over its raw `Edge.Cuts`
+/// points. By hand, in the assembly frame (the file's y turned up):
+/// - the outline spans x 0 to 30 and y −20 to 0, the rounded corner inside it: the board block is
+///   centred on (15, −10, −0.8) with half sizes (15, 10, 0.8);
+/// - U1 is turned 90°: its pads at file (−1, 0) and (1, 0) land at file (12, 7) and (12, 5), so
+///   its body is centred on (12, −6, 1.25), 3 × 1 mm in its own turned frame, turned 90° about z;
+/// - H1 has no body (its one hole is unplated) and is an axis at (25, −15), Ø3.2 mm;
+/// - the via sits inside the cutout, so it is named and is no axis;
+/// - an outline left open is refused as 11 refuses it.
+/// A second board stacked by a fixed mate of H1's axis, taken on its bottom face, to the first's
+/// H1 axis on its top face stands 1.6 mm up, its holes over the first's: its block centre moves
+/// from (115, −10, −0.8) to (15, −10, 0.8).
+#[test]
+fn a_board_is_boxed_over_its_accepted_frame_and_its_holes_are_axes() {
+    let key = "electronics/drawn.kicad_pcb";
+    let design = model::board_design(key, DRAWN.replace("@LEFT@", LEFT).as_bytes())
+        .expect("the drawn board is a design");
+    let [board, u1] = design.blocks.as_slice() else {
+        panic!("the board and U1 only: {:?}", design.blocks);
+    };
+    let close3 = |a: V3, b: V3| (0..3).all(|k| near(a[k], b[k], 1e-9));
+    assert_eq!((board.name.as_str(), u1.name.as_str()), ("board", "U1"));
+    assert!(close3(board.centre, [15.0, -10.0, -0.8]), "{board:?}");
+    assert!(close3(board.half, [15.0, 10.0, 0.8]), "{board:?}");
+    assert!(close3(u1.centre, [12.0, -6.0, 1.25]), "{u1:?}");
+    assert!(close3(u1.half, [1.5, 0.5, 1.25]), "{u1:?}");
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (0..4).all(|k| near(u1.rotation[k], [0.0, 0.0, s, s][k], 1e-9)),
+        "{u1:?}"
+    );
+    let [h1] = design.holes.as_slice() else {
+        panic!("H1 only: {:?}", design.holes);
+    };
+    assert_eq!(h1.name, "H1 hole");
+    assert!(near(h1.at[0], 25.0, 1e-9) && near(h1.at[1], -15.0, 1e-9), "{h1:?}");
+    assert!(near(h1.diameter_mm, 3.2, 1e-9) && !h1.plated && h1.slot_mm.is_none());
+    assert!(design.assumed.iter().any(|a| a.contains("1 cutout(s)")), "{:?}", design.assumed);
+    assert!(
+        design
+            .assumed
+            .iter()
+            .any(|a| a.starts_with("board: via ") && a.ends_with("so it is no axis")),
+        "{:?}",
+        design.assumed
+    );
+    let open = model::board_design(key, DRAWN.replace("@LEFT@", "").as_bytes())
+        .expect_err("an open outline is refused");
+    assert!(open.contains("has no accepted outline"), "{open}");
+
+    // Two of it, the second 100 mm along x.
+    let mut doc = Document::new();
+    add(&mut doc, key, ["0", "0", "0"], "0");
+    add(&mut doc, key, ["100", "0", "0"], "0");
+    let p = placement(&doc);
+    let designs = BTreeMap::from([(key.to_owned(), design.clone())]);
+    let all = model::world_boxes(
+        &model::members(&doc, p),
+        &model::poses(&doc, p, &Travel::new()).expect("placed"),
+        &designs,
+    );
+    // An axis picked over H1 is H1's; beside it, the face's nearest edge as before.
+    let top = model::pick(&all, [25.5, -15.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Axis)
+        .map(|pick| model::bored(pick, &designs))
+        .expect("the first board's top");
+    assert_eq!(top.kind, model::PickKind::Bore);
+    assert!(
+        top.text().contains("board hole H1 hole Ø3.2 mm axis on the top face"),
+        "{}",
+        top.text()
+    );
+    let beside = model::pick(&all, [20.0, -15.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Axis)
+        .map(|pick| model::bored(pick, &designs))
+        .expect("the first board's top");
+    assert!(matches!(beside.kind, model::PickKind::Axis { .. }), "{:?}", beside.kind);
+    // A face pick over the hole stays a face.
+    let face = model::pick(&all, [25.5, -15.0, 1000.0], [0.0, 0.0, -1.0], PickMode::Face)
+        .map(|pick| model::bored(pick, &designs))
+        .expect("the first board's top");
+    assert_eq!(face.kind, model::PickKind::Face);
+    let bottom = model::pick(&all, [125.5, -15.0, -1000.0], [0.0, 0.0, 1.0], PickMode::Axis)
+        .map(|pick| model::bored(pick, &designs))
+        .expect("the second board's bottom");
+    assert_eq!(bottom.kind, model::PickKind::Bore);
+    assert_eq!(bottom.number, 2);
+    let spec = MateSpec {
+        kind: MateKind::Fixed,
+        limits: None,
+        play_mm: d("0"),
+    };
+    let ops = model::mate(&doc, p, &top, board, &bottom, board, &spec).expect("fixed on H1");
+    apply(&mut doc, &ops);
+    let after = model::world_boxes(
+        &model::members(&doc, p),
+        &model::poses(&doc, p, &Travel::new()).expect("placed"),
+        &designs,
+    );
+    assert!(close3(after[2].centre, [15.0, -10.0, 0.8]), "{:?}", after[2]);
+    assert!(close3(after[2].axes[0], [1.0, 0.0, 0.0]), "{:?}", after[2]);
 }
 
 /// A ray meets the nearest face: straight down onto A's top, straight up onto B's bottom.

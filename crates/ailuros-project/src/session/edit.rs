@@ -525,17 +525,17 @@ impl Session {
     /// writer is installed; a family nothing in this build writes is never writable. Either way
     /// the refusal names the family and why its files stay exactly as they are.
     pub fn writer_of(&self, family: &str) -> Result<FamilyWriter, Error> {
-        if !self
+        let Some(known) = self
             .registry
             .families()
-            .iter()
-            .any(|known| known.id == family)
-        {
+            .into_iter()
+            .find(|known| known.id == family)
+        else {
             return Err(Error::Unsupported {
                 what: family.to_owned(),
                 reason: "no such source family is registered".to_owned(),
             });
-        }
+        };
         match sources::family_writer(family) {
             Some(FamilyWriter::Installed(discipline))
                 if !self.writers.contains_key(&discipline) =>
@@ -549,6 +549,13 @@ impl Session {
                 })
             }
             Some(writer) => Ok(writer),
+            None if known.role == Role::Derived => Err(Error::Unsupported {
+                what: family.to_owned(),
+                reason: format!(
+                    "{family} is derived: it is regenerated from its inputs with stage_derived, \
+                     never written by an edit, so to an edit its files are read-only"
+                ),
+            }),
             None => Err(Error::Unsupported {
                 what: family.to_owned(),
                 reason: format!(

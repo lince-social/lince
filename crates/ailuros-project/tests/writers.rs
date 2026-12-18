@@ -78,6 +78,46 @@ const FIRMWARE_ENROLLMENT: &str = r#"{
 }
 "#;
 
+/// A supplier solid as it arrives: STEP AP214 text.
+const BRACKET_STEP: &str = "ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('a supplier bracket'),'2;1');
+FILE_NAME('bracket.step','2026-01-01T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+#1=CARTESIAN_POINT('',(0.,0.,0.));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// The same import with one more point: a new revision of the foreign solid.
+const BRACKET_STEP_2: &str = "ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('a supplier bracket'),'2;1');
+FILE_NAME('bracket.step','2026-01-01T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+#1=CARTESIAN_POINT('',(0.,0.,0.));
+#2=CARTESIAN_POINT('',(1.,0.,0.));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// An accepted solid's AP242 export.
+const PLATE_AP242: &str = "ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('the divider plate'),'2;1');
+FILE_NAME('plate.step','2026-01-01T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 1 1 4 }'));
+ENDSEC;
+DATA;
+#1=CARTESIAN_POINT('',(0.,0.,0.));
+ENDSEC;
+END-ISO-10303-21;
+";
+
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/ailuros/examples/Divider.ailuros"
@@ -254,7 +294,16 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     for family in registry.families() {
         let Ok(writer) = session.writer_of(family.id) else {
             let refused = session.writer_of(family.id).unwrap_err();
-            assert_eq!(family.id, "kicad-project", "{refused:?}");
+            match family.id {
+                "kicad-project" => {}
+                // The two exports are regenerated from their inputs, and say so.
+                "mechanical-step-export" | "mechanical-3mf-build" => assert!(
+                    matches!(&refused, Error::Unsupported { reason, .. }
+                        if reason.contains("derived") && reason.contains("stage_derived")),
+                    "{refused:?}"
+                ),
+                other => panic!("{other} has no writer: {refused:?}"),
+            }
             continue;
         };
         let edit = match (family.id, writer) {
@@ -510,6 +559,18 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 path: "electronics/schema1/b43.json".to_owned(),
                 bytes: include_bytes!("../../ecad/tests/fixtures/b43.json").to_vec(),
             },
+            // A foreign solid, imported whole through `Edit::Source` and kept byte for byte.
+            ("mechanical-step-import", FamilyWriter::Native("source")) => Edit::Source {
+                path: "mechanical/imports/bracket.step".to_owned(),
+                bytes: BRACKET_STEP.as_bytes().to_vec(),
+            },
+            // The bench power record (12), an empty one written whole through `Edit::Source`.
+            ("bench-power", FamilyWriter::Native("source")) => Edit::Source {
+                path: lince_ailuros_project::power::record::PATH.to_owned(),
+                bytes: lince_ailuros_project::power::record::PowerRecord::default()
+                    .bytes()
+                    .expect("an empty power record writes"),
+            },
             ("firmware-installation", FamilyWriter::Native("source")) => Edit::Source {
                 path: "firmware/head/installation.json".to_owned(),
                 bytes: FIRMWARE_INSTALLATION.as_bytes().to_vec(),
@@ -547,8 +608,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        25,
-        "twenty-five families have a writer: {written:?}"
+        27,
+        "twenty-seven families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.
@@ -860,4 +921,132 @@ fn each_discipline_publishes_alone_and_a_cross_discipline_change_is_all_or_nothi
         session.bytes_of("assembly/bindings.json"),
         Some(binding.as_slice())
     );
+}
+
+/// 04 line 20: a foreign STEP solid is a source kept byte for byte and versioned by its SHA-256;
+/// the AP242 export is derived, staged only with the mechanical source it was made from, never
+/// typed, and made stale by a new import.
+#[test]
+fn a_step_import_is_kept_whole_and_its_export_is_derived_from_it() {
+    const IMPORT: &str = "mechanical/imports/bracket.step";
+    const EXPORT: &str = "mechanical/bracket.step";
+    let registry = Registry::standard();
+    let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
+    let (mut session, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let project = session.project().clone();
+
+    // Not ISO 10303-21 text: refused by name, nothing staged.
+    let refused = session.preview(&Edit::Source {
+        path: IMPORT.to_owned(),
+        bytes: b"solid bracket\nendsolid bracket\n".to_vec(),
+    });
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains(IMPORT)
+            && why.to_string().contains("ISO 10303-21")),
+        "{refused:?}"
+    );
+    assert!(session.bytes_of(IMPORT).is_none());
+
+    // Imported whole: the staged bytes are the bytes that arrived, and a selection of the file
+    // resolves at their SHA-256.
+    apply(
+        &mut session,
+        &Edit::Source {
+            path: IMPORT.to_owned(),
+            bytes: BRACKET_STEP.as_bytes().to_vec(),
+        },
+    );
+    let staged = session.sources()[IMPORT].clone();
+    assert_eq!(staged.bytes, BRACKET_STEP.as_bytes(), "kept byte for byte");
+    assert_eq!(staged.role, Role::Source);
+    let key = ObjectRef::source(&project, IMPORT).expect("complete").key;
+    let resolved = registry
+        .handler(IMPORT)
+        .expect("the import family claims it")
+        .resolve(&project, &staged.bytes, &key)
+        .expect("the import resolves");
+    assert_eq!(
+        resolved.revision.map(|r| r.0),
+        Some(lince_ailuros_project::session::sha256_hex(BRACKET_STEP.as_bytes())),
+        "versioned by the SHA-256 of its bytes"
+    );
+    assert_eq!(staged.digest, lince_ailuros_project::session::sha256_hex(&staged.bytes));
+
+    // The export refuses inputs that are not a mechanical source, itself, and non-AP242 text.
+    let refused = session.stage_derived(
+        EXPORT,
+        PLATE_AP242.as_bytes().to_vec(),
+        vec!["electronics/divider.kicad_sch".to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    );
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("mechanical source")),
+        "{refused:?}"
+    );
+    let refused = session.stage_derived(
+        EXPORT,
+        BRACKET_STEP.as_bytes().to_vec(),
+        vec![IMPORT.to_owned()],
+        "lince-mechanics 0.1".to_owned(),
+    );
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("AP242")),
+        "{refused:?}"
+    );
+    assert!(session.bytes_of(EXPORT).is_none(), "a refused export stages nothing");
+
+    // Staged from the import, it is derived and names it.
+    session
+        .stage_derived(
+            EXPORT,
+            PLATE_AP242.as_bytes().to_vec(),
+            vec![IMPORT.to_owned()],
+            "lince-mechanics 0.1".to_owned(),
+        )
+        .expect("the export stages from its import");
+    let export = &session.sources()[EXPORT];
+    assert_eq!(export.role, Role::Derived);
+    assert_eq!(export.inputs, vec![IMPORT.to_owned()]);
+
+    // An export is never typed.
+    let refused = session.preview(&Edit::Source {
+        path: EXPORT.to_owned(),
+        bytes: PLATE_AP242.replace("plate", "lid").into_bytes(),
+    });
+    assert!(
+        matches!(&refused, Err(why) if why.to_string().contains("derived")),
+        "{refused:?}"
+    );
+
+    // A new revision of the import makes the export stale.
+    let preview = session
+        .preview(&Edit::Source {
+            path: IMPORT.to_owned(),
+            bytes: BRACKET_STEP_2.as_bytes().to_vec(),
+        })
+        .expect("a new revision of the import previews");
+    assert!(
+        preview.stale.iter().any(|stale| stale.key
+            == lince_ailuros_project::objects::ObjectKey::Experiment {
+                id: EXPORT.to_owned()
+            }),
+        "the export is stale: {:?}",
+        preview.stale
+    );
+    session.apply(preview).expect("the new import applies");
+
+    // Saved and reopened: both travel byte for byte, the export still derived from the import.
+    let scratch = tempdir().expect("a scratch directory");
+    let destination = scratch.path().join("Divider.ailuros");
+    session
+        .save_revision(&destination, Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt");
+    let mut archive = Archive::open_path(&destination).expect("the saved revision opens");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(reopened.bytes_of(IMPORT), Some(BRACKET_STEP_2.as_bytes()));
+    assert_eq!(reopened.bytes_of(EXPORT), Some(PLATE_AP242.as_bytes()));
+    assert_eq!(reopened.sources()[EXPORT].role, Role::Derived);
+    assert_eq!(reopened.sources()[EXPORT].inputs, vec![IMPORT.to_owned()]);
 }

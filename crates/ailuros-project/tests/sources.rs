@@ -24,6 +24,59 @@ const CARD: &str = concat!(
     "/../../institute/trails/ailuros/examples/Divider.ailuros"
 );
 
+/// A supplier solid as it arrives: STEP AP214 text, imported byte for byte (04).
+const BRACKET_STEP: &str = "ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('a supplier bracket'),'2;1');
+FILE_NAME('bracket.step','2026-01-01T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+#1=CARTESIAN_POINT('',(0.,0.,0.));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// An accepted solid's export: STEP AP242 text (04).
+const PLATE_AP242: &str = "ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('the divider plate'),'2;1');
+FILE_NAME('plate.step','2026-01-01T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 1 1 4 }'));
+ENDSEC;
+DATA;
+#1=CARTESIAN_POINT('',(0.,0.,0.));
+ENDSEC;
+END-ISO-10303-21;
+";
+
+/// A 3MF build: an OPC package with its content types, root relationship and one model part in
+/// millimetres.
+fn plate_3mf() -> Vec<u8> {
+    use std::io::Write as _;
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored);
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::<u8>::new()));
+    for (name, text) in [
+        (
+            "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>\n",
+        ),
+        (
+            "_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>\n",
+        ),
+        (
+            "3D/3dmodel.model",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources/><build/></model>\n",
+        ),
+    ] {
+        zip.start_file(name, options).expect("an entry starts");
+        zip.write_all(text.as_bytes()).expect("an entry writes");
+    }
+    zip.finish().expect("the package closes").into_inner()
+}
+
 /// One member of the published card.
 fn card(path: &str) -> Vec<u8> {
     let mut archive = Archive::open_path(Path::new(CARD)).expect("the card opens");
@@ -203,6 +256,21 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         FIRMWARE_ENROLLMENT.as_bytes().to_vec(),
     );
 
+    // The solid exchange files (04): an import kept as it arrived, an AP242 export and a 3MF build.
+    valid.insert(
+        "mechanical/imports/bracket.step".to_owned(),
+        BRACKET_STEP.as_bytes().to_vec(),
+    );
+    valid.insert("mechanical/plate.step".to_owned(), PLATE_AP242.as_bytes().to_vec());
+    valid.insert("mechanical/plate.3mf".to_owned(), plate_3mf());
+    // The bench power record (12), as its own writer leaves an empty one.
+    valid.insert(
+        lince_ailuros_project::power::record::PATH.to_owned(),
+        lince_ailuros_project::power::record::PowerRecord::default()
+            .bytes()
+            .expect("an empty power record writes"),
+    );
+
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
         let handler = registry
@@ -319,7 +387,18 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 26] = [
+    let build = plate_3mf();
+    let broken: [(&str, &[u8]); 33] = [
+        ("bench/power.json", b"{\"schema\": \"lince.bench-power/9\"}"),
+        // Not ISO 10303-21 text: an STL kept under the import folder is refused, not imported.
+        ("mechanical/imports/bracket.step", b"solid bracket\nendsolid bracket\n"),
+        ("mechanical/imports/bracket.json", BRACKET_STEP.as_bytes()),
+        // An export is AP242: an AP214 file at an export path is refused by its schema.
+        ("mechanical/plate.step", BRACKET_STEP.as_bytes()),
+        ("mechanical/parts/plate.step", PLATE_AP242.as_bytes()),
+        // A 3MF build is a package: neither STL text nor a ZIP cut short reads.
+        ("mechanical/plate.3mf", b"solid plate\nendsolid plate\n"),
+        ("mechanical/lid.3mf", &build[..build.len() - 8]),
         ("electronics/schema1/b43.json", b"{\"schema\": 1}"),
         (
             "mechanical/opening.json",

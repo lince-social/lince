@@ -111,7 +111,7 @@ A changed recipient copy needs its own revision and a link to its origin. Rebuil
 Use the bounded parser in `crates/ecad/src/library.rs` as a starting point. Implement a versioned KiCad 10 codec in `lince-ecad`. First cover project JSON, library tables, symbols, footprints and a root sheet for 09–10. Then handle nested sheets, board geometry, layers, custom rules and cross-probing for 11. Present supported operations per file in the Inspector.
 
 - [ ] Retain original bytes, unknown syntax and stable UUIDs alongside the parsed model. Give newly authored objects fresh identities. Map sheet instances and library references explicitly. Write only supported changes. If an unknown construct could change the meaning of the requested edit, preserve the file and explain the read-only boundary.
-- [ ] Reopen staged bytes before committing a multi-file edit. Compare intended terminals, bindings, layers, coordinates, orientations and rules. Compare no-op saves byte for byte at the source level. An imported file modified in another program requires a three-way review against the original base.
+- [/] Reopen staged bytes before committing a multi-file edit. Compare intended terminals, bindings, layers, coordinates, orientations and rules. Compare no-op saves byte for byte at the source level. An imported file modified in another program requires a three-way review against the original base.
 - [ ] Keep the schema 1 ECAD JSON import available for migration. Treat the in-memory graph as a projection of the KiCad project for editing. Never publish a second editable description of the circuit. Check newly authored examples with an independent reader in addition to the native round trip.
 
 ## A portable bench in version 1

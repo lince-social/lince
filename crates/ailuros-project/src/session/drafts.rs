@@ -51,6 +51,34 @@ pub struct Alternatives {
     pub ours: Option<Vec<u8>>,
     /// The bytes on disk now; `None` where another program deleted the file.
     pub theirs: Option<Vec<u8>>,
+    /// For a KiCad source changed by another program, the field-by-field review of the outside
+    /// file against the original base (the revision the directory declared) and Lince's version
+    /// ([`lince_ecad::kicad::edit::three_way`]). `None` where the member is no KiCad s-expression
+    /// file, where a side is missing, or where the base is not kept in this home; then only the
+    /// whole-file choice is offered.
+    pub review: Option<lince_ecad::kicad::edit::Review>,
+}
+
+/// The KiCad s-expression sources a three-way review reads.
+const REVIEWED: &[&str] = &[".kicad_sch", ".kicad_pcb", ".kicad_sym", ".kicad_mod", ".kicad_dru"];
+
+/// The three-way review of one KiCad member: `base` as the directory's revision held it, `ours`
+/// as Lince would write it, `theirs` as another program left it. `None` where it does not apply
+/// or a side does not parse (the whole-file choice still stands).
+fn three_way(
+    path: &str,
+    base: Option<&[u8]>,
+    ours: Option<&[u8]>,
+    theirs: Option<&[u8]>,
+) -> Option<lince_ecad::kicad::edit::Review> {
+    use lince_ecad::kicad::sexpr::Source;
+    if !REVIEWED.iter().any(|ext| path.ends_with(ext)) {
+        return None;
+    }
+    let base = Source::parse(path, base?).ok()?;
+    let ours = Source::parse(path, ours?).ok()?;
+    let theirs = Source::parse(path, theirs?).ok()?;
+    Some(lince_ecad::kicad::edit::three_way(&base, &ours, &theirs))
 }
 
 /// The draft state file in a session's home.
@@ -368,6 +396,12 @@ impl Session {
         let (snapshot, members) = self.unpack_snapshot(revision)?;
         let diverged = write::unpacked_divergence(&snapshot, root, &expect, self.limits)
             .map_err(|error| Error::Package(error.to_string()))?;
+        // The original base: the revision the directory declares, when this home keeps it.
+        let base = expect
+            .revision
+            .as_ref()
+            .and_then(|held| self.saved_members(&RevisionId(held.clone())).ok())
+            .unwrap_or_default();
         diverged
             .into_iter()
             .map(|diverged| {
@@ -376,11 +410,19 @@ impl Session {
                     Some(_) => Some(self.read_outside(root, &path)?),
                     None => None,
                 };
+                let ours = members.get(&path).map(|staged| staged.bytes.clone());
+                let review = three_way(
+                    &path,
+                    base.get(&path).map(|staged| staged.bytes.as_slice()),
+                    ours.as_deref(),
+                    theirs.as_deref(),
+                );
                 Ok(Alternatives {
-                    ours: members.get(&path).map(|staged| staged.bytes.clone()),
+                    ours,
                     theirs,
                     path,
                     diverged,
+                    review,
                 })
             })
             .collect()

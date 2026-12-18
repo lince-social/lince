@@ -357,7 +357,11 @@ pub(crate) fn compared(one: &Alternatives) -> String {
         Some(digest) => format!("sha256 {digest}"),
         None => "deleted outside Lince".to_owned(),
     };
-    let head = format!("{} · Lince's: {ours} · outside: {theirs}", one.path);
+    let head = format!(
+        "{} · Lince's: {ours} · outside: {theirs}{}",
+        one.path,
+        reviewed(one)
+    );
     fn text(bytes: &Option<Vec<u8>>) -> Option<&str> {
         bytes
             .as_deref()
@@ -371,6 +375,33 @@ pub(crate) fn compared(one: &Alternatives) -> String {
         }
         _ => head,
     }
+}
+
+/// The three-way review of a KiCad file another program changed, against the revision the
+/// folder declared: what reconciles field by field, and each field both sides changed
+/// differently, by object and field. Empty where no review applies.
+pub(crate) fn reviewed(one: &Alternatives) -> String {
+    let Some(review) = &one.review else {
+        return String::new();
+    };
+    let conflicts: Vec<String> = review
+        .conflicts
+        .iter()
+        .map(|c| format!("{} {}: base {}, Lince's {}, outside {}", c.object, c.field, c.base, c.local, c.incoming))
+        .chain(review.removed_conflicts.iter().map(|o| format!("{o} deleted on one side, changed on the other")))
+        .collect();
+    format!(
+        " · three-way against the folder's revision: {} field(s) reconcile, {} added outside, {} \
+         added here, {}",
+        review.reconciled.len(),
+        review.added_incoming.len(),
+        review.added_local.len(),
+        if conflicts.is_empty() {
+            "no conflict".to_owned()
+        } else {
+            format!("{} conflict(s) to decide: {}", conflicts.len(), conflicts.join("; "))
+        }
+    )
 }
 
 /// The lines between the common head and the common tail: `-` Lince's, `+` the outside version.
@@ -592,6 +623,11 @@ mod tests {
         assert!(text.starts_with("electronics/Head.kicad_sch · Lince's: sha256 "), "{text}");
         assert!(text.contains("\n  - ") && text.contains("A4") && text.contains("\n  + "), "{text}");
         assert!(text.contains("A3"), "{text}");
+        // A KiCad file another program changed is reviewed three ways against the folder's
+        // revision (Package, line 114); Lince changed nothing since, so nothing conflicts.
+        assert!(shown[0].review.is_some(), "{shown:?}");
+        assert!(text.contains("three-way against the folder's revision: "), "{text}");
+        assert!(text.contains("no conflict"), "{text}");
 
         // Changed again after it was shown: keeping Lince's is refused, nothing overwritten.
         edit("(paper \"A3\")", "(paper \"A5\")");

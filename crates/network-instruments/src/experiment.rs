@@ -103,6 +103,11 @@ impl Revision {
             h.f64(a);
             h.f64(b);
             h.u64(c);
+            if let Model::Regulator { law, .. } = e.model {
+                for word in law.words() {
+                    h.f64(word);
+                }
+            }
         }
         RevisionId {
             revision: self.revision,
@@ -140,6 +145,7 @@ fn model_words(model: Model) -> (u64, f64, f64, u64) {
         } => (6, on_ohms, off_ohms, u64::from(closed)),
         Model::Heat { source } => (7, 0., 0., source),
         Model::Controlled { source, gain } => (8, gain, 0., source),
+        Model::Regulator { input, .. } => (9, 0., 0., input),
     }
 }
 

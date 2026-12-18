@@ -1,7 +1,7 @@
 //! One accepted step of a group, and the threshold monitors armed over it. A proposal locates
 //! the earliest event of every armed monitor from one common starting state, collects the
 //! crossings at that same instant and stays private until [`Group::commit`].
-use crate::{Error, Group, Model, Node, State, linear::Plan};
+use crate::{Error, Group, Model, Node, RegulatorMode, State, linear::Plan};
 
 #[derive(Clone, Copy)]
 enum Mode<'a> {
@@ -13,6 +13,26 @@ enum Mode<'a> {
     },
 }
 
+/// The most Newton iterations one solve takes before it falls back to source and gmin stepping.
+pub const NEWTON_ITERATIONS: usize = 96;
+/// Newton has converged once every junction and every controlling voltage moves by at most this
+/// fraction of (1 V + its value) in one iteration.
+pub const NEWTON_RELATIVE: f64 = 1e-10;
+/// The fallback when Newton does not converge: the sources are raised in this many equal steps
+/// with [`GMIN_START`] siemens across every node, then the shunt is walked down [`GMIN_LADDER`].
+pub const SOURCE_LEVELS: u32 = 10;
+/// The shunt conductance, siemens, from every node to the reference while sources are stepped.
+pub const GMIN_START: f64 = 1e-6;
+/// The shunt conductances, siemens, the fallback walks down to none at all.
+pub const GMIN_LADDER: [f64; 3] = [1e-8, 1e-10, 0.];
+/// A transient step is accepted when its step-doubling error estimate is within this absolute
+/// tolerance (volts or amperes) plus [`STEP_RELATIVE`] of every unknown.
+pub const STEP_ABSOLUTE: f64 = 1e-9;
+/// The relative part of the transient step tolerance.
+pub const STEP_RELATIVE: f64 = 1e-5;
+/// The time resolution, nanoseconds: the shortest step, and the precision of a located crossing.
+pub const RESOLUTION_NS: u64 = 1;
+
 fn newton(
     plan: &Plan,
     s: &State,
@@ -21,14 +41,41 @@ fn newton(
     source: f64,
     gmin: f64,
 ) -> Result<Vec<f64>, Error> {
-    for _ in 0..96 {
+    for _ in 0..NEWTON_ITERATIONS {
         let mut a = plan.system();
         for i in 0..s.nodes.len() {
             a.add(Some(i), Some(i), gmin);
         }
         for (i, (&p, &m)) in s.ports.iter().zip(&s.models).enumerate() {
             let v = p.voltage(&x);
-            if p.branch.is_some() {
+            if let Model::Regulator { input, law } = m {
+                // The branch current enters at a; the row is the condition that holds now.
+                a.add(p.a, p.branch, 1.);
+                a.add(p.b, p.branch, -1.);
+                let (q, delivered) = regulator_terms(s, input, p, &x)?;
+                let law = law.scaled(source);
+                match law.mode(v, q.voltage(&x), delivered) {
+                    RegulatorMode::Regulating => {
+                        a.add(p.branch, p.a, 1.);
+                        a.add(p.branch, p.b, -1.);
+                        a.add(p.branch, q.a, -law.line);
+                        a.add(p.branch, q.b, law.line);
+                        a.add(p.branch, p.branch, -law.load_ohms);
+                        a.rhs(p.branch, law.volts - law.line * law.at_input_volts);
+                    }
+                    RegulatorMode::Dropout => {
+                        a.add(p.branch, p.a, 1.);
+                        a.add(p.branch, p.b, -1.);
+                        a.add(p.branch, q.a, -1.);
+                        a.add(p.branch, q.b, 1.);
+                        a.rhs(p.branch, -law.dropout_volts);
+                    }
+                    RegulatorMode::Limiting => {
+                        a.add(p.branch, p.branch, -1.);
+                        a.rhs(p.branch, law.limit_amps);
+                    }
+                }
+            } else if p.branch.is_some() {
                 a.add(p.a, p.branch, 1.);
                 a.add(p.b, p.branch, -1.);
                 let (across, through, rhs) = match (m, mode) {
@@ -135,15 +182,23 @@ fn newton(
             {
                 let q = s.ports[k];
                 let new = q.voltage(&next);
-                converged &= (new - q.voltage(&x)).abs() <= 1e-10 * (1. + new.abs());
+                converged &= (new - q.voltage(&x)).abs() <= NEWTON_RELATIVE * (1. + new.abs());
             }
         }
         for (&p, &m) in s.ports.iter().zip(&s.models) {
+            // A regulator is converged once the condition it was stamped with still holds.
+            if let Model::Regulator { input, law } = m {
+                let law = law.scaled(source);
+                let (q, was) = regulator_terms(s, input, p, &x)?;
+                let (_, now) = regulator_terms(s, input, p, &next)?;
+                converged &= law.mode(p.voltage(&x), q.voltage(&x), was)
+                    == law.mode(p.voltage(&next), q.voltage(&next), now);
+            }
             if let Model::Diode { thermal_volts, .. } = m {
                 let v = p.voltage(&x);
                 let new = p.voltage(&next);
                 let delta = new - v;
-                converged &= delta.abs() <= 1e-10 * (1. + new.abs());
+                converged &= delta.abs() <= NEWTON_RELATIVE * (1. + new.abs());
                 if new > 8. * thermal_volts && delta > 2. * thermal_volts {
                     fraction =
                         fraction.min((delta / thermal_volts).ln_1p() * thermal_volts / delta);
@@ -163,14 +218,30 @@ fn newton(
     Err(Error::NonConverged)
 }
 
+/// A regulator output's input port, and the current it delivers in `x`.
+fn regulator_terms(
+    s: &State,
+    input: crate::ElementId,
+    p: crate::Port,
+    x: &[f64],
+) -> Result<(crate::Port, f64), Error> {
+    let k = s
+        .ports
+        .binary_search_by_key(&input, |q| q.id)
+        .map_err(|_| Error::UnknownPort)?;
+    let branch = p.branch.ok_or(Error::InvalidModel)?;
+    Ok((s.ports[k], -x[branch]))
+}
+
 fn solve(plan: &Plan, s: &State, mode: Mode<'_>, guess: &[f64]) -> Result<Vec<f64>, Error> {
     match newton(plan, s, mode, guess.to_vec(), 1., 0.) {
         Err(Error::NonConverged) => {
             let mut x = vec![0.; guess.len()];
-            for level in 0..=10 {
-                x = newton(plan, s, mode, x, f64::from(level) / 10., 1e-6)?;
+            for level in 0..=SOURCE_LEVELS {
+                let source = f64::from(level) / f64::from(SOURCE_LEVELS);
+                x = newton(plan, s, mode, x, source, GMIN_START)?;
             }
-            for gmin in [1e-8, 1e-10, 0.] {
+            for gmin in GMIN_LADDER {
                 x = newton(plan, s, mode, x, 1., gmin)?;
             }
             Ok(x)
@@ -524,20 +595,20 @@ fn take_step(
         let candidate = (|| {
             let coarse = integrate(plan, s, &s.x, h as f64 * 1e-9)?;
             let fine = refined(plan, s, h)?;
-            let err = scaled_distance(&coarse, &fine, 1e-9, 1e-5) / 3.;
+            let err = scaled_distance(&coarse, &fine, STEP_ABSOLUTE, STEP_RELATIVE) / 3.;
             Ok((fine, err))
         })();
         let (mut next, error) = match candidate {
-            Err(Error::NonConverged) if h > 1 => {
-                h = (h / 2).max(1);
+            Err(Error::NonConverged) if h > RESOLUTION_NS => {
+                h = (h / 2).max(RESOLUTION_NS);
                 continue;
             }
             other => other?,
         };
         let scale = (0.85 / error.max(1e-12).cbrt()).clamp(0.2, 3.);
-        let next_step = ((h as f64 * scale) as u64).max(1);
+        let next_step = ((h as f64 * scale) as u64).max(RESOLUTION_NS);
         if error > 1. {
-            if h == 1 {
+            if h == RESOLUTION_NS {
                 return Err(Error::TimeResolution);
             }
             h = next_step.min(h - 1);

@@ -19,12 +19,15 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use lince_ailuros_package::Role;
 #[cfg(test)]
 use lince_ailuros_project::ProjectId;
 #[cfg(test)]
 use lince_ailuros_project::objects::Discipline;
-use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
+#[cfg(test)]
+use lince_ailuros_project::objects::ObjectKey;
+use lince_ailuros_project::objects::ObjectRef;
 use lince_network_instruments::experiment::{Experiment, Results};
 
 use super::circuit::Which;
@@ -123,6 +126,7 @@ impl Recipe {
 }
 
 /// A generated deck or compiled graph: derived, with its inputs and producer.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Generated {
     /// Where it belongs in the package.
@@ -135,6 +139,7 @@ pub struct Generated {
     pub bytes: Vec<u8>,
 }
 
+#[cfg(test)]
 impl Generated {
     /// A generated file, with its inputs taken from the read set that produced it.
     pub fn new(
@@ -168,11 +173,13 @@ impl Trace {
     /// It compares the recorded digest, not a time: an experiment moved onto another revision
     /// records nothing, so its old trace reads as stale for the new input while staying
     /// perfectly readable for its own.
+    #[cfg(test)]
     pub fn current(&self, experiment: &Experiment) -> bool {
         self.results.reproduces(experiment)
     }
 
     /// Its package path, which carries the digest of the read set it is bound to.
+    #[cfg(test)]
     pub fn path(&self, id: &str) -> String {
         format!("evidence/{id}-{:016x}.csv", self.results.digest())
     }
@@ -187,6 +194,7 @@ pub struct Study {
     /// The editable recipe.
     pub recipe: Recipe,
     /// Generated decks and compiled graphs.
+    #[cfg(test)]
     pub generated: Vec<Generated>,
     /// Recorded traces.
     pub traces: Vec<Trace>,
@@ -198,12 +206,14 @@ impl Study {
         Study {
             id: id.to_string(),
             recipe,
+            #[cfg(test)]
             generated: Vec::new(),
             traces: Vec::new(),
         }
     }
 
     /// Where the recipe is saved.
+    #[cfg(test)]
     pub fn recipe_path(&self) -> String {
         format!("experiments/{}.json", self.id)
     }
@@ -213,6 +223,7 @@ impl Study {
     /// The recipe is a source, the deck and the trace are derived, and a hand-written reference
     /// deck is a reference. A generated file reported as a source would let an edit to it survive
     /// a regeneration, which is exactly what the roles exist to prevent.
+    #[cfg(test)]
     pub fn sources(&self) -> Vec<(String, Role)> {
         let mut out = vec![(self.recipe_path(), Role::Source)];
         if let Some(ObjectRef {
@@ -234,6 +245,7 @@ impl Study {
     }
 
     /// The study with one more generated product.
+    #[cfg(test)]
     pub fn generating(mut self, generated: Generated) -> Study {
         self.generated.push(generated);
         self
@@ -243,6 +255,7 @@ impl Study {
     ///
     /// A stale trace stays in the study: "Keep the earlier result identified as stale for the new
     /// input" is not the same as discarding it.
+    #[cfg(test)]
     pub fn stale(&self) -> Vec<(String, String)> {
         self.traces
             .iter()

@@ -32,10 +32,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
 use lince_network_instruments::diagnosis::{self, Severity};
+use lince_network_solver::devices::{Conditions, Placement, regulator, zener};
 use lince_network_solver::{Element, ElementId, Model, Node};
 
 use super::circuit::{BLOCKED, Declared, declared};
-use super::model::{Modelled, modelled};
+use super::model::{Characterized, Modelled, modelled};
 use super::selected::{AUTHORITY, Sheet, Terminal};
 
 /// The passive dialect's own limits, checked before writing so that a circuit it cannot carry is
@@ -167,6 +168,25 @@ impl Unsupported {
     }
 }
 
+/// A characterized part as it is solved: the elements its model is made of, at the stated
+/// conditions.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// The part as the builder reads it, such as `Q1 on Stage B`.
+    pub part: String,
+    /// The device and its parameters.
+    pub device: Characterized,
+    /// The model as the part supplies it, its parameters resolved.
+    pub supplied: String,
+    /// Each of the device's own terminals (`C`, `B`, `E`) and its node.
+    pub ends: Vec<(&'static str, Node)>,
+    /// Nodes of the device's own, on no sheet terminal: a zener's breakdown junction, a motor's
+    /// winding and its back EMF.
+    pub inner: Vec<Node>,
+    /// The elements it was built from, in the order its model gives them.
+    pub elements: Vec<ElementId>,
+}
+
 /// The sheet compiled once, with its chosen reference as node 0.
 pub struct Checked {
     /// One element per modelled part, then whatever the experiment adds.
@@ -177,8 +197,27 @@ pub struct Checked {
     pub unsupported: Vec<Unsupported>,
     /// Every part the builder left out of simulation (`Sim.Enable` `0`).
     pub excluded: Vec<String>,
+    /// Every characterized part, solved at [`Checked::conditions`].
+    pub devices: Vec<Device>,
+    /// The conditions the characterized parts were evaluated at; with none, each of them is an
+    /// [`Unsupported`] saying so.
+    pub conditions: Option<Conditions>,
+    /// Every modelled part and the tolerance its `Tolerance` field states, or `None`: the
+    /// circuit is solved at each part's stated value, so a result is the nominal one.
+    pub tolerances: Vec<(String, Option<String>)>,
     next_node: Node,
     next_element: ElementId,
+}
+
+/// A characterized part read from the sheet, waiting to be built.
+struct Pending {
+    part: String,
+    device: Characterized,
+    supplied: String,
+    /// The node of each of the device's terminals, in its own order.
+    nodes: Vec<Node>,
+    /// Its pins, the device's terminals first.
+    terminals: Vec<Terminal>,
 }
 
 impl Checked {
@@ -191,7 +230,20 @@ impl Checked {
     /// alone, and anything else — an unknown device, a missing or unreadable value, a parameter
     /// nothing defines, a pin map that does not name both ends — is an [`Unsupported`] at its
     /// pins.
+    ///
+    /// A characterized part ([`Characterized`]) has no value without stated conditions: here it
+    /// is an [`Unsupported`] that says so, and [`Checked::at`] solves it.
     pub fn of(sheet: &Sheet, reference: &Terminal) -> Result<Checked, String> {
+        Checked::at(sheet, reference, None)
+    }
+
+    /// [`Checked::of`], with every characterized part built from the solver's own elements at
+    /// `conditions`.
+    pub fn at(
+        sheet: &Sheet,
+        reference: &Terminal,
+        conditions: Option<Conditions>,
+    ) -> Result<Checked, String> {
         if !sheet.has(reference) {
             return Err(format!(
                 "the reference terminal is not on {} any more; choose it again",
@@ -248,9 +300,16 @@ impl Checked {
             map,
             unsupported: Vec::new(),
             excluded: Vec::new(),
+            devices: Vec::new(),
+            conditions,
+            tolerances: Vec::new(),
             next_node,
             next_element: 1,
         };
+        // Single-element parts by (sheet instance, symbol), for a controlled source's controller.
+        let mut natives: BTreeMap<(String, String), ElementId> = BTreeMap::new();
+        // Controlled sources, built once every part they may sense is.
+        let mut pending: Vec<(String, Pending)> = Vec::new();
         let mut occurrences: Vec<_> = sheet.hierarchy.occurrences().collect();
         // By symbol UUID, then sheet instance, so element ids follow the drawn identities.
         occurrences.sort_by(|(ka, _), (kb, _)| ka.1.cmp(&kb.1).then_with(|| ka.0.cmp(&kb.0)));
@@ -284,6 +343,7 @@ impl Checked {
             }
             fields.insert("Value".to_owned(), instance.value.clone());
             let resolve = |text: &str| sheet.hierarchy.substitute(path, text);
+            let stated = tolerance(&fields);
             match modelled(&instance.lib_id, &fields, &occurrence.pins, &resolve) {
                 Modelled::Terminals => (),
                 Modelled::Excluded => checked.excluded.push(part),
@@ -299,6 +359,7 @@ impl Checked {
                     b: pin_b,
                     rated_watts,
                 } => {
+                    checked.tolerances.push((part.clone(), stated));
                     let end = |pin: &str| {
                         terminals
                             .iter()
@@ -309,6 +370,7 @@ impl Checked {
                         return Err(format!("{part} has a pin on no node"));
                     };
                     let id = checked.push(a, b, model);
+                    natives.insert((path.clone(), uuid.clone()), id);
                     // The element's `a` end first and its `b` end second, as `Part::terminals`
                     // promises; any other pin after them.
                     let mut ordered = terminals;
@@ -331,14 +393,317 @@ impl Checked {
                         },
                     );
                 }
+                Modelled::Characterized {
+                    device,
+                    ends,
+                    supplied,
+                } => {
+                    checked.tolerances.push((part.clone(), stated));
+                    let Some(conditions) = conditions else {
+                        checked.unsupported.push(Unsupported {
+                            part,
+                            kind: format!(
+                                "{supplied}: a characterized device is evaluated at a stated \
+                                 temperature, and this run states none; the circuit studies \
+                                 solve it"
+                            ),
+                            at: terminals,
+                            analyses: BLOCKED.to_vec(),
+                        });
+                        continue;
+                    };
+                    let mut nodes = Vec::with_capacity(ends.len());
+                    for pin in &ends {
+                        let node = terminals
+                            .iter()
+                            .find(|t| &t.pin == pin)
+                            .and_then(|t| checked.map.node_of(t))
+                            .ok_or_else(|| format!("{part} has a pin on no node"))?;
+                        nodes.push(node);
+                    }
+                    // The device's terminals in its own order, any other pin after them.
+                    let mut ordered = terminals;
+                    ordered.sort_by_key(|t| {
+                        (
+                            ends.iter().position(|pin| *pin == t.pin).unwrap_or(ends.len()),
+                            t.pin.clone(),
+                        )
+                    });
+                    let placed = Pending {
+                        part,
+                        device,
+                        supplied,
+                        nodes,
+                        terminals: ordered,
+                    };
+                    if let Characterized::Controlled { control, .. } = &placed.device {
+                        let key = sheet
+                            .hierarchy
+                            .by_reference(control)
+                            .into_iter()
+                            .find(|(at, _)| at == path);
+                        let symbol = key.map(|(_, symbol)| symbol).unwrap_or_default();
+                        pending.push((symbol, placed));
+                        continue;
+                    }
+                    checked.place(placed, conditions, None);
+                }
+            }
+        }
+        // Only a run with conditions holds any: without them each is said above.
+        if let Some(conditions) = conditions {
+            for (symbol, placed) in pending {
+                let path = placed
+                    .terminals
+                    .first()
+                    .map(|t| t.path.clone())
+                    .unwrap_or_default();
+                let controller = natives.get(&(path, symbol)).copied();
+                checked.place(placed, conditions, controller);
             }
         }
         Ok(checked)
     }
 
+    /// The study's tolerances in words: every modelled part's stated tolerance, or "none stated",
+    /// and that the results are the nominal ones.
+    pub fn tolerance_line(&self) -> String {
+        let parts: Vec<String> = self
+            .tolerances
+            .iter()
+            .map(|(part, stated)| match stated {
+                Some(t) => format!("{part} {t}"),
+                None => format!("{part} none stated"),
+            })
+            .collect();
+        format!(
+            "results are nominal, at each part's stated value; part tolerances as stated: {}",
+            if parts.is_empty() {
+                "no modelled part".to_owned()
+            } else {
+                parts.join(", ")
+            }
+        )
+    }
+
+    /// Build one characterized part, or say at its pins why it cannot be built.
+    fn place(&mut self, placed: Pending, conditions: Conditions, controller: Option<ElementId>) {
+        match self.expand(&placed, conditions, controller) {
+            Ok((elements, inner)) => {
+                for &id in &elements {
+                    self.map.parts.insert(
+                        id,
+                        Part {
+                            reference: placed.part.clone(),
+                            terminals: placed.terminals.clone(),
+                            rated_watts: None,
+                        },
+                    );
+                }
+                self.devices.push(Device {
+                    part: placed.part,
+                    ends: placed
+                        .device
+                        .terminals()
+                        .iter()
+                        .copied()
+                        .zip(placed.nodes.iter().copied())
+                        .collect(),
+                    device: placed.device,
+                    supplied: placed.supplied,
+                    inner,
+                    elements,
+                });
+            }
+            Err(why) => self.unsupported.push(Unsupported {
+                part: placed.part,
+                kind: format!("{}: {why}", placed.supplied),
+                at: placed.terminals,
+                analyses: BLOCKED.to_vec(),
+            }),
+        }
+    }
+
+    /// The solver's elements for one characterized part at `conditions`, and its inner nodes.
+    fn expand(
+        &mut self,
+        placed: &Pending,
+        conditions: Conditions,
+        controller: Option<ElementId>,
+    ) -> Result<(Vec<ElementId>, Vec<Node>), String> {
+        let refused = |e: lince_network_solver::Error| {
+            format!("its parameters are outside the model's domain ({e:?})")
+        };
+        let at = &placed.nodes;
+        let mut inner = Vec::new();
+        let built: Vec<Element> = match placed.device {
+            Characterized::Diode {
+                saturation_amps,
+                emission,
+                breakdown_volts: None,
+            } => {
+                let thermal_volts = conditions.thermal_volts().map_err(refused)? * emission;
+                let model = Model::Diode {
+                    saturation_amps,
+                    thermal_volts,
+                };
+                vec![self.element(at[0], at[1], model)]
+            }
+            Characterized::Diode {
+                saturation_amps,
+                breakdown_volts: Some(volts),
+                ..
+            } => {
+                let ids = [self.next_id(), self.next_id(), self.next_id()];
+                let junction = self.fresh_node();
+                inner.push(junction);
+                zener(ids, at[0], at[1], junction, volts, saturation_amps, conditions)
+                    .map_err(refused)?
+                    .to_vec()
+            }
+            Characterized::Bipolar { polarity, params } => {
+                let ids = [self.next_id(), self.next_id(), self.next_id(), self.next_id()];
+                let placement = Placement {
+                    collector: at[0],
+                    base: at[1],
+                    emitter: at[2],
+                    ids,
+                };
+                params
+                    .elements(polarity, placement, conditions)
+                    .map_err(refused)?
+                    .to_vec()
+            }
+            Characterized::Thermistor(thermistor) => {
+                let model = thermistor.at(conditions).map_err(refused)?;
+                vec![self.element(at[0], at[1], model)]
+            }
+            Characterized::Motor {
+                ohms,
+                henries,
+                newton_metres_per_amp: k,
+                kg_m2,
+                viscous_nm_s,
+            } => {
+                let positive = |v: f64| v.is_finite() && v > 0.;
+                let none_or_positive = |v: f64| v == 0. || positive(v);
+                if !positive(ohms)
+                    || !positive(k)
+                    || !positive(kg_m2)
+                    || !none_or_positive(henries)
+                    || !none_or_positive(viscous_nm_s)
+                {
+                    return Err("a motor needs r, k and j above zero, and l and b at or above \
+                                zero"
+                        .to_owned());
+                }
+                let emf = self.fresh_node();
+                let mut out = Vec::new();
+                if henries > 0. {
+                    let winding = self.fresh_node();
+                    inner.push(winding);
+                    out.push(self.element(at[0], winding, Model::Resistor { ohms }));
+                    let coil = Model::Inductor {
+                        henries,
+                        initial_amps: 0.,
+                    };
+                    out.push(self.element(winding, emf, coil));
+                } else {
+                    out.push(self.element(at[0], emf, Model::Resistor { ohms }));
+                }
+                inner.push(emf);
+                // The shaft: J/k² holds k·ω, at rest to start; k²/b is the friction.
+                let shaft = Model::Capacitor {
+                    farads: kg_m2 / (k * k),
+                    initial_volts: 0.,
+                };
+                out.push(self.element(emf, at[1], shaft));
+                if viscous_nm_s > 0. {
+                    let friction = Model::Resistor {
+                        ohms: k * k / viscous_nm_s,
+                    };
+                    out.push(self.element(emf, at[1], friction));
+                }
+                out
+            }
+            Characterized::Regulator {
+                law,
+                quiescent_amps,
+            } => {
+                let ids = [self.next_id(), self.next_id(), self.next_id()];
+                regulator(ids, [at[0], at[1], at[2]], law, quiescent_amps)
+                    .map_err(refused)?
+                    .to_vec()
+            }
+            Characterized::Controlled { ref control, gain } => {
+                let source = controller.ok_or_else(|| {
+                    format!(
+                        "control={control} names no single-element part on the same sheet for \
+                         it to sense"
+                    )
+                })?;
+                vec![self.element(at[0], at[1], Model::Controlled { source, gain })]
+            }
+        };
+        let ids = built.iter().map(|e| e.id).collect();
+        self.elements.extend(built);
+        Ok((ids, inner))
+    }
+
+    /// An element with an id no part uses yet, not yet added.
+    fn element(&mut self, a: Node, b: Node, model: Model) -> Element {
+        Element {
+            id: self.next_id(),
+            a,
+            b,
+            model,
+        }
+    }
+
     /// The node a terminal compiled to.
     pub fn node(&self, terminal: &Terminal) -> Option<Node> {
         self.map.node_of(terminal)
+    }
+
+    /// Model the occurrence `symbol` on sheet instance `path` with `elements` in place of
+    /// whatever it compiled to: its earlier elements, their parts, any device built from them and
+    /// any [`Unsupported`] at its pins are removed, then each new element is registered as part
+    /// `reference` on that occurrence's terminals and solved with the rest. With no elements the
+    /// occurrence is left unmodelled, for the caller to report.
+    pub(super) fn model_part(
+        &mut self,
+        path: &str,
+        symbol: &str,
+        reference: &str,
+        elements: Vec<Element>,
+    ) {
+        let ours = |t: &Terminal| t.path == path && t.symbol == symbol;
+        let terminals: Vec<Terminal> =
+            self.map.nodes.keys().filter(|t| ours(t)).cloned().collect();
+        let earlier: BTreeSet<ElementId> = self
+            .map
+            .parts
+            .iter()
+            .filter(|(_, part)| part.terminals.iter().any(ours))
+            .map(|(&id, _)| id)
+            .collect();
+        self.elements.retain(|e| !earlier.contains(&e.id));
+        self.map.parts.retain(|id, _| !earlier.contains(id));
+        self.devices
+            .retain(|d| !d.elements.iter().any(|id| earlier.contains(id)));
+        self.unsupported.retain(|u| !u.at.iter().any(ours));
+        for e in &elements {
+            self.next_element = self.next_element.max(e.id + 1);
+            self.map.parts.insert(
+                e.id,
+                Part {
+                    reference: reference.to_owned(),
+                    terminals: terminals.clone(),
+                    rated_watts: None,
+                },
+            );
+        }
+        self.elements.extend(elements);
     }
 
     /// A node no terminal is on, for a lead the experiment adds.
@@ -481,6 +846,18 @@ impl Checked {
         feed.read_back(&text)?;
         Ok(Fed::Same(feed))
     }
+}
+
+/// The tolerance a part's fields state: its `Tolerance` field (any case, or `Tol`), as written.
+fn tolerance(fields: &BTreeMap<String, String>) -> Option<String> {
+    fields
+        .iter()
+        .find(|(key, value)| {
+            let key = key.trim();
+            (key.eq_ignore_ascii_case("tolerance") || key.eq_ignore_ascii_case("tol"))
+                && !value.trim().is_empty()
+        })
+        .map(|(_, value)| value.trim().to_owned())
 }
 
 /// Whether a terminal belongs to a connector: a symbol that declares terminals and nothing to
@@ -788,6 +1165,40 @@ mod tests {
         assert!(u.analyses.contains(&"operating point"));
         let line = u.line(&sheet);
         assert!(line.starts_with("R2 (") && line.contains("R2.1") && line.contains("R2.2"), "{line}");
+    }
+
+    /// A part modelled from elsewhere takes the place of what it compiled to: R2's unsupported
+    /// `TMP36` is replaced by a 2 kΩ element registered as R2 on R2's own pins; modelled again
+    /// with nothing, it is gone and nothing stands in for it.
+    #[test]
+    fn a_part_modelled_from_elsewhere_replaces_what_it_compiled_to() {
+        let sheet = with_r2_value("TMP36");
+        let ret = terminal(&sheet, "RET");
+        let mut c = Checked::of(&sheet, &ret).expect("it compiles");
+        let r2 = c.unsupported[0].at.clone();
+        let (path, symbol) = (r2[0].path.clone(), r2[0].symbol.clone());
+        let (a, b) = (
+            c.node(&r2[0]).expect("R2.1 is a node"),
+            c.node(&r2[1]).expect("R2.2 is a node"),
+        );
+        let id = c.next_id();
+        let element = Element {
+            id,
+            a,
+            b,
+            model: Model::Resistor { ohms: 2000. },
+        };
+        c.model_part(&path, &symbol, "R2", vec![element]);
+        assert!(c.unsupported.is_empty(), "{:?}", c.unsupported);
+        assert_eq!(c.elements.len(), 2, "R1 and the new R2");
+        let part = c.map.part_of(id).expect("registered");
+        assert_eq!(part.reference, "R2");
+        assert_eq!(part.terminals, r2, "on R2's own pins");
+        assert!(c.next_id() > id, "its id is taken");
+
+        c.model_part(&path, &symbol, "R2", Vec::new());
+        assert_eq!(c.elements.len(), 1, "R1 alone");
+        assert!(c.map.part_of(id).is_none());
     }
 
     /// The design check speaks at terminals: a 0 Ω resistor is outside its model's domain and is

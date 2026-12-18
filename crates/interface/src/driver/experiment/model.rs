@@ -7,7 +7,7 @@
 //! | Field | Meaning |
 //! | --- | --- |
 //! | `Sim.Enable` `0` | The builder left the part out of simulation: its pins stay terminals, it is solved as absent |
-//! | `Sim.Device`, `Sim.Type`, `Sim.Params`, `Sim.Pins` | KiCad's simulation model: `R`, `C`, `L` and DC `V` and `I`, its quantity from `Sim.Params` (`r=`, `c=`, `l=`, `dc=`, `ic=`) or else the `Value`, its `+` and `-` ends from `Sim.Pins` (`1=- 2=+` turns a source round) |
+//! | `Sim.Device`, `Sim.Type`, `Sim.Params`, `Sim.Pins` | KiCad's simulation model: `R`, `C`, `L`, DC `V` and `I` and `SW`, its quantity from `Sim.Params` (`r=`, `c=`, `l=`, `dc=`, `ic=`; `state=`, `ron=`, `roff=`) or else the `Value`, its `+` and `-` ends from `Sim.Pins` (`1=- 2=+` turns a source round); and the characterized devices of [`characterized`] — diode and zener regulator, bipolar transistor, NTC sensor, brushed motor, current-controlled source — each on the terminals its `Sim.Pins` names |
 //! | The symbol and its `Value` | [`declared`]: the project's device table, a lamp at its rating, a connector as terminals alone |
 //!
 //! `${NAME}` in a `Value` or in `Sim.Params` is resolved first, by the hierarchy
@@ -22,6 +22,8 @@
 use std::collections::BTreeMap;
 
 use lince_network_solver::Model;
+use lince_network_solver::RegulatorLaw;
+use lince_network_solver::devices::{Bipolar, Polarity, Thermistor};
 
 use super::circuit::{Declared, declared, value};
 
@@ -45,6 +47,18 @@ pub enum Modelled {
         b: String,
         /// A lamp's rated power, watts.
         rated_watts: Option<f64>,
+    },
+    /// A characterized device: several elements, or a value that follows the study's conditions.
+    /// `ends` are its symbol pins in the order of the device's own terminals
+    /// ([`Characterized::terminals`]).
+    Characterized {
+        /// The device and its parameters as supplied.
+        device: Characterized,
+        /// The symbol pin of each of the device's terminals.
+        ends: Vec<String>,
+        /// The model as the part supplies it, its parameters resolved: kept with every study
+        /// that solves it.
+        supplied: String,
     },
     /// Nothing the native solver can solve, in the part's own words and why.
     Missing {
@@ -96,6 +110,27 @@ pub fn modelled(
                 .collect(),
             Err(why) => return missing(why),
         };
+        if let Some(found) = characterized(device, &params, &stated) {
+            let supplied = format!(
+                "Sim.Device {device} · Sim.Params {}",
+                params
+                    .iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            return match found.and_then(|device| {
+                let ends = roles(field("Sim.Pins"), pins, device.terminals())?;
+                Ok(Modelled::Characterized {
+                    device,
+                    ends,
+                    supplied,
+                })
+            }) {
+                Ok(modelled) => modelled,
+                Err(why) => missing(why),
+            };
+        }
         let model = match simulated(device, field("Sim.Type"), &params, &stated) {
             Ok(model) => model,
             Err(why) => return missing(why),
@@ -173,6 +208,29 @@ fn simulated(
         ("I", None | Some("DC")) => Ok(Model::Current {
             amps: quantity("dc", "A")?,
         }),
+        ("SW", None) => {
+            let closed = match params.get("state").map(|s| s.to_ascii_lowercase()) {
+                Some(state) if state == "closed" || state == "on" => true,
+                Some(state) if state == "open" || state == "off" => false,
+                Some(state) => {
+                    return Err(format!(
+                        "Sim.Params state={state} is neither closed nor open"
+                    ));
+                }
+                None => return Err("Sim.Params states no state= (closed or open)".to_owned()),
+            };
+            let ohms = |key: &str| -> Result<f64, String> {
+                let text = params
+                    .get(key)
+                    .ok_or_else(|| format!("Sim.Params states no {key}="))?;
+                number(text, "Ω").ok_or_else(|| format!("Sim.Params {key}={text} is not ohms"))
+            };
+            Ok(Model::Switch {
+                closed,
+                on_ohms: ohms("ron")?,
+                off_ohms: ohms("roff")?,
+            })
+        }
         ("V" | "I", Some(other)) => Err(format!(
             "a {other} source varies in time; this compilation solves DC sources and leaves the \
              waveform to a transient study"
@@ -190,43 +248,283 @@ fn simulated(
 }
 
 /// Which symbol pins are the element's `+` (`a`) and `-` (`b`) ends.
-///
-/// With `Sim.Pins` the map decides, and it must name both ends once and no other model pin.
-/// Without it a two-pin part runs from its first pin to its second, KiCad's default.
 fn ends(map: Option<&str>, pins: &[String]) -> Result<(String, String), String> {
+    let ends = roles(map, pins, &["+", "-"])?;
+    Ok((ends[0].clone(), ends[1].clone()))
+}
+
+/// The symbol pin of each of a model's terminals `wanted`, in that order.
+///
+/// With `Sim.Pins` the map decides: it must name each terminal once, on a pin the symbol has,
+/// and no terminal the model lacks. Without it only a two-pin part with a `+` and `-` model is
+/// read, from its first pin to its second, KiCad's default; a polarized or many-terminal device
+/// needs its map.
+fn roles(map: Option<&str>, pins: &[String], wanted: &[&str]) -> Result<Vec<String>, String> {
     let Some(map) = map else {
         return match pins {
-            [a, b] => Ok((a.clone(), b.clone())),
+            [a, b] if wanted == ["+", "-"] => Ok(vec![a.clone(), b.clone()]),
             _ => Err(format!(
-                "a two-terminal model on {} pins, and no Sim.Pins saying which two are its + and -",
-                pins.len()
+                "{} pins and no Sim.Pins saying which is each of the model's {}",
+                pins.len(),
+                wanted.join(", ")
             )),
         };
     };
     let map = pairs(map, "Sim.Pins")?;
-    if let Some((pin, end)) = map.iter().find(|(_, end)| !matches!(end.as_str(), "+" | "-")) {
+    if let Some((pin, end)) = map.iter().find(|(_, end)| !wanted.contains(&end.as_str())) {
         return Err(format!(
-            "Sim.Pins maps symbol pin {pin} to {end}, which a two-terminal model does not have"
+            "Sim.Pins maps symbol pin {pin} to {end}, which the model ({}) does not have",
+            wanted.join(", ")
         ));
     }
-    let end = |which: &str| -> Result<String, String> {
-        let found: Vec<&String> = map
-            .iter()
-            .filter(|(_, end)| end.as_str() == which)
-            .map(|(pin, _)| pin)
-            .collect();
-        match found.as_slice() {
-            [pin] if pins.contains(pin) => Ok((*pin).clone()),
-            [pin] => Err(format!(
-                "Sim.Pins maps symbol pin {pin}, which the symbol does not have"
-            )),
-            [] => Err(format!("Sim.Pins maps no symbol pin to the model's {which}")),
-            _ => Err(format!(
-                "Sim.Pins maps more than one symbol pin to the model's {which}"
-            )),
+    wanted
+        .iter()
+        .map(|which| {
+            let found: Vec<&String> = map
+                .iter()
+                .filter(|(_, end)| end.as_str() == *which)
+                .map(|(pin, _)| pin)
+                .collect();
+            match found.as_slice() {
+                [pin] if pins.contains(pin) => Ok((*pin).clone()),
+                [pin] => Err(format!(
+                    "Sim.Pins maps symbol pin {pin}, which the symbol does not have"
+                )),
+                [] => Err(format!("Sim.Pins maps no symbol pin to the model's {which}")),
+                _ => Err(format!(
+                    "Sim.Pins maps more than one symbol pin to the model's {which}"
+                )),
+            }
+        })
+        .collect()
+}
+
+/// The devices `Sim.Device` names that the native solver builds from several elements or
+/// evaluates at the study's conditions; `None` for any other device.
+///
+/// | `Sim.Device` | Device | `Sim.Params` | Terminals |
+/// | --- | --- | --- | --- |
+/// | `D` | junction diode; with `bv=` a zener, the shunt regulator | `is=` (A), `n=` (1 when unstated, SPICE's default), `bv=` (V) | `A`, `K` |
+/// | `NPN`, `PNP` | Ebers–Moll transistor | `is=` (A), `bf=`, `br=` (1 when unstated, SPICE's default) | `C`, `B`, `E` |
+/// | `NTC` | NTC thermistor, the temperature sensor | `r0=` (Ω, else the value), `t0=` (K), `b=` (K) | `+`, `-` |
+/// | `MOTOR` | brushed DC motor turning a viscous load | `r=` (Ω), `l=` (H, none when unstated), `k=` (N·m/A, the same number in V·s/rad), `j=` (kg·m²), `b=` (N·m·s/rad, none when unstated) | `+`, `-` |
+/// | `VREG` | three-terminal linear regulator | `vout=` (V, at `vin=` and no load), `vin=` (V; needed with `line=`), `line=` (V/V, none when unstated), `load=` (Ω, none when unstated), `dropout=` (V), `iq=` (A, the quiescent current), `ilim=` (A, the current limit) | `IN`, `GND`, `OUT` |
+/// | `F` | current-controlled current source | `gain=`, `control=` (the designator of the voltage source it senses) | `+`, `-` |
+fn characterized(
+    device: &str,
+    params: &BTreeMap<String, String>,
+    stated: &str,
+) -> Option<Result<Characterized, String>> {
+    let need = |key: &str, unit: &str| -> Result<f64, String> {
+        let text = params
+            .get(key)
+            .ok_or_else(|| format!("Sim.Params states no {key}="))?;
+        number(text, unit).ok_or_else(|| format!("Sim.Params {key}={text} is not a quantity"))
+    };
+    let given = |key: &str, unit: &str, default: f64| -> Result<f64, String> {
+        match params.get(key) {
+            None => Ok(default),
+            Some(_) => need(key, unit),
         }
     };
-    Ok((end("+")?, end("-")?))
+    let upper = device.to_ascii_uppercase();
+    let read = || -> Result<Characterized, String> {
+        Ok(match upper.as_str() {
+            "D" => {
+                let emission = given("n", "", 1.)?;
+                let breakdown_volts = params.get("bv").map(|_| need("bv", "V")).transpose()?;
+                if breakdown_volts.is_some() && emission != 1. {
+                    return Err(format!(
+                        "a zener's breakdown is solved with emission coefficient 1, and \
+                         Sim.Params states n={emission}"
+                    ));
+                }
+                Characterized::Diode {
+                    saturation_amps: need("is", "A")?,
+                    emission,
+                    breakdown_volts,
+                }
+            }
+            "NPN" | "PNP" => Characterized::Bipolar {
+                polarity: if upper == "NPN" {
+                    Polarity::Npn
+                } else {
+                    Polarity::Pnp
+                },
+                params: Bipolar {
+                    saturation_amps: need("is", "A")?,
+                    forward_beta: need("bf", "")?,
+                    reverse_beta: given("br", "", 1.)?,
+                },
+            },
+            "NTC" => Characterized::Thermistor(Thermistor {
+                r0_ohms: match params.get("r0") {
+                    Some(_) => need("r0", "Ω")?,
+                    None => number(stated, "Ω").ok_or_else(|| {
+                        format!("neither Sim.Params r0= nor the value {stated:?} states R0")
+                    })?,
+                },
+                t0_kelvin: need("t0", "K")?,
+                beta_kelvin: need("b", "K")?,
+            }),
+            "MOTOR" => Characterized::Motor {
+                ohms: need("r", "Ω")?,
+                henries: given("l", "H", 0.)?,
+                newton_metres_per_amp: need("k", "")?,
+                kg_m2: need("j", "")?,
+                viscous_nm_s: given("b", "", 0.)?,
+            },
+            "VREG" => {
+                let line = given("line", "", 0.)?;
+                let volts = need("vout", "V")?;
+                let at_input_volts = match params.get("vin") {
+                    Some(_) => need("vin", "V")?,
+                    None if line == 0. => volts,
+                    None => {
+                        return Err("line regulation is a slope about a stated input: \
+                                    Sim.Params states line= and no vin="
+                            .to_owned());
+                    }
+                };
+                let law = RegulatorLaw {
+                    volts,
+                    at_input_volts,
+                    line,
+                    load_ohms: given("load", "Ω", 0.)?,
+                    dropout_volts: need("dropout", "V")?,
+                    limit_amps: need("ilim", "A")?,
+                };
+                let quiescent_amps = need("iq", "A")?;
+                let admissible = law.load_ohms >= 0.
+                    && law.dropout_volts >= 0.
+                    && law.limit_amps > 0.
+                    && quiescent_amps >= 0.;
+                if !admissible {
+                    return Err("a regulator's load=, dropout= and iq= are at least zero and its \
+                                ilim= is above zero"
+                        .to_owned());
+                }
+                Characterized::Regulator {
+                    law,
+                    quiescent_amps,
+                }
+            }
+            "F" => Characterized::Controlled {
+                control: params
+                    .get("control")
+                    .cloned()
+                    .ok_or("Sim.Params states no control= (the voltage source it senses)")?,
+                gain: need("gain", "")?,
+            },
+            _ => unreachable!("only the devices listed reach here"),
+        })
+    };
+    matches!(
+        upper.as_str(),
+        "D" | "NPN" | "PNP" | "NTC" | "MOTOR" | "VREG" | "F"
+    )
+    .then(read)
+}
+
+/// A device the native solver builds from several elements, or one whose value follows the
+/// study's conditions (temperature, shaft speed).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Characterized {
+    /// A junction diode from `A` to `K`: IS at the stated temperature and emission coefficient
+    /// N; with a breakdown voltage, a zener — the shunt regulator.
+    Diode {
+        /// IS, amperes.
+        saturation_amps: f64,
+        /// N.
+        emission: f64,
+        /// The reverse breakdown, volts.
+        breakdown_volts: Option<f64>,
+    },
+    /// An Ebers–Moll bipolar transistor on `C`, `B`, `E`.
+    Bipolar {
+        /// NPN or PNP.
+        polarity: Polarity,
+        /// IS, BF and BR.
+        params: Bipolar,
+    },
+    /// An NTC thermistor, the temperature sensor, from `+` to `-`.
+    Thermistor(Thermistor),
+    /// A brushed DC motor from `+` to `-` turning a rigid shaft against viscous friction: its
+    /// winding resistance and inductance in series with the back EMF k·ω. The shaft is its
+    /// electrical equivalent, solved with the circuit: k·ω is the voltage across a capacitance
+    /// J/k² (the inertia) in parallel with a resistance k²/b (the friction), since
+    /// J·dω/dt = k·i − b·ω.
+    Motor {
+        /// Winding resistance, ohms.
+        ohms: f64,
+        /// Winding inductance, henries; none when zero.
+        henries: f64,
+        /// Torque constant k, N·m/A, equal to the back-EMF constant in V·s/rad.
+        newton_metres_per_amp: f64,
+        /// Rotor and load inertia J, kg·m².
+        kg_m2: f64,
+        /// Viscous friction b, N·m·s/rad; none when zero.
+        viscous_nm_s: f64,
+    },
+    /// A three-terminal linear regulator on `IN`, `GND` and `OUT`: regulated with its line and
+    /// load slopes, in dropout, or at its current limit, drawing its quiescent current as well.
+    Regulator {
+        /// Its law as supplied.
+        law: RegulatorLaw,
+        /// The quiescent current, amperes, from `IN` to `GND`.
+        quiescent_amps: f64,
+    },
+    /// A current-controlled current source from `+` to `-`: `gain` times the current of the
+    /// voltage source designated `control`.
+    Controlled {
+        /// The controlling voltage source's designator.
+        control: String,
+        /// The current gain.
+        gain: f64,
+    },
+}
+
+impl Characterized {
+    /// The device's own terminals, in the order `Modelled::Characterized` gives their pins.
+    pub fn terminals(&self) -> &'static [&'static str] {
+        match self {
+            Characterized::Diode { .. } => &["A", "K"],
+            Characterized::Bipolar { .. } => &["C", "B", "E"],
+            Characterized::Regulator { .. } => &["IN", "GND", "OUT"],
+            _ => &["+", "-"],
+        }
+    }
+
+    /// What the device leaves out, said with every study that solves it.
+    pub fn assumptions(&self) -> Vec<&'static str> {
+        use lince_network_solver::devices::{
+            REGULATOR_ASSUMPTIONS, THERMISTOR_ASSUMPTIONS, TRANSISTOR_ASSUMPTIONS,
+            ZENER_ASSUMPTIONS,
+        };
+        match self {
+            Characterized::Diode {
+                breakdown_volts: Some(_),
+                ..
+            } => ZENER_ASSUMPTIONS.to_vec(),
+            Characterized::Diode { .. } => vec![
+                "ideal junction: IS·(e^(V/(N·kT/q)) − 1), no series resistance, no junction \
+                 capacitance, no breakdown",
+                "IS is taken as given at the stated temperature; only kT/q follows it",
+            ],
+            Characterized::Bipolar { .. } => TRANSISTOR_ASSUMPTIONS.to_vec(),
+            Characterized::Thermistor(_) => THERMISTOR_ASSUMPTIONS.to_vec(),
+            Characterized::Regulator { .. } => REGULATOR_ASSUMPTIONS.to_vec(),
+            Characterized::Motor { .. } => vec![
+                "linear brushed motor: winding resistance and inductance in series with a back \
+                 EMF k·ω; one rigid shaft with viscous friction and no other load torque",
+                "the shaft starts at rest; no brush drop, no magnetic saturation, no cogging, \
+                 no winding heating",
+            ],
+            Characterized::Controlled { .. } => {
+                vec!["an ideal current-controlled current source: no input resistance, no limit"]
+            }
+        }
+    }
 }
 
 /// `a=b c=d` pairs, as KiCad writes `Sim.Pins` and `Sim.Params`.
@@ -385,13 +683,84 @@ mod tests {
             modelled("Simulation_SPICE:VSIN", &sine, &two(), &plain),
             Modelled::Missing { ref kind } if kind.contains("varies in time")
         ));
+        let mosfet = fields(&[("Value", "2N7000"), ("Sim.Device", "NMOS")]);
+        assert!(matches!(
+            modelled("Transistor_FET:2N7000", &mosfet, &two(), &plain),
+            Modelled::Missing { ref kind } if kind.contains("no model")
+        ));
         let transistor = fields(&[("Value", "2N3904"), ("Sim.Device", "NPN")]);
         assert!(matches!(
             modelled("Transistor_BJT:2N3904", &transistor, &two(), &plain),
-            Modelled::Missing { ref kind } if kind.contains("no model")
+            Modelled::Missing { ref kind } if kind.contains("is=")
         ));
         let off = fields(&[("Value", "1k"), ("Sim.Enable", "0")]);
         assert_eq!(modelled("Device:R", &off, &two(), &plain), Modelled::Excluded);
+    }
+
+    /// A characterized device is read with its parameters as supplied and its pins as mapped; a
+    /// polarized device with no pin map, and a zener with an emission coefficient other than 1,
+    /// are said rather than guessed.
+    #[test]
+    fn characterized_devices_keep_their_supplied_parameters_and_pins() {
+        let three = vec!["1".to_owned(), "2".to_owned(), "3".to_owned()];
+        let npn = fields(&[
+            ("Value", "2N3904"),
+            ("Sim.Device", "NPN"),
+            ("Sim.Params", "is=1e-14 bf=200"),
+            ("Sim.Pins", "1=E 2=B 3=C"),
+        ]);
+        assert_eq!(
+            modelled("Transistor_BJT:2N3904", &npn, &three, &plain),
+            Modelled::Characterized {
+                device: Characterized::Bipolar {
+                    polarity: Polarity::Npn,
+                    params: Bipolar {
+                        saturation_amps: 1e-14,
+                        forward_beta: 200.,
+                        reverse_beta: 1.,
+                    },
+                },
+                ends: vec!["3".to_owned(), "2".to_owned(), "1".to_owned()],
+                supplied: "Sim.Device NPN · Sim.Params bf=200 is=1e-14".to_owned(),
+            }
+        );
+        let diode = fields(&[("Value", "1N4148"), ("Sim.Device", "D"), ("Sim.Params", "is=1n")]);
+        assert!(matches!(
+            modelled("Device:D", &diode, &two(), &plain),
+            Modelled::Missing { ref kind } if kind.contains("Sim.Pins")
+        ));
+        let zener = fields(&[
+            ("Value", "BZX84C5V1"),
+            ("Sim.Device", "D"),
+            ("Sim.Params", "is=1p bv=5.1 n=2"),
+            ("Sim.Pins", "1=K 2=A"),
+        ]);
+        assert!(matches!(
+            modelled("Device:D_Zener", &zener, &two(), &plain),
+            Modelled::Missing { ref kind } if kind.contains("emission coefficient 1")
+        ));
+        let motor = fields(&[
+            ("Value", "M"),
+            ("Sim.Device", "MOTOR"),
+            ("Sim.Params", "r=2 k=0.1 j=0.003 b=0.002"),
+            ("Sim.Pins", "1=+ 2=-"),
+        ]);
+        let Modelled::Characterized { device, ends, .. } =
+            modelled("Motor:Motor_DC", &motor, &two(), &plain)
+        else {
+            panic!("the motor is characterized");
+        };
+        assert_eq!(ends, two());
+        assert_eq!(
+            device,
+            Characterized::Motor {
+                ohms: 2.,
+                henries: 0.,
+                newton_metres_per_amp: 0.1,
+                kg_m2: 3e-3,
+                viscous_nm_s: 2e-3,
+            }
+        );
     }
 
     /// A lamp at 5 V 0.25 W is 100 Ω, the powered lamp's load, and its brightness is its power

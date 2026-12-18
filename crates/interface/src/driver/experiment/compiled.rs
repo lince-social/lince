@@ -24,6 +24,7 @@
 use std::collections::BTreeSet;
 
 use lince_network_instruments::diagnosis::{self, Kind, Severity};
+use lince_network_solver::devices::Conditions;
 use lince_network_solver::{Crossing, Element, ElementId, Group, Model, Node, State, Threshold};
 
 use super::checked::Checked;
@@ -44,8 +45,10 @@ pub struct Compiled {
     pub digest: String,
     /// The reference, as the builder reads it.
     pub reference: String,
-    checked: Checked,
-    groups: Vec<Group>,
+    /// The parts, nodes and characterized devices compiled, at the stated conditions.
+    pub(super) checked: Checked,
+    /// The solve groups that reach the reference.
+    pub(super) groups: Vec<Group>,
     initial: Vec<State>,
     /// One line per solve group: its parts and its size.
     pub solved: Vec<String>,
@@ -60,6 +63,11 @@ pub struct Compiled {
     pub other: Vec<String>,
     /// Why no solve group was built, when none was.
     pub unsolved: Vec<String>,
+    /// Every placed part whose library side a study cannot use — its symbol outside the
+    /// project's library, its behavior model absent, unreadable or refused — as
+    /// `<ref>: <model> unsupported · <reason>` ([`super::study::model_gaps`]). Empty from
+    /// [`compile`], which holds no session; the caller that holds one fills it.
+    pub gaps: Vec<String>,
 }
 
 /// What one run read.
@@ -108,9 +116,28 @@ impl Ran {
     }
 }
 
-/// Compile the design `sheet` holds into solve groups, `reference` as node 0.
-pub fn compile(sheet: &Sheet, reference: &Terminal) -> Result<Compiled, String> {
-    let checked = Checked::of(sheet, reference)?;
+/// Compile the design `sheet` holds into solve groups, `reference` as node 0, every
+/// characterized part evaluated at `conditions` ([`Checked::at`]).
+pub fn compile(
+    sheet: &Sheet,
+    reference: &Terminal,
+    conditions: Conditions,
+) -> Result<Compiled, String> {
+    compile_with(sheet, reference, conditions, |_| Ok(()))
+}
+
+/// [`compile`], with `add` given the checked design before anything is grouped or checked: a
+/// caller that models a part from elsewhere — a selected behavior model, an experiment's
+/// instrument — puts it in here ([`Checked::model_part`]), so the design check and the solve
+/// groups see it exactly as they see a drawn part.
+pub fn compile_with(
+    sheet: &Sheet,
+    reference: &Terminal,
+    conditions: Conditions,
+    add: impl FnOnce(&mut Checked) -> Result<(), String>,
+) -> Result<Compiled, String> {
+    let mut checked = Checked::at(sheet, reference, Some(conditions))?;
+    add(&mut checked)?;
     let reference_name = sheet.display(reference);
 
     // The part of the design that reaches the reference.
@@ -261,6 +288,7 @@ pub fn compile(sheet: &Sheet, reference: &Terminal) -> Result<Compiled, String> 
         missing,
         other,
         unsolved,
+        gaps: Vec::new(),
     })
 }
 
@@ -302,6 +330,7 @@ impl Compiled {
             ("missing models", &self.missing),
             ("left out of simulation", &self.checked.excluded),
             ("other findings", &self.other),
+            ("model gaps", &self.gaps),
         ] {
             if !lines.is_empty() {
                 sections.push(format!("{heading}: {}", lines.join("; ")));
@@ -312,6 +341,11 @@ impl Compiled {
         } else {
             sections.join(" · ")
         }
+    }
+
+    /// Whether an element is one of a characterized device's.
+    pub fn is_device(&self, id: ElementId) -> bool {
+        self.checked.devices.iter().any(|d| d.elements.contains(&id))
     }
 
     /// A terminal's volts as the groups stand now.
@@ -418,6 +452,11 @@ impl Compiled {
                 let Some(part) = self.checked.map.part_of(e.id) else {
                     continue;
                 };
+                // A device's own elements, such as a zener's breakdown source, are not sources
+                // of the design.
+                if self.is_device(e.id) {
+                    continue;
+                }
                 if matches!(e.model, Model::Voltage { .. } | Model::Current { .. }) {
                     // The solver reports a source's current into its positive terminal.
                     let amps = group.amps(e.id).map_err(|err| format!("{err:?}"))?;
@@ -444,6 +483,8 @@ mod tests {
     use lince_ecad::kicad::SHEET_VERSION;
     use lince_ecad::kicad::sheet::SheetFile;
 
+    /// The temperature the Castle's `Temperature` field starts at, 27 °C.
+    const ROOM: Conditions = Conditions { kelvin: 300.15 };
     const PROJECT: &str = "electronics/Drawn.kicad_pro";
     const ROOT: &str = "electronics/Drawn.kicad_sch";
     const STAGE: &str = "electronics/stage.kicad_sch";
@@ -719,7 +760,7 @@ mod tests {
             "the root, its sub-sheet and the project variables are the design"
         );
         let gnd = terminal(&sheet, "GND");
-        let mut compiled = compile(&sheet, &gnd).expect("it compiles");
+        let mut compiled = compile(&sheet, &gnd, ROOM).expect("it compiles");
         assert!(compiled.unsolved.is_empty(), "{:?}", compiled.unsolved);
         assert!(compiled.missing.is_empty(), "{:?}", compiled.missing);
         assert!(compiled.contradictory.is_empty(), "{:?}", compiled.contradictory);
@@ -891,7 +932,7 @@ mod tests {
         let session = design(true);
         let sheet = Sheet::of(&session).expect("it reads");
         let gnd = terminal(&sheet, "GND");
-        let mut compiled = compile(&sheet, &gnd).expect("it compiles");
+        let mut compiled = compile(&sheet, &gnd, ROOM).expect("it compiles");
         assert!(
             compiled
                 .contradictory
@@ -932,7 +973,7 @@ mod tests {
         let session = design(false);
         let sheet = Sheet::of(&session).expect("it reads");
         let gnd = terminal(&sheet, "GND");
-        let mut compiled = compile(&sheet, &gnd).expect("it compiles");
+        let mut compiled = compile(&sheet, &gnd, ROOM).expect("it compiles");
         assert!(compiled.contradictory.is_empty(), "{:?}", compiled.contradictory);
         assert!(compiled.missing.is_empty(), "{:?}", compiled.missing);
         assert!(

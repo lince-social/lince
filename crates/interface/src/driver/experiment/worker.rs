@@ -246,11 +246,12 @@ fn frozen_deck(spec: &JobSpec) -> Result<&str, String> {
 }
 
 /// Whether `text` is the shape [`ngspice::deck`] writes for a reference run, so that no imported
-/// control section can run: the fixed title, element cards with no directive, then one control
-/// block of
-/// the commands this build generates (`op`, `tran`, `print` of bounded vector names, `quit`)
-/// and `.end`.
-fn generated_only(text: &str) -> Result<(), String> {
+/// control section can run: the fixed title, element cards whose only directives are the ones a
+/// circuit study writes ([`study_directive`]), then one control block of
+/// the commands this build generates (`op`, `tran` with or without `uic`, `ac` at one frequency,
+/// `noise` at a `v(node)`, `meas tran … find … at=`, `let` of one vector, `option` of the three
+/// tolerances, `print` of bounded vector names, `quit`) and `.end`.
+pub(super) fn generated_only(text: &str) -> Result<(), String> {
     let body = text
         .strip_prefix("Lince generated deck\n")
         .ok_or("it does not carry the generated title")?;
@@ -260,7 +261,7 @@ fn generated_only(text: &str) -> Result<(), String> {
         if lowered == ".control" {
             break;
         }
-        if lowered.starts_with('.') {
+        if lowered.starts_with('.') && !study_directive(&lowered) {
             return Err(format!("its cards carry the directive `{}`", line.trim()));
         }
     }
@@ -273,10 +274,29 @@ fn generated_only(text: &str) -> Result<(), String> {
                 break;
             }
             ["op"] | ["quit"] => {}
-            ["tran", step, stop]
-                if step.parse::<f64>().is_ok() && stop.parse::<f64>().is_ok() => {}
+            ["tran", step, stop] | ["tran", step, stop, "uic"]
+                if numbers(&[*step, *stop]) => {}
             ["print", vectors @ ..]
                 if !vectors.is_empty() && vectors.iter().all(|v| ngspice::vector_name(v)) => {}
+            ["ac", "lin", "1", from, to] if numbers(&[*from, *to]) => {}
+            ["noise", output, source, "dec" | "lin", points, from, to]
+                if output.starts_with("v(")
+                    && ngspice::vector_name(output)
+                    && plain(source)
+                    && points.parse::<u32>().is_ok()
+                    && numbers(&[*from, *to]) => {}
+            ["meas", "tran", name, "find", vector, at]
+                if plain(name)
+                    && ngspice::vector_name(vector)
+                    && at.strip_prefix("at=").is_some_and(|t| numbers(&[t])) => {}
+            ["let", name, "=", vector] if plain(name) && ngspice::vector_name(vector) => {}
+            ["option", settings @ ..]
+                if !settings.is_empty()
+                    && settings.iter().all(|s| {
+                        s.split_once('=').is_some_and(|(key, value)| {
+                            matches!(key, "reltol" | "vntol" | "abstol") && numbers(&[value])
+                        })
+                    }) => {}
             _ => return Err(format!("its control block carries `{}`", line.trim())),
         }
     }
@@ -286,6 +306,54 @@ fn generated_only(text: &str) -> Result<(), String> {
     match (lines.next().map(str::trim), lines.next()) {
         (Some(".end"), None) => Ok(()),
         _ => Err("something follows its control block".to_owned()),
+    }
+}
+
+/// Whether every word is one finite number.
+fn numbers(words: &[&str]) -> bool {
+    words
+        .iter()
+        .all(|w| w.parse::<f64>().is_ok_and(f64::is_finite))
+}
+
+/// Whether a word is a plain name: letters and digits, starting with a letter, at most 32.
+fn plain(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 32
+        && word.starts_with(|c: char| c.is_ascii_alphabetic())
+        && word.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The directives a circuit study's deck carries (`super::study::reference_deck`), and nothing
+/// else: `.temp` with one number, and `.model` of a diode or a bipolar transistor whose every
+/// parameter is a bounded name and one number. None of them reads, writes or runs anything.
+fn study_directive(lowered: &str) -> bool {
+    let words: Vec<&str> = lowered.split_whitespace().collect();
+    match words.as_slice() {
+        [".temp", celsius] => celsius.parse::<f64>().is_ok_and(f64::is_finite),
+        [".model", name, rest @ ..] => {
+            let named = !name.is_empty()
+                && name.len() <= 32
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            let card = rest.join(" ");
+            let Some((kind, parameters)) = card.split_once('(') else {
+                return false;
+            };
+            let Some(parameters) = parameters.strip_suffix(')') else {
+                return false;
+            };
+            named
+                && matches!(kind.trim(), "d" | "npn" | "pnp")
+                && parameters.split_whitespace().all(|pair| {
+                    pair.split_once('=').is_some_and(|(key, value)| {
+                        !key.is_empty()
+                            && key.len() <= 8
+                            && key.chars().all(|c| c.is_ascii_alphabetic())
+                            && value.parse::<f64>().is_ok_and(f64::is_finite)
+                    })
+                })
+        }
+        _ => false,
     }
 }
 
@@ -565,5 +633,30 @@ mod tests {
         let included = "Lince generated deck\n.include /etc/passwd\n.control\nop\n.endc\n.end\n";
         let included = spec_for(included, &sha256_hex(included.as_bytes()));
         assert!(frozen_deck(&included).is_err(), "a directive among the cards is refused");
+    }
+
+    /// A circuit study's temperature and device models pass; any other directive, or a model
+    /// card carrying anything but numbers, does not.
+    #[test]
+    fn a_study_deck_carries_its_temperature_and_models_and_nothing_else() {
+        let study = ngspice::deck(
+            ".temp 27\nQ1 n1 n2 0 LQ1\n.model LQ1 NPN(IS=1e-14 BF=100 BR=1 TNOM=27)\n\
+             D2 0 n3 LD2\n.model LD2 D(IS=1e-12 N=1 BV=3.3 IBV=1e-15 TNOM=27)",
+            &[ngspice::Command::Op, ngspice::Command::Quit],
+        );
+        assert_eq!(generated_only(&study), Ok(()), "{study}");
+        for card in [
+            ".model LQ1 NPN(IS=1e-14 BF={bf})",
+            ".model LQ1 SW(RON=1)",
+            ".model ../x D(IS=1)",
+            ".model LQ1 NPN IS=1e-14",
+            ".temp hot",
+            ".param bf=100",
+            ".func f(x)=x",
+        ] {
+            let deck =
+                format!("Lince generated deck\nR1 n1 0 1k\n{card}\n.control\nop\n.endc\n.end\n");
+            assert!(generated_only(&deck).is_err(), "{card} is refused");
+        }
     }
 }

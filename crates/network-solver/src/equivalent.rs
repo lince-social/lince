@@ -235,6 +235,12 @@ fn linearized(model: Model, across: f64) -> Result<(Model, bool), Error> {
                  two-terminal equivalent of its own",
             ));
         }
+        Model::Regulator { .. } => {
+            return Err(Error::Unsupported(
+                "a regulator's output depends on the voltage across its input: it has no \
+                 two-terminal equivalent of its own",
+            ));
+        }
     })
 }
 

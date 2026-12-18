@@ -226,8 +226,11 @@ fn a_controlled_source_carries_a_gain_times_its_controller() {
         Some(Error::InvalidModel)
     );
 
-    // No small-signal or two-terminal shortcut is claimed for it.
-    assert_eq!(g.ac(1000., 1, &[7]).err(), Some(Error::InvalidModel));
+    // Its small-signal response is the same gain about the operating point: 1 V AC on the
+    // 5 V source is 1 mA in R2, three times that into X across 100 Ω, 0.3 V in phase.
+    let v = g.ac(1000., 1, &[7]).unwrap()[0];
+    relative(v.real, 0.3, 1e-12);
+    assert!(v.imag.abs() <= 1e-15, "{}", v.imag);
 }
 
 #[test]

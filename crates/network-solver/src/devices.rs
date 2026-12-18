@@ -1,6 +1,7 @@
 //! Characterized devices built from the solver's own elements: a bipolar transistor, a zener
-//! reference and an NTC thermistor. Each returns plain [`Element`]s, so a device is solved,
-//! stepped, checkpointed and fingerprinted exactly as the elements it is made of.
+//! reference, an NTC thermistor and a three-terminal linear regulator. Each returns plain
+//! [`Element`]s, so a device is solved, stepped, checkpointed and fingerprinted exactly as the
+//! elements it is made of.
 //!
 //! **Conditions are explicit.** Every device is evaluated at a stated temperature
 //! ([`Conditions`]); nothing defaults to a room temperature behind the caller's back.
@@ -12,7 +13,7 @@
 //! **Numerical limits are the solver's.** The junctions are [`Model::Diode`]s: their
 //! exponential is limited per Newton iteration, and a junction driven far beyond a few hundred
 //! thermal voltages overflows to a refusal, never to a clamped value.
-use crate::{Element, ElementId, Error, Model, Node};
+use crate::{Element, ElementId, Error, Model, Node, RegulatorLaw};
 
 /// Boltzmann's constant over the elementary charge (V/K).
 pub const VOLTS_PER_KELVIN: f64 = 1.380_649e-23 / 1.602_176_634e-19;
@@ -47,6 +48,65 @@ pub const THERMISTOR_ASSUMPTIONS: &[&str] = &[
     "the B-parameter equation R = R0·exp(B·(1/T − 1/T0)) holds over the requested range",
     "the thermistor is at the stated temperature: no self-heating, no thermal lag",
 ];
+
+pub const REGULATOR_ASSUMPTIONS: &[&str] = &[
+    "piecewise linear: regulated, in dropout or at its current limit, with no transition region \
+     between them",
+    "line and load regulation are constant slopes about the stated output voltage and input",
+    "the dropout voltage and the quiescent current do not depend on the load or the temperature",
+    "the output responds at once: no loop bandwidth, no output impedance beyond the load \
+     regulation, no thermal shutdown",
+];
+
+/// A three-terminal linear regulator on `input`, `ground` and `output`: its quiescent current
+/// `quiescent_amps` from input to ground, which is also the element its output reads the input
+/// voltage across; its output from `output` to `ground` holding `law`; and a controlled source
+/// drawing the delivered current from input to ground, so the input carries the output current
+/// plus the quiescent one. `ids` are those three elements, in that order.
+pub fn regulator(
+    ids: [ElementId; 3],
+    [input, ground, output]: [Node; 3],
+    law: RegulatorLaw,
+    quiescent_amps: f64,
+) -> Result<[Element; 3], Error> {
+    if input == ground || output == ground || input == output {
+        return Err(Error::InvalidModel);
+    }
+    if !(quiescent_amps.is_finite() && quiescent_amps >= 0.) {
+        return Err(Error::InvalidModel);
+    }
+    let regulated = Model::Regulator { input: ids[0], law };
+    if !regulated.valid() {
+        return Err(Error::InvalidModel);
+    }
+    Ok([
+        Element {
+            id: ids[0],
+            a: input,
+            b: ground,
+            model: Model::Current {
+                amps: quiescent_amps,
+            },
+        },
+        Element {
+            id: ids[1],
+            a: output,
+            b: ground,
+            model: regulated,
+        },
+        // The output branch carries its current from output to ground inside, so the current
+        // delivered is minus it; drawn from input to ground here.
+        Element {
+            id: ids[2],
+            a: input,
+            b: ground,
+            model: Model::Controlled {
+                source: ids[1],
+                gain: -1.,
+            },
+        },
+    ])
+}
 
 /// A bipolar transistor's transport parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]

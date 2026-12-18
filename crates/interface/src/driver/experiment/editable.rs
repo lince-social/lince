@@ -2,28 +2,39 @@
 //! chosen topology, the plan before anything starts, the run, and what a cancelled run adopts
 //! (nothing).
 //!
-//! This is the whole behaviour of the view with no `World` in it, so every rule the Records state
-//! is testable on its own: the design revision is unchanged across attaching and detaching a
-//! meter, a loaded probe's resistor enters the group exactly once, a changed input leaves the
-//! previous result readable and marked stale, and a cancelled run adopts nothing.
+//! Outside the tests it keeps only what the Castle's view uses — [`Started`], [`Landed`] and the
+//! labels and timing of a reading; the view itself runs on the session's circuit (`view::live`).
+//! [`Editable`] is the fixture divider's whole behaviour with no `World` in it, a test input, so
+//! every rule the Records state is testable on its own: the design revision is unchanged across
+//! attaching and detaching a meter, a loaded probe's resistor enters the group exactly once, a
+//! changed input leaves the previous result readable and marked stale, and a cancelled run adopts
+//! nothing.
 
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use lince_ecad::prototype::Prototype;
+#[cfg(test)]
 use lince_ecad::{Document, Pin};
+#[cfg(test)]
 use lince_network_instruments::experiment::{
     Assertion, Experiment, Plan, Results, Revision, Tolerances,
 };
+#[cfg(test)]
 use lince_wire::stepping::StateHasher;
 
+#[cfg(test)]
 use super::circuit::{
     Instrument, Instrumented, Mapping, Measured, Unsupported, Which, compile, instrument, read,
     value,
 };
+#[cfg(test)]
 use super::recipe::{Generated, Recipe, Study, Trace};
+#[cfg(test)]
 use crate::driver::named_nets::fixture;
 
 /// The package path of the sheet this driver's divider stands for.
+#[cfg(test)]
 pub const SHEET: &str = "electronics/divider.kicad_sch";
 /// Where the **generated** ngspice deck belongs.
 ///
@@ -31,14 +42,17 @@ pub const SHEET: &str = "electronics/divider.kicad_sch";
 /// deck the Record publishes, which is [`lince_ailuros_package::Role::Reference`] and is not a
 /// product of this project's sources. A generated file written over a reference would let a
 /// regeneration destroy the independent evidence it is meant to be compared against.
+#[cfg(test)]
 pub const DECK: &str = "experiments/divider-generated.cir";
 /// Where the **generated** passive subcircuit belongs, apart from the reference `divider.sub` for
 /// the same reason.
+#[cfg(test)]
 pub const SUBCIRCUIT: &str = "experiments/divider-generated.sub";
 /// The hand-written reference deck of Ailuros 13, which this project never writes.
 #[cfg(test)]
 pub const REFERENCE_DECK: &str = "experiments/divider.cir";
 /// The recipe's stable id.
+#[cfg(test)]
 pub const STUDY: &str = "divider-op";
 
 /// The sample period of the operating-point experiment, ns.
@@ -46,6 +60,7 @@ pub const PERIOD_NS: u64 = 1_000;
 /// Its stop time, ns.
 pub const STOP_NS: u64 = 1_000;
 /// How far a reading may be from the expected value, volts.
+#[cfg(test)]
 pub const VOLT_TOLERANCE: f64 = 1e-3;
 
 /// The label the meter's reading is shown under.
@@ -53,9 +68,51 @@ pub const METER: &str = "Meter reading";
 /// The label the supply's current is shown under.
 pub const SUPPLY: &str = "Supply current";
 /// The simulated supply's output, volts.
+#[cfg(test)]
 pub const SUPPLY_VOLTS: f64 = 5.;
 
-/// One editable experiment on a selected circuit.
+/// What a run planned against: the read set and the design revision at `Start run`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Started {
+    pub read: BTreeMap<String, String>,
+    pub revision: u64,
+}
+
+/// How a completed run landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landed {
+    /// The circuit had not moved: the run is the current result.
+    Current { revision: u64 },
+    /// The circuit moved while it ran: the trace is kept against its own inputs only.
+    Superseded { ran: u64, now: u64 },
+}
+
+impl Landed {
+    /// The `Run status` text, and the new `Last valid result` text, or `None` to leave it as it
+    /// is: a superseded run never replaces the last valid result of the newer circuit.
+    pub fn said(&self, digest: u64) -> (String, Option<String>) {
+        match self {
+            Landed::Current { revision } => (
+                format!("completed · digest {digest:016x}"),
+                Some(format!(
+                    "digest {digest:016x} on revision {revision} · current"
+                )),
+            ),
+            Landed::Superseded { ran, now } => (
+                format!(
+                    "completed against revision {ran} · the circuit is now revision {now}: kept \
+                     against its own inputs, and no newer verdict changed"
+                ),
+                None,
+            ),
+        }
+    }
+}
+
+/// One editable experiment on a selected circuit: the fixture divider the tests drive. The
+/// Castle's experiment view runs on the session's own circuit (`view::live`) and keeps only
+/// [`Started`], [`Landed`] and the labels of this module.
+#[cfg(test)]
 pub struct Editable {
     /// The sheet. Attaching and detaching an instrument never changes it.
     pub document: Document,
@@ -71,6 +128,7 @@ pub struct Editable {
     pub study: Study,
 }
 
+#[cfg(test)]
 impl Editable {
     /// The divider, drawn and wired, with an ideal probe on `J1.2` against `J1.3`.
     pub fn divider() -> Result<Editable, String> {
@@ -216,18 +274,50 @@ impl Editable {
         )]))
     }
 
-    /// Adopt a completed run as the study's current trace.
+    /// What a run plans against, held from the moment it starts until it lands.
+    pub fn started(&self) -> Result<Started, String> {
+        Ok(Started {
+            read: self.read_set()?,
+            revision: self.document.revision(),
+        })
+    }
+
+    /// Adopt a completed run that started against `started`.
+    ///
+    /// The trace is always filed under the read set the run **started** with, never the one the
+    /// circuit holds when it lands: a run that lands after an edit answered the old circuit. When
+    /// the circuit has not moved, the run is the study's current result. When it has, the trace
+    /// is kept, inspectable and stale, and the recipe's record is left as it was, so no verdict
+    /// on the newer circuit changes.
     ///
     /// A cancelled run adopts nothing: it is refused here, so there is no path by which a
     /// cancelled dispatch records a trace or updates the recipe's record.
-    pub fn adopt(&mut self, cancelled: bool, results: Results) -> Result<(), String> {
+    pub fn adopt(
+        &mut self,
+        cancelled: bool,
+        results: Results,
+        started: &Started,
+    ) -> Result<Landed, String> {
         if cancelled {
             return Err("the run was cancelled; nothing is adopted".to_string());
         }
-        let read = self.read_set()?;
-        self.study.recipe.experiment.record(&results);
-        self.study.traces.push(Trace { read, results });
-        Ok(())
+        let now = self.read_set()?;
+        let landed = if now == started.read {
+            self.study.recipe.experiment.record(&results);
+            Landed::Current {
+                revision: started.revision,
+            }
+        } else {
+            Landed::Superseded {
+                ran: started.revision,
+                now: self.document.revision(),
+            }
+        };
+        self.study.traces.push(Trace {
+            read: started.read.clone(),
+            results,
+        });
+        Ok(landed)
     }
 
     /// Change `R2`'s value through the guarded edit.
@@ -323,6 +413,7 @@ impl Editable {
 /// What the observed terminal should read on the fixture's **nominal** 1 kΩ arms: the ideal
 /// divider, or the divider with the meter's resistance in parallel with the lower arm. It is the
 /// closed form the solver is checked against, so it deliberately does not read the design.
+#[cfg(test)]
 pub fn expected_sense(load_ohms: Option<f64>) -> f64 {
     let (upper, lower) = (1000., 1000.);
     let lower = match load_ohms {
@@ -346,11 +437,91 @@ pub fn expected_supply_amps(load_ohms: Option<f64>) -> f64 {
 }
 
 /// A placeholder revision for an experiment that has not been stated on a circuit yet.
+#[cfg(test)]
 fn empty() -> Revision {
     Revision {
         name: "unstated".to_string(),
         revision: 0,
         reference: 0,
         elements: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_that_lands_after_an_edit_is_kept_against_its_own_revision() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        // Start: hold what the run plans against, then run on the unedited divider.
+        let held = editable.started().expect("the start is held");
+        let ran_on = held.revision;
+        let (results, _) = editable.run().expect("the experiment runs");
+        let digest = results.digest();
+        let recorded = editable.study.recipe.experiment.recorded;
+
+        // Edit while it runs: the design takes the next revision.
+        editable.set_value("2k").expect("R2 takes a new value");
+        let now = editable.document.revision();
+        assert_eq!(now, ran_on + 1);
+        assert_ne!(editable.read_set().expect("it reads"), held.read);
+
+        // Land.
+        let landed = editable
+            .adopt(false, results, &held)
+            .expect("a completed run is kept");
+        assert_eq!(landed, Landed::Superseded { ran: ran_on, now });
+
+        // The trace is filed under the read set the run started with, not the edited one.
+        assert_eq!(editable.study.traces.len(), 1);
+        assert_eq!(editable.study.traces[0].read, held.read);
+        assert_eq!(editable.study.traces[0].results.digest(), digest);
+        // Nothing is current for the edited circuit, and the recipe's record did not move.
+        assert_eq!(editable.study.recipe.experiment.recorded, recorded);
+        assert!(
+            editable
+                .study
+                .traces
+                .iter()
+                .all(|t| !t.current(&editable.study.recipe.experiment))
+        );
+        assert_eq!(editable.stale().len(), 1);
+        // The status says so exactly, and the last valid result is left unchanged.
+        let (status, last) = landed.said(digest);
+        assert_eq!(
+            status,
+            format!(
+                "completed against revision {ran_on} · the circuit is now revision {now}: kept \
+                 against its own inputs, and no newer verdict changed"
+            )
+        );
+        assert_eq!(last, None);
+    }
+
+    #[test]
+    fn a_run_that_lands_on_an_unmoved_circuit_is_current() {
+        let mut editable = Editable::divider().expect("the divider builds");
+        let held = editable.started().expect("the start is held");
+        let (results, _) = editable.run().expect("the experiment runs");
+        let digest = results.digest();
+        let landed = editable
+            .adopt(false, results, &held)
+            .expect("a completed run adopts");
+        assert_eq!(
+            landed,
+            Landed::Current {
+                revision: held.revision
+            }
+        );
+        assert_eq!(editable.study.recipe.experiment.recorded, Some(digest));
+        assert!(editable.stale().is_empty());
+        assert_eq!(
+            landed.said(digest).1,
+            Some(format!(
+                "digest {digest:016x} on revision {} · current",
+                held.revision
+            ))
+        );
     }
 }

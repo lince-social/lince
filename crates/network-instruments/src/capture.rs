@@ -297,6 +297,7 @@ fn kind_of(model: Model) -> u64 {
         Model::Switch { .. } => 6,
         Model::Heat { source } => 7 ^ source.rotate_left(8),
         Model::Controlled { source, .. } => 8 ^ source.rotate_left(8),
+        Model::Regulator { input, .. } => 9 ^ input.rotate_left(8),
     }
 }
 

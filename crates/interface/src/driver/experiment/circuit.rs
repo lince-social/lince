@@ -22,20 +22,30 @@
 //! probe's loading resistor to a *copy* of the compiled circuit. The design is never edited, and
 //! a loaded probe's resistor enters the group exactly once no matter how many displays are open.
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use lince_ecad::prototype::Prototype;
+#[cfg(test)]
 use lince_ecad::{Design, Document, Pin, Role};
 #[cfg(test)]
 use lince_mixed_signal::dialect::{EVALUATOR, PassiveModel, Profile, Provenance, SPICE_DIALECT};
+#[cfg(test)]
 use lince_network_instruments::diagnosis::{self, Circuit, Class, PartModel, Severity};
+#[cfg(test)]
 use lince_network_instruments::experiment::Revision;
+#[cfg(test)]
 use lince_network_instruments::probe::Probe;
-use lince_network_solver::{Element, ElementId, Model, Node, groups};
+use lince_network_solver::Model;
+#[cfg(test)]
+use lince_network_solver::{Element, ElementId, Node, groups};
 
+#[cfg(test)]
 use crate::driver::named_nets::graph::{self, Partition, pin_text};
 
 /// The solver authority of a circuit compiled from a selected source.
+#[cfg(test)]
 pub const AUTHORITY: u64 = 130;
 
 /// The analyses a part the native evaluator cannot model blocks. It has no equations at all for
@@ -59,6 +69,7 @@ pub use lince_ailuros_project::bench::Which;
 /// A node number is an artefact of compilation; it can never be the identity of a terminal, and a
 /// reading must be reportable at the pin the builder selected.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg(test)]
 pub struct Mapping {
     nodes: BTreeMap<Pin, Node>,
     pins: BTreeMap<Node, Vec<Pin>>,
@@ -66,8 +77,10 @@ pub struct Mapping {
 }
 
 /// Returned by [`Mapping::pins_of`] for a node the compilation does not have.
+#[cfg(test)]
 const NO_PINS: &[Pin] = &[];
 
+#[cfg(test)]
 impl Mapping {
     /// The solver node a terminal compiled to.
     pub fn node_of(&self, pin: Pin) -> Option<Node> {
@@ -112,6 +125,7 @@ impl Mapping {
 /// A part whose model the native evaluator has no equations for, reported at its own pins rather
 /// than as a nameless failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg(test)]
 pub struct Unsupported {
     /// The terminal it is reported at.
     pub pin: Pin,
@@ -246,6 +260,7 @@ pub fn declared(symbol: &str, stated: Option<&str>) -> Declared {
 }
 
 /// The partition of the selected implementation.
+#[cfg(test)]
 fn partition(
     document: &Document,
     which: Which,
@@ -273,6 +288,7 @@ fn partition(
 /// The reference is a structural fact of the design, not a net called `GND`: a terminal whose
 /// [`Role`] is [`Role::Reference`] or [`Role::ReferenceSource`] declares it. Reference terminals
 /// in more than one group are conflicting references and are refused at their own pins.
+#[cfg(test)]
 fn reference_group(design: &Design, partition: &Partition) -> Result<usize, String> {
     let mut found: Vec<(usize, Pin)> = Vec::new();
     for pin in graph::terminals(design) {
@@ -307,6 +323,7 @@ fn reference_group(design: &Design, partition: &Partition) -> Result<usize, Stri
 
 /// The nodes of a partition: the reference group is node 0, the rest follow in group order, and a
 /// loose terminal takes a node of its own so that an open end stays visible.
+#[cfg(test)]
 fn nodes(
     partition: &Partition,
     reference: usize,
@@ -341,6 +358,7 @@ fn nodes(
 }
 
 /// A part's terminals, in identity order.
+#[cfg(test)]
 fn terminals_of(design: &Design, instance: lince_ecad::Id) -> Vec<Pin> {
     design
         .instances
@@ -356,13 +374,18 @@ fn terminals_of(design: &Design, instance: lince_ecad::Id) -> Vec<Pin> {
 }
 
 /// The compiled circuit, its mapping and the diagnosis circuit behind both.
+#[cfg(test)]
 struct Authored {
     revision: Revision,
     mapping: Mapping,
     circuit: Circuit,
     kinds: BTreeMap<ElementId, String>,
+    /// Every part of more than two terminals: in no group and no diagnosis, reported at every
+    /// one of its pins.
+    wide: Vec<ElementId>,
 }
 
+#[cfg(test)]
 fn authored(
     document: &Document,
     which: Which,
@@ -377,6 +400,7 @@ fn authored(
     let mut parts = Vec::new();
     let mut element_pin = BTreeMap::new();
     let mut kinds = BTreeMap::new();
+    let mut wide = Vec::new();
     for (&instance, i) in &design.instances {
         let Some(part) = design.parts.get(&i.part) else {
             continue;
@@ -388,14 +412,28 @@ fn authored(
         }
         let [a, b] = match pins.as_slice() {
             [a, b] => [*a, *b],
-            _ => {
+            [] => {
                 return Err(format!(
-                    "{} declares the model {:?} but has {} terminals; the native evaluator has \
-                     two-terminal models only",
-                    i.label,
-                    part.symbol,
-                    pins.len()
+                    "{} declares the model {:?} and has no terminal",
+                    i.label, part.symbol
                 ));
+            }
+            [first, ..] => {
+                // No two-terminal model stands for it: it is a gap at its own pins, never a
+                // refusal of the whole circuit, so the rest of the study still runs.
+                element_pin.insert(instance, *first);
+                kinds.insert(
+                    instance,
+                    format!(
+                        "{}{} (has {} terminals; the native evaluator has two-terminal models \
+                         only)",
+                        part.symbol,
+                        i.value().map(|v| format!(" {v}")).unwrap_or_default(),
+                        pins.len()
+                    ),
+                );
+                wide.push(instance);
+                continue;
             }
         };
         let (node_a, node_b) = match (node_of.get(&a), node_of.get(&b)) {
@@ -449,6 +487,7 @@ fn authored(
         },
         circuit,
         kinds,
+        wide,
     })
 }
 
@@ -460,6 +499,7 @@ fn authored(
 /// warning — a dangling end, a floating net, a source whose return the experiment supplies — is
 /// not an error and is available from [`diagnose`]; so is a group with no reference that reaches a
 /// connector, whose return the experiment's instrument supplies there ([`open_at_a_port`]).
+#[cfg(test)]
 pub fn compile(
     document: &Document,
     which: Which,
@@ -480,8 +520,14 @@ pub fn compile(
     }
 
     let mut unsupported = Vec::new();
-    for f in findings.iter().filter(|f| f.class() == Class::Model) {
-        for &part in &f.parts {
+    let reported: Vec<Vec<ElementId>> = findings
+        .iter()
+        .filter(|f| f.class() == Class::Model)
+        .map(|f| f.parts.clone())
+        .chain(a.wide.iter().map(|&part| vec![part]))
+        .collect();
+    for parts in &reported {
+        for &part in parts {
             let kind = a.kinds.get(&part).cloned().unwrap_or_else(|| {
                 a.circuit
                     .part(part)
@@ -518,6 +564,7 @@ pub fn compile(
 /// refused at compile; the experiment's own check refuses it if nothing closes it, and
 /// [`diagnose`] names it either way. A group that reaches no connector cannot be closed by any
 /// instrument and is refused.
+#[cfg(test)]
 fn open_at_a_port(design: &Design, a: &Authored, f: &diagnosis::Finding) -> bool {
     matches!(f.kind, diagnosis::Kind::MissingReference)
         && f.nets.iter().any(|&node| {
@@ -534,6 +581,7 @@ fn open_at_a_port(design: &Design, a: &Authored, f: &diagnosis::Finding) -> bool
 
 /// Every finding of the selected implementation, in words, each linked to its terminals: the
 /// experiment view's `Circuit findings`.
+#[cfg(test)]
 pub fn diagnose(
     document: &Document,
     which: Which,
@@ -548,6 +596,7 @@ pub fn diagnose(
 }
 
 /// A finding, said at the pins the builder selected rather than at node numbers.
+#[cfg(test)]
 fn finding_text(design: &Design, a: &Authored, f: &diagnosis::Finding) -> String {
     let mut at: Vec<String> = Vec::new();
     for &node in &f.nets {
@@ -573,6 +622,7 @@ fn finding_text(design: &Design, a: &Authored, f: &diagnosis::Finding) -> String
 /// A virtual instrument. It belongs to the experiment, never to the design: no physical supply
 /// and no microcontroller connection is implied by any of these.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg(test)]
 pub enum Instrument {
     /// An ideal simulated voltage source between two selected terminals.
     Supply {
@@ -604,6 +654,7 @@ pub enum Instrument {
 
 /// The compiled circuit with the experiment's instruments bound to it.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg(test)]
 pub struct Instrumented {
     /// The circuit to solve: the design's elements plus the instruments'.
     pub circuit: Revision,
@@ -615,6 +666,7 @@ pub struct Instrumented {
     pub supply: Option<ElementId>,
 }
 
+#[cfg(test)]
 impl Instrumented {
     /// How many times `element` appears in the circuit. A loaded probe must read 1, however many
     /// displays are open on it.
@@ -634,6 +686,7 @@ impl Instrumented {
 /// edited. A loaded probe's resistor is added once and only once: `Probe::loading_element` yields
 /// it and it is refused if an element of that id already exists, which is what keeps a second
 /// meter display from duplicating an electrical load.
+#[cfg(test)]
 pub fn instrument(
     base: &Revision,
     mapping: &Mapping,
@@ -714,6 +767,7 @@ pub fn instrument(
 
 /// One probe's reading.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg(test)]
 pub struct Measured {
     /// The probe's label.
     pub name: String,
@@ -728,6 +782,7 @@ pub struct Measured {
 /// Ailuros Workbench requires one authoritative solve per connected group: "Resizing a view or
 /// opening a second meter display cannot run a second circuit or duplicate an electrical load."
 /// Every reading here comes from the same accepted solver state.
+#[cfg(test)]
 pub fn read(instrumented: &Instrumented) -> Result<Vec<Measured>, String> {
     let c = &instrumented.circuit;
     let mut found = groups(AUTHORITY, c.revision, &c.elements, &[c.reference])
@@ -761,6 +816,7 @@ pub fn read(instrumented: &Instrumented) -> Result<Vec<Measured>, String> {
 /// `ports` names the external terminals in the independent pin order the schematic supplies.
 /// Values are written as plain decimals: the SPICE dialect reads `1M` as one milliohm while the
 /// Lince value field reads it as one megohm, so no scale letter is written at all.
+#[cfg(test)]
 pub fn passive_subcircuit(
     name: &str,
     circuit: &Revision,

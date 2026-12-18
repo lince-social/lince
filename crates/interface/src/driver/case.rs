@@ -269,6 +269,11 @@ pub enum Step {
     /// installation they obtained separately ([`Case::providers`]). Computed by the driver, outside
     /// the edit path; the program under test is told nothing but the typed text.
     Digest(String),
+    /// `revoke "path"`: write permission is withdrawn from one prepared place of the run's scratch
+    /// HOME — a folder becomes `r-xr-xr-x`, a file `r--r--r--` — as a builder's storage refusing
+    /// a write would. A fault injected outside the edit path: the program is told nothing, and
+    /// the place's own permissions come back when the case ends.
+    Revoke(String),
     /// `interrupt "point"`: the program is interrupted at one of the package writer's named
     /// points ([`INTERRUPTIONS`]), as an injected fault outside the edit path: nothing of the
     /// document is written by the step itself.
@@ -971,6 +976,15 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Interrupt(point))
             }
             "relaunch" => Some(Step::Relaunch),
+            "revoke" => {
+                let place = r.text("the place, relative to HOME").map_err(at)?;
+                if !inside_home(&place) {
+                    return Err(at(
+                        "revoke names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                Some(Step::Revoke(place))
+            }
             "digest" => {
                 let file = r.text("the file, relative to HOME").map_err(at)?;
                 if !inside_home(&file) {
@@ -1381,6 +1395,11 @@ mod tests {
         }
         assert!(parse("d.case", "digest \"/etc/passwd\"\n").is_err());
         assert!(parse("d.case", "digest \"../x\"\n").is_err());
+        // `revoke` names a place inside HOME, never a path of the machine.
+        let revoked = parse("r.case", "revoke \"ailuros-blank-site\"\n").expect("a revoke");
+        assert_eq!(revoked.steps[0].step, Step::Revoke("ailuros-blank-site".into()));
+        assert!(parse("r.case", "revoke \"/etc\"\n").is_err());
+        assert!(parse("r.case", "revoke \"../x\"\n").is_err());
         // A provider is a head line: it comes before the steps.
         assert!(parse("l.case", "key Tab\nprovider \"ngspice\"\n").is_err());
     }

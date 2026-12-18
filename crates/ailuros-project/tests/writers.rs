@@ -67,6 +67,33 @@ const C_TEST_FOOTPRINT: &str = r#"(footprint "C_Test" (version 20260206) (genera
   (pad "2" smd rect (at 0 -2.54) (size 1.2 1.2) (layers "F.Cu" "F.Paste" "F.Mask")))
 "#;
 
+/// The folder the parts fixture's red LED is kept in.
+const KEPT: &str = "electronics/parts/Diodes/LED-RED-0603/";
+
+/// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
+/// as the closure a project keeps.
+fn kept_led() -> lince_ecad::catalogue::Package {
+    use lince_ecad::catalogue::{Catalogue, fixture};
+    let dir = tempdir().expect("a scratch directory");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
+    runtime.block_on(async {
+        fixture::build(dir.path()).await.expect("the parts fixture builds");
+        let mut catalogue = Catalogue::open(
+            &dir.path().join("parts.kicad_dbl"),
+            fixture::profile().expect("the fixture profile"),
+            fixture::roots(dir.path()),
+        )
+        .await
+        .expect("the catalogue opens");
+        let fetched = catalogue
+            .fetch("Diodes", "LED-RED-0603")
+            .await
+            .expect("the LED fetches");
+        catalogue.close().await.expect("the catalogue closes");
+        fetched.package()
+    })
+}
+
 fn json(schema: &str, list: &str) -> Vec<u8> {
     format!("{{\n  \"schema\": \"{schema}\",\n  \"{list}\": []\n}}\n").into_bytes()
 }
@@ -376,6 +403,31 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     revision: format!("{}-2", family.id),
                 }
             }
+            // A kept supplier part: its closure, then one of the files it packs, each written
+            // whole through `Edit::Source`.
+            ("kept-part", FamilyWriter::Native("source")) => Edit::Source {
+                path: format!("{KEPT}closure.json"),
+                bytes: kept_led().save().expect("the closure saves"),
+            },
+            ("kept-part-file", FamilyWriter::Native("source")) => {
+                let closure = format!("{KEPT}closure.json");
+                let mut edits = Vec::new();
+                if session.bytes_of(&closure).is_none() {
+                    edits.push(Edit::Source {
+                        path: closure,
+                        bytes: kept_led().save().expect("the closure saves"),
+                    });
+                }
+                let (_, model) = lince_ecad::catalogue::fixture::FILES
+                    .iter()
+                    .find(|(at, _)| *at == "3dmodels/Lince_Round.3dshapes/LED_0603_Round.wrl")
+                    .expect("the fixture holds the LED's model");
+                edits.push(Edit::Source {
+                    path: format!("{KEPT}LED_0603_Round.wrl"),
+                    bytes: model.as_bytes().to_vec(),
+                });
+                Edit::Batch(edits)
+            }
             (id, writer) => panic!("{id} answers an unexpected writer {writer:?}"),
         };
         let sources = apply(&mut session, &edit);
@@ -388,8 +440,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        16,
-        "sixteen families have a writer: {written:?}"
+        18,
+        "eighteen families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

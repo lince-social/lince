@@ -116,6 +116,32 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .expect("an empty connectors file writes"),
     );
 
+    // A kept supplier part, as the catalogue packs it: its closure, its fork and the 3D and SPICE
+    // files the fixture holds for it.
+    let kept = kept_led();
+    let folder = "electronics/parts/Diodes/LED-RED-0603/";
+    valid.insert(
+        format!("{folder}closure.json"),
+        kept.save().expect("the closure saves"),
+    );
+    valid.insert(
+        format!("{folder}fork.json"),
+        lince_ecad::catalogue::Fork::new(kept)
+            .expect("the LED pins")
+            .save()
+            .expect("the fork saves"),
+    );
+    for (file, fixture) in [
+        ("LED_0603_Round.wrl", "3dmodels/Lince_Round.3dshapes/LED_0603_Round.wrl"),
+        ("LED_Red.lib", "spice/LED_Red.lib"),
+    ] {
+        let (_, text) = lince_ecad::catalogue::fixture::FILES
+            .iter()
+            .find(|(at, _)| *at == fixture)
+            .expect("the fixture holds the file");
+        valid.insert(format!("{folder}{file}"), text.as_bytes().to_vec());
+    }
+
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
         let handler = registry
@@ -232,7 +258,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 17] = [
+    let broken: [(&str, &[u8]); 19] = [
         ("electronics/Head.kicad_pro", b"{ not json"),
         (
             "electronics/Head.kicad_sch",
@@ -264,6 +290,11 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         (
             "assembly/connectors.json",
             b"{\"schema\": \"ailuros.connectors/1\", \"connectors\": 3}",
+        ),
+        ("electronics/parts/Diodes/LED-RED-0603/closure.json", b"{}"),
+        (
+            "electronics/parts/Diodes/LED-RED-0603/LED_0603_Round.wrl",
+            b"solid body",
         ),
     ];
     let mut refused: BTreeSet<&'static str> = BTreeSet::new();
@@ -305,4 +336,28 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             file.path
         );
     }
+}
+
+/// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
+/// as the closure a project keeps.
+fn kept_led() -> lince_ecad::catalogue::Package {
+    use lince_ecad::catalogue::{Catalogue, fixture};
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
+    runtime.block_on(async {
+        fixture::build(dir.path()).await.expect("the parts fixture builds");
+        let mut catalogue = Catalogue::open(
+            &dir.path().join("parts.kicad_dbl"),
+            fixture::profile().expect("the fixture profile"),
+            fixture::roots(dir.path()),
+        )
+        .await
+        .expect("the catalogue opens");
+        let fetched = catalogue
+            .fetch("Diodes", "LED-RED-0603")
+            .await
+            .expect("the LED fetches");
+        catalogue.close().await.expect("the catalogue closes");
+        fetched.package()
+    })
 }

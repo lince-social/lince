@@ -22,11 +22,13 @@
 //! | [`jobs`] | The injected computation seam and where a late reply lands |
 //! | [`ledger`] | The time-ordered service study (21) |
 //! | [`objects`] | [`objects::ObjectRef`] and resolution |
+//! | [`parts`] | Kept supplier parts: closure, fork, 3D and SPICE files under `electronics/parts/` (09) |
 //! | [`power`] | Supply and return path compilation (12) |
 //! | [`release`] | One manufacturing handoff and its independent readback (19) |
 //! | [`scene`] | `assembly/scene.json`: definitions, placements and installed units as `ailuros.scene/1` (01) |
 //! | [`session`] | [`session::Session`]: open, new project, preview, apply, check, run, save |
 //! | [`sources`] | The per-source-family reader, writer, validator and selection resolver |
+//! | [`structure`] | Root sheets, sub-sheets and boards of one revision, read from its sources (01) |
 //! | [`study`] | `experiments/*.json` recipes and their results |
 //! | [`units`] | Fitting, moving, removing and calibrating a serialized unit and recording its wear (01) |
 //!
@@ -54,11 +56,13 @@ pub mod fmi;
 pub mod jobs;
 pub mod ledger;
 pub mod objects;
+pub mod parts;
 pub mod power;
 pub mod release;
 pub mod scene;
 pub mod session;
 pub mod sources;
+pub mod structure;
 pub mod study;
 pub mod units;
 

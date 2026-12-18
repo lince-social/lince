@@ -24,6 +24,7 @@
 //! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
 //! | [`part`] | The part editor (04): a new part's ordered features previewed with their failed constraints and dependent mounts, accepted as one guarded edit |
 //! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
+//! | [`structure`] | Project structure (01): the root sheets, sub-sheets and boards of the open revision, read from its staged sources |
 //! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
 //! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
 //! | [`members`] | `Edit in IDE`: the selected source opened as an IDE tab with no file grant, its saves staged in the session, the tab following the one selection |
@@ -70,6 +71,7 @@ mod placements;
 mod project;
 mod sheet;
 mod status;
+mod structure;
 mod tools;
 mod units;
 
@@ -590,6 +592,9 @@ pub(crate) struct Shared {
     pub(crate) accepted: RefCell<Option<Receipt>>,
     /// The receipt of a save staged and not yet accepted by the destination.
     pub(crate) pending: RefCell<Option<Receipt>>,
+    /// Whether [`Shared::pending`] is a copy's: a copy's receipt is never adopted, because a copy
+    /// does not move the session's revision.
+    pub(crate) pending_copy: Cell<bool>,
     /// The bench, sheet, library and detail state of this project, shared by its views.
     pub(crate) work: bench::Work,
 }
@@ -1369,6 +1374,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         staging: RefCell::default(),
         accepted: RefCell::default(),
         pending: RefCell::default(),
+        pending_copy: Cell::new(false),
         work: bench::Work::new(w, root, owner),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
@@ -2348,7 +2354,11 @@ fn panels(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             2 => tools::panel(w, parent, &built),
             3 => project::dependencies(w, parent, &built),
             4 => project::history(w, parent, &built),
-            _ => project::contents(w, parent, &built),
+            _ => {
+                let section = project::contents(w, parent, &built);
+                structure::status(w, section, &built);
+                section
+            }
         },
     );
 }

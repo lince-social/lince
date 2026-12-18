@@ -3,6 +3,9 @@
 //! reopened. A missing member, a derived one, the scene's own file, a file its family refuses
 //! and an edit that changes no byte are refused by name, with nothing changed.
 //!
+//! A new member is created the same way only where a registered family claims its path and
+//! reads its bytes, and undo removes it again; an unclaimed path is refused.
+//!
 //! The expected bytes are the ones the test types; the archive is read back through a fresh
 //! session opened from the saved bytes.
 
@@ -98,4 +101,75 @@ fn a_whole_source_edit_is_one_guarded_undoable_edit() {
     let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
     let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
     assert_eq!(reopened.bytes_of(MAIN), Some(AFTER));
+}
+
+const BEHAVIOR: &str = "experiments/lamp-behavior.json";
+const MODEL: &[u8] = b"{\n  \"schema\": \"ailuros.behavior/1\",\n  \"id\": \"lamp-behavior\"\n}\n";
+
+#[test]
+fn a_claimed_new_member_is_created_and_undo_removes_it() {
+    let (mut session, _) = Session::new_project("Lamp", Seed::Sheet).expect("a project");
+    assert!(!session.sources().contains_key(BEHAVIOR), "the member is new");
+    let members = session.sources().len();
+
+    // Previewed: the one new member, and nothing staged yet.
+    let generation = session.generation();
+    let preview = session.preview(&source(BEHAVIOR, MODEL)).expect("it previews");
+    assert_eq!(preview.sources, vec![BEHAVIOR.to_owned()]);
+    assert!(!session.sources().contains_key(BEHAVIOR));
+
+    // Applied as one guarded edit: one more member, a source, with exactly the typed bytes.
+    session.apply(preview).expect("it applies");
+    assert_eq!(session.generation(), generation.next());
+    assert_eq!(session.bytes_of(BEHAVIOR), Some(MODEL));
+    assert_eq!(session.sources()[BEHAVIOR].role, Role::Source);
+    assert_eq!(session.sources().len(), members + 1);
+
+    // Undo removes the created member; redo creates it again.
+    session.undo().expect("undo");
+    assert!(!session.sources().contains_key(BEHAVIOR), "undo removed it");
+    assert_eq!(session.sources().len(), members);
+    session.redo().expect("redo");
+    assert_eq!(session.bytes_of(BEHAVIOR), Some(MODEL));
+
+    // Refused by name, with nothing changed: a path no family claims, one outside the package's
+    // normal form, the scene's own file, bytes the family cannot read and a version it does not
+    // write.
+    let generation = session.generation();
+    let why = refusal(&session, source("firmware/c3/src/new.rs", b"fn main() {}\n"));
+    assert!(why.contains("no source family claims the path"), "{why}");
+    assert!(why.contains("not a member of this revision"), "{why}");
+    assert!(
+        matches!(
+            session.preview(&source("experiments/../escape.json", MODEL)),
+            Err(Error::Package(_))
+        ),
+        "a path that leaves its directory is refused"
+    );
+    let why = refusal(&session, source("assembly/scene.json", b"{}"));
+    assert!(why.contains("written from the design itself"), "{why}");
+    let why = refusal(&session, source("experiments/plain.json", b"{\"id\": \"plain\"}"));
+    assert!(why.contains("declares no schema"), "{why}");
+    let why = refusal(&session, source("experiments/plain.json", b"[1, 2]"));
+    assert!(why.contains("not a JSON object"), "{why}");
+    let newer = b"{\"schema\": \"ailuros.behavior/2\", \"id\": \"later\"}";
+    let why = refusal(&session, source("experiments/later.json", newer));
+    assert!(why.contains("not a version this build writes"), "{why}");
+    assert_eq!(session.generation(), generation);
+    assert!(!session.sources().contains_key("firmware/c3/src/new.rs"));
+    assert!(!session.sources().contains_key("experiments/plain.json"));
+    assert!(!session.sources().contains_key("experiments/later.json"));
+
+    // Saved and reopened: the created member travels as a source.
+    let dir = tempdir().expect("a scratch directory");
+    let path = dir.path().join("Lamp.ailuros");
+    assert!(matches!(
+        session.save_revision(&path, Expectation::absent()),
+        Ok(SaveOutcome::Saved { .. })
+    ));
+    let bytes = std::fs::read(&path).expect("the archive");
+    let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(reopened.bytes_of(BEHAVIOR), Some(MODEL));
+    assert_eq!(reopened.sources()[BEHAVIOR].role, Role::Source);
 }

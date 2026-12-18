@@ -162,6 +162,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
+        "kept-part" | "kept-part-file" => Some(FamilyWriter::Native("source")),
         "dependency-inventory" | "requirement-decisions" => {
             Some(FamilyWriter::Native("dependency"))
         }
@@ -208,6 +209,8 @@ impl Registry {
         registry.register(Box::new(ModelSelections));
         registry.register(Box::new(SceneSource));
         registry.register(Box::new(ConnectorSource));
+        registry.register(Box::new(KeptPart));
+        registry.register(Box::new(KeptPartFile));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
         registry.register(Box::new(Json(
             &DEPENDENCY_INVENTORY,
@@ -444,6 +447,24 @@ pub static ASSEMBLY_CONNECTORS: Family = Family {
         "unmate",
         "propose-replacement",
     ],
+};
+
+/// A kept supplier part's state: its pinned closure and its fork ([`crate::parts`]).
+pub static KEPT_PART: Family = Family {
+    id: "kept-part",
+    directory: crate::parts::DIRECTORY,
+    extensions: &[crate::parts::CLOSURE, crate::parts::FORK],
+    role: Role::Source,
+    operations: &["read", "keep-part", "fork-part"],
+};
+
+/// A kept supplier part's attached 3D and SPICE models ([`crate::parts`]).
+pub static KEPT_PART_FILE: Family = Family {
+    id: "kept-part-file",
+    directory: crate::parts::DIRECTORY,
+    extensions: &[".wrl", ".step", ".stp", ".lib"],
+    role: Role::Source,
+    operations: &["read", "attach-model"],
 };
 
 /// An experiment recipe: topology, stimuli, probes, solver settings and tolerances.
@@ -1197,6 +1218,120 @@ impl SourceHandler for ConnectorSource {
             Err(error) => Support::read_only(error.to_string()),
         }
     }
+}
+
+/// A kept part's state, read back by the catalogue's own codec ([`crate::parts::pinned`]).
+struct KeptPart;
+
+impl SourceHandler for KeptPart {
+    fn family(&self) -> &'static Family {
+        &KEPT_PART
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::parts::pinned(path, bytes)
+            .map(|_| ())
+            .map_err(|reason| Error::Unsupported {
+                what: path.to_owned(),
+                reason,
+            })
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        kept_resolve(project, bytes, key, |bytes| {
+            lince_ecad::catalogue::Fork::reopen(bytes)
+                .map(|_| ())
+                .or_else(|_| lince_ecad::catalogue::Package::reopen(bytes).map(|_| ()))
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        if lince_ecad::catalogue::Fork::reopen(bytes).is_ok() {
+            return Support::Writable;
+        }
+        match lince_ecad::catalogue::Package::reopen(bytes) {
+            Ok(_) => Support::Writable,
+            Err(reason) => Support::read_only(format!(
+                "neither a fork nor a closure this build reads: {reason}"
+            )),
+        }
+    }
+}
+
+/// A kept part's attached 3D or SPICE model, read as its format ([`crate::parts::readable`]).
+struct KeptPartFile;
+
+impl SourceHandler for KeptPartFile {
+    fn family(&self) -> &'static Family {
+        &KEPT_PART_FILE
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::parts::readable(path, bytes).map_err(|reason| Error::Unsupported {
+            what: path.to_owned(),
+            reason,
+        })
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        kept_resolve(project, bytes, key, |bytes| {
+            if crate::parts::recognised(bytes) {
+                Ok(())
+            } else {
+                Err("not VRML, STEP or a SPICE model".to_owned())
+            }
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        if crate::parts::recognised(bytes) {
+            Support::Writable
+        } else {
+            Support::read_only("not VRML, STEP or a SPICE model, so it is kept as it arrived")
+        }
+    }
+}
+
+/// A kept part's member resolves only itself, and only while `reads` accepts its bytes.
+fn kept_resolve(
+    project: &ProjectId,
+    bytes: &[u8],
+    key: &ObjectKey,
+    reads: impl Fn(&[u8]) -> Result<(), String>,
+) -> Result<Resolved, Error> {
+    let object = ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Electronics,
+        key.clone(),
+    )?;
+    let ObjectKey::Source { path } = key else {
+        return Err(Error::Unsupported {
+            what: key.kind().to_owned(),
+            reason: "a kept part's member resolves itself".to_owned(),
+        });
+    };
+    reads(bytes).map_err(|reason| Error::Unsupported {
+        what: path.clone(),
+        reason,
+    })?;
+    Ok(Resolved {
+        object,
+        revision: None,
+        kind: key.kind(),
+        value: None,
+        links: Vec::new(),
+    })
 }
 
 /// The directory a discipline's sources live under, re-exported so a caller does not need both

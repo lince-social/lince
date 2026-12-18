@@ -372,6 +372,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-bracket-part.case"),
     ),
     (
+        "ailuros-sketch.case",
+        include_str!("../../cases/ailuros-sketch.case"),
+    ),
+    (
         "ailuros-open-example.case",
         include_str!("../../cases/ailuros-open-example.case"),
     ),
@@ -386,6 +390,22 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-loaded-probe-reopen.case",
         include_str!("../../cases/ailuros-loaded-probe-reopen.case"),
+    ),
+    (
+        "ailuros-blank-project.case",
+        include_str!("../../cases/ailuros-blank-project.case"),
+    ),
+    (
+        "ailuros-blank-project-reopen.case",
+        include_str!("../../cases/ailuros-blank-project-reopen.case"),
+    ),
+    (
+        "ailuros-blank-project-recovered.case",
+        include_str!("../../cases/ailuros-blank-project-recovered.case"),
+    ),
+    (
+        "ailuros-protoboard.case",
+        include_str!("../../cases/ailuros-protoboard.case"),
     ),
     (
         "ailuros-tools-provider.case",
@@ -1441,10 +1461,15 @@ mod tests {
             "ailuros_units",
             "ailuros_edit_in_ide",
             "ailuros_bracket_part",
+            "ailuros_sketch",
             "ailuros_open_example",
             "ailuros_connectors",
             "ailuros_loaded_probe",
             "ailuros_loaded_probe_reopen",
+            "ailuros_blank_project",
+            "ailuros_blank_project_reopen",
+            "ailuros_blank_project_recovered",
+            "ailuros_protoboard",
         ];
         assert_eq!(
             &names[1..=fast.len()],

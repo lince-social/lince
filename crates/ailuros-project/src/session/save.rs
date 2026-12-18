@@ -10,6 +10,14 @@
 //! [`Session::reconcile`] identifies the complete surviving snapshot by digest before anything is
 //! retried.
 //!
+//! **Written is not accepted.** A caller that publishes the snapshot somewhere else after it is
+//! written — the interface stages it in a scratch directory and hands the bytes to a write grant
+//! — splits the save in two: [`Session::prepare_revision`] writes and validates the candidate and
+//! adopts nothing, and [`Session::adopt_prepared`] adopts it once the place it is published to has
+//! accepted those very bytes. A destination that refuses them leaves the base, the exported
+//! revision and every unsaved source exactly as they were. [`Session::save_revision`] is the two
+//! in one call, for a destination this process writes itself.
+//!
 //! **Serialization is not adoption.** A snapshot can be written perfectly and still not be
 //! adoptable: an unresolved dependency, a control obligation with no tested replacement, a missing
 //! independent procedure. That is [`SaveOutcome::Blocked`] — the receipt is real, the bytes are
@@ -70,6 +78,21 @@ impl SaveOutcome {
             SaveOutcome::Conflicted(_) => None,
         }
     }
+}
+
+/// What [`Session::prepare_revision`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Prepared {
+    /// The snapshot is written and validated where it was staged. Nothing is adopted until
+    /// [`Session::adopt_prepared`] is given this receipt.
+    Written {
+        /// Project, revision and archive digest of the staged snapshot.
+        receipt: Receipt,
+        /// The revision the snapshot carries.
+        revision: RevisionId,
+    },
+    /// Nothing was written: the place holds something this save may not replace.
+    Conflicted(Conflict),
 }
 
 /// What survived an interrupted write, judged against the receipt this session last recorded.
@@ -154,17 +177,31 @@ impl Session {
     /// snapshot that writes perfectly and cannot be adopted comes back
     /// [`SaveOutcome::Blocked`] with its receipt, and the session keeps editing.
     pub fn save_revision(&mut self, to: &Path, expect: Expectation) -> Result<SaveOutcome, Error> {
+        match self.prepare_revision(to, expect)? {
+            Prepared::Conflicted(conflict) => Ok(SaveOutcome::Conflicted(conflict)),
+            Prepared::Written { receipt, .. } => self.adopt_prepared(&receipt),
+        }
+    }
+
+    /// Write and validate the snapshot of the current sources at `to`, and adopt nothing.
+    ///
+    /// The first half of [`Session::save_revision`], for a caller that publishes the bytes
+    /// somewhere else afterwards. [`Session::base`], [`Session::exported`] and
+    /// [`Session::unsaved`] stay as they were until [`Session::adopt_prepared`] is given the
+    /// returned receipt, so a destination that refuses the bytes discards no local edit and
+    /// claims no revision. A later preparation replaces this one.
+    pub fn prepare_revision(&mut self, to: &Path, expect: Expectation) -> Result<Prepared, Error> {
         self.freeze_draft()?;
         self.scene_travels()?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
-            return Ok(SaveOutcome::Conflicted(conflict));
+            return Ok(Prepared::Conflicted(conflict));
         }
         let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
             Ok(receipt) => receipt,
             Err(PackageError::DestinationConflict { expected: _, found }) => {
-                return Ok(SaveOutcome::Conflicted(Conflict::Destination {
+                return Ok(Prepared::Conflicted(Conflict::Destination {
                     project: self.project.clone(),
                     revision,
                     digest: found,
@@ -173,8 +210,31 @@ impl Session {
             Err(error) => return Err(Error::Package(error.to_string())),
         };
         self.pending_receipt = Some(receipt.clone());
+        self.prepared = Some((receipt.clone(), revision.clone(), self.staged.clone()));
+        Ok(Prepared::Written { receipt, revision })
+    }
+
+    /// Adopt the snapshot [`Session::prepare_revision`] last wrote, now that the place it was
+    /// published to has accepted exactly those bytes.
+    ///
+    /// The members adopted are the ones the snapshot holds, not the draft as it is now: a source
+    /// edited while the bytes were on their way stays unsaved. A receipt that is not the last
+    /// prepared one is refused and adopts nothing, so an older or foreign write can never move
+    /// the base.
+    pub fn adopt_prepared(&mut self, receipt: &Receipt) -> Result<SaveOutcome, Error> {
+        let (receipt, revision, members) = match self.prepared.take() {
+            Some(prepared) if prepared.0 == *receipt => prepared,
+            other => {
+                self.prepared = other;
+                return Err(Error::Refused(format!(
+                    "revision {} · digest {} is not the snapshot this session prepared last, so \
+                     nothing was adopted; save the revision again",
+                    receipt.revision, receipt.sha256
+                )));
+            }
+        };
         self.exported = Some(revision.clone());
-        self.exported_members = self.staged.clone();
+        self.exported_members = members;
         if !self.history.contains(&revision) {
             self.history.push(revision.clone());
         }

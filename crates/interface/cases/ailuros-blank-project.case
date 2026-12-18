@@ -1,0 +1,52 @@
+# Ailuros 01 · `blank_project` through the store, first of three (`01-project.lingua`, "Test
+# `blank_project` through the store"; the session's own half is `blank_project` in
+# `crates/ailuros-project/tests/session.rs`): a sheet created from a Castle placed from the store,
+# saved twice, and every view closed. The reopen through Files, the revoked destination and the
+# recovery are `ailuros-blank-project-reopen.case`; the recovered file is read back in a process of
+# its own by `ailuros-blank-project-recovered.case`. One case is one process, so each reopen is a
+# genuine relaunch over the same folder.
+#
+# Expected values are known before the run: a blank sheet project is one root sheet, no sub-sheet
+# and no board, with no example part added.
+case ailuros_blank_project
+tags interface ailuros
+timeout 60
+data "ailuros-blank"
+grant create "ailuros-blank/Head.ailuros"
+
+# Create a sheet: the Castle comes from the store, and New project seeds one empty, valid sheet.
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Started Head with one empty, valid sheet source. No example parts were added."
+wait for label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
+
+# Save once: the first save asks where, and the picker grants exactly the one new file.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-blank"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-blank"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" value "* · 0 unsaved source(s)"
+
+# Save twice: the second save asks nothing, replaces what the first wrote through the same grant
+# and keeps the revision, because nothing changed.
+click button "Save revision" in "Ailuros Project"
+wait committed "Save receipt"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+expect label "Project revision" in "Ailuros Project" value "Head · revision *"
+expect label "Project structure" in "Ailuros Project" value "1 root sheet · 0 sub-sheets · no board"
+
+# Close every view. Nothing continues without one, so no notice is left behind.
+click button "Remove this Castle from the workspace" in "Ailuros Project"
+wait gone group "Ailuros Project"

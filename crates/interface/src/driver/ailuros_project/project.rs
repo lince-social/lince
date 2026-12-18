@@ -24,14 +24,14 @@ use lince_ailuros_package::read::{Package, Source};
 use lince_ailuros_package::write::{self, Expectation, Interrupt};
 use lince_ailuros_package::{Inventory, Item, Role};
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
-use lince_ailuros_project::session::{Reconciled, Recipient, SaveOutcome, Session};
+use lince_ailuros_project::session::{Prepared, Reconciled, Recipient, SaveOutcome, Session};
 use lince_content::bus::SaveOutcome as Written;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
 
-use super::{Ask, Castle, Shared, caption, describe, group, refusal, row_button};
+use super::{Ask, Castle, Shared, caption, describe, group, object_row, refusal, row_button};
 
 /// One member of the opened snapshot, as `Project contents` shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -183,7 +183,9 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             move |w, parent, path| {
                 let chosen = path.clone();
                 let v = built.clone();
-                row_button(w, parent, name, path, move |w| {
+                // The row knows its object, so `Go to selection` reaches it with keys alone.
+                let listed = built.shared(w).and_then(|shared| reference(&shared, path));
+                let choose = move |w: &mut World| {
                     let Some(shared) = v.shared(w) else { return };
                     let object = reference(&shared, &chosen);
                     match object {
@@ -199,7 +201,11 @@ fn lists(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             ),
                         ),
                     }
-                })
+                };
+                match listed {
+                    Some(object) => object_row(w, parent, name, path, &object, choose),
+                    None => row_button(w, parent, name, path, choose),
+                }
             },
         );
     }
@@ -272,6 +278,25 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 return super::pick(w, v.item, ask);
             }
             publish(w, &v, &shared, copy);
+        });
+    }
+    {
+        // The destination is chosen again whenever the builder asks, never only when none is
+        // held: a refused or revoked grant is replaced here, and the save goes through the new one.
+        let v = view.clone();
+        look::button(w, row, "Choose destination", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before choosing where to save it.");
+            };
+            v.say(
+                w,
+                format!(
+                    "Choose where to write {}.ailuros. {}",
+                    suggested(&shared),
+                    travelling(&shared)
+                ),
+            );
+            super::pick(w, v.item, Ask::SaveRevision);
         });
     }
     {
@@ -562,7 +587,7 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
         if copy {
             session
                 .save_copy(&staged)
-                .map(|receipt| SaveOutcome::Saved {
+                .map(|receipt| Prepared::Written {
                     revision: lince_ailuros_project::RevisionId(receipt.revision.clone()),
                     receipt,
                 })
@@ -570,11 +595,15 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             // The snapshot is written to a new scratch path, which holds nothing: the expectation
             // the writer checks is about that path. What the destination holds is guarded where it
             // is replaced, by the stamp `save_file` compares (a newer file there is refused).
-            session.save_revision(&staged, Expectation::absent())
+            //
+            // Prepared, not saved: the session adopts the revision only once the destination has
+            // accepted these bytes ([`written_text`]). A refused write leaves the draft, its
+            // unsaved sources and the base revision exactly as they were.
+            session.prepare_revision(&staged, Expectation::absent())
         }
     };
     let said = match outcome {
-        Ok(SaveOutcome::Saved { receipt, revision }) => {
+        Ok(Prepared::Written { receipt, revision }) => {
             let bytes = match std::fs::read(&staged) {
                 Ok(bytes) => bytes,
                 Err(e) => {
@@ -586,6 +615,7 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
             };
             let id = w.save_file(&destination, Arc::from(bytes), shared.stamp.get());
             *shared.pending.borrow_mut() = Some(receipt.clone());
+            shared.pending_copy.set(copy);
             let v = view.clone();
             let s = shared.clone();
             w.on_saved(id, move |w, written| written_text(w, &v, &s, written));
@@ -597,22 +627,7 @@ pub(crate) fn publish(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, cop
                 travelling(shared)
             )
         }
-        Ok(SaveOutcome::Blocked { receipt, blocked }) => {
-            let each = blocked
-                .iter()
-                .map(|b| b.to_string())
-                .collect::<Vec<_>>()
-                .join("; ");
-            format!(
-                "Saved with adoption blocked{} · {} blocked item(s): {each}. Editing and saving \
-                 stay available; the draft is intact.",
-                receipt
-                    .map(|r| format!(" · digest {}", r.sha256))
-                    .unwrap_or_default(),
-                blocked.len()
-            )
-        }
-        Ok(SaveOutcome::Conflicted(conflict)) => format!(
+        Ok(Prepared::Conflicted(conflict)) => format!(
             "The destination disagrees with this draft: {conflict}. Both alternatives stay \
              readable; nothing was overwritten."
         ),
@@ -803,12 +818,24 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
         Written::Accepted { hash } => {
             shared.stamp.set(Some(hash));
             let accepted = shared.pending.borrow_mut().take();
+            let copy = shared.pending_copy.replace(false);
             let said = match &accepted {
-                Some(receipt) => format!(
-                    "The revision was written and flushed through its grant · project {} · \
-                     revision {} · digest {}",
-                    receipt.project, receipt.revision, receipt.sha256
-                ),
+                Some(receipt) => {
+                    let written = format!(
+                        "The revision was written and flushed through its grant · project {} · \
+                         revision {} · digest {}",
+                        receipt.project, receipt.revision, receipt.sha256
+                    );
+                    if copy {
+                        // A copy rewrites a snapshot already adopted: nothing more to adopt.
+                        written
+                    } else {
+                        // The destination holds exactly these bytes now, so the session adopts
+                        // the revision it prepared for them, and only now.
+                        let adopted = shared.session.borrow_mut().adopt_prepared(receipt);
+                        adoption_text(written, adopted)
+                    }
+                }
                 None => "The revision was written and flushed through its grant.".to_owned(),
             };
             *shared.accepted.borrow_mut() = accepted;
@@ -819,8 +846,8 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
              both alternatives and save again. The draft is intact."
         ),
         Written::Refused(why) => format!(
-            "Not written: the write grant does not cover it ({why}). Press Save revision to choose \
-             a destination again. The draft is intact."
+            "Not written: the write grant does not cover it ({why}). Press Choose destination to \
+             grant another place, which saves there. The draft is intact."
         ),
         Written::Failed(why) => {
             format!("Not written ({why}). The destination is as it was and the draft is intact.")
@@ -829,6 +856,35 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
     *shared.work.receipt.borrow_mut() = Some(said.clone());
     shared.changed(w);
     view.say(w, said);
+}
+
+/// What adopting the accepted revision did, after `written` (what the destination accepted).
+fn adoption_text(
+    written: String,
+    adopted: Result<SaveOutcome, lince_ailuros_project::Error>,
+) -> String {
+    match adopted {
+        Ok(SaveOutcome::Saved { .. }) => written,
+        Ok(SaveOutcome::Blocked { receipt, blocked }) => {
+            let each = blocked
+                .iter()
+                .map(|b| b.to_string())
+                .collect::<Vec<_>>()
+                .join("; ");
+            format!(
+                "Saved with adoption blocked{} · {} blocked item(s): {each}. Editing and saving \
+                 stay available; the draft is intact.",
+                receipt
+                    .map(|r| format!(" · digest {}", r.sha256))
+                    .unwrap_or_default(),
+                blocked.len()
+            )
+        }
+        Ok(SaveOutcome::Conflicted(conflict)) => format!(
+            "{written}, but it was not adopted: {conflict}. The draft is intact."
+        ),
+        Err(e) => format!("{written}, but {}", refusal("Adopting it", &e)),
+    }
 }
 
 fn receipt_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
@@ -896,7 +952,10 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
         move |w, parent, line| {
             let path = line.split(" · ").next().unwrap_or_default().to_owned();
             let v = built.clone();
-            row_button(w, parent, "Select content", line, move |w| {
+            let listed = built
+                .shared(w)
+                .and_then(|shared| ObjectRef::source(&shared.project, &path).ok());
+            let choose = move |w: &mut World| {
                 let Some(shared) = v.shared(w) else { return };
                 match ObjectRef::source(&shared.project, &path) {
                     Ok(object) => {
@@ -906,7 +965,11 @@ pub(crate) fn contents(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Nod
                     }
                     Err(e) => v.say(w, format!("{path} cannot be selected: {e}")),
                 }
-            })
+            };
+            match listed {
+                Some(object) => object_row(w, parent, "Select content", line, &object, choose),
+                None => row_button(w, parent, "Select content", line, choose),
+            }
         },
     );
     let v = view.clone();

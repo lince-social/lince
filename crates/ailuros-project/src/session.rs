@@ -67,7 +67,9 @@ use crate::{Error, Generation, ProjectId, RevisionId};
 pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
-pub use save::{Expectation, Handoff, OperationCheck, Receipt, Recipient, Reconciled, SaveOutcome};
+pub use save::{
+    Expectation, Handoff, OperationCheck, Prepared, Receipt, Recipient, Reconciled, SaveOutcome,
+};
 pub use status::{Published, SaveState, SelectedSource};
 
 /// The domain of the incremental facts this session memoises.
@@ -403,6 +405,9 @@ pub struct Session {
     undo: Vec<edit::Undoable>,
     redo: Vec<edit::Undoable>,
     pending_receipt: Option<Receipt>,
+    /// The snapshot [`Session::prepare_revision`] last wrote and nothing has adopted yet: its
+    /// receipt, its revision and the members it holds.
+    prepared: Option<(Receipt, RevisionId, BTreeMap<String, Staged>)>,
     history: Vec<RevisionId>,
     origin: Option<(ProjectId, RevisionId)>,
     writers: BTreeMap<Discipline, Writer>,
@@ -1435,7 +1440,7 @@ impl Session {
 
     /// Remove one staged source, for a caller restoring a revision that no longer carries it.
     pub fn unstage_source(&mut self, path: &str) -> Option<Staged> {
-        self.staged.remove(path)
+        self.drop_staged(path)
     }
 
     /// Track one result target and the exact sources it read.
@@ -1519,6 +1524,7 @@ impl Session {
             undo: Vec::new(),
             redo: Vec::new(),
             pending_receipt: None,
+            prepared: None,
             history: Vec::new(),
             origin: None,
             writers: BTreeMap::new(),
@@ -1530,6 +1536,15 @@ impl Session {
         let slot = self.slot_of(path);
         self.engine.set(slot, Fact(staged.digest.clone()));
         self.staged.insert(path.to_owned(), staged);
+    }
+
+    /// Remove one staged member, and say so to every result that read it: its input becomes
+    /// absent, so a result made from the removed bytes is stale rather than current.
+    fn drop_staged(&mut self, path: &str) -> Option<Staged> {
+        if let Some(slot) = self.slots.get(path).copied() {
+            self.engine.set(slot, Fact(String::new()));
+        }
+        self.staged.remove(path)
     }
 
     /// The incremental input slot of one source path, assigning one on first sight.
@@ -1729,6 +1744,8 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-model-selections" => "editor.assembly-model-selections",
         "assembly-scene" => "editor.assembly-scene",
         "assembly-connectors" => "editor.assembly-connectors",
+        "kept-part" => "editor.kept-part",
+        "kept-part-file" => "editor.kept-part-file",
         "experiment-recipe" => "editor.experiment-recipe",
         "dependency-inventory" => "editor.dependency-inventory",
         "material-set" => "editor.material-set",

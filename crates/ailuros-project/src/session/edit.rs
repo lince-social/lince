@@ -106,10 +106,11 @@ pub enum Edit {
     /// A connector of a design, a mating of a placement or a kept replacement trial
     /// (`assembly/connectors.json`, [`crate::connectors`]).
     Connector(crate::connectors::Change),
-    /// The whole new text of one existing source member, as an editor of text (the IDE) saves
-    /// it: restaged exactly, previewed, applied, undone and redone like every other edit. A
-    /// derived member, a missing one, the scene's own file and bytes its family refuses are
-    /// refused by name.
+    /// The whole new text of one source member, as an editor of text (the IDE) saves it:
+    /// restaged exactly, previewed, applied, undone and redone like every other edit. A new
+    /// member is created only where a registered family claims the path, holds it as a source
+    /// and reads the bytes; undo removes it again. An unclaimed new path, a derived or read-only
+    /// member, the scene's own file and bytes its family refuses are refused by name.
     Source {
         /// The member's package path; its discipline is its leading directory.
         path: String,
@@ -703,7 +704,7 @@ impl Session {
             match previous {
                 Some(staged) => self.put_staged(path, staged.clone()),
                 None => {
-                    self.staged.remove(path);
+                    self.drop_staged(path);
                 }
             }
         }
@@ -863,9 +864,9 @@ impl Session {
                         "written from the design itself; change the design with its scene edits",
                     ));
                 }
-                let current = out.get(path).or_else(|| self.staged.get(path)).ok_or_else(|| {
-                    refuse("not a member of this revision; a whole-source edit replaces one")
-                })?;
+                let Some(current) = out.get(path).or_else(|| self.staged.get(path)) else {
+                    return self.create_source(path, bytes, out);
+                };
                 if current.role != Role::Source {
                     return Err(refuse(
                         "derived from other members; regenerate it from its inputs instead",
@@ -887,6 +888,7 @@ impl Session {
                     }
                     self.registry.validate(path, bytes)?;
                 }
+                self.kept_part_vouches(path, bytes, out)?;
                 out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));
                 Ok(())
             }
@@ -933,6 +935,92 @@ impl Session {
                 Ok(())
             }
         }
+    }
+
+    /// A whole-source edit of a path this revision does not carry yet: a new member.
+    ///
+    /// It is created only where this build knows what the file is — a registered family claims
+    /// the path, holds it as a source, reads the bytes and can write them — and the path is in
+    /// the package's own normal form, so the member's name is exactly the one the archive keeps.
+    /// An unclaimed path stays refused: an editor of text never invents a member no reader owns.
+    /// Undo removes the member again, because what it held before the edit was nothing.
+    fn create_source(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        out: &mut BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        let refuse = |why: String| Error::Refused(format!("{path}: {why}"));
+        let normal = lince_ailuros_package::PackagePath::new(path)?;
+        if normal.as_str() != path {
+            return Err(refuse(format!(
+                "not a package path in its normal form; the member would be named {normal}"
+            )));
+        }
+        let Some(handler) = self.registry.handler(path) else {
+            return Err(refuse(
+                "not a member of this revision, and no source family claims the path, so a \
+                 whole-source edit cannot create it"
+                    .to_owned(),
+            ));
+        };
+        let family = handler.family();
+        if family.role != Role::Source {
+            return Err(refuse(format!(
+                "the {} family is {}, made from other members; it is generated, never typed",
+                family.id,
+                family.role.as_str()
+            )));
+        }
+        self.registry.validate(path, bytes)?;
+        if let Support::ReadOnly { reason } = self.registry.support(path, bytes) {
+            return Err(Error::Unsupported {
+                what: path.to_owned(),
+                reason,
+            });
+        }
+        self.kept_part_vouches(path, bytes, out)?;
+        out.insert(path.to_owned(), Staged::new(bytes.to_vec(), Role::Source));
+        Ok(())
+    }
+
+    /// A kept part's 3D or SPICE file is kept only as one its part's pinned closure packs: the
+    /// part's fork (else its closure), as this edit leaves it, must record the file's SHA-256 for
+    /// that kind of artifact ([`crate::parts::vouched`]). Any other path passes untouched.
+    fn kept_part_vouches(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        out: &BTreeMap<String, Staged>,
+    ) -> Result<(), Error> {
+        let Ok(at) = crate::parts::place(path) else {
+            return Ok(());
+        };
+        if at.member.artifact().is_none() {
+            return Ok(());
+        }
+        let refuse = |reason: String| Error::Unsupported {
+            what: path.to_owned(),
+            reason,
+        };
+        let folder = at.folder();
+        let state = [crate::parts::FORK, crate::parts::CLOSURE]
+            .into_iter()
+            .map(|file| format!("{folder}{file}"))
+            .find_map(|state| {
+                let staged = out.get(&state).or_else(|| self.staged.get(&state))?;
+                Some((state, staged.bytes.clone()))
+            });
+        let Some((state, state_bytes)) = state else {
+            return Err(refuse(format!(
+                "no kept part holds it: keep {folder}{} or {folder}{} first, so the file is one \
+                 its part packs",
+                crate::parts::CLOSURE,
+                crate::parts::FORK
+            )));
+        };
+        let pinned = crate::parts::pinned(&state, &state_bytes).map_err(refuse)?;
+        crate::parts::vouched(path, &super::sha256_hex(bytes), &pinned).map_err(refuse)
     }
 
     /// The inventory and decision bytes one dependency change produces.

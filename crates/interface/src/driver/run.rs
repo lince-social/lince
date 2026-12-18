@@ -296,6 +296,8 @@ struct Run<'a> {
     origin: Option<serde_json::Value>,
     /// `recipient`: the case runs on a clean installation of its own.
     recipient: bool,
+    /// The places `revoke` withdrew write permission from, with what they had.
+    revoked: Revoked,
     /// The paths the case's grants name, resolved inside the run's scratch HOME.
     grants: Vec<(super::case::GrantMode, PathBuf)>,
 }
@@ -308,6 +310,53 @@ pub(super) const LAUNCH: &str = "launch.json";
 /// prepared it: the originating journal, the Cell and scene a case before it wrote there. Written
 /// by `suite` before the case's Cell is opened, so this process's own writes are never counted.
 pub(super) const ORIGIN: &str = "origin.json";
+
+/// Places a case's `revoke` steps made read-only, with the permissions each had: restored when
+/// the case ends ([`Revoked::restore`], and on drop), last revoked first.
+#[derive(Default)]
+struct Revoked(Vec<(PathBuf, std::fs::Permissions)>);
+
+impl Revoked {
+    fn restore(&mut self) {
+        while let Some((path, permissions)) = self.0.pop() {
+            let _ = std::fs::set_permissions(&path, permissions);
+        }
+    }
+}
+
+impl Drop for Revoked {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Withdraws write permission from `path`: a folder becomes `0o555`, a file `0o444`. The place
+/// must be there and must not be a link; its permissions are kept in `revoked` to be restored.
+/// The mode set.
+fn revoke_at(path: &Path, revoked: &mut Revoked) -> Result<u32, String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to revoke ({e})", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link; revoke names the place itself",
+            path.display()
+        ));
+    }
+    let mode = if meta.is_dir() { 0o555 } else { 0o444 };
+    let original = meta.permissions();
+    #[allow(unused_mut)]
+    let mut read_only = original.clone();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        read_only.set_mode(mode);
+    }
+    #[cfg(not(unix))]
+    read_only.set_readonly(true);
+    std::fs::set_permissions(path, read_only).map_err(|e| format!("{}: {e}", path.display()))?;
+    revoked.0.push((path.to_path_buf(), original));
+    Ok(mode)
+}
 
 /// What the folder held before this process ([`ORIGIN`]); `None` for a case without a `data "…"`
 /// folder.
@@ -1478,6 +1527,17 @@ impl Run<'_> {
     /// bytes and moves no revision, so an interrupted save can never be mistaken for an edit the
     /// case made. What the writer then does — keep the whole old snapshot or the whole new one —
     /// is the case's next expectation to check, not this step's business.
+    /// `revoke "place"`: write permission withdrawn from one place of the run's scratch HOME
+    /// ([`revoke_at`]); restored when the case ends.
+    fn revoke(&mut self, place: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("revoke: the case has no HOME")?;
+        let mode = revoke_at(&home.join(place), &mut self.revoked)
+            .map_err(|why| format!("revoke \"{place}\": {why}"))?;
+        Ok(Some(json!({ "place": place, "mode": format!("{mode:o}") })))
+    }
+
     /// `digest "path"`: the BLAKE3 digest of a file of the run's scratch HOME, typed into the
     /// focused field as a builder types the reference they were given.
     fn digest(&mut self, file: &str) -> Told {
@@ -1913,6 +1973,7 @@ impl Run<'_> {
             Step::Interrupt(point) => self.interrupt(point),
             Step::Relaunch => self.relaunch(),
             Step::Digest(file) => self.digest(file),
+            Step::Revoke(place) => self.revoke(place),
         }
     }
 }
@@ -2191,9 +2252,13 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         launch,
         origin: read_origin(case),
         recipient: case.recipient,
+        revoked: Revoked::default(),
         grants: granted(case),
     };
-    carry_out(case, deadline, &mut run)
+    let record = carry_out(case, deadline, &mut run);
+    // Every place a `revoke` step made read-only gets its own permissions back.
+    run.revoked.restore();
+    record
 }
 
 /// What a `type` step types: each `{home}` in the text is the case's scratch HOME (the folder a
@@ -2623,6 +2688,34 @@ mod tests {
         }
         // A tolerance of zero is exact: a count may not drift.
         assert!((reading("30,720").expect("a count") - 30_720.0).abs() < f64::EPSILON);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_revoke_withdraws_write_permission_and_the_end_of_the_case_restores_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().expect("a HOME");
+        let site = home.path().join("site");
+        std::fs::create_dir(&site).expect("a folder");
+        let file = site.join("Head.ailuros");
+        std::fs::write(&file, b"bytes").expect("a file");
+        let mode = |p: &Path| std::fs::metadata(p).expect("there").permissions().mode() & 0o777;
+        let (folder_was, file_was) = (mode(&site), mode(&file));
+        let mut revoked = Revoked::default();
+        assert_eq!(revoke_at(&file, &mut revoked), Ok(0o444));
+        assert_eq!(revoke_at(&site, &mut revoked), Ok(0o555));
+        assert_eq!((mode(&site), mode(&file)), (0o555, 0o444));
+        let missing = revoke_at(&home.path().join("absent"), &mut revoked).expect_err("missing");
+        assert!(missing.contains("not there to revoke"), "{missing}");
+        revoked.restore();
+        assert_eq!((mode(&site), mode(&file)), (folder_was, file_was));
+        // Dropped unrestored, it restores too.
+        {
+            let mut dropped = Revoked::default();
+            revoke_at(&site, &mut dropped).expect("revoked");
+            assert_eq!(mode(&site), 0o555);
+        }
+        assert_eq!(mode(&site), folder_was);
     }
 
     #[test]

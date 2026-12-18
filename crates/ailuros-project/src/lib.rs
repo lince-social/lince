@@ -12,12 +12,14 @@
 //! | --- | --- |
 //! | [`acceptance`] | Typed verdicts over criteria and observations (20) |
 //! | [`bench`] | The workbench: `bench/layout.json`, `bench/contacts.csv`, As wired against As drawn |
+//! | [`bench_devices`] | `bench/devices.json`: which enrolled device stands in which bench placement (03) |
 //! | [`bindings`] | `assembly/bindings.json`: occurrence and port identity (02) |
 //! | [`check`] | Findings with severity, object references and expected against observed |
 //! | [`connectors`] | `assembly/connectors.json`: connectors, matings and replacement trials (02) |
 //! | [`coupled`] | The graph compiler over `lince_kernel::ports` (17) |
 //! | [`dependencies`] | The Openness review: keyed by item, adoption and release gating |
 //! | [`fidelity`] | `ailuros.fidelity/1` policy resolution |
+//! | [`firmware_records`] | `firmware/<folder>/installation.json` and `enrollment.json`: records that never enable anything (14) |
 //! | [`fmi`] | The optional FMI 3 provider: a second opinion, never a requirement |
 //! | [`jobs`] | The injected computation seam and where a late reply lands |
 //! | [`ledger`] | The time-ordered service study (21) |
@@ -46,6 +48,7 @@
 
 pub mod acceptance;
 pub mod bench;
+pub mod bench_devices;
 pub mod bindings;
 pub mod check;
 pub mod connectors;
@@ -53,6 +56,7 @@ pub mod coupled;
 pub mod dependencies;
 pub mod error;
 pub mod fidelity;
+pub mod firmware_records;
 pub mod fmi;
 pub mod jobs;
 pub mod ledger;

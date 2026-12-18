@@ -183,12 +183,28 @@ fn bindings(shared: &Shared) -> Result<Bindings, String> {
     Bindings::read(shared.session.borrow().bytes_of(file::PATH))
 }
 
-/// Stages `bench/devices.json` as an editable source, so the next saved revision carries it.
+/// Writes `bench/devices.json` through `Edit::Source` (the `bench-devices` family), previewed and
+/// applied like every edit, so the next saved revision carries it and Undo and Redo take the
+/// binding back and forth. The same bytes again change nothing.
 fn stage(session: &mut Session, bindings: &Bindings, what: &str) -> Result<(), String> {
     let bytes = bindings.bytes()?;
+    if session.bytes_of(file::PATH) == Some(bytes.as_slice()) {
+        return Ok(());
+    }
+    let edit = lince_ailuros_project::session::Edit::Source {
+        path: file::PATH.to_owned(),
+        bytes,
+    };
+    let preview = session
+        .preview(&edit)
+        .map_err(|e| super::refusal(what, &e))?;
+    if let Some(conflict) = preview.conflicts.first() {
+        return Err(format!("{what} was not applied: {conflict}"));
+    }
     session
-        .stage_source(file::PATH, bytes, lince_ailuros_package::Role::Source)
-        .map_err(|e| super::refusal(what, &e))
+        .apply(preview)
+        .map_err(|e| super::refusal(what, &e))?;
+    Ok(())
 }
 
 /// Stages `bindings` in the project of `shared`, and lists the staged member in Project contents.
@@ -1405,6 +1421,146 @@ mod tests {
             Verdict::UnboundSession { .. }
         ));
         assert_eq!(two.latest().map(|r| r.line), Some(6));
+    }
+
+    /// Authoring 74: a bound placement stays present and inactive through everything that is not
+    /// Karma's own action. After a delivered job result, after Undo then Redo of Bind device
+    /// itself (Bind is an `Edit::Source` of the `bench-devices` family), after a reopen from
+    /// the saved archive and after a shared copy is opened elsewhere: no live session starts in
+    /// any view, the binding read back is the one bound, it resolves only by this Cell's own
+    /// enrolment (absent: refused; disabled: refused; enabled: its key epoch), and a handoff of
+    /// the project carries no live authority.
+    #[test]
+    fn bench_bound_placement_stays_inactive_through_results_undo_reopen_and_copies() {
+        use lince_ailuros::bench::Enrolled;
+        use lince_ailuros_project::jobs::{
+            JobKind, JobSpec, Jobs, Landed, Outcome, Reply, Running,
+        };
+        use lince_ailuros_project::session::{Capability, Recipient};
+
+        /// A runner that offers one job kind and answers nothing itself.
+        struct Offering;
+        impl Jobs for Offering {
+            fn capabilities(&self) -> Vec<Capability> {
+                vec![Capability {
+                    id: JobKind::KicadNetlist.id(),
+                    available: true,
+                    reason: None,
+                }]
+            }
+            fn dispatch(&self, spec: &JobSpec) -> Result<Running, lince_ailuros_project::Error> {
+                Ok(Running {
+                    id: 7,
+                    kind: spec.kind,
+                    read_digest: spec.read_digest(),
+                })
+            }
+            fn cancel(&self, _: &Running) -> Result<(), lince_ailuros_project::Error> {
+                Ok(())
+            }
+        }
+
+        let offered = karma::choices(&karma_rows());
+        let a = device_of(offered.iter().find(|c| c.name == "A").expect("A is offered"));
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [here] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("a placement");
+        install(&mut session, &here, "A", 1);
+        let bound = bind_in(&mut session, &here, &a).expect("camera A binds");
+        let placement = named(&here);
+        let project = session.project().clone();
+        let bench = Bench::default();
+
+        // What every stage below must still say: nothing live, the same binding, and resolution
+        // decided here by the local enrolment alone.
+        let inactive = |session: &Session, when: &str| {
+            assert!(bench.live.borrow().is_empty(), "{when}: a live session started");
+            for item in [1, 2] {
+                assert!(!watching(&bench, item, &project, &placement, bound.session), "{when}");
+                assert_eq!(
+                    live_state(&bench, item, &project, &placement, bound.session, None),
+                    "present and inactive · binding and reopening enable nothing",
+                    "{when}"
+                );
+            }
+            let read = Bindings::read(session.bytes_of(file::PATH)).expect("the record reads");
+            assert_eq!(read.of(&placement), Some(&bound), "{when}");
+            let enrolled = |enabled| Enrolled {
+                device: bound.device.clone(),
+                signal: bound.signal.clone(),
+                key_epoch: 4,
+                enabled,
+                expired: false,
+            };
+            let absent = bound.resolve(None).expect_err("not enrolled in this Cell");
+            assert!(absent.contains("is not enrolled in this Cell"), "{when}: {absent}");
+            let disabled = bound.resolve(Some(&enrolled(false))).expect_err("disabled here");
+            assert!(disabled.contains("access is disabled in Karma"), "{when}: {disabled}");
+            assert_eq!(bound.resolve(Some(&enrolled(true))), Ok(4), "{when}");
+            let recipient = Recipient {
+                id: "a colleague".to_owned(),
+                operations: Vec::new(),
+                services: false,
+                local_libraries: false,
+                tokens: false,
+            };
+            let handoff = session.prepare_handoff(&recipient).expect("a handoff is prepared");
+            assert!(!handoff.live_authority, "{when}: a handoff carried live authority");
+        };
+        inactive(&session, "bound");
+
+        // A delivered job result over the bound record.
+        let path = file::PATH.to_owned();
+        let digest = session.sources()[&path].digest.clone();
+        let spec = JobSpec::new(
+            JobKind::KicadNetlist,
+            [(path, digest)].into_iter().collect(),
+            json!({ "experiment": "bench-inactive" }),
+        );
+        session.offer(&Offering);
+        let running = session.run(spec.clone(), &Offering).expect("the job starts");
+        let reply = Reply {
+            running,
+            outcome: Outcome::Completed {
+                outputs: spec
+                    .expect
+                    .iter()
+                    .map(|name| ((*name).to_owned(), b"answer".to_vec()))
+                    .collect(),
+                diagnostics: Vec::new(),
+                tool: None,
+            },
+        };
+        let landed = session.deliver(reply).expect("the result is delivered");
+        assert!(matches!(landed, Landed::Current { .. }), "{landed:?}");
+        inactive(&session, "after a delivered result");
+
+        // Undo then Redo of Bind device itself, as the Castle's buttons do: undone, the binding
+        // is gone and nothing went live; redone, it is the same binding, still inactive.
+        session.undo().expect("Bind device undoes");
+        assert!(session.bytes_of(file::PATH).is_none(), "the undone bind leaves no binding");
+        assert!(bench.live.borrow().is_empty(), "undoing a bind started a live session");
+        session.redo().expect("and redoes");
+        inactive(&session, "after Undo then Redo of Bind device");
+
+        // Saved, then reopened from the archive alone.
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let saved = dir.path().join("Bench.ailuros");
+        let outcome = session
+            .save_revision(&saved, Expectation::absent())
+            .expect("the save");
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let copy = dir.path().join("Shared copy.ailuros");
+        session.save_copy(&copy).expect("a shared copy");
+        drop(session);
+        let mut archive = Archive::open_path(&saved).expect("the archive opens");
+        let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+        drop(archive);
+        inactive(&reopened, "after a reopen");
+
+        // The shared copy, opened elsewhere: a session of its own, with no view of this one's.
+        let mut archive = Archive::open_path(&copy).expect("the copy opens");
+        let (elsewhere, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+        inactive(&elsewhere, "after a shared copy is opened elsewhere");
     }
 
     /// Ailuros 03, the second checkbox, on a saved project: the binding states the interface the

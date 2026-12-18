@@ -5,6 +5,9 @@
 //! divider card — so the test proves the registry accepts what the editors produce, not what the
 //! test author guessed. Each family also gets one broken sample that must be refused by name.
 
+#[path = "../../ecad/tests/support/parts.rs"]
+mod fixture;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::Path;
@@ -131,13 +134,13 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
             .save()
             .expect("the fork saves"),
     );
-    for (file, fixture) in [
+    for (file, held) in [
         ("LED_0603_Round.wrl", "3dmodels/Lince_Round.3dshapes/LED_0603_Round.wrl"),
         ("LED_Red.lib", "spice/LED_Red.lib"),
     ] {
-        let (_, text) = lince_ecad::catalogue::fixture::FILES
+        let (_, text) = fixture::FILES
             .iter()
-            .find(|(at, _)| *at == fixture)
+            .find(|(at, _)| *at == held)
             .expect("the fixture holds the file");
         valid.insert(format!("{folder}{file}"), text.as_bytes().to_vec());
     }
@@ -163,6 +166,22 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     valid.insert(
         lince_ailuros_project::requirements::PATH.to_owned(),
         requirements.write().expect("the set writes"),
+    );
+
+    // The first bench binding, in the form the binder (`lince_ailuros::bench`) writes it.
+    valid.insert(
+        lince_ailuros_project::bench_devices::PATH.to_owned(),
+        BENCH_DEVICES.as_bytes().to_vec(),
+    );
+
+    // The firmware records of one folder, as Devices writes them.
+    valid.insert(
+        "firmware/head/installation.json".to_owned(),
+        FIRMWARE_INSTALLATION.as_bytes().to_vec(),
+    );
+    valid.insert(
+        "firmware/head/enrollment.json".to_owned(),
+        FIRMWARE_ENROLLMENT.as_bytes().to_vec(),
     );
 
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
@@ -281,7 +300,19 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 20] = [
+    let broken: [(&str, &[u8]); 23] = [
+        (
+            "firmware/head/installation.json",
+            b"{\"schema\": \"ailuros.firmware-installation/1\", \"enabled\": true}",
+        ),
+        (
+            "firmware/head/enrollment.json",
+            b"{\"schema\": \"ailuros.firmware-enrollment/1\", \"private_key\": \"k\"}",
+        ),
+        (
+            "bench/devices.json",
+            b"{\"schema\": \"lince.bench-devices/1\", \"bindings\": 3}",
+        ),
         ("electronics/Head.kicad_pro", b"{ not json"),
         (
             "electronics/Head.kicad_sch",
@@ -367,8 +398,73 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
 
 /// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
 /// as the closure a project keeps.
+/// One installation from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
+const FIRMWARE_INSTALLATION: &str = r#"{
+  "schema": "ailuros.firmware-installation/1",
+  "project": "Head",
+  "placement": "head-test",
+  "folder": "head",
+  "revision": "rev-1",
+  "board_revision": { "label": "head-c3 r2", "sha384": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" },
+  "artifact_fingerprint": "f1",
+  "chip": "esp32c3",
+  "device_mac": "aa:bb",
+  "images": [[0, "abababababababababababababababababababababababababababababababababababababababababababababababab"], [65536, "abababababababababababababababababababababababababababababababababababababababababababababababab"]],
+  "started": "app_main started",
+  "authorized": "probed",
+  "evidence": "written",
+  "at": "t"
+}
+"#;
+
+/// One enrollment from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
+const FIRMWARE_ENROLLMENT: &str = r#"{
+  "schema": "ailuros.firmware-enrollment/1",
+  "project": "Head",
+  "placement": "head-test",
+  "folder": "head",
+  "revision": "rev-1",
+  "board_revision": { "label": "head-c3 r2", "sha384": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" },
+  "device_uid": "e_a",
+  "device_revision": 3,
+  "public_key": "pk",
+  "authorized": "this Cell",
+  "evidence": "saved",
+  "at": "t"
+}
+"#;
+
+/// One camera bound at placement `p1`, as `lince_ailuros::bench::Bindings::bytes` writes it.
+const BENCH_DEVICES: &str = r#"{
+  "schema": "lince.bench-devices/1",
+  "bindings": [
+    {
+      "placement": "p1",
+      "device": "e_1",
+      "unit": "A",
+      "signal": "r_e_1",
+      "kind": "camera",
+      "session": 1,
+      "retention": "nothing"
+    }
+  ],
+  "interfaces": [
+    {
+      "placement": "p1",
+      "kind": "camera",
+      "content_type": "image/jpeg",
+      "max_age_ms": 100,
+      "max_frame": [
+        1920,
+        1080
+      ]
+    }
+  ]
+}
+"#;
+
 fn kept_led() -> lince_ecad::catalogue::Package {
-    use lince_ecad::catalogue::{Catalogue, fixture};
+    use lince_ecad::catalogue::Catalogue;
     let dir = tempfile::tempdir().expect("a scratch directory");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
     runtime.block_on(async {

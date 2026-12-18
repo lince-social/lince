@@ -162,7 +162,11 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
         "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
-        "kept-part" | "kept-part-file" => Some(FamilyWriter::Native("source")),
+        "kept-part"
+        | "kept-part-file"
+        | "bench-devices"
+        | "firmware-installation"
+        | "firmware-enrollment" => Some(FamilyWriter::Native("source")),
         "requirement-set" => Some(FamilyWriter::Native("requirement")),
         "dependency-inventory" | "requirement-decisions" => {
             Some(FamilyWriter::Native("dependency"))
@@ -203,6 +207,9 @@ impl Registry {
             &[crate::bench::LAYOUT_SCHEMA, EARLIER_LAYOUT_SCHEMA],
         )));
         registry.register(Box::new(Contacts));
+        registry.register(Box::new(BenchDevices));
+        registry.register(Box::new(FirmwareInstallation));
+        registry.register(Box::new(FirmwareEnrollment));
         registry.register(Box::new(Json(
             &ASSEMBLY_BINDINGS,
             &[crate::bindings::SCHEMA, EARLIER_BINDINGS_SCHEMA],
@@ -396,6 +403,36 @@ pub static BENCH_CONTACTS: Family = Family {
     extensions: &["contacts.csv"],
     role: Role::Source,
     operations: &["read", "occupy", "vacate", "move-lead"],
+};
+
+/// What was installed on a device from one firmware folder ([`crate::firmware_records`]),
+/// written whole through `Edit::Source`. A record of an authorized installation, never one.
+pub static FIRMWARE_INSTALLATION: Family = Family {
+    id: "firmware-installation",
+    directory: "firmware/",
+    extensions: &["/installation.json"],
+    role: Role::Source,
+    operations: &["read", "record-installation"],
+};
+
+/// Which device was enrolled with one firmware folder ([`crate::firmware_records`]), written
+/// whole through `Edit::Source`. It names a public key, never a private key, grant or token.
+pub static FIRMWARE_ENROLLMENT: Family = Family {
+    id: "firmware-enrollment",
+    directory: "firmware/",
+    extensions: &["/enrollment.json"],
+    role: Role::Source,
+    operations: &["read", "record-enrollment"],
+};
+
+/// Which enrolled device stands in which bench placement ([`crate::bench_devices`]), written
+/// whole: the first binding goes through `Edit::Source` and is undone like any edit.
+pub static BENCH_DEVICES: Family = Family {
+    id: "bench-devices",
+    directory: "bench/",
+    extensions: &["devices.json"],
+    role: Role::Source,
+    operations: &["read", "bind-device"],
 };
 
 /// Stable occurrence and terminal bindings.
@@ -1229,6 +1266,148 @@ impl SourceHandler for ConnectorSource {
             Err(error) => Support::read_only(error.to_string()),
         }
     }
+}
+
+/// The bench device bindings, read by [`crate::bench_devices::read`].
+struct BenchDevices;
+
+impl SourceHandler for BenchDevices {
+    fn family(&self) -> &'static Family {
+        &BENCH_DEVICES
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::bench_devices::read(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(project.clone(), Vec::new(), Discipline::Bench, key.clone())?;
+        if !matches!(key, ObjectKey::Source { .. }) {
+            return Err(Error::Unsupported {
+                what: key.kind().to_owned(),
+                reason: "the bench device record resolves itself".to_owned(),
+            });
+        }
+        crate::bench_devices::read(crate::bench_devices::PATH, bytes)?;
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::bench_devices::read(crate::bench_devices::PATH, bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware installation record, read by [`crate::firmware_records::read_installation`].
+struct FirmwareInstallation;
+
+impl SourceHandler for FirmwareInstallation {
+    fn family(&self) -> &'static Family {
+        &FIRMWARE_INSTALLATION
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::firmware_records::read_installation(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        firmware_record(project, key, || {
+            crate::firmware_records::check_installation(
+                crate::firmware_records::INSTALLATION,
+                bytes,
+            )
+            .map(|_| ())
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::firmware_records::check_installation(
+            crate::firmware_records::INSTALLATION,
+            bytes,
+        ) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware enrollment record, read by [`crate::firmware_records::read_enrollment`].
+struct FirmwareEnrollment;
+
+impl SourceHandler for FirmwareEnrollment {
+    fn family(&self) -> &'static Family {
+        &FIRMWARE_ENROLLMENT
+    }
+
+    fn validate(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::firmware_records::read_enrollment(path, bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        firmware_record(project, key, || {
+            crate::firmware_records::check_enrollment(crate::firmware_records::ENROLLMENT, bytes)
+                .map(|_| ())
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::firmware_records::check_enrollment(crate::firmware_records::ENROLLMENT, bytes)
+        {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// A firmware record resolves only itself, once its bytes read.
+fn firmware_record(
+    project: &ProjectId,
+    key: &ObjectKey,
+    check: impl FnOnce() -> Result<(), Error>,
+) -> Result<Resolved, Error> {
+    let object = ObjectRef::new(
+        project.clone(),
+        Vec::new(),
+        Discipline::Firmware,
+        key.clone(),
+    )?;
+    if !matches!(key, ObjectKey::Source { .. }) {
+        return Err(Error::Unsupported {
+            what: key.kind().to_owned(),
+            reason: "a firmware record resolves itself".to_owned(),
+        });
+    }
+    check()?;
+    Ok(Resolved {
+        object,
+        revision: None,
+        kind: key.kind(),
+        value: None,
+        links: Vec::new(),
+    })
 }
 
 /// The requirement set, read by [`crate::requirements::Requirements::read`].

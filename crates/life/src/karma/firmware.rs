@@ -2,6 +2,12 @@
 //! the USB device, create and compile a firmware project, install it, enrol its key, prepare its
 //! Signal, provision its Wi-Fi and destination, enable its access.
 //!
+//! **Three separate actions** (Authoring 74). Installing an image, enrolling a unit and enabling
+//! its access are three buttons, three questions and three records ([`Actions`]): each answers
+//! what authorized it and the evidence it left, and none implies another. A flashed unit is not
+//! enrolled; an enrolled unit is saved with its access disabled; provisioning writes the unit's
+//! configuration and leaves its access as it was; only `Enable access` enables it.
+//!
 //! Every step is one question to the Program ([`FIRMWARE`], K126 changed): local hardware and
 //! project work runs there, off the interaction threads, one step at a time; "Cancel local
 //! operation" stops it. The step's answer says what the status line reads and what the form
@@ -30,14 +36,17 @@ use std::sync::Arc;
 ///
 /// `op` is one of "boards", "ports", "probe", "profile", "binding" (the verified board revision
 /// of a C3 Rust project and its conflicts, explained before compiling), "inspect", "usb-setup",
-/// "export", "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision" (which
-/// also enables the device's access), "status", "confirm-pins".
+/// "export", "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision"
+/// (the unit's configuration only), "enable" (the device's access, its own action), "status",
+/// "confirm-pins".
 ///
 /// The answer is an object of what the form learns, each key optional: `"status"` (the status
 /// line), `"boards": [{"id", "label"}]`, `"ports": [path]`, `"probe"`, `"identity"` (null: forget
 /// it), `"artifact"`, `"pins"` (the profile's pin map, as JSON text), `"workflow"`,
-/// `"confirmed_pins"`, `"password_written"` (the password a confirmed write used) and `"selected":
-/// {"id" (Content's Record id, text), "revision", "data"}`.
+/// `"confirmed_pins"`, `"password_written"` (the password a confirmed write used), `"selected":
+/// {"id" (Content's Record id, text), "revision", "data"}` and, for "flash", "enroll" and
+/// "enable", `"action": {"action" ("install", "enroll" or "enable"), "authorized", "evidence",
+/// "at"}`.
 pub const FIRMWARE: &str = "karma.firmware";
 /// "Edit firmware" and "Firmware resources" (K120 changed): a named event with the file's path
 /// (`Arc<str>`); the Program opens it in an editor.
@@ -157,6 +166,92 @@ const CREDITS: [&str; 10] = [
     "TJpgDec R0.03",
 ];
 
+/// Supplied by the application: stages one device record (`{"origin", "record"}`, the answer's
+/// `project_record`) into the open Ailuros project its folder was exported from, and answers where
+/// it was staged, or why it stays in Karma. The project stages it only when its id and the
+/// placement match the folder's origin; a record never enables anything.
+pub struct ProjectRecords(pub fn(&mut World, &J) -> Result<String, String>);
+
+/// The three device actions this setup keeps apart, each with the record its own answer gave:
+/// what authorized it and the evidence it left. An answer fills only the action it names.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Actions {
+    install: Option<Arc<str>>,
+    enroll: Option<Arc<str>>,
+    enable: Option<Arc<str>>,
+    /// Where the last record went: staged in the folder's project, or kept here and why.
+    project: Option<Arc<str>>,
+}
+
+impl Actions {
+    /// Takes in the `"action"` record of a step's answer, if it carries one.
+    fn take(&mut self, answer: &J) {
+        let Some(record) = answer.get("action") else {
+            return;
+        };
+        let line: Arc<str> = format!(
+            "authorized by {} · evidence: {} · {}",
+            form::jstr(record, "authorized"),
+            form::jstr(record, "evidence"),
+            form::jstr(record, "at")
+        )
+        .into();
+        match form::jstr(record, "action") {
+            "install" => self.install = Some(line),
+            "enroll" => self.enroll = Some(line),
+            "enable" => self.enable = Some(line),
+            _ => {}
+        }
+    }
+
+    /// Said above the three records: Karma's folder is not an Ailuros project's, so they are kept
+    /// here only, never staged into a project, and none of them enables anything.
+    const NOT_IN_A_PROJECT: &str = "Not part of a project: these records stay in Karma, and \
+                                    no record enables anything.";
+
+    /// Takes in what the project said of the last record: staged there, or kept here and why.
+    fn placed(&mut self, said: Result<String, String>) {
+        self.project = Some(
+            match said {
+                Ok(line) => format!("Part of a project: {line}. No record enables anything."),
+                Err(why) => format!("{} ({why})", Self::NOT_IN_A_PROJECT),
+            }
+            .into(),
+        );
+    }
+
+    /// The three actions, one line each, an absent one saying what it waits for, under the line
+    /// saying which project they belong to, if any.
+    fn lines(&self) -> String {
+        let one = |name: &str, kept: &Option<Arc<str>>, missing: &str| match kept {
+            Some(line) => format!("{name}: {line}"),
+            None => format!("{name}: not done here · {missing}"),
+        };
+        [
+            self.project
+                .as_deref()
+                .unwrap_or(Self::NOT_IN_A_PROJECT)
+                .to_owned(),
+            one(
+                "Installed image",
+                &self.install,
+                "Install compiled firmware, after Probe and Compile",
+            ),
+            one(
+                "Enrolled unit",
+                &self.enroll,
+                "Enroll device, after Inspect; installing enrolls nothing",
+            ),
+            one(
+                "Enabled access",
+                &self.enable,
+                "Enable access, on the selected device; enrolling enables nothing",
+            ),
+        ]
+        .join("\n")
+    }
+}
+
 /// The board profiles a project can be created for: each one's id and its button's label.
 type Boards = Vec<(Arc<str>, Arc<str>)>;
 
@@ -169,6 +264,8 @@ struct Learnt {
     /// The selected device: its Record, revision and row data.
     device: Option<(u64, i64, Rc<J>)>,
     confirmed_pins: bool,
+    /// The device actions taken on the unit at this port, each with its own record.
+    actions: Actions,
     /// The port, project and pin map the above belong to (K124).
     seen: [Arc<str>; 3],
 }
@@ -178,6 +275,8 @@ pub(super) struct Kept {
     learnt: RefCell<Learnt>,
     status: Signal<Arc<str>>,
     selection: Signal<Arc<str>>,
+    /// [`Actions::lines`] of what was done here.
+    actions: Signal<Arc<str>>,
     ports: Signal<Rc<Vec<Arc<str>>>>,
     boards: Signal<Rc<Boards>>,
     advanced: Signal<bool>,
@@ -195,6 +294,7 @@ impl Kept {
             learnt: RefCell::new(Learnt::default()),
             status: w.signal(Arc::from(START)),
             selection: w.signal(Arc::from(NO_SELECTION)),
+            actions: w.signal(Arc::from(Actions::default().lines())),
             ports: w.signal(Rc::new(Vec::new())),
             boards: w.signal(Rc::new(Vec::new())),
             advanced: w.signal(false),
@@ -232,6 +332,7 @@ fn forget_stale(k: &Castle) {
         l.probe = J::Null;
         l.device = None;
         l.confirmed_pins = false;
+        l.actions = Actions::default();
     }
     if now[1] != l.seen[1] {
         l.artifact = J::Null;
@@ -378,6 +479,7 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
         if let Some(on) = a.get("confirmed_pins").and_then(J::as_bool) {
             l.confirmed_pins = on;
         }
+        l.actions.take(a);
         if let Some(sel) = a.get("selected")
             && let Some(id) = sel
                 .get("id")
@@ -392,6 +494,21 @@ fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
         }
         l.seen = [f.texts.get(PORT), f.texts.get(PROJECT), f.texts.get(PINS)];
     }
+    // A record of a folder exported from an Ailuros project goes back to that project, staged
+    // there only when it is open and its id and placement match; otherwise it stays here.
+    if let Some(record) = a.get("project_record").filter(|r| !r.is_null()) {
+        let said = match (record.get("refused"), w.ext::<ProjectRecords>()) {
+            (Some(_), _) => Err(format!(
+                "its folder's origin did not read: {}",
+                form::jstr(record, "refused")
+            )),
+            (None, Some(stage)) => (stage.0)(w, record),
+            (None, None) => Err("no Ailuros project can be reached from here".to_owned()),
+        };
+        f.learnt.borrow_mut().actions.placed(said);
+    }
+    let lines = f.learnt.borrow().actions.lines();
+    w.set(f.actions, Arc::from(lines));
     if let Some(sel) = a.get("selected") {
         w.set(
             f.selection,
@@ -570,7 +687,8 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let row = look::wrap_row(w, frame);
     step(w, row, "Enroll device and prepare Signal", "enroll");
     step(w, row, "Prepare selected Signal", "prepare");
-    step(w, row, "Provision and enable", "provision");
+    step(w, row, "Provision Wi-Fi and destination", "provision");
+    step(w, row, "Enable access", "enable");
     step(w, row, "Read device status", "status");
     let k4 = k.clone();
     look::button(w, row, "Open Video Castle", move |w| {
@@ -584,6 +702,17 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             None => status(w, &k4, "Enroll or select a device first"),
         }
     });
+    // Installing, enrolling and enabling, apart: each its own record (Authoring 74).
+    let k9 = k.clone();
+    look::value_label(
+        w,
+        frame,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::SMALL,
+        MUTED,
+        "Device actions",
+        move |w| w.get(k9.firmware.actions),
+    );
     let k5 = k.clone();
     look::value_label(
         w,
@@ -711,5 +840,73 @@ mod tests {
             CAPTIONS[ADVANCED],
             "Custom CA PEM (empty uses firmware CA bundle)"
         );
+    }
+
+    /// Authoring 74: installing, enrolling and enabling are three records, and none implies
+    /// another. The answers are the Program's own shapes for "flash", "enroll" and "enable";
+    /// "provision" and every other step leave all three as they were.
+    #[test]
+    fn installing_enrolling_and_enabling_are_three_actions_and_none_implies_another() {
+        let record = |action: &str, authorized: &str, evidence: &str| {
+            json!({ "status": "s", "action": {
+                "action": action, "authorized": authorized, "evidence": evidence,
+                "at": "2026-12-18T10:00:00Z" } })
+        };
+        let mut actions = Actions::default();
+        assert!(actions.lines().contains("Installed image: not done here"));
+
+        // A flashed unit is not enrolled, and not enabled.
+        actions.take(&record("install", "probed ESP aa:bb", "image f1 written to aa:bb"));
+        assert!(actions.install.as_deref().is_some_and(|l| l.contains("image f1 written")));
+        assert_eq!((&actions.enroll, &actions.enable), (&None, &None));
+        let lines = actions.lines();
+        assert!(lines.contains("Enrolled unit: not done here"), "{lines}");
+        assert!(lines.contains("Enabled access: not done here"), "{lines}");
+        assert!(
+            lines.starts_with("Not part of a project: these records stay in Karma"),
+            "{lines}"
+        );
+
+        // Provisioning and the other steps record no action at all.
+        let before = actions.clone();
+        actions.take(&json!({ "status": "Configuration stored.", "password_written": "x" }));
+        actions.take(&json!({ "status": "Wi-Fi connected" }));
+        assert_eq!(actions, before);
+
+        // An enrolled unit is not enabled; its own record says its access is disabled.
+        actions.take(&record(
+            "enroll",
+            "this Cell's Karma access",
+            "key 02ab saved, access disabled",
+        ));
+        assert!(actions.enroll.is_some());
+        assert_eq!(actions.enable, None);
+        assert!(actions.lines().contains("Enabled access: not done here"));
+
+        // Enabling is its own record, and it leaves the other two as they were.
+        let (install, enroll) = (actions.install.clone(), actions.enroll.clone());
+        actions.take(&record("enable", "this Cell's Karma access", "device e_a enabled"));
+        assert!(actions.enable.as_deref().is_some_and(|l| l.contains("device e_a enabled")));
+        assert_eq!((actions.install, actions.enroll), (install, enroll));
+
+        // An enable alone, on a fresh setup, implies neither an install nor an enrolment here.
+        let mut fresh = Actions::default();
+        fresh.take(&record("enable", "this Cell's Karma access", "device e_b enabled"));
+        assert_eq!((&fresh.install, &fresh.enroll), (&None, &None));
+    }
+
+    /// A record the folder's project staged says so above the actions; one it refused stays in
+    /// Karma under the "not part of a project" line, with the project's reason.
+    #[test]
+    fn a_record_says_whether_its_project_kept_it() {
+        let mut actions = Actions::default();
+        actions.placed(Ok("staged in project p1 as firmware/head/installation.json".into()));
+        let lines = actions.lines();
+        assert!(lines.starts_with("Part of a project: staged in project p1"), "{lines}");
+        assert!(lines.contains("No record enables anything"), "{lines}");
+        actions.placed(Err("this folder was exported from project p2, not the open one".into()));
+        let lines = actions.lines();
+        assert!(lines.starts_with("Not part of a project"), "{lines}");
+        assert!(lines.contains("project p2, not the open one"), "{lines}");
     }
 }

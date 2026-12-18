@@ -3,6 +3,9 @@
 //! session, validated by its own reader and carrying the change — and a family with no writer is
 //! refused for writing by name.
 
+#[path = "../../ecad/tests/support/parts.rs"]
+mod fixture;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -24,6 +27,56 @@ use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
 use lince_ecad::kicad::symbol::{ElectricalType, PinDraft, SymbolDraft, SymbolLibrary};
 use lince_ecad::kicad::sheet::SheetFile;
 use tempfile::tempdir;
+
+/// One camera bound at placement `p1`, in the form `lince_ailuros::bench::Bindings` writes it.
+const BENCH_DEVICES: &str = r#"{
+  "schema": "lince.bench-devices/1",
+  "bindings": [
+    { "placement": "p1", "device": "e_1", "unit": "A", "signal": "r_e_1", "kind": "camera",
+      "session": 1, "retention": "nothing" }
+  ],
+  "interfaces": [
+    { "placement": "p1", "kind": "camera", "content_type": "image/jpeg", "max_age_ms": 100,
+      "max_frame": [1920, 1080] }
+  ]
+}
+"#;
+
+/// One installation from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
+const FIRMWARE_INSTALLATION: &str = r#"{
+  "schema": "ailuros.firmware-installation/1",
+  "project": "Divider",
+  "placement": "head-test",
+  "folder": "head",
+  "revision": "rev-1",
+  "board_revision": { "label": "head-c3 r2", "sha384": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" },
+  "artifact_fingerprint": "f1",
+  "chip": "esp32c3",
+  "device_mac": "aa:bb",
+  "images": [[0, "abababababababababababababababababababababababababababababababababababababababababababababababab"], [65536, "abababababababababababababababababababababababababababababababababababababababababababababababab"]],
+  "started": "app_main started",
+  "authorized": "probed",
+  "evidence": "written",
+  "at": "t"
+}
+"#;
+
+/// One enrollment from `firmware/head/`, as `lince_ailuros::firmware::origin` writes it.
+const FIRMWARE_ENROLLMENT: &str = r#"{
+  "schema": "ailuros.firmware-enrollment/1",
+  "project": "Divider",
+  "placement": "head-test",
+  "folder": "head",
+  "revision": "rev-1",
+  "board_revision": { "label": "head-c3 r2", "sha384": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd" },
+  "device_uid": "e_a",
+  "device_revision": 3,
+  "public_key": "pk",
+  "authorized": "this Cell",
+  "evidence": "saved",
+  "at": "t"
+}
+"#;
 
 const CARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -73,7 +126,7 @@ const KEPT: &str = "electronics/parts/Diodes/LED-RED-0603/";
 /// The parts fixture's red LED, fetched from a catalogue built in a scratch directory and packed
 /// as the closure a project keeps.
 fn kept_led() -> lince_ecad::catalogue::Package {
-    use lince_ecad::catalogue::{Catalogue, fixture};
+    use lince_ecad::catalogue::Catalogue;
     let dir = tempdir().expect("a scratch directory");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime for the catalogue");
     runtime.block_on(async {
@@ -421,7 +474,7 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                         bytes: kept_led().save().expect("the closure saves"),
                     });
                 }
-                let (_, model) = lince_ecad::catalogue::fixture::FILES
+                let (_, model) = fixture::FILES
                     .iter()
                     .find(|(at, _)| *at == "3dmodels/Lince_Round.3dshapes/LED_0603_Round.wrl")
                     .expect("the fixture holds the LED's model");
@@ -431,6 +484,21 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                 });
                 Edit::Batch(edits)
             }
+            // The first bench binding, written whole through `Edit::Source`.
+            ("bench-devices", FamilyWriter::Native("source")) => Edit::Source {
+                path: "bench/devices.json".to_owned(),
+                bytes: BENCH_DEVICES.as_bytes().to_vec(),
+            },
+            // A firmware installation and an enrollment, each written whole through
+            // `Edit::Source`, in the fields Devices routed.
+            ("firmware-installation", FamilyWriter::Native("source")) => Edit::Source {
+                path: "firmware/head/installation.json".to_owned(),
+                bytes: FIRMWARE_INSTALLATION.as_bytes().to_vec(),
+            },
+            ("firmware-enrollment", FamilyWriter::Native("source")) => Edit::Source {
+                path: "firmware/head/enrollment.json".to_owned(),
+                bytes: FIRMWARE_ENROLLMENT.as_bytes().to_vec(),
+            },
             // A requirement attached through its own change, written by this crate.
             ("requirement-set", FamilyWriter::Native("requirement")) => {
                 Edit::Requirement(lince_ailuros_project::requirements::Change::Add(
@@ -460,8 +528,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        19,
-        "nineteen families have a writer: {written:?}"
+        22,
+        "twenty-two families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

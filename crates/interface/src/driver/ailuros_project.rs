@@ -71,6 +71,7 @@ mod delivery;
 mod detail;
 mod devices;
 mod drafts;
+mod erc;
 mod firmware;
 mod inspector;
 mod inventory;

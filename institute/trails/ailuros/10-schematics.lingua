@@ -40,7 +40,7 @@ Excerpt from a `divider.kicad_sch` sheet with J1.2 at (38.1, 50.8) mm. The wire 
 - [/] Turn Laboratory’s Named nets into an editor over the selected `lince_ecad::Document`. Keep B43 as a regression case. Support placement, annotation, rotation, connection, deletion, copy, undo and reopen. Preserve embedded symbols, sheet instance paths and UUIDs. Detect external edits before publishing. Reject edits that would discard unsupported fields.
 - [/] Give a wire a visible endpoint and an electrical net. Distinguish crossings, junctions, labels, buses, intentional open pins and dangling ends. Preview the exact terminals affected by joining or splitting a net. Rerouting a line on the page should preserve electrical membership.
 - [ ] Make a selection into a reusable sheet with named ports. Place two drive pods with separate local feedback nets. Show both affected occurrences before editing a shared sheet. Fork a sheet to change one pod independently. Trace a flattened connection back through its sheet path.
-- [ ] Run electrical rules as the design changes. Explain missing supply or return paths, incompatible pin roles, voltage domains, conflicting drivers and missing pull-ups. Attach each finding to its pins and show the basis for any exception. Recheck when a substituted part changes the limits.
+- [/] Run electrical rules as the design changes. Explain missing supply or return paths, incompatible pin roles, voltage domains, conflicting drivers and missing pull-ups. Attach each finding to its pins and show the basis for any exception. Recheck when a substituted part changes the limits.
 
 ## Follow the same circuit onto the bench
 

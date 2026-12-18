@@ -928,6 +928,21 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             Arc::from(elements_text(&shared.session.borrow()))
         });
     }
+    {
+        // Rechecked on every change of the project, a substituted part's limits included.
+        let v = view.clone();
+        super::value(w, section, "Electrical rules", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let session = shared.session.borrow();
+            Arc::from(match root(&session).and_then(|(_, file)| super::erc::nets_of(&file)) {
+                Ok(nets) => super::erc::text(&super::erc::check(&nets)),
+                Err(why) => format!("electrical rules not run: {why}"),
+            })
+        });
+    }
     let row = look::wrap_row(w, section);
     let wire_number = input(w, row, "Wire number", "1", 50.);
     let via = input(w, row, "Via point", "", 90.);

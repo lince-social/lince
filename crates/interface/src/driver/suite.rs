@@ -116,6 +116,60 @@ fn fresh_root() -> PathBuf {
     std::env::temp_dir().join(format!("{PREFIX}{}-{nanos}", std::process::id()))
 }
 
+/// The backend worker threads a case's program runs with: [`spawn`] passes no
+/// `--backend-threads`, so the program's own default holds.
+const CASE_BACKEND_THREADS: usize = 2;
+
+/// What this run froze for the cases that took cost marks (`Performance.lingua`): each one's
+/// source digest, display size and scale and providers; the embedded assets they read; the
+/// workers; whether the profile is the driver's own; and the application caches each began with.
+fn frozen(cases: &[(PathBuf, Case)], root: &Path) -> super::cost::Frozen {
+    use sha2::{Digest, Sha256};
+    let hex = |bytes: &[u8]| -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let marked = |case: &Case| case.steps.iter().any(|l| matches!(l.step, case::Step::Cost(_)));
+    let mut frozen = super::cost::Frozen {
+        backend_threads: CASE_BACKEND_THREADS,
+        scratch_profile: made_here(&root.join("x")),
+        cache_state: "empty".to_owned(),
+        ..Default::default()
+    };
+    let mut warmed: Vec<String> = Vec::new();
+    for (i, (file, case)) in cases.iter().enumerate() {
+        if !marked(case) {
+            continue;
+        }
+        let source = std::fs::read(file).unwrap_or_default();
+        frozen.cases.push((
+            case.name.clone(),
+            hex(&source),
+            case.size,
+            case.scale,
+            case.providers.clone(),
+        ));
+        // A case folder another case of this run used first starts with that case's caches.
+        if let Some(data) = &case.data
+            && let Some((_, before)) = cases[..i]
+                .iter()
+                .find(|(_, other)| other.data.as_ref() == Some(data))
+        {
+            warmed.push(format!("populated by {} for {}", before.name, case.name));
+        }
+    }
+    if !warmed.is_empty() {
+        frozen.cache_state = warmed.join("; ");
+    }
+    frozen.assets.push((
+        "Divider.ailuros".to_owned(),
+        hex(super::ailuros_project::example_bytes()),
+    ));
+    frozen
+}
+
 /// Whether `dir` is inside a directory the command made: under the system's temporary directory,
 /// below a `lince-drive-…` directory.
 fn made_here(dir: &Path) -> bool {
@@ -404,12 +458,32 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-assembly.case"),
     ),
     (
+        "ailuros-connector-clearance.case",
+        include_str!("../../cases/ailuros-connector-clearance.case"),
+    ),
+    (
+        "ailuros-connector-clearance-reopen.case",
+        include_str!("../../cases/ailuros-connector-clearance-reopen.case"),
+    ),
+    (
         "ailuros-parts-library.case",
         include_str!("../../cases/ailuros-parts-library.case"),
     ),
     (
         "ailuros-parts-library-reopen.case",
         include_str!("../../cases/ailuros-parts-library-reopen.case"),
+    ),
+    (
+        "ailuros-dependencies.case",
+        include_str!("../../cases/ailuros-dependencies.case"),
+    ),
+    (
+        "ailuros-unpack.case",
+        include_str!("../../cases/ailuros-unpack.case"),
+    ),
+    (
+        "ailuros-unpack-reopen.case",
+        include_str!("../../cases/ailuros-unpack-reopen.case"),
     ),
     (
         "ailuros-draft-crash.case",
@@ -1450,7 +1524,13 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     // The cost marks the cases took, credited only on the recorded reference installation.
     let phases = super::cost::phases(&results);
     let cost = (!phases.is_empty() || o.reference.is_some()).then(|| {
-        super::cost::verdict(&super::cost::installation(), o.reference.as_deref(), &phases)
+        let frozen = frozen(&cases, &o.root);
+        super::cost::verdict(
+            &super::cost::installation(&frozen),
+            o.reference.as_deref(),
+            &phases,
+            &super::cost::competing_jobs(),
+        )
     });
     let report = json!({
         "suite": o.suite,
@@ -1816,6 +1896,8 @@ mod tests {
             ("ailuros_custom", "ailuros_commodity"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),
+            ("ailuros_unpack_reopen", "ailuros_unpack"),
+            ("ailuros_connector_clearance_reopen", "ailuros_connector_clearance"),
         ];
         for (dependent, producer) in producers {
             assert_eq!(named(dependent).after, [producer], "{dependent}");

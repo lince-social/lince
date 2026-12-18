@@ -1369,6 +1369,11 @@ pub fn run_on(
                     &mut c.w,
                     content_carry_grants.clone(),
                 );
+                // Ailuros 01: a revision is unpacked into, and opened from, a granted folder.
+                crate::driver::ailuros_project::unpack::install_grants(
+                    &mut c.w,
+                    content_carry_grants.clone(),
+                );
                 if let Ok(shim) = std::env::current_exe() {
                     crate::driver::experiment::worker::install_confining_shim(&mut c.w, shim);
                 }

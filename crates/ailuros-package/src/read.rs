@@ -139,6 +139,23 @@ impl<R: Read + Seek> Source for Archive<R> {
     }
 }
 
+/// Whether `path`, relative to an unpacked project's root, is something a tool keeps beside the
+/// project for itself and never a member: KiCad's per-user settings (`.kicad_prl`), lock files,
+/// autosaves, backups and footprint cache, Cargo's `target/` under `firmware/`, and the sibling an
+/// interrupted unpack leaves (`.lince-tmp`). A package never carries one, so a working directory
+/// that holds one still opens as the revision its manifest names.
+pub fn tool_local(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.ends_with(".kicad_prl")
+        || name.ends_with(".lck")
+        || name.ends_with(".lince-tmp")
+        || name.starts_with("_autosave-")
+        || name.ends_with("-backups")
+        || name == "fp-info-cache"
+        || (path.starts_with("firmware/")
+            && path.split('/').any(|component| component == "target"))
+}
+
 /// The same project unpacked under a granted root directory.
 pub struct Directory {
     root: PathBuf,
@@ -207,6 +224,11 @@ impl Source for Directory {
                 } else {
                     format!("{prefix}/{name}")
                 };
+                // What a tool keeps beside the project for itself is never a member, and the walk
+                // does not count it: the directory stays a place KiCad and Cargo work in.
+                if tool_local(&relative) {
+                    continue;
+                }
                 let metadata = std::fs::symlink_metadata(child.path())?;
                 if metadata.is_symlink() {
                     return Err(Error::Link(relative));

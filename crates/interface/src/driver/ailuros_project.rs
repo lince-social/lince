@@ -31,6 +31,7 @@
 //! | [`requirements`] | Requirements (01): each with its unit, conditions, tolerance, verification method and evidence, traced both ways, its unknowns and conflicts read before a build is accepted |
 //! | [`karma`] | The Karma Castle's way in (01): New Ailuros project and Open .ailuros, offered beside Karma |
 //! | [`drafts`] | Drafts and recovery (Authoring): each session's journal in a home of its own under the data directory, and Recover draft after a crash |
+//! | [`unpack`] | Unpacked working folders (01): a revision unpacked into a granted folder against what it holds, and such a folder opened as the project |
 //! | [`superseded`] | Results that arrived after their inputs moved on: kept by every landing, shown by Inspect against their own inputs |
 //! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
 //! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
@@ -77,6 +78,7 @@ pub(crate) mod karma;
 mod lamps;
 mod library;
 mod members;
+mod openness;
 pub(crate) mod opening;
 mod part;
 mod placements;
@@ -87,6 +89,7 @@ mod status;
 mod structure;
 pub(crate) mod superseded;
 mod tools;
+pub(crate) mod unpack;
 mod units;
 
 use std::cell::{Cell, RefCell};
@@ -147,6 +150,11 @@ const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../institute/trails/ailuros/examples/Divider.ailuros"
 ));
+
+/// The embedded example archive's bytes: an asset the driver digests for a measurement's record.
+pub(crate) fn example_bytes() -> &'static [u8] {
+    EXAMPLE
+}
 
 /// What the example is called where a refusal names it.
 const EXAMPLE_NAME: &str = "Divider.ailuros";
@@ -518,6 +526,8 @@ fn orphaned(w: &mut World, shared: &Rc<Shared>, what: &str) {
 /// session's bench holds its runs at their start, or lets the held ones go. Nothing is computed or
 /// written here.
 fn hold_runs(w: &mut World, hold: bool) {
+    // KiCad checks are dispatched off the bench: they hold at their start the same way.
+    tools::hold_checks(hold);
     let Some(sessions) = w.ext::<Sessions>() else {
         return;
     };
@@ -596,6 +606,11 @@ pub(crate) enum Ask {
     ExportFolder,
     /// A read grant over a parts library folder (personal, project or supplier).
     PartsLibrary,
+    /// A read and write grant over the folder a revision is unpacked into
+    /// ([`Shared::unpacking`] names which).
+    UnpackFolder,
+    /// A read grant over a folder a project was unpacked into, opened as that project.
+    OpenFolder,
     /// A read grant over the local installation of an external tool (the Tools view): the program
     /// is named by that grant, never by a typed path.
     Installation(&'static str),
@@ -648,6 +663,8 @@ pub(crate) struct Shared {
     /// What the opened snapshot needs that this build cannot offer, each with its reason
     /// (`Inventory::unavailable`), shown as `Unavailable on open`.
     pub(crate) unavailable: RefCell<Vec<String>>,
+    /// The revision `Unpack revision to folder…` asked a folder grant for, until it arrives.
+    pub(crate) unpacking: RefCell<Option<lince_ailuros_project::RevisionId>>,
 }
 
 impl Shared {
@@ -1046,6 +1063,8 @@ fn asked(ask: Ask) -> (FileMode, FileScope) {
         Ask::Reconcile => (FileMode::ReadWrite, FileScope::File),
         Ask::ExportFolder => (FileMode::ReadWrite, FileScope::Folder),
         Ask::PartsLibrary => (FileMode::Read, FileScope::Folder),
+        Ask::UnpackFolder => (FileMode::ReadWrite, FileScope::Folder),
+        Ask::OpenFolder => (FileMode::Read, FileScope::Folder),
     }
 }
 
@@ -1061,6 +1080,8 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
         Ask::Installation(tool) => tools::selected(w, &view, tool, source, name),
         Ask::ExportFolder => firmware::origin::granted(w, &view, source, name),
         Ask::PartsLibrary => library::folder_granted(w, &view, source, name),
+        Ask::UnpackFolder => unpack::unpack_granted(w, &view, source, name),
+        Ask::OpenFolder => unpack::open_granted(w, &view, source, name),
         Ask::Reconcile => {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before reconciling a save.");
@@ -1497,6 +1518,7 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         exporting: RefCell::default(),
         unreconciled: RefCell::default(),
         unavailable: RefCell::default(),
+        unpacking: RefCell::default(),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
     // A member tab the IDE restored before this project opened reads its text now.
@@ -2167,6 +2189,13 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let item = view.item;
         look::button(w, row, "Open", move |w| {
             pick(w, item, Ask::OpenProject);
+        });
+    }
+    {
+        // A folder a revision was unpacked into, opened as that project.
+        let item = view.item;
+        look::button(w, row, "Open folder", move |w| {
+            pick(w, item, Ask::OpenFolder);
         });
     }
     drafts::controls(w, row, section, view);
@@ -3116,6 +3145,10 @@ mod tests {
         assert_eq!(asked(Ask::ExportRevision), (FileMode::Create, FileScope::File));
         // Reconciling names the file a save was going to: it exists, is read, then replaced.
         assert_eq!(asked(Ask::Reconcile), (FileMode::ReadWrite, FileScope::File));
+        // A revision is unpacked into a folder that is read and written; one is opened from a
+        // folder that is only read.
+        assert_eq!(asked(Ask::UnpackFolder), (FileMode::ReadWrite, FileScope::Folder));
+        assert_eq!(asked(Ask::OpenFolder), (FileMode::Read, FileScope::Folder));
         // A parts library is a folder that is read; a firmware export a folder that is written.
         assert_eq!(asked(Ask::PartsLibrary), (FileMode::Read, FileScope::Folder));
         assert_eq!(asked(Ask::ExportFolder), (FileMode::ReadWrite, FileScope::Folder));

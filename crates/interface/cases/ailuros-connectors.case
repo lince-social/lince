@@ -1,7 +1,8 @@
 # Ailuros 02 · Define connector and Try replacement at the selected occurrence
 # (`02-interfaces.lingua`, the first checkbox), Describe the boundary of a module (the
-# fifteenth line), and Match every stated condition against a host's shared budgets (the
-# sixteenth line), through the installed controls alone.
+# fifteenth line), Match every stated condition against a host's shared budgets (the
+# sixteenth line), and the comparison at the selected slot with the functions it takes away and
+# an adapter as a part of its own (the seventeenth line), through the installed controls alone.
 #
 # A host and two head designs are placed, each a design of its own. The host's socket and each
 # head's plug are defined with their mating frame, numbered contacts, roles, limits and evidence
@@ -15,8 +16,13 @@
 # connections and messages counted apart, and the one failed condition names both endpoints, is
 # selected in every view, and is kept as a proposal without fitting it. The draft is saved.
 #
+# A riser is made an adapter: two connectors, its envelope, its mass, a drop, its own 0.020 A, a
+# delay and two failure modes. The hungry head is tried through it too: the riser's own current
+# makes 2.120 A at the host, 0.120 A more than its 2.00 A contact, and the head's supply, so all
+# of it, is lost.
+#
 # Every expected contact and number is the one typed here: 2.10 A − 2.00 A is 0.10 A; the
-# shared 3.00 A holds the 2.10 A.
+# shared 3.00 A holds the 2.10 A; 2.10 A + 0.020 A is 2.120 A.
 case ailuros_connectors
 tags interface ailuros
 timeout 60
@@ -137,14 +143,71 @@ type "sense-bus"
 click button "Define connector" in "Ailuros Project"
 wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * 1 V5 supply [current 2.10 A, range 0 to 2.10 A (supplier datasheet 7a, revision 1)]*"
 
+# A riser: a plug carrying the head's contacts by port, a socket taking the head, its envelope,
+# and what it states as an adapter.
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Riser"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Riser) has no connector"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+click field "Connector limits" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click field "Requires" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * 1 V5 supply; 2 GND return; 3 SENSE signal-out; 4 EN signal-in *"
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "J2"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "socket"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply; 2 GND return; 3 SENSE signal-in; 4 EN signal-out"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "*J2 socket keyed * 1 V5 supply; 2 GND return; 3 SENSE signal-in; 4 EN signal-out *"
+click button "Describe envelope" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "* · envelope (-0.030, -0.020, 0) to (0.030, 0.020, 0.012) m (supplier datasheet 7a, revision 1) · interior unknown"
+click field "Adapter host side" in "Ailuros Project"
+type "P1"
+click field "Adapter candidate side" in "Ailuros Project"
+type "J2"
+click field "Adapter mass" in "Ailuros Project"
+type "mass=12 g range=11..13"
+click field "Adapter losses" in "Ailuros Project"
+type "drop=0.30 V range=0.20..0.30 current=0.020 A range=0..0.020"
+click field "Adapter delay" in "Ailuros Project"
+type "delay=2 µs range=1..2"
+click field "Failure modes" in "Ailuros Project"
+type "contact wear, open circuit when bent"
+click button "Define adapter" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Define adapter · 1 source(s) restaged: assembly/connectors.json *"
+wait for label "Adapter" in "Ailuros Project" value "placement * (Riser): adapter P1 to J2 · mass 12 g, range 11 to 13 g (supplier datasheet 7a, revision 1) · losses: drop 0.30 V, range 0.20 to 0.30 V (supplier datasheet 7a, revision 1); current 0.020 A, range 0 to 0.020 A (supplier datasheet 7a, revision 1) · delay: delay 2 µs, range 1 to 2 µs (supplier datasheet 7a, revision 1) · failure modes: contact wear, open circuit when bent · envelope (-0.030, -0.020, 0) to (0.030, 0.020, 0.012) m *"
+
 # The sense head, its plug and its host in one edit.
 click field "Design name" in "Ailuros Project"
 key Ctrl+A
 type "Sense head"
 click button "Place new design" in "Ailuros Project"
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "P1"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "plug"
 click field "Contacts" in "Ailuros Project"
 key Ctrl+A
 type "1 V5 supply current=0.80 A range=0..0.80; 2 GND return; 3 SENSE signal-out protocol=sense/2; 4 EN signal-in"
+click field "Connector limits" in "Ailuros Project"
+type "temperature=25 °C range=-20..70"
+click field "Requires" in "Ailuros Project"
+type "sense-bus"
 click field "Mates with" in "Ailuros Project"
 type "Bench host"
 click field "Mates with connector" in "Ailuros Project"
@@ -162,6 +225,22 @@ wait for label "Replacement conditions" in "Ailuros Project" value "placement * 
 wait for label "Replacement conditions" in "Ailuros Project" value "*protocol on contact 3 [message] met: *both speak sense revision 2: the host sense revisions 1 to 2 and the candidate sense revision 2*"
 wait for label "Replacement conditions" in "Ailuros Project" value "*capabilities [message] met: *the host offers sense-bus, all the candidate requires*"
 wait for label "Replacement conditions" in "Ailuros Project" value "*shared current budget on V5 [physical] met: *2.10 A = 2.10 A of the shared current 3.00 A, range 0 to 3.00 A (supplier datasheet 7a, revision 1)*"
+wait for label "Replacement conditions" in "Ailuros Project" value "* · functions lost: placement * (Hungry head) P1 (all of it) (lost: current on contact 1) · *"
+
+# Through the riser: the riser's own 0.020 A makes 2.120 A at the host's 2.00 A contact. The
+# riser mates the head as metal, its failure modes stay unverified, and the head's supply is
+# lost. Then the head is tried directly again.
+click field "Through adapter" in "Ailuros Project"
+type "Riser"
+click button "Try replacement" in "Ailuros Project"
+wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 19 met · 1 violated · 1 unverified · * · functions lost: placement * (Hungry head) P1 (all of it) (lost: current on contact 1) · through placement * (Riser) · adapter P1 to J2 · *"
+wait for label "Replacement conditions" in "Ailuros Project" value "*current on contact 1 [physical] violated: host placement * (Bench host) J1 contact 1 (V5, supply) · candidate placement * (Riser) P1 contact 1 (V5, supply) · the candidate draws current 2.120 A, range 0 to 2.120 A (supplier datasheet 7a through the adapter's current (supplier datasheet 7a), revision 1), 0.120 A more than the host supplies*"
+wait for label "Replacement conditions" in "Ailuros Project" value "*adapter J2: contact 3 [message] met*adapter failure modes [physical] unverified: *the adapter can fail by contact wear, open circuit when bent; this comparison verifies none of them*"
+click field "Through adapter" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click button "Try replacement" in "Ailuros Project"
+wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 12 met · 1 violated · 0 unverified · *"
 wait for label "Failed endpoints" in "Ailuros Project" value "current on contact 1: host placement * (Bench host) J1 contact 1 (V5, supply) * candidate placement * (Hungry head) P1 contact 1 (V5, supply)"
 wait for label "Replacement conditions" in "Ailuros Project" value "*the candidate draws current 2.10 A, range 0 to 2.10 A (supplier datasheet 7a, revision 1), 0.10 A more than the host supplies*"
 

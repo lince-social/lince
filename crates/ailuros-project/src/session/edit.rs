@@ -1227,6 +1227,8 @@ impl Session {
                     Change::ClearEnvelope { design } => vec![ObjectKey::Definition(*design)],
                     Change::Budget(budget) => vec![ObjectKey::Definition(budget.design)],
                     Change::RemoveBudget { design, .. } => vec![ObjectKey::Definition(*design)],
+                    Change::Adapter(adapter) => vec![ObjectKey::Definition(adapter.design)],
+                    Change::RemoveAdapter { design } => vec![ObjectKey::Definition(*design)],
                 };
                 for key in keys {
                     out.insert(ObjectRef::new(

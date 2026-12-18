@@ -20,17 +20,14 @@
 //! single-contact `assembly/bindings.json` form and the multi-record `assembly/bindings/`
 //! directory form hold the same records and read into the same [`Bindings`].
 //!
-//! **Replacement** compares a host's shared rail budgets with a candidate's ratings
-//! ([`try_replacement`]). A rating that is absent makes that rail's total *unverified*: an
-//! unknown draw is never read as zero. Every [`Shortfall`] names both endpoints of the mismatch,
-//! the host rail and the candidate, so a view can highlight the two of them together.
+//! **Replacement** is not decided here: a candidate's draws, a host's ratings and its shared
+//! budgets are matched by the connector trial ([`crate::connectors::trial`]), exactly.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use crate::objects::ObjectRef;
 
 /// The schema every version 1 binding record carries.
 pub const SCHEMA: &str = "lince.hardware-bindings/1";
@@ -515,134 +512,6 @@ fn describe(error: &Error) -> String {
         Error::Unsupported { what, reason } => format!("{what}: {reason}"),
         other => format!("{other:?}"),
     }
-}
-
-/// One shared rail of a host and the current it can supply.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rail {
-    /// The rail's limit, amperes.
-    pub amps: f64,
-}
-
-/// A host's shared budgets, by rail name.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Budgets {
-    /// The host slot these budgets belong to: one endpoint of every mismatch.
-    pub at: ObjectRef,
-    pub rails: BTreeMap<String, Rail>,
-}
-
-/// A candidate's ratings: what each declared function draws.
-///
-/// A draw's key is `<rail>.<function>`; its rail is the part before the first `.`, or the whole
-/// key when there is none. `None` is an absent rating, not a zero draw.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Ratings {
-    /// The candidate part: the other endpoint of every mismatch.
-    pub at: ObjectRef,
-    pub draws: BTreeMap<String, Option<f64>>,
-}
-
-impl Ratings {
-    /// The rail a draw key names.
-    pub fn rail_of(key: &str) -> &str {
-        key.split_once('.').map_or(key, |(rail, _)| rail)
-    }
-
-    /// The function a draw key names, or the whole key when it names only a rail.
-    pub fn function_of(key: &str) -> &str {
-        key.split_once('.').map_or(key, |(_, function)| function)
-    }
-}
-
-/// One rail whose demanded current exceeds its budget, with both endpoints of the mismatch.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shortfall {
-    pub rail: String,
-    pub budget_a: f64,
-    pub demanded_a: f64,
-    pub deficit_a: f64,
-    /// The host rail's slot.
-    pub host: ObjectRef,
-    /// The candidate drawing on it.
-    pub candidate: ObjectRef,
-}
-
-/// The conditions a replacement meets, violates and leaves unverified, and the functions lost.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Comparison {
-    /// Rails whose total is known and within budget.
-    pub met: Vec<String>,
-    /// Rails whose total exceeds the budget, each naming both endpoints.
-    pub violated: Vec<Shortfall>,
-    /// Rails whose total includes an absent rating: the answer is unknown, not zero.
-    pub unverified: Vec<String>,
-    /// The dependent functions a violated or absent rail takes away.
-    pub lost: Vec<String>,
-}
-
-/// A proposed powered-down replacement: the host, the candidate it would fit and the comparison.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Replacement {
-    pub host: Budgets,
-    pub candidate: Ratings,
-    /// The bindings the fit would restore, by "occurrence.port".
-    pub restored: Vec<String>,
-    /// The bindings the fit cannot restore, each with the reason.
-    pub requires_mapping: Vec<(String, String)>,
-}
-
-impl Replacement {
-    /// The comparison this proposal would produce. Nothing is fitted; the previous configuration
-    /// stays available.
-    pub fn preview(&self) -> Comparison {
-        try_replacement(&self.host, &self.candidate)
-    }
-}
-
-/// Compare a host's shared rail budgets with one candidate's ratings.
-///
-/// Draws are summed per rail. A rail with any absent rating is *unverified*: its total cannot be
-/// established, so it is neither met nor violated, and the functions on it are listed as lost
-/// until a rating arrives. A rail the host does not have is a violation with a zero budget.
-pub fn try_replacement(host: &Budgets, candidate: &Ratings) -> Comparison {
-    let mut totals: BTreeMap<&str, (f64, bool, Vec<&str>)> = BTreeMap::new();
-    for (key, draw) in &candidate.draws {
-        let rail = Ratings::rail_of(key);
-        let entry = totals.entry(rail).or_insert((0.0, true, Vec::new()));
-        entry.2.push(Ratings::function_of(key));
-        match draw {
-            Some(amps) if amps.is_finite() => entry.0 += amps,
-            _ => entry.1 = false,
-        }
-    }
-    let mut comparison = Comparison::default();
-    for (rail, (demanded, known, functions)) in totals {
-        let budget = host.rails.get(rail).map_or(0.0, |r| r.amps);
-        if !known {
-            comparison.unverified.push(rail.to_string());
-            comparison
-                .lost
-                .extend(functions.iter().map(|f| format!("{rail}.{f}")));
-            continue;
-        }
-        if demanded > budget {
-            comparison.violated.push(Shortfall {
-                rail: rail.to_string(),
-                budget_a: budget,
-                demanded_a: demanded,
-                deficit_a: demanded - budget,
-                host: host.at.clone(),
-                candidate: candidate.at.clone(),
-            });
-            comparison
-                .lost
-                .extend(functions.iter().map(|f| format!("{rail}.{f}")));
-        } else {
-            comparison.met.push(rail.to_string());
-        }
-    }
-    comparison
 }
 
 /// The single-contact binding file, and the directory several contacts use instead.

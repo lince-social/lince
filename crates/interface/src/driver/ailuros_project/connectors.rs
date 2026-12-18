@@ -28,13 +28,27 @@
 //! (`Envelope (m)`, the evidence beside it) and whether its `Interior` is `unknown` or
 //! `modelled`; a purchased module keeps its inside unknown. `Clear envelope` removes it.
 //!
-//! `Mates with` and `Candidate` name a placement by its number, or by the name of a design
-//! placed once.
+//! `Define adapter` makes the selected placement's design an adapter: a part of its own between a
+//! host and a candidate. `Adapter host side` and `Adapter candidate side` name its two connectors,
+//! `Adapter mass` its mass (`mass=12 g range=11..13`), `Adapter losses` the drop on every supply it
+//! carries, the current it draws itself and the power it dissipates (`drop=0.05 V range=0..0.05
+//! current=0.02 A range=0..0.02`), `Adapter delay` the delay it adds to every timing
+//! (`delay=1 µs range=0..1`) and `Failure modes` how it can fail, separated by `,`. Its space is
+//! its design's envelope, which must be described first. `Remove adapter` undoes it, and
+//! `Adapter` shows what the selected design states as one.
+//!
+//! `Mates with`, `Candidate` and `Through adapter` name a placement by its number, or by the name
+//! of a design placed once.
 //!
 //! `Try replacement` compares the design of the `Candidate` placement with the host connector the
 //! selected occurrence is plugged into, and lists every condition met, violated and unverified
 //! with both endpoints, counted apart for physical connections and for the messages they carry,
-//! and adds up again every budget the host shares with the candidate in place.
+//! and adds up again every budget the host shares with the candidate in place. Every occupant
+//! plugged into the selected occurrence is compared with the candidate as its new host, and the
+//! functions the unmet conditions take away are listed: a contact that carries messages, or all
+//! of a connector. With `Through adapter`, the candidate is tried through that adapter placement:
+//! its drop, own current and delay carried to the host, its mating with the candidate, its draw
+//! on every shared budget and its failure modes, unverified.
 //! `Select failed endpoints` selects the host's end of the first failed
 //! condition and pins the candidate's beside it, so every view of the session shows both.
 //! `Save proposal` keeps the trial in the project without fitting it: no placement, unit or
@@ -51,7 +65,7 @@ use std::sync::Arc;
 
 use lince_ailuros_project::Error;
 use lince_ailuros_project::connectors::{
-    self, Budget, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Gender,
+    self, Adapter, Budget, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Gender,
     Interior, Layer, Mating, Mechanics, Terms, Trial, Verdict,
 };
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
@@ -318,9 +332,11 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         let v = view.clone();
         look::status(w, section, "Shared budgets", move |w| budgets_text(w, &v));
     }
-    let chosen: Signal<Option<SlotId>> = w.signal(None);
+    adapter_controls(w, section, view, form);
+    let chosen: Signal<Option<Tried>> = w.signal(None);
     let row = look::wrap_row(w, section);
     let candidate = field(w, row, "Candidate", 140., 64);
+    let through = field(w, row, "Through adapter", 140., 64);
     {
         let v = view.clone();
         look::button(w, row, "Try replacement", move |w| {
@@ -328,15 +344,26 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open or start a project first.");
             };
             let typed = look::field_text(w, candidate);
+            let typed_through = look::field_text(w, through).trim().to_owned();
             let tried = {
                 let session = shared.session.borrow();
                 let doc = session.scene();
-                placements::find(doc, &typed)
-                    .and_then(|slot| run_trial(&session, selected(&shared), slot).map(|_| slot))
+                let adapter = if typed_through.is_empty() {
+                    Ok(None)
+                } else {
+                    placements::find(doc, &typed_through).map(Some)
+                };
+                adapter.and_then(|adapter| {
+                    placements::find(doc, &typed)
+                        .map(|slot| (slot, adapter))
+                        .and_then(|tried| {
+                            run_trial(&session, selected(&shared), tried).map(|_| tried)
+                        })
+                })
             };
             match tried {
-                Ok(slot) => {
-                    w.set(chosen, Some(slot));
+                Ok(tried) => {
+                    w.set(chosen, Some(tried));
                     v.say(w, "Try replacement: nothing was fitted; the conditions are listed.");
                 }
                 Err(why) => {
@@ -352,10 +379,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let Some(slot) = w.get(chosen) else {
+            let Some(tried) = w.get(chosen) else {
                 return v.say(w, "Save proposal: try a replacement first.");
             };
-            let tried = run_trial(&shared.session.borrow(), selected(&shared), slot);
+            let tried = run_trial(&shared.session.borrow(), selected(&shared), tried);
             match tried {
                 Ok(trial) => apply_edit(
                     w,
@@ -374,10 +401,10 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project first.");
             };
-            let Some(slot) = w.get(chosen) else {
+            let Some(tried) = w.get(chosen) else {
                 return v.say(w, "Select failed endpoints: try a replacement first.");
             };
-            let tried = run_trial(&shared.session.borrow(), selected(&shared), slot);
+            let tried = run_trial(&shared.session.borrow(), selected(&shared), tried);
             let trial = match tried {
                 Ok(trial) => trial,
                 Err(why) => return v.say(w, format!("Select failed endpoints: {why}")),
@@ -670,10 +697,23 @@ fn budgets_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
 }
 
 /// The trial of `candidate` in place of the selected placement, against the session as it is.
-fn run_trial(session: &Session, at: Option<SlotId>, candidate: SlotId) -> Result<Trial, String> {
+/// A tried candidate placement, and the adapter placement it was tried through.
+type Tried = (SlotId, Option<SlotId>);
+
+fn run_trial(
+    session: &Session,
+    at: Option<SlotId>,
+    (candidate, through): Tried,
+) -> Result<Trial, String> {
     let replaces = at.ok_or("select the occurrence to replace")?;
     let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH)).map_err(words)?;
-    connectors::trial(session.scene(), &set, replaces, candidate).map_err(words)
+    match through {
+        None => connectors::trial(session.scene(), &set, replaces, candidate),
+        Some(adapter) => {
+            connectors::trial_through(session.scene(), &set, replaces, candidate, adapter)
+        }
+    }
+    .map_err(words)
 }
 
 /// An endpoint as an object every view can select: its contact's port, or its placement.
@@ -731,7 +771,7 @@ fn connectors_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
 fn trial_text(
     w: &mut World,
     view: &Rc<Castle>,
-    chosen: Signal<Option<SlotId>>,
+    chosen: Signal<Option<Tried>>,
     failed: bool,
 ) -> Arc<str> {
     let Some(shared) = view.shared(w) else {
@@ -789,15 +829,183 @@ fn trial_text(
         )
     };
     let each: Vec<String> = trial.conditions.iter().map(|c| c.describe(&name)).collect();
+    let lost: Vec<String> = trial.lost.iter().map(|l| l.describe(&name)).collect();
+    let lost = if lost.is_empty() {
+        "no function lost".to_owned()
+    } else {
+        format!("functions lost: {}", lost.join("; "))
+    };
+    // The adapter, as the part it is: its connectors, mass, losses, delay, failure modes and
+    // space.
+    let through = trial.through.map_or_else(String::new, |slot| {
+        let set = Connectors::read_or_empty(session.bytes_of(connectors::PATH)).ok();
+        let design = doc.placements.get(&slot).map(|p| p.definition);
+        let stated = set.as_ref().zip(design).and_then(|(set, design)| {
+            Some(format!(
+                "through {} · {} · {}",
+                name(slot),
+                set.adapter_of(design)?.describe(),
+                set.envelope(design)?.describe()
+            ))
+        });
+        format!(" · {}", stated.unwrap_or_else(|| format!("through {}", name(slot))))
+    });
     Arc::from(format!(
         "{} in place of {}: {met} met · {violated} violated · {unverified} unverified · {} · {} · \
-         {}",
+         {lost}{through} · {}",
         name(trial.candidate),
         name(trial.replaces),
         layer(Layer::Physical),
         layer(Layer::Message),
         each.join("; ")
     ))
+}
+
+/// `Define adapter`, `Remove adapter` and what the selected design states as an adapter.
+fn adapter_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>, form: Form) {
+    let row = look::wrap_row(w, section);
+    let host_side = field(w, row, "Adapter host side", 80., 128);
+    let candidate_side = field(w, row, "Adapter candidate side", 80., 128);
+    let mass = field(w, row, "Adapter mass", 200., 256);
+    let losses = field(w, row, "Adapter losses", 320., 1024);
+    let delay = field(w, row, "Adapter delay", 200., 256);
+    let failure_modes = field(w, row, "Failure modes", 260., 1024);
+    {
+        let v = view.clone();
+        look::button(w, row, "Define adapter", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let text = |n: NodeIdx| look::field_text(w, n).trim().to_owned();
+            let typed = AdapterTyped {
+                host_side: text(host_side),
+                candidate_side: text(candidate_side),
+                mass: text(mass),
+                losses: text(losses),
+                delay: text(delay),
+                failure_modes: text(failure_modes),
+                source: text(form.source),
+                revision: text(form.revision),
+            };
+            let built = define_adapter(&shared.session.borrow(), selected(&shared), &typed);
+            match built {
+                Ok(edit) => apply_edit(w, &v, &shared, "Define adapter", edit),
+                Err(why) => v.say(w, format!("Define adapter was refused: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Remove adapter", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let design = {
+                let session = shared.session.borrow();
+                selected(&shared)
+                    .and_then(|slot| session.scene().placements.get(&slot).map(|p| p.definition))
+            };
+            match design {
+                Some(design) => apply_edit(
+                    w,
+                    &v,
+                    &shared,
+                    "Remove adapter",
+                    Edit::Connector(Change::RemoveAdapter { design }),
+                ),
+                None => v.say(w, "Remove adapter was refused: select a placement of the adapter"),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Adapter", move |w| adapter_text(w, &v));
+    }
+}
+
+/// The adapter fields as typed, with the evidence beside the connector form.
+struct AdapterTyped {
+    host_side: String,
+    candidate_side: String,
+    mass: String,
+    losses: String,
+    delay: String,
+    failure_modes: String,
+    source: String,
+    revision: String,
+}
+
+/// The edit that makes the selected placement's design the adapter typed.
+fn define_adapter(
+    session: &Session,
+    at: Option<SlotId>,
+    typed: &AdapterTyped,
+) -> Result<Edit, String> {
+    let slot = at.ok_or("select a placement of the design that is the adapter")?;
+    let design = session
+        .scene()
+        .placements
+        .get(&slot)
+        .map(|p| p.definition)
+        .ok_or("the selected placement is not in the design")?;
+    if typed.source.is_empty() {
+        return Err("name the evidence source that states the adapter".to_owned());
+    }
+    let revision = typed
+        .revision
+        .parse::<u32>()
+        .ok()
+        .filter(|r| *r >= 1)
+        .ok_or_else(|| format!("evidence revision {:?} is not from 1", typed.revision))?;
+    let evidence = Evidence {
+        source: typed.source.clone(),
+        revision,
+    };
+    let mut mass = connectors::parse_limits(&typed.mass, &evidence).map_err(words)?;
+    if mass.len() != 1 {
+        return Err("type its mass as one limit, as mass=12 g range=11..13".to_owned());
+    }
+    let mut delay = connectors::parse_limits(&typed.delay, &evidence).map_err(words)?;
+    if delay.len() > 1 {
+        return Err("type its delay as one limit, as delay=1 µs range=0..1".to_owned());
+    }
+    Ok(Edit::Connector(Change::Adapter(Adapter {
+        design,
+        host_side: typed.host_side.clone(),
+        candidate_side: typed.candidate_side.clone(),
+        mass: mass.remove(0),
+        losses: connectors::parse_limits(&typed.losses, &evidence).map_err(words)?,
+        delay: delay.pop(),
+        failure_modes: connectors::parse_capabilities(&typed.failure_modes),
+    })))
+}
+
+/// What the selected placement's design states as an adapter, with its space.
+fn adapter_text(w: &mut World, view: &Rc<Castle>) -> Arc<str> {
+    let Some(shared) = view.shared(w) else {
+        return Arc::from(NO_PROJECT);
+    };
+    let _ = w.get(shared.turn);
+    let Some(slot) = selected(&shared) else {
+        return Arc::from("no placement selected");
+    };
+    let session = shared.session.borrow();
+    let doc = session.scene();
+    let set = match Connectors::read_or_empty(session.bytes_of(connectors::PATH)) {
+        Ok(set) => set,
+        Err(e) => return Arc::from(words(e)),
+    };
+    let Some(design) = doc.placements.get(&slot).map(|p| p.definition) else {
+        return Arc::from("the selected placement is not in the design");
+    };
+    let name = placements::name_of(doc, slot);
+    Arc::from(match (set.adapter_of(design), set.envelope(design)) {
+        (Some(adapter), Some(envelope)) => {
+            format!("{name}: {} · {}", adapter.describe(), envelope.describe())
+        }
+        (Some(adapter), None) => format!("{name}: {}", adapter.describe()),
+        (None, _) => format!("{name} is not an adapter"),
+    })
 }
 
 /// A refusal in the builder's words, without the error's own prefix.

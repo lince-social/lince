@@ -34,7 +34,10 @@ use lince_scene::doc::{Decimal, Document};
 use lince_scene::ids::{RevisionId, SlotId};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, Condition, Connector, Connectors, Contact, End, Limit, Role, Verdict, chosen};
+use super::{
+    Adapter, Budget, Condition, Connector, Connectors, Contact, End, Evidence, Exact, Limit, Lost,
+    Range, Role, Terms, Verdict, chosen,
+};
 use crate::Error;
 
 /// Whether a condition is about a physical connection or a message it carries.
@@ -204,7 +207,9 @@ fn judge(quantity: &str, offer: &Limit, need: &Limit) -> (Verdict, String) {
     let (Some(host), Some(candidate)) = (based(offer), based(need)) else {
         return (
             Verdict::Unverified,
-            format!("the host states {offer} and the candidate {need}; they cannot be held exactly"),
+            format!(
+                "the host states {offer} and the candidate {need}; they cannot be held exactly"
+            ),
         );
     };
     if host.unit != candidate.unit {
@@ -503,7 +508,8 @@ pub(super) fn compare_connectors(
         };
         // A signal's or stream's direction is a message; what a supply, return, terminal or
         // shield meets is a physical connection.
-        let layer = if carries_messages(h.role) && (carries_messages(c.role) || c.role == Role::Unused)
+        let layer = if carries_messages(h.role)
+            && (carries_messages(c.role) || c.role == Role::Unused)
         {
             Layer::Message
         } else {
@@ -734,10 +740,257 @@ pub(super) fn compare_connectors(
 }
 
 /// A candidate standing, in a trial, where `replaces` is plugged in.
-pub(super) struct Swap {
+pub(super) struct Swap<'a> {
     pub(super) replaces: SlotId,
-    pub(super) candidate: SlotId,
+    /// Placements whose own matings are left out: the candidate's, and an adapter's.
+    pub(super) skip: Vec<SlotId>,
+    /// Who the share in the replaced place is counted for: the candidate, or the adapter
+    /// carrying it.
+    pub(super) occupant: SlotId,
+    /// The candidate's design.
     pub(super) design: RevisionId,
+    /// What plugs in instead of the candidate's own connector: an adapter's host side carrying it.
+    pub(super) plug: Option<&'a Connector>,
+}
+
+/// What a host sees of `plug` through `adapter`: the adapter's `host_side`, each contact carrying
+/// the candidate contact of the same port. The candidate's current on a supply grows by the
+/// adapter's own `current`; the voltage it allows on a supply is raised by the adapter's `drop`
+/// (the host must supply that much more); every timing it allows is narrowed by the adapter's
+/// `delay`. A limit that cannot be carried exactly is dropped, so it is unknown, never assumed;
+/// a contact the candidate does not have carries nothing.
+pub(super) fn through(adapter: &Adapter, host_side: &Connector, plug: &Connector) -> Connector {
+    let contacts = host_side
+        .contacts
+        .iter()
+        .map(|own| {
+            let Some(carried) = plug.contacts.iter().find(|c| c.port == own.port) else {
+                return Contact {
+                    limits: Vec::new(),
+                    protocol: None,
+                    ..own.clone()
+                };
+            };
+            let limits = carried
+                .limits
+                .iter()
+                .filter_map(|limit| carry(adapter, carried.role, limit))
+                .collect();
+            Contact {
+                number: own.number,
+                port: own.port.clone(),
+                role: carried.role,
+                order: own.order,
+                protocol: carried.protocol.clone(),
+                limits,
+            }
+        })
+        .collect();
+    Connector {
+        design: adapter.design,
+        name: host_side.name.clone(),
+        gender: host_side.gender,
+        keyed: host_side.keyed,
+        frame: host_side.frame.clone(),
+        contacts,
+        mechanics: host_side.mechanics.clone(),
+        terms: Terms {
+            limits: plug.terms.limits.clone(),
+            offers: Vec::new(),
+            requires: plug.terms.requires.clone(),
+        },
+    }
+}
+
+/// One candidate limit as the host sees it through `adapter`, or `None` when it cannot be held
+/// exactly.
+fn carry(adapter: &Adapter, role: Role, limit: &Limit) -> Option<Limit> {
+    let low = |b: &Based| b.min.unwrap_or(b.value);
+    let negative = |d: Decimal| {
+        Some(Decimal {
+            mantissa: d.mantissa.checked_neg()?,
+            scale: d.scale,
+        })
+    };
+    match (limit.quantity.as_str(), role) {
+        ("current", Role::Supply) => match adapter.loss("current") {
+            Some(own) => {
+                let b = based(own)?;
+                moved(limit, own, &b, [b.value, low(&b), b.highest()])
+            }
+            None => Some(limit.clone()),
+        },
+        ("voltage", Role::Supply) => match adapter.loss("drop") {
+            Some(drop) => {
+                let b = based(drop)?;
+                moved(limit, drop, &b, [b.value, b.highest(), low(&b)])
+            }
+            None => Some(limit.clone()),
+        },
+        ("timing", _) => match &adapter.delay {
+            Some(delay) => {
+                let b = based(delay)?;
+                let add = [negative(b.value)?, negative(low(&b))?, negative(b.highest())?];
+                moved(limit, delay, &b, add)
+            }
+            None => Some(limit.clone()),
+        },
+        _ => Some(limit.clone()),
+    }
+}
+
+/// `limit` in its base unit with `add` added to its value, its lower and its upper bound; `None`
+/// when `by` is in another base or a sum cannot be held exactly.
+fn moved(limit: &Limit, by: &Limit, b: &Based, add: [Decimal; 3]) -> Option<Limit> {
+    let l = based(limit)?;
+    if l.unit != b.unit {
+        return None;
+    }
+    let (min, max) = (l.min.unwrap_or(l.value), l.max.unwrap_or(l.value));
+    Some(Limit {
+        quantity: limit.quantity.clone(),
+        value: Exact(plus(l.value, add[0])?),
+        unit: l.unit.to_owned(),
+        range: Some(Range {
+            min: Exact(plus(min, add[1])?),
+            max: Exact(plus(max, add[2])?),
+        }),
+        evidence: Evidence {
+            source: format!(
+                "{} through the adapter's {} ({})",
+                limit.evidence.source, by.quantity, by.evidence.source
+            ),
+            revision: limit.evidence.revision,
+        },
+    })
+}
+
+/// `connector` as metal only: its contacts' limits, protocols and its terms left out.
+pub(super) fn bare(connector: &Connector) -> Connector {
+    Connector {
+        contacts: connector
+            .contacts
+            .iter()
+            .map(|c| Contact {
+                limits: Vec::new(),
+                protocol: None,
+                ..c.clone()
+            })
+            .collect(),
+        terms: Terms::default(),
+        ..connector.clone()
+    }
+}
+
+/// The functions the unmet conditions of a trial take away. `conditions` ends with one condition
+/// per check of `budgets`. A condition on a contact that carries messages takes that contact's
+/// function from the side that plugs in; any other unmet condition (the mating, a supply, the
+/// return, the connector's conditions, a capability) takes all of it. An unmet shared budget
+/// takes all of every occupant drawing on it. What the adapter carries is the candidate's.
+pub(super) fn lost(
+    conditions: &[Condition],
+    budgets: &[BudgetCheck],
+    through: Option<SlotId>,
+    candidate: SlotId,
+    offered: &[&Connector],
+) -> Vec<Lost> {
+    let mut out: Vec<Lost> = Vec::new();
+    let mut add = |occurrence: SlotId,
+                   connector: &str,
+                   port: Option<String>,
+                   verdict: Verdict,
+                   because: &str| {
+        let (occurrence, connector) = if Some(occurrence) == through {
+            let own = offered
+                .iter()
+                .find(|c| {
+                    port.as_ref()
+                        .is_some_and(|p| c.contacts.iter().any(|k| &k.port == p))
+                })
+                .or_else(|| offered.first());
+            (candidate, own.map_or(connector.to_owned(), |c| c.name.clone()))
+        } else {
+            (occurrence, connector.to_owned())
+        };
+        match out
+            .iter_mut()
+            .find(|l| l.occurrence == occurrence && l.connector == connector && l.port == port)
+        {
+            Some(found) => {
+                if verdict == Verdict::Violated {
+                    found.verdict = Verdict::Violated;
+                }
+                if !found.because.iter().any(|b| b == because) {
+                    found.because.push(because.to_owned());
+                }
+            }
+            None => out.push(Lost {
+                occurrence,
+                connector,
+                port,
+                verdict,
+                because: vec![because.to_owned()],
+            }),
+        }
+    };
+    let judged = conditions.len().saturating_sub(budgets.len());
+    for condition in &conditions[..judged] {
+        if condition.verdict == Verdict::Met || condition.what == "adapter failure modes" {
+            continue;
+        }
+        let side = &condition.candidate;
+        let port = match side.role {
+            Some(role) if carries_messages(role) => side.port.clone(),
+            _ => None,
+        };
+        add(
+            side.occurrence,
+            &side.connector,
+            port,
+            condition.verdict,
+            &condition.what,
+        );
+    }
+    for check in budgets.iter().filter(|c| c.verdict != Verdict::Met) {
+        let because = format!(
+            "shared {} budget on {}",
+            check.budget.limit.quantity, check.budget.port
+        );
+        for share in &check.shares {
+            add(share.occupant, &share.connector, None, check.verdict, &because);
+        }
+    }
+    // A connector lost whole takes its contacts' functions with it: one entry, where it was
+    // first found.
+    let wholes: Vec<(SlotId, String)> = out
+        .iter()
+        .filter(|l| l.port.is_none())
+        .map(|l| (l.occurrence, l.connector.clone()))
+        .collect();
+    let mut merged: Vec<Lost> = Vec::new();
+    for one in out {
+        if !wholes.contains(&(one.occurrence, one.connector.clone())) {
+            merged.push(one);
+            continue;
+        }
+        match merged
+            .iter_mut()
+            .find(|w| w.occurrence == one.occurrence && w.connector == one.connector)
+        {
+            Some(found) => {
+                if one.verdict == Verdict::Violated {
+                    found.verdict = Verdict::Violated;
+                }
+                for because in one.because {
+                    if !found.because.contains(&because) {
+                        found.because.push(because);
+                    }
+                }
+            }
+            None => merged.push(Lost { port: None, ..one }),
+        }
+    }
+    merged
 }
 
 /// One occupant's share of a host's budget: its contact that mates with a host contact carrying
@@ -764,7 +1017,7 @@ pub struct Share {
 pub struct BudgetCheck {
     pub host: SlotId,
     pub budget: Budget,
-    /// In the order of the matings, then of the host contacts.
+    /// In the order of the host's connectors, then of their contacts.
     pub shares: Vec<Share>,
     /// The sum of every draw, when every draw is known.
     pub total: Option<Decimal>,
@@ -951,16 +1204,18 @@ pub(super) fn budgets_with(
         };
         let mut shares = Vec::new();
         for mating in set.matings.iter().filter(|m| m.host == host) {
-            if swap.is_some_and(|s| mating.occurrence == s.candidate) {
+            if swap.is_some_and(|s| s.skip.contains(&mating.occurrence)) {
                 continue;
             }
             let Some(host_connector) = set.connector(design, &mating.host_connector) else {
                 continue;
             };
             let (occupant, plug) = match swap {
-                Some(s) if mating.occurrence == s.replaces => {
-                    (s.candidate, chosen(&set.of(s.design), &mating.connector))
-                }
+                Some(s) if mating.occurrence == s.replaces => (
+                    s.occupant,
+                    s.plug
+                        .or_else(|| chosen(&set.of(s.design), &mating.connector)),
+                ),
                 _ => (
                     mating.occurrence,
                     doc.placements
@@ -989,6 +1244,11 @@ pub(super) fn budgets_with(
                 });
             }
         }
+        // In the order of the host's connectors, then contacts: the matings are kept by
+        // occurrence identity, which says nothing to a builder.
+        shares.sort_by(|a, b| {
+            (&a.host_connector, a.host_contact).cmp(&(&b.host_connector, b.host_contact))
+        });
         let total = shares.iter().try_fold(
             Decimal {
                 mantissa: 0,

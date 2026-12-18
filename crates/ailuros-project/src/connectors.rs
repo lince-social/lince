@@ -30,8 +30,6 @@
 //! interior stays unknown ([`Envelope`], [`Interior::Unknown`]): what is inside is never
 //! assumed.
 //!
-//! | Member | Contents |
-//! | --- | --- |
 //! **A trial matches what each side states** (02, the line after the boundary). Supply and
 //! return, the direction of every contact, the current each draws against what the host rates,
 //! the voltage levels and temperature the host applies against the window the candidate allows,
@@ -42,6 +40,16 @@
 //! port add up against it, and one occupant not rated leaves the total unknown, not zero
 //! ([`shared_budgets`]).
 //!
+//! **A trial names what it takes away** (02, the comparison at the selected slot). Every occupant
+//! plugged into the replaced occurrence is compared with the candidate as its new host, and the
+//! functions the unmet conditions take away are listed ([`Lost`]): a contact that carries
+//! messages, or all of a connector when its mating, a supply, the return or a shared budget
+//! fails. **An adapter is a part of its own** ([`Adapter`]): a design with two connectors, its
+//! envelope for its space, its mass, its losses, its delay and its failure modes. A candidate
+//! tried through an adapter placement ([`trial_through`]) reaches the host with the adapter's
+//! drop, own current and delay applied, mates the adapter as metal, and leaves the adapter's
+//! failure modes unverified.
+//!
 //! | Member | Contents |
 //! | --- | --- |
 //! | `connectors` | `{ design, name, gender, keyed, frame: { origin: [3 metres], turn: [3 degrees] }, contacts, mechanics?, terms? }` |
@@ -49,9 +57,10 @@
 //! | `mechanics` | `{ fastenings?: [{ name, at, axis }], occupied?: [{ min, max }], removal?: [{ min, max }], loads?: [{ along, limit }], motion?: [{ freedom, axis, range }] }`, metres and degrees in the mating frame |
 //! | `terms` | `{ limits?: [limit], offers?: [capability], requires?: [capability] }`: the whole connector's conditions |
 //! | `matings` | `{ occurrence, connector, host, host_connector }`: placement slots and connector names |
-//! | `proposals` | `{ replaces, candidate, candidate_design, conditions }`: a kept trial; a condition carries its `layer?` |
+//! | `proposals` | `{ replaces, candidate, candidate_design, conditions, through?, lost?: [{ occurrence, connector, port?, verdict, because }] }`: a kept trial; a condition carries its `layer?` |
 //! | `envelopes?` | `{ design, min: [3 metres], max: [3 metres], interior, evidence }`: by design |
 //! | `budgets?` | `{ design, port, limit }`: a host design's budget shared by every occupant on that port |
+//! | `adapters?` | `{ design, host_side, candidate_side, mass, losses?: [limit], delay?, failure_modes? }`: by design |
 //!
 //! A member marked `?` is left out when it is absent or empty, so a file written before it was
 //! described reads and writes back byte for byte. A limit read without a range stays as it was
@@ -232,6 +241,26 @@ mod slot_text {
         let text = String::deserialize(d)?;
         crate::objects::parse_pid("placement", &text)
             .map(SlotId)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// An optional placement, as text; absent when there is none.
+mod slot_option {
+    use lince_scene::ids::SlotId;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(slot: &Option<SlotId>, s: S) -> Result<S::Ok, S::Error> {
+        match slot {
+            Some(slot) => s.collect_str(slot),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<SlotId>, D::Error> {
+        let text = String::deserialize(d)?;
+        crate::objects::parse_pid("placement", &text)
+            .map(|pid| Some(SlotId(pid)))
             .map_err(serde::de::Error::custom)
     }
 }
@@ -898,16 +927,125 @@ pub struct Proposal {
     pub candidate_design: RevisionId,
     /// The conditions as the trial answered them.
     pub conditions: Vec<Condition>,
+    /// The adapter placement the candidate was tried through, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "slot_option")]
+    pub through: Option<SlotId>,
+    /// The functions the replacement would take away or leave unestablished.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<Lost>,
+}
+
+/// A function a replacement takes away (violated) or leaves unestablished (unverified): a
+/// contact that carries messages of an occurrence's connector, or the whole connector when what
+/// failed powers, holds or returns all of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lost {
+    #[serde(with = "slot_text")]
+    pub occurrence: SlotId,
+    pub connector: String,
+    /// The contact's port; absent when every function through the connector is lost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
+    /// Violated when it is lost, unverified when it cannot be established.
+    pub verdict: Verdict,
+    /// The conditions it depends on that are not met.
+    pub because: Vec<String>,
+}
+
+impl Lost {
+    /// The function in words, naming its occurrence with `name`.
+    pub fn describe(&self, name: &dyn Fn(SlotId) -> String) -> String {
+        format!(
+            "{} {} {} ({}: {})",
+            name(self.occurrence),
+            self.connector,
+            self.port
+                .as_ref()
+                .map_or_else(|| "(all of it)".to_owned(), |port| port.clone()),
+            if self.verdict == Verdict::Violated {
+                "lost"
+            } else {
+                "not established"
+            },
+            self.because.join(", ")
+        )
+    }
 }
 
 /// A replacement trial: what fitting `candidate`'s design in place of `replaces` would meet,
-/// violate and leave unverified. Nothing is fitted.
+/// violate and leave unverified, and the functions it would take away. Nothing is fitted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trial {
     pub replaces: SlotId,
     pub candidate: SlotId,
     pub candidate_design: RevisionId,
+    /// The adapter placement the candidate is tried through, if any.
+    pub through: Option<SlotId>,
     pub conditions: Vec<Condition>,
+    /// The candidate's functions and its dependants' that the replacement takes away or leaves
+    /// unestablished, in the order the conditions found them.
+    pub lost: Vec<Lost>,
+}
+
+/// An adapter: a part of its own, placed between a host connector and a candidate. It plugs into
+/// the host with `host_side` and takes the candidate on `candidate_side`, carrying each contact
+/// through to the candidate's contact of the same port. Its space is its design's envelope; it
+/// has its own mass, its own losses (`drop` in volts on every supply it carries, `current` it
+/// draws itself on every supply, `power` it dissipates), its own `delay` added to every timing it
+/// carries, and the ways it can fail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Adapter {
+    #[serde(with = "revision_text")]
+    pub design: RevisionId,
+    pub host_side: String,
+    pub candidate_side: String,
+    /// Quantity `mass`.
+    pub mass: Limit,
+    /// Quantities `drop`, `current` and `power`, each at most once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub losses: Vec<Limit>,
+    /// Quantity `delay`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<Limit>,
+    /// "contact wear", "open circuit when bent".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failure_modes: Vec<String>,
+}
+
+/// The quantities an adapter's losses may state.
+pub const ADAPTER_LOSSES: [&str; 3] = ["drop", "current", "power"];
+
+impl Adapter {
+    /// The adapter as a builder reads it.
+    pub fn describe(&self) -> String {
+        let losses: Vec<String> = self.losses.iter().map(ToString::to_string).collect();
+        format!(
+            "adapter {} to {} · {} · losses: {} · delay: {} · failure modes: {}",
+            self.host_side,
+            self.candidate_side,
+            self.mass,
+            if losses.is_empty() {
+                "none stated".to_owned()
+            } else {
+                losses.join("; ")
+            },
+            self.delay
+                .as_ref()
+                .map_or_else(|| "none stated".to_owned(), ToString::to_string),
+            if self.failure_modes.is_empty() {
+                "none stated".to_owned()
+            } else {
+                self.failure_modes.join(", ")
+            }
+        )
+    }
+
+    /// Its loss of `quantity`, if it states one.
+    pub fn loss(&self, quantity: &str) -> Option<&Limit> {
+        self.losses.iter().find(|l| l.quantity == quantity)
+    }
 }
 
 impl Trial {
@@ -935,6 +1073,8 @@ impl Trial {
             candidate: self.candidate,
             candidate_design: self.candidate_design,
             conditions: self.conditions.clone(),
+            through: self.through,
+            lost: self.lost.clone(),
         }
     }
 }
@@ -952,6 +1092,8 @@ pub struct Connectors {
     pub envelopes: Vec<Envelope>,
     /// By design, port and quantity.
     pub budgets: Vec<Budget>,
+    /// By design, one each.
+    pub adapters: Vec<Adapter>,
 }
 
 /// The file as stored.
@@ -966,6 +1108,8 @@ struct File {
     envelopes: Vec<Envelope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     budgets: Vec<Budget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    adapters: Vec<Adapter>,
 }
 
 /// A change to the connectors, published as one guarded edit
@@ -996,6 +1140,10 @@ pub enum Change {
         port: String,
         quantity: String,
     },
+    /// Make a design an adapter, replacing what it stated before.
+    Adapter(Adapter),
+    /// Make a design no longer an adapter.
+    RemoveAdapter { design: RevisionId },
 }
 
 impl Connectors {
@@ -1028,6 +1176,7 @@ impl Connectors {
             proposals: file.proposals,
             envelopes: file.envelopes,
             budgets: file.budgets,
+            adapters: file.adapters,
         };
         set.validate()?;
         Ok(set)
@@ -1043,6 +1192,7 @@ impl Connectors {
             proposals: self.proposals.clone(),
             envelopes: self.envelopes.clone(),
             budgets: self.budgets.clone(),
+            adapters: self.adapters.clone(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file).map_err(|why| bad(why.to_string()))?;
         bytes.push(b'\n');
@@ -1074,6 +1224,11 @@ impl Connectors {
         self.envelopes.iter().find(|e| e.design == design)
     }
 
+    /// What design `design` states as an adapter, if it is one.
+    pub fn adapter_of(&self, design: RevisionId) -> Option<&Adapter> {
+        self.adapters.iter().find(|a| a.design == design)
+    }
+
     /// The matings of `occurrence`'s connectors.
     pub fn matings_of(&self, occurrence: SlotId) -> Vec<&Mating> {
         self.matings
@@ -1085,6 +1240,28 @@ impl Connectors {
     /// Checks the whole set: well formed, contacts numbered 1 to n, one connector per design and
     /// name, one mating per occurrence connector, one proposal per pair, one envelope per design.
     pub fn validate(&self) -> Result<(), Error> {
+        for (i, adapter) in self.adapters.iter().enumerate() {
+            let of = |why: String| bad(format!("the adapter of design {}: {why}", adapter.design));
+            if let Some(why) = adapter_problem(adapter) {
+                return Err(of(why));
+            }
+            if self.adapters[..i].iter().any(|a| a.design == adapter.design) {
+                return Err(of("it is stated twice".to_owned()));
+            }
+            for side in [&adapter.host_side, &adapter.candidate_side] {
+                if self.connector(adapter.design, side).is_none() {
+                    return Err(of(format!(
+                        "its design has no connector {side}; define both of its connectors first"
+                    )));
+                }
+            }
+            if self.envelope(adapter.design).is_none() {
+                return Err(of(
+                    "an adapter is a part with its own space; describe its design's envelope first"
+                        .to_owned(),
+                ));
+            }
+        }
         for (i, budget) in self.budgets.iter().enumerate() {
             if let Some(why) = budget_problem(budget) {
                 return Err(bad(format!(
@@ -1246,7 +1423,10 @@ impl Connectors {
                 }
             }
             Change::Propose(proposal) => {
-                for slot in [proposal.replaces, proposal.candidate] {
+                for slot in [proposal.replaces, proposal.candidate]
+                    .into_iter()
+                    .chain(proposal.through)
+                {
                     if !doc.placements.contains_key(&slot) {
                         return Err(Error::Refused(format!(
                             "placement {slot} is not in the design, so no proposal can name it"
@@ -1316,6 +1496,37 @@ impl Connectors {
                 });
                 next.budgets.push(budget.clone());
             }
+            Change::Adapter(adapter) => {
+                if !doc.definitions.contains_key(&adapter.design) {
+                    return Err(Error::Refused(format!(
+                        "design {} is not in the scene, so it cannot be an adapter",
+                        adapter.design
+                    )));
+                }
+                if let Some(why) = adapter_problem(adapter) {
+                    return Err(Error::Refused(format!("the adapter: {why}")));
+                }
+                let limits = std::iter::once(&adapter.mass)
+                    .chain(&adapter.losses)
+                    .chain(&adapter.delay);
+                for limit in limits {
+                    if limit.range.is_none() {
+                        return Err(Error::Refused(format!(
+                            "the adapter's {} states no range; every limit states the range its \
+                             source gives it over, as range=min..max after its unit",
+                            limit.quantity
+                        )));
+                    }
+                }
+                next.adapters.retain(|a| a.design != adapter.design);
+                next.adapters.push(adapter.clone());
+            }
+            Change::RemoveAdapter { design } => {
+                if self.adapter_of(*design).is_none() {
+                    return Err(Error::Refused(format!("design {design} is not an adapter")));
+                }
+                next.adapters.retain(|a| a.design != *design);
+            }
             Change::RemoveBudget {
                 design,
                 port,
@@ -1332,6 +1543,7 @@ impl Connectors {
                 }
             }
         }
+        next.adapters.sort_by_key(|a| a.design);
         next.budgets.sort_by(|a, b| {
             (a.design, &a.port, &a.limit.quantity).cmp(&(b.design, &b.port, &b.limit.quantity))
         });
@@ -1414,12 +1626,39 @@ pub(crate) fn chosen<'a>(offered: &[&'a Connector], name: &str) -> Option<&'a Co
 /// Tries fitting placement `candidate`'s design in place of `replaces`: every host connector
 /// `replaces` is plugged into is compared with the candidate's connector of the same name (or
 /// its only connector), and every budget those hosts share is added up again with the
-/// candidate's draws in place of the replaced occupant's. Nothing is fitted and nothing changes.
+/// candidate's draws in place of the replaced occupant's. Every occupant plugged into `replaces`
+/// is compared with the candidate's connector of the same name, as its new host. The functions
+/// the unmet conditions take away are listed ([`Lost`]). Nothing is fitted and nothing changes.
 pub fn trial(
     doc: &Document,
     set: &Connectors,
     replaces: SlotId,
     candidate: SlotId,
+) -> Result<Trial, Error> {
+    trial_with(doc, set, replaces, candidate, None)
+}
+
+/// [`trial`], with the candidate plugged into each host through placement `adapter`, an
+/// occurrence of an adapter design ([`Adapter`]): the host meets the adapter's host side carrying
+/// the candidate's contacts with the adapter's drop, own current and delay applied; the adapter's
+/// candidate side meets the candidate's connector as a physical mating; the adapter's draw adds
+/// to every shared budget; and its failure modes stay unverified.
+pub fn trial_through(
+    doc: &Document,
+    set: &Connectors,
+    replaces: SlotId,
+    candidate: SlotId,
+    adapter: SlotId,
+) -> Result<Trial, Error> {
+    trial_with(doc, set, replaces, candidate, Some(adapter))
+}
+
+fn trial_with(
+    doc: &Document,
+    set: &Connectors,
+    replaces: SlotId,
+    candidate: SlotId,
+    through: Option<SlotId>,
 ) -> Result<Trial, Error> {
     if replaces == candidate {
         return Err(Error::Refused(
@@ -1434,6 +1673,30 @@ pub fn trial(
     };
     design(replaces)?;
     let candidate_design = design(candidate)?;
+    // The adapter: its placement, what its design states, and its two connectors.
+    let adapter = match through {
+        None => None,
+        Some(slot) => {
+            if slot == replaces || slot == candidate {
+                return Err(Error::Refused(
+                    "the adapter is a part of its own, not the replaced placement or the candidate"
+                        .to_owned(),
+                ));
+            }
+            let stated = set.adapter_of(design(slot)?).ok_or_else(|| {
+                Error::Refused(format!(
+                    "placement {slot}'s design is not an adapter: state its mass, losses, delay \
+                     and failure modes first"
+                ))
+            })?;
+            let side = |name: &str| {
+                set.connector(stated.design, name).ok_or_else(|| {
+                    Error::Refused(format!("the adapter's design has no connector {name}"))
+                })
+            };
+            Some((slot, stated, side(&stated.host_side)?, side(&stated.candidate_side)?))
+        }
+    };
     let matings = set.matings_of(replaces);
     if matings.is_empty() {
         return Err(Error::Refused(format!(
@@ -1444,6 +1707,9 @@ pub fn trial(
     let offered = set.of(candidate_design);
     let mut conditions = Vec::new();
     let mut hosts: Vec<SlotId> = Vec::new();
+    // What the hosts see in the replaced occurrence's place: the candidate's connector, or the
+    // adapter's host side carrying it.
+    let mut seen: Option<Connector> = None;
     for mating in &matings {
         if !hosts.contains(&mating.host) {
             hosts.push(mating.host);
@@ -1456,14 +1722,35 @@ pub fn trial(
                     mating.host, mating.host_connector
                 ))
             })?;
-        match chosen(&offered, &mating.connector) {
-            Some(plug) => conditions.extend(matching::compare_connectors(
+        match (chosen(&offered, &mating.connector), &adapter) {
+            (Some(plug), None) => conditions.extend(matching::compare_connectors(
                 mating.host,
                 host,
                 candidate,
                 plug,
             )),
-            None => conditions.push(Condition {
+            (Some(plug), Some((slot, stated, host_side, candidate_side))) => {
+                let carried = matching::through(stated, host_side, plug);
+                conditions.extend(matching::compare_connectors(
+                    mating.host,
+                    host,
+                    *slot,
+                    &carried,
+                ));
+                // The adapter's candidate side and the candidate's connector, as metal: what
+                // they carry was judged at the host.
+                for mut condition in matching::compare_connectors(
+                    *slot,
+                    &matching::bare(candidate_side),
+                    candidate,
+                    &matching::bare(plug),
+                ) {
+                    condition.what = format!("adapter {}: {}", candidate_side.name, condition.what);
+                    conditions.push(condition);
+                }
+                seen = Some(carried);
+            }
+            (None, _) => conditions.push(Condition {
                 what: "connector".to_owned(),
                 verdict: Verdict::Unverified,
                 host: End::at(mating.host, host, None),
@@ -1486,22 +1773,106 @@ pub fn trial(
             }),
         }
     }
-    // Every budget the hosts share, with the candidate in the replaced occurrence's place.
-    let swap = matching::Swap {
-        replaces,
-        candidate,
-        design: candidate_design,
-    };
-    for host in hosts {
-        for check in matching::budgets_with(doc, set, host, Some(&swap)) {
-            conditions.push(check.condition(candidate));
+    if let Some((slot, stated, host_side, _)) = &adapter
+        && !stated.failure_modes.is_empty()
+    {
+        conditions.push(Condition {
+            what: "adapter failure modes".to_owned(),
+            verdict: Verdict::Unverified,
+            host: End::at(*slot, host_side, None),
+            candidate: End {
+                occurrence: candidate,
+                connector: String::new(),
+                contact: None,
+                port: None,
+                role: None,
+            },
+            detail: format!(
+                "the adapter can fail by {}; this comparison verifies none of them",
+                stated.failure_modes.join(", ")
+            ),
+            layer: Some(Layer::Physical),
+        });
+    }
+    // Every occupant plugged into the replaced placement, with the candidate as its new host.
+    for mating in set.matings.iter().filter(|m| m.host == replaces) {
+        if mating.occurrence == candidate || Some(mating.occurrence) == through {
+            continue;
+        }
+        let prefix = |what: &str| format!("occupant on {}: {what}", mating.host_connector);
+        let dependent = design(mating.occurrence)?;
+        let plug = set.connector(dependent, &mating.connector);
+        match (set.connector(candidate_design, &mating.host_connector), plug) {
+            (Some(new_host), Some(plug)) => {
+                for mut condition in
+                    matching::compare_connectors(candidate, new_host, mating.occurrence, plug)
+                {
+                    condition.what = prefix(&condition.what);
+                    conditions.push(condition);
+                }
+            }
+            (new_host, _) => conditions.push(Condition {
+                what: prefix("connector"),
+                verdict: if new_host.is_none() {
+                    Verdict::Violated
+                } else {
+                    Verdict::Unverified
+                },
+                host: End {
+                    occurrence: candidate,
+                    connector: mating.host_connector.clone(),
+                    contact: None,
+                    port: None,
+                    role: None,
+                },
+                candidate: End {
+                    occurrence: mating.occurrence,
+                    connector: mating.connector.clone(),
+                    contact: None,
+                    port: None,
+                    role: None,
+                },
+                detail: if new_host.is_none() {
+                    format!(
+                        "the candidate has no connector {} for the placement plugged into it",
+                        mating.host_connector
+                    )
+                } else {
+                    format!(
+                        "the occupant's connector {} is not defined, so what it needs is unknown",
+                        mating.connector
+                    )
+                },
+                layer: Some(Layer::Physical),
+            }),
         }
     }
+    // Every budget the hosts share, with the candidate (or the adapter carrying it) in the
+    // replaced occurrence's place.
+    let mut skip = vec![candidate];
+    skip.extend(through);
+    let swap = matching::Swap {
+        replaces,
+        skip,
+        occupant: through.unwrap_or(candidate),
+        design: candidate_design,
+        plug: seen.as_ref(),
+    };
+    let mut budgets = Vec::new();
+    for host in hosts {
+        for check in matching::budgets_with(doc, set, host, Some(&swap)) {
+            conditions.push(check.condition(swap.occupant));
+            budgets.push(check);
+        }
+    }
+    let lost = matching::lost(&conditions, &budgets, through, candidate, &offered);
     Ok(Trial {
         replaces,
         candidate,
         candidate_design,
+        through,
         conditions,
+        lost,
     })
 }
 
@@ -1781,6 +2152,63 @@ fn unranged(connector: &Connector) -> Option<String> {
 }
 
 /// What is wrong with `budget`, if anything.
+/// What is wrong with an adapter as stated, if anything.
+fn adapter_problem(adapter: &Adapter) -> Option<String> {
+    if !valid_text(&adapter.host_side) || !valid_text(&adapter.candidate_side) {
+        return Some("it names the connector it plugs into the host with and the one it takes the \
+                     candidate on"
+            .to_owned());
+    }
+    if adapter.host_side == adapter.candidate_side {
+        return Some("it plugs in and takes the candidate on two different connectors".to_owned());
+    }
+    let quantity = |limit: &Limit, wanted: &str| {
+        if limit.quantity == wanted {
+            limit_problem(limit)
+        } else {
+            Some(format!("its {wanted} is stated as {}", limit.quantity))
+        }
+    };
+    if let Some(why) = quantity(&adapter.mass, "mass") {
+        return Some(why);
+    }
+    if let Some(delay) = &adapter.delay
+        && let Some(why) = quantity(delay, "delay")
+    {
+        return Some(why);
+    }
+    if adapter.losses.len() > ADAPTER_LOSSES.len() {
+        return Some("it states at most a drop, a current and a power".to_owned());
+    }
+    for (i, loss) in adapter.losses.iter().enumerate() {
+        if !ADAPTER_LOSSES.contains(&loss.quantity.as_str()) {
+            return Some(format!(
+                "{} is not a loss it can state; one of {}",
+                loss.quantity,
+                ADAPTER_LOSSES.join(", ")
+            ));
+        }
+        if let Some(why) = limit_problem(loss) {
+            return Some(why);
+        }
+        if adapter.losses[..i].iter().any(|l| l.quantity == loss.quantity) {
+            return Some(format!("it states its {} twice", loss.quantity));
+        }
+    }
+    if adapter.failure_modes.len() > MAX_CAPABILITIES {
+        return Some(format!("it states more than {MAX_CAPABILITIES} failure modes"));
+    }
+    for (i, mode) in adapter.failure_modes.iter().enumerate() {
+        if !valid_text(mode) {
+            return Some("every failure mode is named".to_owned());
+        }
+        if adapter.failure_modes[..i].contains(mode) {
+            return Some(format!("it states the failure mode {mode} twice"));
+        }
+    }
+    None
+}
+
 fn budget_problem(budget: &Budget) -> Option<String> {
     if !valid_text(&budget.port) {
         return Some("it names the host port it is on".to_owned());

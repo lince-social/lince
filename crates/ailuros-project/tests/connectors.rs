@@ -15,6 +15,10 @@
 //!
 //! 02-interfaces, matching every stated condition and the host's shared budgets:
 //! `a_trial_matches_each_stated_condition_and_adds_up_shared_budgets` below.
+//!
+//! 02-interfaces, the comparison at the selected slot, the dependent functions lost and an
+//! adapter as a part of its own: `a_comparison_names_the_functions_lost_and_an_adapter_is_a_part`
+//! below.
 
 use std::io::Read;
 
@@ -22,8 +26,8 @@ use lince_ailuros_package::Limits;
 use lince_ailuros_package::read::Archive;
 use lince_ailuros_project::Error;
 use lince_ailuros_project::connectors::{
-    self, Block, Budget, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame, Freedom,
-    Gender, Interior, Layer, Mating, Mechanics, Range, Role, Terms, Verdict,
+    self, Adapter, Block, Budget, Change, Connector, Connectors, Envelope, Evidence, Exact, Frame,
+    Freedom, Gender, Interior, Layer, Lost, Mating, Mechanics, Range, Role, Terms, Verdict,
 };
 use lince_ailuros_project::session::{Edit, Expectation, SaveOutcome, Seed, Session};
 use lince_scene::doc::{Decimal, Definition, DefinitionKind, DocOp, Placement, Pose};
@@ -1408,4 +1412,346 @@ fn replacement_preview() {
              is not rated: the total is unknown, not zero) against {limit}"
         )
     );
+}
+
+/// 02-interfaces, line 17: "Offer a comparison at the selected slot. List the conditions met,
+/// violated and still unverified. Highlight both endpoints of a mismatch and identify the
+/// dependent functions lost. Model an adapter as another part with its own space, mass, losses,
+/// delay and failure modes."
+///
+/// A carrier on a base hosts a camera. Three carriers are tried in its place: each one's own fit
+/// to the base is met, and the camera plugged into it is compared with the candidate as its new
+/// host. A 12 Mbit/s stream takes the camera's FRAMES (24 Mbit/s); 0.20 A for a 0.30 A camera,
+/// and a carrier with no J2 at all, take all of it. Then a head is tried through a riser adapter
+/// with its own envelope, mass, a 0.20 to 0.30 V drop, 0.020 A of its own, a 1 to 2 µs delay and
+/// two failure modes: direct, the head allows 4.75 to 5.25 V against the bench's 4.95 to 5.05 V;
+/// through the riser the bench must supply 5.05 to 5.45 V, so 4.95 V is below it and the head's
+/// supply is lost. Kept as a proposal, saved and reopened.
+#[test]
+fn a_comparison_names_the_functions_lost_and_an_adapter_is_a_part() {
+    let (mut session, _) = Session::new_project("Rig", Seed::Sheet).expect("a project");
+    let names = [
+        "Base",
+        "Carrier",
+        "Camera",
+        "Slow carrier",
+        "Weak carrier",
+        "Bare carrier",
+        "Bench",
+        "Old head",
+        "New head",
+        "Riser",
+    ];
+    let (designs, slots) = placed(&mut session, &names);
+    let slot = |name: &str| slots[names.iter().position(|n| *n == name).expect("placed")];
+    let design = |name: &str| designs[names.iter().position(|n| *n == name).expect("placed")];
+    let define = |name: &str, connector_name: &str, gender: Gender, contacts: &str| {
+        Edit::Connector(Change::Define(connector(
+            design(name),
+            connector_name,
+            gender,
+            contacts,
+        )))
+    };
+    let mate = |occupant: &str, plug: &str, host: &str, socket: &str| {
+        Edit::Connector(Change::Mate(Mating {
+            occurrence: slot(occupant),
+            connector: plug.to_owned(),
+            host: slot(host),
+            host_connector: socket.to_owned(),
+        }))
+    };
+    let plug = "1 V5 supply current=0.50 A range=0..0.50; 2 GND return";
+    let j2 = |current: &str, bandwidth: &str| {
+        format!(
+            "1 V5 supply current={current} A range=0..{current}; 2 GND return; 3 FRAMES \
+             stream-out bandwidth={bandwidth} Mbit/s range=0..{bandwidth}; 4 SDA signal-out"
+        )
+    };
+    apply(
+        &mut session,
+        Edit::Batch(vec![
+            define(
+                "Base",
+                "J1",
+                Gender::Socket,
+                "1 V5 supply current=2.00 A range=0..2.00; 2 GND return",
+            ),
+            define("Carrier", "P1", Gender::Plug, plug),
+            define("Carrier", "J2", Gender::Socket, &j2("0.40", "40")),
+            define(
+                "Camera",
+                "P1",
+                Gender::Plug,
+                "1 V5 supply current=0.30 A range=0..0.30; 2 GND return; 3 FRAMES stream-in \
+                 bandwidth=24 Mbit/s range=0..24; 4 SDA signal-in",
+            ),
+            define("Slow carrier", "P1", Gender::Plug, plug),
+            define("Slow carrier", "J2", Gender::Socket, &j2("0.40", "12")),
+            define("Weak carrier", "P1", Gender::Plug, plug),
+            define("Weak carrier", "J2", Gender::Socket, &j2("0.20", "40")),
+            define("Bare carrier", "P1", Gender::Plug, plug),
+            mate("Carrier", "P1", "Base", "J1"),
+            mate("Camera", "P1", "Carrier", "J2"),
+        ]),
+    );
+
+    // The carrier itself compares as met; the camera plugged into it is compared with the
+    // candidate as its new host, and loses what the candidate cannot give it.
+    let doc = session.scene().clone();
+    let defined = set(&session);
+    let trial = |candidate: &str| {
+        connectors::trial(&doc, &defined, slot("Carrier"), slot(candidate)).expect("a trial")
+    };
+    let camera_lost = |port: Option<&str>, because: &str| Lost {
+        occurrence: slot("Camera"),
+        connector: "P1".to_owned(),
+        port: port.map(str::to_owned),
+        verdict: Verdict::Violated,
+        because: vec![because.to_owned()],
+    };
+    let slow = trial("Slow carrier");
+    assert_eq!(slow.counts(), (14, 1, 0));
+    let failed = slow.violated().next().expect("one violation");
+    assert_eq!(failed.what, "occupant on J2: bandwidth on contact 3");
+    assert_eq!(
+        (failed.host.occurrence, failed.host.connector.as_str(), failed.host.contact),
+        (slot("Slow carrier"), "J2", Some(3))
+    );
+    assert_eq!(
+        (failed.candidate.occurrence, failed.candidate.contact),
+        (slot("Camera"), Some(3))
+    );
+    assert!(failed.detail.contains("12 Mbit/s more"), "{}", failed.detail);
+    assert_eq!(
+        slow.lost,
+        vec![camera_lost(Some("FRAMES"), "occupant on J2: bandwidth on contact 3")]
+    );
+    let name = |slot: SlotId| {
+        names[slots.iter().position(|s| *s == slot).expect("a placement")].to_owned()
+    };
+    assert_eq!(
+        slow.lost[0].describe(&name),
+        "Camera P1 FRAMES (lost: occupant on J2: bandwidth on contact 3)"
+    );
+    // Its supply cannot carry the camera: all of the camera is lost.
+    let weak = trial("Weak carrier");
+    assert_eq!(weak.counts(), (14, 1, 0));
+    assert_eq!(
+        weak.lost,
+        vec![camera_lost(None, "occupant on J2: current on contact 1")]
+    );
+    assert_eq!(
+        weak.lost[0].describe(&name),
+        "Camera P1 (all of it) (lost: occupant on J2: current on contact 1)"
+    );
+    // No J2: nothing to plug the camera into.
+    let bare = trial("Bare carrier");
+    assert_eq!(bare.counts(), (6, 1, 0));
+    let missing = bare.violated().next().expect("one violation");
+    assert_eq!(missing.what, "occupant on J2: connector");
+    assert!(missing.detail.contains("has no connector J2"), "{}", missing.detail);
+    assert_eq!(bare.lost, vec![camera_lost(None, "occupant on J2: connector")]);
+
+    // The riser: two connectors, an envelope, and what it states as an adapter.
+    let bench = "1 V5 supply current=1.00 A range=0..1.00 voltage=5.0 V range=4.95..5.05; 2 GND \
+                 return; 3 CLK signal-out timing=10 µs range=10..10";
+    let head = "1 V5 supply current=0.50 A range=0..0.50 voltage=5.0 V range=4.75..5.25; 2 GND \
+                return; 3 CLK signal-in timing=10 µs range=5..20";
+    apply(
+        &mut session,
+        Edit::Batch(vec![
+            define("Bench", "J1", Gender::Socket, bench),
+            define("Old head", "P1", Gender::Plug, head),
+            define("New head", "P1", Gender::Plug, head),
+            define("Riser", "P1", Gender::Plug, "1 V5 supply; 2 GND return; 3 CLK signal-in"),
+            define("Riser", "J1", Gender::Socket, "1 V5 supply; 2 GND return; 3 CLK signal-out"),
+            mate("Old head", "P1", "Bench", "J1"),
+        ]),
+    );
+    let limits = |typed: &str| connectors::parse_limits(typed, &evidence()).expect("limits");
+    let riser = Adapter {
+        design: design("Riser"),
+        host_side: "P1".to_owned(),
+        candidate_side: "J1".to_owned(),
+        mass: limits("mass=12 g range=11..13").remove(0),
+        losses: limits("drop=0.30 V range=0.20..0.30 current=0.020 A range=0..0.020"),
+        delay: limits("delay=2 µs range=1..2").pop(),
+        failure_modes: vec!["contact wear".to_owned(), "open circuit when bent".to_owned()],
+    };
+
+    // An adapter is a part with its own space: refused until its envelope is described. A loss
+    // it cannot state is refused by name. Nothing changes.
+    let generation = session.generation();
+    let why = refused(&session, Edit::Connector(Change::Adapter(riser.clone())));
+    assert!(why.contains("describe its design's envelope first"), "{why}");
+    let mut resisting = riser.clone();
+    resisting.losses = limits("resistance=0.1 Ω range=0..0.1");
+    let why = refused(&session, Edit::Connector(Change::Adapter(resisting)));
+    assert!(why.contains("resistance is not a loss it can state"), "{why}");
+    assert_eq!(session.generation(), generation);
+    // A placement whose design is not an adapter cannot carry a candidate.
+    let not_adapter = connectors::trial_through(
+        session.scene(),
+        &set(&session),
+        slot("Old head"),
+        slot("New head"),
+        slot("Camera"),
+    );
+    assert!(
+        matches!(&not_adapter, Err(Error::Refused(why)) if why.contains("is not an adapter")),
+        "{not_adapter:?}"
+    );
+
+    apply(
+        &mut session,
+        Edit::Batch(vec![
+            Edit::Connector(Change::Envelope(Envelope {
+                design: design("Riser"),
+                min: at([(-10, 3), (-10, 3), (0, 0)]),
+                max: at([(10, 3), (10, 3), (8, 3)]),
+                interior: Interior::Unknown,
+                evidence: evidence(),
+            })),
+            Edit::Connector(Change::Adapter(riser.clone())),
+        ]),
+    );
+    let defined = set(&session);
+    assert_eq!(defined.adapter_of(design("Riser")), Some(&riser));
+    assert_eq!(
+        riser.describe(),
+        "adapter P1 to J1 · mass 12 g, range 11 to 13 g (supplier datasheet 7a, revision 1) · \
+         losses: drop 0.30 V, range 0.20 to 0.30 V (supplier datasheet 7a, revision 1); current \
+         0.020 A, range 0 to 0.020 A (supplier datasheet 7a, revision 1) · delay: delay 2 µs, \
+         range 1 to 2 µs (supplier datasheet 7a, revision 1) · failure modes: contact wear, open \
+         circuit when bent"
+    );
+
+    // Direct, the new head fits the bench: nothing is lost.
+    let doc = session.scene().clone();
+    let direct =
+        connectors::trial(&doc, &defined, slot("Old head"), slot("New head")).expect("a trial");
+    assert_eq!(direct.counts(), (9, 0, 0));
+    assert!(direct.lost.is_empty());
+
+    // Through the riser: the bench meets the riser carrying the head, the riser's socket takes the
+    // head as metal, and its failure modes stay unverified. Its drop takes the head's supply.
+    let risen = connectors::trial_through(
+        &doc,
+        &defined,
+        slot("Old head"),
+        slot("New head"),
+        slot("Riser"),
+    )
+    .expect("a trial through the riser");
+    assert_eq!(risen.through, Some(slot("Riser")));
+    let rows: Vec<(String, Verdict)> =
+        risen.conditions.iter().map(|c| (c.what.clone(), c.verdict)).collect();
+    let row = |what: &str, verdict| (what.to_owned(), verdict);
+    assert_eq!(
+        rows,
+        vec![
+            row("gender", Verdict::Met),
+            row("keying", Verdict::Met),
+            row("return", Verdict::Met),
+            row("contact 1", Verdict::Met),
+            row("contact 2", Verdict::Met),
+            row("contact 3", Verdict::Met),
+            row("current on contact 1", Verdict::Met),
+            row("voltage on contact 1", Verdict::Violated),
+            row("timing on contact 3", Verdict::Met),
+            row("adapter J1: gender", Verdict::Met),
+            row("adapter J1: keying", Verdict::Met),
+            row("adapter J1: return", Verdict::Met),
+            row("adapter J1: contact 1", Verdict::Met),
+            row("adapter J1: contact 2", Verdict::Met),
+            row("adapter J1: contact 3", Verdict::Met),
+            row("adapter failure modes", Verdict::Unverified),
+        ]
+    );
+    assert_eq!(risen.counts(), (14, 1, 1));
+    let detail = |what: &str| {
+        risen
+            .conditions
+            .iter()
+            .find(|c| c.what == what)
+            .expect("judged")
+            .detail
+            .clone()
+    };
+    // 0.50 A and the riser's own 0.020 A: 0.520 A of 1.00 A.
+    assert_eq!(
+        detail("current on contact 1"),
+        "the candidate draws current 0.520 A, range 0 to 0.520 A (supplier datasheet 7a through \
+         the adapter's current (supplier datasheet 7a), revision 1) of current 1.00 A, range 0 to \
+         1.00 A (supplier datasheet 7a, revision 1)"
+    );
+    // 4.75 V + 0.30 V = 5.05 V up to 5.25 V + 0.20 V = 5.45 V at the bench; it applies 4.95 V.
+    let low = risen
+        .conditions
+        .iter()
+        .find(|c| c.what == "voltage on contact 1")
+        .expect("judged");
+    assert!(
+        low.detail.contains("below the candidate's voltage 5.30 V, range 5.05 to 5.45 V"),
+        "{}",
+        low.detail
+    );
+    assert_eq!(
+        (low.host.occurrence, low.candidate.occurrence, low.candidate.connector.as_str()),
+        (slot("Bench"), slot("Riser"), "P1")
+    );
+    assert!(detail("adapter failure modes").contains("contact wear, open circuit when bent"));
+    // What the riser carries is the head's: its supply, so all of it.
+    assert_eq!(
+        risen.lost,
+        vec![Lost {
+            occurrence: slot("New head"),
+            connector: "P1".to_owned(),
+            port: None,
+            verdict: Verdict::Violated,
+            because: vec!["voltage on contact 1".to_owned()],
+        }]
+    );
+
+    // Kept as a proposal: the adapter and the lost functions travel and come back.
+    apply(&mut session, Edit::Connector(Change::Propose(risen.proposal())));
+    let dir = tempdir().expect("a scratch directory");
+    let path = dir.path().join("Rig.ailuros");
+    assert!(matches!(
+        session.save_revision(&path, Expectation::absent()),
+        Ok(SaveOutcome::Saved { .. })
+    ));
+    let bytes = std::fs::read(&path).expect("the archive");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).expect("a ZIP");
+    let mut text = String::new();
+    zip.by_name(connectors::PATH)
+        .expect("the connectors travel")
+        .read_to_string(&mut text)
+        .expect("UTF-8");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(json["adapters"][0]["host_side"], "P1");
+    assert_eq!(json["adapters"][0]["failure_modes"][1], "open circuit when bent");
+    let kept = json["proposals"]
+        .as_array()
+        .expect("proposals")
+        .iter()
+        .find(|p| p["through"] == slot("Riser").to_string())
+        .expect("the proposal through the riser");
+    assert_eq!(kept["lost"][0]["occurrence"], slot("New head").to_string());
+    assert_eq!(kept["lost"][0]["verdict"], "violated");
+    let saved = set(&session);
+    drop(session);
+    let mut archive = Archive::from_bytes(bytes).expect("a readable archive");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(set(&reopened), saved);
+    let again = connectors::trial_through(
+        reopened.scene(),
+        &saved,
+        slot("Old head"),
+        slot("New head"),
+        slot("Riser"),
+    )
+    .expect("a trial");
+    assert_eq!(again, risen);
 }

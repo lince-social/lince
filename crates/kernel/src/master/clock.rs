@@ -28,11 +28,35 @@
 //!   kind or not finite: each is refused
 //!   when scheduled. A settle that fails (a stalled domain, rounds that do not converge, a guard)
 //!   leaves the master at its last complete communication point and names the stamp it failed at.
+//!
+//! # What a run reports (Ailuros 17, "Order events by nanoseconds, microstep and source")
+//!
+//! - **Point by point.** The authority advances to the earliest of the next scheduled input and
+//!   the next deadline any domain declared ([`Master::next_due`]), one communication point at a
+//!   time. A domain's own deadline at a nanosecond runs before the inputs stamped at it; inputs
+//!   of one nanosecond go by microstep, then by source.
+//! - **Watched outputs.** [`Authority::watch`] names an output; after every point and every
+//!   batch of inputs each watched output that changed is recorded with the stamp that changed it
+//!   ([`Sample`]). A restore drops what was recorded after the checkpoint, so a replay records it
+//!   again. [`first_divergence`] compares two recordings and names the first signal, and the
+//!   stamp, where they disagree beyond a tolerance.
+//! - **Overruns.** A domain that spent its own budget at a point before the point was complete
+//!   is reported ([`Incident::Behind`]); one still behind when the rounds run out fails the point
+//!   ([`SettleError::Behind`]), named as an overrun and not as a failure to converge. A run held
+//!   to real time ([`Authority::real_time`]) reports where its clock fell behind the wall clock
+//!   ([`Incident::Late`]).
+//! - **Failed convergence.** Every failed settle is kept with its stamp and reason
+//!   ([`Incident::Unsettled`], [`settle_reason`]) beside the error that stopped the advance.
+//! - **Device cycles and time.** [`Authority::device_time`] maps a domain's cycles to the run's
+//!   clock through its declared timebase ([`Clock::time_of`], [`Clock::ticks_at`]).
+//! - **Timing evidence.** [`Authority::timing`] says where a comparison of two event times has
+//!   no evidence: a domain driven by events alone declares no timebase, and a timebase whose step
+//!   is no finer than the difference cannot tell the two instants apart.
 
 use std::collections::BTreeMap;
 
 use lince_wire::stepping::{
-    Causality, PortId, SOURCE_INPUT, SourceId, Stamp, StepError, Stepping, Time, Value,
+    Causality, Clock, PortId, SOURCE_INPUT, SourceId, Stamp, StepError, Stepping, Time, Value,
 };
 
 use super::{Checkpoint, DomainId, Input, Master, SettleError};
@@ -82,6 +106,257 @@ pub struct Reached {
     pub work: u32,
 }
 
+/// One recorded change of a watched output.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sample {
+    /// The stamp of the communication point or input batch that changed it.
+    pub stamp: Stamp,
+    /// The watched output's name, as [`Authority::watch`] was given it.
+    pub signal: String,
+    pub value: Value,
+}
+
+/// Where two recordings of watched outputs first disagree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Divergence {
+    pub stamp: Stamp,
+    pub signal: String,
+    /// The signal's value there in the first and in the second recording; `None` where that
+    /// recording has no value of it yet.
+    pub a: Option<Value>,
+    pub b: Option<Value>,
+}
+
+impl Divergence {
+    /// One line: `load.value first differs at 0.000000150 s · µ0 · source 1: 2 against 1`.
+    pub fn line(&self) -> String {
+        let shown = |v: Option<Value>| v.map_or_else(|| "nothing".to_string(), |v| v.to_string());
+        format!(
+            "{} first differs at {}: {} against {}",
+            self.signal,
+            self.stamp,
+            shown(self.a),
+            shown(self.b)
+        )
+    }
+}
+
+/// The first signal at which recording `b` departs from recording `a`. Both are read as levels
+/// that hold from one recorded change to the next; at each stamp, in stamp order, every signal
+/// that changed there in either recording is compared. Reals agree within `tolerance` (absolute,
+/// in the signal's SI unit); truth values and whole numbers agree only when equal; a value
+/// against no value, or values of two kinds, disagree. `None`: the two agree throughout.
+pub fn first_divergence(a: &[Sample], b: &[Sample], tolerance: f64) -> Option<Divergence> {
+    // In stamp order; a stable sort keeps the recorded order within one stamp.
+    fn order(side: &[Sample]) -> Vec<usize> {
+        let mut index: Vec<usize> = (0..side.len()).collect();
+        index.sort_by_key(|&i| side[i].stamp);
+        index
+    }
+    let (in_a, in_b) = (order(a), order(b));
+    let (mut next_a, mut next_b) = (0usize, 0usize);
+    let mut now_a: BTreeMap<&str, Value> = BTreeMap::new();
+    let mut now_b: BTreeMap<&str, Value> = BTreeMap::new();
+    loop {
+        let stamp = match (in_a.get(next_a), in_b.get(next_b)) {
+            (None, None) => return None,
+            (Some(&x), None) => a[x].stamp,
+            (None, Some(&y)) => b[y].stamp,
+            (Some(&x), Some(&y)) => a[x].stamp.min(b[y].stamp),
+        };
+        let mut touched: Vec<&str> = Vec::new();
+        while let Some(&x) = in_a.get(next_a).filter(|&&x| a[x].stamp == stamp) {
+            now_a.insert(a[x].signal.as_str(), a[x].value);
+            if !touched.contains(&a[x].signal.as_str()) {
+                touched.push(a[x].signal.as_str());
+            }
+            next_a += 1;
+        }
+        while let Some(&y) = in_b.get(next_b).filter(|&&y| b[y].stamp == stamp) {
+            now_b.insert(b[y].signal.as_str(), b[y].value);
+            if !touched.contains(&b[y].signal.as_str()) {
+                touched.push(b[y].signal.as_str());
+            }
+            next_b += 1;
+        }
+        for signal in touched {
+            let (va, vb) = (now_a.get(signal).copied(), now_b.get(signal).copied());
+            if differs(va, vb, tolerance) {
+                return Some(Divergence {
+                    stamp,
+                    signal: signal.to_string(),
+                    a: va,
+                    b: vb,
+                });
+            }
+        }
+    }
+}
+
+fn differs(a: Option<Value>, b: Option<Value>, tolerance: f64) -> bool {
+    match (a, b) {
+        (Some(Value::Real(x)), Some(Value::Real(y))) => {
+            let within = (x - y).abs() <= tolerance.abs();
+            !within
+        }
+        (Some(x), Some(y)) => x != y,
+        (None, None) => false,
+        _ => true,
+    }
+}
+
+/// Something a run reports beside its values: an overrun or a failed settle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Incident {
+    /// The domain spent its own budget at the communication point `at` before the point was
+    /// complete, and needed another round there.
+    Behind {
+        domain: DomainId,
+        name: String,
+        at: Time,
+    },
+    /// A run held to real time fell behind the wall clock: from `from` to `to` on the run's
+    /// clock the wall clock was ahead of it, by at most `lag_ns`.
+    Late { from: Time, to: Time, lag_ns: u64 },
+    /// The settle at `at` failed: the exchange did not converge, a domain stalled or overran its
+    /// budget, a guard tripped. The run stands at its last complete communication point.
+    Unsettled { at: Stamp, error: SettleError },
+}
+
+impl Incident {
+    /// Whether it is an overrun — of a domain's budget or of real time — rather than a model
+    /// that failed to settle.
+    pub fn is_overrun(&self) -> bool {
+        matches!(
+            self,
+            Incident::Behind { .. }
+                | Incident::Late { .. }
+                | Incident::Unsettled {
+                    error: SettleError::Behind { .. },
+                    ..
+                }
+        )
+    }
+
+    /// One line, for the run's report.
+    pub fn line(&self) -> String {
+        match self {
+            Incident::Behind { domain, name, at } => format!(
+                "Overrun: {name} (domain {domain}) spent its budget at {at} ns before the point \
+                 was complete and needed another round."
+            ),
+            Incident::Late { from, to, lag_ns } => format!(
+                "Overrun: from {from} ns to {to} ns of the run the wall clock was ahead, by up \
+                 to {lag_ns} ns."
+            ),
+            Incident::Unsettled { at, error } => {
+                format!("Not settled at {at}: {}.", settle_reason(error))
+            }
+        }
+    }
+}
+
+/// How a domain's cycles map to the run's clock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceTime {
+    pub domain: DomainId,
+    pub name: String,
+    /// The timebase the domain declares; a period of 0 is a domain driven by events alone.
+    pub clock: Clock,
+    /// The run's time minus the domain's own time: where its cycle 0 stands on the run's clock.
+    pub offset: Time,
+    /// The cycles the domain has completed by its own time now.
+    pub cycles: u64,
+}
+
+impl DeviceTime {
+    /// The run's time of cycle `cycle`; `None` for a domain driven by events alone.
+    pub fn time_of(&self, cycle: u64) -> Option<Time> {
+        (self.clock.period > 0).then(|| self.offset.saturating_add(self.clock.time_of(cycle)))
+    }
+
+    /// The cycles completed by the run's time `t`; `None` for a domain driven by events alone.
+    pub fn cycle_at(&self, t: Time) -> Option<u64> {
+        (self.clock.period > 0).then(|| self.clock.ticks_at(t.saturating_sub(self.offset)))
+    }
+
+    /// One line: `sampler: one cycle every 25 ns; cycle n is at 0 ns + n × 25 ns on the run's
+    /// clock; 40 cycles so far`.
+    pub fn line(&self) -> String {
+        if self.clock.period == 0 {
+            format!(
+                "{}: driven by events alone; it has no cycles, and its times are the stamps of \
+                 its events",
+                self.name
+            )
+        } else {
+            format!(
+                "{}: one cycle every {} ns; cycle n is at {} ns + n × {} ns on the run's clock; \
+                 {} cycles so far",
+                self.name, self.clock.period, self.offset, self.clock.period, self.cycles
+            )
+        }
+    }
+}
+
+/// Why a timing comparison has no evidence from one domain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lacking {
+    /// The domain is driven by events alone: it declares no timebase, so its event times say
+    /// nothing of the device's own timing.
+    NoTimebase { domain: DomainId, name: String },
+    /// The domain steps every `period` ns, no finer than the difference compared: both instants
+    /// can fall within one step.
+    Coarse {
+        domain: DomainId,
+        name: String,
+        period: Time,
+    },
+}
+
+/// Whether the domains of a timing comparison can support a difference of `difference` ns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Timing {
+    pub difference: Time,
+    /// The coarsest step among the domains with a timebase; 0 when none has one.
+    pub resolution: Time,
+    /// Each domain that gives the comparison no evidence, and why. Empty: it has evidence.
+    pub lacking: Vec<Lacking>,
+}
+
+impl Timing {
+    /// The comparison has evidence from every domain it rests on.
+    pub fn evidenced(&self) -> bool {
+        self.lacking.is_empty()
+    }
+
+    /// One line per domain lacking evidence, or one saying the difference is resolved.
+    pub fn lines(&self) -> Vec<String> {
+        if self.lacking.is_empty() {
+            return vec![format!(
+                "A difference of {} ns is resolved: the coarsest timebase compared steps every \
+                 {} ns.",
+                self.difference, self.resolution
+            )];
+        }
+        self.lacking
+            .iter()
+            .map(|lacking| match lacking {
+                Lacking::NoTimebase { name, .. } => format!(
+                    "No evidence from {name}: it is driven by events alone and declares no \
+                     timebase, so its event times say nothing of the device's timing at {} ns.",
+                    self.difference
+                ),
+                Lacking::Coarse { name, period, .. } => format!(
+                    "No evidence from {name}: it steps every {period} ns, no finer than the {} ns \
+                     compared, so both instants can fall within one step.",
+                    self.difference
+                ),
+            })
+            .collect()
+    }
+}
+
 /// Why the authority refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClockError {
@@ -91,6 +366,10 @@ pub enum ClockError {
     UnknownDomain(DomainId),
     /// The port is not an input of the domain, does not exist, or does not take the value.
     Port { domain: DomainId, error: StepError },
+    /// Only an output can be watched.
+    NotAnOutput { domain: DomainId, port: PortId },
+    /// A watched output of that name already exists: a name is one signal.
+    Watched(String),
     /// A wire already writes that input: one writer per input.
     Wired { domain: DomainId, port: PortId },
     /// A connection the master refused.
@@ -114,6 +393,13 @@ impl std::fmt::Display for ClockError {
             ),
             ClockError::UnknownDomain(d) => write!(f, "The run has no domain {d}."),
             ClockError::Port { domain, error } => write!(f, "Domain {domain}: {error}"),
+            ClockError::NotAnOutput { domain, port } => write!(
+                f,
+                "Domain {domain} port {port} is not an output; only an output can be watched."
+            ),
+            ClockError::Watched(name) => {
+                write!(f, "An output is already watched as {name}; a name is one signal.")
+            }
             ClockError::Wired { domain, port } => write!(
                 f,
                 "Domain {domain} port {port} is written by a wire; an input has one writer."
@@ -155,6 +441,10 @@ pub fn settle_reason(error: &SettleError) -> String {
             ),
             None => format!("the exchange did not converge at {at} ns"),
         },
+        SettleError::Behind { domain, at } => format!(
+            "domain {domain} overran its budget at {at} ns: work was still due there when the \
+             rounds ran out"
+        ),
         SettleError::Guard { domain, at, .. } => {
             format!("domain {domain} tripped its guard at {at} ns")
         }
@@ -171,6 +461,9 @@ pub struct ClockCheckpoint {
     master: Checkpoint,
     pending: BTreeMap<(Stamp, u64), Scheduled>,
     journal: usize,
+    /// The watched changes recorded by then, and the stamp they were recorded up to.
+    samples: usize,
+    settled: Stamp,
     model: String,
     assembly: String,
 }
@@ -192,6 +485,32 @@ impl ClockCheckpoint {
     }
 }
 
+/// A wall clock in nanoseconds from any fixed origin, for a run held to real time.
+pub type WallClock = Box<dyn FnMut() -> u64 + Send>;
+
+/// The machine's monotonic clock as a [`WallClock`].
+pub fn wall_clock() -> WallClock {
+    let origin = std::time::Instant::now();
+    Box::new(move || u64::try_from(origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
+}
+
+/// A watched output.
+struct Watch {
+    domain: DomainId,
+    port: PortId,
+    name: String,
+    last: Option<Value>,
+}
+
+/// The wall clock a run is held to, and where the two clocks were set side by side.
+struct Pace {
+    read: WallClock,
+    wall_origin: u64,
+    run_origin: Time,
+    /// The [`Incident::Late`] still open: the run has not caught up since it fell behind.
+    late: Option<usize>,
+}
+
 /// The one clock authority: the master of a run, its schedule of inputs and their journal.
 pub struct Authority {
     master: Master,
@@ -204,6 +523,12 @@ pub struct Authority {
     pending: BTreeMap<(Stamp, u64), Scheduled>,
     journal: Vec<(u64, Accepted)>,
     next: u64,
+    watches: Vec<Watch>,
+    samples: Vec<Sample>,
+    /// The stamp of the last settled point or batch: recording never goes back before it.
+    settled: Stamp,
+    incidents: Vec<Incident>,
+    pace: Option<Pace>,
 }
 
 impl std::fmt::Debug for Authority {
@@ -212,6 +537,8 @@ impl std::fmt::Debug for Authority {
             .field("master", &self.master)
             .field("pending", &self.pending.len())
             .field("journal", &self.journal.len())
+            .field("samples", &self.samples.len())
+            .field("incidents", &self.incidents.len())
             .finish_non_exhaustive()
     }
 }
@@ -227,6 +554,11 @@ impl Authority {
             pending: BTreeMap::new(),
             journal: Vec::new(),
             next: 0,
+            watches: Vec::new(),
+            samples: Vec::new(),
+            settled: Stamp::default(),
+            incidents: Vec::new(),
+            pace: None,
         }
     }
 
@@ -421,32 +753,45 @@ impl Authority {
     }
 
     /// Runs every communication point and every scheduled input up to and including `t`, in the
-    /// order of their stamps, then stands at `t`. An input's instant is a communication point of
-    /// its own: the domains reach it, the inputs of that stamp settle together, and the wires
-    /// carry what they changed.
+    /// order of their stamps, then stands at `t`. It goes point by point, to the earliest of the
+    /// next scheduled input and the next deadline a domain declared: a domain's own deadline at a
+    /// nanosecond runs before the inputs stamped at it. An input's instant is a communication
+    /// point of its own: the domains reach it, the inputs of that stamp settle together, and the
+    /// wires carry what they changed. After every point and batch the watched outputs that
+    /// changed are recorded with its stamp; overruns and a failed settle are kept as incidents.
     pub fn advance_to(&mut self, t: Time) -> Result<Reached, ClockError> {
         let now = self.master.now();
         if t < now {
             return Err(ClockError::Past { now, asked: t });
         }
+        let result = self.run_to(t);
+        self.keep_time(now);
+        result
+    }
+
+    fn run_to(&mut self, t: Time) -> Result<Reached, ClockError> {
         let mut reached = Reached::default();
         loop {
-            let Some(&(stamp, _)) = self
+            let input = self
                 .pending
                 .keys()
                 .next()
-                .filter(|(stamp, _)| stamp.time <= t)
-            else {
-                break;
+                .map(|&(stamp, _)| stamp)
+                .filter(|stamp| stamp.time <= t);
+            let due = self.master.next_due().filter(|&due| due <= t);
+            let stamp = match (input, due) {
+                (None, None) => break,
+                (Some(stamp), Some(due)) if stamp.time < due => stamp,
+                (Some(stamp), None) => stamp,
+                (_, Some(due)) => {
+                    // A domain's own deadline: before every input stamped at its nanosecond.
+                    let work = self.reach(due)?;
+                    reached.work = reached.work.saturating_add(work);
+                    continue;
+                }
             };
-            let to_point = self
-                .master
-                .try_advance_to(stamp.time)
-                .map_err(|error| ClockError::Settle {
-                    at: Stamp::new(stamp.time, 0, SOURCE_INPUT),
-                    error,
-                })?;
-            reached.work = reached.work.saturating_add(to_point.work);
+            let work = self.reach(stamp.time)?;
+            reached.work = reached.work.saturating_add(work);
             // Every input of this nanosecond and microstep, whatever its source, settles in one
             // batch: they are simultaneous, and the stamps' order is the journal's.
             let keys: Vec<(Stamp, u64)> = self
@@ -468,16 +813,19 @@ impl Authority {
                 .collect();
             // A refused stamp is dropped from the schedule: the master is back at its last
             // complete point, and the same inputs would only be refused again.
-            let settled = match self.master.batch(&inputs) {
+            let settled = self.master.batch(&inputs);
+            self.note_behind();
+            let settled = match settled {
                 Ok(settled) => settled,
                 Err(error) => {
                     for key in &keys {
                         self.pending.remove(key);
                     }
-                    return Err(ClockError::Settle { at: stamp, error });
+                    return Err(self.unsettled(stamp, error));
                 }
             };
             reached.work = reached.work.saturating_add(settled.work);
+            let mut last = stamp;
             for key in keys {
                 let Some(s) = self.pending.remove(&key) else {
                     continue;
@@ -492,18 +840,227 @@ impl Authority {
                 };
                 reached.delivered.push(key.0);
                 self.journal.push((key.1, accepted));
+                last = last.max(key.0);
             }
+            self.record(last);
         }
-        let rest = self
-            .master
-            .try_advance_to(t)
-            .map_err(|error| ClockError::Settle {
-                at: Stamp::new(t, 0, SOURCE_INPUT),
-                error,
-            })?;
-        reached.work = reached.work.saturating_add(rest.work);
+        let work = self.reach(t)?;
+        reached.work = reached.work.saturating_add(work);
         reached.now = self.master.now();
         Ok(reached)
+    }
+
+    /// One communication point at `at` (or where the run stands, if later) on the checked path.
+    fn reach(&mut self, at: Time) -> Result<u32, ClockError> {
+        let at = at.max(self.master.now());
+        let result = self.master.try_advance_to(at);
+        self.note_behind();
+        let stamp = Stamp::new(at, 0, SOURCE_INPUT);
+        match result {
+            Ok(done) => {
+                self.record(stamp);
+                Ok(done.work)
+            }
+            Err(error) => Err(self.unsettled(stamp, error)),
+        }
+    }
+
+    /// Keeps a failed settle as an incident and returns it as the error that stops the advance.
+    fn unsettled(&mut self, at: Stamp, error: SettleError) -> ClockError {
+        self.incidents.push(Incident::Unsettled {
+            at,
+            error: error.clone(),
+        });
+        ClockError::Settle { at, error }
+    }
+
+    /// The master's budget overruns since last asked, as incidents.
+    fn note_behind(&mut self) {
+        for (domain, at) in self.master.take_behind() {
+            let name = self
+                .master
+                .domain(domain)
+                .map_or_else(|| format!("domain {domain}"), |d| d.name().to_string());
+            self.incidents.push(Incident::Behind { domain, name, at });
+        }
+    }
+
+    /// Records every watched output that changed, with `stamp` (never before the last one).
+    fn record(&mut self, stamp: Stamp) {
+        let stamp = stamp.max(self.settled);
+        self.settled = stamp;
+        for watch in &mut self.watches {
+            let value = self
+                .master
+                .domain(watch.domain)
+                .and_then(|d| d.output(watch.port));
+            if value == watch.last {
+                continue;
+            }
+            watch.last = value;
+            if let Some(value) = value {
+                self.samples.push(Sample {
+                    stamp,
+                    signal: watch.name.clone(),
+                    value,
+                });
+            }
+        }
+    }
+
+    /// For a run held to real time: after an advance that began at `from` on the run's clock,
+    /// whether the wall clock has gone ahead of the run's.
+    fn keep_time(&mut self, from: Time) {
+        let now = self.master.now();
+        let Some(pace) = self.pace.as_mut() else {
+            return;
+        };
+        let wall = (pace.read)().saturating_sub(pace.wall_origin);
+        let run = now.saturating_sub(pace.run_origin);
+        if wall <= run {
+            pace.late = None;
+            return;
+        }
+        let lag = wall - run;
+        match pace.late {
+            Some(open) => {
+                if let Some(Incident::Late { to, lag_ns, .. }) = self.incidents.get_mut(open) {
+                    *to = now;
+                    *lag_ns = (*lag_ns).max(lag);
+                }
+            }
+            None => {
+                pace.late = Some(self.incidents.len());
+                self.incidents.push(Incident::Late {
+                    from,
+                    to: now,
+                    lag_ns: lag,
+                });
+            }
+        }
+    }
+
+    /// Holds the run to real time on `wall`, from here: an advance that leaves the run's clock
+    /// behind the wall clock is reported as an overrun ([`Incident::Late`]), once per stretch
+    /// it stays behind, with the largest lag. The authority never sleeps; whatever drives it
+    /// paces it. [`wall_clock`] is the machine's clock.
+    pub fn real_time(&mut self, wall: WallClock) {
+        let mut read = wall;
+        let wall_origin = read();
+        self.pace = Some(Pace {
+            read,
+            wall_origin,
+            run_origin: self.master.now(),
+            late: None,
+        });
+    }
+
+    /// Watches output `port` of `domain` as the signal `name`: its value now is recorded, then
+    /// every change with the stamp that made it. Refused: an unknown domain or port, a port that
+    /// is not an output, a name already watched.
+    pub fn watch(&mut self, domain: DomainId, port: PortId, name: &str) -> Result<(), ClockError> {
+        let d = self
+            .master
+            .domain(domain)
+            .ok_or(ClockError::UnknownDomain(domain))?;
+        let endpoint = d.ports().get(port as usize).ok_or(ClockError::Port {
+            domain,
+            error: StepError::NoSuchPort(port),
+        })?;
+        if endpoint.causality != Causality::Output {
+            return Err(ClockError::NotAnOutput { domain, port });
+        }
+        if self.watches.iter().any(|w| w.name == name) {
+            return Err(ClockError::Watched(name.to_string()));
+        }
+        let value = d.output(port);
+        if let Some(value) = value {
+            let stamp = self
+                .settled
+                .max(Stamp::new(self.master.now(), 0, SOURCE_INPUT));
+            self.samples.push(Sample {
+                stamp,
+                signal: name.to_string(),
+                value,
+            });
+        }
+        self.watches.push(Watch {
+            domain,
+            port,
+            name: name.to_string(),
+            last: value,
+        });
+        Ok(())
+    }
+
+    /// Every recorded change of a watched output, in the order recorded.
+    pub fn samples(&self) -> &[Sample] {
+        &self.samples
+    }
+
+    /// The overruns and failed settles of the run, in the order they happened. A restore keeps
+    /// them: they are what happened, including on a branch that was rewound.
+    pub fn incidents(&self) -> &[Incident] {
+        &self.incidents
+    }
+
+    /// How the cycles of `domain` map to the run's clock.
+    pub fn device_time(&self, domain: DomainId) -> Result<DeviceTime, ClockError> {
+        let entry = self
+            .master
+            .entries
+            .get(domain as usize)
+            .ok_or(ClockError::UnknownDomain(domain))?;
+        let clock = entry.domain.clock();
+        Ok(DeviceTime {
+            domain,
+            name: entry.domain.name().to_string(),
+            clock,
+            offset: entry.offset,
+            cycles: clock.ticks_at(entry.domain.now()),
+        })
+    }
+
+    /// [`Authority::device_time`] of every domain, in the order they were added.
+    pub fn device_times(&self) -> Vec<DeviceTime> {
+        (0..self.master.entries.len())
+            .filter_map(|d| self.device_time(d as DomainId).ok())
+            .collect()
+    }
+
+    /// Whether a comparison of two event times `difference` ns apart, resting on `domains`, has
+    /// evidence: each domain must declare a timebase, and its step must be finer than the
+    /// difference.
+    pub fn timing(&self, domains: &[DomainId], difference: Time) -> Result<Timing, ClockError> {
+        let mut seen: Vec<DomainId> = Vec::new();
+        let mut lacking = Vec::new();
+        let mut resolution = 0;
+        for &domain in domains {
+            if seen.contains(&domain) {
+                continue;
+            }
+            seen.push(domain);
+            let time = self.device_time(domain)?;
+            let period = time.clock.period;
+            resolution = resolution.max(period);
+            if period == 0 {
+                lacking.push(Lacking::NoTimebase {
+                    domain,
+                    name: time.name,
+                });
+            } else if period >= difference {
+                lacking.push(Lacking::Coarse {
+                    domain,
+                    name: time.name,
+                    period,
+                });
+            }
+        }
+        Ok(Timing {
+            difference,
+            resolution,
+            lacking,
+        })
     }
 
     /// The run now: the master's fork point, the schedule and the digests it is taken on.
@@ -512,6 +1069,8 @@ impl Authority {
             master: self.master.checkpoint(),
             pending: self.pending.clone(),
             journal: self.journal.len(),
+            samples: self.samples.len(),
+            settled: self.settled,
             model: self.model(),
             assembly: self.assembly.clone(),
         }
@@ -554,6 +1113,32 @@ impl Authority {
         }
         for (key, scheduled) in &checkpoint.pending {
             self.pending.insert(*key, scheduled.clone());
+        }
+        // What was recorded after the checkpoint is recorded again by the replay. A watch added
+        // since keeps its name and starts from the value at the checkpoint.
+        self.samples.truncate(checkpoint.samples);
+        self.settled = checkpoint.settled;
+        for watch in &mut self.watches {
+            watch.last = self
+                .master
+                .domain(watch.domain)
+                .and_then(|d| d.output(watch.port));
+            if let Some(value) = watch.last
+                && !self.samples.iter().any(|s| s.signal == watch.name)
+            {
+                self.samples.push(Sample {
+                    stamp: self.settled,
+                    signal: watch.name.clone(),
+                    value,
+                });
+            }
+        }
+        // Real time starts again from the restored instant.
+        let now = self.master.now();
+        if let Some(pace) = self.pace.as_mut() {
+            pace.wall_origin = (pace.read)();
+            pace.run_origin = now;
+            pace.late = None;
         }
         Ok(())
     }
@@ -717,5 +1302,508 @@ mod tests {
             .expect("apply");
         assert_eq!(now.stamp, Stamp::new(600, 2, src));
         assert_eq!(counted(&run, edges), Some(Value::Int(3)));
+    }
+
+    use crate::activity::Budget;
+    use crate::master::Wire;
+    use lince_wire::stepping::{Advanced, Port, Snapshot, StateHasher, Ty};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// A device on a fixed timebase: at each cycle it samples its input `in` and shows it at its
+    /// output `out` until the next cycle. Its output follows its input one cycle late at most,
+    /// never at the same instant, so it declares no feedthrough.
+    struct Sampler {
+        name: String,
+        period: Time,
+        ports: Vec<Port>,
+        now: Time,
+        input: bool,
+        shown: bool,
+    }
+
+    impl Sampler {
+        fn new(name: &str, period: Time) -> Sampler {
+            Sampler {
+                name: name.to_string(),
+                period,
+                ports: vec![Port::input("in", Ty::Bool), Port::output("out", Ty::Bool)],
+                now: 0,
+                input: false,
+                shown: false,
+            }
+        }
+    }
+
+    impl Stepping for Sampler {
+        fn name(&self) -> &str {
+            &self.name
+        }
+        fn clock(&self) -> Clock {
+            Clock::fixed(self.period)
+        }
+        fn ports(&self) -> &[Port] {
+            &self.ports
+        }
+        fn feedthrough(&self) -> Vec<(PortId, PortId)> {
+            Vec::new()
+        }
+        fn now(&self) -> Time {
+            self.now
+        }
+        fn next_due(&self) -> Option<Time> {
+            self.clock().next_after(self.now)
+        }
+        fn set_input(&mut self, port: PortId, value: Value) -> Result<(), StepError> {
+            match (port, value) {
+                (0, Value::Bool(b)) => {
+                    self.input = b;
+                    Ok(())
+                }
+                (0, _) => Err(StepError::WrongType {
+                    port,
+                    expected: Ty::Bool,
+                }),
+                (1, _) => Err(StepError::NotAnInput(port)),
+                _ => Err(StepError::NoSuchPort(port)),
+            }
+        }
+        fn output(&self, port: PortId) -> Option<Value> {
+            (port == 1).then_some(Value::Bool(self.shown))
+        }
+        fn advance_to(&mut self, t: Time) -> Advanced {
+            let mut work = 0;
+            while let Some(tick) = self.clock().next_after(self.now).filter(|&tick| tick <= t) {
+                self.now = tick;
+                self.shown = self.input;
+                work += 1;
+            }
+            self.now = self.now.max(t);
+            Advanced {
+                reached: self.now,
+                work,
+            }
+        }
+        fn get_state(&self) -> Snapshot {
+            Snapshot {
+                time: self.now,
+                hash: self.state_hash(),
+                state: Box::new((self.now, self.input, self.shown)),
+            }
+        }
+        fn set_state(&mut self, snapshot: &Snapshot) -> Result<(), StepError> {
+            let &(now, input, shown) = snapshot
+                .state
+                .downcast_ref::<(Time, bool, bool)>()
+                .ok_or(StepError::ForeignSnapshot)?;
+            (self.now, self.input, self.shown) = (now, input, shown);
+            Ok(())
+        }
+        fn state_hash(&self) -> u64 {
+            let mut h = StateHasher::new();
+            h.u64(self.now);
+            h.value(Value::Bool(self.input));
+            h.value(Value::Bool(self.shown));
+            h.finish()
+        }
+    }
+
+    /// A device that hides an instantaneous path: `out = kick && !back`, set the moment an input
+    /// arrives, while declaring no feedthrough. Wired from `out` to `back` it can never settle.
+    struct Flip {
+        ports: Vec<Port>,
+        now: Time,
+        kick: bool,
+        back: bool,
+    }
+
+    impl Flip {
+        fn new() -> Flip {
+            Flip {
+                ports: vec![
+                    Port::input("kick", Ty::Bool),
+                    Port::input("back", Ty::Bool),
+                    Port::output("out", Ty::Bool),
+                ],
+                now: 0,
+                kick: false,
+                back: false,
+            }
+        }
+    }
+
+    impl Stepping for Flip {
+        fn name(&self) -> &str {
+            "flip"
+        }
+        fn clock(&self) -> Clock {
+            Clock::EVENTS
+        }
+        fn ports(&self) -> &[Port] {
+            &self.ports
+        }
+        fn feedthrough(&self) -> Vec<(PortId, PortId)> {
+            Vec::new()
+        }
+        fn now(&self) -> Time {
+            self.now
+        }
+        fn next_due(&self) -> Option<Time> {
+            None
+        }
+        fn set_input(&mut self, port: PortId, value: Value) -> Result<(), StepError> {
+            match (port, value) {
+                (0, Value::Bool(b)) => self.kick = b,
+                (1, Value::Bool(b)) => self.back = b,
+                (0 | 1, _) => {
+                    return Err(StepError::WrongType {
+                        port,
+                        expected: Ty::Bool,
+                    });
+                }
+                (2, _) => return Err(StepError::NotAnInput(port)),
+                _ => return Err(StepError::NoSuchPort(port)),
+            }
+            Ok(())
+        }
+        fn output(&self, port: PortId) -> Option<Value> {
+            (port == 2).then_some(Value::Bool(self.kick && !self.back))
+        }
+        fn advance_to(&mut self, t: Time) -> Advanced {
+            self.now = self.now.max(t);
+            Advanced {
+                reached: self.now,
+                work: 0,
+            }
+        }
+        fn get_state(&self) -> Snapshot {
+            Snapshot {
+                time: self.now,
+                hash: self.state_hash(),
+                state: Box::new((self.now, self.kick, self.back)),
+            }
+        }
+        fn set_state(&mut self, snapshot: &Snapshot) -> Result<(), StepError> {
+            let &(now, kick, back) = snapshot
+                .state
+                .downcast_ref::<(Time, bool, bool)>()
+                .ok_or(StepError::ForeignSnapshot)?;
+            (self.now, self.kick, self.back) = (now, kick, back);
+            Ok(())
+        }
+        fn state_hash(&self) -> u64 {
+            let mut h = StateHasher::new();
+            h.u64(self.now);
+            h.value(Value::Bool(self.kick));
+            h.value(Value::Bool(self.back));
+            h.finish()
+        }
+    }
+
+    /// `n` Timers armed at 200 ns in one activity that may handle one event per advance.
+    fn busy(n: u32) -> Activity {
+        let mut a = Activity::new("busy", 256);
+        let at = Arc::new(devices::timer(Quantity::seconds(200e-9), None).expect("timer"));
+        for i in 0..n {
+            a.add(&format!("Timer {i}"), i + 1, at.clone())
+                .expect("add a timer");
+        }
+        a.set_budget(Budget {
+            per_instant: 1_000,
+            per_advance: 1,
+        });
+        a
+    }
+
+    #[test]
+    fn simultaneous_inputs_go_by_microstep_then_source_after_the_deadline_at_their_nanosecond() {
+        let mut run = Authority::new("a");
+        let left = run.add(Box::new(counter()), "c");
+        let right = run.add(Box::new(counter()), "c");
+        let mechanics = run.add(Box::new(mechanics()), "t");
+        let first = run.source("first");
+        let second = run.source("second");
+        run.watch(mechanics, 0, "mechanics.fired").expect("watch the timer");
+        run.watch(right, 1, "right.value").expect("watch a counter");
+        // Scheduled in the reverse of the order they are delivered in.
+        let late = run
+            .schedule(400, second, right, 0, Value::Int(1), "second")
+            .expect("second");
+        let early = run
+            .schedule(400, first, left, 0, Value::Int(1), "first")
+            .expect("first");
+        let again = run
+            .schedule(400, first, right, 0, Value::Int(1), "first again")
+            .expect("first, again");
+        assert_eq!(late, Stamp::new(400, 0, second));
+        assert_eq!(early, Stamp::new(400, 0, first));
+        assert_eq!(
+            again,
+            Stamp::new(400, 1, first),
+            "one port, one nanosecond: the next microstep"
+        );
+        run.advance_to(400).expect("to 400 ns");
+        let order: Vec<Stamp> = run.journal().map(|j| j.stamp).collect();
+        // By microstep, then by source; the order they were scheduled in does not count.
+        assert_eq!(order, vec![early, late, again]);
+        // The timer's own deadline at 400 ns is recorded before the inputs stamped at 400 ns.
+        let recorded: Vec<(Stamp, &str)> = run
+            .samples()
+            .iter()
+            .map(|s| (s.stamp, s.signal.as_str()))
+            .collect();
+        assert_eq!(
+            recorded,
+            vec![
+                (Stamp::new(0, 0, SOURCE_INPUT), "mechanics.fired"),
+                (Stamp::new(0, 0, SOURCE_INPUT), "right.value"),
+                (Stamp::new(200, 0, SOURCE_INPUT), "mechanics.fired"),
+                (Stamp::new(400, 0, SOURCE_INPUT), "mechanics.fired"),
+                (late, "right.value"),
+                (again, "right.value"),
+            ]
+        );
+        assert_eq!(run.samples()[5].value, Value::Int(2));
+        // Only an output, once per name.
+        assert_eq!(
+            run.watch(right, 0, "count"),
+            Err(ClockError::NotAnOutput {
+                domain: right,
+                port: 0
+            })
+        );
+        assert_eq!(
+            run.watch(left, 1, "right.value"),
+            Err(ClockError::Watched("right.value".to_string()))
+        );
+    }
+
+    #[test]
+    fn a_watched_sampler_records_its_cycles_replays_after_restore_and_names_the_first_divergence()
+    {
+        let pulse_run = |fall_at: Time| {
+            let mut run = Authority::new("bench");
+            let sampler = run.add(Box::new(Sampler::new("sampler", 25)), "sampler-1");
+            let pulse = run.source("pulse");
+            run.watch(sampler, 1, "sampler.out").expect("watch");
+            run.advance_to(75).expect("to 75 ns");
+            let checkpoint = run.checkpoint();
+            run.schedule(100, pulse, sampler, 0, Value::Bool(true), "rise")
+                .expect("rise");
+            run.schedule(fall_at, pulse, sampler, 0, Value::Bool(false), "fall")
+                .expect("fall");
+            run.advance_to(1_000).expect("to 1 µs");
+            (run, sampler, checkpoint)
+        };
+        let (mut run, sampler, checkpoint) = pulse_run(150);
+        // By hand: the sampler's own cycle at 100 ns runs before the rise stamped at 100 ns, so
+        // it first shows the rise at its next cycle, 125 ns; likewise the fall at 175 ns.
+        let shown: Vec<(Time, Value)> = run
+            .samples()
+            .iter()
+            .map(|s| (s.stamp.time, s.value))
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                (0, Value::Bool(false)),
+                (125, Value::Bool(true)),
+                (175, Value::Bool(false))
+            ]
+        );
+        // Device cycles and time: one cycle every 25 ns from 0, 40 cycles by 1 µs.
+        let time = run.device_time(sampler).expect("device time");
+        assert_eq!(time.cycles, 40);
+        assert_eq!(time.time_of(5), Some(125));
+        assert_eq!(time.cycle_at(150), Some(6));
+        assert!(time.line().contains("one cycle every 25 ns"), "{}", time.line());
+
+        // Replay from the checkpoint at 75 ns: the same changes at the same stamps.
+        let first: Vec<Sample> = run.samples().to_vec();
+        run.restore(&checkpoint).expect("restore");
+        assert_eq!(run.samples().len(), 1, "only the value at the checkpoint is kept");
+        run.advance_to(1_000).expect("replay");
+        assert_eq!(run.samples(), first.as_slice());
+        assert_eq!(first_divergence(&first, run.samples(), 0.0), None);
+
+        // A fall 25 ns later: the first divergent signal is the sampler's output at 175 ns,
+        // false in the first run and still true in the second.
+        let (late, _, _) = pulse_run(175);
+        let divergence = first_divergence(&first, late.samples(), 0.0).expect("they differ");
+        assert_eq!(divergence.signal, "sampler.out");
+        assert_eq!(divergence.stamp, Stamp::new(175, 0, SOURCE_INPUT));
+        assert_eq!(
+            (divergence.a, divergence.b),
+            (Some(Value::Bool(false)), Some(Value::Bool(true)))
+        );
+        assert!(divergence.line().starts_with("sampler.out first differs at 0.000000175 s"));
+    }
+
+    #[test]
+    fn reals_diverge_only_beyond_the_tolerance() {
+        let at = |t: Time, v: f64| Sample {
+            stamp: Stamp::new(t, 0, SOURCE_INPUT),
+            signal: "rail_V".to_string(),
+            value: Value::Real(v),
+        };
+        let a = vec![at(0, 5.0), at(100, 4.6)];
+        let b = vec![at(0, 5.0), at(100, 4.6005)];
+        assert_eq!(first_divergence(&a, &b, 0.001), None);
+        let d = first_divergence(&a, &b, 0.0001).expect("0.5 mV past 0.1 mV");
+        assert_eq!(d.stamp.time, 100);
+        // A signal one recording lacks is a divergence where it first appears.
+        let mut c = b.clone();
+        c.push(Sample {
+            stamp: Stamp::new(50, 0, SOURCE_INPUT),
+            signal: "load_A".to_string(),
+            value: Value::Real(2.0),
+        });
+        let d = first_divergence(&a, &c, 0.001).expect("a signal only one has");
+        assert_eq!((d.stamp.time, d.signal.as_str(), d.a), (50, "load_A", None));
+    }
+
+    #[test]
+    fn timing_comparisons_lack_evidence_without_a_timebase_or_on_a_coarse_one() {
+        let mut run = Authority::new("a");
+        let fine = run.add(Box::new(Sampler::new("lab", 25)), "s");
+        let coarse = run.add(Box::new(Sampler::new("mechanical", 200)), "m");
+        let events = run.add(Box::new(counter()), "c");
+        // Edges 50 ns apart: 100 ns and 150 ns.
+        let timing = run.timing(&[fine, fine], 50).expect("timing");
+        assert!(timing.evidenced(), "{:?}", timing.lines());
+        assert_eq!(timing.resolution, 25);
+        let timing = run.timing(&[fine, coarse], 50).expect("timing");
+        assert_eq!(
+            timing.lacking,
+            vec![Lacking::Coarse {
+                domain: coarse,
+                name: "mechanical".to_string(),
+                period: 200
+            }]
+        );
+        let timing = run.timing(&[fine, events], 50).expect("timing");
+        assert_eq!(
+            timing.lacking,
+            vec![Lacking::NoTimebase {
+                domain: events,
+                name: "edges".to_string()
+            }]
+        );
+        // A step equal to the difference cannot tell the two instants apart either.
+        assert!(!run.timing(&[fine], 25).expect("timing").evidenced());
+        assert_eq!(
+            run.timing(&[9], 50),
+            Err(ClockError::UnknownDomain(9))
+        );
+        let events_time = run.device_time(events).expect("device time");
+        assert_eq!(events_time.time_of(3), None);
+        assert!(events_time.line().contains("driven by events alone"));
+    }
+
+    #[test]
+    fn a_domain_over_its_budget_is_reported_and_one_still_behind_fails_as_an_overrun() {
+        // Three timers start at 0 ns and fire at 200 ns; one event per advance: each of the two
+        // points needs three rounds.
+        let mut run = Authority::new("a");
+        let three = run.add(Box::new(busy(3)), "busy-3");
+        run.advance_to(1_000).expect("three rounds are within the guard");
+        let behind = |at: Time| Incident::Behind {
+            domain: three,
+            name: "busy".to_string(),
+            at,
+        };
+        assert_eq!(run.incidents(), &[behind(0), behind(200)]);
+        assert!(run.incidents()[0].is_overrun());
+
+        // A hundred timers starting at 0 ns cannot all start in the 64 rounds a point allows.
+        let mut run = Authority::new("a");
+        let hundred = run.add(Box::new(busy(100)), "busy-100");
+        let error = run.advance_to(1_000).expect_err("still behind");
+        assert_eq!(
+            error,
+            ClockError::Settle {
+                at: Stamp::new(0, 0, SOURCE_INPUT),
+                error: SettleError::Behind {
+                    domain: hundred,
+                    at: 0
+                }
+            }
+        );
+        assert_eq!(run.now(), 0, "the run stands at its last complete point");
+        let last = run.incidents().last().expect("an incident");
+        assert!(last.is_overrun());
+        assert!(
+            last.line().contains("overran its budget at 0 ns"),
+            "{}",
+            last.line()
+        );
+    }
+
+    #[test]
+    fn an_exchange_that_never_settles_is_reported_as_failed_convergence() {
+        let mut run = Authority::new("a");
+        let flip = run.add(Box::new(Flip::new()), "flip");
+        run.connect((flip, 2), (flip, 1)).expect("no declared feedthrough");
+        let kick = run.source("kick");
+        let stamp = run
+            .schedule(300, kick, flip, 0, Value::Bool(true), "kick")
+            .expect("kick");
+        let error = run.advance_to(1_000).expect_err("it oscillates");
+        let wire = Wire {
+            from: (flip, 2),
+            to: (flip, 1),
+        };
+        assert!(
+            matches!(
+                &error,
+                ClockError::Settle { at, error: SettleError::Rounds { at: 300, last: Some(w) } }
+                    if *at == stamp && *w == wire
+            ),
+            "{error:?}"
+        );
+        assert_eq!(run.now(), 300, "back at the last complete point");
+        assert_eq!(run.pending().count(), 0, "the refused stamp is dropped");
+        let incident = run.incidents().last().expect("kept");
+        assert!(!incident.is_overrun());
+        assert!(incident.line().contains("did not converge at 300 ns"), "{}", incident.line());
+        assert_eq!(run.journal().count(), 0);
+    }
+
+    #[test]
+    fn a_run_held_to_real_time_reports_each_stretch_behind_the_wall_clock() {
+        let wall = Arc::new(AtomicU64::new(0));
+        let read = Arc::clone(&wall);
+        let mut run = Authority::new("a");
+        run.add(Box::new(counter()), "c");
+        run.real_time(Box::new(move || read.load(Ordering::SeqCst)));
+        let set = |ns: u64| wall.store(ns, Ordering::SeqCst);
+        set(500);
+        run.advance_to(1_000).expect("ahead of the wall clock");
+        assert!(run.incidents().is_empty());
+        set(1_600);
+        run.advance_to(1_200).expect("400 ns behind");
+        set(1_900);
+        run.advance_to(1_400).expect("500 ns behind");
+        assert_eq!(
+            run.incidents(),
+            &[Incident::Late {
+                from: 1_000,
+                to: 1_400,
+                lag_ns: 500
+            }]
+        );
+        set(1_950);
+        run.advance_to(2_000).expect("caught up");
+        set(2_600);
+        run.advance_to(2_100).expect("behind again");
+        assert_eq!(
+            run.incidents().last(),
+            Some(&Incident::Late {
+                from: 2_000,
+                to: 2_100,
+                lag_ns: 500
+            })
+        );
+        assert_eq!(run.incidents().len(), 2);
+        assert!(run.incidents().iter().all(Incident::is_overrun));
     }
 }

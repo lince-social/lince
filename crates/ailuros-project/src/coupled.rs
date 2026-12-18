@@ -55,7 +55,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use lince_kernel::master::{Authority, ClockError, DomainId};
+use lince_kernel::master::{Authority, ClockError, DeviceTime, DomainId, Timing};
 use lince_kernel::ports::{Bench, DeviceId, Direction, End, Interface, Kind, Port, Refused};
 use lince_kernel::{Causality, PortId, Stamp, Stepping, Value};
 use lince_network_solver::domains::Domain;
@@ -722,6 +722,49 @@ impl Launched {
     pub fn output(&self, from: End) -> Option<Value> {
         let &(domain, port) = self.ports.get(&from)?;
         self.authority.master().domain(domain)?.output(port)
+    }
+
+    /// Watches the output `from` of the graph as the signal `name`: the one clock records each
+    /// change with the stamp that made it ([`Authority::samples`]).
+    pub fn watch(&mut self, from: End, name: &str) -> Result<(), Error> {
+        let &(domain, port) = self.ports.get(&from).ok_or_else(|| {
+            Error::Refused(format!(
+                "device {} port {} is not a signal port of this run",
+                from.device.0, from.port
+            ))
+        })?;
+        self.authority
+            .watch(domain, port, name)
+            .map_err(|e| Error::Refused(e.to_string()))
+    }
+
+    /// How each device's cycles map to the run's clock, by the graph's device identity.
+    pub fn device_times(&self) -> BTreeMap<DeviceId, DeviceTime> {
+        self.domains
+            .iter()
+            .filter_map(|(&device, &domain)| {
+                self.authority
+                    .device_time(domain)
+                    .ok()
+                    .map(|time| (device, time))
+            })
+            .collect()
+    }
+
+    /// Whether comparing event times of `devices` that lie `difference_ns` apart has evidence:
+    /// each device's domain must declare a timebase finer than the difference.
+    pub fn timing(&self, devices: &[DeviceId], difference_ns: u64) -> Result<Timing, Error> {
+        let domains = devices
+            .iter()
+            .map(|device| {
+                self.domains.get(device).copied().ok_or_else(|| {
+                    Error::Refused(format!("device {} is not part of this run", device.0))
+                })
+            })
+            .collect::<Result<Vec<DomainId>, Error>>()?;
+        self.authority
+            .timing(&domains, difference_ns)
+            .map_err(|e| Error::Refused(e.to_string()))
     }
 }
 

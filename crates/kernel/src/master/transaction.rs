@@ -53,6 +53,12 @@ pub enum SettleError {
         at: Time,
         last: Option<Wire>,
     },
+    /// A domain overran its own budget: when the rounds at the point ran out it still had work
+    /// due there. An overrun, not a failure to converge.
+    Behind {
+        domain: DomainId,
+        at: Time,
+    },
     Guard {
         domain: DomainId,
         at: Time,
@@ -329,6 +335,16 @@ impl Master {
                         at: point,
                     });
                 }
+                // Work done and work still due here: the domain spent its own budget before the
+                // point was complete. It gets another round; the overrun is kept to be reported.
+                let overran = (id as DomainId, point);
+                if done.work > 0
+                    && e.domain.next_due().is_some_and(|due| due <= time)
+                    && !self.behind.contains(&overran)
+                    && self.behind.len() < super::MAX_BEHIND
+                {
+                    self.behind.push(overran);
+                }
                 work = work.saturating_add(done.work);
             }
             // Complete local zero-delay work before freezing outputs.
@@ -379,6 +395,20 @@ impl Master {
                 self.sources.output_changes = self.sources.output_changes.saturating_add(1);
                 last = Some(self.wires[index]);
             }
+        }
+        // Work still due here when the rounds ran out is a domain behind its own budget, not an
+        // exchange that would not converge: say which.
+        if let Some(domain) = self.entries.iter().position(|e| {
+            e.mode == Mode::Running
+                && e
+                    .domain
+                    .next_due()
+                    .is_some_and(|due| due <= point.saturating_sub(e.offset))
+        }) {
+            return Err(SettleError::Behind {
+                domain: domain as DomainId,
+                at: point,
+            });
         }
         Err(SettleError::Rounds { at: point, last })
     }

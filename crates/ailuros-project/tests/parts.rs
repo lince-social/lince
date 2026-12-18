@@ -168,3 +168,34 @@ fn a_kept_part_is_created_validated_undone_saved_and_reopened() {
         ("Diodes", "LED-RED-0603")
     );
 }
+
+/// 09 line 45: each change of a kept part asks only for what it reaches.
+#[test]
+fn each_change_of_a_kept_part_asks_only_for_its_own_checks() {
+    use lince_ailuros_project::parts::{Consequence, consequences};
+    use std::collections::BTreeMap;
+    let base: BTreeMap<&'static str, String> = [
+        (ArtifactKind::Symbol.name(), "s".to_owned()),
+        (ArtifactKind::Footprint.name(), "f".to_owned()),
+        (ArtifactKind::Model3d.name(), "m".to_owned()),
+        (ArtifactKind::Simulation.name(), "x".to_owned()),
+    ]
+    .into();
+    assert!(consequences(&base, &base).is_empty());
+    let with = |kind: ArtifactKind| {
+        let mut changed = base.clone();
+        changed.insert(kind.name(), "new".to_owned());
+        consequences(&base, &changed)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(with(ArtifactKind::Footprint), [Consequence::Fit, Consequence::Routing]);
+    assert_eq!(with(ArtifactKind::Model3d), [Consequence::Fit]);
+    assert_eq!(with(ArtifactKind::Simulation), [Consequence::Predictions]);
+    assert!(with(ArtifactKind::Symbol).is_empty(), "the electrical rules recheck the symbol");
+    // A model that goes missing is a change too.
+    let mut dropped = base.clone();
+    dropped.remove(ArtifactKind::Simulation.name());
+    assert_eq!(consequences(&base, &dropped)[0].0, Consequence::Predictions);
+}

@@ -194,3 +194,80 @@ pub fn recognised(bytes: &[u8]) -> bool {
             line.starts_with(".model") || line.starts_with(".subckt")
         })
 }
+
+/// What a change to a kept purchased part asks for again (09, "Keep a purchased part in Custom
+/// when it passes the relevant checks"). Each consequence applies only where it belongs: a new
+/// footprint asks for fit and routing and leaves predictions alone; a new simulation model asks
+/// for predictions and leaves fit alone; a replaced physical unit asks for installation evidence
+/// and leaves the design's checks alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Consequence {
+    /// A fresh fit check in the assembly.
+    Fit,
+    /// A fresh routing check on the board.
+    Routing,
+    /// Fresh predictions from every study that reads the part's model.
+    Predictions,
+    /// New installation evidence for the unit now standing in the placement.
+    InstallationEvidence,
+}
+
+impl Consequence {
+    /// How it is said.
+    pub fn text(self) -> &'static str {
+        match self {
+            Consequence::Fit => "a fresh fit check",
+            Consequence::Routing => "a fresh routing check",
+            Consequence::Predictions => "fresh predictions for every study that reads its model",
+            Consequence::InstallationEvidence => "new installation evidence",
+        }
+    }
+}
+
+/// Each packed artifact's SHA-256 by its kind's name: what a change is compared on.
+pub fn artifact_digests(package: &Package) -> std::collections::BTreeMap<&'static str, String> {
+    package
+        .files
+        .iter()
+        .map(|f| (f.kind.name(), f.sha256.clone()))
+        .collect()
+}
+
+/// The consequences of a part's artifacts going from `before` to `after`
+/// ([`artifact_digests`]), each with the artifact that asks for it. A symbol change asks for none
+/// here: the electrical rules recheck pin roles on every change of the sheet.
+pub fn consequences(
+    before: &std::collections::BTreeMap<&'static str, String>,
+    after: &std::collections::BTreeMap<&'static str, String>,
+) -> Vec<(Consequence, &'static str)> {
+    let changed = |kind: ArtifactKind| before.get(kind.name()) != after.get(kind.name());
+    let mut out = Vec::new();
+    if changed(ArtifactKind::Footprint) {
+        out.push((Consequence::Fit, ArtifactKind::Footprint.name()));
+        out.push((Consequence::Routing, ArtifactKind::Footprint.name()));
+    }
+    if changed(ArtifactKind::Model3d) {
+        out.push((Consequence::Fit, ArtifactKind::Model3d.name()));
+    }
+    if changed(ArtifactKind::Simulation) {
+        out.push((Consequence::Predictions, ArtifactKind::Simulation.name()));
+    }
+    out
+}
+
+/// The placements whose bound unit changed from `before` to `after`, as
+/// `(placement, old unit, new unit)`: each owes [`Consequence::InstallationEvidence`]. A first
+/// binding is an installation of its own, not a replacement, and is left out.
+pub fn replaced_units(
+    before: &crate::bench_devices::Devices,
+    after: &crate::bench_devices::Devices,
+) -> Vec<(String, String, String)> {
+    after
+        .bindings
+        .iter()
+        .filter_map(|now| {
+            let was = before.bindings.iter().find(|b| b.placement == now.placement)?;
+            (was.unit != now.unit).then(|| (now.placement.clone(), was.unit.clone(), now.unit.clone()))
+        })
+        .collect()
+}

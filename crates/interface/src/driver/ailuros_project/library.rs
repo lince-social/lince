@@ -403,8 +403,82 @@ fn accepted(shared: &Shared, name: &str) -> bool {
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Library");
     catalogue::controls(w, section, view);
+    {
+        let v = view.clone();
+        super::value(w, section, "Kept part changes", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(kept_changes_text(&shared.session.borrow()).as_str())
+        });
+    }
     component_controls(w, section, view);
     behavior_controls(w, section, view);
+}
+
+/// `Kept part changes` (09, "Keep a purchased part in Custom when it passes the relevant
+/// checks"): each kept part whose pinned artifacts differ from the saved revision, with only the
+/// checks its change asks for, and each placement whose physical unit was replaced, which owes
+/// new installation evidence and nothing else. The part stays adopted in Custom throughout.
+pub(crate) fn kept_changes_text(session: &lince_ailuros_project::session::Session) -> String {
+    use lince_ailuros_project::{bench_devices, parts};
+    let Ok(saved) = session.journal_sources() else {
+        return "no saved revision to compare with".to_owned();
+    };
+    let now = session.sources();
+    let mut lines = Vec::new();
+    for (path, staged) in now {
+        let Ok(place) = parts::place(path) else {
+            continue;
+        };
+        if !matches!(place.member, parts::Member::Closure | parts::Member::Fork) {
+            continue;
+        }
+        // A part kept since the save is new, not changed.
+        let Some(before) = saved.get(path) else {
+            continue;
+        };
+        if before == &staged.bytes {
+            continue;
+        }
+        let name = format!("{}/{}", place.library, place.key);
+        let (Ok(was), Ok(is)) = (parts::pinned(path, before), parts::pinned(path, &staged.bytes))
+        else {
+            lines.push(format!("{name}: its state does not read, so no check can be named"));
+            continue;
+        };
+        let owed = parts::consequences(
+            &parts::artifact_digests(&was),
+            &parts::artifact_digests(&is),
+        );
+        if owed.is_empty() {
+            lines.push(format!("{name} stays in Custom: what changed asks for no fresh check"));
+        } else {
+            let each: Vec<String> = owed
+                .iter()
+                .map(|(c, kind)| format!("{} ({kind} changed)", c.text()))
+                .collect();
+            lines.push(format!("{name} stays in Custom and owes {}", each.join(", ")));
+        }
+    }
+    let devices = |bytes: &[u8]| bench_devices::read(bench_devices::PATH, bytes).ok();
+    if let (Some(was), Some(is)) = (
+        saved.get(bench_devices::PATH).and_then(|b| devices(b)),
+        now.get(bench_devices::PATH).and_then(|s| devices(&s.bytes)),
+    ) {
+        for (placement, old, new) in parts::replaced_units(&was, &is) {
+            lines.push(format!(
+                "{placement}: unit {old} replaced by {new} owes {}; the design's checks stand",
+                parts::Consequence::InstallationEvidence.text()
+            ));
+        }
+    }
+    if lines.is_empty() {
+        "no kept part or bound unit changed since the saved revision".to_owned()
+    } else {
+        lines.join(" · ")
+    }
 }
 
 /// **New component** and everything that draws it, previews it and accepts it.

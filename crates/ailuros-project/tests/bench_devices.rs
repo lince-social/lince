@@ -308,3 +308,22 @@ fn the_first_binding_goes_through_a_source_edit_and_undoes() {
     assert!(refused.is_err(), "a session 0 binding is refused");
     assert_eq!(session.bytes_of(PATH), Some(first.as_slice()));
 }
+
+/// 09 line 45: replacing the physical unit in a placement owes new installation evidence; the
+/// same unit, or a first binding, owes none.
+#[test]
+fn a_replaced_unit_is_named_with_its_placement() {
+    use lince_ailuros_project::parts::replaced_units;
+    let before = bench_devices::read(PATH, &bytes(&record())).unwrap();
+    assert!(replaced_units(&before, &before).is_empty());
+    let mut swapped = record();
+    swapped["bindings"][0]["unit"] = "B".into();
+    let after = bench_devices::read(PATH, &bytes(&swapped)).unwrap();
+    assert_eq!(
+        replaced_units(&before, &after),
+        [("p1".to_owned(), "A".to_owned(), "B".to_owned())]
+    );
+    let empty = json!({ "schema": "lince.bench-devices/1", "bindings": [] });
+    let none = bench_devices::read(PATH, &bytes(&empty)).unwrap();
+    assert!(replaced_units(&none, &before).is_empty(), "a first binding is no replacement");
+}

@@ -64,7 +64,7 @@
 mod assembly;
 mod bench;
 mod board;
-mod circuit;
+pub(crate) mod circuit;
 mod connectors;
 mod detail;
 mod devices;

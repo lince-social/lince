@@ -652,12 +652,21 @@ pub const DIR_PATH: &str = "assembly/bindings/";
 
 /// The assembly discipline's binding writer, for
 /// [`crate::session::Session::install_writer`]: every [`crate::session::Edit::Binding`] change,
-/// applied to the single-contact `assembly/bindings.json` and written back.
+/// applied to every record the project holds, with each changed record written back to its file.
 ///
-/// A file the blank assembly seed wrote with no record counts as an empty set. The several-contact
-/// `assembly/bindings/` form is read everywhere but not written by this writer: a change to it is
-/// refused by name rather than leaving a renamed record's old file behind. Growing the single
-/// file to a second record is refused too, by [`Bindings::write_one`].
+/// The records are read from both forms together: the single-contact `assembly/bindings.json` and
+/// every file under `assembly/bindings/`. A pair held twice, in any two files, is refused rather
+/// than merged. A file the blank assembly seed wrote with no record counts as an empty set.
+///
+/// Where a record is written:
+/// - an existing record stays in the file it was read from, also after its port is renamed,
+///   because the pair inside the record is its identity and the file name is not;
+/// - the first record of a project with none goes to `assembly/bindings.json`, so the
+///   single-contact example stays readable;
+/// - every further record goes to its own file under `assembly/bindings/`, one per occurrence and
+///   port ([`record_path`]).
+///
+/// No file is ever removed: no change removes a record, and a rename keeps its file.
 pub fn writer(
     edit: &crate::session::Edit,
     staged: &BTreeMap<String, crate::session::Staged>,
@@ -679,25 +688,97 @@ pub fn writer(
     if changes.is_empty() {
         return Ok(BTreeMap::new());
     }
-    if staged.keys().any(|path| path.starts_with(DIR_PATH)) {
-        return Err(Error::Unsupported {
-            what: DIR_PATH.to_owned(),
-            reason: "the several-contact binding form is read but not written by this writer"
-                .to_owned(),
-        });
-    }
     let single = staged.get(ONE_PATH).filter(|one| {
         serde_json::from_slice::<serde_json::Value>(&one.bytes)
             .ok()
             .and_then(|value| value.get("schema").cloned())
             == Some(serde_json::Value::from(SCHEMA))
     });
-    let mut set = match single {
-        Some(one) => Bindings::read_one(&one.bytes)?,
-        None => Bindings::new(),
-    };
+    let mut files: Vec<(&str, &[u8])> = Vec::new();
+    if let Some(one) = single {
+        files.push((ONE_PATH, one.bytes.as_slice()));
+    }
+    files.extend(
+        staged
+            .iter()
+            .filter(|(path, _)| path.starts_with(DIR_PATH))
+            .map(|(path, one)| (path.as_str(), one.bytes.as_slice())),
+    );
+    // Every record, and the file each one lives in.
+    let mut set = Bindings::new();
+    let mut held: BTreeMap<(String, String), String> = BTreeMap::new();
+    for (path, bytes) in files {
+        let binding = Binding::read(bytes)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+        held.insert(binding.key(), path.to_owned());
+        set.insert(binding)
+            .map_err(|e| Error::Package(format!("{path}: {}", describe(&e))))?;
+    }
+    let mut touched: BTreeSet<(String, String)> = BTreeSet::new();
     for change in changes {
         set.apply(change)?;
+        match change {
+            Change::Define { occurrence, port } => {
+                let path = if held.is_empty() {
+                    ONE_PATH.to_owned()
+                } else {
+                    record_path(occurrence, port, |path| {
+                        staged.contains_key(path) || held.values().any(|p| p == path)
+                    })
+                };
+                let key = (occurrence.clone(), port.clone());
+                held.insert(key.clone(), path);
+                touched.insert(key);
+            }
+            Change::Rename {
+                occurrence,
+                from,
+                to,
+            } => {
+                let old = (occurrence.clone(), from.clone());
+                let new = (occurrence.clone(), to.clone());
+                if let Some(path) = held.remove(&old) {
+                    held.insert(new.clone(), path);
+                }
+                touched.remove(&old);
+                touched.insert(new);
+            }
+            Change::Bind { occurrence, port, .. } | Change::Unbind { occurrence, port, .. } => {
+                touched.insert((occurrence.clone(), port.clone()));
+            }
+        }
     }
-    Ok(BTreeMap::from([(ONE_PATH.to_owned(), set.write_one()?)]))
+    let mut out = BTreeMap::new();
+    for key in touched {
+        if let (Some(record), Some(path)) = (set.get(&key.0, &key.1), held.get(&key)) {
+            out.insert(path.clone(), record.write());
+        }
+    }
+    Ok(out)
+}
+
+/// The file a new record gets under `assembly/bindings/`: `<occurrence>.<port>.json`, with every
+/// character outside ASCII letters, digits, `-` and `_` replaced by `_`, so no name can leave the
+/// directory. When `taken` says that name is used, `-2`, `-3` and so on are appended to it.
+pub fn record_path(occurrence: &str, port: &str, taken: impl Fn(&str) -> bool) -> String {
+    fn plain(text: &str) -> String {
+        text.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect()
+    }
+    let stem = format!("{DIR_PATH}{}.{}", plain(occurrence), plain(port));
+    let first = format!("{stem}.json");
+    if !taken(&first) {
+        return first;
+    }
+    (2_u32..)
+        .map(|n| format!("{stem}-{n}.json"))
+        .find(|path| !taken(path))
+        .unwrap_or(first)
 }

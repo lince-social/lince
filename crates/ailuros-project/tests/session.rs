@@ -1714,6 +1714,149 @@ fn a_same_identity_archive_with_other_content_is_a_conflict() {
     );
 }
 
+/// 01-project.lingua: "Opening a different archive with the same project and revision IDs but
+/// different content must surface a conflict." Also for a revision saved earlier in this home,
+/// not only the one last exported.
+#[test]
+fn an_earlier_saved_revision_with_other_content_is_a_conflict() {
+    use lince_ailuros_package::read::Package;
+    use lince_ailuros_package::write::{Snapshot, write_snapshot};
+
+    let scratch = tempdir().expect("a scratch directory");
+    let first_path = scratch.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    let first = match session
+        .save_revision(&first_path, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+
+    // Another program rewrites the first revision's bytes under the same labels.
+    let mut archive = Archive::open_path(&first_path).expect("our archive opens");
+    let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+    let mut theirs = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
+    drop(archive);
+    theirs
+        .members
+        .get_mut(
+            &lince_ailuros_package::PackagePath::new("electronics/sym-lib-table").expect("a path"),
+        )
+        .expect("the table is a member")
+        .bytes
+        .extend_from_slice(b"# added elsewhere\n");
+    let forged = scratch.path().join("Head-elsewhere.ailuros");
+    write_snapshot(&theirs, &forged, &Expectation::absent(), Limits::DEFAULT)
+        .expect("the other archive is written");
+
+    // This home moves on to a second revision, so the first is no longer the exported one.
+    session
+        .stage_source(
+            "electronics/Local.kicad_sym",
+            SYMBOLS.to_vec(),
+            Role::Source,
+        )
+        .expect("a local edit stages");
+    let second_path = scratch.path().join("Head-2.ailuros");
+    let second = match session
+        .save_revision(&second_path, Expectation::absent())
+        .expect("the second save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+    assert_ne!(first, second);
+    assert_eq!(session.exported(), Some(&second));
+
+    // Our own first revision is no conflict; the rewritten one is, naming the differing file.
+    let mut ours = Archive::open_path(&first_path).expect("our first archive opens");
+    let listed = Session::inspect(&mut ours, Limits::DEFAULT).expect("it inspects");
+    assert_eq!(listed.revision, first);
+    assert_eq!(session.conflict_with(&listed), None, "our own bytes are no conflict");
+    let mut elsewhere = Archive::open_path(&forged).expect("the other archive opens");
+    let listed = Session::inspect(&mut elsewhere, Limits::DEFAULT).expect("it inspects");
+    assert_eq!(listed.revision, first, "the same labels");
+    match session.conflict_with(&listed) {
+        Some(Conflict::Destination {
+            revision, digest, ..
+        }) => {
+            assert_eq!(revision, first);
+            assert!(digest.contains("electronics/sym-lib-table"), "{digest}");
+        }
+        other => panic!("expected a conflict, got {other:?}"),
+    }
+}
+
+/// 01-project.lingua: "Preserve older projects and report unavailable capabilities when opening
+/// them." A sheet from a KiCad generation before the supported one is inspected with its editing
+/// reported unavailable and the reason, opens, and travels byte for byte through another save.
+#[test]
+fn an_older_sheet_opens_preserved_and_its_editing_is_reported_unavailable() {
+    use lince_ailuros_package::read::Package;
+    use lince_ailuros_package::write::{Snapshot, write_snapshot};
+
+    let scratch = tempdir().expect("a scratch directory");
+    let path = scratch.path().join("Head.ailuros");
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    session
+        .save_revision(&path, Expectation::absent())
+        .expect("the save runs");
+
+    // The same project with its sheet declaring a KiCad 5 file version.
+    let mut archive = Archive::open_path(&path).expect("our archive opens");
+    let package = Package::validate(&mut archive, Limits::DEFAULT).expect("it validates");
+    let mut older = Snapshot::from_package(&package, &mut archive).expect("it reads whole");
+    drop(archive);
+    let sheet_path = older
+        .members
+        .keys()
+        .find(|member| member.as_str().ends_with(".kicad_sch"))
+        .cloned()
+        .expect("the sheet is a member");
+    let member = older.members.get_mut(&sheet_path).expect("the sheet");
+    let text = String::from_utf8(member.bytes.clone()).expect("UTF-8");
+    let at = text.find("(version ").expect("a declared version") + "(version ".len();
+    let end = at + text[at..].find(')').expect("a closed version");
+    member.bytes = format!("{}20171130{}", &text[..at], &text[end..]).into_bytes();
+    let original = member.bytes.clone();
+    let sheet = sheet_path.as_str().to_owned();
+    let older_path = scratch.path().join("Head-older.ailuros");
+    write_snapshot(&older, &older_path, &Expectation::absent(), Limits::DEFAULT)
+        .expect("the older archive is written");
+
+    // Inspected: editing that sheet is reported unavailable, with the reason.
+    let mut archive = Archive::open_path(&older_path).expect("it opens");
+    let listed = Session::inspect(&mut archive, Limits::DEFAULT).expect("it inspects");
+    assert!(
+        listed
+            .unavailable
+            .iter()
+            .any(|why| why.contains(&sheet) && why.contains("predates")),
+        "{:?}",
+        listed.unavailable
+    );
+
+    // Opened: kept byte for byte, and the only member this build reads without editing.
+    let mut archive = Archive::open_path(&older_path).expect("it opens");
+    let (mut opened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    assert_eq!(opened.bytes_of(&sheet), Some(original.as_slice()));
+    let read_only = opened.read_only_members();
+    assert!(
+        matches!(read_only.as_slice(), [(path, why)] if *path == sheet && why.contains("predates")),
+        "{read_only:?}"
+    );
+
+    // Saved by this build: the older sheet travels unchanged.
+    let again = scratch.path().join("Head-again.ailuros");
+    opened
+        .save_revision(&again, Expectation::absent())
+        .expect("it saves");
+    let mut archive = Archive::open_path(&again).expect("it opens");
+    let (reopened, _) = Session::open(&mut archive, Limits::DEFAULT).expect("it reopens");
+    assert_eq!(reopened.bytes_of(&sheet), Some(original.as_slice()));
+}
+
 /// One container version admits a protoboard alone, a board alone and both, and a design an
 /// earlier writer saved survives being opened and saved by this one: the same member bytes, the
 /// same project and the same revision.
@@ -1864,6 +2007,99 @@ fn an_unpacked_revision_is_edited_saved_and_reopened_offline() {
         reopened.bytes_of("materials/copper.json"),
         Some(json("ailuros.materials/1", "properties").as_slice()),
         "the edit travelled"
+    );
+}
+
+/// 01-project.lingua line 36: the chosen revision is unpacked into a working directory at the
+/// same paths, opened and edited there, packed atomically as a new revision, and written back into
+/// the same directory, which stays editable: it reopens at the new revision, and a file no
+/// manifest names is untouched. A member changed outside Lince is refused by name, not overwritten.
+#[test]
+fn a_chosen_revision_unpacks_into_a_workspace_that_stays_editable() {
+    use lince_ailuros_package::read::Directory;
+
+    let scratch = tempdir().expect("a scratch directory");
+    let workspace = scratch.path().join("study");
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).expect("the study");
+    let (study, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let chosen = opened.base.clone().expect("a saved revision");
+    study
+        .unpack_revision(&chosen, &workspace, Expectation::absent())
+        .expect("the chosen revision unpacks");
+    for (path, bytes) in members_of(std::path::Path::new(STUDY_ARCHIVE)) {
+        assert_eq!(
+            std::fs::read(workspace.join(&path)).expect("unpacked"),
+            bytes,
+            "{path} is at its logical path"
+        );
+    }
+    // A file a tool keeps beside the project, which no manifest names.
+    let local = workspace.join("electronics/divider.kicad_prl");
+    std::fs::write(&local, b"{ \"board\": {} }\n").expect("a local file");
+
+    // Opened and edited in the workspace, packed as a new revision.
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut session, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
+    assert_eq!(reopened.base.as_ref(), Some(&chosen));
+    let copper = json("ailuros.materials/1", "properties");
+    session
+        .stage_source("materials/copper.json", copper.clone(), Role::Source)
+        .expect("an edit stages");
+    let packed = scratch.path().join("Study.ailuros");
+    let revision = match session
+        .save_revision(&packed, Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+
+    // Written back: the workspace names the new revision, holds the edit, keeps the local file.
+    let project = session.project().0.clone();
+    session
+        .unpack_revision(&revision, &workspace, Expectation::at(&project, &chosen.0))
+        .expect("the new revision is written into the workspace");
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("written"),
+        copper
+    );
+    assert_eq!(
+        std::fs::read(&local).expect("kept"),
+        b"{ \"board\": {} }\n".to_vec()
+    );
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut again, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
+    assert_eq!(reopened.base.as_ref(), Some(&revision), "it stays editable at the new revision");
+
+    // A member edited outside Lince is refused by name, and nothing is written.
+    let sheet = workspace.join("electronics/divider.kicad_sch");
+    let mut outside = std::fs::read(&sheet).expect("the sheet");
+    outside.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &outside).expect("an external edit");
+    again
+        .stage_source(
+            "materials/copper.json",
+            json("ailuros.materials/1", "conductivity"),
+            Role::Source,
+        )
+        .expect("another edit stages");
+    let third = match again
+        .save_revision(&scratch.path().join("Study-3.ailuros"), Expectation::absent())
+        .expect("the save runs")
+    {
+        SaveOutcome::Saved { revision, .. } => revision,
+        other => panic!("expected a saved revision, got {other:?}"),
+    };
+    match again.unpack_revision(&third, &workspace, Expectation::at(&project, &revision.0)) {
+        Err(Error::Package(why)) => {
+            assert!(why.contains("electronics/divider.kicad_sch"), "{why}")
+        }
+        other => panic!("an external change is refused, got {other:?}"),
+    }
+    assert_eq!(std::fs::read(&sheet).expect("kept"), outside);
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("unchanged"),
+        copper
     );
 }
 

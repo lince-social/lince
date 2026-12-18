@@ -101,6 +101,32 @@ pub const LOAD_OHMS: f64 = 100_000.;
 /// Instructions one request may take before the bench calls the program stuck.
 pub const BUDGET: u32 = 10_000;
 
+/// What this run is not, as the emulator states it: Laboratory time, converter and peripherals,
+/// and no installation, physical output, board calibration or C3 timing.
+pub const LABELS: [&str; 5] = mcu::LABELS;
+
+/// Whether `elf` may be bound to the bench, decided before it runs: every word is an instruction
+/// of the supported RV32I subset and every register it reaches is one the Laboratory models. Says
+/// the image's instruction words, the instructions it uses and the registers it reaches; refuses
+/// with the instruction or the register's address.
+pub fn bindable(elf: &[u8]) -> Result<String> {
+    let needs = lince_firmware_build::inspect(elf).map_err(|refused| refused.reason())?;
+    if let Some(address) = needs.peripherals.iter().find(|a| !mcu::admitted(**a)) {
+        return Err(lince_firmware_build::Unsupported::Peripheral { address: *address }.reason());
+    }
+    Ok(format!(
+        "{} instruction words · uses {} · registers {}",
+        needs.words,
+        needs.instructions.iter().copied().collect::<Vec<_>>().join(" "),
+        needs
+            .peripherals
+            .iter()
+            .map(|address| format!("{address:#010x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    ))
+}
+
 /// The circuit's own occurrence, apart from any project sheet.
 const OCCURRENCE: u64 = 14;
 const RET: Node = 0;

@@ -552,6 +552,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-assembly.case"),
     ),
     (
+        "ailuros-assembly-nested.case",
+        include_str!("../../cases/ailuros-assembly-nested.case"),
+    ),
+    (
         "ailuros-connector-clearance.case",
         include_str!("../../cases/ailuros-connector-clearance.case"),
     ),
@@ -566,6 +570,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-parts-library-reopen.case",
         include_str!("../../cases/ailuros-parts-library-reopen.case"),
+    ),
+    (
+        "ailuros-unpack-conflict.case",
+        include_str!("../../cases/ailuros-unpack-conflict.case"),
+    ),
+    (
+        "ailuros-kicad-capture.case",
+        include_str!("../../cases/ailuros-kicad-capture.case"),
     ),
     (
         "ailuros-dependencies.case",
@@ -646,6 +658,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-commodity-reopen.case",
         include_str!("../../cases/ailuros-commodity-reopen.case"),
+    ),
+    (
+        "ailuros-commodity-sheet.case",
+        include_str!("../../cases/ailuros-commodity-sheet.case"),
     ),
     (
         "ailuros-custom.case",
@@ -800,6 +816,14 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
             .filter(|h| made_here(&h.join("x")))
             .ok_or("a case's library is placed only in the driver's scratch HOME")?;
         super::parts::samples::place(&home.join(folder), *upstream)?;
+    }
+    if let Some(folder) = &case.kicad {
+        // Only in the run's scratch HOME (set by `spawn`), never the user's.
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("a case's KiCad project is placed only in the driver's scratch HOME")?;
+        super::ailuros_project::kicad::place_sample(&home.join(folder))?;
     }
     if !case.folders.is_empty() {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
@@ -1887,6 +1911,19 @@ mod tests {
             "ailuros_bracket_part",
             "ailuros_sketch",
             "ailuros_solids",
+            "ailuros_assembly",
+            "ailuros_assembly_nested",
+            "ailuros_connector_clearance",
+            "ailuros_connector_clearance_reopen",
+            "ailuros_parts_library",
+            "ailuros_parts_library_reopen",
+            "ailuros_unpack_conflict",
+            "ailuros_kicad_capture",
+            "ailuros_dependencies",
+            "ailuros_unpack",
+            "ailuros_unpack_reopen",
+            "ailuros_draft_crash",
+            "ailuros_draft_recover",
             "ailuros_open_example",
             "ailuros_connectors",
             "ailuros_loaded_probe",
@@ -1909,9 +1946,10 @@ mod tests {
             &[
                 "ailuros_commodity",
                 "ailuros_commodity_reopen",
+                "ailuros_commodity_sheet",
                 "ailuros_custom"
             ],
-            "the journeys last: Commodity in two processes, then Custom"
+            "the journeys last: Commodity in two processes, its sheet start, then Custom"
         );
         // Once each, and the room of lamps is not in it.
         let mut once = names.clone();
@@ -1931,6 +1969,7 @@ mod tests {
         for apart in [
             "ailuros_commodity",
             "ailuros_commodity_reopen",
+            "ailuros_commodity_sheet",
             "ailuros_custom",
             "blink_room",
         ] {

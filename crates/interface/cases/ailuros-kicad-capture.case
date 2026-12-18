@@ -1,0 +1,53 @@
+# Ailuros 01 · capturing an existing KiCad project (`01-project.lingua` line 43). The case's HOME
+# holds a KiCad project in `ailuros-kicad`: the example divider's files, with a per-user
+# `.kicad_prl` and an autosave beside them. Open KiCad project takes a read grant over that folder
+# and the `.kicad_pro` name; the project's files are captured with kind and digest, and both
+# local files are listed as left out, each with its reason.
+case ailuros_kicad_capture
+tags interface ailuros
+timeout 90
+data "ailuros-kicad-capture"
+kicad "ailuros-kicad"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+# Started from an experiment, so the project holds no KiCad project before the capture.
+click field "Project name" in "Ailuros Project"
+type "Captured"
+click button "Add" in "Ailuros Project"
+wait for button "Add experiment" in "Ailuros Project"
+click button "Add experiment" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Captured · unsaved draft"
+wait for label "KiCad capture" in "Ailuros Project" value "no KiCad project captured"
+
+# A name that is not a project file is refused in the session's words, and nothing is staged.
+click field "KiCad project file" in "Ailuros Project"
+type "divider.kicad_sch"
+click button "Open KiCad project" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-kicad"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-kicad"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*divider.kicad_sch is not a KiCad project file name*"
+expect label "KiCad capture" in "Ailuros Project" value "no KiCad project captured"
+
+# The project itself: captured whole, its local state left out by name.
+click field "KiCad project file" in "Ailuros Project"
+key Ctrl+A
+type "divider.kicad_pro"
+click button "Open KiCad project" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-kicad"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-kicad"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Captured divider.kicad_pro from the folder * into electronics/."
+wait for label "KiCad capture" in "Ailuros Project" value "captured *: *electronics/divider.kicad_pro (project, sha256 *)*electronics/divider.kicad_sch (sheet, sha256 *"
+wait for label "KiCad capture" in "Ailuros Project" value "*\nleft out: *divider.kicad_prl: divider.kicad_prl is local KiCad state*\nread only: *"
+wait for label "KiCad capture" in "Ailuros Project" value "*\nleft out: *_autosave-divider.kicad_sch: _autosave-divider.kicad_sch is local KiCad state*\nread only: *"

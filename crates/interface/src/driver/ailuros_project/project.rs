@@ -208,6 +208,8 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     }
     lists(w, section, view);
     saves(w, section, view);
+    // An existing KiCad project, captured whole into electronics/.
+    super::kicad::controls(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));
@@ -1155,7 +1157,12 @@ fn written_text(w: &mut World, view: &Rc<Castle>, shared: &Rc<Shared>, written: 
                         // The destination holds exactly these bytes now, so the session adopts
                         // the revision it prepared for them, and only now.
                         let adopted = shared.session.borrow_mut().adopt_prepared(receipt);
-                        adoption_text(written, adopted)
+                        let said = adoption_text(written, adopted);
+                        // An outside version taken from an unpacked folder is written back now.
+                        match super::unpack::after_save(shared) {
+                            Some(back) => format!("{said} · {back}"),
+                            None => said,
+                        }
                     }
                 }
                 None => "The revision was written and flushed through its grant.".to_owned(),
@@ -1508,6 +1515,8 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
             }
         });
     }
+    // A write refused over files changed outside Lince: both versions, and a choice for each.
+    super::unpack::conflicts(w, section, view);
     let v = view.clone();
     look::status(w, section, "Project history", move |w| {
         let Some(shared) = v.shared(w) else {

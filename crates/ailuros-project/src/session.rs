@@ -71,9 +71,9 @@ use crate::objects::{Discipline, Link, ObjectKey, ObjectRef, Quantity, Resolved,
 use crate::sources::{Registry, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
-pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement};
+pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement, Unplaced};
 pub use consumers::{Evidence, Inspection, Local, Reads, Started};
-pub use drafts::{Head, PendingSave, Recovered};
+pub use drafts::{Alternatives, Head, PendingSave, Recovered};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use implementations::Implementation;

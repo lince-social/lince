@@ -290,6 +290,10 @@ pub enum Step {
     /// program saving there while the case has it open would: a concurrent external edit. A fault
     /// injected outside the edit path: the program is told nothing, and the change stays.
     Alter(String),
+    /// `rewrite "file" replace "old" with "new"`: the first `old` in a file of the run's scratch
+    /// HOME becomes `new`, as another program editing it (KiCad saving a sheet in an unpacked
+    /// folder): an outside edit that keeps the file readable.
+    Rewrite(String, String, String),
     /// `detach "place"`: one place of the run's scratch HOME is moved out of reach, as a storage
     /// device unplugged would take it. A fault injected outside the edit path: the program is told
     /// nothing, and the place comes back where it was when the case ends.
@@ -435,6 +439,9 @@ pub struct Case {
     /// `library "<folder>" [upstream]`: the Lince parts sample placed in that folder of the run's
     /// scratch HOME before the program starts; with `upstream`, as its next release.
     pub library: Option<(String, bool)>,
+    /// `kicad "<folder>"`: a KiCad project placed in that folder of the run's scratch HOME before
+    /// the program starts (the example divider's, with a `.kicad_prl` and an autosave beside it).
+    pub kicad: Option<String>,
     /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
     /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
     pub after: Vec<String>,
@@ -719,6 +726,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         clock: Clock::Real,
         grants: Vec::new(),
         library: None,
+        kicad: None,
         after: Vec::new(),
         recipient: false,
         providers: Vec::new(),
@@ -877,6 +885,19 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "recipient" => {
                 head(&case).map_err(at)?;
                 case.recipient = true;
+                None
+            }
+            "kicad" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the KiCad project's folder, relative to HOME").map_err(at)?;
+                if !inside_home(&folder) {
+                    return Err(at(
+                        "a KiCad folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.kicad.replace(folder).is_some() {
+                    return Err(at("a case places one KiCad project".into()));
+                }
                 None
             }
             "library" => {
@@ -1067,6 +1088,23 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     ));
                 }
                 Some(Step::Alter(file))
+            }
+            "rewrite" => {
+                let file = r.text("the file, relative to HOME").map_err(at)?;
+                if !inside_home(&file) {
+                    return Err(at(
+                        "rewrite names a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if !r.word("replace") {
+                    return Err(at("rewrite \"file\" needs replace \"old\" with \"new\"".into()));
+                }
+                let old = r.text("the text to replace").map_err(at)?;
+                if !r.word("with") {
+                    return Err(at("rewrite … replace \"old\" needs with \"new\"".into()));
+                }
+                let new = r.text("the text it becomes").map_err(at)?;
+                Some(Step::Rewrite(file, old, new))
             }
             "archive" => {
                 let file = r.text("the archive, relative to HOME").map_err(at)?;

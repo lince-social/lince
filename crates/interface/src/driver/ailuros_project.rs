@@ -75,6 +75,7 @@ mod inspector;
 mod inventory;
 mod jobs;
 pub(crate) mod karma;
+pub(crate) mod kicad;
 mod lamps;
 mod library;
 mod members;
@@ -628,6 +629,9 @@ pub(crate) enum Ask {
     UnpackFolder,
     /// A read grant over a folder a project was unpacked into, opened as that project.
     OpenFolder,
+    /// A read grant over a KiCad project's folder, captured into `electronics/`
+    /// ([`Shared::capturing`] names its `.kicad_pro`).
+    KicadFolder,
     /// A read grant over the local installation of an external tool (the Tools view): the program
     /// is named by that grant, never by a typed path.
     Installation(&'static str),
@@ -682,6 +686,12 @@ pub(crate) struct Shared {
     pub(crate) unavailable: RefCell<Vec<String>>,
     /// The revision `Unpack revision to folder…` asked a folder grant for, until it arrives.
     pub(crate) unpacking: RefCell<Option<lince_ailuros_project::RevisionId>>,
+    /// The `.kicad_pro` `Open KiCad project` asked a folder grant for, until it arrives.
+    pub(crate) capturing: RefCell<Option<String>>,
+    /// What the last KiCad capture took, left out and can only read, as `KiCad capture` shows it.
+    pub(crate) captured: RefCell<Option<String>>,
+    /// The files a refused unpack found changed outside Lince, until each is chosen.
+    pub(crate) conflicts: RefCell<Option<unpack::Conflicts>>,
 }
 
 impl Shared {
@@ -1088,6 +1098,7 @@ fn asked(ask: Ask) -> (FileMode, FileScope) {
         Ask::PartsLibrary => (FileMode::Read, FileScope::Folder),
         Ask::UnpackFolder => (FileMode::ReadWrite, FileScope::Folder),
         Ask::OpenFolder => (FileMode::Read, FileScope::Folder),
+        Ask::KicadFolder => (FileMode::Read, FileScope::Folder),
     }
 }
 
@@ -1105,6 +1116,7 @@ fn granted(w: &mut World, item: ItemId, ask: Ask, source: &str, name: &str) {
         Ask::PartsLibrary => library::folder_granted(w, &view, source, name),
         Ask::UnpackFolder => unpack::unpack_granted(w, &view, source, name),
         Ask::OpenFolder => unpack::open_granted(w, &view, source, name),
+        Ask::KicadFolder => kicad::granted(w, &view, source, name),
         Ask::Reconcile => {
             let Some(shared) = view.shared(w) else {
                 return view.say(w, "Open or start a project before reconciling a save.");
@@ -1542,6 +1554,9 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         unreconciled: RefCell::default(),
         unavailable: RefCell::default(),
         unpacking: RefCell::default(),
+        capturing: RefCell::default(),
+        captured: RefCell::default(),
+        conflicts: RefCell::default(),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
     // A member tab the IDE restored before this project opened reads its text now.
@@ -3172,6 +3187,7 @@ mod tests {
         // folder that is only read.
         assert_eq!(asked(Ask::UnpackFolder), (FileMode::ReadWrite, FileScope::Folder));
         assert_eq!(asked(Ask::OpenFolder), (FileMode::Read, FileScope::Folder));
+        assert_eq!(asked(Ask::KicadFolder), (FileMode::Read, FileScope::Folder));
         // A parts library is a folder that is read; a firmware export a folder that is written.
         assert_eq!(asked(Ask::PartsLibrary), (FileMode::Read, FileScope::Folder));
         assert_eq!(asked(Ask::ExportFolder), (FileMode::ReadWrite, FileScope::Folder));

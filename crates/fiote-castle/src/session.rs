@@ -253,6 +253,7 @@ impl Lacks {
                 },
             );
         };
+        // One step at a time: a provider first; its page (model, On) once one is connected.
         if self.provider {
             let q = p.clone();
             add(
@@ -260,6 +261,7 @@ impl Lacks {
                 "Connect a provider",
                 Rc::new(move |w: &mut World| settings::connect(&q, w)),
             );
+            return;
         }
         let (q, record) = (p.clone(), id.to_owned());
         let page: Rc<dyn Fn(&mut World)> =

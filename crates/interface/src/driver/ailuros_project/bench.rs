@@ -547,6 +547,26 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    // Reopen (Package, `detail_reopen`): the room saved mid-run in the project, nothing started
+    // on opening; Resume brings each copy back at its phase, or Reset starts them again.
+    for label in ["Save room", "Resume room", "Resume without solver", "Reset room"] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let said = match label {
+                "Save room" => super::lamps::save_room(w, &shared),
+                "Resume room" => super::lamps::resume_room(w, &shared, true),
+                "Resume without solver" => super::lamps::resume_room(w, &shared, false),
+                _ => super::lamps::reset_room(w, &shared),
+            };
+            match said {
+                Ok(said) => v.say(w, said),
+                Err(why) => v.say(w, format!("{label} refused: {why}")),
+            }
+        });
+    }
     // Change the design (Blink): one copy forks its timing part — R1 typed in Commodity, or
     // obtained in Custom from a strip's material — while every other copy keeps its revision and
     // schedule; its estimate is rechecked, and its two alternatives compared, before acceptance.
@@ -732,6 +752,24 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let _ = w.get(shared.turn);
             let _ = w.get(shared.work.edges);
             super::lamps::phase_text(&shared)
+        });
+    }
+    {
+        // Package: the room checkpoint the project holds, and whether the room runs.
+        let v = view.clone();
+        super::value(w, section, "Room checkpoint", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            let running = shared.work.lamps.borrow().len();
+            let saved = match super::lamps::saved_room(&shared) {
+                None => "no room saved".to_owned(),
+                Some(Ok(c)) => c.text(),
+                Some(Err(why)) => format!("{why}; Reset room starts it again"),
+            };
+            Arc::from(format!("{saved} · {running} copy(ies) running now").as_str())
         });
     }
     {

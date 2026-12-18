@@ -59,7 +59,7 @@ const SOURCE: u32 = 1;
 const TIMER: u16 = 0;
 
 /// The lamp's circuit values.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Circuit {
     pub(crate) r1_ohms: f64,
     pub(crate) c1_farads: f64,
@@ -220,7 +220,7 @@ struct Lamp {
 
 /// A copy's own timing part (Blink, "Change the design"): R1 typed in Commodity or resolved from
 /// a strip's material in Custom. Every other copy keeps the room's definition and schedule.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Fork {
     pub(crate) circuit: Circuit,
     /// Its timed half-period, the circuit's `τ ln 2` to the millisecond.
@@ -232,12 +232,15 @@ pub(crate) struct Fork {
     pub(crate) revision: String,
     /// For a strip: the temperatures its property was accepted for, and the one it runs at, °C.
     pub(crate) range_c: Option<((f64, f64), f64)>,
+    /// For a strip: its length, width and thickness, m, and its temperature, °C — what a reopened
+    /// room resolves it from again.
+    pub(crate) strip: Option<[f64; 4]>,
 }
 
 /// One comparison of a copy's two alternatives under the same stimulus (Behavior, "Compare the
 /// alternatives with the same stimuli"): from the same start, the solver's located edges against
 /// the timer's.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Comparison {
     /// The circuit and revision it covers ([`Lamps::inputs`]).
     pub(crate) inputs: String,
@@ -313,6 +316,9 @@ pub(crate) struct Lamps {
     accounting: Accounting,
     /// Timer events still due at the last advance's instant ([`Lamps::advance_bounded`]).
     backlog: usize,
+    /// Whether this installation can solve a circuit in detail. A room restored without one
+    /// runs every copy on its timed light and refuses internal readings.
+    solver: bool,
     /// Each timer event delivered, `(instant, lamp)`, in order: what a bounded run must repeat.
     #[cfg(test)]
     delivered: Vec<(u64, u32)>,
@@ -333,7 +339,307 @@ pub(crate) struct Reached {
 /// taken in turns, the interface between them.
 pub(crate) const BATCH: usize = 64;
 
+/// Where the room's checkpoint is kept in the project (Package, `detail_reopen`).
+pub(crate) const ROOM_PATH: &str = "experiments/room.json";
+const ROOM_SCHEMA: &str = "ailuros.room/1";
+
+/// The room saved mid-run: the simulated instant, and per copy its stable placement, its model
+/// and phase, its pending deadline as time left, its inputs and its comparison. Nothing in it
+/// names a screen, a library path on one machine or a running worker, and no live authority
+/// travels: reopening starts nothing until `Resume room`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RoomCheckpoint {
+    pub(crate) schema: String,
+    /// The room's simulated instant when it was saved, ns of its own clock.
+    pub(crate) at_ns: u64,
+    /// The inputs of the room's shared definition ([`Lamps::inputs`] of a copy with no fork).
+    pub(crate) room_inputs: String,
+    /// Whether the room was pinned to the timed light.
+    pub(crate) timed: bool,
+    /// The shared definition, as its stable reference text.
+    pub(crate) definition: Option<String>,
+    pub(crate) copies: Vec<CopyState>,
+}
+
+/// One copy as a checkpoint keeps it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CopyState {
+    /// Its placement, as its stable reference text (`ObjectRef::to_text`).
+    pub(crate) placement: String,
+    pub(crate) model: SavedModel,
+    pub(crate) on: bool,
+    pub(crate) edges: u32,
+    /// How long it had run when saved, ns.
+    pub(crate) ran_ns: u64,
+    pub(crate) frozen: Option<bool>,
+    pub(crate) fork: Option<Fork>,
+    pub(crate) comparison: Option<Comparison>,
+    /// What its timing rested on when saved ([`Lamps::inputs`]).
+    pub(crate) inputs: String,
+    /// The revision its estimate waits to be rechecked against, if it does.
+    pub(crate) awaiting: Option<String>,
+    /// Its private transition count and whether it holds an override of its own.
+    pub(crate) transitions: u32,
+    pub(crate) overridden: bool,
+}
+
+/// A copy's model and phase when saved.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "model", rename_all = "snake_case")]
+pub(crate) enum SavedModel {
+    /// Solved in detail: the capacitor's voltage and the trigger's output.
+    Detailed { sense_v: f64, high: bool },
+    /// The timed light: the time left to its pending edge.
+    Timed { remaining_ns: u64 },
+    Unpowered,
+    Stopped,
+}
+
+impl RoomCheckpoint {
+    pub(crate) fn read(bytes: &[u8]) -> Result<RoomCheckpoint, String> {
+        let checkpoint: RoomCheckpoint = serde_json::from_slice(bytes)
+            .map_err(|e| format!("{ROOM_PATH} does not read: {e}"))?;
+        if checkpoint.schema != ROOM_SCHEMA {
+            return Err(format!(
+                "{ROOM_PATH} is {}, not {ROOM_SCHEMA}",
+                checkpoint.schema
+            ));
+        }
+        Ok(checkpoint)
+    }
+
+    pub(crate) fn write(&self) -> Vec<u8> {
+        let mut bytes = serde_json::to_vec_pretty(self).expect("a checkpoint serializes");
+        bytes.push(b'\n');
+        bytes
+    }
+
+    /// What it holds, as a reader reads it.
+    pub(crate) fn text(&self) -> String {
+        let count = |want: fn(&SavedModel) -> bool| self.copies.iter().filter(|c| want(&c.model)).count();
+        format!(
+            "saved at {:.3} s of the room's clock · {} copy(ies): {} detailed, {} timed, {} \
+             unpowered, {} stopped · nothing runs until Resume room",
+            self.at_ns as f64 / 1e9,
+            self.copies.len(),
+            count(|m| matches!(m, SavedModel::Detailed { .. })),
+            count(|m| matches!(m, SavedModel::Timed { .. })),
+            count(|m| matches!(m, SavedModel::Unpowered)),
+            count(|m| matches!(m, SavedModel::Stopped)),
+        )
+    }
+}
+
 impl Lamps {
+    /// The room at `at`, as a checkpoint: every copy advanced to that instant first. `placements`
+    /// and `state` are the room's, in the lamps' order.
+    pub(crate) fn checkpoint(
+        &mut self,
+        at: u64,
+        definition: Option<String>,
+        timed: bool,
+        placements: &[(String, u32, bool)],
+    ) -> Result<RoomCheckpoint, String> {
+        self.advance(at)?;
+        if placements.len() != self.lamps.len() {
+            return Err(format!(
+                "the room has {} placement(s) and {} lamp(s): nothing to save consistently",
+                placements.len(),
+                self.lamps.len()
+            ));
+        }
+        let mut copies = Vec::with_capacity(self.lamps.len());
+        for (index, (placement, transitions, overridden)) in placements.iter().enumerate() {
+            let lamp = &self.lamps[index];
+            let model = match &lamp.behavior {
+                Behavior::Detailed { group, trigger, .. } => SavedModel::Detailed {
+                    sense_v: group
+                        .volts(SENSE)
+                        .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?,
+                    high: trigger.output() == Some(Level::High),
+                },
+                Behavior::Timed { due_ns, .. } => SavedModel::Timed {
+                    remaining_ns: due_ns.saturating_sub(at),
+                },
+                Behavior::Unpowered => SavedModel::Unpowered,
+                Behavior::Stopped => SavedModel::Stopped,
+            };
+            copies.push(CopyState {
+                placement: placement.clone(),
+                model,
+                on: lamp.on,
+                edges: lamp.edges,
+                ran_ns: at.saturating_sub(lamp.started_ns),
+                frozen: lamp.frozen,
+                fork: lamp.fork.clone(),
+                comparison: lamp.comparison.clone(),
+                inputs: self.inputs(index),
+                awaiting: self
+                    .accounting
+                    .awaiting(&Self::object(index))
+                    .map(|r| r.0.clone()),
+                transitions: *transitions,
+                overridden: *overridden,
+            });
+        }
+        Ok(RoomCheckpoint {
+            schema: ROOM_SCHEMA.to_owned(),
+            at_ns: at,
+            room_inputs: self.inputs_of_room(),
+            timed,
+            definition,
+            copies,
+        })
+    }
+
+    /// Whether this room can solve a copy in detail.
+    pub(crate) fn solver(&self) -> bool {
+        self.solver
+    }
+
+    /// A circuit or an internal reading asked of a room with no detailed solver.
+    fn refuse_without_solver(&self) -> Result<(), String> {
+        if self.solver {
+            return Ok(());
+        }
+        Err("this room was resumed without a detailed solver: internal readings are \
+             unavailable; the timed light, inspection and the saved comparison remain"
+            .to_owned())
+    }
+
+    /// The inputs of the room's own definition.
+    fn inputs_of_room(&self) -> String {
+        let c = self.circuit;
+        format!(
+            "R1 {} Ω, C1 {} µF, R2 {} Ω from the room's definition",
+            c.r1_ohms,
+            c.c1_farads * 1e6,
+            c.r2_ohms
+        )
+    }
+
+    /// The room `checkpoint` saved, resumed at `t0` of this run's clock: the simulated instant
+    /// carries on from where it was saved, whatever wall time passed. Each copy comes back with
+    /// its model, phase, pending deadline as time left, inputs and comparison; its next edge
+    /// falls due once. `resolve` re-resolves a strip's fork from the project's materials now: a
+    /// checkpoint whose inputs no longer match is refused whole, never half restored.
+    ///
+    /// Without a `solver` a copy saved in detail comes back on its timed light, its phase carried
+    /// from its capacitor; inspection and the timed run stay available, and a request for an
+    /// internal reading is denied.
+    pub(crate) fn restore(
+        circuit: Circuit,
+        checkpoint: &RoomCheckpoint,
+        t0: u64,
+        solver: bool,
+        resolve: &dyn Fn(&Fork) -> Result<Fork, String>,
+    ) -> Result<Lamps, String> {
+        let mut lamps = Lamps::new(circuit);
+        lamps.solver = solver;
+        if checkpoint.room_inputs != lamps.inputs_of_room() {
+            return Err(format!(
+                "the checkpoint covers {}, and the room's definition is now {}: reset the room",
+                checkpoint.room_inputs,
+                lamps.inputs_of_room()
+            ));
+        }
+        lamps.at_ns = t0;
+        for (index, copy) in checkpoint.copies.iter().enumerate() {
+            let fork = match &copy.fork {
+                Some(fork) if fork.strip.is_some() => {
+                    let now = resolve(fork).map_err(|why| {
+                        format!("copy {}'s checkpoint cannot be restored: {why}", index + 1)
+                    })?;
+                    if (now.circuit.r1_ohms - fork.circuit.r1_ohms).abs()
+                        > fork.circuit.r1_ohms * 1e-9
+                    {
+                        return Err(format!(
+                            "copy {}'s checkpoint covers R1 {} Ω from {}; the project's material \
+                             now gives {} Ω: the old checkpoint is rejected, reset the room",
+                            index + 1,
+                            fork.circuit.r1_ohms,
+                            fork.revision,
+                            now.circuit.r1_ohms
+                        ));
+                    }
+                    Some(fork.clone())
+                }
+                other => other.clone(),
+            };
+            let c = fork.as_ref().map_or(circuit, |f| f.circuit);
+            let behavior = match &copy.model {
+                SavedModel::Detailed { .. } if !solver => Behavior::Stopped,
+                SavedModel::Detailed { sense_v, high } => {
+                    let (group, trigger) = c.group(*sense_v, *high, 13 + index as u64)?;
+                    lamps.accounting.add_electrical(&Self::object(index));
+                    Behavior::Detailed {
+                        group: Box::new(group),
+                        trigger: Box::new(trigger),
+                        origin_ns: t0,
+                    }
+                }
+                // Armed below, once the lamp holds its index.
+                SavedModel::Timed { .. } => Behavior::Stopped,
+                SavedModel::Unpowered => Behavior::Unpowered,
+                SavedModel::Stopped => Behavior::Stopped,
+            };
+            lamps.lamps.push(Lamp {
+                behavior,
+                on: copy.on,
+                edges: copy.edges,
+                started_ns: t0.saturating_sub(copy.ran_ns),
+                generations: 0,
+                frozen: copy.frozen,
+                trace: Vec::new(),
+                replay: None,
+                intervals: Vec::new(),
+                samples: Vec::new(),
+                fork,
+                comparison: copy.comparison.clone(),
+            });
+            if lamps.inputs(index) != copy.inputs {
+                return Err(format!(
+                    "copy {}'s checkpoint covers {}, not {}: reset the room",
+                    index + 1,
+                    copy.inputs,
+                    lamps.inputs(index)
+                ));
+            }
+            let model = match &copy.model {
+                SavedModel::Detailed { sense_v, high } if !solver => {
+                    let remaining = c.remaining_ns(*sense_v, *high);
+                    lamps.arm(index, t0.saturating_add(remaining.round() as u64));
+                    Model::Timed
+                }
+                SavedModel::Detailed { .. } => Model::Detailed,
+                SavedModel::Timed { remaining_ns } => {
+                    lamps.arm(index, t0.saturating_add(*remaining_ns));
+                    Model::Timed
+                }
+                SavedModel::Unpowered => Model::Unpowered,
+                SavedModel::Stopped => Model::Stopped,
+            };
+            lamps.mark(index, t0, model);
+            if let Some(revision) = &copy.awaiting {
+                lamps.accounting.expire(
+                    &Self::object(index),
+                    &lince_ailuros_project::RevisionId(revision.clone()),
+                    format!(
+                        "copy {}'s estimate was waiting for its recheck against {revision} when \
+                         the room was saved",
+                        index + 1
+                    ),
+                );
+            }
+            if matches!(lamps.lamps[index].behavior, Behavior::Timed { .. }) {
+                lamps.interval_takes_over(index)?;
+            }
+        }
+        Ok(lamps)
+    }
+
     pub(crate) fn new(circuit: Circuit) -> Lamps {
         Lamps {
             circuit,
@@ -345,6 +651,7 @@ impl Lamps {
             at_ns: 0,
             accounting: Accounting::new(),
             backlog: 0,
+            solver: true,
             #[cfg(test)]
             delivered: Vec::new(),
         }
@@ -661,6 +968,7 @@ impl Lamps {
 
     /// A new lamp in detail at `now`: Q high and the capacitor at 5/3 V, so it begins on.
     pub(crate) fn add(&mut self, now: u64) -> Result<usize, String> {
+        self.refuse_without_solver()?;
         let index = self.lamps.len();
         let (group, trigger) = self.circuit.group(LOWER, true, 13 + index as u64)?;
         self.accounting.add_electrical(&Self::object(index));
@@ -1150,6 +1458,7 @@ impl Lamps {
     /// spent in the current half-cycle and the timer's pending edge is retired. Returns the
     /// rebuilt voltage. A lamp already in detail is left as it is.
     pub(crate) fn detail(&mut self, index: usize, now: u64) -> Result<f64, String> {
+        self.refuse_without_solver()?;
         self.advance(now)?;
         let (due, generation, on) = match self.lamps.get(index) {
             Some(Lamp {
@@ -1782,6 +2091,7 @@ pub(crate) fn typed_fork(text: &str, base: Circuit) -> Result<Fork, String> {
         source: format!("R1 typed as {ohms} Ω"),
         revision: format!("typed R1 {ohms} Ω"),
         range_c: None,
+        strip: None,
     })
 }
 
@@ -1896,6 +2206,7 @@ pub(crate) fn strip_fork(
         ),
         revision: assigned.identity(),
         range_c: Some(((low - 273.15, high - 273.15), celsius)),
+        strip: Some([length_m, width_m, thickness_m, celsius]),
     })
 }
 
@@ -1940,6 +2251,169 @@ pub(crate) fn design(
     };
     run(w, shared);
     said
+}
+
+/// The room's placements in the lamps' order, each with its private transition count and
+/// override, as a checkpoint keeps them.
+fn placements_of(room: &super::Room) -> Vec<(String, u32, bool)> {
+    room.placements
+        .iter()
+        .map(|placement| {
+            let (transitions, overridden) = match &placement.key {
+                lince_ailuros_project::objects::ObjectKey::Placement(slot) => room
+                    .state
+                    .get(&slot.to_string())
+                    .copied()
+                    .unwrap_or((0, false)),
+                _ => (0, false),
+            };
+            (placement.to_text(), transitions, overridden)
+        })
+        .collect()
+}
+
+/// `Save room`: the room at the lamps' instant now, staged as [`ROOM_PATH`] in one guarded edit
+/// (Undo takes it back); `Save` writes it with the project.
+pub(crate) fn save_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, String> {
+    run(w, shared);
+    let at = now(shared);
+    let checkpoint = {
+        let room = shared.work.room.borrow();
+        shared.work.lamps.borrow_mut().checkpoint(
+            at,
+            room.definition.as_ref().map(|d| d.to_text()),
+            room.timed,
+            &placements_of(&room),
+        )?
+    };
+    let text = checkpoint.text();
+    super::power::stage(
+        &mut shared.session.borrow_mut(),
+        ROOM_PATH,
+        checkpoint.write(),
+        "Save room",
+    )?;
+    shared.changed(w);
+    Ok(format!("Room saved to {ROOM_PATH}: {text}. Save the project to keep it."))
+}
+
+/// The checkpoint the project holds, if it reads.
+pub(crate) fn saved_room(shared: &Shared) -> Option<Result<RoomCheckpoint, String>> {
+    let session = shared.session.borrow();
+    session.bytes_of(ROOM_PATH).map(RoomCheckpoint::read)
+}
+
+/// `Resume room` (and `Resume without solver`): the saved room comes back at this run's clock
+/// and runs on. Every placement must resolve in the opened design and every input must still
+/// match; otherwise nothing changes and `Reset room` is offered.
+pub(crate) fn resume_room(w: &mut World, shared: &Rc<Shared>, solver: bool) -> Result<String, String> {
+    if shared.work.lamps.borrow().len() > 0 {
+        return Err("the room already runs: Reset room to start over".to_owned());
+    }
+    let checkpoint = saved_room(shared)
+        .ok_or_else(|| format!("the project holds no {ROOM_PATH}: there is no room to resume"))??;
+    let (definition, placements) = {
+        use lince_ailuros_project::objects::ObjectRef;
+        let session = shared.session.borrow();
+        let read = |text: &str| -> Result<ObjectRef, String> {
+            let object = ObjectRef::from_text(text).map_err(|e| e.to_string())?;
+            session
+                .resolve(&object)
+                .map_err(|e| format!("{}: {e}; reset the room", object.label()))?;
+            Ok(object)
+        };
+        let definition = checkpoint.definition.as_deref().map(read).transpose()?;
+        let placements = checkpoint
+            .copies
+            .iter()
+            .map(|c| read(&c.placement))
+            .collect::<Result<Vec<_>, _>>()?;
+        (definition, placements)
+    };
+    let resolve = |fork: &Fork| -> Result<Fork, String> {
+        let session = shared.session.borrow();
+        let library = lince_specimen::properties::library::Library::read_or_empty(
+            session.bytes_of(lince_specimen::properties::library::PATH),
+        )?;
+        let strip = fork.strip.ok_or("not a strip")?;
+        strip_fork(&library, &fork.revision, strip, Circuit::BLINK)
+    };
+    let t0 = now(shared);
+    let circuit = shared.work.lamps.borrow().circuit;
+    let lamps = Lamps::restore(circuit, &checkpoint, t0, solver, &resolve)?;
+    *shared.work.lamps.borrow_mut() = lamps;
+    {
+        let mut room = shared.work.room.borrow_mut();
+        room.definition = definition;
+        room.timed = checkpoint.timed;
+        room.state.clear();
+        for (placement, copy) in placements.iter().zip(&checkpoint.copies) {
+            if let lince_ailuros_project::objects::ObjectKey::Placement(slot) = &placement.key {
+                room.state
+                    .insert(slot.to_string(), (copy.transitions, copy.overridden));
+            }
+        }
+        room.placements = placements;
+    }
+    if shared.work.paused_at.get().is_some() {
+        resume(w, shared);
+    } else {
+        run(w, shared);
+        shared.changed(w);
+    }
+    Ok(format!(
+        "Room resumed from {:.3} s of its clock{}: {} copy(ies), each at its saved phase and \
+         pending deadline; the wall time since it was saved is ignored.",
+        checkpoint.at_ns as f64 / 1e9,
+        if solver { "" } else { " without a detailed solver: every copy on its timed light" },
+        checkpoint.copies.len()
+    ))
+}
+
+/// `Reset room`: no saved state is used. The saved placements start again from now, each as a
+/// new copy on the room's behavior; the checkpoint stays in the project untouched.
+pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, String> {
+    let checkpoint = saved_room(shared).and_then(Result::ok);
+    let timed = checkpoint
+        .as_ref()
+        .map_or(shared.work.room.borrow().timed, |c| c.timed);
+    let placements = match &checkpoint {
+        Some(c) => c
+            .copies
+            .iter()
+            .map(|copy| {
+                lince_ailuros_project::objects::ObjectRef::from_text(&copy.placement)
+                    .map_err(|e| e.to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        None => shared.work.room.borrow().placements.clone(),
+    };
+    let at = now(shared);
+    let circuit = shared.work.lamps.borrow().circuit;
+    let mut lamps = Lamps::new(circuit);
+    lamps.at_ns = at;
+    for _ in &placements {
+        lamps.place_at(at, timed)?;
+    }
+    *shared.work.lamps.borrow_mut() = lamps;
+    {
+        let mut room = shared.work.room.borrow_mut();
+        room.timed = timed;
+        room.state.clear();
+        for placement in &placements {
+            if let lince_ailuros_project::objects::ObjectKey::Placement(slot) = &placement.key {
+                room.state.insert(slot.to_string(), (0, false));
+            }
+        }
+        room.placements = placements;
+    }
+    run(w, shared);
+    shared.changed(w);
+    Ok(format!(
+        "Room reset: {} copy(ies) start again from now on {}; no saved state was used.",
+        shared.work.room.borrow().placements.len(),
+        if timed { "the timed light" } else { "their circuits" }
+    ))
 }
 
 /// The copy the one selection names, by its place in the room.
@@ -2503,5 +2977,115 @@ mod tests {
         let mine = &lamps.lamps[one].trace;
         let last = mine[mine.len() - 1] - mine[mine.len() - 2];
         assert_eq!(last, 1_000 * MS);
+    }
+
+    fn placements(n: usize) -> Vec<(String, u32, bool)> {
+        (0..n).map(|i| (format!("placement {i}"), i as u32, i == 0)).collect()
+    }
+
+    fn no_strip(_: &Fork) -> Result<Fork, String> {
+        Err("no strip".to_owned())
+    }
+
+    /// Package line 145, `detail_reopen`: saved mid-blink, read back from its bytes and resumed
+    /// at an unrelated instant of a new clock. Each copy's next edge falls due once, a quarter
+    /// second on, whatever time passed; the detailed copy's located crossing agrees within 2 ms.
+    #[test]
+    fn a_saved_room_resumes_each_copy_at_its_phase_and_crosses_the_next_edge_once() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let detailed = lamps.add(0).unwrap();
+        let timed = lamps.add_timed(0);
+        let saved = lamps
+            .checkpoint(1_250 * MS, Some("definition".into()), false, &placements(2))
+            .unwrap();
+        let bytes = saved.write();
+        let read = RoomCheckpoint::read(&bytes).unwrap();
+        assert_eq!(read, saved);
+        assert!(read.text().contains("1 detailed, 1 timed"), "{}", read.text());
+        assert!(RoomCheckpoint::read(br#"{"schema":"other"}"#).is_err());
+
+        let t0 = 7_000 * MS;
+        let mut back = Lamps::restore(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
+        assert_eq!(back.solvers(), 1);
+        let before = back.total_edges();
+        back.advance(t0 + 240 * MS).unwrap();
+        assert_eq!(back.total_edges(), before, "nothing falls due early");
+        back.advance(t0 + 260 * MS).unwrap();
+        assert_eq!(back.total_edges(), before + 2, "each copy crossed its next edge once");
+        assert_eq!(back.lamps[timed].trace, vec![t0 + 250 * MS]);
+        let crossed = back.lamps[detailed].trace[0];
+        close(crossed as f64, (t0 + 250 * MS) as f64, 2.0 * MS as f64);
+        assert_eq!(back.lamps[timed].edges, lamps.lamps[timed].edges + 1);
+        // Nothing of the earlier run travels: one live timer, the timed copy's.
+        assert_eq!(back.live_timers(), 1);
+    }
+
+    /// Package line 146: the same checkpoint resumed without a detailed solver runs the detailed
+    /// copy on its timed light from its saved phase, denies an internal reading and keeps
+    /// inspection; a checkpoint whose strip's material now gives another R1 is rejected whole.
+    #[test]
+    fn without_a_solver_the_room_runs_timed_and_a_changed_material_rejects_the_checkpoint() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let detailed = lamps.add(0).unwrap();
+        let mut library = lince_specimen::properties::library::Library::default();
+        strip_revision(&mut library, "B", 6.931_471_805_6);
+        let strip = strip_fork(&library, "sense-strip@B", STRIP, Circuit::BLINK).unwrap();
+        let forked = lamps.add_timed(0);
+        lamps.fork(forked, 100 * MS, strip).unwrap();
+        let saved = lamps.checkpoint(1_250 * MS, None, false, &placements(2)).unwrap();
+
+        let same = |f: &Fork| strip_fork(&library, &f.revision, f.strip.unwrap(), Circuit::BLINK);
+        let t0 = 3_000 * MS;
+        let mut back = Lamps::restore(Circuit::BLINK, &saved, t0, false, &same).unwrap();
+        assert_eq!(back.solvers(), 0, "no circuit is solved");
+        assert!(!back.solver());
+        let denied = back.detail(detailed, t0).unwrap_err();
+        assert!(denied.contains("without a detailed solver"), "{denied}");
+        back.advance(t0 + 260 * MS).unwrap();
+        let first = back.lamps[detailed].trace[0];
+        close(first as f64, (t0 + 250 * MS) as f64, MS as f64);
+        assert!(back.fork_text(forked).contains("sense-strip@B"));
+        assert!(back.scope_text(detailed).contains("timed"), "{}", back.scope_text(detailed));
+        // The forked copy still waits for its recheck: saving did not check it.
+        assert!(back.accounting().awaiting("copy 2").is_some());
+
+        let mut changed = lince_specimen::properties::library::Library::default();
+        strip_revision(&mut changed, "B", 13.862_943_611_2);
+        let other = |f: &Fork| strip_fork(&changed, &f.revision, f.strip.unwrap(), Circuit::BLINK);
+        let rejected = Lamps::restore(Circuit::BLINK, &saved, t0, true, &other).unwrap_err();
+        assert!(rejected.contains("rejected"), "{rejected}");
+        let empty = lince_specimen::properties::library::Library::default();
+        let gone = |f: &Fork| strip_fork(&empty, &f.revision, f.strip.unwrap(), Circuit::BLINK);
+        assert!(Lamps::restore(Circuit::BLINK, &saved, t0, true, &gone).is_err());
+    }
+
+    /// Ailuros line 95: 256 timed copies saved and reopened; one circuit is examined in detail
+    /// while the other 255 keep their timers and never solve, each saying which model it uses
+    /// and which questions that model can answer.
+    #[test]
+    fn a_reopened_room_of_256_examines_one_circuit_without_waking_the_rest() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        for k in 0..256u64 {
+            lamps.add_timed(k * MS);
+        }
+        let saved = lamps.checkpoint(1_300 * MS, None, true, &placements(256)).unwrap();
+        let read = RoomCheckpoint::read(&saved.write()).unwrap();
+        let t0 = 50_000 * MS;
+        let mut back = Lamps::restore(Circuit::BLINK, &read, t0, true, &no_strip).unwrap();
+        assert_eq!((back.len(), back.solvers(), back.live_timers()), (256, 0, 256));
+        back.detail(7, t0 + 10 * MS).unwrap();
+        assert_eq!(back.solvers(), 1, "only the examined copy solves");
+        back.advance(t0 + 1_000 * MS).unwrap();
+        assert_eq!(back.solvers(), 1);
+        assert_eq!(back.live_timers(), 255, "every other copy kept its timer");
+        assert!(back.power_text(7).contains("detailed circuit"), "{}", back.power_text(7));
+        let other = back.power_text(8);
+        assert!(other.contains("timed light") && other.contains("cycle energy"), "{other}");
+        assert!(other.contains("peak-demand-model"), "{other}");
+        // Each copy kept its own phase: copy k was placed k ms after the first.
+        for k in [0usize, 100, 255] {
+            let first = back.lamps[k].trace[0];
+            assert_eq!(first, t0 + ((1_500 + k as u64 - 1_300) * MS));
+        }
     }
 }

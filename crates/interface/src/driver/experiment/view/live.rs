@@ -13,7 +13,7 @@
 //! | `probe.rs`, `capture.rs` | Each group is a `lince-network-instruments` bench ([`Instruments`]), which owns its probes and its capture; the meter, the scope channel and the supply current are [`Probe`]s |
 //! | `diagnosis.rs` | The design check `compile_with` runs on every modelled part and the experiment's supply, said at the parts as drawn ([`Live::findings`]) |
 //! | `watch.rs` | A committed sample is a [`lince_network_instruments::Reading`] (the bench view keeps it) |
-//! | One authoritative solve per connected group | One [`Instruments`] per group of the compiled circuit, built once per question; nothing else solves it |
+//! | One authoritative solve per connected group | One [`Instruments`] per group of the compiled circuit, built once per question; nothing else solves it. The run's clock ([`super::clock`]) holds the very same group ([`Solve`]), so advancing it and driving its controls is no second solve |
 //! | No second circuit, no duplicated load | Attaching a meter is [`Live::observe`]: the previous probe is detached and the new one attached to the group that holds the observed terminal, so its input resistance is in that group exactly once |
 //!
 //! **The ports are the ones Ailuros 10 names.** The simulated supply drives `VIN` against `RET`,
@@ -39,16 +39,19 @@ use lince_mixed_signal::behavior::{
     Supplied,
 };
 use lince_network_instruments::Bench as Instruments;
+use lince_network_instruments::Setting as Drives;
 use lince_network_instruments::experiment::{Experiment, Plan, Revision};
 use lince_network_instruments::probe::{Probe, ProbeId};
 use lince_network_solver::devices::Conditions;
 use lince_network_solver::{Element, ElementId, Group, Model, Node};
+use lince_wire::stepping::Value;
 
 use super::super::checked::{Checked, Unsupported};
 use super::super::circuit::{BLOCKED, Which};
 use super::super::compiled::{Compiled, compile_with};
 use super::super::editable::{METER, PERIOD_NS, STOP_NS, SUPPLY};
 use super::super::selected::{Sheet, Terminal};
+use super::clock::{Control, Shape, Solve, held};
 use crate::driver::ailuros_project::circuit::bind;
 use crate::driver::named_nets::graph::routed_partition;
 
@@ -95,8 +98,11 @@ pub struct Live {
     vin: Terminal,
     ret: Terminal,
     compiled: Compiled,
-    /// One per connected group: the one solve of that group.
-    groups: Vec<Instruments>,
+    /// One per connected group: the one solve of that group, shared with the run's clock.
+    groups: Vec<Solve>,
+    /// What the clock can set on this circuit: the simulated supply's setpoint, and each part
+    /// compiled to one element whose value a control sets ([`controls`]).
+    pub controls: Vec<Control>,
     /// The compiled circuit with the supply, without any probe's loading: what a run is given.
     circuit: Revision,
     meter: Option<Meter>,
@@ -185,12 +191,13 @@ impl Live {
             .max()
             .unwrap_or(0)
             + 1;
-        let mut groups: Vec<Instruments> = built
+        let groups: Vec<Solve> = built
             .into_iter()
             .enumerate()
-            .map(|(i, g)| Instruments::new(&format!("group {}", i + 1), g))
+            .map(|(i, g)| super::clock::solve(Instruments::new(&format!("group {}", i + 1), g)))
             .collect();
-        let current = supply_probe(&mut groups, supply, &compiled);
+        let controls = controls(&groups, &compiled, supply);
+        let current = supply_probe(&groups, supply, &compiled);
         Ok(Live {
             which,
             revision,
@@ -201,6 +208,7 @@ impl Live {
             ret,
             compiled,
             groups,
+            controls,
             circuit,
             meter: None,
             current,
@@ -221,41 +229,44 @@ impl Live {
     /// or a net appeared or went, nothing is carried: this compilation's groups stand as built.
     /// A carried group the solver refuses an edit on is a recompilation too, never a half edit.
     pub fn carry(&mut self, before: &Live) -> Rewired {
-        if before.which != self.which {
+        self.carry_from(before.which, &before.groups, before.load)
+    }
+
+    /// [`Live::carry`] from the groups a compilation of `which` solved, whose meter loading was
+    /// element `load`: the previous compilation's, or the circuit the run's clock holds
+    /// ([`super::clock::Run::transfer`]). Nothing changes unless every group is carried.
+    pub(crate) fn carry_from(&mut self, which: Which, before: &[Solve], load: ElementId) -> Rewired {
+        if which != self.which {
             return Rewired::Recompiled;
         }
-        let nets = |groups: &[Instruments]| {
-            let mut all: Vec<BTreeSet<Node>> = groups.iter().map(|b| nets_of(b.group())).collect();
-            all.sort();
-            all
-        };
-        if nets(&before.groups) != nets(&self.groups) {
+        if !same_nets(before, &self.groups) {
             return Rewired::Recompiled;
         }
         let mut carried = Vec::with_capacity(self.groups.len());
         let (mut removed, mut inserted) = (0, 0);
         for (i, next) in self.groups.iter().enumerate() {
-            let want = next.group().elements();
-            let here = nets_of(next.group());
-            let Some(old) = before.groups.iter().find(|b| nets_of(b.group()) == here) else {
+            let (want, here) = {
+                let next = held(next);
+                (next.group().elements(), nets_of(next.group()))
+            };
+            let Some(old) = before.iter().find(|b| nets_of(held(b).group()) == here) else {
                 return Rewired::Recompiled;
             };
-            let Ok(mut group) = Group::from_state(&old.group().get_state()) else {
+            let (state, had) = {
+                let old = held(old);
+                (old.group().get_state(), old.group().elements())
+            };
+            let Ok(mut group) = Group::from_state(&state) else {
                 return Rewired::Recompiled;
             };
-            let gone: Vec<Element> = old
-                .group()
-                .elements()
-                .into_iter()
-                .filter(|e| !want.contains(e))
-                .collect();
+            let gone: Vec<Element> = had.into_iter().filter(|e| !want.contains(e)).collect();
             for element in &gone {
                 if group.remove(group.revision(), element.id).is_err() {
                     return Rewired::Recompiled;
                 }
             }
-            let held = group.elements();
-            let new: Vec<Element> = want.iter().filter(|e| !held.contains(e)).copied().collect();
+            let kept = group.elements();
+            let new: Vec<Element> = want.iter().filter(|e| !kept.contains(e)).copied().collect();
             for element in &new {
                 if group.insert(group.revision(), *element).is_err() {
                     return Rewired::Recompiled;
@@ -263,13 +274,17 @@ impl Live {
             }
             // The meter's loading leaves with the old groups and is attached again by the bench;
             // it is no element of the circuit, so it is not counted as one.
-            removed += gone.iter().filter(|e| e.id != before.load).count();
+            removed += gone.iter().filter(|e| e.id != load).count();
             inserted += new.len();
-            carried.push(Instruments::new(&format!("group {}", i + 1), group));
+            carried.push(super::clock::solve(Instruments::new(
+                &format!("group {}", i + 1),
+                group,
+            )));
         }
         self.groups = carried;
         self.meter = None;
-        self.current = supply_probe(&mut self.groups, self.supply, &self.compiled);
+        self.controls = controls(&self.groups, &self.compiled, self.supply);
+        self.current = supply_probe(&self.groups, self.supply, &self.compiled);
         Rewired::InPlace {
             removed,
             inserted,
@@ -344,7 +359,7 @@ impl Live {
         let at = self
             .groups
             .iter()
-            .position(|b| b.group().has_node(node))
+            .position(|b| held(b).group().has_node(node))
             .ok_or_else(|| {
                 format!(
                     "{} is in no solve group: nothing modelled joins it to {}",
@@ -356,7 +371,7 @@ impl Live {
             Some(ohms) => Probe::meter(METER, node, 0, ohms, self.load),
             None => Probe::ideal(METER, node, 0),
         };
-        self.groups[at]
+        held(&self.groups[at])
             .attach(probe)
             .map(|id| Some((at, id)))
             .map_err(|f| {
@@ -374,7 +389,7 @@ impl Live {
             ..
         }) = self.meter.take()
         {
-            self.groups[group]
+            held(&self.groups[group])
                 .detach(id)
                 .map_err(|f| format!("the meter could not be detached: {f}"))?;
         }
@@ -386,7 +401,7 @@ impl Live {
         let meter = self.meter.as_ref()?;
         Some(match &meter.at {
             Ok(None) => Ok(0.),
-            Ok(Some((group, id))) => self.groups[*group]
+            Ok(Some((group, id))) => held(&self.groups[*group])
                 .read(*id)
                 .map_err(|f| format!("the meter could not be read: {f}")),
             Err(why) => Err(why.clone()),
@@ -408,7 +423,7 @@ impl Live {
     /// probe reads it from the supply's group.
     pub fn supply_amps(&self) -> Result<f64, String> {
         let (group, id) = self.current.as_ref().map_err(String::clone)?;
-        self.groups[*group]
+        held(&self.groups[*group])
             .read(*id)
             .map_err(|f| format!("the supply current could not be read: {f}"))
     }
@@ -467,7 +482,7 @@ impl Live {
         if let Some(meter) = &self.meter {
             match &meter.at {
                 Ok(Some((group, id))) => {
-                    let probe = self.groups[*group]
+                    let probe = held(&self.groups[*group])
                         .probe(*id)
                         .cloned()
                         .ok_or("the meter's probe is no longer attached")?;
@@ -485,9 +500,9 @@ impl Live {
             }
         }
         if let Ok((group, id)) = &self.current
-            && let Some(probe) = self.groups[*group].probe(*id)
+            && let Some(probe) = held(&self.groups[*group]).probe(*id).cloned()
         {
-            probes.push(probe.clone());
+            probes.push(probe);
         }
         let mut experiment = Experiment::new(
             &format!("Bench · {}", self.which),
@@ -510,10 +525,141 @@ impl Live {
     pub fn occurrences(&self, element: ElementId) -> usize {
         self.groups
             .iter()
-            .flat_map(|b| b.group().elements())
+            .flat_map(|b| held(b).group().elements())
             .filter(|e| e.id == element)
             .count()
     }
+
+    /// The groups this compilation solves, as the run's clock mounts them.
+    pub(crate) fn solves(&self) -> &[Solve] {
+        &self.groups
+    }
+
+    /// The element a loaded meter takes, so a carry from these groups leaves it out.
+    pub(crate) fn load(&self) -> ElementId {
+        self.load
+    }
+
+    /// The circuit's topology without its values or its node numbers: each element of the
+    /// compiled circuit (no probe's loading) as its part, its kind and the terminals on each of
+    /// its two ends. Two compilations with one shape differ in values alone; any other edit —
+    /// a lead in another row, a part added or gone, a joined or separated group — is a
+    /// structural edit of the run ([`super::clock::Run::follow`]).
+    pub(crate) fn shape(&self) -> Shape {
+        let map = &self.compiled.checked.map;
+        let ends = |node: Node| {
+            let mut on: Vec<String> = map
+                .terminals_on(node)
+                .iter()
+                .map(|t| self.drawn.display(t))
+                .collect();
+            on.sort();
+            on
+        };
+        self.circuit
+            .elements
+            .iter()
+            .map(|e| {
+                let name = if e.id == self.supply {
+                    "the simulated supply".to_owned()
+                } else {
+                    map.part_of(e.id)
+                        .map_or_else(|| format!("element {}", e.id), |p| p.reference.clone())
+                };
+                let model = format!("{:?}", e.model);
+                let kind = model
+                    .split([' ', '{', '('])
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                (name, kind, ends(e.a), ends(e.b))
+            })
+            .collect()
+    }
+
+    /// The digest of the circuit's model: every element of the compiled circuit with its value,
+    /// and the implementation it is. Equal digests are one model.
+    pub(crate) fn model_digest(&self) -> String {
+        sha256_hex(format!("{} {:?}", self.which, self.circuit.elements).as_bytes())
+    }
+}
+
+/// Whether two sets of solving groups hold the same nets, group for group: the condition under
+/// which one is carried into the other ([`Live::carry_from`]).
+pub(crate) fn same_nets(a: &[Solve], b: &[Solve]) -> bool {
+    let nets = |groups: &[Solve]| {
+        let mut all: Vec<BTreeSet<Node>> = groups.iter().map(|g| nets_of(held(g).group())).collect();
+        all.sort();
+        all
+    };
+    nets(a) == nets(b)
+}
+
+/// The controls of a compiled circuit, each made a driven input of the group that holds its
+/// element ([`Instruments::drive`]): the simulated supply's setpoint, then every part compiled to
+/// exactly one element whose value a control sets — a resistor's resistance, a source's voltage
+/// or current, a switch's state. A part a behavior model expands into several elements is set
+/// through that model's own controls, never one element of it at a time, so it has none here.
+fn controls(groups: &[Solve], compiled: &Compiled, supply: ElementId) -> Vec<Control> {
+    let map = &compiled.checked.map;
+    let mut elements_of: BTreeMap<&str, usize> = BTreeMap::new();
+    for e in &compiled.checked.elements {
+        if let Some(part) = map.part_of(e.id) {
+            *elements_of.entry(part.reference.as_str()).or_default() += 1;
+        }
+    }
+    let mut found = Vec::new();
+    for (at, solve) in groups.iter().enumerate() {
+        let mut bench = held(solve);
+        let elements = bench.group().elements();
+        for element in elements {
+            let Some(setting) = Drives::of(element.model) else {
+                continue;
+            };
+            let part = if element.id == supply {
+                None
+            } else {
+                match map.part_of(element.id) {
+                    Some(part) if elements_of.get(part.reference.as_str()) == Some(&1) => {
+                        Some(part.reference.clone())
+                    }
+                    _ => continue,
+                }
+            };
+            let name = match &part {
+                None => super::clock::SUPPLY_SETPOINT.to_owned(),
+                Some(reference) => format!(
+                    "{reference} {}",
+                    match setting {
+                        Drives::Ohms => "resistance",
+                        Drives::Volts => "voltage",
+                        Drives::Amps => "current",
+                        Drives::Closed => "switch",
+                    }
+                ),
+            };
+            let rest = match element.model {
+                Model::Resistor { ohms } => Value::Real(ohms),
+                Model::Voltage { volts } => Value::Real(volts),
+                Model::Current { amps } => Value::Real(amps),
+                Model::Switch { closed, .. } => Value::Bool(closed),
+                _ => continue,
+            };
+            if let Ok(port) = bench.drive(element.id, &name) {
+                found.push(Control {
+                    name,
+                    part,
+                    setting,
+                    rest,
+                    group: at,
+                    port,
+                });
+            }
+        }
+    }
+    // The supply first, then the parts by name: the order a builder reads them in.
+    found.sort_by(|a, b| (a.part.is_some(), &a.name).cmp(&(b.part.is_some(), &b.name)));
+    found
 }
 
 /// What a wiring edit did to the solved groups ([`Live::carry`]).
@@ -542,15 +688,15 @@ fn nets_of(group: &Group) -> BTreeSet<Node> {
 
 /// The supply's current probe, on the group that holds the supply.
 fn supply_probe(
-    groups: &mut [Instruments],
+    groups: &[Solve],
     supply: ElementId,
     compiled: &Compiled,
 ) -> Result<(usize, ProbeId), String> {
     match groups
         .iter()
-        .position(|b| b.group().elements().iter().any(|e| e.id == supply))
+        .position(|b| held(b).group().elements().iter().any(|e| e.id == supply))
     {
-        Some(at) => groups[at]
+        Some(at) => held(&groups[at])
             .attach(Probe::current(SUPPLY, supply))
             .map(|id| (at, id))
             .map_err(|f| format!("the supply current cannot be read: {f}")),
@@ -1053,7 +1199,7 @@ fn read_set(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use lince_ailuros_package::Limits;
     use lince_ailuros_package::read::Archive;
@@ -1069,18 +1215,18 @@ mod tests {
     );
     const TOLERANCE: f64 = 1e-9;
 
-    fn apply(session: &mut Session, edit: Edit) {
+    pub(crate) fn apply(session: &mut Session, edit: Edit) {
         let preview = session.preview(&edit).expect("it previews");
         session.apply(preview).expect("it applies");
     }
 
-    fn values() -> BTreeMap<String, f64> {
+    pub(crate) fn values() -> BTreeMap<String, f64> {
         BTreeMap::from([(SUPPLY_V.to_owned(), 5.)])
     }
 
     /// The divider with a board under its contact table: rows of five letters (`A1`–`E1` one
     /// strip), and W1 and W2 its jumpers.
-    fn divider() -> Session {
+    pub(crate) fn divider() -> Session {
         let mut archive = Archive::open_path(std::path::Path::new(ARCHIVE)).expect("opens");
         let mut session = Session::open(&mut archive, Limits::DEFAULT)
             .expect("the archive opens as a project")
@@ -1107,7 +1253,7 @@ mod tests {
         session
     }
 
-    fn sense(live: &Live, session: &Session) -> Terminal {
+    pub(crate) fn sense(live: &Live, session: &Session) -> Terminal {
         live.terminal(session, None).expect("SENSE resolves")
     }
 
@@ -1196,7 +1342,7 @@ mod tests {
     }
 
     /// The divider's contact table with `from` replaced by `to`, as one edit of the table.
-    fn rewire(session: &mut Session, from: &str, to: &str) {
+    pub(crate) fn rewire(session: &mut Session, from: &str, to: &str) {
         let contacts =
             String::from_utf8(session.bytes_of(CONTACTS).expect("staged").to_vec()).expect("text");
         assert!(contacts.contains(from), "the table holds {from:?}");
@@ -1246,7 +1392,7 @@ mod tests {
             let mut all: Vec<Element> = live
                 .groups
                 .iter()
-                .flat_map(|b| b.group().elements())
+                .flat_map(|b| held(b).group().elements())
                 .collect();
             all.sort_by_key(|e| e.id);
             all

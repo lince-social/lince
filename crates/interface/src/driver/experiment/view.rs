@@ -49,7 +49,15 @@
 //! - **A run answers the circuit it started on.** `Start run` holds the read set and the circuit
 //!   it plans against. A run that lands after either moved is kept under what it started with,
 //!   and leaves `Last valid result` as it was.
+//! - **Controls run on the one clock** ([`clock`], Workbench "Schedule controls on the common
+//!   simulation clock"). The session's circuit is a domain of one `lince_kernel` clock authority,
+//!   and every control — the `Bench control` knob, a typed `Control setting`, `Toggle switch`,
+//!   `Momentary press` — is an input it stamps and journals (`Control journal`). A pointer
+//!   gesture on the knob is recorded with its samples (`Last gesture`) and `Adopt setting` makes
+//!   its final value one undoable sheet edit. A structural edit pauses the run (`Bench run`
+//!   previews the changed topology) until `Transfer state` or `Reset bench run`.
 
+pub(crate) mod clock;
 pub(crate) mod live;
 
 use std::cell::{Cell, RefCell};
@@ -58,17 +66,21 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
-use lince_content::rows::NodeIdx;
+use lince_content::rows::{NodeIdx, ValueHandler};
 use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::world::TimerId;
 use lince_content::{vocab::ItemId, world::World};
 use lince_controls::look;
-use lince_network_instruments::Reading;
+use lince_controls::slider::{SliderDef, slider};
 use lince_network_instruments::experiment::RevisionId;
+use lince_network_instruments::{Reading, Setting};
+use lince_wire::ValuePhase;
+use lince_wire::stepping::Value;
 
 use super::circuit::{self, Device, Which};
 use super::editable::{Landed, Started};
 use super::recipe::{Recipe, Study, Trace};
-use super::selected::{Terminal, part_value_edit, sheet_value};
+use super::selected::{Terminal, part_value_edit, sheet_value, typed_part_value};
 use crate::driver::ailuros_project::Shared;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
 use live::{Live, Rewired};
@@ -79,6 +91,14 @@ const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
 /// The id of the study the bench's runs are kept under.
 const STUDY: &str = "bench";
+
+/// How many of the run's latest journal entries `Control journal` shows.
+const JOURNAL_LINES: usize = 16;
+
+/// The knob's range: a fraction of the chosen control's design value.
+fn knob_range() -> SliderDef {
+    SliderDef::new(0.01, 2.0, 0.01, 2, " × design")
+}
 
 /// A run held at its start, an injected fault outside the edit path: a driven case arms it so a
 /// run is still in flight while the case closes views, then releases it. It changes nothing the
@@ -161,6 +181,28 @@ pub struct Bench {
     owner: Rc<Cell<Option<ItemId>>>,
     /// The hold the next run waits on, when a case armed one.
     hold: RefCell<Option<Arc<Hold>>>,
+    /// The session's run on the one simulation clock: the circuit on it, its controls, their
+    /// journal and gestures (Workbench, "Schedule controls on the common simulation clock").
+    run: RefCell<clock::Run>,
+    /// The next compilation builds fresh groups and starts a fresh run: `Reset bench run`.
+    fresh: Cell<bool>,
+    /// The control the knob, the typed setting and the momentary press act on.
+    chosen: RefCell<String>,
+    /// The knob, as a fraction of the chosen control's design value: one per session, so every
+    /// view's knob shows the same.
+    scale: Signal<f64>,
+    /// The knob's last value applied, so a knob a view redraws applies nothing.
+    last_scale: Cell<f64>,
+    /// The one wake-up the run asked for: its next scheduled input.
+    wake: Cell<Option<TimerId>>,
+    /// The bench itself, for the run's wake-ups to find it.
+    me: RefCell<Weak<Bench>>,
+    /// `Bench run`, `Controlled`, `Control result`, `Last gesture` and `Control journal`.
+    clock: Signal<Arc<str>>,
+    controlled: Signal<Arc<str>>,
+    said: Signal<Arc<str>>,
+    gesture: Signal<Arc<str>>,
+    journal: Signal<Arc<str>>,
 }
 
 impl Bench {
@@ -194,8 +236,21 @@ impl Bench {
                 running: Rc::new(Cell::new(false)),
                 owner,
                 hold: RefCell::default(),
+                run: RefCell::new(clock::Run::new(Box::new(lince_wire::now_ns))),
+                fresh: Cell::new(false),
+                chosen: RefCell::new(clock::SUPPLY_SETPOINT.to_owned()),
+                scale: w.signal(1.0f64),
+                last_scale: Cell::new(1.0),
+                wake: Cell::new(None),
+                me: RefCell::new(Weak::new()),
+                clock: w.signal(Arc::<str>::from("no circuit on the clock yet")),
+                controlled: w.signal(Arc::<str>::from(clock::SUPPLY_SETPOINT)),
+                said: w.signal(Arc::<str>::from("no control applied yet")),
+                gesture: w.signal(Arc::<str>::from("no gesture yet")),
+                journal: w.signal(Arc::<str>::from("no input accepted yet")),
             })
         });
+        *bench.me.borrow_mut() = Rc::downgrade(&bench);
         let follow = bench.clone();
         w.within(root, move |w| w.effect(move |w| follow.solve(w)));
         bench
@@ -232,6 +287,7 @@ impl Bench {
         let values = shared.work.values.borrow().clone();
         self.kept.borrow_mut().run(choice);
         let mut rewired = None;
+        let mut stopped = None;
         // Every borrow is released before any signal is written.
         let (meter, supply, found, each, solved) = {
             let session = shared.session.borrow();
@@ -245,23 +301,32 @@ impl Bench {
                     .collect(),
             );
             if self.compiled_for.borrow().as_ref() != Some(&key) {
+                // The run's clock first reaches now, so the state carried is this instant's.
+                if let Err(why) = self.run.borrow_mut().catch_up() {
+                    stopped = Some(why);
+                }
                 // Compile, then carry the groups already solving into it when the edit was local
                 // (`Live::carry`). The samples stay: a reading that fails now keeps its last valid
-                // value, stale, until the circuit is solvable again.
+                // value, stale, until the circuit is solvable again. A reset compiles afresh.
                 let mut next = Live::build(&session, choice, &values);
+                let fresh = self.fresh.replace(false);
+                let mut carried = false;
                 let said = match (&mut next, &*self.live.borrow()) {
-                    (Ok(next), Ok(before)) if before.which == next.which => {
+                    (Ok(next), Ok(before)) if before.which == next.which && !fresh => {
                         match next.carry(before) {
                             Rewired::InPlace {
                                 removed,
                                 inserted,
                                 groups,
-                            } => format!(
-                                "in place · revision {} · {removed} element(s) out and {inserted} \
-                                 in, through the solving groups' own remove and insert · \
-                                 {groups} group(s) kept with their nets",
-                                next.revision
-                            ),
+                            } => {
+                                carried = true;
+                                format!(
+                                    "in place · revision {} · {removed} element(s) out and \
+                                     {inserted} in, through the solving groups' own remove and \
+                                     insert · {groups} group(s) kept with their nets",
+                                    next.revision
+                                )
+                            }
                             Rewired::Recompiled => format!(
                                 "recompiled · revision {} · a wire joined or separated solver \
                                  groups, or a net appeared or went",
@@ -275,6 +340,16 @@ impl Bench {
                          until the circuit is solvable again"
                     ),
                 };
+                // The run follows what was compiled (Workbench 43): a change of values goes on, a
+                // structural edit pauses it, a reset starts it afresh.
+                {
+                    let mut run = self.run.borrow_mut();
+                    match &next {
+                        Ok(live) if fresh => run.reset(live),
+                        Ok(live) => run.follow(live, carried),
+                        Err(why) => run.unsolvable(why),
+                    };
+                }
                 *self.live.borrow_mut() = next;
                 rewired = Some(said);
                 *self.compiled_for.borrow_mut() = Some(key);
@@ -373,6 +448,350 @@ impl Bench {
         w.set(self.supply, Arc::from(supply));
         w.set(self.findings, Arc::from(found));
         w.set(self.each, Rc::new(each));
+        if let Some(why) = stopped {
+            w.set(self.said, Arc::from(why));
+        }
+        self.restate_run(w);
+        self.arm(w);
+    }
+
+    /// Say where the run stands: `Bench run`, `Controlled`, `Last gesture`, `Control journal`.
+    fn restate_run(&self, w: &mut World) {
+        let (status, controlled, gesture, journal) = {
+            let run = self.run.borrow();
+            let name = self.chosen.borrow().clone();
+            let controlled = match run.controls().iter().find(|c| c.name == name) {
+                Some(c) => format!(
+                    "{name} · now {} · design {}",
+                    c.said(run.setting(&name).unwrap_or(c.rest)),
+                    c.said(c.rest)
+                ),
+                None => format!(
+                    "{name} · not a control of the circuit on the clock; select a part and press \
+                     Choose control"
+                ),
+            };
+            (
+                run.status(),
+                controlled,
+                run.gesture_line(),
+                run.journal(JOURNAL_LINES),
+            )
+        };
+        w.set(self.clock, Arc::from(status));
+        w.set(self.controlled, Arc::from(controlled));
+        w.set(self.gesture, Arc::from(gesture));
+        w.set(self.journal, Arc::from(journal));
+    }
+
+    /// Ask for one wake-up at the run's next scheduled input, such as a momentary press's
+    /// release. A run with nothing scheduled, or paused, asks for none.
+    fn arm(&self, w: &mut World) {
+        if let Some(id) = self.wake.take() {
+            w.cancel_timer(id);
+        }
+        let Some(delay) = self.run.borrow_mut().next_wake() else {
+            return;
+        };
+        let me = self.me.borrow().clone();
+        let id = w.after(delay.max(1), move |w| {
+            if let Some(bench) = me.upgrade() {
+                bench.wake.set(None);
+                let caught = bench.run.borrow_mut().catch_up();
+                if let Err(why) = caught {
+                    w.set(bench.said, Arc::from(why));
+                }
+                // The readings are read again from the groups the clock just advanced.
+                retouch(w, bench.which);
+            }
+        });
+        self.wake.set(Some(id));
+    }
+
+    /// The knob at `scale` × the chosen control's design value, from `source`. A step from the
+    /// keyboard is a gesture of one sample; the pointer's gesture is opened and closed by its
+    /// press and release.
+    fn turn(&self, w: &mut World, scale: f64, source: &str) {
+        self.last_scale.set(scale);
+        let said = {
+            let mut run = self.run.borrow_mut();
+            let name = self.chosen.borrow().clone();
+            let own = source != clock::POINTER;
+            if own {
+                run.begin(&name);
+            }
+            let said = match run.controls().iter().find(|c| c.name == name).cloned() {
+                None => Err(format!(
+                    "{name} is not a control of the circuit on the clock: select a part and \
+                     press Choose control"
+                )),
+                Some(c) => match c.rest {
+                    Value::Real(rest) if rest != 0. => run
+                        .apply(&name, Value::Real(rest * scale), source)
+                        .map(|a| applied(&c, &a)),
+                    Value::Real(_) => Err(format!(
+                        "{name} rests at 0 {}: the knob scales the design value, so type its \
+                         Control setting instead",
+                        c.unit()
+                    )),
+                    _ => Err(format!(
+                        "{name} is a switch: Toggle switch or Momentary press sets it"
+                    )),
+                },
+            };
+            if own {
+                run.end();
+            }
+            said
+        };
+        match said {
+            Ok(text) | Err(text) => w.set(self.said, Arc::from(text)),
+        }
+        retouch(w, self.which);
+    }
+
+    /// Choose the control the knob turns: the selected part's, or the supply's setpoint when
+    /// nothing is selected. The knob then shows where that control stands.
+    fn choose(&self, w: &mut World, item: ItemId) -> String {
+        let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
+            return "Choose control · this view belongs to no Ailuros Project".to_owned();
+        };
+        let Some(shared) = castle.shared(w) else {
+            return "Choose control · open a project first".to_owned();
+        };
+        let chosen = {
+            let session = shared.session.borrow();
+            let selection = shared.selected();
+            match &*self.live.borrow() {
+                Err(why) => Err(why.clone()),
+                Ok(live) => match selection.as_ref().filter(|object| {
+                    matches!(
+                        object.key,
+                        ObjectKey::SheetPin { .. } | ObjectKey::Contact { .. }
+                    )
+                }) {
+                    None => Ok(clock::SUPPLY_SETPOINT.to_owned()),
+                    Some(object) => live.terminal(&session, Some(object)).and_then(|t| {
+                        let part = live
+                            .reference_of(&t)
+                            .ok_or("the selection names no placed part")?;
+                        live.controls
+                            .iter()
+                            .find(|c| c.part.as_deref() == Some(part.as_str()))
+                            .map(|c| c.name.clone())
+                            .ok_or_else(|| {
+                                format!(
+                                    "{part} has no value the clock sets: a control sets a part \
+                                     compiled to one resistor, source or switch"
+                                )
+                            })
+                    }),
+                },
+            }
+        };
+        let name = match chosen {
+            Ok(name) => name,
+            Err(why) => return format!("Choose control · {why}"),
+        };
+        let scale = {
+            let run = self.run.borrow();
+            match (
+                run.controls().iter().find(|c| c.name == name).map(|c| c.rest),
+                run.setting(&name),
+            ) {
+                (Some(Value::Real(rest)), Some(Value::Real(now))) if rest != 0. => {
+                    knob_range().snap(now / rest)
+                }
+                _ => None,
+            }
+        };
+        *self.chosen.borrow_mut() = name.clone();
+        if let Some(scale) = scale {
+            // Shown, not applied: the knob only follows the control it now turns.
+            self.last_scale.set(scale);
+            w.set(self.scale, scale);
+        }
+        self.restate_run(w);
+        format!("The knob, the typed setting and the momentary press now act on {name}.")
+    }
+
+    /// The chosen control and the value `text` gives it: a quantity in the control's unit, or
+    /// `closed` or `open` for a switch; with the value as the builder reads it.
+    fn typed_setting(&self, text: &str) -> Result<(String, Value, String), String> {
+        let name = self.chosen.borrow().clone();
+        let run = self.run.borrow();
+        let control = run
+            .controls()
+            .iter()
+            .find(|c| c.name == name)
+            .ok_or_else(|| {
+                format!(
+                    "Control setting · {name} is not a control of the circuit on the clock: \
+                     select a part and press Choose control"
+                )
+            })?;
+        let value = match control.setting {
+            Setting::Closed => match text.trim().to_ascii_lowercase().as_str() {
+                "closed" | "on" => Value::Bool(true),
+                "open" | "off" => Value::Bool(false),
+                _ => {
+                    return Err(format!(
+                        "Control setting · {name} is a switch: type closed or open, not {:?}",
+                        text.trim()
+                    ));
+                }
+            },
+            _ => {
+                let q = lince_ailuros_project::bench::parse_quantity(text)
+                    .map_err(|e| format!("Control setting · {e}"))?;
+                if q.unit != control.unit() {
+                    return Err(format!(
+                        "Control setting · {} is in {}, but {name} takes {}",
+                        q.text,
+                        q.unit,
+                        control.unit()
+                    ));
+                }
+                Value::Real(q.value)
+            }
+        };
+        Ok((name, value, control.said(value)))
+    }
+
+    /// A typed setting applied on the clock: a gesture of one sample.
+    fn typed(&self, w: &mut World, name: &str, value: Value) -> String {
+        let said = {
+            let mut run = self.run.borrow_mut();
+            run.begin(name);
+            let control = run.controls().iter().find(|c| c.name == name).cloned();
+            let said = run.apply(name, value, clock::TYPED);
+            run.end();
+            match (said, control) {
+                (Ok(a), Some(c)) => applied(&c, &a),
+                (Ok(a), None) => format!("{name} set to {}", a.value),
+                (Err(why), _) => why,
+            }
+        };
+        self.follow_knob(w);
+        said
+    }
+
+    /// The knob shows where the chosen control now stands, without applying anything.
+    fn follow_knob(&self, w: &mut World) {
+        let name = self.chosen.borrow().clone();
+        let scale = {
+            let run = self.run.borrow();
+            match (
+                run.controls().iter().find(|c| c.name == name).map(|c| c.rest),
+                run.setting(&name),
+            ) {
+                (Some(Value::Real(rest)), Some(Value::Real(now))) if rest != 0. => {
+                    knob_range().snap(now / rest)
+                }
+                _ => None,
+            }
+        };
+        if let Some(scale) = scale {
+            self.last_scale.set(scale);
+            w.set(self.scale, scale);
+        }
+    }
+
+    /// `Toggle switch`: the chosen switch to its other state, on the clock.
+    fn toggle(&self, w: &mut World) -> String {
+        let name = self.chosen.borrow().clone();
+        let said = {
+            let mut run = self.run.borrow_mut();
+            match run.controls().iter().find(|c| c.name == name).cloned() {
+                None => format!(
+                    "Toggle switch · {name} is not a control of the circuit on the clock: select \
+                     a switch and press Choose control"
+                ),
+                Some(c) => match run.setting(&name) {
+                    Some(Value::Bool(closed)) => {
+                        match run.apply(&name, Value::Bool(!closed), clock::TOGGLE) {
+                            Ok(a) => applied(&c, &a),
+                            Err(why) => why,
+                        }
+                    }
+                    _ => format!(
+                        "Toggle switch · {name} is not a switch: turn the knob or type its \
+                         Control setting"
+                    ),
+                },
+            }
+        };
+        self.restate_run(w);
+        said
+    }
+
+    /// `Momentary press`: the chosen control held for `duration` on the run's clock — a switch at
+    /// its other state, a value control at the typed `setting` — then released. Both edges are
+    /// inputs of the experiment; neither is a setting it keeps or a change of the design.
+    fn momentary(&self, duration: &str, setting: &str) -> String {
+        let hold = match lince_ailuros_project::bench::parse_quantity(duration) {
+            Ok(q) if q.unit == "s" && q.value.is_finite() && q.value > 0. => {
+                (q.value * 1e9).round() as u64
+            }
+            Ok(q) => {
+                return format!(
+                    "Press duration · {} is not a positive time; type it as 100 ms",
+                    q.text
+                );
+            }
+            Err(e) => return format!("Press duration · {e}"),
+        };
+        let name = self.chosen.borrow().clone();
+        let is_switch = self
+            .run
+            .borrow()
+            .controls()
+            .iter()
+            .find(|c| c.name == name)
+            .is_some_and(|c| c.setting == Setting::Closed);
+        let pressed = if is_switch {
+            None
+        } else {
+            match self.typed_setting(setting) {
+                Ok((_, value, _)) => Some(value),
+                Err(why) => return format!("Momentary press · {why}"),
+            }
+        };
+        let mut run = self.run.borrow_mut();
+        let control = run.controls().iter().find(|c| c.name == name).cloned();
+        match (run.momentary(&name, pressed, hold), control) {
+            (Ok((press, release)), Some(c)) => format!(
+                "Momentary press · {name} held at {} from {} · µ{}, released on the clock at {} · \
+                 µ{}; it stays in the experiment, never in the design",
+                c.said(press.value),
+                clock::seconds(press.stamp.time),
+                press.stamp.micro,
+                clock::seconds(release.time),
+                release.micro
+            ),
+            (Ok(_), None) => format!("Momentary press · {name} pressed"),
+            (Err(why), _) => format!("Momentary press · {why}"),
+        }
+    }
+
+    /// `Transfer state`: resume a paused run in the compiled topology with the clock's own state,
+    /// where that is valid; the meter is attached again to the carried groups.
+    fn transfer(&self) -> String {
+        let said = {
+            let mut live = self.live.borrow_mut();
+            match live.as_mut() {
+                Ok(live) => self.run.borrow_mut().transfer(live),
+                Err(why) => Err(format!(
+                    "No state transfer: the edited circuit cannot be solved: {why}"
+                )),
+            }
+        };
+        // A carried group holds no probe: the meter is attached again on the next solve.
+        *self.observed_for.borrow_mut() = None;
+        match said {
+            Ok(text) => format!("Transfer state · {text}"),
+            Err(why) => format!("Transfer state · {why}"),
+        }
     }
 
     /// Commit the meter's sample and say it: the value first, where it is, and what it is of. A
@@ -758,6 +1177,8 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
             component_value(w, item, &edited, &shown, &text);
         });
 
+        clock_controls(w, item, body, bench);
+
         let runs = look::wrap_row(w, body);
         let described = bench.clone();
         look::button(w, runs, "Run simulation", move |w| {
@@ -897,7 +1318,224 @@ pub fn view(w: &mut World, item: ItemId, parent: NodeIdx, bench: &Rc<Bench>) -> 
     );
     look::status(w, body, "Run status", move |w| w.get(status));
     selectable(w, body, "Last valid result", move |w| w.get(last));
+    // The run on the clock: where it stands, the control the knob turns, the last control
+    // applied, the last gesture with its samples, and the journal.
+    let (clocked, controlled, said, gesture, journal) = (
+        bench.clock,
+        bench.controlled,
+        bench.said,
+        bench.gesture,
+        bench.journal,
+    );
+    selectable(w, body, "Bench run", move |w| w.get(clocked));
+    selectable(w, body, "Controlled", move |w| w.get(controlled));
+    selectable(w, body, "Control result", move |w| w.get(said));
+    selectable(w, body, "Last gesture", move |w| w.get(gesture));
+    selectable(w, body, "Control journal", move |w| w.get(journal));
     body
+}
+
+/// The controls on the clock (Workbench, "Schedule controls on the common simulation clock").
+///
+/// - `Choose control` points the knob, the typed setting and the momentary press at the selected
+///   part's control, or at the supply's setpoint with nothing selected.
+/// - `Bench control` is the knob: a fraction of the control's design value. A pointer gesture is
+///   one [`clock::Gesture`] from press to release, every sample it applied stamped on the clock;
+///   each keyboard step is a gesture of one sample.
+/// - `Control setting` takes a typed value with its unit: Enter shows the parsed quantity, Enter
+///   again with the same text applies it.
+/// - `Toggle switch` flips a switch's state; `Momentary press` holds the control for `Press
+///   duration` and releases it on the clock. A momentary input stays in the experiment.
+/// - `Adopt setting` makes the last gesture's final value one design change; `Transfer state` and
+///   `Reset bench run` resume a run a structural edit paused.
+fn clock_controls(w: &mut World, item: ItemId, body: NodeIdx, bench: &Rc<Bench>) {
+    let which = bench.which;
+    let said = bench.said;
+    let row = look::wrap_row(w, body);
+    let chooser = bench.clone();
+    look::button(w, row, "Choose control", move |w| {
+        let text = chooser.choose(w, item);
+        w.set(said, Arc::from(text));
+    });
+    let def = knob_range();
+    if let Some(track) = slider(w, row, "Bench control", def.clone(), bench.scale) {
+        // The pointer's gesture: its press opens it, each move applies one sample on the clock
+        // before the thumb shows it, its release closes it.
+        let taken = w
+            .rows
+            .handlers
+            .get_mut(&track)
+            .and_then(|h| h.value.take());
+        if let Some((spec, inner)) = taken {
+            let knob = bench.clone();
+            let wrapped: ValueHandler = Rc::new(
+                move |w: &mut World, node: NodeIdx, fraction: [f32; 2], phase: ValuePhase| {
+                if matches!(phase, ValuePhase::Begin) {
+                    let name = knob.chosen.borrow().clone();
+                    knob.run.borrow_mut().begin(&name);
+                }
+                if let Some(scale) = def.at(f64::from(fraction[0]))
+                    && scale != knob.last_scale.get()
+                {
+                    knob.turn(w, scale, clock::POINTER);
+                }
+                inner(w, node, fraction, phase);
+                if matches!(phase, ValuePhase::End) {
+                    knob.run.borrow_mut().end();
+                    knob.restate_run(w);
+                }
+                },
+            );
+            if let Some(handlers) = w.rows.handlers.get_mut(&track) {
+                handlers.value = Some((spec, wrapped));
+            }
+        }
+        // A keyboard or wheel step moves the knob's value without the pointer: one sample.
+        let stepped = bench.clone();
+        let scale = bench.scale;
+        w.effect(move |w| {
+            let now = w.get(scale);
+            if now != stepped.last_scale.get() {
+                stepped.turn(w, now, clock::KEYBOARD);
+            }
+        });
+    }
+
+    let typed_row = look::wrap_row(w, body);
+    let setting = look::input(
+        w,
+        typed_row,
+        LayoutStyle::default().w(Sizing::Fixed(110.)),
+        "Control setting",
+        "5 V",
+        32,
+    );
+    // The text last shown for a control: Enter applies only what the previous Enter showed.
+    let shown: Rc<RefCell<Option<(String, String)>>> = Rc::default();
+    {
+        let typed = bench.clone();
+        let shown = shown.clone();
+        look::on_submit(w, setting, move |w| {
+            let text = look::field_text(w, setting);
+            let said_now = match typed.typed_setting(&text) {
+                Err(why) => {
+                    shown.replace(None);
+                    why
+                }
+                Ok((name, value, quantity)) => {
+                    let now = (name.clone(), text.trim().to_owned());
+                    if shown.borrow().as_ref() != Some(&now) {
+                        shown.replace(Some(now));
+                        format!(
+                            "Control setting · {name}: {} is {quantity} · shown, not applied: \
+                             press Enter again to apply it on the clock",
+                            text.trim()
+                        )
+                    } else {
+                        shown.replace(None);
+                        typed.typed(w, &name, value)
+                    }
+                }
+            };
+            w.set(said, Arc::from(said_now));
+            retouch(w, which);
+        });
+    }
+    let toggled = bench.clone();
+    look::button(w, typed_row, "Toggle switch", move |w| {
+        let text = toggled.toggle(w);
+        w.set(said, Arc::from(text));
+        retouch(w, which);
+    });
+    let duration = look::input(
+        w,
+        typed_row,
+        LayoutStyle::default().w(Sizing::Fixed(90.)),
+        "Press duration",
+        "100 ms",
+        32,
+    );
+    let pressed = bench.clone();
+    look::button(w, typed_row, "Momentary press", move |w| {
+        let held = look::field_text(w, duration);
+        let value = look::field_text(w, setting);
+        let text = pressed.momentary(&held, &value);
+        w.set(said, Arc::from(text));
+        retouch(w, which);
+    });
+
+    let resume_row = look::wrap_row(w, body);
+    let adopting = bench.clone();
+    look::button(w, resume_row, "Adopt setting", move |w| {
+        adopt(w, item, &adopting);
+    });
+    let transferring = bench.clone();
+    look::button(w, resume_row, "Transfer state", move |w| {
+        let text = transferring.transfer();
+        w.set(said, Arc::from(text));
+        retouch(w, which);
+    });
+    let resetting = bench.clone();
+    look::button(w, resume_row, "Reset bench run", move |w| {
+        // The next compilation is fresh, and the run starts again on it from its initial state.
+        resetting.fresh.set(true);
+        *resetting.compiled_for.borrow_mut() = None;
+        w.set(
+            said,
+            Arc::from("Reset bench run · the circuit compiles afresh and a new run starts at 0 s"),
+        );
+        retouch(w, which);
+    });
+}
+
+/// `Adopt setting`: the last gesture's final value written to its part's sheet `Value` as one
+/// edit through the session's guarded edit path, which one Undo reverts. The experiment's own
+/// supply, a switch, and a gesture already adopted are refused ([`clock::Run::adoptable`]).
+fn adopt(w: &mut World, item: ItemId, bench: &Rc<Bench>) {
+    let said = bench.said;
+    let Some(castle) = crate::driver::ailuros_project::view_of(w, item) else {
+        return;
+    };
+    let Some(shared) = castle.shared(w) else {
+        w.set(said, Arc::from("Adopt setting · open a project first"));
+        return;
+    };
+    let offered = bench.run.borrow().adoptable();
+    let prepared = offered.and_then(|(part, control, value, number)| {
+        let Value::Real(v) = value else {
+            return Err(format!("{} takes no value a sheet states", control.name));
+        };
+        let text = format!("{v} {}", control.unit());
+        let session = shared.session.borrow();
+        let (_, _, written) = typed_part_value(&session, &part, &text)?;
+        let edit = part_value_edit(&session, &part, &written)?;
+        Ok((part, number, text, written, edit))
+    });
+    let (part, number, text, written, edit) = match prepared {
+        Ok(prepared) => prepared,
+        Err(why) => {
+            w.set(said, Arc::from(format!("Adopt setting · {why}")));
+            return;
+        }
+    };
+    let before = shared.session.borrow().generation();
+    crate::driver::ailuros_project::apply_edit(w, &castle, &shared, "Adopt setting", edit);
+    if shared.session.borrow().generation() == before {
+        w.set(
+            said,
+            Arc::from("Adopt setting · the edit was refused; the setting stays in the experiment"),
+        );
+        return;
+    }
+    bench.run.borrow_mut().adopted(number);
+    w.set(
+        said,
+        Arc::from(format!(
+            "Adopt setting · {part} is now {written} on the sheet ({text}): gesture {number}'s \
+             final setting as one design change · Undo reverts it"
+        )),
+    );
+    bench.restate_run(w);
 }
 
 /// A component value shown before it is committed: the part, the text typed and the draft it was
@@ -1038,4 +1676,16 @@ fn component_value(
 fn retouch(w: &mut World, which: Signal<Which>) {
     let choice = w.peek(which).unwrap_or_default();
     w.set_always(which, choice);
+}
+
+/// One accepted input of `control`, said: its value, accepted time and microstep.
+fn applied(control: &clock::Control, accepted: &lince_kernel::master::Accepted) -> String {
+    format!(
+        "{} set to {} at {} · µ{} · {}",
+        control.name,
+        control.said(accepted.value),
+        clock::seconds(accepted.stamp.time),
+        accepted.stamp.micro,
+        accepted.source
+    )
 }

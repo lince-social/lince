@@ -533,6 +533,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-bench-rewire.case"),
     ),
     (
+        "ailuros-bench-clock.case",
+        include_str!("../../cases/ailuros-bench-clock.case"),
+    ),
+    (
         "ailuros-bench-staging.case",
         include_str!("../../cases/ailuros-bench-staging.case"),
     ),
@@ -2214,6 +2218,7 @@ mod tests {
             "ailuros_native_bench",
             "ailuros_native_bench_reopen",
             "ailuros_bench_rewire",
+            "ailuros_bench_clock",
             "ailuros_bench_staging",
             "ailuros_material_assign",
             "ailuros_material_evidence",

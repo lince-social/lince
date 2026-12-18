@@ -1,0 +1,79 @@
+# Ailuros 01 · an unpacked folder edited outside Lince (`01-project.lingua` line 44). A revision
+# unpacked into a folder; another program changes the sheet there; writing the revision again is
+# refused and lists the sheet with both versions. Take outside stages the outside sheet, saves and
+# writes the saved revision back. Then, with a second outside edit listed, the sheet changes once
+# more before Keep Lince's: that keep is refused, nothing is overwritten.
+case ailuros_unpack_conflict
+tags interface ailuros
+timeout 120
+data "ailuros-unpack-conflict"
+folder "ailuros-conflict"
+folder "ailuros-conflict-work"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Head"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Head · unsaved draft"
+
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-conflict"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-conflict"
+click field "Name" in "File picker"
+type "Head.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · revision * · digest *"
+
+click button "History" in "Ailuros Project"
+click button "Unpack current revision to folder…" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-conflict-work"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-conflict-work"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Unpacked revision * into * · it held no project"
+expect label "Unpack conflicts" in "Ailuros Project" value "no unpack conflicts"
+
+# Another program edits the sheet in the folder: A4 paper becomes A3.
+rewrite "ailuros-conflict-work/electronics/Head.kicad_sch" replace "(paper \"A4\")" with "(paper \"A3\")"
+
+# Writing the revision again is refused by name, and the sheet is listed with both versions.
+click button "Unpack current revision to folder…" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-conflict-work"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-conflict-work"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "*electronics/Head.kicad_sch changed outside Lince* · 1 file(s) changed outside Lince: choose Keep Lince's or Take outside for each under Unpack conflicts"
+wait for label "Unpack conflicts" in "Ailuros Project" value "1 file(s) in * changed outside Lince*\nelectronics/Head.kicad_sch · Lince's: sha256 * · outside: sha256 *\n  @@ line *\n  - *(paper \"A4\")*\n  + *(paper \"A3\")*"
+
+# Take outside: staged as one edit, saved through the held destination, written back.
+click button "Take outside" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Head · *written back: Unpacked revision * into * · it held revision *"
+wait for label "Unpack conflicts" in "Ailuros Project" value "no unpack conflicts"
+
+# A second outside edit is listed; then the sheet changes again before Keep Lince's.
+rewrite "ailuros-conflict-work/electronics/Head.kicad_sch" replace "(paper \"A3\")" with "(paper \"A5\")"
+click button "Unpack current revision to folder…" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-conflict-work"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-conflict-work"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Unpack conflicts" in "Ailuros Project" value "*\n  - *(paper \"A3\")*\n  + *(paper \"A5\")*"
+rewrite "ailuros-conflict-work/electronics/Head.kicad_sch" replace "(paper \"A5\")" with "(paper \"A2\")"
+click button "Keep Lince's" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Keep Lince's electronics/Head.kicad_sch was refused: *electronics/Head.kicad_sch changed outside Lince*"
+wait for label "Unpack conflicts" in "Ailuros Project" value "*\n  - *(paper \"A3\")*\n  + *(paper \"A2\")*"

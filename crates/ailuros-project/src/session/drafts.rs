@@ -39,6 +39,20 @@ use serde::{Deserialize, Serialize};
 use super::{Opened, Receipt, Session, Staged, default_capabilities};
 use crate::{Error, ProjectId, RevisionId};
 
+/// One member an unpacked working directory and this home disagree on, with both alternatives:
+/// what Lince would write there and what another program left there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alternatives {
+    /// The member's logical path.
+    pub path: String,
+    /// The three digests: as the directory's revision declared it, Lince's, and on disk now.
+    pub diverged: write::Diverged,
+    /// Lince's bytes; `None` where the revision being written drops the member.
+    pub ours: Option<Vec<u8>>,
+    /// The bytes on disk now; `None` where another program deleted the file.
+    pub theirs: Option<Vec<u8>>,
+}
+
 /// The draft state file in a session's home.
 pub const STATE: &str = "draft.json";
 /// Its schema.
@@ -336,6 +350,96 @@ impl Session {
         root: &Path,
         expect: Expectation,
     ) -> Result<(), Error> {
+        self.unpack_revision_keeping(revision, root, expect, &[])
+    }
+
+    /// Every member of `root` edited outside Lince that writing `revision` there would
+    /// overwrite, each with both alternatives: Lince's bytes and the bytes on disk now.
+    ///
+    /// Writes nothing. An empty answer means [`Session::unpack_revision`] would write. A builder
+    /// then keeps Lince's version ([`Session::unpack_revision_keeping`]) or takes the outside one
+    /// into the draft ([`Session::take_theirs`]), member by member; nothing is merged unasked.
+    pub fn unpack_conflicts(
+        &self,
+        revision: &RevisionId,
+        root: &Path,
+        expect: Expectation,
+    ) -> Result<Vec<Alternatives>, Error> {
+        let (snapshot, members) = self.unpack_snapshot(revision)?;
+        let diverged = write::unpacked_divergence(&snapshot, root, &expect, self.limits)
+            .map_err(|error| Error::Package(error.to_string()))?;
+        diverged
+            .into_iter()
+            .map(|diverged| {
+                let path = diverged.path.as_str().to_owned();
+                let theirs = match diverged.theirs {
+                    Some(_) => Some(self.read_outside(root, &path)?),
+                    None => None,
+                };
+                Ok(Alternatives {
+                    ours: members.get(&path).map(|staged| staged.bytes.clone()),
+                    theirs,
+                    path,
+                    diverged,
+                })
+            })
+            .collect()
+    }
+
+    /// [`Session::unpack_revision`], writing Lince's bytes over the outside changes in `keep`,
+    /// exactly as [`Session::unpack_conflicts`] showed them. A change that moved again since it
+    /// was shown, or one not in `keep`, still refuses the whole write.
+    pub fn unpack_revision_keeping(
+        &self,
+        revision: &RevisionId,
+        root: &Path,
+        expect: Expectation,
+        keep: &[Alternatives],
+    ) -> Result<(), Error> {
+        let (snapshot, _) = self.unpack_snapshot(revision)?;
+        let keep: Vec<write::Diverged> = keep.iter().map(|one| one.diverged.clone()).collect();
+        write::write_unpacked_keeping(&snapshot, root, &expect, self.limits, &keep)
+            .map_err(|error| Error::Package(error.to_string()))
+    }
+
+    /// Take the outside version of each chosen member into the draft, as one undoable edit.
+    ///
+    /// The bytes staged are exactly the ones shown, checked against the digest they were shown
+    /// with. A member deleted outside Lince has no outside bytes to take and is refused by name:
+    /// keep Lince's version, or remove the member in Lince.
+    pub fn take_theirs(&mut self, chosen: &[Alternatives]) -> Result<super::Applied, Error> {
+        let mut edits = Vec::with_capacity(chosen.len());
+        for one in chosen {
+            let (Some(bytes), Some(digest)) = (&one.theirs, &one.diverged.theirs) else {
+                return Err(Error::Refused(format!(
+                    "{} was deleted outside Lince, so there is no outside version to take; keep \
+                     Lince's version or remove it in Lince",
+                    one.path
+                )));
+            };
+            if &super::sha256_hex(bytes) != digest {
+                return Err(Error::Refused(format!(
+                    "{}: the outside bytes are not the ones shown; read the conflicts again",
+                    one.path
+                )));
+            }
+            edits.push(super::Edit::Source {
+                path: one.path.clone(),
+                bytes: bytes.clone(),
+            });
+        }
+        if edits.is_empty() {
+            return Err(Error::Refused("no outside version was chosen".to_owned()));
+        }
+        let preview = self.preview(&super::Edit::Batch(edits))?;
+        self.apply(preview)
+    }
+
+    /// The snapshot of one revision this home saved or opened, with its members.
+    fn unpack_snapshot(
+        &self,
+        revision: &RevisionId,
+    ) -> Result<(write::Snapshot, BTreeMap<String, Staged>), Error> {
         let entry = self
             .saved
             .get(&revision.0)
@@ -348,8 +452,30 @@ impl Session {
             })?;
         let members = self.saved_members(revision)?;
         let snapshot = self.snapshot_with(&entry, revision, &members)?;
-        write::write_unpacked(&snapshot, root, &expect, self.limits)
-            .map_err(|error| Error::Package(error.to_string()))
+        Ok((snapshot, members))
+    }
+
+    /// The bytes of one member as another program left them in `root`: never through a link,
+    /// and bounded like any member.
+    fn read_outside(&self, root: &Path, path: &str) -> Result<Vec<u8>, Error> {
+        let at = path.split('/').fold(root.to_path_buf(), |at, part| at.join(part));
+        if std::fs::symlink_metadata(&at)?.is_symlink() {
+            return Err(Error::Refused(format!(
+                "{path} is a link in the working directory, which is never followed"
+            )));
+        }
+        let limit = self.limits.max_member_bytes;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(std::fs::File::open(&at)?, limit.saturating_add(1)),
+            &mut bytes,
+        )?;
+        if bytes.len() as u64 > limit {
+            return Err(Error::Refused(format!(
+                "{path} is larger than one package member may be ({limit} bytes)"
+            )));
+        }
+        Ok(bytes)
     }
 
     /// The members of one saved revision, read back from the journal blobs and checked.

@@ -2322,3 +2322,130 @@ fn two_model_links_in_one_batch_both_survive_and_one_undo_removes_both() {
         "one undo takes both links back"
     );
 }
+
+/// 01-project: changes on disk are detected against the opened base before export, and an
+/// external edit that conflicts shows both alternatives. Nothing is written until each conflict
+/// is chosen: Lince's version is kept only while the disk still holds what was shown, and the
+/// outside version is taken into the draft as one undoable edit.
+#[test]
+fn an_external_edit_in_the_workspace_shows_both_alternatives_until_one_is_chosen() {
+    use lince_ailuros_package::read::Directory;
+    use lince_ailuros_project::session::sha256_hex;
+
+    let scratch = tempdir().expect("a scratch directory");
+    let workspace = scratch.path().join("study");
+    let mut archive = Archive::open_path(std::path::Path::new(STUDY_ARCHIVE)).expect("the study");
+    let (study, opened) = Session::open(&mut archive, Limits::DEFAULT).expect("it opens");
+    let chosen = opened.base.clone().expect("a saved revision");
+    study
+        .unpack_revision(&chosen, &workspace, Expectation::absent())
+        .expect("the chosen revision unpacks");
+
+    // Edited in Lince and saved as a new revision.
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (mut session, _) = Session::open(&mut directory, Limits::DEFAULT).expect("opens");
+    let project = session.project().0.clone();
+    let ours_copper = json("ailuros.materials/1", "conductivity");
+    session
+        .stage_source("materials/copper.json", ours_copper.clone(), Role::Source)
+        .expect("an edit stages");
+    let second = session
+        .save_revision(&scratch.path().join("Study-2.ailuros"), Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt")
+        .revision
+        .clone();
+    let second = lince_ailuros_project::RevisionId(second);
+
+    // Meanwhile another program edits the sheet and writes its own copper file.
+    let sheet = workspace.join("electronics/divider.kicad_sch");
+    let ours_sheet = std::fs::read(&sheet).expect("the sheet");
+    let mut theirs_sheet = ours_sheet.clone();
+    theirs_sheet.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &theirs_sheet).expect("an external edit");
+    let theirs_copper = json("ailuros.materials/1", "density");
+    std::fs::write(workspace.join("materials/copper.json"), &theirs_copper)
+        .expect("an external file");
+
+    // Both conflicts, each with both alternatives and the digests they were judged by.
+    let expect = || Expectation::at(&project, &chosen.0);
+    let conflicts = session
+        .unpack_conflicts(&second, &workspace, expect())
+        .expect("the workspace is read");
+    let by_path: BTreeMap<&str, &lince_ailuros_project::session::Alternatives> =
+        conflicts.iter().map(|one| (one.path.as_str(), one)).collect();
+    assert_eq!(
+        by_path.keys().copied().collect::<Vec<_>>(),
+        vec!["electronics/divider.kicad_sch", "materials/copper.json"],
+        "every external change, and nothing else"
+    );
+    let sheet_choice = by_path["electronics/divider.kicad_sch"];
+    assert_eq!(sheet_choice.ours.as_deref(), Some(ours_sheet.as_slice()));
+    assert_eq!(sheet_choice.theirs.as_deref(), Some(theirs_sheet.as_slice()));
+    assert_eq!(sheet_choice.diverged.opened, Some(sha256_hex(&ours_sheet)));
+    assert_eq!(sheet_choice.diverged.theirs, Some(sha256_hex(&theirs_sheet)));
+    let copper_choice = by_path["materials/copper.json"];
+    assert_eq!(copper_choice.diverged.opened, None, "the opened revision had no copper file");
+    assert_eq!(copper_choice.ours.as_deref(), Some(ours_copper.as_slice()));
+    assert_eq!(copper_choice.theirs.as_deref(), Some(theirs_copper.as_slice()));
+
+    // Unchosen, nothing is written; keeping only one still writes nothing.
+    assert!(matches!(
+        session.unpack_revision(&second, &workspace, expect()),
+        Err(Error::Package(_))
+    ));
+    assert!(matches!(
+        session.unpack_revision_keeping(&second, &workspace, expect(), &[sheet_choice.clone()]),
+        Err(Error::Package(_))
+    ));
+    assert_eq!(std::fs::read(&sheet).expect("kept"), theirs_sheet);
+
+    // The outside copper is taken into the draft as one undoable edit and saved.
+    let copper_choice = copper_choice.clone();
+    let sheet_choice = sheet_choice.clone();
+    session
+        .take_theirs(&[copper_choice])
+        .expect("the outside version is taken");
+    assert_eq!(
+        session.bytes_of("materials/copper.json"),
+        Some(theirs_copper.as_slice())
+    );
+    let third = session
+        .save_revision(&scratch.path().join("Study-3.ailuros"), Expectation::absent())
+        .expect("the save runs")
+        .receipt()
+        .expect("a receipt")
+        .revision
+        .clone();
+    let third = lince_ailuros_project::RevisionId(third);
+
+    // The sheet moves again after it was shown: keeping Lince's version over it is refused.
+    let mut again = theirs_sheet.clone();
+    again.extend_from_slice(b"\n");
+    std::fs::write(&sheet, &again).expect("another external edit");
+    assert!(matches!(
+        session.unpack_revision_keeping(&third, &workspace, expect(), &[sheet_choice]),
+        Err(Error::Package(_))
+    ));
+    assert_eq!(std::fs::read(&sheet).expect("kept"), again);
+
+    // Shown again and kept: Lince's sheet is written, the taken copper stays, and the workspace
+    // names the new revision.
+    let conflicts = session
+        .unpack_conflicts(&third, &workspace, expect())
+        .expect("the workspace is read");
+    assert_eq!(conflicts.len(), 1, "only the sheet still differs: {conflicts:?}");
+    assert_eq!(conflicts[0].theirs.as_deref(), Some(again.as_slice()));
+    session
+        .unpack_revision_keeping(&third, &workspace, expect(), &conflicts)
+        .expect("the chosen version is written");
+    assert_eq!(std::fs::read(&sheet).expect("written"), ours_sheet);
+    assert_eq!(
+        std::fs::read(workspace.join("materials/copper.json")).expect("kept"),
+        theirs_copper
+    );
+    let mut directory = Directory::new(&workspace).expect("the working directory");
+    let (_, reopened) = Session::open(&mut directory, Limits::DEFAULT).expect("reopens");
+    assert_eq!(reopened.base.as_ref(), Some(&third));
+}

@@ -378,6 +378,22 @@ fn detach_at(path: &Path, detached: &mut Detached) -> Result<PathBuf, String> {
     Ok(away)
 }
 
+/// Replaces the first `old` in the file `path` with `new`, as another program editing it would.
+/// The file must be there, must be a file and must not be a link, and must hold `old`.
+fn rewrite_at(path: &Path, old: &str, new: &str) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} is not there to rewrite ({e})", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("{} is not a file; rewrite names one file", path.display()));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if old.is_empty() || !text.contains(old) {
+        return Err(format!("{} holds no “{old}” to replace", path.display()));
+    }
+    std::fs::write(path, text.replacen(old, new, 1))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Appends one line to the file `path`, as another program saving there would. The file must be
 /// there, must be a file and must not be a link. Its size before and after.
 fn alter_at(path: &Path) -> Result<(u64, u64), String> {
@@ -1630,6 +1646,16 @@ impl Run<'_> {
         Ok(Some(json!({ "file": file, "bytes_before": before, "bytes_after": after })))
     }
 
+    /// `rewrite "file" replace "old" with "new"`: the outside edit [`rewrite_at`] makes. It stays.
+    fn rewrite(&mut self, file: &str, old: &str, new: &str) -> Told {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("rewrite: the case has no HOME")?;
+        rewrite_at(&home.join(file), old, new)
+            .map_err(|why| format!("rewrite \"{file}\": {why}"))?;
+        Ok(Some(json!({ "file": file, "replaced": old, "with": new })))
+    }
+
     /// `archive "file" [holds "member" value "…"]`: the archive read by the driver's own reader
     /// ([`super::archive::read`]), outside the edit path.
     fn archive(&mut self, file: &str, member: Option<&(String, String)>) -> Told {
@@ -2125,6 +2151,7 @@ impl Run<'_> {
             Step::Digest(file) => self.digest(file),
             Step::Revoke(place) => self.revoke(place),
             Step::Alter(file) => self.alter(file),
+            Step::Rewrite(file, old, new) => self.rewrite(file, old, new),
             Step::Detach(place) => self.detach(place),
             Step::Archive(file, member) => self.archive(file, member.as_ref()),
         }

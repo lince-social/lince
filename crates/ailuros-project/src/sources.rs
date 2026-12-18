@@ -161,6 +161,7 @@ pub fn family_writer(family: &str) -> Option<FamilyWriter> {
         | "kicad-library-table" => Some(FamilyWriter::Native("sheet")),
         "assembly-model-selections" => Some(FamilyWriter::Native("model")),
         "assembly-scene" => Some(FamilyWriter::Native("scene")),
+        "assembly-connectors" => Some(FamilyWriter::Native("connectors")),
         "dependency-inventory" | "requirement-decisions" => {
             Some(FamilyWriter::Native("dependency"))
         }
@@ -206,6 +207,7 @@ impl Registry {
         )));
         registry.register(Box::new(ModelSelections));
         registry.register(Box::new(SceneSource));
+        registry.register(Box::new(ConnectorSource));
         registry.register(Box::new(Json(&EXPERIMENT_RECIPE, &[])));
         registry.register(Box::new(Json(
             &DEPENDENCY_INVENTORY,
@@ -424,6 +426,23 @@ pub static ASSEMBLY_SCENE: Family = Family {
         "remove-unit",
         "calibrate-installation",
         "record-wear",
+    ],
+};
+
+/// The connectors of the designs, the matings of the placements and the kept replacement trials,
+/// as `ailuros.connectors/1` ([`crate::connectors`]).
+pub static ASSEMBLY_CONNECTORS: Family = Family {
+    id: "assembly-connectors",
+    directory: "assembly/",
+    extensions: &["connectors.json"],
+    role: Role::Source,
+    operations: &[
+        "read",
+        "define-connector",
+        "remove-connector",
+        "mate",
+        "unmate",
+        "propose-replacement",
     ],
 };
 
@@ -1093,6 +1112,8 @@ impl SourceHandler for SceneSource {
             ObjectKey::Definition(revision) => document.definitions.contains_key(revision),
             ObjectKey::Placement(slot) => document.placements.contains_key(slot),
             ObjectKey::Unit { serial } => !document.history_of(serial).is_empty(),
+            // The file itself, once it reads.
+            ObjectKey::Source { .. } => true,
             _ => {
                 return Err(Error::Unsupported {
                     what: key.kind().to_owned(),
@@ -1115,6 +1136,63 @@ impl SourceHandler for SceneSource {
 
     fn support(&self, bytes: &[u8]) -> Support {
         match crate::scene::read(bytes) {
+            Ok(_) => Support::Writable,
+            Err(error) => Support::read_only(error.to_string()),
+        }
+    }
+}
+
+/// `assembly/connectors.json`: read and validated by [`crate::connectors`], resolved as the file
+/// itself or as a design that carries a connector.
+struct ConnectorSource;
+
+impl SourceHandler for ConnectorSource {
+    fn family(&self) -> &'static Family {
+        &ASSEMBLY_CONNECTORS
+    }
+
+    fn validate(&self, _path: &str, bytes: &[u8]) -> Result<(), Error> {
+        crate::connectors::Connectors::read(bytes).map(|_| ())
+    }
+
+    fn resolve(
+        &self,
+        project: &ProjectId,
+        bytes: &[u8],
+        key: &ObjectKey,
+    ) -> Result<Resolved, Error> {
+        let object = ObjectRef::new(
+            project.clone(),
+            Vec::new(),
+            Discipline::Assembly,
+            key.clone(),
+        )?;
+        let set = crate::connectors::Connectors::read(bytes)?;
+        let found = match key {
+            ObjectKey::Source { .. } => true,
+            ObjectKey::Definition(design) => !set.of(*design).is_empty(),
+            _ => {
+                return Err(Error::Unsupported {
+                    what: key.kind().to_owned(),
+                    reason: "the connectors file resolves itself and the designs it describes"
+                        .to_owned(),
+                });
+            }
+        };
+        if !found {
+            return Err(Error::Unresolved(object));
+        }
+        Ok(Resolved {
+            object,
+            revision: None,
+            kind: key.kind(),
+            value: None,
+            links: Vec::new(),
+        })
+    }
+
+    fn support(&self, bytes: &[u8]) -> Support {
+        match crate::connectors::Connectors::read(bytes) {
             Ok(_) => Support::Writable,
             Err(error) => Support::read_only(error.to_string()),
         }

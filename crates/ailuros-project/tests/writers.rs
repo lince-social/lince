@@ -16,7 +16,7 @@ use lince_ailuros_project::bindings::{Bindings, Change as BindingChange};
 use lince_ailuros_project::objects::{Discipline, ObjectRef};
 use lince_ailuros_project::session::{Edit, Session, Staged};
 use lince_ailuros_project::sources::{FamilyWriter, ModelSelection, Registry, Support};
-use lince_ailuros_project::{Error, dependencies};
+use lince_ailuros_project::{Error, connectors, dependencies};
 use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
 use lince_ecad::kicad::footprint::FootprintFile;
@@ -253,6 +253,48 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
                     side: lince_ecad::kicad::Side::Front,
                 },
             }),
+            ("assembly-connectors", FamilyWriter::Native("connectors")) => {
+                // A connector belongs to a design the scene already holds.
+                let design = lince_scene::ids::RevisionId::generate();
+                apply(
+                    &mut session,
+                    &Edit::Scene(vec![lince_scene::doc::DocOp::Define {
+                        key: design,
+                        definition: lince_scene::doc::Definition {
+                            part: lince_scene::ids::ObjectId::generate(),
+                            name: "Sense head".into(),
+                            kind: lince_scene::doc::DefinitionKind::Part,
+                            source: None,
+                            requires: Vec::new(),
+                            local_only: false,
+                            slots: BTreeMap::new(),
+                        },
+                    }]),
+                );
+                let evidence = connectors::Evidence {
+                    source: "supplier datasheet 7a".to_owned(),
+                    revision: 1,
+                };
+                let zero = connectors::Exact(lince_scene::doc::Decimal {
+                    mantissa: 0,
+                    scale: 0,
+                });
+                Edit::Connector(connectors::Change::Define(connectors::Connector {
+                    design,
+                    name: "P1".to_owned(),
+                    gender: connectors::Gender::Plug,
+                    keyed: true,
+                    frame: connectors::Frame {
+                        origin: [zero; 3],
+                        turn: [zero; 3],
+                    },
+                    contacts: connectors::parse_contacts(
+                        "1 V5 supply current=0.80 A; 2 GND return",
+                        &evidence,
+                    )
+                    .expect("the contacts read"),
+                }))
+            }
             ("assembly-scene", FamilyWriter::Native("scene")) => {
                 Edit::Scene(vec![lince_scene::doc::DocOp::Define {
                     key: lince_scene::ids::RevisionId::generate(),
@@ -346,8 +388,8 @@ fn every_family_has_one_writer_and_a_family_without_one_is_refused_by_name() {
     }
     assert_eq!(
         written.len(),
-        15,
-        "fifteen families have a writer: {written:?}"
+        16,
+        "sixteen families have a writer: {written:?}"
     );
 
     // A native family's file is refused by name to an installed writer that is not its own.

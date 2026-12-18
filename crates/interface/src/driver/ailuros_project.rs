@@ -18,6 +18,7 @@
 //! | [`inspector`] | The Inspector: one selection followed across views, each link visited, each missing link explained, and the three separate answers of Behavior |
 //! | [`detail`] | Simulation detail: the five independent controls, `Pin`, `Automatic`, `Inherit`, and a simpler behavior accepted as assumed or validated |
 //! | [`sheet`] | The sheet editor: place, connect, label, jumper and continuity over the session's sheet graph |
+//! | [`connectors`] | Connectors (02): `Define connector` and `Try replacement` at the selected occurrence, its mating frame, contacts and limits as one guarded edit of `assembly/connectors.json` |
 //! | [`circuit`] | The Circuit (10): the session's sheet graph and bench graph, bound from its staged sources and compared by terminal identity |
 //! | [`bench`] | The workbench: a flat overhead view and a 3D view at physical scale sharing one selection, with a typed equivalent for every drag |
 //! | [`library`] | The library editor: a new component, its behavior, a draft and a published revision |
@@ -25,6 +26,7 @@
 //! | [`devices`] | The device binding and its observations (03): `Bind device`, `Replay observations` and the measurement answer of `What supports it?` |
 //! | [`units`] | Physical units (01): the serialized unit installed at the selected placement, its calibration, wear and history, each a guarded scene edit |
 //! | [`placements`] | `Place in Workspace` as scene edits (01): each copy a placement of one shared design revision, published as one guarded edit and saved in `assembly/scene.json` |
+//! | [`members`] | `Edit in IDE`: the selected source opened as an IDE tab with no file grant, its saves staged in the session, the tab following the one selection |
 //! | [`firmware`] | Rust firmware (14): `Add Rust firmware` on the selected controller, its target and pin map, and its five results shown apart |
 //! | [`tools`] | The Tools view and the composed [`Jobs`](lince_ailuros_project::jobs::Jobs) runner; a clean installation reports every external job unavailable |
 //! | [`jobs`] | `Check`, `Run`, `Start run` and `Stop` rendered: a plan before anything starts, and a failure shown beside the last valid result |
@@ -53,6 +55,7 @@
 
 mod bench;
 mod circuit;
+mod connectors;
 mod detail;
 mod devices;
 mod firmware;
@@ -60,6 +63,7 @@ mod inspector;
 mod jobs;
 mod lamps;
 mod library;
+mod members;
 pub(crate) mod opening;
 mod part;
 mod placements;
@@ -119,6 +123,19 @@ const KEY: &str = "ailuros.project.v1";
 /// The most bytes a `.ailuros` archive may expand to as this Castle reads it. The package reader
 /// counts the bytes it actually streams, so a container that claims less is still refused here.
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
+
+/// The divider example the plan publishes (`institute/trails/ailuros/examples/Divider.ailuros`),
+/// carried in the binary: **Open example** reads no file and needs no source tree.
+const EXAMPLE: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/trails/ailuros/examples/Divider.ailuros"
+));
+
+/// What the example is called where a refusal names it.
+const EXAMPLE_NAME: &str = "Divider.ailuros";
+
+/// The name a copy of the example takes when none was typed.
+const EXAMPLE_COPY: &str = "Divider example copy";
 
 /// What a view says when it has no project yet. `Project revision` is never blank, and never
 /// claims a revision a draft does not have.
@@ -803,6 +820,8 @@ fn sessions(w: &mut World) -> Rc<Sessions> {
     });
     w.set_ext(sessions.clone());
     if !sessions.listening.replace(true) {
+        // Members opened in the IDE read from, save to and select in the sessions here.
+        members::install(w);
         let heard = sessions.clone();
         let root = w.rt.root();
         // A read-only affordance outside the edit path: a case asks for a room of copies, and the
@@ -1210,6 +1229,54 @@ fn validated(bytes: Vec<u8>, name: &str) -> Result<Validated, String> {
     opened_from(bytes, name, read)
 }
 
+/// **Open example**: a deliberate copy of the published divider example, opened as a new project
+/// named `typed` (or [`EXAMPLE_COPY`]).
+///
+/// The embedded archive is read by the same bounded reader as **Open** — version, inventory and
+/// integrity first — and its session is then forked ([`Session::fork`]): the copy has an identity
+/// of its own, linked to the example's revision, and carries the example's design and evidence but
+/// no physical unit. The example's own session is never installed, so the copy is never mistaken
+/// for the published example, and saving it writes a new project. It is a separate press from
+/// **New project**, which never receives example parts.
+fn open_example(w: &mut World, view: &Rc<Castle>, typed: &str) -> Result<String, String> {
+    let name = match typed.trim() {
+        "" => EXAMPLE_COPY,
+        name => name,
+    };
+    let Validated {
+        inventory,
+        session: example,
+        opened,
+        ..
+    } = validated(EXAMPLE.to_vec(), EXAMPLE_NAME)?;
+    let copy = example
+        .fork(name)
+        .map_err(|e| refusal("Open example", &e))?;
+    drop(example);
+    let project = copy.project().clone();
+    if shared_of(w, &project).is_some() {
+        return Err(format!(
+            "A project named {name} is already open here. Type another name for the copy, then \
+             press Open example again."
+        ));
+    }
+    let shared = install(w, view, copy, project);
+    *shared.work.contents.borrow_mut() = project::staged_contents(&shared.session.borrow());
+    *shared.work.dependencies.borrow_mut() = inventory;
+    {
+        let mut kept = view.kept.borrow_mut();
+        kept.source = None;
+        kept.pending = None;
+        kept.name = Some(name.to_owned());
+    }
+    shared.changed(w);
+    Ok(format!(
+        "Opened a deliberate copy of the published {} example as the new project {name}, linked \
+         to the example's revision. Its parts are the example's; New project never receives them.",
+        opened.display
+    ))
+}
+
 /// Starts a project with one valid, empty source for `first` and nothing else.
 pub(crate) fn start(w: &mut World, view: &Rc<Castle>, name: &str, first: Seed) {
     let name = if name.trim().is_empty() {
@@ -1301,6 +1368,8 @@ fn install(w: &mut World, view: &Rc<Castle>, session: Session, project: ProjectI
         work: bench::Work::new(w, root, owner),
     });
     sessions.shared.borrow_mut().insert(project, shared.clone());
+    // A member tab the IDE restored before this project opened reads its text now.
+    members::opened(w, &shared);
     let subscription = shared.session.borrow_mut().attach();
     *view.subscription.borrow_mut() = Some(subscription);
     view.attach(w, Some(shared.clone()));
@@ -1819,11 +1888,13 @@ fn editors(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
                 detail::controls(w, column, &built);
                 sheet::controls(w, column, &built);
                 circuit::controls(w, column, &built);
+                connectors::controls(w, column, &built);
                 bench::controls(w, column, &built);
                 library::controls(w, column, &built);
                 part::controls(w, column, &built);
                 units::controls(w, column, &built);
                 firmware::controls(w, column, &built);
+                members::controls(w, column, &built);
             } else {
                 look::paragraph(
                     w,
@@ -1911,17 +1982,9 @@ fn toolbar(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Open example", move |w| {
             // An example is a deliberate copy, never the content of a blank design.
             let typed = look::field_text(w, name);
-            let chosen = if typed.trim().is_empty() {
-                "Divider example copy".to_owned()
-            } else {
-                typed
-            };
-            start(w, &v, &chosen, Seed::Sheet);
-            v.say(
-                w,
-                "Started a deliberate copy of the divider example. A blank design is never \
-                 populated with example parts: press New project for one.",
-            );
+            match open_example(w, &v, &typed) {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
         });
     }
     {
@@ -2547,6 +2610,36 @@ mod tests {
             .expect("the first save");
         assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
         std::fs::read(&path).expect("the saved archive")
+    }
+
+    /// **Open example** opens the embedded published divider as a copy with an identity of its own,
+    /// linked to the example's revision, holding the example's sheet with J1 and the SENSE net.
+    /// A blank sheet holds neither.
+    #[test]
+    fn the_example_opens_as_a_forked_copy_of_the_published_divider() {
+        let example = validated(EXAMPLE.to_vec(), EXAMPLE_NAME).expect("the embedded example opens");
+        let copy = example.session.fork(EXAMPLE_COPY).expect("a copy");
+        assert_eq!(copy.project().0, EXAMPLE_COPY);
+        assert_ne!(copy.project(), example.session.project());
+        assert_eq!(
+            copy.origin().map(|(project, _)| project),
+            Some(example.session.project()),
+            "the copy is linked to the example"
+        );
+        let sheet = std::str::from_utf8(
+            copy.bytes_of("electronics/divider.kicad_sch")
+                .expect("the example's sheet travels with the copy"),
+        )
+        .expect("a KiCad sheet is text");
+        assert!(sheet.contains("\"SENSE\"") && sheet.contains("\"J1\""), "{sheet}");
+        let (blank, _) = Session::new_project("Blank", Seed::Sheet).expect("a blank project");
+        assert!(
+            !blank
+                .sources()
+                .values()
+                .any(|s| std::str::from_utf8(&s.bytes).is_ok_and(|t| t.contains("\"J1\""))),
+            "a blank design is never populated with the example's parts"
+        );
     }
 
     /// A seeded protoboard is one the bench's own writer reads back: its layout types as the

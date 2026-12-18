@@ -103,6 +103,18 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         // The plan's version 1 binding record (02-interfaces.lingua), before a board exists.
         b"{\n  \"schema\": \"lince.hardware-bindings/1\",\n  \"occurrence\": \"head-test\",\n  \"port\": \"sense\",\n  \"sheet_path\": \"/9a510d2b-744a-40a6-aaeb-000000000001\",\n  \"symbol_uuid\": \"9a510d2b-744a-40a6-aaeb-000000000002\",\n  \"pin\": \"2\"\n}\n".to_vec(),
     );
+    // The design and its connectors, as Lince writes them for a project with no part yet.
+    valid.insert(
+        "assembly/scene.json".to_owned(),
+        lince_ailuros_project::scene::write(&lince_scene::doc::Document::new())
+            .expect("a blank scene writes"),
+    );
+    valid.insert(
+        "assembly/connectors.json".to_owned(),
+        lince_ailuros_project::connectors::Connectors::default()
+            .write()
+            .expect("an empty connectors file writes"),
+    );
 
     let mut covered: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in &valid {
@@ -220,7 +232,7 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
     }
 
     // Broken samples: each family refuses one, naming the file.
-    let broken: [(&str, &[u8]); 15] = [
+    let broken: [(&str, &[u8]); 17] = [
         ("electronics/Head.kicad_pro", b"{ not json"),
         (
             "electronics/Head.kicad_sch",
@@ -248,6 +260,11 @@ fn every_supported_family_reads_validates_and_resolves_its_own_files() {
         ("requirements/decisions.json", b"\"decisions\""),
         ("materials/copper.json", b"{"),
         ("mechanical/Head.json", b"{\"features\": []}"),
+        ("assembly/scene.json", b"{\"schema\": \"ailuros.scene/1\"}"),
+        (
+            "assembly/connectors.json",
+            b"{\"schema\": \"ailuros.connectors/1\", \"connectors\": 3}",
+        ),
     ];
     let mut refused: BTreeSet<&'static str> = BTreeSet::new();
     for (path, bytes) in broken {

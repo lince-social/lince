@@ -43,7 +43,7 @@ use super::{Session, Staged};
 use crate::check::Finding;
 use crate::dependencies;
 use crate::objects::{Discipline, ObjectKey, ObjectRef, Quantity, directory};
-use crate::sources::{self, FamilyWriter, ModelSelection};
+use crate::sources::{self, FamilyWriter, ModelSelection, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
 /// How a discipline turns its own typed edit into new source bytes.
@@ -103,6 +103,19 @@ pub enum Edit {
     /// published as the ops of the one guarded journal edit, with `assembly/scene.json`
     /// restaged from the design they leave.
     Scene(Vec<DocOp>),
+    /// A connector of a design, a mating of a placement or a kept replacement trial
+    /// (`assembly/connectors.json`, [`crate::connectors`]).
+    Connector(crate::connectors::Change),
+    /// The whole new text of one existing source member, as an editor of text (the IDE) saves
+    /// it: restaged exactly, previewed, applied, undone and redone like every other edit. A
+    /// derived member, a missing one, the scene's own file and bytes its family refuses are
+    /// refused by name.
+    Source {
+        /// The member's package path; its discipline is its leading directory.
+        path: String,
+        /// Its whole new content.
+        bytes: Vec<u8>,
+    },
     /// A batch applied as one guarded journal edit, all or nothing.
     Batch(Vec<Edit>),
 }
@@ -139,8 +152,13 @@ impl Edit {
             Edit::Part { .. } => {
                 out.insert(Discipline::Mechanical);
             }
-            Edit::Scene(_) => {
+            Edit::Scene(_) | Edit::Connector(_) => {
                 out.insert(Discipline::Assembly);
+            }
+            Edit::Source { path, .. } => {
+                if let Some(discipline) = crate::objects::discipline_of(path) {
+                    out.insert(discipline);
+                }
             }
             Edit::Batch(edits) => {
                 for edit in edits {
@@ -170,6 +188,8 @@ impl Edit {
             Edit::Criterion(_) => "criterion",
             Edit::Part { .. } => "part",
             Edit::Scene(_) => "scene",
+            Edit::Connector(_) => "connector",
+            Edit::Source { .. } => "source",
             Edit::Batch(_) => "batch",
         }
     }
@@ -349,11 +369,17 @@ impl Session {
         // A source this installation can only preserve is never rewritten by an edit, whichever
         // writer produced the bytes. That is a file a known family declares read-only — a newer
         // version, an unknown schema, an unsupported construct — and an unfamiliar file whose own
-        // discipline has no editor installed here. The boundary is named, not crossed.
+        // discipline has no editor installed here. The boundary is named, not crossed. The one
+        // exception is an unfamiliar file whose whole new text an editor of text supplies
+        // (`Edit::Source`): nothing here rewrites bytes it does not understand.
+        let whole = whole_sources(edit);
         for path in bytes.keys() {
             let Some(staged) = self.staged.get(path) else {
                 continue;
             };
+            if whole.contains(path.as_str()) && self.registry.handler(path).is_none() {
+                continue;
+            }
             let sources::Support::ReadOnly { reason } = self.registry.support(path, &staged.bytes)
             else {
                 continue;
@@ -812,6 +838,58 @@ impl Session {
                 }
                 Ok(())
             }
+            Edit::Connector(change) => {
+                // An earlier change of the same batch is built on, not overwritten.
+                let path = crate::connectors::PATH;
+                let current = out
+                    .get(path)
+                    .or_else(|| self.staged.get(path))
+                    .map(|staged| staged.bytes.as_slice());
+                let mut set = crate::connectors::Connectors::read_or_empty(current)?;
+                set.apply(change, self.store.document())?;
+                self.may_write(path, &[FamilyWriter::Native("connectors")])?;
+                let role = self.registry.role_of(path);
+                out.insert(path.to_owned(), Staged::new(set.write()?, role));
+                Ok(())
+            }
+            Edit::Source { path, bytes } => {
+                let refuse = |why: &str| Error::Refused(format!("{path}: {why}"));
+                if crate::objects::discipline_of(path).is_none() {
+                    return Err(refuse("not under one of the eleven version 1 directories"));
+                }
+                // The scene's file is written from the design's own ops; text cannot move it.
+                if path == crate::scene::PATH {
+                    return Err(refuse(
+                        "written from the design itself; change the design with its scene edits",
+                    ));
+                }
+                let current = out.get(path).or_else(|| self.staged.get(path)).ok_or_else(|| {
+                    refuse("not a member of this revision; a whole-source edit replaces one")
+                })?;
+                if current.role != Role::Source {
+                    return Err(refuse(
+                        "derived from other members; regenerate it from its inputs instead",
+                    ));
+                }
+                if current.bytes == *bytes {
+                    return Err(refuse("unchanged; an edit that changes no byte is not published"));
+                }
+                // A family that claims the path keeps a file it cannot write as it arrived, and
+                // takes only bytes it reads.
+                if self.registry.handler(path).is_some() {
+                    if let Support::ReadOnly { reason } =
+                        self.registry.support(path, &current.bytes)
+                    {
+                        return Err(Error::Unsupported {
+                            what: path.clone(),
+                            reason,
+                        });
+                    }
+                    self.registry.validate(path, bytes)?;
+                }
+                out.insert(path.clone(), Staged::new(bytes.clone(), Role::Source));
+                Ok(())
+            }
             // Already staged as one change set by [`Session::compose_kicad`].
             Edit::Sheet(_) => Ok(()),
             // The scene's ops travel in the journal edit itself; its source is encoded at preview
@@ -960,6 +1038,30 @@ impl Session {
                     )?);
                 }
             }
+            Edit::Source { path, .. } => {
+                out.insert(ObjectRef::source(&self.project, path)?);
+            }
+            Edit::Connector(change) => {
+                use crate::connectors::Change;
+                let keys = match change {
+                    Change::Define(connector) => vec![ObjectKey::Definition(connector.design)],
+                    Change::Remove { design, .. } => vec![ObjectKey::Definition(*design)],
+                    Change::Mate(mating) => vec![
+                        ObjectKey::Placement(mating.occurrence),
+                        ObjectKey::Placement(mating.host),
+                    ],
+                    Change::Unmate { occurrence, .. } => vec![ObjectKey::Placement(*occurrence)],
+                    Change::Propose(proposal) => vec![ObjectKey::Placement(proposal.replaces)],
+                };
+                for key in keys {
+                    out.insert(ObjectRef::new(
+                        self.project.clone(),
+                        Vec::new(),
+                        Discipline::Assembly,
+                        key,
+                    )?);
+                }
+            }
             Edit::Batch(edits) => {
                 for one in edits {
                     self.targets_into(one, out)?;
@@ -1024,6 +1126,15 @@ impl Session {
 }
 
 /// Every scene op in the tree, in order: the ops of the one journal edit.
+/// The paths an edit replaces as whole text, through every batch.
+fn whole_sources(edit: &Edit) -> BTreeSet<&str> {
+    match edit {
+        Edit::Source { path, .. } => BTreeSet::from([path.as_str()]),
+        Edit::Batch(edits) => edits.iter().flat_map(whole_sources).collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
 fn scene_ops(edit: &Edit) -> Vec<DocOp> {
     match edit {
         Edit::Scene(ops) => ops.clone(),

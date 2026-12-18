@@ -1,0 +1,118 @@
+# Ailuros 02 · Define connector and Try replacement at the selected occurrence
+# (`02-interfaces.lingua`, the first checkbox), through the installed controls alone.
+#
+# A host and two head designs are placed, each a design of its own. The host's socket and each
+# head's plug are defined with their mating frame, numbered contacts, roles, limits and evidence
+# in one edit; the sense head is plugged into the host. A head drawing 2.10 A is then tried in
+# its place against the host's 2.00 A supply: the one failed condition names both endpoints, is
+# selected in every view, and is kept as a proposal without fitting it. The draft is saved.
+#
+# Every expected contact and number is the one typed here: 2.10 A − 2.00 A is 0.10 A.
+case ailuros_connectors
+tags interface ailuros
+timeout 60
+data "ailuros-connectors"
+grant create "ailuros-connectors/Rig.ailuros"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Rig"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Rig · unsaved draft"
+wait for group "Connectors" in "Ailuros Project"
+
+# The host and its socket, with a programmable contact.
+click field "Design name" in "Ailuros Project"
+type "Bench host"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Bench host) has no connector"
+click field "Connector name" in "Ailuros Project"
+type "J1"
+click field "Connector gender" in "Ailuros Project"
+type "socket"
+click field "Keyed" in "Ailuros Project"
+type "yes"
+click field "Frame x (m)" in "Ailuros Project"
+type "0.012"
+click field "Frame y (m)" in "Ailuros Project"
+type "0"
+click field "Frame z (m)" in "Ailuros Project"
+type "0.004"
+click field "Frame turn x (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn y (°)" in "Ailuros Project"
+type "0"
+click field "Frame turn z (°)" in "Ailuros Project"
+type "90"
+click field "Contacts" in "Ailuros Project"
+type "1 V5 supply current=2.00 A; 2 GND return; 3 SENSE signal-in; 4 IO gpio"
+click field "Evidence source" in "Ailuros Project"
+type "supplier datasheet 7a"
+click field "Evidence revision" in "Ailuros Project"
+type "1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "J1 socket keyed · frame at (0.012, 0, 0.004) m turned (0, 0, 90)* · 1 V5 supply [current 2.00 A (supplier datasheet 7a, revision 1)]; 2 GND return; 3 SENSE signal-in; 4 IO gpio"
+
+# A candidate head that draws 2.10 A, plugged into nothing.
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Hungry head"
+click button "Place new design" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "placement * (Hungry head) has no connector"
+click field "Connector name" in "Ailuros Project"
+key Ctrl+A
+type "P1"
+click field "Connector gender" in "Ailuros Project"
+key Ctrl+A
+type "plug"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=2.10 A; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * 1 V5 supply [current 2.10 A (supplier datasheet 7a, revision 1)]*"
+
+# The sense head, its plug and its host in one edit.
+click field "Design name" in "Ailuros Project"
+key Ctrl+A
+type "Sense head"
+click button "Place new design" in "Ailuros Project"
+click field "Contacts" in "Ailuros Project"
+key Ctrl+A
+type "1 V5 supply current=0.80 A; 2 GND return; 3 SENSE signal-out; 4 EN signal-in"
+click field "Mates with" in "Ailuros Project"
+type "Bench host"
+click field "Mates with connector" in "Ailuros Project"
+type "J1"
+click button "Define connector" in "Ailuros Project"
+wait for label "Occurrence connectors" in "Ailuros Project" value "P1 plug keyed * · P1 plugged into placement * (Bench host) J1"
+
+# Try the hungry head in its place: 0.10 A short, both endpoints named. Nothing is fitted.
+click field "Candidate" in "Ailuros Project"
+type "Hungry head"
+click button "Try replacement" in "Ailuros Project"
+wait for label "Replacement conditions" in "Ailuros Project" value "placement * (Hungry head) in place of placement * (Sense head): 7 met · 1 violated · 0 unverified · *"
+wait for label "Failed endpoints" in "Ailuros Project" value "current on contact 1: host placement * (Bench host) J1 contact 1 (V5, supply) * candidate placement * (Hungry head) P1 contact 1 (V5, supply)"
+wait for label "Replacement conditions" in "Ailuros Project" value "*the candidate draws current 2.10 A (supplier datasheet 7a, revision 1), 0.10 A more than the host supplies*"
+
+# Keep it without fitting it: only the connectors source changes.
+click button "Save proposal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Save proposal (nothing fitted) · 1 source(s) restaged: assembly/connectors.json *"
+
+# Both endpoints, in every view: the host's selected, the candidate's pinned beside it.
+click button "Select failed endpoints" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Selected the host's end of current on contact 1 and pinned the candidate's beside it."
+
+# Save through the picker.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-connectors"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-connectors"
+click field "Name" in "File picker"
+type "Rig.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save state" in "Ailuros Project" value "Saved · revision * · digest * · no unsaved edits"

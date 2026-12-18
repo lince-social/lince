@@ -14,6 +14,7 @@
 //! | [`bench`] | The workbench: `bench/layout.json`, `bench/contacts.csv`, As wired against As drawn |
 //! | [`bindings`] | `assembly/bindings.json`: occurrence and port identity (02) |
 //! | [`check`] | Findings with severity, object references and expected against observed |
+//! | [`connectors`] | `assembly/connectors.json`: connectors, matings and replacement trials (02) |
 //! | [`coupled`] | The graph compiler over `lince_kernel::ports` (17) |
 //! | [`dependencies`] | The Openness review: keyed by item, adoption and release gating |
 //! | [`fidelity`] | `ailuros.fidelity/1` policy resolution |
@@ -44,6 +45,7 @@ pub mod acceptance;
 pub mod bench;
 pub mod bindings;
 pub mod check;
+pub mod connectors;
 pub mod coupled;
 pub mod dependencies;
 pub mod error;

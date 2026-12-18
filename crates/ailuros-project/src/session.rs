@@ -1728,6 +1728,7 @@ fn editor_capability(family: &'static str) -> &'static str {
         "assembly-bindings" => "editor.assembly-bindings",
         "assembly-model-selections" => "editor.assembly-model-selections",
         "assembly-scene" => "editor.assembly-scene",
+        "assembly-connectors" => "editor.assembly-connectors",
         "experiment-recipe" => "editor.experiment-recipe",
         "dependency-inventory" => "editor.dependency-inventory",
         "material-set" => "editor.material-set",

@@ -34,6 +34,7 @@ use lince_controls::look;
 use std::cell::RefCell;
 
 use lince_ecad::kicad::circuit::{Divergence, ProjectSheet, Projection, Realized, compare};
+use lince_ecad::kicad::sheet::PinId;
 use lince_ecad::prototype::{self, Command, Prototype, Seat};
 use lince_ecad::wiring;
 
@@ -71,7 +72,7 @@ pub(crate) fn net_names(session: &Session) -> Result<BTreeSet<String>, String> {
 }
 
 /// The bench's two documents, or `None` when the project has no bench yet.
-fn bench(session: &Session) -> Result<Option<(LayoutDoc, Contacts)>, String> {
+pub(crate) fn bench(session: &Session) -> Result<Option<(LayoutDoc, Contacts)>, String> {
     let (Some(layout), Some(contacts)) = (session.bytes_of(LAYOUT), session.bytes_of(CONTACTS))
     else {
         return Ok(None);
@@ -281,7 +282,7 @@ impl Circuit {
     }
 
     /// Every divergence, by terminal.
-    fn comparison_text(&self) -> String {
+    pub(crate) fn comparison_text(&self) -> String {
         if self.realized.is_none() {
             return "not compared: the project has no bench".to_owned();
         }
@@ -307,7 +308,7 @@ impl Circuit {
     }
 
     /// The projection, the prototype derived from it and the wiring comparison over both.
-    fn projection_text(&self) -> String {
+    pub(crate) fn projection_text(&self) -> String {
         let projected = match &self.projection {
             Ok(p) => p,
             Err(why) => return format!("the sheet does not project: {why}"),
@@ -349,7 +350,7 @@ impl Circuit {
     }
 
     /// Terminals as a builder reads them, in reading order.
-    fn names(&self, pins: &BTreeSet<lince_ecad::kicad::sheet::PinId>) -> Vec<String> {
+    pub(crate) fn names(&self, pins: &BTreeSet<lince_ecad::kicad::sheet::PinId>) -> Vec<String> {
         let mut out: Vec<String> = pins
             .iter()
             .map(|p| {
@@ -361,6 +362,99 @@ impl Circuit {
         out.sort();
         out
     }
+}
+
+/// What the Protoboard marks while one terminal is selected (10, "Selecting a terminal highlights
+/// its intended net and actual strip separately"). The two sets are read apart and never merged:
+/// a hole in one and not the other is where the bench and the sheet disagree.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Highlight {
+    /// The actual strip: every hole electrically joined to the terminal's lead, through its own
+    /// conductive group and every group a jumper joins to it. Empty when the lead sits in no hole.
+    pub(crate) strip: Vec<String>,
+    /// The intended net: the lead hole of every other terminal the sheet puts on the terminal's
+    /// net, as (`REF.PIN`, hole). A terminal whose lead sits in no hole has no hole to mark.
+    pub(crate) net: Vec<(String, String)>,
+}
+
+/// [`Highlight`] of `terminal`, read from the session's sheet and bench as they stand.
+pub(crate) fn highlight(session: &Session, terminal: &PinId) -> Result<Highlight, String> {
+    let sheet = sheet(session)?;
+    let (layout, contacts) = bench(session)?.ok_or("the project has no bench to mark")?;
+    highlight_in(&sheet, &layout, &contacts, terminal)
+}
+
+/// [`highlight`] over one sheet, board layout and contact table.
+fn highlight_in(
+    sheet: &ProjectSheet,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+    terminal: &PinId,
+) -> Result<Highlight, String> {
+    let split = |pin: &PinId| -> Result<(String, String), String> {
+        let label = sheet
+            .label(pin)
+            .ok_or("a sub-sheet port has no lead on the bench")?;
+        let reference = sheet
+            .reference(pin)
+            .ok_or("a sub-sheet port has no lead on the bench")?;
+        let number = label[reference.len() + 1..].to_owned();
+        Ok((reference, number))
+    };
+    // Conductive groups joined by jumpers: one root per electrically joined set of holes.
+    let mut parent: BTreeMap<String, String> = layout
+        .holes
+        .values()
+        .map(|h| (h.group.clone(), h.group.clone()))
+        .collect();
+    fn root(parent: &BTreeMap<String, String>, mut of: String) -> String {
+        while let Some(next) = parent.get(&of) {
+            if *next == of {
+                break;
+            }
+            of = next.clone();
+        }
+        of
+    }
+    let group_of = |hole: &str| layout.holes.get(hole).map(|h| h.group.clone());
+    for part in layout.jumper_parts() {
+        let Ok(ends) = contacts.ends_of(part) else {
+            continue;
+        };
+        if let (Some(a), Some(b)) = (group_of(ends[0].as_str()), group_of(ends[1].as_str())) {
+            let (a, b) = (root(&parent, a), root(&parent, b));
+            if a != b {
+                parent.insert(a, b);
+            }
+        }
+    }
+    let (reference, number) = split(terminal)?;
+    let strip = match contacts.socket_of(&reference, &number).and_then(group_of) {
+        None => Vec::new(),
+        Some(group) => {
+            let joined = root(&parent, group);
+            layout
+                .holes
+                .iter()
+                .filter(|(_, h)| root(&parent, h.group.clone()) == joined)
+                .map(|(name, _)| name.clone())
+                .collect()
+        }
+    };
+    let graph = sheet.graph();
+    let mut net = Vec::new();
+    if let Some(i) = graph.group_of(terminal) {
+        for other in graph.groups[i].iter().filter(|p| *p != terminal) {
+            let Ok((reference, number)) = split(other) else {
+                continue;
+            };
+            if let Some(hole) = contacts.socket_of(&reference, &number) {
+                net.push((format!("{reference}.{number}"), hole.to_owned()));
+            }
+        }
+    }
+    net.sort();
+    Ok(Highlight { strip, net })
 }
 
 /// The Circuit group: the sheet's nets, its groups, the bench's groups and their comparison.
@@ -511,5 +605,76 @@ mod tests {
         assert_eq!(j1, BTreeSet::from(["A1", "A2", "A3"]));
         wiring::Comparison::inspect(&projection.document, &built, true)
             .expect("the wiring comparison reads the derived prototype");
+    }
+
+    /// The divider drawn on a blank sheet (R1.2 wired to R2.1) over a strip board: with R2.1's
+    /// lead in row 2 the strip and the net agree; with it moved to row 4 the net marks B4, which
+    /// the strip of R1.2 does not hold, and the strip no longer reaches R2.1.
+    #[test]
+    fn the_strip_and_the_net_differ_at_a_lead_on_the_wrong_row() {
+        use lince_ailuros_project::session::{Edit, Seed};
+        use lince_ecad::kicad::Identities;
+        use lince_ecad::kicad::component::LibraryFiles;
+        use lince_ecad::kicad::edit::{Change, Edit as Kicad, Target};
+
+        const R: &str = r#"(symbol "R_Mark" (property "Reference" "R" (at 0 0 0)) (property "Value" "R" (at 0 0 0))
+  (symbol "R_Mark_1_1"
+    (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
+    (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2"))))"#;
+        let (mut session, _) = Session::new_project("Marks", Seed::Sheet).unwrap();
+        let run = |session: &mut Session, edit: Kicad| {
+            let preview = session.preview(&Edit::Sheet(edit)).unwrap();
+            session.apply(preview).unwrap();
+        };
+        let library = LibraryFiles::resolve(
+            session.bytes_of("electronics/sym-lib-table"),
+            session.bytes_of("electronics/fp-lib-table"),
+        )
+        .unwrap();
+        run(
+            &mut session,
+            Kicad {
+                file: library.symbols.clone(),
+                target: Target::Root,
+                change: Change::CopyLibrarySymbol {
+                    definition: R.to_owned(),
+                    name: "R_Mark".to_owned(),
+                    footprint: "Ailuros:R_Mark".to_owned(),
+                },
+            },
+        );
+        let mut ids = Identities::seeded("marks");
+        for (reference, x) in [("R1", 50_800_000), ("R2", 76_200_000)] {
+            let at = [x, 50_800_000];
+            let lib_id = "Ailuros:R_Mark";
+            let edit = super::super::sheet::place(&session, lib_id, reference, "10k", at, &mut ids);
+            let edit = edit.unwrap();
+            run(&mut session, edit);
+        }
+        let wire = super::super::sheet::connect(&session, "R1.2", "R2.1", &mut ids).unwrap();
+        run(&mut session, wire);
+
+        let sheet = sheet(&session).unwrap();
+        let r1_2 = sheet.terminal("R1.2").unwrap().clone();
+        let layout = LayoutDoc::strips("marks", 5, "ABCDE", 2_540_000).unwrap();
+        let row = |n: u32| -> Vec<String> { "ABCDE".chars().map(|c| format!("{c}{n}")).collect() };
+        let contacts = |r2_1: &str| {
+            Contacts::read(
+                format!("part,pin,socket\nR1,1,A1\nR1,2,A2\nR2,1,{r2_1}\nR2,2,C3\n").as_bytes(),
+            )
+            .unwrap()
+        };
+
+        let right = highlight_in(&sheet, &layout, &contacts("B2"), &r1_2).unwrap();
+        assert_eq!(right.strip, row(2));
+        assert_eq!(right.net, [("R2.1".to_owned(), "B2".to_owned())]);
+
+        let wrong = highlight_in(&sheet, &layout, &contacts("B4"), &r1_2).unwrap();
+        assert_eq!(wrong.strip, row(2), "the strip is where R1.2's lead is");
+        assert_eq!(wrong.net, [("R2.1".to_owned(), "B4".to_owned())]);
+        assert!(
+            !wrong.strip.contains(&"B4".to_owned()),
+            "the miswired lead is marked by the net and not by the strip"
+        );
     }
 }

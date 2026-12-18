@@ -597,12 +597,23 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "10 mm, 1 mm, 10 µm, 20 °C",
         48,
     );
+    caption(w, row, "Assumed half-period");
+    let assumed_half = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(90.)),
+        "Assumed half-period",
+        "1000",
+        12,
+    );
     for label in [
         "Fork timing part",
         "Fork from material",
         "Recheck estimate",
         "Compare behaviors",
         "Accept comparison",
+        "Keep old revision",
+        "Continue with assumption",
     ] {
         let v = view.clone();
         look::button(w, row, label, move |w| {
@@ -629,7 +640,15 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                 }
                 _ => Ok(None),
             };
-            match fork.and_then(|fork| super::lamps::design(w, &shared, index, label, fork)) {
+            let half_ms = look::field_text(w, assumed_half)
+                .trim()
+                .trim_end_matches("ms")
+                .trim()
+                .parse::<f64>()
+                .ok();
+            match fork
+                .and_then(|fork| super::lamps::design(w, &shared, index, label, fork, half_ms))
+            {
                 Ok(said) => v.say(w, said),
                 Err(why) => v.say(w, format!("{label} refused: {why}")),
             }

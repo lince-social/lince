@@ -30,6 +30,7 @@ use lince_mixed_signal::trigger::{self, Cause, Input, Level, Trigger};
 use lince_network_solver::{Element, Group, Model, groups};
 use lince_wire::stepping::Stamp;
 
+use lince_ailuros_project::fidelity::OnExpiry;
 use lince_ailuros_project::power::{self, Accounting, Question};
 
 use super::Shared;
@@ -216,6 +217,11 @@ struct Lamp {
     fork: Option<Fork>,
     /// The last comparison of its detailed circuit and its timed light, with the inputs it covers.
     comparison: Option<Comparison>,
+    /// What it ran on before its last fork, kept for `Keep old revision`.
+    previous: Option<Box<(Option<Fork>, Option<Comparison>)>>,
+    /// Whether its timed half-period is a builder's rounded assumption rather than its circuit's
+    /// compared value: shown as such, editable, and kept apart from the comparison.
+    assumed: bool,
 }
 
 /// A copy's own timing part (Blink, "Change the design"): R1 typed in Commodity or resolved from
@@ -244,6 +250,8 @@ pub(crate) struct Fork {
 pub(crate) struct Comparison {
     /// The circuit and revision it covers ([`Lamps::inputs`]).
     pub(crate) inputs: String,
+    /// The SHA-256 of [`Comparison::inputs`]: the input digest an approved comparison covers.
+    pub(crate) digest: String,
     pub(crate) edges: usize,
     pub(crate) worst_ns: f64,
     pub(crate) passed: bool,
@@ -383,6 +391,9 @@ pub(crate) struct CopyState {
     /// Its private transition count and whether it holds an override of its own.
     pub(crate) transitions: u32,
     pub(crate) overridden: bool,
+    /// Whether its half-period was a builder's visible assumption.
+    #[serde(default)]
+    pub(crate) assumed: bool,
 }
 
 /// A copy's model and phase when saved.
@@ -482,6 +493,7 @@ impl Lamps {
                     .map(|r| r.0.clone()),
                 transitions: *transitions,
                 overridden: *overridden,
+                assumed: lamp.assumed,
             });
         }
         Ok(RoomCheckpoint {
@@ -598,6 +610,8 @@ impl Lamps {
                 samples: Vec::new(),
                 fork,
                 comparison: copy.comparison.clone(),
+                previous: None,
+                assumed: copy.assumed,
             });
             if lamps.inputs(index) != copy.inputs {
                 return Err(format!(
@@ -749,6 +763,9 @@ impl Lamps {
                 origin_ns: now,
             };
         }
+        let before = (lamp.fork.take(), lamp.comparison.clone());
+        lamp.previous = Some(Box::new(before));
+        lamp.assumed = false;
         lamp.fork = Some(fork);
         self.accounting.expire(&Self::object(index), &to, reason);
         Ok(())
@@ -836,8 +853,10 @@ impl Lamps {
             .zip(t)
             .map(|(a, b)| (*a as f64 - *b as f64).abs())
             .fold(0.0_f64, f64::max);
+        let inputs = self.inputs(index);
         let comparison = Comparison {
-            inputs: self.inputs(index),
+            digest: lince_ailuros_project::session::sha256_hex(inputs.as_bytes()),
+            inputs,
             edges,
             worst_ns,
             passed: edges >= COMPARE_EDGES && worst_ns <= COMPARE_TOLERANCE_NS,
@@ -904,11 +923,118 @@ impl Lamps {
                 }
             ),
         };
+        let assumption = if lamp.assumed {
+            " (a builder's rounded assumption, not verified; the comparison is kept apart)"
+        } else {
+            ""
+        };
+        let offers: Vec<&str> = self
+            .offers(index)
+            .into_iter()
+            .map(|o| match o {
+                OnExpiry::KeepOld => "Keep old revision",
+                OnExpiry::Repeat => "Compare behaviors",
+                OnExpiry::AssumeVisibly => "Continue with assumption",
+            })
+            .collect();
+        let offers = if offers.is_empty() {
+            String::new()
+        } else {
+            format!(" · offered: {}", offers.join(", "))
+        };
         format!(
-            "copy {} · {part} · {inputs} · half-period {} ms · {comparison}",
+            "copy {} · {part} · {inputs} · half-period {} ms{assumption} · {comparison}{offers}",
             index + 1,
             self.half_of(index) as f64 / 1e6
         )
+    }
+
+    /// What lamp `index` may do about a comparison that no longer covers its inputs: keep the old
+    /// revision (when it ran on another), repeat the comparison, or continue with the timed light
+    /// as a visible assumption — light timing permits one. Nothing while the comparison covers
+    /// them.
+    pub(crate) fn offers(&self, index: usize) -> Vec<OnExpiry> {
+        let Some(lamp) = self.lamps.get(index) else {
+            return Vec::new();
+        };
+        match &lamp.comparison {
+            Some(c) if c.inputs != self.inputs(index) => {
+                let mut out = Vec::new();
+                if lamp.previous.is_some() {
+                    out.push(OnExpiry::KeepOld);
+                }
+                out.push(OnExpiry::Repeat);
+                out.push(OnExpiry::AssumeVisibly);
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// `Keep old revision`: lamp `index` goes back to the timing part it ran on before its last
+    /// fork, with the comparison that covered it, which covers it again. Its estimate is
+    /// rechecked against that revision before it counts.
+    pub(crate) fn keep_old(&mut self, index: usize, now: u64) -> Result<(), String> {
+        let previous = self
+            .lamps
+            .get_mut(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?
+            .previous
+            .take()
+            .ok_or_else(|| format!("copy {} has no earlier revision to keep", index + 1))?;
+        let (fork, comparison) = *previous;
+        let target = match fork {
+            Some(fork) => fork,
+            None => {
+                let circuit = self.circuit;
+                Fork {
+                    circuit,
+                    half_ns: self.half_ns,
+                    source: "the room's timing part".to_owned(),
+                    revision: "the room's definition".to_owned(),
+                    range_c: None,
+                    strip: None,
+                }
+            }
+        };
+        let room = target.revision == "the room's definition";
+        self.fork(index, now, target)?;
+        let lamp = &mut self.lamps[index];
+        lamp.previous = None;
+        if room {
+            lamp.fork = None;
+        }
+        lamp.comparison = comparison;
+        Ok(())
+    }
+
+    /// `Continue with assumption`: lamp `index` keeps its timed light with the half-period the
+    /// builder typed, rounded as they choose, as a visible assumption. The comparison stays as it
+    /// was, apart; the setting stays editable, and the estimate still waits for a recheck.
+    pub(crate) fn assume(&mut self, index: usize, now: u64, half_ms: f64) -> Result<(), String> {
+        if !(half_ms.is_finite() && half_ms > 0.0) {
+            return Err(format!("{half_ms} ms is no half-period"));
+        }
+        if !self.offers(index).contains(&OnExpiry::AssumeVisibly) {
+            return Err(format!(
+                "copy {}'s comparison covers its inputs: there is nothing to assume",
+                index + 1
+            ));
+        }
+        self.advance(now)?;
+        let circuit = self.circuit_of(index);
+        let lamp = &mut self.lamps[index];
+        let fork = lamp.fork.get_or_insert_with(|| Fork {
+            circuit,
+            half_ns: 0,
+            source: "the room's timing part".to_owned(),
+            revision: "the room's definition".to_owned(),
+            range_c: None,
+            strip: None,
+        });
+        fork.half_ns = (half_ms * 1e6).round() as u64;
+        lamp.assumed = true;
+        Ok(())
     }
 
     /// The interval model takes lamp `index` over: its cycle energy counted once, its electrical
@@ -989,6 +1115,8 @@ impl Lamps {
             samples: Vec::new(),
             fork: None,
             comparison: None,
+            previous: None,
+            assumed: false,
         });
         self.mark(index, now, Model::Detailed);
         Ok(index)
@@ -1096,6 +1224,8 @@ impl Lamps {
             samples: Vec::new(),
             fork: None,
             comparison: None,
+            previous: None,
+            assumed: false,
         });
         self.arm(index, now.saturating_add(self.half_ns));
         self.mark(index, now, Model::Timed);
@@ -2210,14 +2340,15 @@ pub(crate) fn strip_fork(
     })
 }
 
-/// `Fork timing part`, `Recheck estimate`, `Compare behaviors` and `Accept comparison` on lamp
-/// `index`, at the room's clock.
+/// `Fork timing part`, `Recheck estimate`, `Compare behaviors`, `Accept comparison`, `Keep old
+/// revision` and `Continue with assumption` on lamp `index`, at the room's clock.
 pub(crate) fn design(
     w: &mut World,
     shared: &Rc<Shared>,
     index: usize,
     action: &str,
     fork: Option<Fork>,
+    half_ms: Option<f64>,
 ) -> Result<String, String> {
     let at = now(shared);
     let said = {
@@ -2236,6 +2367,21 @@ pub(crate) fn design(
                 })
             }
             ("Recheck estimate", None) => lamps.recheck(index),
+            ("Keep old revision", None) => lamps.keep_old(index, at).map(|()| {
+                format!(
+                    "Copy {copy} is back on its earlier timing part, with the comparison that \
+                     covers it; Recheck estimate before its energy counts."
+                )
+            }),
+            ("Continue with assumption", None) => {
+                let half = half_ms.ok_or("type the assumed half-period in ms")?;
+                lamps.assume(index, at, half).map(|()| {
+                    format!(
+                        "Copy {copy} continues on a {half} ms half-period as a visible \
+                         assumption; its comparison is kept apart, unchanged."
+                    )
+                })
+            }
             ("Compare behaviors", None) => lamps.compare(index).map(|c| {
                 format!(
                     "Copy {copy}: {} edge(s) compared, worst {:.3} ms — {}.",
@@ -3087,5 +3233,53 @@ mod tests {
             let first = back.lamps[k].trace[0];
             assert_eq!(first, t0 + ((1_500 + k as u64 - 1_300) * MS));
         }
+    }
+
+    /// Package line 144: an approved comparison keeps its result and the digest of the inputs it
+    /// covers. A changed source expires it and offers keeping the old revision, repeating it or
+    /// continuing with a visible assumption; an assumed rounded half-period stays an editable
+    /// setting apart from the comparison, and both travel in the room's checkpoint.
+    #[test]
+    fn an_expired_comparison_offers_the_old_revision_a_repeat_or_a_visible_assumption() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let copy = lamps.add_timed(0);
+        let compared = lamps.compare(copy).unwrap();
+        assert_eq!(
+            compared.digest,
+            lince_ailuros_project::session::sha256_hex(compared.inputs.as_bytes())
+        );
+        lamps.accept_comparison(copy).unwrap();
+        assert!(lamps.offers(copy).is_empty(), "a covering comparison offers nothing");
+
+        let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
+        lamps.fork(copy, 100 * MS, doubled).unwrap();
+        assert_eq!(
+            lamps.offers(copy),
+            vec![OnExpiry::KeepOld, OnExpiry::Repeat, OnExpiry::AssumeVisibly]
+        );
+        let text = lamps.fork_text(copy);
+        assert!(
+            text.contains("offered: Keep old revision, Compare behaviors, Continue with assumption"),
+            "{text}"
+        );
+
+        lamps.assume(copy, 200 * MS, 1_000.0).unwrap();
+        assert_eq!(lamps.half_of(copy), 1_000 * MS);
+        let text = lamps.fork_text(copy);
+        assert!(text.contains("rounded assumption") && text.contains("comparison stale"), "{text}");
+        lamps.assume(copy, 300 * MS, 999.0).unwrap();
+        assert_eq!(lamps.half_of(copy), 999 * MS, "the assumption stays editable");
+        let saved = lamps.checkpoint(400 * MS, None, false, &placements(1)).unwrap();
+        let read = RoomCheckpoint::read(&saved.write()).unwrap();
+        assert!(read.copies[0].assumed);
+        assert_eq!(read.copies[0].comparison.as_ref().unwrap().digest, compared.digest);
+
+        lamps.keep_old(copy, 500 * MS).unwrap();
+        assert_eq!(lamps.half_of(copy), 500 * MS);
+        assert!(lamps.offers(copy).is_empty(), "the old comparison covers it again");
+        let text = lamps.fork_text(copy);
+        assert!(text.contains("the room's timing part") && text.contains("accepted"), "{text}");
+        assert!(lamps.recheck(copy).is_ok());
+        assert!(lamps.keep_old(copy, 600 * MS).is_err(), "nothing earlier is left to keep");
     }
 }

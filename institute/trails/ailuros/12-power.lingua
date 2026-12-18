@@ -5,7 +5,7 @@ Begin with the interface limits from 02 and connections from 10. In Commodity in
 
 - [/] After 02 and 10, choose **Trace supply and return** from a load. Overlay the round trip, simultaneous consumers and worst margin. Change a contact resistance in the Inspector and show where the predicted losses move. Add timing limits and a source schedule to the saved experiment.
 - [/] Extend `crates/ecad/src/routing.rs` so the project can compile measured jumper and cable paths first, then use layer and via data from 11. Give every element a location, source revision and units. Supply a single resistance per modeled segment to `lince-network-solver`. Replacing an estimate must remove it from both the voltage and heat calculations.
-- [ ] Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve the prior prediction and withhold a fresh verdict until repaired.
+- [/] Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve the prior prediction and withhold a fresh verdict until repaired.
 
 ## Account for every supply and return
 

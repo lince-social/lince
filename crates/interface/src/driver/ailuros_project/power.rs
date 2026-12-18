@@ -67,6 +67,34 @@ pub(crate) struct Traced {
     /// How the losses moved at the last change of a contact on the route: each contact, before
     /// and after, watts.
     pub(crate) moved: Vec<(ObjectRef, Option<f64>, Option<f64>)>,
+    /// The digest of each member the last compile read, by path: what makes the trace stale.
+    pub(crate) read: BTreeMap<String, String>,
+}
+
+impl Traced {
+    /// The members the trace read that `session` no longer holds as they were: while any has
+    /// changed, the trace gives no fresh verdict until it is traced again.
+    pub(crate) fn changed(&self, session: &Session) -> Vec<String> {
+        self.read
+            .iter()
+            .filter(|(path, digest)| {
+                session.sources().get(*path).map(|s| &s.digest) != Some(*digest)
+            })
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+}
+
+/// The digest of each of `compiled`'s inputs, as `session` holds them now.
+fn digests(session: &Session, compiled: &Compiled) -> BTreeMap<String, String> {
+    compiled
+        .inputs
+        .iter()
+        .filter_map(|path| {
+            let staged = session.sources().get(path)?;
+            Some((path.clone(), staged.digest.clone()))
+        })
+        .collect()
 }
 
 /// The traces of this window, one per project.
@@ -312,6 +340,7 @@ pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, Stri
     let mut traced = Traced {
         project: session.project().clone(),
         path: Path::new(compiled.graph.clone()),
+        read: digests(session, &compiled),
         compiled,
         open: None,
         moved: Vec::new(),
@@ -325,6 +354,7 @@ pub(crate) fn trace_in(session: &mut Session, part: &str) -> Result<Traced, Stri
 pub(crate) fn retrace_in(session: &mut Session, traced: &mut Traced) -> Result<(), String> {
     let compiled = compile_in(session, &traced.compiled.load)?;
     traced.path.graph = compiled.graph.clone();
+    traced.read = digests(session, &compiled);
     traced.compiled = compiled;
     settle(session, traced)
 }
@@ -531,6 +561,21 @@ fn hole_of(at: &ObjectRef) -> String {
         ObjectKey::Contact { hole } => format!("contact {hole}"),
         other => other.to_string(),
     }
+}
+
+/// `line` of `traced`, said as stale while a member it read has changed: no fresh verdict is
+/// given until it is traced again.
+pub(crate) fn stale_or(session: &Session, traced: &Traced, line: fn(&Traced) -> String) -> String {
+    let changed = traced.changed(session);
+    if changed.is_empty() {
+        return line(traced);
+    }
+    format!(
+        "stale: {} changed since the trace, so no fresh verdict is given until Trace supply and \
+         return runs again · as last traced: {}",
+        changed.join(", "),
+        line(traced)
+    )
 }
 
 /// The `Round trip` line of `traced`.
@@ -793,7 +838,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let traces = traces(w);
             let all = traces.0.borrow();
             match all.iter().find(|t| t.project == shared.project) {
-                Some(t) => Arc::from(line(t)),
+                Some(t) => Arc::from(stale_or(&shared.session.borrow(), t, line)),
                 None => Arc::from(
                     "nothing traced · select a load's pin and press Trace supply and return",
                 ),
@@ -1026,9 +1071,18 @@ fn trace_here(shared: &Shared, traces: &Traces) -> Result<String, String> {
         .selected()
         .ok_or("Select a load's pin on the sheet, or the contact its lead is in.")?;
     let pin = selected_pin(&shared.session.borrow(), &selected.key)?;
+    let mut all = traces.0.borrow_mut();
+    // The same load traced again keeps its prior prediction, so an open return withholds a
+    // fresh verdict instead of starting from nothing.
+    if let Some(traced) = all
+        .iter_mut()
+        .find(|t| t.project == shared.project && t.compiled.load == pin.part)
+    {
+        retrace_in(&mut shared.session.borrow_mut(), traced)?;
+        return Ok(format!("Traced {} again: {}", pin.part, round_line(traced)));
+    }
     let traced = trace_in(&mut shared.session.borrow_mut(), &pin.part)?;
     let said = format!("Traced {}: {}", pin.part, round_line(&traced));
-    let mut all = traces.0.borrow_mut();
     all.retain(|t| t.project != shared.project);
     all.push(traced);
     Ok(said)
@@ -1309,5 +1363,94 @@ mod tests {
         assert!(round.contains(&format!("{:.4} W in the loop", 0.01 * replaced)), "{round}");
         let kept = saved::traced(&card);
         assert!(kept.iter().any(|(path, _)| path == "bench/paths/R1.trace.json"));
+    }
+
+    /// 12, "Test `power_path` with the two loop resistances below. Verify 4.60 V becomes 4.80 V
+    /// and 0.80 W becomes 0.40 W. Remove the return and require an incomplete circuit. Preserve
+    /// the prior prediction and withhold a fresh verdict until repaired."
+    ///
+    /// The builder's route on their own bench: Trace supply and return from U1 with a 0.20 Ω
+    /// round trip (seven contacts and two jumper wires of 10 mΩ, A1 at 110 mΩ), Set measured
+    /// contact resistance at A1 to 10 mΩ for the 0.10 Ω row, then the Workbench's Lift lead at
+    /// A6 takes the supply's return lead off the board, Trace supply and return runs again, and
+    /// Undo puts the lead back before a last trace.
+    ///
+    /// Worked by hand from the table: 5 − 2·0.20 = 4.60 V and 2²·0.20 = 0.80 W, below the trial
+    /// 4.70 V; 5 − 2·0.10 = 4.80 V and 2²·0.10 = 0.40 W, above it.
+    #[test]
+    fn power_path() {
+        use lince_ailuros_project::check::Status;
+        use lince_ailuros_project::objects::Discipline;
+
+        let mut session = bench_project();
+        session.install_writer(Discipline::Bench, super::super::bench::writer);
+        for hole in ["A1", "B1", "B3", "C3", "C5", "B5", "B6", "A6"] {
+            let ohms = if hole == "A1" { 0.11 } else { 0.01 };
+            set_contact(&mut session, hole, ohms, Stated::Measured, "four-wire meter").unwrap();
+        }
+        for part in ["W1", "W2"] {
+            set_conductor_in(&mut session, part, None, 0.01, MEASURED).unwrap();
+        }
+        let supply = selected_pin(&session, &contact("C3")).unwrap();
+        state_load(&mut session, supply, "U1.2", 2.0, Some(4.70), "trial limit").unwrap();
+
+        // The 0.20 Ω row.
+        let mut traced = trace_in(&mut session, "U1").unwrap();
+        let round = round_line(&traced);
+        for said in ["loop 0.2000 Ω", "4.6000 V at the load", "0.8000 W in the loop"] {
+            assert!(round.contains(said), "{round}");
+        }
+        assert_eq!(traced.path.verdict(), Status::Failed, "4.60 V is below 4.70 V");
+
+        // The 0.10 Ω row: 4.60 V becomes 4.80 V and 0.80 W becomes 0.40 W.
+        set_contact(&mut session, "A1", 0.01, Stated::Measured, "after cleaning").unwrap();
+        retrace_in(&mut session, &mut traced).unwrap();
+        let round = round_line(&traced);
+        for said in ["loop 0.1000 Ω", "4.8000 V at the load", "0.4000 W in the loop"] {
+            assert!(round.contains(said), "{round}");
+        }
+        assert_eq!(traced.path.verdict(), Status::Passed, "4.80 V is above 4.70 V");
+        let prior = traced.path.prior().cloned().expect("a prediction");
+
+        // Lift lead at A6: the supply's return lead leaves the board.
+        let (layout, contacts) = circuit::bench(&session).unwrap().unwrap();
+        let lifted = super::super::bench::wires::plan_lift(&layout, &contacts, "A6").unwrap();
+        let preview = session.preview(&lifted.edit).unwrap();
+        session.apply(preview).unwrap();
+        // Until it is traced again, the trace says it is stale and gives no fresh verdict.
+        assert_eq!(traced.changed(&session), ["bench/contacts.csv"]);
+        let stale = stale_or(&session, &traced, margin_line);
+        assert!(stale.starts_with("stale: bench/contacts.csv changed"), "{stale}");
+
+        // Traced again: an incomplete circuit, the prior prediction kept, the verdict withheld.
+        retrace_in(&mut session, &mut traced).unwrap();
+        assert!(traced.changed(&session).is_empty());
+        assert!(matches!(
+            traced.path.retrace(&traced.compiled.load_at),
+            Round::Incomplete { .. }
+        ));
+        assert_eq!(traced.path.prior(), Some(&prior), "the prior prediction is kept exactly");
+        assert_eq!(traced.path.verdict(), Status::Inconclusive, "no fresh verdict");
+        assert!(traced.compiled.elements.is_empty(), "nothing is handed to the solver");
+        let open = traced.open.clone().expect("the round trip is open");
+        assert!(open.contains("J1.2"), "{open}");
+        let round = round_line(&traced);
+        assert!(round.contains("the prior prediction is kept and no fresh verdict"), "{round}");
+        assert!(round.contains("4.8000 V at the load"), "{round}");
+        let margin = margin_line(&traced);
+        assert!(margin.ends_with("no fresh verdict: the round trip is open"), "{margin}");
+        // The kept path is still the last closed one.
+        let kept = saved::traced(&session);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].0, "bench/paths/U1.trace.json");
+        assert_eq!(kept[0].1.returns.len(), 5, "its return still closes");
+
+        // Undo repairs the return: a fresh solve, a fresh verdict.
+        session.undo().unwrap();
+        assert_eq!(traced.changed(&session), ["bench/contacts.csv"]);
+        retrace_in(&mut session, &mut traced).unwrap();
+        assert!(traced.open.is_none());
+        assert_eq!(traced.path.verdict(), Status::Passed);
+        assert!(round_line(&traced).contains("4.8000 V at the load"));
     }
 }

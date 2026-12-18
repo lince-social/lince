@@ -155,6 +155,7 @@ impl Session {
     /// [`SaveOutcome::Blocked`] with its receipt, and the session keeps editing.
     pub fn save_revision(&mut self, to: &Path, expect: Expectation) -> Result<SaveOutcome, Error> {
         self.freeze_draft()?;
+        self.scene_travels()?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
@@ -205,6 +206,7 @@ impl Session {
         at: write::Interrupt,
     ) -> Result<write::Outcome, Error> {
         self.freeze_draft()?;
+        self.scene_travels()?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
         let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
@@ -470,6 +472,32 @@ impl Session {
     /// The snapshot of the working branch at `revision`.
     fn snapshot(&self, revision: &RevisionId) -> Result<Snapshot, Error> {
         self.snapshot_of(revision, &self.staged)
+    }
+
+    /// Make the scene design travel: `assembly/scene.json` is the encoding of exactly the design
+    /// the journal holds when the revision is cut.
+    ///
+    /// Every scene edit already restages it ([`super::Edit::Scene`]); this re-encodes after the
+    /// draft is frozen, so nothing published by another route is left behind. What version 1
+    /// cannot carry is refused by name and nothing is written ([`crate::scene::write`]). A scene
+    /// this build only preserves (a newer schema) was never read into the design, is never edited
+    /// and travels exactly as it arrived; a blank design with no scene source adds none.
+    fn scene_travels(&mut self) -> Result<(), Error> {
+        let path = crate::scene::PATH;
+        let current = match self.staged.get(path) {
+            Some(staged) if !self.registry.support(path, &staged.bytes).writable() => {
+                return Ok(());
+            }
+            Some(staged) => Some(staged.bytes.clone()),
+            None if crate::scene::is_blank(self.store.document()) => return Ok(()),
+            None => None,
+        };
+        let bytes = crate::scene::write(self.store.document())?;
+        if current.as_ref() != Some(&bytes) {
+            let role = self.registry.role_of(path);
+            self.put_staged(path, super::Staged::new(bytes, role));
+        }
+        Ok(())
     }
 
     /// The snapshot of a given member set at `revision`.

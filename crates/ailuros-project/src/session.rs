@@ -2073,6 +2073,12 @@ fn editor_capability(family: &'static str) -> &'static str {
         "material-set" => "editor.material-set",
         "material-evidence" => "editor.material-evidence",
         "mechanical-features" => "editor.mechanical-features",
+        "bench-power" => "editor.bench-power",
+        "experiment-rating-checks" => "editor.experiment-rating-checks",
+        "release-ipc2581" => "editor.release-ipc2581",
+        "release-record" => "editor.release-record",
+        "requirement-decisions" => "editor.requirement-decisions",
+        "system" => "editor.system",
         _ => "editor.unknown",
     }
 }

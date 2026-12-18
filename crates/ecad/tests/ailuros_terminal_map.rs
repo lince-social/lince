@@ -9,16 +9,17 @@
 //! terminal lines, the manifest the reader is handed, the pins KiCad's file carries, the sheet
 //! the preview reads back, and the nets a board from the sheet gives each pad. KiCad's own netlist
 //! of the same sheet is `kicad::a_split_symbol_with_stacked_pads_partitions_as_kicad_derives`.
+#[path = "support/board.rs"]
+mod support;
+
 use lince_ecad::Role;
 use lince_ecad::kicad::Identities;
-use lince_ecad::kicad::board::BoardFile;
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::{
     ComponentDraft, LibraryFiles, MODEL_PINS_PROPERTY, ModelLink, UNUSED_PROPERTY, local_part,
     local_terminal, symbol_terminals,
 };
 use lince_ecad::kicad::edit::{self, Change, Edit, Target};
-use lince_ecad::kicad::new_board::{BoardPlan, add_board_from_sheet};
 use lince_ecad::kicad::sexpr::{Source, write};
 use lince_ecad::kicad::sheet;
 use lince_ecad::kicad::symbol::{ElectricalType, SymbolLibrary, definition_node};
@@ -417,9 +418,14 @@ fn a_sheet_joins_the_stacked_pins_and_the_board_gives_their_pads_one_net() {
         .collect();
     assert_eq!(grounds, [["3", "5", "EP"]], "the ground pins are one net, the rest dangle");
 
-    let plan = ok(BoardPlan::parse("2", "20", "10", ""));
-    let new = ok(add_board_from_sheet(&files, &plan, &mut Identities::seeded("u-board")));
-    let board = ok(BoardFile::parse(&new.file, new.text.as_bytes()));
+    // The board as the project's writer makes it: U_Test copied whole, each pad on its pin's net.
+    let (_, board) = ok(support::placed(
+        &files,
+        &["F.Cu", "B.Cu"],
+        [20_000_000, 10_000_000],
+        &[("U1", [10_000_000, 5_000_000])],
+        &mut Identities::seeded("u-board"),
+    ));
     let u1 = board
         .placements()
         .iter()

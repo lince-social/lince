@@ -418,7 +418,7 @@ impl Session {
             }
         }
         let targets = self.targets_of(edit)?;
-        let stale = self.stale_for(&sources);
+        let stale = self.stale_after(&bytes, &scene_ops(edit));
         let changes = targets
             .iter()
             .map(|object| Change {
@@ -955,9 +955,21 @@ impl Session {
                     .iter()
                     .map(|discipline| FamilyWriter::Installed(*discipline))
                     .collect();
+                // A writer reads the sources as the earlier parts of this edit leave them, so two
+                // changes of one file in one batch compose instead of the later one dropping the
+                // earlier.
+                let composed;
+                let staged = if out.is_empty() {
+                    &self.staged
+                } else {
+                    let mut view = self.staged.clone();
+                    view.extend(out.iter().map(|(path, one)| (path.clone(), one.clone())));
+                    composed = view;
+                    &composed
+                };
                 for discipline in &installed {
                     let writer = self.writers[discipline];
-                    for (path, bytes) in writer(other, &self.staged)? {
+                    for (path, bytes) in writer(other, staged)? {
                         self.may_write(&path, &allowed)?;
                         let role = self.registry.role_of(&path);
                         out.insert(path, Staged::new(bytes, role));
@@ -1218,22 +1230,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// The results a change to `sources` makes stale, transitively.
-    ///
-    /// A result is stale when any source it read is restaged. Nothing else moves: a result whose
-    /// read set does not intersect the change keeps its verdict and its evidence.
-    pub(super) fn stale_for(&self, sources: &BTreeSet<String>) -> Vec<ObjectRef> {
-        let mut stale: Vec<ObjectRef> = self
-            .tracked
-            .iter()
-            .filter(|(_, tracked)| tracked.read.keys().any(|path| sources.contains(path)))
-            .map(|(target, _)| target.clone())
-            .collect();
-        stale.sort();
-        stale.dedup();
-        stale
     }
 
     /// What to re-read before previewing again.

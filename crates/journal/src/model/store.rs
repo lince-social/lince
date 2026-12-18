@@ -901,6 +901,28 @@ impl<S: Storage, C: Chunks> ModelStore<S, C> {
         }
     }
 
+    /// Stores `bytes` as an immutable source blob outside any edit, durably, and names it: for a
+    /// member a client keeps beside the journal (a saved revision's derived cache, say) that no
+    /// source root names. Equal bytes share one blob.
+    pub fn put_blob(&mut self, bytes: &[u8]) -> io::Result<Hash> {
+        Ok(self.put_blobs([bytes])?[0])
+    }
+
+    /// [`ModelStore::put_blob`] for several files, with one sync for all of them.
+    pub fn put_blobs<'a>(
+        &mut self,
+        all: impl IntoIterator<Item = &'a [u8]>,
+    ) -> io::Result<Vec<Hash>> {
+        let mut hashes = Vec::new();
+        for bytes in all {
+            let (hash, chunk) = sources::blob_chunk(bytes);
+            self.chunks.put(&hash, &chunk)?;
+            hashes.push(hash);
+        }
+        self.chunks.sync()?;
+        Ok(hashes)
+    }
+
     /// The bytes of one source blob, checked against its name.
     pub fn blob(&self, hash: &Hash) -> io::Result<Vec<u8>> {
         let get = |h: &Hash| self.chunks.get(h);

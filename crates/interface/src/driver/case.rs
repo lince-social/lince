@@ -42,7 +42,11 @@
 //! and checks the place before the program starts) and `recipient` (this case is the receiving
 //! installation: its HOME and XDG folders are its own, empty, and hold only what its grants name —
 //! no Cell, journal or cache of the case that saved the archive, so a transfer is never proved by
-//! the sender's own leftovers).
+//! the sender's own leftovers) and `after "producer_case"` (the bundled case whose saved files
+//! this one opens: a selection without it runs it first in the same fresh run, only to supply the
+//! input, and a producer that did not pass refuses this case by name, `super::suite::supplied`)
+//! and `library "folder" [upstream]` (the Lince parts sample placed in that folder of the scratch
+//! HOME before the program starts, with `upstream` as its next release, `super::parts::samples`).
 //!
 //! **A control** is `ROLE "Name"` (each `*` in a name stands for any run of characters:
 //! `button "Placement *"`, `label "Store: revision * · 0 entries"`), then optionally `#N` (the N-th of several, in
@@ -425,6 +429,12 @@ pub struct Case {
     pub clock: Clock,
     /// `grant …` lines: the bounded places this case may open, in the order written.
     pub grants: Vec<TestGrant>,
+    /// `library "<folder>" [upstream]`: the Lince parts sample placed in that folder of the run's
+    /// scratch HOME before the program starts; with `upstream`, as its next release.
+    pub library: Option<(String, bool)>,
+    /// `after "producer_case"` lines: the bundled cases whose saved files this one opens, each run
+    /// before it in the same run (added when the selection lacks it) and passed, or it is refused.
+    pub after: Vec<String>,
     /// `recipient`: the case runs on a clean installation of its own — an empty Cell and a fresh
     /// HOME and XDG folders holding only what its grants name.
     pub recipient: bool,
@@ -705,6 +715,8 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         data: None,
         clock: Clock::Real,
         grants: Vec::new(),
+        library: None,
+        after: Vec::new(),
         recipient: false,
         providers: Vec::new(),
     };
@@ -850,9 +862,33 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.grants.push(TestGrant { mode, path });
                 None
             }
+            "after" => {
+                head(&case).map_err(at)?;
+                let producer = r.text("the producing case's name").map_err(at)?;
+                if producer.is_empty() || producer == case.name {
+                    return Err(at("after names another case, by its name".into()));
+                }
+                case.after.push(producer);
+                None
+            }
             "recipient" => {
                 head(&case).map_err(at)?;
                 case.recipient = true;
+                None
+            }
+            "library" => {
+                head(&case).map_err(at)?;
+                let folder = r.text("the library folder, relative to HOME").map_err(at)?;
+                if !inside_home(&folder) {
+                    return Err(at(
+                        "a library folder is a relative path inside HOME, without .. or /".into(),
+                    ));
+                }
+                if case.library.is_some() {
+                    return Err(at("a case places one library".into()));
+                }
+                let upstream = r.word("upstream");
+                case.library = Some((folder, upstream));
                 None
             }
             "record" => {
@@ -1247,6 +1283,19 @@ mod tests {
         );
         assert_eq!(case.covers, ["one", "two"]);
         assert!(case.open.is_empty());
+        let later = parse("d.case", "case d\nafter \"a\"\nafter \"b\"\nkey Tab\n").expect("after");
+        assert_eq!(later.after, ["a", "b"]);
+        assert!(parse("d.case", "case d\nafter \"d\"\nkey Tab\n").is_err(), "not itself");
+        assert!(parse("d.case", "after a\nkey Tab\n").is_err(), "a quoted name");
+        assert!(parse("d.case", "key Tab\nafter \"a\"\n").is_err(), "in the head");
+        let placed = parse("l.case", "case l\nlibrary \"parts-r2\" upstream\nkey Tab\n")
+            .expect("library");
+        assert_eq!(placed.library, Some(("parts-r2".to_owned(), true)));
+        let plain = parse("l.case", "case l\nlibrary \"parts\"\nkey Tab\n").expect("library");
+        assert_eq!(plain.library, Some(("parts".to_owned(), false)));
+        let outside = parse("l.case", "case l\nlibrary \"../parts\"\nkey Tab\n");
+        assert!(outside.is_err(), "inside HOME");
+        assert!(parse("l.case", "case l\nlibrary parts\nkey Tab\n").is_err(), "quoted");
         let marked = parse("c.case", "cost \"timed minute\"\n").expect("a cost mark");
         assert_eq!(marked.steps[0].step, Step::Cost("timed minute".into()));
         assert!(parse("c.case", "cost\n").is_err());

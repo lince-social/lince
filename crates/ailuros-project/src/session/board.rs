@@ -252,9 +252,9 @@ impl Session {
                 },
             )?,
         ];
-        let sources = vec![board_path.clone()];
-        let stale = self.stale_for(&sources.iter().cloned().collect());
         let role = self.registry.role_of(&board_path);
+        let bytes = BTreeMap::from([(board_path.clone(), Staged::new(bytes, role))]);
+        let stale = self.stale_after(&bytes, &[]);
         let token = self.next_token.get();
         self.next_token.set(token + 1);
         self.pending.borrow_mut().insert(
@@ -262,7 +262,7 @@ impl Session {
             PendingEdit {
                 edit: Edit::Batch(adds.into_iter().chain(nets).map(Edit::Sheet).collect()),
                 generation: self.generation,
-                bytes: BTreeMap::from([(board_path.clone(), Staged::new(bytes, role))]),
+                bytes,
                 // The sheet the board was derived from must still be the one the preview read.
                 base: self
                     .staged
@@ -287,7 +287,7 @@ impl Session {
                 })
                 .collect(),
             targets,
-            sources,
+            sources: vec![board_path],
             stale,
             findings,
             conflicts: Vec::new(),

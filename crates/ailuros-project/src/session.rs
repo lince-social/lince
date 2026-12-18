@@ -31,13 +31,16 @@
 //! has one. Neither is the project file.
 
 mod board;
+mod consumers;
+mod drafts;
 mod edit;
 mod history;
 mod save;
 mod status;
+mod work;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,9 +52,8 @@ use lince_ailuros_package::read::{self, Package};
 use lince_ailuros_package::{Limits, PackagePath};
 use lince_incremental::digest::Content;
 use lince_incremental::{ContentHasher, Cx, Engine, Rules, Stats};
-use lince_journal::model::accept::Shared;
+use lince_journal::model::accept::{Guard, Shared};
 use lince_journal::model::chunks::DirChunks;
-use lince_journal::model::accept::Guard;
 use lince_journal::model::codec::Edit as JournalEdit;
 use lince_journal::model::overlay::{Kind, Overlay};
 use lince_journal::model::sources::{self as blobs, SourceChange};
@@ -68,12 +70,15 @@ use crate::sources::{Registry, Support};
 use crate::{Error, Generation, ProjectId, RevisionId};
 
 pub use board::{BoardPlan, MAX_PLACEMENTS, PlannedPlacement};
+pub use consumers::{Evidence, Inspection, Local, Reads, Started};
+pub use drafts::{Head, PendingSave, Recovered};
 pub use edit::{Applied, Change, Conflict, Edit, Preview, Writer};
 pub use history::{ReadOnly, restore_from};
 pub use save::{
     Expectation, Handoff, OperationCheck, Prepared, Receipt, Recipient, Reconciled, SaveOutcome,
 };
 pub use status::{Published, SaveState, SelectedSource};
+pub use work::{Work, WorkState};
 
 /// The domain of the incremental facts this session memoises.
 const FACT_DOMAIN: &str = "lince-ailuros-project 2026-12-16 source fact";
@@ -362,6 +367,12 @@ struct Tracked {
     frozen: String,
     /// The experiment it belongs to.
     experiment: String,
+    /// The object fields it read: object -> digest of its resolved value when frozen.
+    fields: BTreeMap<ObjectRef, String>,
+    /// The tracked targets whose results it consumes: when one goes stale, so does this.
+    consumes: BTreeSet<ObjectRef>,
+    /// A delivery (a handoff, an export, a release) rather than a result.
+    delivery: bool,
 }
 
 /// The fact digest of one frozen read set.
@@ -405,6 +416,17 @@ pub struct Session {
     slots: BTreeMap<String, u32>,
     next_slot: u32,
     tracked: BTreeMap<ObjectRef, Tracked>,
+    /// What each dispatched run read, by run id, until its reply lands.
+    runs: BTreeMap<u64, Evidence>,
+    /// The spec each dispatched run was started with, by run id, so a stopped run can resume.
+    specs: BTreeMap<u64, jobs::JobSpec>,
+    /// Why a target's newest finished run failed, until a result lands for it.
+    failed: BTreeMap<ObjectRef, String>,
+    /// The spec of a target's newest run that was stopped, until it is resumed or a result lands.
+    stopped: BTreeMap<ObjectRef, jobs::JobSpec>,
+    /// What each landed result read and the revision it ran at, kept for as long as the
+    /// session lives, current or superseded.
+    evidence: BTreeMap<ObjectRef, Evidence>,
     undo: Vec<edit::Undoable>,
     redo: Vec<edit::Undoable>,
     pending_receipt: Option<Receipt>,
@@ -414,6 +436,17 @@ pub struct Session {
     history: Vec<RevisionId>,
     origin: Option<(ProjectId, RevisionId)>,
     writers: BTreeMap<Discipline, Writer>,
+    /// Every revision this home saved or opened: its members, kept as journal blobs, so an
+    /// earlier snapshot can be exported explicitly ([`Session::export_revision`]).
+    saved: BTreeMap<String, drafts::SavedRevision>,
+    /// The journal position the last exported revision was taken at.
+    exported_at: Option<u64>,
+    /// The journal position the last prepared snapshot was taken at.
+    prepared_at: Option<u64>,
+    /// A save begun and not yet adopted, as the draft state records it.
+    pending_save: Option<PendingSave>,
+    /// A recovered draft whose save was in progress: no save until [`Session::reconcile`].
+    unreconciled: bool,
 }
 
 impl Session {
@@ -455,6 +488,7 @@ impl Session {
         session.capabilities = default_capabilities(&session.registry);
         // The first sources are the journal's first source root, beside the empty design.
         session.journal_staged("new")?;
+        session.write_state()?;
         let opened = session.opened();
         Ok((session, opened))
     }
@@ -530,7 +564,13 @@ impl Session {
         session.base = Some(revision.clone());
         session.exported = Some(revision.clone());
         session.exported_members = session.staged.clone();
-        session.history = vec![revision];
+        session.history = vec![revision.clone()];
+        // The opened snapshot is a saved revision of this home: kept, so it can be exported
+        // again after later saves, and named in the recoverable draft state.
+        let members = session.staged.clone();
+        session.record_saved(&revision, &members)?;
+        session.exported_at = Some(session.store.seen());
+        session.write_state()?;
         session.review = session.rebuild_review();
         session.capabilities = default_capabilities(&session.registry);
         // Every cache is rebuilt from the snapshot's own sources: each derived member declares the
@@ -573,10 +613,24 @@ impl Session {
         for file in package.files() {
             let path = file.path.as_str().to_owned();
             let family = registry.family_of(&path);
-            if family.is_none() {
-                unavailable.push(format!(
+            match family {
+                None => unavailable.push(format!(
                     "{path} belongs to no known source family and opens read-only"
-                ));
+                )),
+                // A file of a known family that this build only reads — an older or newer
+                // version — opens and is kept byte for byte, and its editing is reported
+                // unavailable with the reason, not offered and then refused.
+                Some(family) => match read_member(source, &path) {
+                    Ok(bytes) => {
+                        if let Support::ReadOnly { reason } = registry.support(&path, &bytes) {
+                            unavailable.push(format!(
+                                "{path} is a {family} file this build only reads: {reason}; \
+                                 kept intact, read-only"
+                            ));
+                        }
+                    }
+                    Err(error) => unavailable.push(format!("{path} could not be read: {error}")),
+                },
             }
             files.push(Listed {
                 path,
@@ -624,25 +678,42 @@ impl Session {
         })
     }
 
+    /// Every staged member a registered family claims but whose bytes this build only reads,
+    /// with the reason: an older or newer version, kept byte for byte and not edited here.
+    pub fn read_only_members(&self) -> Vec<(String, String)> {
+        self.staged
+            .iter()
+            .filter(|(path, _)| self.registry.handler(path).is_some())
+            .filter_map(|(path, staged)| match self.registry.support(path, &staged.bytes) {
+                Support::ReadOnly { reason } => Some((path.clone(), reason)),
+                Support::Writable => None,
+            })
+            .collect()
+    }
+
     /// Whether an inspected snapshot claims a revision this session holds but carries other
     /// content.
     ///
     /// Two archives with the same project and revision and different bytes are a conflict, never
-    /// a newer version of each other. The session can only judge the revision whose members it
-    /// holds — the one it opened or last exported — and answers `None` for any other.
+    /// a newer version of each other. The session judges every revision whose members it holds:
+    /// the one it opened or last exported, and every earlier one this home saved or opened. It
+    /// answers `None` for any other.
     pub fn conflict_with(&self, other: &Inventory) -> Option<Conflict> {
-        if other.project != self.project || self.exported.as_ref() != Some(&other.revision) {
+        if other.project != self.project {
             return None;
         }
+        let ours: BTreeMap<&str, &str> = if self.exported.as_ref() == Some(&other.revision) {
+            self.exported_members
+                .iter()
+                .map(|(path, staged)| (path.as_str(), staged.digest.as_str()))
+                .collect()
+        } else {
+            self.saved_digests(&other.revision.0)?
+        };
         let theirs: BTreeMap<&str, &str> = other
             .files
             .iter()
             .map(|file| (file.path.as_str(), file.digest.as_str()))
-            .collect();
-        let ours: BTreeMap<&str, &str> = self
-            .exported_members
-            .iter()
-            .map(|(path, staged)| (path.as_str(), staged.digest.as_str()))
             .collect();
         if theirs == ours {
             return None;
@@ -1219,9 +1290,19 @@ impl Session {
             },
         )?;
         self.track(&target, &experiment, spec.read.clone());
+        let evidence = self.evidence_for(&target, &spec);
         let running = runner.dispatch(&spec)?;
+        // The newest run is what the target's work now waits for: an earlier stop or failure is
+        // no longer its newest word.
+        self.failed.remove(&target);
+        self.stopped.remove(&target);
+        // Each run of a target is a newer request than every run before it: only the newest
+        // started may land current, so an earlier one arriving late never replaces it.
+        self.ledger.advance(&target);
         self.ledger
             .start(&running, &target, &experiment, &spec.expect);
+        self.runs.insert(running.id, evidence);
+        self.specs.insert(running.id, spec);
         Ok(running)
     }
 
@@ -1233,7 +1314,16 @@ impl Session {
     /// stays current.
     pub fn stop(&mut self, running: &Running) -> Result<(), Error> {
         self.ledger.forget(running);
+        self.stopped_run(running);
         Ok(())
+    }
+
+    /// Drop a stopped run's claim and keep its spec, so [`Session::resume`] can start it again.
+    fn stopped_run(&mut self, running: &Running) {
+        let evidence = self.runs.remove(&running.id);
+        if let (Some(evidence), Some(spec)) = (evidence, self.specs.remove(&running.id)) {
+            self.stopped.insert(evidence.target, spec);
+        }
     }
 
     /// [`Session::stop`] and cancel the run through the runner that dispatched it.
@@ -1243,6 +1333,7 @@ impl Session {
     pub fn stop_with(&mut self, running: &Running, runner: &dyn Jobs) -> Result<(), Error> {
         let cancelled = runner.cancel(running);
         self.ledger.forget(running);
+        self.stopped_run(running);
         cancelled
     }
 
@@ -1257,6 +1348,8 @@ impl Session {
             // completion and adoption must not adopt. The lease is returned and the last good
             // result stays current.
             self.ledger.forget(&reply.running);
+            self.runs.remove(&reply.running.id);
+            self.specs.remove(&reply.running.id);
             return Err(Error::Unavailable {
                 capability: reply.running.kind.id(),
                 reason: "the capability was revoked between completion and adoption, so nothing \
@@ -1264,8 +1357,27 @@ impl Session {
                     .to_owned(),
             });
         }
-        let now_current = self.inputs_are_current(&reply.running.read_digest);
-        Ok(self.ledger.land(reply, now_current))
+        // Current only while everything it read still holds: its files, the object fields it
+        // read and every result it consumed.
+        let evidence = self.runs.remove(&reply.running.id);
+        let spec = self.specs.remove(&reply.running.id);
+        let now_current = match &evidence {
+            Some(evidence) => self.evidence_is_current(evidence),
+            None => self.inputs_are_current(&reply.running.read_digest),
+        };
+        let ended = work::Ended::of(&reply.outcome);
+        let landed = self.ledger.land(reply, now_current);
+        if let Some(evidence) = &evidence {
+            self.note_outcome(&evidence.target, &landed, ended, spec);
+        }
+        if let (
+            Some(evidence),
+            jobs::Landed::Current { result } | jobs::Landed::Superseded { result, .. },
+        ) = (evidence, &landed)
+        {
+            self.evidence.insert(result.clone(), evidence);
+        }
+        Ok(landed)
     }
 
     /// Whether a frozen read set digest still matches what this revision stages.
@@ -1292,6 +1404,20 @@ impl Session {
             self.engine.set(slot, Fact(digest.clone()));
         }
         let frozen = fact_of(&read);
+        // What it consumes and which fields it reads stay; the fields are frozen again at the
+        // values read now.
+        let (fields, consumes, delivery) = match self.tracked.get(target) {
+            Some(tracked) => (
+                tracked
+                    .fields
+                    .keys()
+                    .map(|object| (object.clone(), self.field_digest_now(object)))
+                    .collect(),
+                tracked.consumes.clone(),
+                tracked.delivery,
+            ),
+            None => (BTreeMap::new(), BTreeSet::new(), false),
+        };
         self.tracked.insert(
             target.clone(),
             Tracked {
@@ -1299,6 +1425,9 @@ impl Session {
                 read,
                 frozen,
                 experiment: experiment.to_owned(),
+                fields,
+                consumes,
+                delivery,
             },
         );
     }
@@ -1330,9 +1459,10 @@ impl Session {
                 stale.push(target);
             }
         }
-        stale.sort();
-        stale.dedup();
-        stale
+        // A field it read moved, or a result it consumed went stale: stale too, transitively.
+        let mut direct: BTreeSet<ObjectRef> = stale.into_iter().collect();
+        direct.extend(self.fields_moved());
+        self.consumers_of(direct)
     }
 
     /// What ran since the last call: ran, unchanged, reused, recalled, hits and marked.
@@ -1520,9 +1650,20 @@ impl Session {
     ) -> Result<Session, Error> {
         std::fs::create_dir_all(home)?;
         let store = ModelStore::create_dir(home, document)?;
+        Ok(Session::with_store(project, display, home, limits, store))
+    }
+
+    /// A session over `store`, kept in `home`, with nothing staged and nothing saved.
+    fn with_store(
+        project: ProjectId,
+        display: &str,
+        home: &Path,
+        limits: Limits,
+        store: ModelStore<DirStorage, DirChunks>,
+    ) -> Session {
         let draft = Overlay::hold(&store, Kind::Draft, None);
         let ledger = Ledger::new(project.clone());
-        Ok(Session {
+        Session {
             project,
             display: display.to_owned(),
             base: None,
@@ -1548,6 +1689,11 @@ impl Session {
             slots: BTreeMap::new(),
             next_slot: 0,
             tracked: BTreeMap::new(),
+            runs: BTreeMap::new(),
+            specs: BTreeMap::new(),
+            failed: BTreeMap::new(),
+            stopped: BTreeMap::new(),
+            evidence: BTreeMap::new(),
             undo: Vec::new(),
             redo: Vec::new(),
             pending_receipt: None,
@@ -1555,7 +1701,12 @@ impl Session {
             history: Vec::new(),
             origin: None,
             writers: BTreeMap::new(),
-        })
+            saved: BTreeMap::new(),
+            exported_at: None,
+            prepared_at: None,
+            pending_save: None,
+            unreconciled: false,
+        }
     }
 
     /// Stage one source, assigning it an incremental input slot.
@@ -1848,6 +1999,9 @@ fn editor_capability(family: &'static str) -> &'static str {
         "kicad-library-table" => "editor.kicad-library-table",
         "bench-layout" => "editor.bench-layout",
         "bench-contacts" => "editor.bench-contacts",
+        "bench-devices" => "editor.bench-devices",
+        "firmware-installation" => "editor.firmware-installation",
+        "firmware-enrollment" => "editor.firmware-enrollment",
         "assembly-bindings" => "editor.assembly-bindings",
         "assembly-model-selections" => "editor.assembly-model-selections",
         "assembly-scene" => "editor.assembly-scene",

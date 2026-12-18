@@ -1,0 +1,61 @@
+# Ailuros 01 · drafts and recovery, second of two: a new process over the data directory
+# `ailuros-draft-crash.case` left (`relaunch`). The draft's home is still there, and
+# `Recover draft` reopens it: the edit no archive holds comes back, the derived caches that were
+# dropped are named, and the save that was in progress is named with its digest.
+#
+# Saving is refused until that save is reconciled. `Reconcile` asks for the file the save was
+# going to (this process holds no grant of the old one), reads it through that grant and names
+# what it holds: the first revision, whole, and the recovered save that did not reach it. Then the
+# save goes through the same grant, and the earlier revision is exported as an archive of its own.
+case ailuros_draft_recover
+after "ailuros_draft_crash"
+tags interface ailuros
+timeout 90
+data "ailuros-drafts"
+
+relaunch
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for label "Recoverable drafts" in "Ailuros Project" value "1 kept · newest: Draft"
+click button "Recover draft" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Recovered the draft of Draft · * source(s) edited since revision *: * · derived cache(s) dropped, made again by the next run: * · a save of revision * was in progress with digest *: saving is refused until it is reconciled. Press Reconcile and choose the file it was going to*"
+wait for label "Project revision" in "Ailuros Project" value "Draft · revision *"
+wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · * source(s) changed: *"
+wait for label "Recoverable drafts" in "Ailuros Project" value "none kept"
+
+# No save asks for a place before the save in progress is reconciled.
+click button "Save revision" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Not saved: a save of revision * was in progress when this draft was last open. Press Reconcile and choose the file it was going to; saving follows."
+wait gone group "File picker"
+
+# Reconcile: the file the save was going to, read and write, chosen again in this process.
+click button "Reconcile" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-drafts/Draft.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Draft.ailuros"
+click button "Save" in "File picker"
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The destination holds complete revision * · digest * · no save was accepted there by this session · no save of this view is outstanding · nothing was deleted or promoted. · the recovered save of revision * did not reach the destination · saving is allowed again"
+
+# The save goes through the grant Reconcile was given, replacing the bytes it read.
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Draft · revision * · digest *"
+wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · no source changed"
+
+# The first revision, saved before the crash, exported as an archive of its own.
+click button "History" in "Ailuros Project"
+wait for button "Export revision" #2 in "Ailuros Project"
+click button "Export revision" #1 in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-drafts"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-drafts"
+click field "Name" in "File picker"
+type "Draft-first.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Exported revision * · digest * · written through its grant"

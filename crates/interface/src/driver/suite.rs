@@ -324,12 +324,20 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-native-bench.case"),
     ),
     (
+        "ailuros-native-bench-reopen.case",
+        include_str!("../../cases/ailuros-native-bench-reopen.case"),
+    ),
+    (
         "ailuros-narrow.case",
         include_str!("../../cases/ailuros-narrow.case"),
     ),
     (
         "ailuros-component-behavior.case",
         include_str!("../../cases/ailuros-component-behavior.case"),
+    ),
+    (
+        "ailuros-component-behavior-reopen.case",
+        include_str!("../../cases/ailuros-component-behavior-reopen.case"),
     ),
     (
         "ailuros-simulation-detail.case",
@@ -390,6 +398,26 @@ pub const BUNDLED: &[(&str, &str)] = &[
     (
         "ailuros-solids.case",
         include_str!("../../cases/ailuros-solids.case"),
+    ),
+    (
+        "ailuros-assembly.case",
+        include_str!("../../cases/ailuros-assembly.case"),
+    ),
+    (
+        "ailuros-parts-library.case",
+        include_str!("../../cases/ailuros-parts-library.case"),
+    ),
+    (
+        "ailuros-parts-library-reopen.case",
+        include_str!("../../cases/ailuros-parts-library-reopen.case"),
+    ),
+    (
+        "ailuros-draft-crash.case",
+        include_str!("../../cases/ailuros-draft-crash.case"),
+    ),
+    (
+        "ailuros-draft-recover.case",
+        include_str!("../../cases/ailuros-draft-recover.case"),
     ),
     (
         "ailuros-open-example.case",
@@ -597,6 +625,14 @@ fn notes(cases: &[(PathBuf, Case)]) -> Vec<&'static str> {
 /// The Records a case asks for, made in its Cell before the program starts; with the fixture
 /// scene the window opens on.
 fn prepare(config: &Config, case: &Case) -> Result<(), String> {
+    if let Some((folder, upstream)) = &case.library {
+        // Only in the run's scratch HOME (set by `spawn`), never the user's.
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|h| made_here(&h.join("x")))
+            .ok_or("a case's library is placed only in the driver's scratch HOME")?;
+        super::parts::samples::place(&home.join(folder), *upstream)?;
+    }
     if !case.folders.is_empty() {
         // Only in the run's scratch HOME (set by `spawn`), never the user's.
         let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -712,6 +748,92 @@ fn place_providers(case: &Case) -> Result<(), String> {
 /// component reads the manifest: a case reaches its file the way a builder does, through the file
 /// picker the component opens (`Location`, `Name`, `Open`), and the grant line is what makes that
 /// file the case's own prepared input — there before a read, absent before a create.
+/// The cases a run carries out, in order, each with the cases it runs only to supply: every case
+/// named by an `after` line runs before the case that names it, in the same run, so a case never
+/// opens files left by an earlier run. A producer the selection already holds is moved before its
+/// dependent and stays selected (no supplies); one it lacks is taken from the bundled cases and
+/// marked with the dependents it supplies. Each case runs once. An unknown producer or a cycle
+/// stops the run before anything starts.
+fn supplied(all: &[Case], chosen: &[Case]) -> Result<Vec<(Case, Vec<String>)>, String> {
+    let mut out: Vec<(Case, Vec<String>)> = Vec::new();
+    for case in chosen {
+        place(all, chosen, case, None, &mut Vec::new(), &mut out)?;
+    }
+    Ok(out)
+}
+
+/// Places `case` after its producers; `dependent` is the case it is placed for when the selection
+/// does not hold it itself.
+fn place(
+    all: &[Case],
+    chosen: &[Case],
+    case: &Case,
+    dependent: Option<&str>,
+    path: &mut Vec<String>,
+    out: &mut Vec<(Case, Vec<String>)>,
+) -> Result<(), String> {
+    if let Some((_, supplies)) = out.iter_mut().find(|(c, _)| c.name == case.name) {
+        if let Some(d) = dependent
+            && !supplies.is_empty()
+            && !supplies.iter().any(|s| s == d)
+        {
+            supplies.push(d.to_owned());
+        }
+        return Ok(());
+    }
+    if path.contains(&case.name) {
+        return Err(format!(
+            "{}: its producers lead back to it ({} then {}): a case cannot supply its own input",
+            case.path,
+            path.join(" then "),
+            case.name
+        ));
+    }
+    path.push(case.name.clone());
+    for producer in &case.after {
+        let found = chosen
+            .iter()
+            .chain(all)
+            .find(|c| c.name == *producer)
+            .ok_or_else(|| format!("{}: after \"{producer}\" names no bundled case", case.path))?;
+        let selected = chosen.iter().any(|c| c.name == *producer);
+        let named = case.name.clone();
+        place(all, chosen, found, (!selected).then_some(named.as_str()), path, out)?;
+    }
+    path.pop();
+    out.push((case.clone(), dependent.map(|d| vec![d.to_owned()]).unwrap_or_default()));
+    Ok(())
+}
+
+/// The producer of `case` that did not pass earlier in this run, if any: its input is then not
+/// verified, and the case is refused by name rather than run on whatever it would find.
+fn unverified<'a>(case: &'a Case, results: &[serde_json::Value]) -> Option<&'a str> {
+    case.after
+        .iter()
+        .find(|producer| {
+            !results.iter().any(|r| {
+                r["case"].as_str() == Some(producer.as_str()) && r["passed"].as_bool() == Some(true)
+            })
+        })
+        .map(String::as_str)
+}
+
+/// A bundled case's file, written into the run's `cases` folder.
+fn write_bundled(dir: &Path, case: &Case) -> Result<PathBuf, String> {
+    let name = Path::new(&case.path)
+        .file_name()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("{}.case", case.name)));
+    let source = BUNDLED
+        .iter()
+        .find(|(n, _)| Path::new(n) == name)
+        .map(|(_, s)| *s)
+        .ok_or_else(|| format!("{} is not a bundled case", case.path))?;
+    let file = dir.join(&name);
+    std::fs::write(&file, source).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(file)
+}
+
 fn mint_grants(
     backend: &crate::backend::Backend,
     case: &Case,
@@ -1192,17 +1314,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let dir = root.join("cases");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for case in chosen {
-            let name = Path::new(&case.path)
-                .file_name()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(format!("{}.case", case.name)));
-            let source = BUNDLED
-                .iter()
-                .find(|(n, _)| Path::new(n) == name)
-                .map(|(_, s)| *s)
-                .ok_or_else(|| format!("{} is not a bundled case", case.path))?;
-            let file = dir.join(&name);
-            std::fs::write(&file, source).map_err(|e| format!("{}: {e}", file.display()))?;
+            let file = write_bundled(&dir, &case)?;
             cases.push((file, case));
         }
     }
@@ -1211,8 +1323,29 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let case = case::read(&file)?;
         cases.push((file, case));
     }
+    // Every case's producers run before it in this run; one the selection lacks is added, only to
+    // supply the input, and reported as such.
+    let mut supplying: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    if cases.iter().any(|(_, c)| !c.after.is_empty()) {
+        let chosen: Vec<Case> = cases.iter().map(|(_, c)| c.clone()).collect();
+        let planned = supplied(&bundled()?, &chosen)?;
+        let dir = root.join("cases");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut ordered: Vec<(PathBuf, Case)> = Vec::with_capacity(planned.len());
+        for (case, supplies) in planned {
+            let file = match cases.iter().find(|(_, c)| c.name == case.name) {
+                Some((file, _)) => file.clone(),
+                None => write_bundled(&dir, &case)?,
+            };
+            if !supplies.is_empty() {
+                supplying.insert(case.name.clone(), supplies);
+            }
+            ordered.push((file, case));
+        }
+        cases = ordered;
+    }
     if o.list {
-        let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name) })).collect();
+        let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name), "after": c.after, "supplies": supplying.get(&c.name) })).collect();
         let open = notes(&cases);
         let _ = std::fs::remove_dir_all(root);
         return Ok((
@@ -1234,6 +1367,15 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             cases.len(),
             case.name
         );
+        if let Some(producer) = unverified(case, &results) {
+            let reason = format!(
+                "its input was not verified: {producer}, which supplies it, did not pass in this \
+                 run"
+            );
+            eprintln!("lince-interface: {} refused: {reason}", case.name);
+            results.push(json!({ "case": case.name, "file": file, "passed": false, "refused": true, "failure": { "file": file, "reason": reason } }));
+            continue;
+        }
         let dir = root.join(format!("case-{i}"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
@@ -1246,6 +1388,10 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         }
         result["rules"] = json!(rules.get(&case.name));
         result["directory"] = json!(dir);
+        // Run only to supply a later case's input, not because the selection asked for it.
+        if let Some(dependents) = supplying.get(&case.name) {
+            result["supplies"] = json!(dependents);
+        }
         if let Some(reason) = result
             .pointer("/failure/reason")
             .and_then(serde_json::Value::as_str)
@@ -1499,8 +1645,10 @@ mod tests {
             "ailuros_project_round_trip",
             "ailuros_project_reopen",
             "ailuros_native_bench",
+            "ailuros_native_bench_reopen",
             "ailuros_narrow_layout",
             "ailuros_component_behavior",
+            "ailuros_component_behavior_reopen",
             "ailuros_simulation_detail",
             "ailuros_independent_build",
             "ailuros_recovery",
@@ -1643,6 +1791,112 @@ mod tests {
         // A selection without the room of lamps claims neither note.
         assert!(with(AILUROS).is_empty(), "no virtual clock, no open cost");
         assert!(with("all").is_empty());
+    }
+
+    #[test]
+    fn a_case_runs_on_its_own_because_its_producers_run_first_in_the_same_run() {
+        let all = bundled().expect("every bundled case reads");
+        let named = |name: &str| -> Case {
+            all.iter()
+                .find(|c| c.name == name)
+                .cloned()
+                .unwrap_or_else(|| panic!("{name} is bundled"))
+        };
+        // Every Ailuros case that opens another case's files names it.
+        let producers = [
+            ("ailuros_blank_project_reopen", "ailuros_blank_project"),
+            ("ailuros_blank_project_recovered", "ailuros_blank_project_reopen"),
+            ("ailuros_new_component_reopen", "ailuros_new_component"),
+            ("ailuros_loaded_probe_reopen", "ailuros_loaded_probe"),
+            ("ailuros_new_part_reopen", "ailuros_new_part"),
+            ("ailuros_project_reopen", "ailuros_project_round_trip"),
+            ("ailuros_native_bench_reopen", "ailuros_native_bench"),
+            ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),
+            ("ailuros_commodity_reopen", "ailuros_commodity"),
+            ("ailuros_custom", "ailuros_commodity"),
+            ("ailuros_parts_library_reopen", "ailuros_parts_library"),
+            ("ailuros_draft_recover", "ailuros_draft_crash"),
+        ];
+        for (dependent, producer) in producers {
+            assert_eq!(named(dependent).after, [producer], "{dependent}");
+        }
+        // Every `after` names a bundled case that comes before it, so the bundled selections keep
+        // their order and add nothing.
+        for (i, case) in all.iter().enumerate() {
+            for producer in &case.after {
+                let at = all.iter().position(|c| c.name == *producer);
+                assert!(at.is_some_and(|p| p < i), "{} after {producer}", case.name);
+            }
+        }
+        for selection in ["all", AILUROS] {
+            let (chosen, _) = select(&all, selection).expect("the selection may start");
+            let planned = supplied(&all, &chosen).expect("the plan");
+            let order: Vec<&str> = planned.iter().map(|(c, _)| c.name.as_str()).collect();
+            let asked: Vec<&str> = chosen.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(order, asked, "{selection} is unchanged");
+            assert!(planned.iter().all(|(_, s)| s.is_empty()), "{selection} supplies nothing");
+        }
+
+        // Alone, a dependent gets its producers first, each marked with what it supplies.
+        let plan = |names: &[&str]| -> Vec<(String, Vec<String>)> {
+            let chosen: Vec<Case> = names.iter().map(|n| named(*n)).collect();
+            supplied(&all, &chosen)
+                .expect("the plan")
+                .into_iter()
+                .map(|(c, s)| (c.name, s))
+                .collect()
+        };
+        let owned = |name: &str, supplies: &[&str]| -> (String, Vec<String>) {
+            (name.into(), supplies.iter().map(|s| s.to_string()).collect())
+        };
+        assert_eq!(
+            plan(&["ailuros_custom"]),
+            [owned("ailuros_commodity", &["ailuros_custom"]), owned("ailuros_custom", &[])]
+        );
+        assert_eq!(
+            plan(&["ailuros_blank_project_recovered"]),
+            [
+                owned("ailuros_blank_project", &["ailuros_blank_project_reopen"]),
+                owned("ailuros_blank_project_reopen", &["ailuros_blank_project_recovered"]),
+                owned("ailuros_blank_project_recovered", &[]),
+            ]
+        );
+        // One producer for two dependents runs once and names both.
+        assert_eq!(
+            plan(&["ailuros_commodity_reopen", "ailuros_custom"]),
+            [
+                owned("ailuros_commodity", &["ailuros_commodity_reopen", "ailuros_custom"]),
+                owned("ailuros_commodity_reopen", &[]),
+                owned("ailuros_custom", &[]),
+            ]
+        );
+        // A selected producer written after its dependent moves before it and stays selected.
+        assert_eq!(
+            plan(&["ailuros_project_reopen", "ailuros_project_round_trip"]),
+            [owned("ailuros_project_round_trip", &[]), owned("ailuros_project_reopen", &[])]
+        );
+
+        // An unknown producer or a cycle stops the run before anything starts.
+        let read = |name: &str, source: &str| {
+            case::parse(&format!("cases/{name}"), source).expect("the case reads")
+        };
+        let stray = read("x.case", "case x\nafter \"nowhere\"\nkey Tab\n");
+        let e = supplied(&all, &[stray]).expect_err("an unknown producer");
+        assert!(e.contains("after \"nowhere\" names no bundled case"), "{e}");
+        let (a, b) = (
+            read("a.case", "case a\nafter \"b\"\nkey Tab\n"),
+            read("b.case", "case b\nafter \"a\"\nkey Tab\n"),
+        );
+        let e = supplied(&all, &[a, b]).expect_err("a cycle");
+        assert!(e.contains("a case cannot supply its own input"), "{e}");
+
+        // A producer that did not pass, or did not run, refuses its dependent by name.
+        let custom = named("ailuros_custom");
+        let ran = |passed: bool| [json!({ "case": "ailuros_commodity", "passed": passed })];
+        assert_eq!(unverified(&custom, &ran(true)), None);
+        assert_eq!(unverified(&custom, &ran(false)), Some("ailuros_commodity"));
+        assert_eq!(unverified(&custom, &[]), Some("ailuros_commodity"));
+        assert_eq!(unverified(&named("ailuros_commodity"), &[]), None);
     }
 
     #[test]

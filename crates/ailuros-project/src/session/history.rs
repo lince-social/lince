@@ -200,11 +200,19 @@ impl Session {
         } else if self.history.contains(revision) {
             return Err(Error::Unavailable {
                 capability: "history.local-revision",
-                reason: format!(
-                    "{revision} is an earlier snapshot of this project and is not inside the one \
-                     that is open; an archive carries one snapshot, so export it explicitly to \
-                     read it"
-                ),
+                reason: if self.saved.contains_key(&revision.0) {
+                    format!(
+                        "{revision} is an earlier snapshot of this project and is not inside the \
+                         one that is open; an archive carries one snapshot, so export it \
+                         explicitly (Export revision) and open that file to read it"
+                    )
+                } else {
+                    format!(
+                        "{revision} is an earlier snapshot of this project and is not inside the \
+                         one that is open; an archive carries one snapshot, so export it \
+                         explicitly to read it"
+                    )
+                },
             });
         } else {
             return Err(Error::Refused(format!(
@@ -226,7 +234,20 @@ impl Session {
     /// Copies the design and the evidence that supports it. Copies no physical unit, no
     /// installation interval and no authority: a fork creates no physical stock, and its
     /// [`Session::origin`] records exactly which revision it came from.
+    ///
+    /// The fork lives in a scratch home it owns and removes when it drops; [`Session::fork_in`]
+    /// keeps it in a home of the caller's choosing.
     pub fn fork(&self, name: &str) -> Result<Session, Error> {
+        let mut fork = self.fork_in(&super::scratch_home(name)?, name)?;
+        fork.owns_home = true;
+        Ok(fork)
+    }
+
+    /// [`Session::fork`], kept in `home`: a persistent draft home this session does not remove.
+    ///
+    /// Its `draft.json` names the source project and revision, so [`Session::recover_in`] brings
+    /// the fork back with its link to where it came from.
+    pub fn fork_in(&self, home: &std::path::Path, name: &str) -> Result<Session, Error> {
         if name.trim().is_empty() {
             return Err(Error::Refused("a fork needs a name".to_owned()));
         }
@@ -239,7 +260,6 @@ impl Session {
             .exported
             .clone()
             .unwrap_or_else(|| super::revision_of(&self.project, &self.entry, &self.staged));
-        let home = super::scratch_home(name)?;
         // The design travels; its physical units do not: no installation, no earlier interval and
         // no wear reading is copied, and the fork's scene source says exactly that. A newer scene
         // this build only preserves is copied as it is, and nothing of it was read.
@@ -253,11 +273,10 @@ impl Session {
         let mut fork = Session::empty(
             ProjectId(name.to_owned()),
             name,
-            &home,
+            home,
             self.limits,
             design,
         )?;
-        fork.owns_home = true;
         for (path, staged) in &self.staged {
             fork.put_staged(path, staged.clone());
         }
@@ -266,11 +285,12 @@ impl Session {
             fork.put_staged(crate::scene::PATH, Staged::new(bytes, role));
         }
         fork.entry = self.entry.clone();
+        fork.origin = Some((self.project.clone(), origin_revision));
         // The fork's journal starts from the design and exactly the sources it was given.
         fork.journal_staged("fork")?;
+        fork.write_state()?;
         fork.review = fork.rebuild_review();
         fork.capabilities = self.capabilities.clone();
-        fork.origin = Some((self.project.clone(), origin_revision));
         Ok(fork)
     }
 

@@ -23,8 +23,11 @@ use std::sync::Arc;
 use lince_ailuros_package::read::{Package, Source};
 use lince_ailuros_package::write::{self, Expectation, Interrupt};
 use lince_ailuros_package::{Inventory, Item, Role};
+use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::{Discipline, ObjectKey, ObjectRef};
-use lince_ailuros_project::session::{Prepared, Reconciled, Recipient, SaveOutcome, Session};
+use lince_ailuros_project::session::{
+    Handoff, Prepared, Reads, Reconciled, Recipient, SaveOutcome, Session,
+};
 use lince_content::bus::SaveOutcome as Written;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -42,7 +45,8 @@ pub(crate) struct Content {
     /// tool and the actual inputs that produced them.
     pub(crate) origin: String,
     pub(crate) digest: String,
-    /// Why this member is not editable here: no known source family claims its path, so it is
+    /// Why this member is not editable here: no known source family claims its path, or its
+    /// family's reader only reads this version of it (an older or newer file). Either way it is
     /// kept intact and opens read-only.
     pub(crate) unavailable: Option<String>,
 }
@@ -99,8 +103,30 @@ fn read_only(family: Option<&'static str>) -> Option<String> {
         .then(|| "no known source family claims it · kept intact, read-only".to_owned())
 }
 
+/// Marks each member of a known family that `session` only reads (`read_only_members`) with its
+/// reason, e.g. a sheet that predates the supported KiCad generation. A member already marked
+/// keeps its reason.
+pub(crate) fn mark_read_only(contents: &mut [Content], session: &Session) {
+    let reasons: std::collections::BTreeMap<String, String> =
+        session.read_only_members().into_iter().collect();
+    for content in contents.iter_mut().filter(|c| c.unavailable.is_none()) {
+        if let Some(reason) = reasons.get(&content.path) {
+            content.unavailable = Some(format!(
+                "this build only reads this version: {reason} · kept intact, read-only"
+            ));
+        }
+    }
+}
+
 /// Every source the session holds staged now, which includes a project that has never been saved.
 pub(crate) fn staged_contents(session: &Session) -> Vec<Content> {
+    let mut contents = staged_only(session);
+    mark_read_only(&mut contents, session);
+    contents
+}
+
+/// [`staged_contents`] before the read-only marks of known families.
+fn staged_only(session: &Session) -> Vec<Content> {
     session
         .sources()
         .iter()
@@ -152,11 +178,32 @@ pub(crate) fn inventory_of(
 /// The Project group: what the project holds, and the commands that save it.
 pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     let section = group(w, body, "Project");
+    {
+        // What the opened snapshot needs that this build cannot offer, each with its reason, as
+        // inspection answered before the project opened.
+        let v = view.clone();
+        look::status(w, section, "Unavailable on open", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from(super::NO_PROJECT);
+            };
+            let _ = w.get(shared.turn);
+            Arc::from(unavailable_line(&shared.unavailable.borrow()))
+        });
+    }
     lists(w, section, view);
     saves(w, section, view);
     {
         let v = view.clone();
         look::status(w, section, "Save receipt", move |w| receipt_text(w, &v));
+    }
+}
+
+/// The opened snapshot's unavailable capabilities in words: each member or dependency with why.
+pub(crate) fn unavailable_line(unavailable: &[String]) -> String {
+    if unavailable.is_empty() {
+        "nothing: every member and dependency is available here".to_owned()
+    } else {
+        format!("{} unavailable · {}", unavailable.len(), unavailable.join(" · "))
     }
 }
 
@@ -261,6 +308,9 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before saving it.");
             };
+            if let Some(said) = reconcile_first(&shared) {
+                return v.say(w, said);
+            }
             if shared.destination.borrow().is_none() {
                 v.say(
                     w,
@@ -288,6 +338,9 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before choosing where to save it.");
             };
+            if let Some(said) = reconcile_first(&shared) {
+                return v.say(w, said);
+            }
             v.say(
                 w,
                 format!(
@@ -304,13 +357,36 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         look::button(w, row, "Check destination", move |w| check_destination(w, &v));
     }
     {
+        // A recovered draft whose save was in progress saves nothing until this has compared the
+        // destination with that save ([`reconciled`]). After a relaunch no destination is held:
+        // the builder names the file the save was going to, and it is read through that grant.
+        let v = view.clone();
+        look::button(w, row, "Reconcile", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project before reconciling a save.");
+            };
+            if shared.destination.borrow().is_some() {
+                return check_destination(w, &v);
+            }
+            v.say(
+                w,
+                format!(
+                    "Choose the {}.ailuros the save was going to: it is read and compared with \
+                     that save, and nothing is written.",
+                    suggested(&shared)
+                ),
+            );
+            super::pick(w, v.item, Ask::Reconcile);
+        });
+    }
+    {
         let v = view.clone();
         look::button(w, row, "Fork", move |w| {
             let Some(shared) = v.shared(w) else {
                 return v.say(w, "Open or start a project before forking it.");
             };
             let name = format!("{} fork", shared.project);
-            let forked = shared.session.borrow().fork(&name);
+            let forked = super::drafts::forked(w, &shared.session.borrow(), &name, "Fork");
             match forked {
                 Ok(session) => {
                     let project = session.project().clone();
@@ -323,7 +399,7 @@ fn saves(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         ),
                     );
                 }
-                Err(e) => v.say(w, refusal("Fork", &e)),
+                Err(why) => v.say(w, why),
             }
         });
     }
@@ -454,8 +530,8 @@ fn handoff(shared: &Rc<Shared>) -> String {
         Ok(handoff) => format!(
             "Handoff for project {} at revision {} · {} path(s) travel · {} payload(s) \
                  withheld: {} · {} notice(s) must travel · {} blocked operation(s): {} · \
-                 operations checked: {} · Requirements: {}{} · no device is activated by any of \
-                 it; the editable project stays here.",
+                 operations checked: {} · Requirements: {}{} · {} · no device is activated by \
+                 any of it; the editable project stays here.",
             handoff.project,
             handoff.revision,
             handoff.include.len(),
@@ -488,12 +564,98 @@ fn handoff(shared: &Rc<Shared>) -> String {
                 ""
             } else {
                 " · not acceptable: a requirement is contradicted"
-            }
+            },
+            track_deliveries(shared, &handoff)
         ),
         // No delivery can be prepared yet; the review says what the recipient would still need,
         // which is the thing a builder has to act on.
         Err(e) => format!("{} · {}", refusal("Prepare handoff", &e), review(shared)),
     }
+}
+
+/// The identity the handoff is tracked under as a delivery (the project crate's own convention).
+const HANDOFF: &str = "release/handoff.json";
+
+/// Tracks the handoff and every release output as a delivery of what it carries: the staged
+/// files that travel and the current results of the session. A later change of any of them, or a
+/// result they consume going stale, makes the delivery stale. Says which deliveries had gone
+/// stale since they were last prepared, before tracking them again on today's inputs.
+fn track_deliveries(shared: &Rc<Shared>, handoff: &Handoff) -> String {
+    let releases: Vec<String> = shared
+        .work
+        .contents
+        .borrow()
+        .iter()
+        .filter(|c| c.discipline() == Some(Discipline::Release))
+        .map(|c| c.path.clone())
+        .collect();
+    let mut session = shared.session.borrow_mut();
+    deliveries_of(&mut session, &handoff.project, &handoff.include, releases)
+}
+
+/// [`track_deliveries`] on one session: the handoff under [`HANDOFF`] and each of `releases`,
+/// reading the staged files of `include` (release outputs aside) and the session's results.
+fn deliveries_of(
+    session: &mut Session,
+    project: &ProjectId,
+    include: &[String],
+    releases: Vec<String>,
+) -> String {
+    let deliveries = session.deliveries();
+    let stale: Vec<String> = session
+        .stale_results()
+        .into_iter()
+        .filter(|target| deliveries.contains(target))
+        .map(|target| target.to_string())
+        .collect();
+    let staged = session.read_set();
+    let reads = Reads {
+        sources: include
+            .iter()
+            .filter(|path| staged.contains_key(*path))
+            .filter(|path| {
+                lince_ailuros_project::objects::discipline_of(path) != Some(Discipline::Release)
+            })
+            .cloned()
+            .collect(),
+        fields: Vec::new(),
+        results: session
+            .tracked_results()
+            .into_iter()
+            .filter(|target| !deliveries.contains(target))
+            .cloned()
+            .collect(),
+    };
+    let mut tracked = 0;
+    let mut refused = Vec::new();
+    for path in std::iter::once(HANDOFF.to_owned()).chain(releases) {
+        let delivery = match ObjectRef::source(project, &path) {
+            Ok(delivery) => delivery,
+            Err(e) => {
+                refused.push(format!("{path}: {e}"));
+                continue;
+            }
+        };
+        match session.track_delivery(&delivery, &reads) {
+            Ok(()) => tracked += 1,
+            Err(e) => refused.push(format!("{path}: {e}")),
+        }
+    }
+    format!(
+        "{tracked} delivery(ies) tracked against {} file(s) and {} result(s){}{}",
+        reads.sources.len(),
+        reads.results.len(),
+        if stale.is_empty() {
+            String::new()
+        } else {
+            format!(" · stale since last prepared: {}", stale.join(", "))
+        },
+        if refused.is_empty() {
+            String::new()
+        } else {
+            format!(" · not tracked: {}", refused.join("; "))
+        }
+    )
 }
 
 /// What a recipient would need, from what this session already knows.
@@ -748,7 +910,8 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
     let Some(destination) = shared.destination.borrow().clone() else {
         return view.say(
             w,
-            "No destination is granted yet: save a revision before checking what it holds.",
+            "No destination is granted yet: press Choose destination to name where the project is \
+             saved, then check what it holds.",
         );
     };
     let v = view.clone();
@@ -757,7 +920,16 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
             return;
         }
         let said = match got {
-            Ok(bytes) => reconciled(&shared, &bytes),
+            Ok(bytes) => {
+                // What was just read is what the next save replaces: a destination granted
+                // again after a relaunch has no stamp of this program's own yet.
+                if shared.stamp.get().is_none() {
+                    shared
+                        .stamp
+                        .set(Some(engine::file_grants::content_hash(&bytes)));
+                }
+                reconciled(&shared, &bytes)
+            }
             Err(why) => format!("The destination could not be read through its grant: {why}"),
         };
         *shared.work.receipt.borrow_mut() = Some(said.clone());
@@ -766,24 +938,52 @@ pub(crate) fn check_destination(w: &mut World, view: &Rc<Castle>) {
     });
 }
 
+/// Why no save may start yet: a recovered draft's save in progress, not yet reconciled.
+fn reconcile_first(shared: &Shared) -> Option<String> {
+    shared.unreconciled.borrow().as_ref().map(|revision| {
+        format!(
+            "Not saved: a save of revision {revision} was in progress when this draft was last \
+             open. Press Reconcile and choose the file it was going to; saving follows."
+        )
+    })
+}
+
 /// What the destination's `bytes` hold, judged by the session's own reconciliation.
 fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
     // The destination's bytes go where the interrupted save staged its candidate, so the
     // package's recovery sees both: a valid destination always wins, and is named by digest.
+    // A recovered draft staged nothing in this program: a scratch directory is made for it.
+    if shared.staging.borrow().is_none() {
+        match tempfile::TempDir::new() {
+            Ok(dir) => *shared.staging.borrow_mut() = Some(dir),
+            Err(e) => return format!("No scratch directory to check the destination in: {e}"),
+        }
+    }
     let Some(dir) = shared
         .staging
         .borrow()
         .as_ref()
         .map(|d| d.path().to_path_buf())
     else {
-        return "Nothing was staged by this view, so there is no interrupted save to reconcile."
-            .to_owned();
+        return "No scratch directory to check the destination in.".to_owned();
     };
     let at = dir.join(format!("{}.ailuros", suggested(shared)));
     if let Err(e) = std::fs::write(&at, bytes) {
         return format!("The destination's bytes could not be staged for checking: {e}");
     }
+    // The save a recovered draft had in progress, named before reconciling clears it.
+    let recovered = shared
+        .unreconciled
+        .borrow()
+        .is_some()
+        .then(|| shared.session.borrow().pending_save().cloned())
+        .flatten();
     let outcome = shared.session.borrow_mut().reconcile(&at);
+    if outcome.is_ok() {
+        // The builder is told what survived, whatever it is, so saving may follow, as the session
+        // allows it.
+        shared.unreconciled.borrow_mut().take();
+    }
     let accepted = shared.accepted.borrow().clone();
     // The save this view started and has not seen accepted: an interrupted candidate, or a write
     // still on its way. The session's own receipt is the last save it completed, so the candidate
@@ -827,11 +1027,71 @@ fn reconciled(shared: &Rc<Shared>, bytes: &[u8]) -> String {
         ),
         None => "no save of this view is outstanding".to_owned(),
     };
+    let recovered = match recovered {
+        Some(p) if p.sha256.as_deref() == Some(destination.sha256.as_str()) => format!(
+            " · the recovered save of revision {} reached the destination · saving is allowed \
+             again",
+            p.revision
+        ),
+        Some(p) => format!(
+            " · the recovered save of revision {} did not reach the destination · saving is \
+             allowed again",
+            p.revision
+        ),
+        None => String::new(),
+    };
     format!(
         "The destination holds complete revision {} · digest {} · {against} · {unfinished} · \
-         nothing was deleted or promoted.",
+         nothing was deleted or promoted.{recovered}",
         destination.revision, destination.sha256
     )
+}
+
+/// `Export revision`: one earlier revision this home saved or opened, written as its own archive
+/// and published through the write grant the builder chose for it. The session's own revision,
+/// base and draft do not move.
+pub(crate) fn export(
+    w: &mut World,
+    view: &Rc<Castle>,
+    shared: &Rc<Shared>,
+    revision: &lince_ailuros_project::RevisionId,
+    destination: Arc<str>,
+) {
+    let staging = match tempfile::TempDir::new() {
+        Ok(dir) => dir,
+        Err(e) => return view.say(w, format!("No scratch directory for the export: {e}")),
+    };
+    let staged = staging
+        .path()
+        .join(format!("{}-{}.ailuros", suggested(shared), revision.0));
+    let exported = shared
+        .session
+        .borrow()
+        .export_revision(revision, &staged, Expectation::absent());
+    let receipt = match exported {
+        Ok(receipt) => receipt,
+        Err(e) => return view.say(w, refusal("Export revision", &e)),
+    };
+    let bytes = match std::fs::read(&staged) {
+        Ok(bytes) => bytes,
+        Err(e) => return view.say(w, format!("The exported archive could not be read back: {e}")),
+    };
+    let id = w.save_file(&destination, Arc::from(bytes), None);
+    let v = view.clone();
+    let said = format!(
+        "Exported revision {} · digest {}",
+        receipt.revision, receipt.sha256
+    );
+    let done = said.clone();
+    w.on_saved(id, move |w, written| {
+        let text = match written {
+            Written::Accepted { .. } => format!("{done} · written through its grant"),
+            other => format!("{done} · {}", not_written(&other)),
+        };
+        v.say(w, text);
+    });
+    drop(staging);
+    view.say(w, format!("{said} · writing through its grant…"));
 }
 
 /// What became of the publish through the grant.
@@ -1151,8 +1411,23 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
         },
         move |w, parent, revision| {
             let id = lince_ailuros_project::RevisionId(revision.clone());
+            // One row per revision, so the list keeps its order when a revision is added.
+            let line = look::wrap_row(w, parent);
+            {
+                // An earlier revision another builder needs, as an archive of its own.
+                let (v, id) = (built.clone(), id.clone());
+                row_button(w, line, "Export revision", revision, move |w| {
+                    let Some(shared) = v.shared(w) else { return };
+                    *shared.exporting.borrow_mut() = Some(id.clone());
+                    v.say(
+                        w,
+                        format!("Choose where to write revision {} as its own archive.", id.0),
+                    );
+                    super::pick(w, v.item, Ask::ExportRevision);
+                });
+            }
             let v = built.clone();
-            row_button(w, parent, "Select revision", revision, move |w| {
+            row_button(w, line, "Select revision", revision, move |w| {
                 let Some(shared) = v.shared(w) else { return };
                 let opened = shared.session.borrow().at(&id).map(|_| ());
                 match opened {
@@ -1166,7 +1441,8 @@ pub(crate) fn history(w: &mut World, parent: NodeIdx, view: &Rc<Castle>) -> Node
                     ),
                     Err(e) => v.say(w, refusal("That revision", &e)),
                 }
-            })
+            });
+            line
         },
     );
     let v = view.clone();
@@ -1215,4 +1491,43 @@ mod tests {
         assert!(changed.contains("Nothing there was overwritten"), "{changed}");
         assert!(!not_written(&Written::Accepted { hash: 1 }).starts_with("Not written"));
     }
+
+    #[test]
+    fn the_handoff_is_tracked_as_a_delivery_and_a_moved_input_makes_it_stale() {
+        let mut example = super::super::validated(
+            super::super::EXAMPLE.to_vec(),
+            super::super::EXAMPLE_NAME,
+        )
+        .expect("the example opens");
+        let session = &mut example.session;
+        let staged: Vec<String> = session.read_set().into_keys().collect();
+        let project = session.project().clone();
+        // The handoff consumes every result, so it starts stale only if one of them already is.
+        let stale_at_open = !session.stale_results().is_empty();
+        let said = deliveries_of(session, &project, &staged, Vec::new());
+        assert!(said.starts_with("1 delivery(ies) tracked against "), "{said}");
+        assert!(!said.contains("stale since"), "{said}");
+        let tracked = ObjectRef::source(&project, HANDOFF).expect("an identity");
+        assert_eq!(session.deliveries(), vec![tracked.clone()]);
+        assert_eq!(session.stale_results().contains(&tracked), stale_at_open);
+
+        // A file the handoff carries moves: the delivery is stale, and the next prepare says so.
+        let sheet = staged
+            .iter()
+            .find(|p| p.ends_with(".kicad_sch"))
+            .expect("the Divider's sheet")
+            .clone();
+        let moved = [session.bytes_of(&sheet).expect("staged"), b"\n"].concat();
+        session.stage_source(&sheet, moved, Role::Source).expect("restaged");
+        assert!(session.stale_results().contains(&tracked));
+        let said = deliveries_of(session, &project, &staged, Vec::new());
+        assert!(said.contains(&format!("stale since last prepared: {tracked}")), "{said}");
+        // Tracked again on today's inputs, only a result still stale can keep it stale.
+        let results_stale = session
+            .stale_results()
+            .iter()
+            .any(|target| *target != tracked && !session.deliveries().contains(target));
+        assert_eq!(session.stale_results().contains(&tracked), results_stale);
+    }
+
 }

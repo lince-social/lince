@@ -141,6 +141,16 @@ fn a_scene_root_carries_its_source_blobs_through_a_snapshot_and_a_reopen() {
         recipe
     );
 
+    // A blob kept outside any edit (a saved revision's derived cache) is stored and named, and
+    // no source root changes for it.
+    let root_before = store.sources();
+    let kept = store
+        .put_blobs([b"cache bytes".as_slice(), recipe])
+        .expect("the blobs are kept");
+    assert_eq!(kept[1], sources::blob_hash(recipe), "equal bytes share one blob");
+    assert_eq!(store.blob(&kept[0]).expect("it reads"), b"cache bytes");
+    assert_eq!(store.sources(), root_before);
+
     // An empty or control-character path is refused, and nothing is written.
     let before = store.sources();
     assert!(matches!(

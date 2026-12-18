@@ -197,6 +197,7 @@ impl Session {
     /// returned receipt, so a destination that refuses the bytes discards no local edit and
     /// claims no revision. A later preparation replaces this one.
     pub fn prepare_revision(&mut self, to: &Path, expect: Expectation) -> Result<Prepared, Error> {
+        self.refuse_unreconciled()?;
         self.freeze_draft()?;
         self.scene_travels()?;
         // The journal names this scene revision together with exactly the sources it saves.
@@ -207,9 +208,15 @@ impl Session {
         if let Some(conflict) = self.same_identity_other_content(to, &expect) {
             return Ok(Prepared::Conflicted(conflict));
         }
+        // The intent is durable before any byte is written, so a crash in the write leaves a
+        // draft that knows which revision it was saving.
+        self.begin_save(&revision)?;
         let receipt = match write::write_snapshot(&snapshot, to, &expect, self.limits) {
             Ok(receipt) => receipt,
             Err(PackageError::DestinationConflict { expected: _, found }) => {
+                // Refused before any byte reached the destination: nothing is in flight.
+                self.pending_save = None;
+                self.write_state()?;
                 return Ok(Prepared::Conflicted(Conflict::Destination {
                     project: self.project.clone(),
                     revision,
@@ -219,7 +226,9 @@ impl Session {
             Err(error) => return Err(Error::Package(error.to_string())),
         };
         self.pending_receipt = Some(receipt.clone());
+        self.wrote_save(&receipt)?;
         self.prepared = Some((receipt.clone(), revision.clone(), self.staged.clone()));
+        self.prepared_at = Some(self.store.seen());
         Ok(Prepared::Written {
             receipt,
             revision,
@@ -251,16 +260,25 @@ impl Session {
         if !self.history.contains(&revision) {
             self.history.push(revision.clone());
         }
-        match self.review.releasable(&revision) {
+        // The exported revision and the journal head are tracked apart: the head moves with
+        // every edit, the export only here.
+        self.exported_at = self.prepared_at.take();
+        let outcome = match self.review.releasable(&revision) {
             Ok(()) => {
                 self.base = Some(revision.clone());
-                Ok(SaveOutcome::Saved { receipt, revision })
+                SaveOutcome::Saved {
+                    receipt,
+                    revision: revision.clone(),
+                }
             }
-            Err(blocked) => Ok(SaveOutcome::Blocked {
+            Err(blocked) => SaveOutcome::Blocked {
                 receipt: Some(receipt),
                 blocked,
-            }),
-        }
+            },
+        };
+        let members = self.exported_members.clone();
+        self.adopted_save(&revision, &members)?;
+        Ok(outcome)
     }
 
     /// [`Session::save_revision`], stopped at one of the four points the Record names.
@@ -278,11 +296,13 @@ impl Session {
         expect: Expectation,
         at: write::Interrupt,
     ) -> Result<write::Outcome, Error> {
+        self.refuse_unreconciled()?;
         self.freeze_draft()?;
         self.scene_travels()?;
         self.journal_staged("save")?;
         let revision = self.revision_to_issue();
         let snapshot = self.snapshot(&revision)?;
+        self.begin_save(&revision)?;
         let outcome = write::write_snapshot_interrupted(&snapshot, to, &expect, self.limits, at)
             .map_err(|error| match error {
                 PackageError::DestinationConflict { found, .. } => {
@@ -299,6 +319,7 @@ impl Session {
             write::Outcome::Interrupted { receipt, .. } => receipt,
         };
         self.pending_receipt = Some(receipt.clone());
+        self.wrote_save(receipt)?;
         Ok(outcome)
     }
 
@@ -386,6 +407,8 @@ impl Session {
     /// by digest and deletes nothing: at an uncertain boundary the right answer is to say which
     /// snapshot survived, not to pick one.
     pub fn reconcile(&mut self, to: &Path) -> Result<Reconciled, Error> {
+        // Whatever it finds, the builder has now been told what survived; a retry may follow.
+        self.unreconciled = false;
         let recovery = match write::recover(to, self.limits) {
             Ok(recovery) => recovery,
             Err(PackageError::Indeterminate(at)) => {
@@ -557,16 +580,10 @@ impl Session {
         self.stale_against(&self.exported_members)
     }
 
+    /// Every kept result stale against `members`: a file or field it read moved, or a result it
+    /// consumed is stale ([`Session::stale_results`]).
     fn stale_against(&self, members: &BTreeMap<String, super::Staged>) -> Vec<ObjectRef> {
-        self.tracked
-            .iter()
-            .filter(|(_, tracked)| {
-                tracked.read.iter().any(|(path, digest)| {
-                    members.get(path).map(|staged| &staged.digest) != Some(digest)
-                })
-            })
-            .map(|(target, _)| target.clone())
-            .collect()
+        self.stale_in(members)
     }
 
     /// The snapshot of the working branch at `revision`.
@@ -606,16 +623,25 @@ impl Session {
         revision: &RevisionId,
         members: &BTreeMap<String, super::Staged>,
     ) -> Result<Snapshot, Error> {
+        self.snapshot_with(&self.entry, revision, members)
+    }
+
+    /// The snapshot of `members` at `revision`, whose primary design is `entry`.
+    pub(super) fn snapshot_with(
+        &self,
+        entry: &str,
+        revision: &RevisionId,
+        members: &BTreeMap<String, super::Staged>,
+    ) -> Result<Snapshot, Error> {
         if members.is_empty() {
             return Err(Error::Refused(
                 "a blank draft has no source to pack yet".to_owned(),
             ));
         }
-        let entry = PackagePath::new(&self.entry)?;
-        if !members.contains_key(&self.entry) {
+        let entry_path = PackagePath::new(entry)?;
+        if !members.contains_key(entry) {
             return Err(Error::Refused(format!(
-                "the entry {} is not among the sources this revision carries",
-                self.entry
+                "the entry {entry} is not among the sources this revision carries"
             )));
         }
         let mut out = BTreeMap::new();
@@ -637,7 +663,7 @@ impl Session {
         Ok(Snapshot {
             project: self.project.0.clone(),
             revision: revision.0.clone(),
-            entry,
+            entry: entry_path,
             members: out,
         })
     }

@@ -1,0 +1,61 @@
+# Ailuros 01 · drafts and recovery, first of two (`Authoring.lingua`, drafts and recovery): a draft
+# kept in a home of its own under the data directory, left with an edit no archive holds and a
+# save in progress, as a crash leaves it. `ailuros-draft-recover.case` relaunches over the same
+# data directory and recovers it.
+#
+# The project is saved once through the file picker, a resistor value is changed, and the next
+# save is interrupted immediately before the replacement: the destination keeps the first revision
+# whole, and the draft records the save it began. The program then ends with that save never
+# finished. A home that holds nothing beyond its archives is removed at a clean close; this one is
+# kept either way, because it holds both.
+case ailuros_draft_crash
+tags interface ailuros
+timeout 90
+data "ailuros-drafts"
+
+place "Ailuros Project"
+wait for group "Ailuros Project"
+wait for label "Recoverable drafts" in "Ailuros Project" value "none kept"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Draft"
+click button "New project" in "Ailuros Project"
+wait for label "Project revision" in "Ailuros Project" value "Draft · unsaved draft"
+wait for label "Draft head" in "Ailuros Project" value "No revision exported yet · * edit(s) · *"
+click button "Add" in "Ailuros Project"
+wait for button "Add protoboard" in "Ailuros Project"
+click button "Add protoboard" in "Ailuros Project"
+wait for group "Bench" in "Ailuros Project"
+click field "Contact" in "Ailuros Project"
+type "B1"
+click field "Component value" in "Ailuros Project"
+type "1 kΩ"
+
+# The first save asks where through the file picker and is granted exactly that one new file.
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-drafts"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-drafts"
+click field "Name" in "File picker"
+type "Draft.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Draft · revision * · digest *"
+wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · *"
+
+# An edit the archive does not hold.
+click field "Component value" in "Ailuros Project"
+key Ctrl+A
+type "2k"
+key Enter
+wait for label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · * source(s) changed: *"
+
+# The next save stops before the replacement: the destination keeps the first revision, and the
+# draft's state names the save it began, with the candidate's digest.
+interrupt "before-replacement"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "A writer fault is armed before replacement: the next Save revision stops there. Nothing was written."
+click button "Save revision" in "Ailuros Project"
+wait for label "Save receipt" in "Ailuros Project" value "Save interrupted before replacement · candidate project * · nothing was published · the destination keeps revision * whole · the draft is intact: * unsaved source(s) stay staged and the base revision did not move.*"
+expect label "Draft head" in "Ailuros Project" value "Revision * · * edit(s) since · * source(s) changed: *"

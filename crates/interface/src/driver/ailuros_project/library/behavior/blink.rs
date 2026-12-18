@@ -1,0 +1,360 @@
+//! `blink_circuit` (Blink, "Verify `blink_circuit`. With `τ = R1 C1`, each half-cycle lasts
+//! `τ ln(2)`, about 500 ms. Check 20 successive edges, alternating off and on. Allow 1 ms per
+//! half-cycle and 2 ms accumulated error after 20 edges. Compare to a separate analytic
+//! calculation, then repeat at a different display rate.").
+//!
+//! The builder's route, from a blank project: the LED comes from the starting library (`Start
+//! from example` → LED) and the inverting Schmitt trigger from New component → Behavior (family
+//! `Schmitt trigger`, Model value `continuous`), each published into the project as `Publish
+//! revision` writes it; the sheet is drawn with a synthetic ideal 5 V battery (KiCad's `V`
+//! model), R1 = 72,134.752 Ω from Q to SENSE, C1 = 10 µF from SENSE to RET starting at 5/3 V
+//! (`ic=`), R2 = 300 Ω from Q to the LED's anode and the LED to RET, each part linking its model
+//! through `Ailuros Model` and `Ailuros Model Pins`. `Compile circuit` at RET, then `Run compiled
+//! circuit` with no display frame, a 60 Hz frame and a 1 ms frame. No timer drives the run: every
+//! edge is a crossing the solver located.
+
+use lince_ailuros_project::session::{Edit, Seed, Session};
+use lince_ecad::kicad::SHEET_VERSION;
+use lince_ecad::kicad::sheet::SheetFile;
+use lince_mixed_signal::behavior;
+use lince_mixed_signal::trigger::{Cause, Edge, Level};
+use lince_network_solver::Crossing;
+
+use super::starting::{Started, start};
+use super::{Authored, Family, author};
+use crate::driver::experiment::checked::Checked;
+use crate::driver::experiment::compiled::compile;
+use crate::driver::experiment::selected::Sheet;
+use crate::driver::experiment::study::{operating_point, temperature};
+
+const R1_OHMS: f64 = 72_134.752;
+const C1_FARADS: f64 = 10e-6;
+const RAIL: f64 = 5.;
+const UPPER: f64 = 10. / 3.;
+const LOWER: f64 = 5. / 3.;
+/// Through the twentieth edge (about 10 s) and short of the twenty-first (about 10.5 s).
+const SPAN_NS: u64 = 10_250_000_000;
+
+fn close(found: f64, expected: f64, tolerance: f64, what: &str) {
+    assert!(
+        (found - expected).abs() <= tolerance,
+        "{what}: {found} is not within {tolerance} of {expected}"
+    );
+}
+
+/// Publish a model as `Publish revision` does: the bytes at the model's own path.
+fn publish(session: &mut Session, model: &Authored) {
+    let edit = Edit::Source {
+        path: model.file.clone(),
+        bytes: model.bytes.clone(),
+    };
+    let preview = session.preview(&edit).expect("the model previews");
+    session.apply(preview).expect("the model is published");
+}
+
+/// `Ailuros Model` as the component links a published model: `<file>#<revision>`.
+fn link(model: &Authored) -> String {
+    format!("{}#{}", model.file, model.definition.revision)
+}
+
+fn uuid(n: u32) -> String {
+    format!("00000000-0000-4000-8000-{n:012x}")
+}
+
+/// A library symbol whose pins sit at `pins` = (number, x, y, angle) from its anchor.
+fn library(lib_id: &str, pins: &[(&str, &str, &str, u32)]) -> String {
+    let bare = lib_id.rsplit(':').next().unwrap_or(lib_id);
+    let mut drawn = String::new();
+    for (number, x, y, angle) in pins {
+        drawn.push_str(&format!(
+            "        (pin passive line (at {x} {y} {angle}) (length 1.27) (name \"~\") (number \
+             \"{number}\"))\n"
+        ));
+    }
+    format!(
+        "    (symbol \"{lib_id}\" (pin_names (hide yes)) (in_bom yes) (on_board yes)\n      \
+         (property \"Reference\" \"X\" (at 2 0 0))\n      (symbol \"{bare}_1_1\"\n{drawn}      \
+         ))\n"
+    )
+}
+
+/// Pin 1 above the anchor, pin 2 below it.
+const TWO: [(&str, &str, &str, u32); 2] = [("1", "0", "3.81", 270), ("2", "0", "-3.81", 90)];
+/// VCC above, RET below, SENSE left, Q right.
+const FOUR: [(&str, &str, &str, u32); 4] = [
+    ("1", "0", "7.62", 270),
+    ("2", "0", "-7.62", 90),
+    ("3", "-7.62", "0", 0),
+    ("4", "7.62", "0", 180),
+];
+
+/// One placed part at (`x`, 50) with its fields, and a label naming the net at each pin: `nets`
+/// holds each net with the pin's place on the sheet.
+fn place(
+    n: u32,
+    (lib_id, reference, value): (&str, &str, &str),
+    x: u32,
+    nets: &[(&str, String, String)],
+    fields: &[(&str, String)],
+) -> String {
+    let symbol = 0x100 + 0x10 * n;
+    let mut text = format!(
+        "  (symbol (lib_id \"{lib_id}\") (at {x} 50 0) (unit 1)\n    (uuid \"{}\")\n    \
+         (property \"Reference\" \"{reference}\" (at {x} 45 0))\n    (property \"Value\" \
+         \"{value}\" (at {x} 55 0))\n",
+        uuid(symbol)
+    );
+    for (key, value) in fields {
+        text.push_str(&format!("    (property \"{key}\" \"{value}\" (at {x} 60 0))\n"));
+    }
+    text.push_str("  )\n");
+    for (k, (net, lx, ly)) in nets.iter().enumerate() {
+        text.push_str(&format!(
+            "  (label \"{net}\" (shape passive) (at {lx} {ly} 0) (uuid \"{}\"))\n",
+            uuid(symbol * 10 + 1 + k as u32)
+        ));
+    }
+    text
+}
+
+/// A two-pin part: `top` on pin 1, `bottom` on pin 2.
+fn two(
+    n: u32,
+    part: (&str, &str, &str),
+    (top, bottom): (&str, &str),
+    fields: &[(&str, String)],
+) -> String {
+    let x = 20 + 20 * n;
+    place(
+        n,
+        part,
+        x,
+        &[
+            (top, x.to_string(), "46.19".to_owned()),
+            (bottom, x.to_string(), "53.81".to_owned()),
+        ],
+        fields,
+    )
+}
+
+/// The lamp drawn on a blank project, its LED and trigger published as the editor publishes
+/// them.
+fn lamp() -> Session {
+    let (mut session, _) = Session::new_project("Blink", Seed::Sheet).expect("a blank project");
+    let Ok(Started::Part {
+        model: Some(led), ..
+    }) = start("LED")
+    else {
+        panic!("the starting library has the LED");
+    };
+    let trigger = author(Family::Trigger, "continuous", behavior::EVALUATORS[0])
+        .expect("a continuous Schmitt trigger is authored");
+    publish(&mut session, &led);
+    publish(&mut session, &trigger);
+
+    let root = Sheet::of(&session).expect("the blank sheet").path;
+    let identity = SheetFile::parse(&root, session.bytes_of(&root).expect("the root"))
+        .expect("the root reads")
+        .uuid()
+        .to_owned();
+    let libraries: String = ["Lince:VDC", "Lince:R", "Lince:C", "Lince:LED"]
+        .iter()
+        .map(|l| library(l, &TWO))
+        .chain(std::iter::once(library("Lince:Schmitt", &FOUR)))
+        .collect();
+    let u1 = 200_u32;
+    let body = [
+        two(
+            0,
+            ("Lince:VDC", "V1", "5V"),
+            ("VCC", "RET"),
+            &[
+                ("Sim.Device", "V".to_owned()),
+                ("Sim.Params", "dc=5".to_owned()),
+                ("Sim.Pins", "1=+ 2=-".to_owned()),
+            ],
+        ),
+        two(1, ("Lince:R", "R1", "72134.752"), ("Q", "SENSE"), &[]),
+        two(
+            2,
+            ("Lince:C", "C1", "10u"),
+            ("SENSE", "RET"),
+            &[
+                ("Sim.Device", "C".to_owned()),
+                ("Sim.Params", format!("c=10u ic={}", 5. / 3.)),
+            ],
+        ),
+        two(3, ("Lince:R", "R2", "300"), ("Q", "ANODE"), &[]),
+        two(
+            4,
+            ("Lince:LED", "D1", "LED"),
+            ("ANODE", "RET"),
+            &[
+                ("Ailuros Model", link(&led)),
+                ("Ailuros Model Pins", "1=A,2=K".to_owned()),
+            ],
+        ),
+        place(
+            5,
+            ("Lince:Schmitt", "U1", "Schmitt"),
+            u1,
+            &[
+                ("VCC", u1.to_string(), "42.38".to_owned()),
+                ("RET", u1.to_string(), "57.62".to_owned()),
+                ("SENSE", format!("{}.38", u1 - 8), "50".to_owned()),
+                ("Q", format!("{}.62", u1 + 7), "50".to_owned()),
+            ],
+            &[
+                ("Ailuros Model", link(&trigger)),
+                ("Ailuros Model Pins", "1=VCC,2=RET,3=SENSE,4=Q".to_owned()),
+            ],
+        ),
+    ]
+    .concat();
+    let text = format!(
+        "(kicad_sch (version {SHEET_VERSION}) (generator \"lince\")\n  (uuid \"{identity}\") \
+         (paper \"A4\")\n  (lib_symbols\n{libraries}  )\n{body}  (sheet_instances\n    (path \
+         \"/\" (page \"1\"))\n  ))\n"
+    );
+    let edit = Edit::Source {
+        path: root,
+        bytes: text.into_bytes(),
+    };
+    let preview = session.preview(&edit).expect("the sheet previews");
+    session.apply(preview).expect("the sheet applies");
+    session
+}
+
+/// The separate analytic calculation: from `v0` with Q high C1 charges towards 5 V through R1,
+/// `v = 5 − (5 − v0) e^(−t/τ)`, and reaches 10/3 V after `τ ln((5 − v0) / (5 − 10/3))`; with Q low
+/// it discharges towards 0 V, `v = v0 e^(−t/τ)`, and reaches 5/3 V after `τ ln(v0 / (5/3))`. Each
+/// edge instant in seconds and Q after it, for `count` edges from 5/3 V with Q high.
+fn analytic(count: usize) -> Vec<(f64, Level)> {
+    let tau = R1_OHMS * C1_FARADS;
+    let (mut t, mut v, mut high) = (0., LOWER, true);
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (dt, next) = if high {
+            (tau * ((RAIL - v) / (RAIL - UPPER)).ln(), UPPER)
+        } else {
+            (tau * (v / LOWER).ln(), LOWER)
+        };
+        t += dt;
+        v = next;
+        high = !high;
+        out.push((t, if high { Level::High } else { Level::Low }));
+    }
+    out
+}
+
+/// Twenty edges of U1, each a located crossing at its own threshold, alternating off (Q low)
+/// and on (Q high); each half-cycle within 1 ms of the analytic one and each instant within 2 ms
+/// of the analytic instant.
+fn check_edges(edges: &[(String, Edge)], expected: &[(f64, Level)], what: &str) {
+    assert_eq!(edges.len(), 20, "{what}: twenty edges in {SPAN_NS} ns, {edges:?}");
+    let (mut previous, mut previous_expected) = (0., 0.);
+    for (index, ((part, edge), (at, level))) in edges.iter().zip(expected).enumerate() {
+        let n = index + 1;
+        assert_eq!(part, "U1", "{what}: edge {n} is the trigger's");
+        assert_eq!(edge.cause, Cause::Crossing, "{what}: edge {n} is a located crossing");
+        assert_eq!(edge.output, Some(*level), "{what}: edge {n} alternates off and on");
+        let threshold = if *level == Level::Low { UPPER } else { LOWER };
+        close(edge.sense_volts, threshold, 1e-3, &format!("{what}: edge {n}'s threshold"));
+        let seconds = edge.at_ns as f64 * 1e-9;
+        close(
+            seconds - previous,
+            at - previous_expected,
+            1e-3,
+            &format!("{what}: half-cycle {n}"),
+        );
+        close(seconds, *at, 2e-3, &format!("{what}: edge {n} accumulated"));
+        (previous, previous_expected) = (seconds, *at);
+    }
+}
+
+#[test]
+fn blink_circuit() {
+    // The analytic half-cycle is τ ln 2, about 500 ms, and every one of the twenty is the same.
+    let expected = analytic(20);
+    let half = R1_OHMS * C1_FARADS * std::f64::consts::LN_2;
+    close(half, 0.5, 1e-3, "τ ln 2");
+    close(expected[19].0, 20. * half, 1e-9, "twenty analytic half-cycles");
+
+    let session = lamp();
+    let sheet = Sheet::of(&session).expect("the drawn lamp reads");
+    let ret = sheet.resolve("RET").expect("RET");
+    let at = |net: &str| sheet.resolve(net).unwrap_or_else(|e| panic!("{net}: {e}"));
+    let mut compiled = compile(&sheet, &ret, temperature("27 °C").expect("a temperature"))
+        .expect("Compile circuit");
+    assert!(
+        compiled.unsolved.is_empty() && compiled.missing.is_empty(),
+        "{}",
+        compiled.findings_line()
+    );
+    assert!(compiled.groups_line().contains("U1"), "{}", compiled.groups_line());
+    // Drawn initial state: C1 at 5/3 V, Q high at the battery's 5 V, the LED lit at 2 V.
+    close(compiled.volts(&at("SENSE")).unwrap(), LOWER, 1e-9, "C1 at the start");
+    close(compiled.volts(&at("Q")).unwrap(), RAIL, 1e-9, "Q high at the start");
+    close(compiled.volts(&at("ANODE")).unwrap(), 2., 1e-3, "the lit LED at the start");
+
+    // One run, read once at its end.
+    let reference = compiled.run(&sheet, SPAN_NS, None).expect("the run");
+    check_edges(&reference.edges, &expected, "read once");
+    assert_eq!((reference.frame_ns, reference.frames), (None, 1));
+    // After twenty edges Q is high again and the LED carries (5 − 2) V / 300 Ω, lit.
+    close(compiled.volts(&at("Q")).unwrap(), RAIL, 1e-9, "Q after twenty edges");
+    let lit_amps = (RAIL - compiled.volts(&at("ANODE")).unwrap()) / 300.;
+    close(lit_amps, 0.010, 1e-5, "the LED after twenty edges");
+    assert!(lince_mixed_signal::trigger::lit(lit_amps));
+    // The battery delivers the LED's current and R1's, once; the trigger is not a source.
+    assert_eq!(
+        reference.sources.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
+        ["V1"]
+    );
+
+    // A different display rate: 60 Hz and 1 kHz frames end requests, never solver steps, so the
+    // edges are the same instants and the same levels.
+    for frame_ns in [16_666_667_u64, 1_000_000] {
+        let framed = compiled
+            .run_framed(&sheet, SPAN_NS, None, Some(frame_ns))
+            .expect("the framed run");
+        check_edges(&framed.edges, &expected, &format!("{frame_ns} ns frames"));
+        assert_eq!(framed.frames, SPAN_NS.div_ceil(frame_ns), "read at every frame");
+        let instants = |edges: &[(String, Edge)]| -> Vec<(u64, Option<Level>)> {
+            edges.iter().map(|(_, e)| (e.at_ns, e.output)).collect()
+        };
+        assert_eq!(
+            instants(&framed.edges),
+            instants(&reference.edges),
+            "{frame_ns} ns frames moved an edge"
+        );
+    }
+
+    // Halfway through the first low interval the LED is dark: Q at RET, nothing through R2.
+    let low = compiled
+        .run_framed(&sheet, 750_000_000, Some((&at("SENSE"), Some(UPPER))), None)
+        .expect("the run to 750 ms");
+    assert_eq!(low.edges.len(), 1);
+    close(compiled.volts(&at("Q")).unwrap(), 0., 1e-9, "Q low");
+    close(compiled.volts(&at("ANODE")).unwrap(), 0., 1e-6, "the dark LED");
+    // The watched crossing of SENSE through 10/3 V is the first edge's instant.
+    assert_eq!(
+        low.crossing,
+        Some((UPPER, Some((reference.edges[0].1.at_ns, Crossing::Rising))))
+    );
+
+    // Whatever solves one fixed revision refuses the trigger by name rather than hold Q stuck.
+    let fixed = Checked::of(&sheet, &ret).expect("it checks");
+    assert!(
+        fixed
+            .unsupported
+            .iter()
+            .any(|u| u.part == "U1" && u.kind.contains("switches at each crossing")),
+        "{:?}",
+        fixed.unsupported
+    );
+    match operating_point(&compiled, &sheet) {
+        Err(why) => assert!(why.contains("U1"), "{why}"),
+        Ok(_) => panic!("an operating point of a switching trigger is refused"),
+    }
+}

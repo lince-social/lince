@@ -10,6 +10,7 @@
 //! | Pin mappings | `Sim.Pins` decides which symbol pin is each element's `+` ([`super::model`]) |
 //! | Into solve groups | [`compile`]: the part of the design that reaches the chosen reference, through `lince_network_solver::groups` |
 //! | Small circuit, the filter, the powered lamp | [`Compiled::run`]: any drawn network, its watched terminal and threshold crossing, every source's current and every lamp's power and brightness |
+//! | A part whose model carries a trigger | [`Compiled::run_framed`]: the blinking lamp's Schmitt trigger (`Blink.lingua`) attached to its solve group, each crossing located by the solver and the drive switched on the next microstep, every edge kept; read at a display's frames, which move no edge |
 //! | Floating references, contradictory sources, missing models | [`Compiled::floating`], [`Compiled::contradictory`], [`Compiled::missing`]: `lince-network-instruments`' design check and the part models, each said at the parts as drawn (`R3 on Stage B`) and their terminals |
 //!
 //! **Nothing is solved that is not the drawn circuit.** A part with no model on the solved
@@ -18,14 +19,23 @@
 //! floating reference and the rest is solved without it.
 //!
 //! In the Castle: `Compile circuit` (at the typed `Reference terminal`), `Run compiled circuit`
-//! (`Run span`, `Watch terminal`, `Crossing volts`), and the values `Solve groups`, `Compile
-//! findings` and `Compiled run`.
+//! (`Run span`, `Watch terminal`, `Crossing volts`, `Display frame`), and the values `Solve
+//! groups`, `Compile findings` and `Compiled run`.
+//!
+//! **A trigger is solved only by a run.** [`compile`] keeps every trigger a linked behavior model
+//! declares ([`Checked::triggers`]) and attaches it to its group at its initial level, so the
+//! drawn initial state is the trigger's own. Everything else that reads one fixed revision of the
+//! circuit — [`compile_with`]'s instruments and bench, and the operating point, frequency and noise
+//! studies ([`Compiled::fixed`]) — refuses it by name rather than hold its drive stuck.
 
 use std::collections::BTreeSet;
 
+use lince_mixed_signal::trigger::{Edge, Level, Trigger, run_together};
 use lince_network_instruments::diagnosis::{self, Kind, Severity};
 use lince_network_solver::devices::Conditions;
-use lince_network_solver::{Crossing, Element, ElementId, Group, Model, Node, State, Threshold};
+use lince_network_solver::{
+    Crossing, Element, ElementId, Group, Model, Monitor, Node, State, Threshold,
+};
 
 use super::checked::Checked;
 use super::model::brightness;
@@ -34,8 +44,9 @@ use super::selected::{Sheet, Terminal};
 /// The solver authority of a compiled design.
 pub const AUTHORITY: u64 = 132;
 
-/// The longest simulated span one run takes, nanoseconds: one second.
-pub const MAX_SPAN_NS: u64 = 1_000_000_000;
+/// The longest simulated span one run takes, nanoseconds: two minutes, so the blinking lamp's
+/// one-minute checks (`Blink.lingua`) run through their last edge.
+pub const MAX_SPAN_NS: u64 = 120_000_000_000;
 
 /// The design compiled once, at one reference.
 pub struct Compiled {
@@ -50,6 +61,8 @@ pub struct Compiled {
     /// The solve groups that reach the reference.
     pub(super) groups: Vec<Group>,
     initial: Vec<State>,
+    /// Each group's triggers, attached at their initial level in its drawn initial state.
+    triggers: Vec<Vec<Trigger>>,
     /// One line per solve group: its parts and its size.
     pub solved: Vec<String>,
     /// Parts that do not reach the reference, and nets with no DC path to it.
@@ -83,6 +96,12 @@ pub struct Ran {
     pub sources: Vec<(String, f64)>,
     /// Every lamp: its part, its watts, its rated watts and its brightness.
     pub lamps: Vec<(String, f64, f64, f64)>,
+    /// Every edge a trigger accepted, by its part, in time order.
+    pub edges: Vec<(String, Edge)>,
+    /// The display frame the run was read at, and how many frames it took; with no frame the
+    /// run is read once, at its end.
+    pub frame_ns: Option<u64>,
+    pub frames: u64,
 }
 
 impl Ran {
@@ -112,32 +131,62 @@ impl Ran {
                 "{watts:.6} W in {part} of its rated {rated} W · brightness {bright:.3}"
             ));
         }
+        if !self.edges.is_empty() {
+            out.push(format!("{} trigger edge(s)", self.edges.len()));
+        }
+        for (part, edge) in &self.edges {
+            let q = match edge.output {
+                Some(Level::High) => "Q high",
+                Some(Level::Low) => "Q low",
+                None => "unpowered",
+            };
+            out.push(format!(
+                "{} ns: {part} {q} ({:?}, sense {:.6} V)",
+                edge.at_ns, edge.cause, edge.sense_volts
+            ));
+        }
+        if let Some(frame) = self.frame_ns {
+            out.push(format!(
+                "read at {} frames of {} ms",
+                self.frames,
+                frame as f64 / 1e6
+            ));
+        }
         out
     }
 }
 
 /// Compile the design `sheet` holds into solve groups, `reference` as node 0, every
-/// characterized part evaluated at `conditions` ([`Checked::at`]).
+/// characterized part evaluated at `conditions` ([`Checked::at`]), and every trigger attached
+/// to its group for [`Compiled::run_framed`].
 pub fn compile(
     sheet: &Sheet,
     reference: &Terminal,
     conditions: Conditions,
 ) -> Result<Compiled, String> {
-    compile_with(sheet, reference, conditions, |_| Ok(()))
+    let checked = Checked::at(sheet, reference, Some(conditions))?;
+    assemble(sheet, reference, checked)
 }
 
 /// [`compile`], with `add` given the checked design before anything is grouped or checked: a
 /// caller that models a part from elsewhere — a selected behavior model, an experiment's
 /// instrument — puts it in here ([`Checked::model_part`]), so the design check and the solve
-/// groups see it exactly as they see a drawn part.
+/// groups see it exactly as they see a drawn part. Such a caller solves one fixed revision of
+/// the circuit, so a part whose model carries a trigger is unsupported here ([`Checked::fixed`]).
 pub fn compile_with(
     sheet: &Sheet,
     reference: &Terminal,
     conditions: Conditions,
     add: impl FnOnce(&mut Checked) -> Result<(), String>,
 ) -> Result<Compiled, String> {
-    let mut checked = Checked::at(sheet, reference, Some(conditions))?;
+    let mut checked = Checked::at(sheet, reference, Some(conditions))?.fixed();
     add(&mut checked)?;
+    assemble(sheet, reference, checked)
+}
+
+/// The checked design grouped, checked and, when nothing blocks it, built into solve groups with
+/// its triggers attached.
+fn assemble(sheet: &Sheet, reference: &Terminal, checked: Checked) -> Result<Compiled, String> {
     let reference_name = sheet.display(reference);
 
     // The part of the design that reaches the reference.
@@ -260,6 +309,29 @@ pub fn compile_with(
             )),
         }
     }
+    // Each trigger on the group that holds its drive, Q at its declared initial level, so the
+    // drawn initial state is the one the trigger starts from. A trigger whose part reaches no
+    // group was said above as floating.
+    let mut triggers: Vec<Vec<Trigger>> = groups.iter().map(|_| Vec::new()).collect();
+    for bound in &checked.triggers {
+        let Some(index) = groups
+            .iter()
+            .position(|g| g.elements().iter().any(|e| e.id == bound.drive))
+        else {
+            continue;
+        };
+        match Trigger::attach(bound.clone(), &mut groups[index]) {
+            Ok(trigger) => triggers[index].push(trigger),
+            Err(e) => unsolved.push(format!(
+                "the trigger of {} could not be attached to its group: {e:?}",
+                bound.occurrence
+            )),
+        }
+    }
+    if !unsolved.is_empty() {
+        groups.clear();
+        triggers.clear();
+    }
     let initial = groups.iter().map(Group::get_state).collect();
     let solved = groups
         .iter()
@@ -282,6 +354,7 @@ pub fn compile_with(
         checked,
         groups,
         initial,
+        triggers,
         solved,
         floating,
         contradictory,
@@ -363,6 +436,25 @@ impl Compiled {
         group.volts(node).map_err(|e| format!("{e:?}"))
     }
 
+    /// Refused, by name, when the design holds a trigger: `analysis` solves one fixed revision
+    /// of the circuit, and a trigger's drive switches at each crossing.
+    pub fn fixed(&self, analysis: &str) -> Result<(), String> {
+        if self.checked.triggers.is_empty() {
+            return Ok(());
+        }
+        let parts: Vec<&str> = self
+            .checked
+            .triggers
+            .iter()
+            .map(|t| t.occurrence.as_str())
+            .collect();
+        Err(format!(
+            "{analysis} solves one fixed revision of the circuit, and the trigger of {} switches \
+             its drive at each crossing; run the transient or Run compiled circuit instead",
+            parts.join(", ")
+        ))
+    }
+
     /// Run every solve group from its drawn initial state for `span_ns`, watching `watch` and,
     /// when a level is given, its first crossing of it.
     pub fn run(
@@ -370,6 +462,22 @@ impl Compiled {
         sheet: &Sheet,
         span_ns: u64,
         watch: Option<(&Terminal, Option<f64>)>,
+    ) -> Result<Ran, String> {
+        self.run_framed(sheet, span_ns, watch, None)
+    }
+
+    /// [`Compiled::run`], read at every `frame_ns` as a display at that rate reads it.
+    ///
+    /// Each group advances with its triggers attached ([`run_together`]): the solver locates the
+    /// crossing each trigger watches, the drive changes on the next microstep at that instant
+    /// with the capacitor's charge carried, and the opposite threshold is watched next. A frame
+    /// ends a request, never a solver step, so the edges are the same instants at any frame.
+    pub fn run_framed(
+        &mut self,
+        sheet: &Sheet,
+        span_ns: u64,
+        watch: Option<(&Terminal, Option<f64>)>,
+        frame_ns: Option<u64>,
     ) -> Result<Ran, String> {
         if sheet.path != self.path || sheet.digest != self.digest {
             return Err(
@@ -386,9 +494,13 @@ impl Compiled {
                 MAX_SPAN_NS / 1_000_000
             ));
         }
+        if frame_ns == Some(0) {
+            return Err("a display frame is longer than 0 s".to_owned());
+        }
         for (group, state) in self.groups.iter_mut().zip(&self.initial) {
             group.set_state(state).map_err(|e| format!("{e:?}"))?;
         }
+        let mut triggers = self.triggers.clone();
         let watched = match watch {
             None => None,
             Some((terminal, level)) => {
@@ -413,35 +525,55 @@ impl Compiled {
             }
         };
         let mut crossed = None;
-        if span_ns > 0 {
+        let mut edges: Vec<(String, Edge)> = Vec::new();
+        let frame = frame_ns.unwrap_or(span_ns.max(1));
+        let mut frames = 0_u64;
+        let mut at = 0_u64;
+        while at < span_ns {
+            at = at.saturating_add(frame).min(span_ns);
+            frames += 1;
             for (index, group) in self.groups.iter_mut().enumerate() {
-                if let Some((_, at, node, Some(volts))) = watched
-                    && at == index
-                    && node != 0
-                {
-                    let event = group
-                        .advance(
-                            group.revision(),
-                            span_ns,
-                            Some(Threshold { node, volts }),
-                            || false,
-                        )
-                        .map_err(|e| format!("the run stopped: {e:?}"))?;
-                    crossed = event.crossing.map(|c| (event.reached_ns, c));
+                let monitors: Vec<Monitor> = match watched {
+                    Some((_, on, node, Some(volts))) if on == index && node != 0 => crossed
+                        .is_none()
+                        .then(|| Monitor::from(Threshold { node, volts }))
+                        .into_iter()
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let ran = run_together(&mut triggers[index], group, at, &monitors);
+                let joint = ran.map_err(|e| {
+                    format!(
+                        "the run stopped at {} ms: {e:?}",
+                        group.time_ns() as f64 / 1e6
+                    )
+                })?;
+                if let Some(f) = joint.watched.first() {
+                    crossed = Some((f.at_ns, f.edge));
                 }
-                if group.time_ns() < span_ns {
-                    group
-                        .advance_to(span_ns)
-                        .map_err(|e| format!("the run stopped: {e:?}"))?;
+                for (which, edge) in joint.edges {
+                    edges.push((triggers[index][which].bound().occurrence.clone(), edge));
                 }
             }
         }
+        edges.sort_by_key(|(_, edge)| edge.at_ns);
+        // A trigger's drive and its supply's mirror are the trigger, not sources of the design:
+        // the supply that feeds it delivers its output current, counted once there.
+        let drives: BTreeSet<ElementId> = self
+            .checked
+            .triggers
+            .iter()
+            .flat_map(|t| [t.drive, t.mirror])
+            .collect();
         let mut ran = Ran {
             span_ns,
             watched: None,
             crossing: None,
             sources: Vec::new(),
             lamps: Vec::new(),
+            edges,
+            frame_ns,
+            frames,
         };
         if let Some((terminal, _, _, level)) = watched {
             ran.watched = Some((sheet.display(terminal), self.volts(terminal)?));
@@ -454,7 +586,7 @@ impl Compiled {
                 };
                 // A device's own elements, such as a zener's breakdown source, are not sources
                 // of the design.
-                if self.is_device(e.id) {
+                if self.is_device(e.id) || drives.contains(&e.id) {
                     continue;
                 }
                 if matches!(e.model, Model::Voltage { .. } | Model::Current { .. }) {

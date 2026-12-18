@@ -38,6 +38,9 @@
 //! [`Definition::check_terminals`]. A swapped wiper is refused by name before the component
 //! links the model.
 
+// `blink_circuit`: the blinking lamp drawn from these parts and run on the bench.
+#[cfg(test)]
+mod blink;
 mod starting;
 
 pub(crate) use starting::controls as starting_controls;

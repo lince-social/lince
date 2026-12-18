@@ -46,7 +46,7 @@
 use crate::behavior::{self, Analysis, Definition, Error, Provenance};
 use crate::dialect::EVALUATOR;
 use lince_network_solver::{
-    Element, ElementId, Error as NumericError, Group, Model, Monitor, Node,
+    Element, ElementId, Error as NumericError, Fired, Group, Model, Monitor, Node,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -600,7 +600,10 @@ impl Trigger {
             Some(Level::High) => (self.supply_volts(group)?, -1.),
             _ => (0., 0.),
         };
-        if wanted == self.applied {
+        // The same level on a supply that has not moved is no new revision: re-solving the
+        // instant would only discard the step the solver holds, and move where later steps fall
+        // with where a run happens to be read.
+        if wanted.1 == self.applied.1 && (wanted.0 - self.applied.0).abs() <= FOLLOW_VOLTS {
             return Ok(());
         }
         let (volts, gain) = wanted;
@@ -649,69 +652,184 @@ impl Trigger {
     /// Advance the group to `target_ns`, changing the drive at every accepted edge on the way.
     /// A numerical failure leaves the group at its last accepted edge.
     pub fn run_to(&mut self, group: &mut Group, target_ns: u64) -> Result<Run, NumericError> {
-        let mut run = Run::default();
-        self.refresh(group, &mut run.edges)?;
-        let spec = self.bound.spec.clone();
-        while group.time_ns() < target_ns {
-            let Some(input) = self.input else {
-                run.steps += group.advance_to(target_ns)?.steps;
-                break;
-            };
-            match spec.period_ns() {
-                None => {
-                    let ret = group.volts(self.bound.ret)?;
-                    let monitor = match input {
-                        Level::Low => Monitor::rising(self.bound.sense, spec.rising_volts + ret),
-                        Level::High => {
-                            Monitor::falling(self.bound.sense, spec.falling_volts + ret)
-                        }
-                    };
-                    let advance = group.advance_edges(target_ns, &[monitor])?;
-                    run.steps += advance.steps;
-                    if group.last_fired().is_empty() {
-                        break;
-                    }
-                    self.input = Some(input.flip());
-                    self.apply(group)?;
-                    run.edges.push(Edge {
-                        at_ns: group.time_ns(),
-                        cause: Cause::Crossing,
-                        output: self.output(),
-                        sense_volts: self.sense_volts(group)?,
-                    });
-                    self.refresh(group, &mut run.edges)?;
-                }
-                Some(period) => {
-                    let stop = self.next_sample_ns.min(target_ns);
-                    if stop > group.time_ns() {
-                        run.steps += group.advance_to(stop)?.steps;
-                    }
-                    if group.time_ns() < self.next_sample_ns {
-                        break;
-                    }
-                    self.next_sample_ns = self.next_sample_ns.saturating_add(period);
-                    let sense = self.sense_volts(group)?;
-                    let read = if sense >= spec.rising_volts {
-                        Level::High
-                    } else if sense <= spec.falling_volts {
-                        Level::Low
-                    } else {
-                        input
-                    };
-                    if read != input {
-                        self.input = Some(read);
-                        self.apply(group)?;
-                        run.edges.push(Edge {
-                            at_ns: group.time_ns(),
-                            cause: Cause::Sample,
-                            output: self.output(),
-                            sense_volts: sense,
-                        });
-                    }
-                    self.refresh(group, &mut run.edges)?;
-                }
+        let joint = run_together(std::slice::from_mut(self), group, target_ns, &[])?;
+        Ok(Run {
+            edges: joint.edges.into_iter().map(|(_, edge)| edge).collect(),
+            steps: joint.steps,
+        })
+    }
+
+    /// The crossing a powered continuous trigger watches next, from the return as it stands.
+    fn monitor(&self, group: &Group) -> Result<Option<Monitor>, NumericError> {
+        let spec = &self.bound.spec;
+        let (Some(input), None) = (self.input, spec.period_ns()) else {
+            return Ok(None);
+        };
+        let ret = group.volts(self.bound.ret)?;
+        Ok(Some(match input {
+            Level::Low => Monitor::rising(self.bound.sense, spec.rising_volts + ret),
+            Level::High => Monitor::falling(self.bound.sense, spec.falling_volts + ret),
+        }))
+    }
+
+    /// The located crossing of its armed threshold: the input flips, Q follows on the next
+    /// microstep at that instant, and the supply is read again.
+    fn cross(&mut self, group: &mut Group, edges: &mut Vec<Edge>) -> Result<(), NumericError> {
+        let Some(input) = self.input else {
+            return Ok(());
+        };
+        self.input = Some(input.flip());
+        self.apply(group)?;
+        edges.push(Edge {
+            at_ns: group.time_ns(),
+            cause: Cause::Crossing,
+            output: self.output(),
+            sense_volts: self.sense_volts(group)?,
+        });
+        self.refresh(group, edges)
+    }
+
+    /// The sample due now: a level past a threshold flips the input, one between them is kept.
+    fn sample(&mut self, group: &mut Group, edges: &mut Vec<Edge>) -> Result<(), NumericError> {
+        let (Some(input), Some(period)) = (self.input, self.bound.spec.period_ns()) else {
+            return Ok(());
+        };
+        self.next_sample_ns = self.next_sample_ns.saturating_add(period);
+        let sense = self.sense_volts(group)?;
+        let read = if sense >= self.bound.spec.rising_volts {
+            Level::High
+        } else if sense <= self.bound.spec.falling_volts {
+            Level::Low
+        } else {
+            input
+        };
+        if read != input {
+            self.input = Some(read);
+            self.apply(group)?;
+            edges.push(Edge {
+                at_ns: group.time_ns(),
+                cause: Cause::Sample,
+                output: self.output(),
+                sense_volts: sense,
+            });
+        }
+        self.refresh(group, edges)
+    }
+
+    /// The next sample instant of a powered sampled trigger.
+    fn due_ns(&self) -> Option<u64> {
+        (self.input.is_some() && self.bound.spec.period_ns().is_some())
+            .then_some(self.next_sample_ns)
+    }
+}
+
+/// How far the supply may move before a high Q follows it with a new revision, volts.
+const FOLLOW_VOLTS: f64 = 1e-9;
+
+/// What one run of several triggers on one group did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Joint {
+    /// Every accepted edge in the order it was accepted, with the index of its trigger in the
+    /// slice the run was given.
+    pub edges: Vec<(usize, Edge)>,
+    /// Every watched monitor that fired, `monitor` being its index in the watched slice. A
+    /// watched monitor fires once in a run and is not armed again.
+    pub watched: Vec<Fired>,
+    /// Integration steps the solver took.
+    pub steps: u64,
+}
+
+/// Whose monitor a located crossing is.
+#[derive(Clone, Copy)]
+enum Owner {
+    Trigger(usize),
+    Watched(usize),
+}
+
+/// Advance `group` to `target_ns` with every trigger of `triggers` attached to it.
+///
+/// The armed threshold of each powered continuous trigger and every monitor of `watch` are
+/// located together, so the earliest crossing of any of them is accepted first, wherever the
+/// triggers sit in the slice; crossings located at one instant are accepted together, in monitor
+/// order (the triggers' in slice order, then the watched). Each sampled trigger is read at its own
+/// instants, the earliest first. After every accepted edge each trigger reads its supply again.
+///
+/// The run never stops a solver step to suit `target_ns`: a run split at any instants reaches the
+/// same edges as one run, so the rate at which a display reads it moves nothing.
+/// A numerical failure leaves the group at its last accepted edge.
+pub fn run_together(
+    triggers: &mut [Trigger],
+    group: &mut Group,
+    target_ns: u64,
+    watch: &[Monitor],
+) -> Result<Joint, NumericError> {
+    /// The edges trigger `index` just accepted, kept in order.
+    fn accept(joint: &mut Joint, index: usize, edges: &mut Vec<Edge>) {
+        joint.edges.extend(edges.drain(..).map(|edge| (index, edge)));
+    }
+    let mut joint = Joint::default();
+    let mut edges = Vec::new();
+    for (index, trigger) in triggers.iter_mut().enumerate() {
+        trigger.refresh(group, &mut edges)?;
+        accept(&mut joint, index, &mut edges);
+    }
+    let mut armed = vec![true; watch.len()];
+    while group.time_ns() < target_ns {
+        let stop = triggers
+            .iter()
+            .filter_map(Trigger::due_ns)
+            .min()
+            .map_or(target_ns, |due| due.min(target_ns));
+        let mut monitors = Vec::new();
+        let mut owners = Vec::new();
+        for (index, trigger) in triggers.iter().enumerate() {
+            if let Some(monitor) = trigger.monitor(group)? {
+                monitors.push(monitor);
+                owners.push(Owner::Trigger(index));
             }
         }
-        Ok(run)
+        for (index, monitor) in watch.iter().enumerate() {
+            if armed[index] {
+                monitors.push(*monitor);
+                owners.push(Owner::Watched(index));
+            }
+        }
+        let mut fired = Vec::new();
+        if stop > group.time_ns() {
+            if monitors.is_empty() {
+                joint.steps += group.advance_to(stop)?.steps;
+            } else {
+                joint.steps += group.advance_edges(stop, &monitors)?.steps;
+                fired = group.last_fired().to_vec();
+            }
+        }
+        if !fired.is_empty() {
+            for f in fired {
+                match owners[f.monitor] {
+                    Owner::Trigger(index) => {
+                        triggers[index].cross(group, &mut edges)?;
+                        accept(&mut joint, index, &mut edges);
+                    }
+                    Owner::Watched(index) => {
+                        armed[index] = false;
+                        joint.watched.push(Fired { monitor: index, ..f });
+                    }
+                }
+            }
+            for (index, trigger) in triggers.iter_mut().enumerate() {
+                trigger.refresh(group, &mut edges)?;
+                accept(&mut joint, index, &mut edges);
+            }
+            continue;
+        }
+        // No crossing: the run stands at `stop`, where the earliest samples fall due.
+        let now = group.time_ns();
+        for (index, trigger) in triggers.iter_mut().enumerate() {
+            if trigger.due_ns().is_some_and(|due| due <= now) {
+                trigger.sample(group, &mut edges)?;
+                accept(&mut joint, index, &mut edges);
+            }
+        }
     }
+    Ok(joint)
 }

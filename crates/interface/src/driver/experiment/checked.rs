@@ -38,6 +38,8 @@ use lince_network_solver::{Element, ElementId, Model, Node};
 use super::circuit::{BLOCKED, Declared, declared};
 use lince_mixed_signal::behavior::{Analysis, Inputs, OccurrenceKey};
 
+use lince_mixed_signal::trigger::Bound;
+
 use super::model::{Characterized, Modelled, linked, modelled};
 use super::selected::{AUTHORITY, Sheet, Terminal};
 
@@ -207,6 +209,11 @@ pub struct Checked {
     /// Every modelled part and the tolerance its `Tolerance` field states, or `None`: the
     /// circuit is solved at each part's stated value, so a result is the nominal one.
     pub tolerances: Vec<(String, Option<String>)>,
+    /// Every trigger a linked behavior model declares ([`lince_mixed_signal::trigger`]), its
+    /// drive lowered among [`Checked::elements`] and its `occurrence` the part's designator. Its
+    /// drive changes at each crossing, so only a run that attaches it solves the part
+    /// ([`super::compiled::Compiled::run_framed`]); [`Checked::of`] reports it as unsupported.
+    pub triggers: Vec<Bound>,
     next_node: Node,
     next_element: ElementId,
 }
@@ -235,8 +242,49 @@ impl Checked {
     ///
     /// A characterized part ([`Characterized`]) has no value without stated conditions: here it
     /// is an [`Unsupported`] that says so, and [`Checked::at`] solves it.
+    ///
+    /// A part whose model carries a trigger is an [`Unsupported`] here too ([`Checked::fixed`]):
+    /// everything that reads this circuit solves one fixed revision of it.
     pub fn of(sheet: &Sheet, reference: &Terminal) -> Result<Checked, String> {
-        Checked::at(sheet, reference, None)
+        Checked::at(sheet, reference, None).map(Checked::fixed)
+    }
+
+    /// The design as one fixed circuit, for an analysis that solves a single revision of it.
+    /// Each part whose model carries a trigger leaves the element list and is an
+    /// [`Unsupported`] at its pins: its drive switches at each crossing, and a fixed revision
+    /// would hold it at whatever level it stood, never at the circuit's own. Only a run that
+    /// attaches the trigger ([`super::compiled::Compiled::run_framed`]) solves it.
+    pub fn fixed(mut self) -> Checked {
+        for bound in std::mem::take(&mut self.triggers) {
+            let part = bound.occurrence.clone();
+            let ids: BTreeSet<ElementId> = self
+                .map
+                .parts
+                .iter()
+                .filter(|(_, p)| p.reference == part)
+                .map(|(&id, _)| id)
+                .collect();
+            let at = ids
+                .first()
+                .and_then(|id| self.map.parts.get(id))
+                .map(|p| p.terminals.clone())
+                .unwrap_or_default();
+            self.elements.retain(|e| !ids.contains(&e.id));
+            self.map.parts.retain(|id, _| !ids.contains(id));
+            self.tolerances.retain(|(p, _)| *p != part);
+            self.unsupported.push(Unsupported {
+                kind: format!(
+                    "{part} carries trigger {} ({}), whose drive switches at each crossing; this \
+                     analysis solves one fixed revision of the circuit and would hold it stuck. \
+                     Compile circuit and Run compiled circuit, or the transient study, run it",
+                    bound.spec.id, bound.spec.kind
+                ),
+                part,
+                at,
+                analyses: BLOCKED.to_vec(),
+            });
+        }
+        self
     }
 
     /// [`Checked::of`], with every characterized part built from the solver's own elements at
@@ -305,6 +353,7 @@ impl Checked {
             devices: Vec::new(),
             conditions,
             tolerances: Vec::new(),
+            triggers: Vec::new(),
             next_node,
             next_element: 1,
         };
@@ -402,6 +451,9 @@ impl Checked {
                             t.pin.clone(),
                         )
                     });
+                    if let Some(bound) = expansion.trigger {
+                        checked.triggers.push(bound);
+                    }
                     for element in expansion.elements {
                         checked.next_element = checked.next_element.max(element.id + 1);
                         checked.map.parts.insert(

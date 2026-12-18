@@ -2252,17 +2252,30 @@ pub(crate) fn view(
         let span_field = field(w, row, "Run span", "5 ms", 80.);
         let watch_field = field(w, row, "Watch terminal", "", 110.);
         let crossing_field = field(w, row, "Crossing volts", "", 80.);
+        // The rate a display reads the run at: empty reads it once, at its end. A trigger's
+        // edges are located by the solver, so no frame moves one.
+        let frame_field = field(w, row, "Display frame", "", 80.);
         {
             let (shared, compiled, last_run) = (shared.clone(), compiled.clone(), last_run.clone());
             look::button(w, row, "Run compiled circuit", move |w| {
                 let span = look::field_text(w, span_field);
                 let watch = look::field_text(w, watch_field);
                 let crossing = look::field_text(w, crossing_field);
+                let frame = look::field_text(w, frame_field);
                 let said = (|| -> Result<String, String> {
                     let seconds = quantity(&span, "s")?;
                     if !(seconds.is_finite() && seconds >= 0.) {
                         return Err(format!("{span} is not a span of time"));
                     }
+                    let frame_ns = if frame.trim().is_empty() {
+                        None
+                    } else {
+                        let frame_s = quantity(&frame, "s")?;
+                        if !(frame_s.is_finite() && frame_s > 0.) {
+                            return Err(format!("{frame} is not a display frame"));
+                        }
+                        Some(((frame_s * 1e9).round() as u64).max(1))
+                    };
                     let level = if crossing.trim().is_empty() {
                         None
                     } else {
@@ -2281,7 +2294,12 @@ pub(crate) fn view(
                     let mut slot = compiled.borrow_mut();
                     let c = slot.as_mut().ok_or("press Compile circuit first")?;
                     let span_ns = (seconds * 1e9).round() as u64;
-                    let ran = c.run(&sheet, span_ns, watched.as_ref().map(|t| (t, level)))?;
+                    let ran = c.run_framed(
+                        &sheet,
+                        span_ns,
+                        watched.as_ref().map(|t| (t, level)),
+                        frame_ns,
+                    )?;
                     let lines = ran.lines();
                     let said = format!("ran the compiled circuit · {}", lines.join(" · "));
                     *last_run.borrow_mut() = Some((c.digest.clone(), lines));

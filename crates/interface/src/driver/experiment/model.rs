@@ -86,8 +86,9 @@ pub enum Modelled {
 /// A link that names no revision or another revision, a file the project does not hold, a model
 /// the reader or its checks refuse, a map naming a pin the part does not have, or ports in another
 /// order than the model declares, is [`Modelled::Missing`] with the reason: nothing else stands in
-/// for the model the part chose. A model with a trigger is said too: its drive changes at each
-/// crossing, which a compiled circuit has no run loop for.
+/// for the model the part chose. A model with a trigger is linked like any other: its drive is
+/// lowered with the part ([`super::checked::Checked::triggers`]) and switched by the run that
+/// attaches it.
 pub fn linked(
     lib_id: &str,
     fields: &BTreeMap<String, String>,
@@ -150,12 +151,6 @@ pub fn linked(
     }
     if let Err(e) = definition.check_terminals(&ports) {
         return missing(format!("{file} against {MODEL_PINS_PROPERTY} {map}: {e}"));
-    }
-    if definition.trigger.is_some() {
-        return missing(format!(
-            "{file} carries a trigger, whose drive changes at each crossing; a compiled circuit \
-             has no run loop to change it"
-        ));
     }
     let supplied = format!(
         "{lib_id} behavior model {} revision {} ({file}, {MODEL_PINS_PROPERTY} {map})",

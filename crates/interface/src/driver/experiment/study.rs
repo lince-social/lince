@@ -554,6 +554,7 @@ fn readings(compiled: &Compiled, at: At) -> Result<Vec<String>, String> {
 /// The operating point of every solve group: capacitors open, inductors shorted.
 pub fn operating_point(compiled: &Compiled, sheet: &Sheet) -> Result<Study, String> {
     ready(compiled, sheet)?;
+    compiled.fixed("an operating point")?;
     let mut results = Vec::new();
     let mut nodes = Vec::new();
     for (node, _) in compiled.checked.map.nodes() {
@@ -716,6 +717,7 @@ fn transient_question(
     watch: Option<(&Terminal, Option<f64>)>,
     ran: &super::compiled::Ran,
 ) -> Result<Question, String> {
+    compiled.fixed("the ngspice comparison")?;
     if span_ns == 0 {
         return Err("a run of no span has nothing to compare".to_owned());
     }
@@ -817,6 +819,7 @@ pub fn frequency(
     (from_hz, to_hz, points): (f64, f64, usize),
 ) -> Result<Study, String> {
     ready(compiled, sheet)?;
+    compiled.fixed("a frequency response")?;
     if points == 0 || points > MAX_POINTS {
         return Err(format!("a sweep takes 1 to {MAX_POINTS} points"));
     }
@@ -904,6 +907,7 @@ pub fn noise(
     to_hz: f64,
 ) -> Result<Study, String> {
     ready(compiled, sheet)?;
+    compiled.fixed("a noise analysis")?;
     let kelvin = kelvin(compiled)?;
     if !(from_hz < to_hz && from_hz >= ac::LOWEST_HZ && to_hz <= ac::HIGHEST_HZ) {
         return Err(format!(
@@ -1060,6 +1064,7 @@ pub fn reference_deck(
     question: &Question,
 ) -> Result<String, String> {
     ready(compiled, sheet)?;
+    compiled.fixed("the ngspice deck")?;
     let kelvin = kelvin(compiled)?;
     let celsius = kelvin - CELSIUS_ZERO;
     let name = spice_node;

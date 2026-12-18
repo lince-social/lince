@@ -931,6 +931,12 @@ fn expand_models(
                         .to_owned(),
                 );
             }
+            if expansion.trigger.is_some() {
+                return Err(
+                    "it carries a trigger, which switches at each crossing; the live bench holds                      one fixed circuit, so only Run compiled circuit runs it"
+                        .to_owned(),
+                );
+            }
             Ok((definition, expansion))
         });
         match built {

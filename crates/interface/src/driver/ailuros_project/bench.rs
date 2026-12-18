@@ -54,6 +54,7 @@ use super::{Castle, caption, group};
 
 pub(super) mod assembly;
 mod libraries;
+mod marks;
 mod parts;
 mod protoboard;
 mod seat;

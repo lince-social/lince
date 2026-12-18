@@ -35,6 +35,7 @@ use lince_content::world::World;
 use lince_controls::look;
 use lince_ecad::prototype;
 
+use super::parts::{Mark, Overlay};
 use crate::driver::ailuros_project::{Castle, apply_edit, caption, group, value};
 
 /// The board's own source and the contact table it is checked against.
@@ -154,7 +155,11 @@ impl Pattern {
         if !(1..=MAX_ROWS).contains(&self.rows) {
             return Err(format!("Rows: a board has 1 to {MAX_ROWS} numbered rows"));
         }
-        let most = if self.kind == Kind::Breadboard { 13 } else { 26 };
+        let most = if self.kind == Kind::Breadboard {
+            13
+        } else {
+            26
+        };
         if !(1..=most).contains(&self.strip) {
             return Err(format!(
                 "Strip holes: a {} has 1 to {most} lettered holes {}",
@@ -195,9 +200,11 @@ impl Pattern {
             }
             Kind::Breadboard => {
                 if self.rails > 2 {
-                    return Err("Rails per side: a breadboard has 0, 1 or 2 rails along each \
+                    return Err(
+                        "Rails per side: a breadboard has 0, 1 or 2 rails along each \
                                 long edge"
-                        .to_owned());
+                            .to_owned(),
+                    );
                 }
                 if self.gap_nm < pitch || self.gap_nm > lince_ecad::MAX_COORD {
                     return Err(
@@ -334,11 +341,19 @@ pub(crate) fn describe(p: &Pattern) -> String {
                 (0, _) => ", and no supply rail".to_owned(),
                 (n, 0) => format!(
                     ", and {} along each long edge, each rail one conductor",
-                    if n == 1 { "one supply rail" } else { "a + and a - supply rail" }
+                    if n == 1 {
+                        "one supply rail"
+                    } else {
+                        "a + and a - supply rail"
+                    }
                 ),
                 (n, s) => format!(
                     ", and {} along each long edge, every rail split between rows {s} and {}",
-                    if n == 1 { "one supply rail" } else { "a + and a - supply rail" },
+                    if n == 1 {
+                        "one supply rail"
+                    } else {
+                        "a + and a - supply rail"
+                    },
                     s + 1
                 ),
             };
@@ -480,7 +495,9 @@ impl Board {
 
 /// A hole name ordered as a builder counts: `TP2` before `TP10`.
 fn natural(name: &str) -> (String, u64, String) {
-    let start = name.find(|c: char| c.is_ascii_digit()).unwrap_or(name.len());
+    let start = name
+        .find(|c: char| c.is_ascii_digit())
+        .unwrap_or(name.len());
     let digits: String = name[start..]
         .chars()
         .take_while(|c| c.is_ascii_digit())
@@ -522,9 +539,15 @@ pub(crate) fn reveal(board: &Board, hole: &str) -> Result<Reveal, String> {
         let [a, b] = &gap.between;
         let (ga, gb) = (&board.doc.holes[a].group, &board.doc.holes[b].group);
         if *ga == at.group {
-            apart.entry(gb.clone()).or_default().push(format!("{a} | {b}"));
+            apart
+                .entry(gb.clone())
+                .or_default()
+                .push(format!("{a} | {b}"));
         } else if *gb == at.group {
-            apart.entry(ga.clone()).or_default().push(format!("{b} | {a}"));
+            apart
+                .entry(ga.clone())
+                .or_default()
+                .push(format!("{b} | {a}"));
         }
     }
     Ok(Reveal {
@@ -757,7 +780,7 @@ fn digest(bytes: Option<&[u8]>) -> u64 {
 }
 
 /// The Protoboard group.
-pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
+pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>, overlay: &Overlay) {
     let section = group(w, body, "Protoboard");
     // The hole under this view's pointer, or the one typed into `Reveal hole`.
     let pointer: Signal<Option<String>> = w.signal(None);
@@ -786,7 +809,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     offer(w, section, view);
     let pitch = define(w, section, view);
     by_hand(w, section, view, pitch);
-    drawing(w, section, view, pointer, &cache);
+    drawing(w, section, view, pointer, &cache, overlay);
     revealed(w, section, view, pointer, &cache);
 }
 
@@ -863,8 +886,7 @@ fn define(w: &mut World, section: NodeIdx, view: &Rc<Castle>) -> NodeIdx {
                 ];
                 let (gap_nm, rails, split_after) = if kind == Kind::Breadboard {
                     let gap_text = text(w, gap);
-                    let gap_nm =
-                        parse_length(&gap_text).map_err(|e| format!("Centre gap: {e}"))?;
+                    let gap_nm = parse_length(&gap_text).map_err(|e| format!("Centre gap: {e}"))?;
                     lines.push(format!(
                         "Centre gap: {gap_text} = {} ({} pitches)",
                         mm(gap_nm),
@@ -1038,6 +1060,22 @@ enum Shown {
     Joined,
     /// The hole under the pointer: a filled circle with a heavy ring.
     Pointed,
+    /// A staged lead previewed here: a hollow circle with a heavy ring.
+    Lead,
+    /// The staged part's first lead, pin 1, previewed here: a filled square with a heavy ring.
+    LeadFirst,
+    /// A staged lead whose hole another lead holds: a filled danger square.
+    Blocked,
+    /// A staged lead that cannot sit here: a hollow danger square with a heavy edge.
+    Incompatible,
+    /// A lead of the selected terminal: a hollow square with a heavy accent edge.
+    Boxed,
+    /// On the selected terminal's actual strip: a filled square in the connection tint.
+    Strip,
+    /// A lead of its intended net: a hollow rounded square with a heavy warning edge.
+    Net,
+    /// A lead in only one of the two sets: a filled warning circle with a heavy danger ring.
+    Disagrees,
 }
 
 impl Shown {
@@ -1064,6 +1102,76 @@ impl Shown {
                 radius: size / 2.0,
                 shadow: None,
             },
+            Shown::Lead => Visual {
+                fill: 0,
+                border_colour: look::ACCENT,
+                border: 2.5,
+                radius: size / 2.0,
+                shadow: None,
+            },
+            Shown::LeadFirst => Visual {
+                fill: look::ACCENT,
+                border_colour: look::INK,
+                border: 2.5,
+                radius: 0.0,
+                shadow: None,
+            },
+            Shown::Blocked => Visual {
+                fill: look::DANGER,
+                border_colour: look::INK,
+                border: 1.0,
+                radius: 0.0,
+                shadow: None,
+            },
+            Shown::Incompatible => Visual {
+                fill: 0,
+                border_colour: look::DANGER,
+                border: 2.5,
+                radius: 0.0,
+                shadow: None,
+            },
+            Shown::Boxed => Visual {
+                fill: 0,
+                border_colour: look::ACCENT,
+                border: 3.0,
+                radius: 0.0,
+                shadow: None,
+            },
+            Shown::Strip => Visual {
+                fill: look::CONNECTION_FILL,
+                border_colour: look::CONNECTIONS,
+                border: 1.5,
+                radius: 0.0,
+                shadow: None,
+            },
+            Shown::Net => Visual {
+                fill: 0,
+                border_colour: look::WARNING,
+                border: 2.5,
+                radius: size / 4.0,
+                shadow: None,
+            },
+            Shown::Disagrees => Visual {
+                fill: look::WARNING,
+                border_colour: look::DANGER,
+                border: 2.5,
+                radius: size / 2.0,
+                shadow: None,
+            },
+        }
+    }
+
+    /// How a staged or selected lead's mark is drawn.
+    fn of(mark: &Mark) -> Shown {
+        match mark {
+            Mark::Lead { first: true, .. } => Shown::LeadFirst,
+            Mark::Lead { first: false, .. } => Shown::Lead,
+            Mark::Blocked(_) => Shown::Blocked,
+            Mark::Incompatible(_) => Shown::Incompatible,
+            Mark::Boxed(_) => Shown::Boxed,
+            Mark::Strip(_) => Shown::Strip,
+            Mark::Net(_) => Shown::Net,
+            Mark::Disagrees(_) => Shown::Disagrees,
         }
     }
 
@@ -1072,6 +1180,14 @@ impl Shown {
             Shown::Apart => "separate conductor",
             Shown::Joined => "joined to the hole under the pointer",
             Shown::Pointed => "under the pointer",
+            Shown::Lead => "staged lead",
+            Shown::LeadFirst => "staged first lead",
+            Shown::Blocked => "staged lead, blocked",
+            Shown::Incompatible => "staged lead, incompatible",
+            Shown::Boxed => "selected terminal's lead",
+            Shown::Strip => "actual strip",
+            Shown::Net => "intended net",
+            Shown::Disagrees => "disagreement",
         }
     }
 }
@@ -1084,11 +1200,13 @@ fn drawing(
     view: &Rc<Castle>,
     pointer: Signal<Option<String>>,
     cache: &Cache,
+    overlay: &Overlay,
 ) {
     let host = look::column(w, section, 4.);
     let keys = view.clone();
     let built = view.clone();
     let cache = cache.clone();
+    let overlay = overlay.clone();
     look::keyed(
         w,
         host,
@@ -1134,7 +1252,7 @@ fn drawing(
                     return column;
                 }
             };
-            draw(w, column, &shared, board, pointer);
+            draw(w, column, &shared, board, pointer, &overlay);
             column
         },
     );
@@ -1148,6 +1266,7 @@ fn draw(
     shared: &Rc<crate::driver::ailuros_project::Shared>,
     board: &Board,
     pointer: Signal<Option<String>>,
+    overlay: &Overlay,
 ) {
     let doc = &board.doc;
     let (mut lo, mut hi) = ([i64::MAX; 2], [i64::MIN; 2]);
@@ -1233,6 +1352,8 @@ fn draw(
         );
     }
     let mut holes: Vec<(NodeIdx, String, String)> = Vec::with_capacity(doc.holes.len());
+    // The hole controls of this drawing, for a dragged part to find the hole it is dropped on.
+    overlay.holes.borrow_mut().clear();
     for (name, hole) in &doc.holes {
         let p = place(hole.at);
         let n = w.node(
@@ -1261,6 +1382,9 @@ fn draw(
                 w.set(pointer, Some(hole.clone()));
             });
         }
+        // Escape on a hole cancels a staged placement, as on every staging control.
+        overlay.escape(w, n);
+        overlay.holes.borrow_mut().push((n, name.clone()));
         {
             let hole = name.clone();
             w.on_hover(n, move |w, _, over| {
@@ -1274,35 +1398,48 @@ fn draw(
         holes.push((n, name.clone(), hole.group.clone()));
     }
     let holes = Rc::new(holes);
-    let last: Rc<RefCell<BTreeMap<NodeIdx, Shown>>> = Rc::default();
+    let last: Rc<RefCell<BTreeMap<NodeIdx, (Shown, String)>>> = Rc::default();
+    let marks = overlay.marks;
     w.effect(move |w| {
         let at = w.get(pointer);
+        // A staged lead or a selected terminal's lead is drawn over the pointer's reveal.
+        let marked = w.get(marks);
         let joined = at
             .as_ref()
             .and_then(|name| holes.iter().find(|h| h.1 == *name))
             .map(|h| h.2.clone());
         let mut last = last.borrow_mut();
         for (n, name, group) in holes.iter() {
-            let state = if at.as_deref() == Some(name.as_str()) {
+            let mark = marked.get(name);
+            let state = if let Some(mark) = mark {
+                Shown::of(mark)
+            } else if at.as_deref() == Some(name.as_str()) {
                 Shown::Pointed
             } else if joined.as_deref() == Some(group.as_str()) {
                 Shown::Joined
             } else {
                 Shown::Apart
             };
+            let said = match mark {
+                Some(mark) => format!("{} · {} · {group}", state.text(), mark.text()),
+                None => format!("{} · {group}", state.text()),
+            };
             // Only the holes whose state moved are touched: a pointer crossing a board of a few
             // hundred holes restyles the two conductors it leaves and enters.
-            if last.get(n) == Some(&state) {
+            if last
+                .get(n)
+                .is_some_and(|(was, text)| *was == state && *text == said)
+            {
                 continue;
             }
-            last.insert(*n, state);
+            last.insert(*n, (state, said.clone()));
             w.set_visual(*n, state.visual(size));
             w.semantics(
                 *n,
                 Semantics {
                     role: Role::Button,
                     name: Some(format!("Hole {name}").into()),
-                    value: Some(format!("{} · {group}", state.text()).into()),
+                    value: Some(said.into()),
                     ..Default::default()
                 },
             );
@@ -1426,8 +1563,7 @@ mod tests {
         let (e1, f1) = (doc.holes["E1"].at, doc.holes["F1"].at);
         assert_eq!(f1[1] - e1[1], 7_620_000, "the centre gap is 7.62 mm");
         assert!(
-            !doc
-                .holes
+            !doc.holes
                 .values()
                 .any(|h| h.at[0] == e1[0] && h.at[1] > e1[1] && h.at[1] < f1[1]),
             "no hole lies in the centre gap, so it is visible"
@@ -1443,7 +1579,10 @@ mod tests {
             split.label,
             "top + rail rows 1-15 and top + rail rows 16-30 are separate conductors"
         );
-        assert!(breaks_text(&board).contains("top + rail rows 1-15 | top + rail rows 16-30: TP15 | TP16"));
+        assert!(
+            breaks_text(&board)
+                .contains("top + rail rows 1-15 | top + rail rows 16-30: TP15 | TP16")
+        );
 
         // Under the pointer: the left half of the top + rail, and nothing a printed stripe would
         // suggest — not its right half, not the bottom + rail.
@@ -1495,7 +1634,10 @@ mod tests {
             split_after: 0,
         };
         let board = Board::of(pads.layout(&empty).expect("a perfboard"));
-        assert_eq!(board.doc.board, "Own", "an empty identity keeps the board's own");
+        assert_eq!(
+            board.doc.board, "Own",
+            "an empty identity keeps the board's own"
+        );
         assert_eq!(board.doc.pitch_nm, 2_000_000);
         assert_eq!(board.doc.holes.len(), 12);
         assert_eq!(board.doc.holes["B2"].at, [2_000_000, 2_000_000]);
@@ -1505,10 +1647,20 @@ mod tests {
         // A pattern the bench could not use is refused by the number that is wrong.
         let mut wrong = Pattern::offered("Bench");
         wrong.split_after = 30;
-        assert!(wrong.holes().expect_err("no row 31").starts_with("Split rails after row"));
+        assert!(
+            wrong
+                .holes()
+                .expect_err("no row 31")
+                .starts_with("Split rails after row")
+        );
         wrong.split_after = 15;
         wrong.gap_nm = PITCH - 1;
-        assert!(wrong.holes().expect_err("a gap under a pitch").starts_with("Centre gap"));
+        assert!(
+            wrong
+                .holes()
+                .expect_err("a gap under a pitch")
+                .starts_with("Centre gap")
+        );
     }
 
     #[test]
@@ -1517,7 +1669,10 @@ mod tests {
         assert_eq!(parse_length("0.1 in"), Ok(2_540_000));
         assert_eq!(parse_length("100 mil"), Ok(2_540_000));
         assert_eq!(parse_length("-2.54mm"), Ok(-2_540_000));
-        assert!(parse_length("2.54").is_err(), "a bare number is never given a unit");
+        assert!(
+            parse_length("2.54").is_err(),
+            "a bare number is never given a unit"
+        );
         assert!(parse_length("2.54 Ω").is_err());
     }
 

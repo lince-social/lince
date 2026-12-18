@@ -3,7 +3,7 @@ Use the parts from 09 and module interfaces from 02. Choose KiCad 10.0 project s
 
 ## Rust implementation in Lince
 
-- [ ] After 09, open **Sheet** and **Protoboard** on the same design. Provide place, connect, label, jumper and continuity tools. Selecting a terminal highlights its intended net and actual strip separately. Allow observing an incorrect connection without silently editing the circuit.
+- [/] After 09, open **Sheet** and **Protoboard** on the same design. Provide place, connect, label, jumper and continuity tools. Selecting a terminal highlights its intended net and actual strip separately. Allow observing an incorrect connection without silently editing the circuit.
 - [/] Move general selection and comparison out of `crates/interface/src/driver/named_nets.rs`. Bind `lince_ecad::Document`, `prototype` and `wiring` to the session. Build a sheet graph from pin anchors, junctions, labels and hierarchy. Build another graph solely from occupied holes and conductive paths. Compare partitions by persistent pin identity. Save sheet edits through the KiCad writer and physical edits through `bench/`.
 - [/] Test `wire_from_blank` by drawing all seven terminals and entering the contact table below. Move W1 from C6 to E3. Require one short between SENSE and RET and an isolated R1.2. Undo, save, reopen, then compare the three groups with an independent netlist.
 

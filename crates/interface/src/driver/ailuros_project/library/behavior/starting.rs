@@ -56,13 +56,16 @@ pub(crate) struct Part {
     pub(crate) joined: &'static [(&'static str, &'static str)],
     /// The variant's terminal map.
     pub(crate) map: &'static str,
+    /// The leads of a leaded example, in a row from pin 1: their pitch and their thickness, mm.
+    /// `None` for the connector, whose contacts are its sketched pads.
+    pub(crate) leads: Option<(&'static str, &'static str)>,
     /// What the example declares beyond its model.
     pub(crate) declares: &'static str,
 }
 
 /// What every part example supports where it is placed.
-const PLACED: &str = "leaded: placed on the breadboard with no footprint; on the bench the \
-                      compiled circuit expands its linked model";
+const PLACED: &str = "leaded: its leads are placed on the breadboard with no footprint; on the \
+                      bench the compiled circuit expands its linked model";
 
 pub(crate) const PARTS: [Part; 8] = [
     Part {
@@ -73,6 +76,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "B")],
         joined: &[],
         map: "1=A,2=B",
+        leads: Some(("10.16", "0.6")),
         declares: "linear at every voltage; temperature, power rating and noise unmodeled",
     },
     Part {
@@ -83,6 +87,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "B")],
         joined: &[],
         map: "1=A,2=B",
+        leads: Some(("2.54", "0.5")),
         declares: "ideal, starts discharged; leakage, series resistance and voltage rating \
                    unmodeled",
     },
@@ -94,6 +99,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "B")],
         joined: &[],
         map: "1=A,2=B",
+        leads: Some(("5.08", "0.6")),
         declares: "ideal, starts with no current; winding resistance and saturation unmodeled",
     },
     Part {
@@ -104,6 +110,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "B")],
         joined: &[],
         map: "1=A,2=B",
+        leads: Some(("5.08", "0.8")),
         declares: "finite resistance, 0.1 Ω closed and 10¹² Ω open, by its closed control, \
                    which starts open; bounce and contact rating unmodeled",
     },
@@ -115,6 +122,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "VIN"), ("2", "SENSE"), ("3", "RET")],
         joined: &[],
         map: "1=VIN,2=SENSE,3=RET",
+        leads: Some(("2.54", "0.8")),
         declares: "a linear track with an ideal wiper, its position control from 1% to 99%, \
                    starting at 50%",
     },
@@ -126,6 +134,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "K")],
         joined: &[],
         map: "1=A,2=K",
+        leads: Some(("10.16", "0.5")),
         declares: "the exponential junction at 25 mV; reverse breakdown, self-heating and \
                    optical output unmodeled",
     },
@@ -137,6 +146,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "A"), ("2", "K")],
         joined: &[],
         map: "1=A,2=K",
+        leads: Some(("2.54", "0.5")),
         declares: "the synthetic LED, 10 mA at 2 V; its light is a current indicator only, lit \
                    above 5 mA, with no luminous flux, colour or optical power",
     },
@@ -148,6 +158,7 @@ pub(crate) const PARTS: [Part; 8] = [
         pins: &[("1", "SIG"), ("2", "GND")],
         joined: &[("3", "2"), ("4", "2")],
         map: "",
+        leads: None,
         declares: "contact groups only: SIG on pad 1, GND on pads 2, 3 and 4 (the shield); no \
                    behavior model, so the bench compiles it as terminals and the sheet joins \
                    each group",
@@ -210,6 +221,14 @@ pub(crate) fn build(part: &Part) -> Result<(ComponentDraft, Option<Authored>), S
     draft.draw_body("5.08", "10.16")?;
     for (number, name) in part.pins {
         draft.add_pin(number, name, "passive", "left")?;
+    }
+    // A leaded example's leads, in a row: no footprint is needed to test it on a breadboard.
+    if let Some((pitch, thickness)) = part.leads {
+        let pitch = lince_ecad::kicad::mm_to_nm(pitch, "lead pitch")?;
+        for (index, (number, _)) in part.pins.iter().enumerate() {
+            let x = lince_ecad::kicad::nm_to_mm(pitch * index as i64);
+            draft.add_lead(number, &x, "0", thickness)?;
+        }
     }
     if !part.joined.is_empty() {
         // The connector's contacts: one pad per pin, and each extra pad joined to a pin's
@@ -435,6 +454,20 @@ mod tests {
                     assert!(
                         shown.contains(&format!("model {} revision 1", model.definition.id)),
                         "{shown}"
+                    );
+                    // Leaded: its measured leads are its contacts, and Accept library edit asks
+                    // for no footprint and writes none.
+                    assert!(draft.pads.is_empty() && !draft.leads.is_empty(), "{}", part.name);
+                    assert_eq!(draft.findings(), Vec::<String>::new(), "{} accepts", part.name);
+                    let files = lince_ecad::kicad::component::LibraryFiles::resolve(None, None)
+                        .expect("the default library");
+                    let edits = draft
+                        .edits(&files, &mut lince_ecad::kicad::Identities::seeded(part.name))
+                        .expect("accepted");
+                    assert!(
+                        edits.iter().all(|e| !e.file.ends_with(".kicad_mod")),
+                        "{}: no footprint is written",
+                        part.name
                     );
                 }
                 (None, None) => {

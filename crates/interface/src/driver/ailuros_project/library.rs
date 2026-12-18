@@ -68,10 +68,11 @@ use lince_controls::look;
 use lince_ecad::kicad::Identities;
 use lince_ecad::kicad::circuit::ProjectSheet;
 use lince_ecad::kicad::component::{
-    ALIGN_TOLERANCE, ComponentDraft, DraftTerminal, LIBRARY, LibraryFiles, LimitKind, PinSide,
-    SOLID_PROPERTY, SheetPreview, SolidKind, library_contents, local_parts, solid_kind,
+    ALIGN_TOLERANCE, ComponentDraft, DraftTerminal, LEADS_ONLY, LIBRARY, LibraryFiles, LimitKind,
+    PinSide, SOLID_PROPERTY, SheetPreview, SolidKind, library_contents, local_parts, solid_kind,
     terminal_line,
 };
+use lince_ecad::kicad::symbol::SymbolLibrary;
 use lince_world::cad::history as features;
 use lince_ecad::kicad::nm_to_mm;
 
@@ -257,6 +258,22 @@ fn parts_text(files: &BTreeMap<String, Vec<u8>>) -> String {
     parts
         .into_iter()
         .map(|(name, part)| match part {
+            // A leaded part has leads where a board part has pads, and no footprint at all.
+            Ok(part) if part.footprint == LEADS_ONLY => format!(
+                "{name}: {}; no footprint, a breadboard takes the leads",
+                part.terminals
+                    .values()
+                    .map(|t| format!(
+                        "pin {} → lead {} at ({}, {}) mm, {} mm thick",
+                        t.pin,
+                        t.pads().join("+"),
+                        nm_to_mm(t.offset[0]),
+                        nm_to_mm(t.offset[1]),
+                        nm_to_mm(t.diameter)
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
             Ok(part) => format!(
                 "{name}: {}",
                 part.terminals
@@ -367,14 +384,18 @@ fn library_files(shared: &Shared) -> Result<LibraryFiles, String> {
     )
 }
 
-/// Whether the project library already holds a footprint for `name`.
+/// Whether the project library already holds `name`: its footprint, or its symbol, which is all
+/// a leaded part with no footprint is accepted as.
 fn accepted(shared: &Shared, name: &str) -> bool {
     library_files(shared).is_ok_and(|files| {
-        shared
-            .session
-            .borrow()
+        let session = shared.session.borrow();
+        session
             .bytes_of(&format!("{ELECTRONICS}{}", files.footprint_file(name)))
             .is_some()
+            || session
+                .bytes_of(&format!("{ELECTRONICS}{}", files.symbols))
+                .and_then(|bytes| SymbolLibrary::parse(&files.symbols, bytes).ok())
+                .is_some_and(|library| library.symbol(name).is_some())
     })
 }
 
@@ -532,6 +553,9 @@ fn component_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             });
         });
     }
+
+    // Measure the leads of a leaded part, which needs no footprint, and show every binding.
+    behavior::bindings_controls(w, section, view);
 
     // Start with a measured outline.
     let row = look::wrap_row(w, section);
@@ -1430,6 +1454,7 @@ fn behavior_controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         })
     });
     behavior::starting_controls(w, section, view);
+    behavior::origin_controls(w, section, view, [family_field, value_field, evaluator_field]);
     behavior::import_controls(w, section, view, terminals_field, evaluator_field);
 }
 

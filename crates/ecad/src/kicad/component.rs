@@ -34,6 +34,13 @@
 //!
 //! [`local_part`] reads the same five back from the two library files alone.
 //!
+//! **A leaded part needs no footprint.** Its leads, measured on the part
+//! ([`ComponentDraft::add_lead`]), are its package contacts: each pin lands on the lead of its
+//! number, as on a pad. A draft with leads and no pads is accepted as its symbol alone, naming no
+//! footprint and stating its leads in [`LEADS_PROPERTY`]; [`local_part`] reads it back as a part a
+//! breadboard seats by those leads ([`lead_part`]), and a board refuses it until a land pattern is
+//! drawn. Pads sketched beside leads are the optional land pattern, and every lead needs one.
+//!
 //! **The body sits where it was measured.** A linked solid is aligned on the footprint by a place
 //! and a quarter turn ([`ComponentDraft::align_body`]). A 04 part's bounding box is compared edge
 //! by edge with the measured outline, and a body standing more than [`ALIGN_TOLERANCE`] off it, or
@@ -236,6 +243,109 @@ impl SketchedPad {
             [self.at[0] + hw, self.at[1] + hh],
         ]
     }
+}
+
+/// One lead of a leaded package, in footprint nanometres with y down and the origin at the
+/// anchor, as measured on the part: a package contact a breadboard socket or a plated hole takes.
+/// A lead is the part as bought, not a land on a board, so a leaded part with leads and no pads
+/// is tested on a breadboard with no footprint at all ([`ComponentDraft::add_lead`]); PCB pads
+/// stay optional until a board needs them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lead {
+    /// Lead number, which the symbol pin landing on it carries.
+    pub number: String,
+    /// Where the lead leaves the body.
+    pub at: Point,
+    /// The lead's measured diameter, or the width of a flat lead.
+    pub diameter: i64,
+}
+
+/// The symbol property a leaded package's leads are saved under, `number:x,y,diameter` in mm per
+/// lead: `1:0,0,0.6;2:10.16,0,0.6`.
+pub const LEADS_PROPERTY: &str = "Ailuros Leads";
+/// The most leads one package carries.
+pub const MAX_LEADS: usize = 256;
+/// What a leaded part's [`crate::Part`] names as its footprint: it has none.
+pub const LEADS_ONLY: &str = "leads only, no footprint";
+
+/// The leads as [`LEADS_PROPERTY`] saves them.
+pub fn leads_text(leads: &[Lead]) -> String {
+    leads
+        .iter()
+        .map(|l| {
+            format!(
+                "{}:{},{},{}",
+                l.number,
+                nm_to_mm(l.at[0]),
+                nm_to_mm(l.at[1]),
+                nm_to_mm(l.diameter)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// Read [`LEADS_PROPERTY`] back, refusing a malformed, repeated, non-positive or overlapping lead
+/// by name with `whence`.
+pub fn parse_leads(text: &str, whence: &str) -> Result<Vec<Lead>> {
+    let mut out: Vec<Lead> = Vec::new();
+    for entry in text.split(';').map(str::trim).filter(|e| !e.is_empty()) {
+        let malformed = || format!("{whence}: lead {entry:?} is not written number:x,y,diameter");
+        let (number, rest) = entry.split_once(':').ok_or_else(malformed)?;
+        let numbers: Vec<&str> = rest.split(',').map(str::trim).collect();
+        let [x, y, d] = numbers.as_slice() else {
+            return Err(malformed());
+        };
+        let lead = new_lead(number, x, y, d).map_err(|why| format!("{whence}: {why}"))?;
+        check_lead(&out, &lead).map_err(|why| format!("{whence}: {why}"))?;
+        out.push(lead);
+    }
+    Ok(out)
+}
+
+/// A lead read from typed text, each length in millimetres.
+fn new_lead(number: &str, x: &str, y: &str, diameter: &str) -> Result<Lead> {
+    let number = plain("lead number", number)?;
+    let at = [length("lead x", x)?, length("lead y", y)?];
+    let diameter = length("lead diameter", diameter)?;
+    if diameter <= 0 {
+        return Err(format!("lead {number} needs a diameter above zero"));
+    }
+    if at
+        .iter()
+        .any(|v| v.abs().saturating_add(diameter) > MAX_COORD / 4)
+    {
+        return Err(format!("lead {number} lies outside the drawable frame"));
+    }
+    Ok(Lead {
+        number,
+        at,
+        diameter,
+    })
+}
+
+/// Whether `lead` can join `leads`: a number of its own, within the count, and not touching
+/// another lead, which would join two contacts.
+fn check_lead(leads: &[Lead], lead: &Lead) -> Result<()> {
+    if leads.iter().any(|l| l.number == lead.number) {
+        return Err(format!(
+            "lead {} is already measured; every lead has a number of its own",
+            lead.number
+        ));
+    }
+    if leads.len() >= MAX_LEADS {
+        return Err(format!("a leaded package carries at most {MAX_LEADS} leads"));
+    }
+    if let Some(other) = leads.iter().find(|l| {
+        let [dx, dy] = [(l.at[0] - lead.at[0]) as f64, (l.at[1] - lead.at[1]) as f64];
+        (dx * dx + dy * dy).sqrt() < (l.diameter + lead.diameter) as f64 / 2.
+    }) {
+        return Err(format!(
+            "lead {} would touch lead {}: two leads in one place would join two contacts",
+            lead.number, other.number
+        ));
+    }
+    Ok(())
 }
 
 /// The measured outline of the package body, in footprint nanometres.
@@ -547,8 +657,11 @@ pub struct ComponentDraft {
     pub body: Point,
     /// Drawn pins, in the order they were added.
     pub pins: Vec<DrawnPin>,
-    /// Sketched pads, in the order they were added.
+    /// Sketched pads, in the order they were added: the optional land pattern a board takes.
     pub pads: Vec<SketchedPad>,
+    /// The leads of a leaded package as measured, in the order they were added: the contacts a
+    /// breadboard takes with no footprint ([`ComponentDraft::add_lead`]).
+    pub leads: Vec<Lead>,
     /// The measured package outline.
     pub outline: Option<Outline>,
     /// Package limits, at most one of each kind.
@@ -778,6 +891,7 @@ impl ComponentDraft {
             body: [2 * PIN_PITCH, 2 * PIN_PITCH],
             pins: Vec::new(),
             pads: Vec::new(),
+            leads: Vec::new(),
             outline: None,
             limits: Vec::new(),
             solid: None,
@@ -987,15 +1101,16 @@ impl ComponentDraft {
     /// an exposed thermal pad to one function.
     pub fn join(&mut self, pad: &str, pin: &str) -> Result<String> {
         let pad = pad.trim();
-        let sketched = self
-            .pads
-            .iter()
-            .find(|p| p.number == pad)
-            .ok_or_else(|| format!("no pad {pad} is sketched"))?;
-        if sketched.unused {
-            return Err(format!(
-                "pad {pad} is marked unused; clear that before landing a function on it"
-            ));
+        // A leaded part lands a further lead the same way a land pattern lands a further pad.
+        match self.pads.iter().find(|p| p.number == pad) {
+            Some(sketched) if sketched.unused => {
+                return Err(format!(
+                    "pad {pad} is marked unused; clear that before landing a function on it"
+                ));
+            }
+            Some(_) => {}
+            None if self.leads.iter().any(|l| l.number == pad) => {}
+            None => return Err(format!("no pad {pad} is sketched and no lead {pad} is measured")),
         }
         if let Some(other) = self.pins.iter().find(|p| p.number == pad) {
             return Err(format!(
@@ -1181,6 +1296,26 @@ impl ComponentDraft {
         Ok(())
     }
 
+    /// Measure a lead of a leaded package: number `number` leaving the body at (`x`, `y`) mm from
+    /// the anchor, `diameter` mm thick. The pin of the same number lands on it, as on a pad. A
+    /// leaded part with leads and no pads needs no footprint: the breadboard takes its leads.
+    pub fn add_lead(&mut self, number: &str, x: &str, y: &str, diameter: &str) -> Result<()> {
+        let lead = new_lead(number, x, y, diameter)?;
+        check_lead(&self.leads, &lead)?;
+        self.leads.push(lead);
+        Ok(())
+    }
+
+    /// Remove a lead by number.
+    pub fn remove_lead(&mut self, number: &str) -> Result<()> {
+        let before = self.leads.len();
+        self.leads.retain(|l| l.number != number.trim());
+        if self.leads.len() == before {
+            return Err(format!("no lead {} is measured", number.trim()));
+        }
+        Ok(())
+    }
+
     /// Record the body as measured: `width` × `height` mm with its centre at (`x`, `y`) mm from
     /// the footprint anchor.
     pub fn measure_outline(&mut self, width: &str, height: &str, x: &str, y: &str) -> Result<()> {
@@ -1348,7 +1483,38 @@ impl ComponentDraft {
     pub fn dimensions(&self) -> String {
         let mm = nm_to_mm;
         if self.pads.is_empty() {
-            return "no pads sketched".to_string();
+            if self.leads.is_empty() {
+                return "no pads sketched and no leads measured".to_string();
+            }
+            let mut leads: Vec<&Lead> = self.leads.iter().collect();
+            leads.sort_by(|a, b| pin_order(&a.number, &b.number));
+            let mut parts = vec![format!(
+                "leads {}",
+                leads
+                    .iter()
+                    .map(|l| format!(
+                        "{} at ({}, {}) mm, {} mm thick",
+                        l.number,
+                        mm(l.at[0]),
+                        mm(l.at[1]),
+                        mm(l.diameter)
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )];
+            let steps: Vec<String> = leads
+                .windows(2)
+                .map(|w| {
+                    let [dx, dy] = [w[1].at[0] - w[0].at[0], w[1].at[1] - w[0].at[1]];
+                    let d = ((dx as f64).powi(2) + (dy as f64).powi(2)).sqrt().round() as i64;
+                    format!("{}→{} {} mm", w[0].number, w[1].number, mm(d))
+                })
+                .collect();
+            if !steps.is_empty() {
+                parts.push(format!("pitch {}", steps.join(", ")));
+            }
+            parts.push("no footprint: a breadboard takes the leads".to_string());
+            return parts.join(" · ");
         }
         let mut pads: Vec<&SketchedPad> = self.pads.iter().collect();
         pads.sort_by(|a, b| pin_order(&a.number, &b.number));
@@ -1577,7 +1743,9 @@ impl ComponentDraft {
     pub fn map(&mut self, pin: &str, pad: &str) -> Result<String> {
         let (pin, pad) = (pin.trim(), pad.trim());
         match self.pads.iter().find(|p| p.number == pad) {
-            None => return Err(format!("no pad {pad} is sketched")),
+            // A leaded part's pin lands on a measured lead the same way.
+            None if self.leads.iter().any(|l| l.number == pad) => {}
+            None => return Err(format!("no pad {pad} is sketched and no lead {pad} is measured")),
             Some(p) if p.unused => {
                 return Err(format!(
                     "pad {pad} is marked unused; clear that before landing a pin on it"
@@ -1699,11 +1867,23 @@ impl ComponentDraft {
     /// The symbol as the library will hold it.
     pub fn symbol_draft(&self) -> SymbolDraft {
         let [hw, hh] = [self.body[0] / 2, self.body[1] / 2];
+        // A leaded part with no land pattern names no footprint; its leads are its contacts.
         let mut properties = vec![DraftProperty {
             key: "Footprint".to_string(),
-            value: format!("{LIBRARY}:{}", self.name),
+            value: if self.pads.is_empty() {
+                String::new()
+            } else {
+                format!("{LIBRARY}:{}", self.name)
+            },
             hidden: true,
         }];
+        if !self.leads.is_empty() {
+            properties.push(DraftProperty {
+                key: LEADS_PROPERTY.to_string(),
+                value: leads_text(&self.leads),
+                hidden: true,
+            });
+        }
         for limit in &self.limits {
             properties.push(DraftProperty {
                 key: limit.kind.key().to_string(),
@@ -1938,10 +2118,15 @@ impl ComponentDraft {
         if self.pins.is_empty() {
             out.push("the symbol has no pins: add one with Add pin".to_string());
         }
-        if self.pads.is_empty() {
-            out.push("the package has no pads: sketch one with Add pad".to_string());
+        if self.pads.is_empty() && self.leads.is_empty() {
+            out.push(
+                "the package has no contacts: measure its leads with Add lead to test a leaded \
+                 part on a breadboard, or sketch its pads with Add pad for a board"
+                    .to_string(),
+            );
         }
-        if self.outline.is_none() {
+        // The outline is what a land pattern is checked against; leads alone need no footprint.
+        if !self.pads.is_empty() && self.outline.is_none() {
             out.push(
                 "the package body is not measured: enter its measured outline before its pads \
                  are trusted to fit"
@@ -1950,10 +2135,10 @@ impl ComponentDraft {
         }
         self.body_findings(&mut out);
         self.terminal_findings(&mut out);
-        if self.pins.is_empty() || self.pads.is_empty() {
+        self.lead_findings(&mut out);
+        if self.pins.is_empty() || (self.pads.is_empty() && self.leads.is_empty()) {
             return out;
         }
-        let footprint = self.footprint_text();
         let symbol = match self.symbol_text() {
             Ok(text) => text,
             Err(why) => {
@@ -1961,6 +2146,24 @@ impl ComponentDraft {
                 return out;
             }
         };
+        if self.pads.is_empty() {
+            // A leaded part with no footprint: read it back exactly as the bench will.
+            self.model_findings(&mut out);
+            if out.is_empty() {
+                let file = format!("{LIBRARY}.kicad_sym");
+                let read = SymbolLibrary::parse(&file, symbol.as_bytes()).and_then(|library| {
+                    let drawn = library
+                        .symbol(&self.name)
+                        .ok_or_else(|| format!("{file} has no symbol {}", self.name))?;
+                    lead_part(&format!("{LIBRARY}:{}", self.name), drawn, &file)
+                });
+                if let Err(why) = read {
+                    out.push(format!("the library reader refuses the part: {why}"));
+                }
+            }
+            return out;
+        }
+        let footprint = self.footprint_text();
         let manifest = self.manifest();
         match library::unmapped(&manifest, &symbol, &footprint) {
             Ok(open) => {
@@ -1983,6 +2186,17 @@ impl ComponentDraft {
             }
             Err(why) => out.push(format!("the terminal map cannot be read: {why}")),
         }
+        self.model_findings(&mut out);
+        if out.is_empty()
+            && let Err(why) = library::import(&manifest, &symbol, &footprint)
+        {
+            out.push(format!("the library reader refuses the part: {why}"));
+        }
+        out
+    }
+
+    /// A linked behavior model whose terminal map no longer fits the drawn pins.
+    fn model_findings(&self, out: &mut Vec<String>) {
         if let Some(model) = &self.model
             && let Err(why) = self.variant_ports(&model.map_text())
         {
@@ -1991,12 +2205,57 @@ impl ComponentDraft {
                 model.file
             ));
         }
-        if out.is_empty()
-            && let Err(why) = library::import(&manifest, &symbol, &footprint)
-        {
-            out.push(format!("the library reader refuses the part: {why}"));
+    }
+
+    /// What keeps a leaded package's leads from being its contacts, as findings: a pin with no
+    /// lead, a lead with no pin, and, once a land pattern is sketched as well, a lead with no pad
+    /// under it.
+    fn lead_findings(&self, out: &mut Vec<String>) {
+        if self.leads.is_empty() {
+            return;
         }
-        out
+        for pin in &self.pins {
+            if !self.leads.iter().any(|l| l.number == pin.number) {
+                out.push(format!(
+                    "pin {} {} lands on no lead: measure lead {} with Add lead, or map the pin \
+                     onto a measured lead",
+                    pin.number, pin.name, pin.number
+                ));
+            }
+        }
+        for lead in &self.leads {
+            if !self.pins.iter().any(|p| p.number == lead.number) {
+                out.push(format!(
+                    "lead {} has no pin: draw pin {} or join the lead to a pin's function",
+                    lead.number, lead.number
+                ));
+            }
+            if self.pads.is_empty() {
+                continue;
+            }
+            match self
+                .pads
+                .iter()
+                .find(|p| p.number == lead.number && !p.unused)
+            {
+                None => out.push(format!(
+                    "lead {} has no pad under it: a board takes this part only with a pad for \
+                     every lead",
+                    lead.number
+                )),
+                Some(pad) if pad.at != lead.at => out.push(format!(
+                    "lead {} at ({}, {}) mm and pad {} at ({}, {}) mm disagree: a pad sits \
+                     under its lead",
+                    lead.number,
+                    nm_to_mm(lead.at[0]),
+                    nm_to_mm(lead.at[1]),
+                    pad.number,
+                    nm_to_mm(pad.at[0]),
+                    nm_to_mm(pad.at[1])
+                )),
+                Some(_) => {}
+            }
+        }
     }
 
     /// The one change set that accepts this component into the project library at `files`.
@@ -2010,26 +2269,28 @@ impl ComponentDraft {
                 findings.join("; ")
             ));
         }
-        let mut edits = vec![
-            Edit {
-                file: files.symbols.clone(),
-                target: Target::Root,
-                change: Change::AddLibrarySymbol {
-                    draft: self.symbol_draft(),
-                    uuid: ids.next(),
-                },
+        let mut edits = vec![Edit {
+            file: files.symbols.clone(),
+            target: Target::Root,
+            change: Change::AddLibrarySymbol {
+                draft: self.symbol_draft(),
+                uuid: ids.next(),
             },
-            Edit {
+        }];
+        // A leaded part with no land pattern is accepted with no footprint at all.
+        let footprint = !self.pads.is_empty();
+        if footprint {
+            edits.push(Edit {
                 file: files.footprint_file(&self.name),
                 target: Target::Root,
                 change: Change::AddLibraryFootprint {
                     text: self.footprint_text(),
                 },
-            },
-        ];
+            });
+        }
         for (needed, kind) in [
             (files.register_symbols, TableKind::Symbol),
-            (files.register_footprints, TableKind::Footprint),
+            (files.register_footprints && footprint, TableKind::Footprint),
         ] {
             if needed {
                 edits.push(Edit {
@@ -2292,11 +2553,23 @@ fn utf8<'a>(files: &'a BTreeMap<String, Vec<u8>>, name: &str) -> Result<&'a str>
 /// Every contact must be accounted for first. A pad no pin lands on, or a pin with no pad, is
 /// refused with the object and its line in its own file, so the part never reaches a board with
 /// an open contact.
+///
+/// An empty `footprint` is a leaded part with no land pattern: its contacts are the leads its
+/// symbol states ([`lead_part`]), which a breadboard takes and no board does.
 pub fn local_part(
     files: &BTreeMap<String, Vec<u8>>,
     lib_id: &str,
     footprint: &str,
 ) -> Result<crate::Part> {
+    if footprint.trim().is_empty() {
+        let (nickname, name) = split_id(lib_id)?;
+        let file = own_library(files, TableKind::Symbol, nickname)?;
+        let library = SymbolLibrary::parse(&file, utf8(files, &file)?.as_bytes())?;
+        let symbol = library
+            .symbol(name)
+            .ok_or_else(|| format!("{file} has no symbol {name}"))?;
+        return lead_part(lib_id, symbol, &file);
+    }
     let (symbol_nickname, symbol_name) = split_id(lib_id)?;
     let (footprint_nickname, footprint_name) = split_id(footprint)?;
     let symbol_file = own_library(files, TableKind::Symbol, symbol_nickname)?;
@@ -2346,6 +2619,134 @@ pub fn local_part(
     }
     library::import(&manifest, symbol_text, footprint_text)
         .map_err(|why| format!("{symbol_name} cannot be placed on a board: {why}"))
+}
+
+/// A leaded part with no footprint, `lib_id`, from its library symbol alone (`file`): each
+/// terminal of [`symbol_terminals`] on the leads [`LEADS_PROPERTY`] measures, every pin on the
+/// lead of its number, its first lead the terminal's contact and the leads of the pins stacked
+/// under it its further contacts. A lead is a contact through the surface it goes into, as wide as
+/// it is thick; it has no land of its own. A symbol that states no leads, a pin with no lead, a
+/// lead with no pin and a contact left unused are refused by name.
+pub fn lead_part(
+    lib_id: &str,
+    symbol: &crate::kicad::symbol::Symbol,
+    file: &str,
+) -> Result<crate::Part> {
+    let name = symbol.short_name().to_string();
+    let text = symbol
+        .property(LEADS_PROPERTY)
+        .map(|p| p.value.as_str())
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| {
+            format!(
+                "{name} in {file} names no footprint and measures no leads, so neither a board nor \
+                 a breadboard can take it"
+            )
+        })?;
+    let leads = parse_leads(text, &format!("{LEADS_PROPERTY} of {name} in {file}"))?;
+    let lead_of = |number: &str| {
+        leads.iter().find(|l| l.number == number).ok_or_else(|| {
+            format!("pin {number} of {name} in {file} lands on no lead: {LEADS_PROPERTY} measures no lead {number}")
+        })
+    };
+    let through = |lead: &Lead| {
+        (
+            crate::Land::Circle {
+                diameter: lead.diameter,
+            },
+            crate::Hole::Round {
+                diameter: lead.diameter,
+            },
+        )
+    };
+    let mut part = crate::Part {
+        library: lib_id.to_string(),
+        version: "project".to_string(),
+        symbol: name.clone(),
+        footprint: LEADS_ONLY.to_string(),
+        license: "project".to_string(),
+        terminals: BTreeMap::new(),
+    };
+    let mut landed = BTreeSet::new();
+    for (index, t) in symbol_terminals(symbol, file)?.into_iter().enumerate() {
+        if t.unused {
+            return Err(format!(
+                "{name} in {file} leaves pad {} unused, and a leaded part with no footprint has \
+                 no pads",
+                t.pads.join("+")
+            ));
+        }
+        let host = t
+            .pins
+            .first()
+            .ok_or_else(|| format!("{name} in {file}: terminal {} has no pin", t.function))?;
+        let first = lead_of(host)?;
+        let symbol_at = symbol.pin(host).map(|p| p.at).unwrap_or([0, 0]);
+        let mut extra = Vec::new();
+        for number in &t.pins[1..] {
+            let lead = lead_of(number)?;
+            let (land, hole) = through(lead);
+            extra.push(crate::Contact {
+                pad: lead.number.clone(),
+                offset: lead.at,
+                land,
+                hole,
+                layers: crate::LayerSet::for_side(&crate::Side::Both),
+                rotation_mdeg: 0,
+            });
+        }
+        landed.extend(t.pins.iter().cloned());
+        let (land, hole) = through(first);
+        part.terminals.insert(
+            index as crate::Id + 1,
+            crate::Terminal {
+                label: t.function.clone(),
+                symbol_at,
+                pin: host.clone(),
+                pad: first.number.clone(),
+                pins: t.pins.clone(),
+                extra,
+                model_pin: t.port.clone(),
+                role: role_of(t.electrical),
+                required: true,
+                offset: first.at,
+                diameter: first.diameter,
+                drill: first.diameter,
+                side: crate::Side::Both,
+                land,
+                hole,
+                layers: crate::LayerSet::for_side(&crate::Side::Both),
+                rotation_mdeg: 0,
+                unused: false,
+                unit: t.unit,
+            },
+        );
+    }
+    if let Some(open) = leads.iter().find(|l| !landed.contains(&l.number)) {
+        return Err(format!(
+            "lead {} of {name} in {file} has no symbol pin: draw pin {} or join it to a function",
+            open.number, open.number
+        ));
+    }
+    part.validate()
+        .map_err(|why| format!("{name} in {file} is not a part the bench can take: {why}"))?;
+    Ok(part)
+}
+
+/// The footprint a library symbol `lib_id` names, as the sheet and the bench read it: its
+/// `Footprint` property; empty for a leaded part that states its leads and no footprint; else the
+/// footprint of its own name, the convention **New component** writes.
+pub fn footprint_of(symbol: &crate::kicad::symbol::Symbol, lib_id: &str) -> String {
+    match symbol.property("Footprint").map(|p| p.value.trim()) {
+        Some(named) if !named.is_empty() => named.to_string(),
+        _ if symbol
+            .property(LEADS_PROPERTY)
+            .is_some_and(|p| !p.value.trim().is_empty()) =>
+        {
+            String::new()
+        }
+        _ => lib_id.to_string(),
+    }
 }
 
 /// The terminals a library symbol states, read the way KiCad joins its pins: pins of one unit at
@@ -2446,9 +2847,9 @@ pub fn local_terminal(
         .find(|t| t.pins.iter().chain(&t.pads).any(|n| n == number)))
 }
 
-/// Every symbol of the project's own library, checked as [`local_part`] checks it: the footprint
-/// its `Footprint` property names, else the footprint of its own name, the convention
-/// **New component** writes. Listed by symbol name, each with its part or its refusal. Empty
+/// Every symbol of the project's own library, checked as [`local_part`] checks it, with the
+/// footprint [`footprint_of`] reads (none for a leaded part that states only its leads). Listed
+/// by symbol name, each with its part or its refusal. Empty
 /// when the project has no symbol table.
 pub fn local_parts(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Result<crate::Part>)> {
     let Some(bytes) = files.get(TableKind::Symbol.file()) else {
@@ -2475,11 +2876,7 @@ pub fn local_parts(files: &BTreeMap<String, Vec<u8>>) -> Vec<(String, Result<cra
         };
         for symbol in library.symbols() {
             let lib_id = format!("{}:{}", entry.name, symbol.name);
-            let footprint = symbol
-                .property("Footprint")
-                .map(|p| p.value.clone())
-                .filter(|v| !v.trim().is_empty())
-                .unwrap_or_else(|| lib_id.clone());
+            let footprint = footprint_of(symbol, &lib_id);
             out.push((symbol.name.clone(), local_part(files, &lib_id, &footprint)));
         }
     }

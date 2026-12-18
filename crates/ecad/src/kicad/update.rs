@@ -110,6 +110,12 @@ pub fn wanted(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<Wanted>> {
                 "{reference} names two parts of the sheet; annotate it before updating the board"
             ));
         }
+        if part.footprint.trim().is_empty() {
+            return Err(format!(
+                "{reference} is a leaded part with no footprint: a breadboard takes its leads, and \
+                 a board needs its land pattern drawn in New component first"
+            ));
+        }
         local_part(files, &part.symbol, &part.footprint)
             .map_err(|why| format!("{reference} cannot take {}: {why}", part.footprint))?;
         let (file, footprint) = local_footprint(files, &part.footprint)

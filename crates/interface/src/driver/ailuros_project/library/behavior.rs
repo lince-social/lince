@@ -41,10 +41,16 @@
 // `blink_circuit`: the blinking lamp drawn from these parts and run on the bench.
 #[cfg(test)]
 mod blink;
+// What the component binds, by stable identity, and the leads that need no footprint.
+mod bindings;
 mod import;
+// Where a component starts: a family or a local copy of a library part.
+mod origin;
 mod starting;
 
+pub(crate) use bindings::controls as bindings_controls;
 pub(crate) use import::controls as import_controls;
+pub(crate) use origin::controls as origin_controls;
 pub(crate) use starting::controls as starting_controls;
 
 use lince_ecad::kicad::component::{ComponentDraft, ModelLink};

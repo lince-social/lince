@@ -30,8 +30,8 @@ use lince_ailuros_project::bench::parse_quantity;
 use lince_ailuros_project::session::Session;
 use lince_ecad::catalogue::{Capability, Package};
 use lince_ecad::kicad::component::{
-    LIBRARY as KEPT_LIBRARY, LimitKind, MODEL_PINS_PROPERTY, MODEL_PROPERTY, local_part,
-    terminal_line,
+    LIBRARY as KEPT_LIBRARY, LimitKind, MODEL_PINS_PROPERTY, MODEL_PROPERTY, footprint_of,
+    local_part, terminal_line,
 };
 use lince_ecad::kicad::library_table::{LibraryTable, TableKind};
 use lince_ecad::kicad::symbol::{Symbol, SymbolLibrary};
@@ -267,9 +267,8 @@ fn from_symbol(
     symbol: &Symbol,
 ) -> Candidate {
     let lib_id = format!("{nickname}:{}", symbol.name);
-    let footprint = stated(symbol, "Footprint")
-        .map(str::to_owned)
-        .unwrap_or_else(|| lib_id.clone());
+    // A leaded part that states only its leads names no footprint: the breadboard takes it.
+    let footprint = footprint_of(symbol, &lib_id);
     let value = stated(symbol, "Value").unwrap_or(&symbol.name).to_owned();
     let mut families: Vec<String> = ["Description", "ki_description", "ki_keywords"]
         .iter()
@@ -730,7 +729,11 @@ pub(crate) fn inspect(c: &Candidate) -> String {
          Terminal map: {}\nModel coverage: {}",
         c.title(),
         c.lib_id,
-        c.footprint,
+        if c.footprint.is_empty() {
+            "none: a leaded part whose leads a breadboard takes"
+        } else {
+            c.footprint.as_str()
+        },
         terminal_map(c),
         coverage(c)
     )

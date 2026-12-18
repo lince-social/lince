@@ -1719,4 +1719,69 @@ pub(crate) mod tests {
             Ok(None)
         );
     }
+
+    /// Behavior: "No footprint is required to test a leaded part on a breadboard." A resistor
+    /// drawn in New component with two leads measured 10.16 mm apart and no pads is accepted with
+    /// no footprint file, drawn on the sheet as R3 beside R2, and seated by Seat sheet part: its
+    /// leads land four holes apart, as measured, and the bench's prototype derives with it.
+    #[test]
+    fn a_leaded_part_with_no_footprint_is_seated_on_the_breadboard() {
+        use crate::driver::ailuros_project::sheet;
+        use lince_ecad::kicad::component::{ComponentDraft, LibraryFiles};
+
+        let (mut session, mut ids) = blank_divider();
+        let files = LibraryFiles::resolve(
+            session.bytes_of("electronics/sym-lib-table"),
+            session.bytes_of("electronics/fp-lib-table"),
+        )
+        .expect("the blank tables");
+        let mut leaded = ComponentDraft::new("R_Leaded", "R").expect("a draft");
+        leaded.draw_body("5.08", "7.62").expect("a body");
+        leaded.add_pin("1", "A", "passive", "left").expect("pin 1");
+        leaded.add_pin("2", "B", "passive", "left").expect("pin 2");
+        leaded.add_lead("1", "0", "0", "0.6").expect("lead 1");
+        leaded.add_lead("2", "0", "10.16", "0.6").expect("lead 2");
+        assert_eq!(
+            leaded.findings(),
+            Vec::<String>::new(),
+            "no footprint is asked for"
+        );
+        let edits = leaded.edits(&files, &mut ids).expect("accepted");
+        apply(
+            &mut session,
+            &Edit::Batch(edits.into_iter().map(Edit::Sheet).collect()),
+        );
+        let footprint = format!("electronics/{}", files.footprint_file("R_Leaded"));
+        assert!(
+            session.bytes_of(&footprint).is_none(),
+            "no footprint file is written"
+        );
+
+        let edit = sheet::place(
+            &session,
+            "Ailuros:R_Leaded",
+            "R3",
+            "1k",
+            [101_600_000, 50_800_000],
+            &mut ids,
+        )
+        .expect("placed");
+        apply(&mut session, &Edit::Sheet(edit));
+        for (terminal, net) in [("R3.1", "SENSE"), ("R3.2", "RET")] {
+            let edit = sheet::label(&session, terminal, net, &mut ids).expect("labelled");
+            apply(&mut session, &Edit::Sheet(edit));
+        }
+        assert_eq!(
+            seat_at(&mut session, &mut ids, "R3", "A20"),
+            Ok(vec![
+                ("1".to_owned(), "A20".to_owned()),
+                ("2".to_owned(), "A24".to_owned())
+            ])
+        );
+        let circuit = crate::driver::ailuros_project::circuit::bind(&session).expect("binds");
+        circuit
+            .prototype
+            .expect("a bench and a projection")
+            .expect("the prototype derives with the leaded part");
+    }
 }

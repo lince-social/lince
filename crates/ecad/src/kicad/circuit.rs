@@ -380,13 +380,9 @@ impl ProjectSheet {
                 .flat_map(|f| f.symbols())
                 .find(|s| s.uuid == pin.symbol)
                 .ok_or_else(|| format!("{reference}: its symbol is not in the sheet"))?;
-            let footprint = symbol
-                .footprint
-                .clone()
-                .filter(|f| !f.is_empty())
-                .ok_or_else(|| {
-                    format!("{reference} has no footprint, so it cannot be projected")
-                })?;
+            // No footprint is a leaded part tested on a breadboard: `local_part` reads its leads,
+            // or refuses it by name when its symbol measures none, and no board takes it.
+            let footprint = symbol.footprint.clone().unwrap_or_default();
             let occurrence = occurrences
                 .entry((pin.path.clone(), reference.clone()))
                 .or_insert_with(|| Occurrence {
@@ -406,7 +402,8 @@ impl ProjectSheet {
 
     /// The parts a board places for this sheet: one per occurrence, every unit of it together,
     /// with the footprint its symbol names and the KiCad instance path a board placement answers
-    /// to. A symbol with no footprint is refused by name.
+    /// to. A leaded part with no footprint is listed with an empty one, which every board
+    /// reader refuses by name: only a breadboard takes it.
     pub fn parts(&self) -> Result<Vec<SheetPart>> {
         Ok(self
             .occurrences()?
@@ -433,9 +430,10 @@ impl ProjectSheet {
 impl ProjectSheet {
     /// Project the sheet as a [`Document`] named `id`, each part read by [`local_part`] from the
     /// project's own library: the symbol's pins and the pads of the footprint its `Footprint`
-    /// property names, a pin joined to the pad of its number as KiCad joins them. A symbol with
-    /// no footprint, a library the tables do not name, or an open pin or pad is refused by name
-    /// and line, never projected partly.
+    /// property names, a pin joined to the pad of its number as KiCad joins them; a leaded part
+    /// with no footprint by the leads its symbol measures. A symbol with neither footprint nor
+    /// leads, a library the tables do not name, or an open pin or pad is refused by name and
+    /// line, never projected partly.
     ///
     /// The board pose is the sheet position until a board is bound: this projection states the
     /// circuit, not a layout. A sub-sheet port is a terminal of the sheet graph but of no part, so

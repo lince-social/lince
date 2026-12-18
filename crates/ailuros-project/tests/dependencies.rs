@@ -638,3 +638,119 @@ fn a_recipient_copy_is_rebuilt_from_permitted_assets_and_its_references_checked_
     assert!(copy.members.keys().any(|p| p.ends_with(".kicad_sch")), "the sheet travels");
     assert_eq!(session.sources(), &before, "the author's copy is untouched");
 }
+
+/// Openness line 85: a design uses a borrowed symbol, a separate library collection and a model
+/// whose terms are unknown. Each takes its own decision and recording one moves no other. The
+/// permitted symbol travels with its notice; the collection is accepted for use but carries a
+/// royalty, so it runs locally and stays out of the copy; the unverified model is withheld, and
+/// the operation it served is named as unavailable, both for the recipient and for adoption.
+#[test]
+fn a_symbol_a_collection_and_an_unknown_model_take_distinct_decisions() {
+    use lince_ailuros_package::manifest::Role;
+    use lince_ailuros_project::dependencies::Change;
+    use lince_ailuros_project::session::{Edit, Seed, Session, sha256_hex};
+
+    let (mut session, _) = Session::new_project("Head", Seed::Sheet).expect("a blank project");
+    let symbol = ("electronics/vendor/regulator.symbol", b"regulator symbol, upstream rev 4\n");
+    let collection = ("electronics/vendor/passives.collection", b"passives collection 2026.1\n");
+    let model = ("electronics/vendor/regulator.cir", b"* regulator model, terms unknown\n");
+    for (path, bytes) in [symbol, collection, model] {
+        session
+            .stage_source(path, bytes.to_vec(), Role::Source)
+            .expect("the payload stages");
+    }
+    session
+        .stage_derived(
+            "experiments/regulator-sweep.result",
+            b"swept with the vendor model\n".to_vec(),
+            vec![model.0.to_owned()],
+            "lince sweep 1".to_owned(),
+        )
+        .expect("the sweep stages");
+
+    fn change(session: &mut Session, change: Change) {
+        let preview = session
+            .preview(&Edit::Dependency(change))
+            .expect("the change previews");
+        session.apply(preview).expect("the change applies");
+    }
+    for (id, license, redistribution, affects, bytes) in [
+        ("regulator-symbol", "CC-BY-SA-4.0", "permitted with attribution", "open the sheet", &symbol.1[..]),
+        ("passives-collection", "proprietary", "royalty per copy", "place the passives", &collection.1[..]),
+        ("regulator-model", "unknown", "unverified", "run the regulator transient", &model.1[..]),
+    ] {
+        let mut declared = item(id, license, redistribution, &[affects]);
+        declared.sha256 = Some(sha256_hex(bytes));
+        change(&mut session, Change::Add(Box::new(declared)));
+    }
+
+    let notice = Obligation::new(
+        ObligationKind::RetainNotice,
+        &[symbol.0],
+        "keep the upstream copyright notice with the regulator symbol",
+    );
+    let royalty = Obligation::new(
+        ObligationKind::Royalty,
+        &[collection.0],
+        "a royalty is owed for every copy passed on",
+    );
+    let record = |session: &mut Session, decision: Decision| {
+        change(session, Change::Record(Box::new(decision)));
+    };
+    record(&mut session, Decision {
+        item: "regulator-symbol".to_owned(),
+        obligations: vec![notice.clone()],
+        accepted: true,
+        recorded_by: "builder".to_owned(),
+        evidence: Vec::new(),
+    });
+    let model_before = session.review().status("regulator-model");
+    record(&mut session, Decision {
+        item: "passives-collection".to_owned(),
+        obligations: vec![royalty],
+        accepted: true,
+        recorded_by: "builder".to_owned(),
+        evidence: Vec::new(),
+    });
+
+    // Three decisions, never one: the symbol and the collection are each decided, and deciding
+    // them left the model exactly as undecided as it was.
+    let review = session.review();
+    assert_eq!(review.status("regulator-symbol").included, Tri::Yes);
+    assert_eq!(review.status("passives-collection").available, Tri::Yes);
+    assert_eq!(review.status("regulator-model"), model_before);
+    assert_eq!(review.status("regulator-model").included, Tri::Unknown);
+    assert!(review.decision("regulator-model").is_none());
+
+    // The copy: the symbol travels with its notice; the collection and the model stay behind,
+    // each naming its item; the sweep made from the model is named as broken.
+    let copy = session.recipient_copy();
+    assert!(copy.members.contains_key(symbol.0));
+    assert!(copy.notices.contains(&notice));
+    assert!(copy.withheld.contains(&(collection.0.to_owned(), "passives-collection".to_owned())));
+    assert!(copy.withheld.contains(&(model.0.to_owned(), "regulator-model".to_owned())));
+    assert!(
+        copy.broken
+            .iter()
+            .any(|b| b.starts_with("experiments/regulator-sweep.result") && b.contains(model.0)),
+        "{:?}",
+        copy.broken
+    );
+
+    // The operation the model served is the one that becomes unavailable.
+    assert!(copy.needs_review.iter().any(|op| op == "run the regulator transient"));
+    assert!(!copy.needs_review.iter().any(|op| op == "open the sheet"));
+    let blocked = session
+        .review()
+        .adoptable(Phase::Custom)
+        .expect_err("an unverified model blocks adoption from Custom onward");
+    let one = blocked
+        .iter()
+        .find(|one| one.item == "regulator-model")
+        .expect("the model is named");
+    assert_eq!(one.operation, "run the regulator transient");
+    assert!(
+        blocked.iter().all(|one| one.item != "regulator-symbol"),
+        "the permitted symbol blocks nothing"
+    );
+}

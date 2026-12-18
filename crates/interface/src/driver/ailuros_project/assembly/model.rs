@@ -2053,3 +2053,219 @@ pub(crate) fn removal_text(r: &Removal) -> String {
         ),
     }
 }
+
+/// The number a free body — a tool or fingers — goes by in a release check: no occurrence has it.
+pub(crate) const FREE: usize = 0;
+
+/// A free body of envelope `size_mm` (x, y and z, square to the assembly's frame) whose leading
+/// face reaches `at` after `distance_mm` along `along`, and then goes `further_mm` on: where it
+/// starts and the step it takes. Its leading face is the one `along` meets first: from its centre
+/// `Σ |u_k| size_k / 2` along the unit direction `u`.
+pub(crate) fn reach(
+    name: &str,
+    at: V3,
+    along: V3,
+    size_mm: V3,
+    distance_mm: f64,
+    further_mm: f64,
+) -> Result<(WorldBox, (V3, f64)), String> {
+    let length = dot(along, along).sqrt();
+    if !length.is_finite() || length < 1e-12 {
+        return Err(format!("{name} reaches along a direction that is not zero"));
+    }
+    let u = scale(along, 1.0 / length);
+    let half = scale(size_mm, 0.5);
+    let lead = (0..3).map(|k| u[k].abs() * half[k]).sum::<f64>();
+    let engaged = sub(at, scale(u, lead));
+    let start = sub(engaged, scale(u, distance_mm));
+    let body = WorldBox {
+        slot: SlotId::NIL,
+        number: FREE,
+        design: name.to_owned(),
+        block: 0,
+        name: name.to_owned(),
+        centre: start,
+        axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        half,
+        square: Some((0.0, half)),
+    };
+    Ok((body, (u, distance_mm + further_mm)))
+}
+
+/// What one release step found: what moved, and its path past what still stands.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stepped {
+    pub(crate) what: String,
+    /// `None`: nothing else stood in its way to check against.
+    pub(crate) found: Option<Removal>,
+    /// A finding besides a collision: the part leaving other than back along its insertion.
+    pub(crate) finding: Option<String>,
+}
+
+impl Stepped {
+    pub(crate) fn clear(&self) -> bool {
+        self.finding.is_none() && self.found.as_ref().is_none_or(|r| r.first.is_none())
+    }
+}
+
+/// The release of occurrence `leaving` checked step by step (05, "Check the path of the tool,
+/// fingers, plug and leaving part at each step"). A tool or fingers sweep their envelope to the
+/// point they reach past every occurrence but the leaving one, which they are meant to touch; a
+/// plug is pulled past everything still standing, and stands no more for the steps after; the part
+/// leaves last along `part_steps`, back along its insertion. `plug_number` finds a plug's
+/// occurrence.
+pub(crate) fn release(
+    boxes: &[WorldBox],
+    leaving: usize,
+    part_steps: &[(V3, f64)],
+    release: &lince_ailuros_project::removals::Release,
+    plug_number: &dyn Fn(&[SlotId]) -> Option<usize>,
+) -> Result<Vec<Stepped>, String> {
+    use lince_ailuros_project::removals::Act;
+    release.check()?;
+    let v = |p: &[lince_scene::doc::Decimal; 3]| p.map(lince_scene::doc::Decimal::to_f64);
+    if !boxes.iter().any(|b| b.number == leaving) {
+        return Err(format!("occurrence {leaving} has nothing to move"));
+    }
+    let mut gone: Vec<usize> = Vec::new();
+    let mut out = Vec::new();
+    for act in &release.steps {
+        let standing: Vec<WorldBox> = boxes
+            .iter()
+            .filter(|b| !gone.contains(&b.number))
+            .cloned()
+            .collect();
+        let swept = |name: &str, body: WorldBox, step: (V3, f64)| -> Result<Option<Removal>, String> {
+            let mut all: Vec<WorldBox> =
+                standing.iter().filter(|b| b.number != leaving).cloned().collect();
+            if all.is_empty() {
+                return Ok(None);
+            }
+            all.push(body);
+            removal(&all, FREE, &[step]).map(Some).map_err(|why| format!("{name}: {why}"))
+        };
+        let stepped = match act {
+            Act::Tool { fastener, at, along, distance_mm } => {
+                let tool = release
+                    .tool_of(fastener)
+                    .ok_or_else(|| format!("no tool undoes {fastener}"))?;
+                let (body, step) = reach(&tool.name, v(at), v(along), v(&tool.size_mm), distance_mm.to_f64(), 0.0)?;
+                Stepped {
+                    what: format!("{} undoing {fastener}", tool.name),
+                    found: swept(&tool.name, body, step)?,
+                    finding: None,
+                }
+            }
+            Act::Fingers { latch, at, along, distance_mm, size_mm } => {
+                let travel = latch
+                    .as_ref()
+                    .and_then(|l| release.latch(l))
+                    .map_or(0.0, |l| l.travel_mm.to_f64());
+                let (body, step) = reach("fingers", v(at), v(along), v(size_mm), distance_mm.to_f64(), travel)?;
+                Stepped {
+                    what: match latch {
+                        Some(l) => format!("fingers pressing {l} {} mm", mm(travel)),
+                        None => "fingers".to_owned(),
+                    },
+                    found: swept("fingers", body, step)?,
+                    finding: None,
+                }
+            }
+            Act::Plug { plug, along, distance_mm } => {
+                let n = plug_number(plug.as_slice())
+                    .ok_or("a plug the release pulls is no longer in the assembly")?;
+                if n == leaving {
+                    return Err("the plug is the leaving part itself: take it out by the part step".into());
+                }
+                let found = if standing.iter().any(|b| b.number != n) {
+                    Some(removal(&standing, n, &[(v(along), distance_mm.to_f64())])?)
+                } else {
+                    None
+                };
+                gone.push(n);
+                Stepped {
+                    what: format!("plug, occurrence {n}"),
+                    found,
+                    finding: None,
+                }
+            }
+            Act::Part => {
+                let ins = v(&release.insertion);
+                let ins = scale(ins, 1.0 / dot(ins, ins).sqrt());
+                let finding = part_steps.first().and_then(|(d, _)| {
+                    let length = dot(*d, *d).sqrt();
+                    let cosine = dot(*d, ins) / length;
+                    (cosine > -1.0 + 1e-9).then(|| {
+                        format!(
+                            "it leaves along ({}, {}, {}), not back along its insertion ({}, {}, {})",
+                            mm(d[0] / length),
+                            mm(d[1] / length),
+                            mm(d[2] / length),
+                            mm(-ins[0]),
+                            mm(-ins[1]),
+                            mm(-ins[2])
+                        )
+                    })
+                });
+                let found = if standing.iter().any(|b| b.number != leaving) {
+                    Some(removal(&standing, leaving, part_steps)?)
+                } else {
+                    None
+                };
+                Stepped {
+                    what: format!("the part, occurrence {leaving}"),
+                    found,
+                    finding,
+                }
+            }
+        };
+        out.push(stepped);
+    }
+    Ok(out)
+}
+
+/// A release check as a builder reads it: the verdict, then each step.
+pub(crate) fn release_text(steps: &[Stepped], play_mm: f64) -> String {
+    let lines: Vec<String> = steps
+        .iter()
+        .enumerate()
+        .map(|(k, s)| {
+            let path = match &s.found {
+                None => "clear: nothing else stands in its way".to_owned(),
+                Some(r) => match &r.first {
+                    None => format!("clear, least clearance {} mm", mm(r.minimum_mm)),
+                    Some(c) if c.travel_mm <= 0.0 => format!(
+                        "its {} already overlaps occurrence {} ({}) {} by {} mm where it starts",
+                        c.moving_block,
+                        c.against,
+                        c.against_design,
+                        c.against_block,
+                        mm(-c.gap_mm)
+                    ),
+                    Some(c) => format!(
+                        "first collision after {} mm (± {} mm) against occurrence {} ({}) {}, \
+                         witnesses ({}, {}, {}) and ({}, {}, {}) mm",
+                        mm(c.travel_mm),
+                        mm(c.bound_mm),
+                        c.against,
+                        c.against_design,
+                        c.against_block,
+                        mm(c.witness_mm[0][0]),
+                        mm(c.witness_mm[0][1]),
+                        mm(c.witness_mm[0][2]),
+                        mm(c.witness_mm[1][0]),
+                        mm(c.witness_mm[1][1]),
+                        mm(c.witness_mm[1][2])
+                    ),
+                },
+            };
+            let finding = s.finding.as_ref().map_or(String::new(), |f| format!("; {f}"));
+            format!("step {} {}: {path}{finding}", k + 1, s.what)
+        })
+        .collect();
+    let verdict = match steps.iter().position(|s| !s.clear()) {
+        None => format!("releasable in {} step(s), play {} mm", steps.len(), mm(play_mm)),
+        Some(k) => format!("blocked at step {}", k + 1),
+    };
+    format!("{verdict} · {}", lines.join(" · "))
+}

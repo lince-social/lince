@@ -1,0 +1,41 @@
+# Ailuros 05 connection and release, second half: the project `ailuros-release.case` saved,
+# reopened in a clean installation of its own (`recipient`: a HOME and XDG folders holding nothing
+# but the granted archive). The removal comes back with its connection and its four release steps,
+# and the check answers as before the save: every step clear, the least clearances 5, 0.5, 0 and
+# 0 mm worked by hand in the first half.
+case ailuros_release_reopen
+after "ailuros_release"
+tags interface ailuros
+timeout 90
+recipient
+data "ailuros-release-reopen"
+grant read "ailuros-release/Release.ailuros"
+
+relaunch
+place "Ailuros Project"
+wait for group "Ailuros Project"
+click button "Open" in "Ailuros Project"
+wait for field "Location" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-release/Release.ailuros"
+key Enter
+wait for label "Chosen" in "File picker" value "Release.ailuros"
+click button "Open" in "File picker"
+wait gone group "File picker"
+wait for label "Project revision" in "Ailuros Project" value "Release · revision *"
+
+wait for group "Assembly" in "Ailuros Project"
+wait for label "Saved removals" in "Ailuros Project" value "pod out: occurrence 2 (mechanical/pod.json), 1 step(s)"
+click field "Removal name" in "Ailuros Project"
+key Ctrl+A
+type "pod out"
+click button "Load removal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded removal pod out: occurrence 2, 1 step(s). Press Check removal."
+wait for label "Release steps" in "Ailuros Project" value "step 1: tool undoes screw-1 at (-5, 0, 13) along (0, 0, -1) over 50 mm · step 2: fingers (20, 15, 4) reach (-10, 0, 10.5) along (1, 0, 0) over 30 mm, pressing tab · step 3: plug pulled along (1, 0, 0) 15 mm · step 4: the part leaves"
+wait for field "Fasteners" in "Ailuros Project" value "screw-1 = M3 x 8 socket cap screw by t10"
+wait for field "Latches" in "Ailuros Project" value "tab = 2"
+wait for field "Connection tools" in "Ailuros Project" value "t10 = 6, 6, 80"
+wait for field "Insertion along" in "Ailuros Project" value "0, 0, -1"
+wait for field "Allowable play" in "Ailuros Project" value "0.2"
+click button "Check release" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "releasable in 4 step(s), play 0.2 mm · step 1 t10 undoing screw-1: clear, least clearance 5 mm · step 2 fingers pressing tab 2 mm: clear, least clearance 0.5 mm · step 3 plug, occurrence 3: clear, least clearance 0 mm · step 4 the part, occurrence 2: clear, least clearance 0 mm"

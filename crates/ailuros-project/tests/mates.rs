@@ -370,6 +370,7 @@ fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
         placement: b.placement,
         moving: vec![b.cap],
         steps: steps(),
+        release: None,
     })
     .expect("kept");
     let bytes = all.write().expect("written");
@@ -396,7 +397,12 @@ fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
         &|v| v["removals"][0]["steps"][0]["speed"] = "1".into(),
         "removals[0].steps[0] holds \"speed\"",
     );
-    refused(&|v| v["schema"] = "ailuros.removals/2".into(), "ailuros.removals/2");
+    refused(&|v| v["schema"] = "ailuros.removals/3".into(), "ailuros.removals/3");
+    // Version 1 holds no release: a `release` in it is refused, not half read.
+    refused(
+        &|v| v["removals"][0]["release"] = serde_json::json!({}),
+        "removals[0] holds \"release\"",
+    );
     refused(
         &|v| v["removals"][0]["steps"][0]["along"] = serde_json::json!(["0", "0", "0"]),
         "is the zero direction",
@@ -408,6 +414,109 @@ fn removal_steps_read_back_exactly_and_what_they_cannot_be_is_refused() {
     let mut empty = all.clone();
     empty.removals[0].steps.clear();
     assert!(empty.write().is_err(), "a removal takes at least one step");
+}
+
+/// The connection a removal undoes (05, "Describe the fasteners, latch travel, keys, contact
+/// surfaces and tools at each connection. Record insertion direction, allowable play and the
+/// ordered steps to release a part."): kept exactly as version 2, read back whole, and an order
+/// that lets the part leave while a fastener or latch still holds it is refused by name.
+#[test]
+fn a_release_keeps_its_connection_and_refuses_an_order_that_leaves_a_fastener_holding() {
+    use lince_ailuros_project::removals::{Act, Fastener, Latch, Release, Tool};
+    let b = built();
+    let p = |x: i128, y: i128, z: i128| [dec(x, 0), dec(y, 0), dec(z, 0)];
+    let release = Release {
+        insertion: p(0, 0, -1),
+        play_mm: dec(2, 1),
+        fasteners: vec![Fastener {
+            name: "screw-1".into(),
+            kind: "M3 × 8 socket cap screw".into(),
+            tool: "t10".into(),
+        }],
+        latches: vec![Latch {
+            name: "tab".into(),
+            travel_mm: dec(2, 0),
+        }],
+        keys: vec!["offset tab, one way in".into()],
+        contacts: vec!["pod foot on base top".into()],
+        tools: vec![Tool {
+            name: "t10".into(),
+            size_mm: p(6, 6, 80),
+        }],
+        steps: vec![
+            Act::Tool {
+                fastener: "screw-1".into(),
+                at: p(5, 0, 13),
+                along: p(0, 0, -1),
+                distance_mm: dec(50, 0),
+            },
+            Act::Fingers {
+                latch: Some("tab".into()),
+                at: [dec(-10, 0), dec(0, 0), dec(105, 1)],
+                along: p(1, 0, 0),
+                distance_mm: dec(30, 0),
+                size_mm: p(20, 15, 4),
+            },
+            Act::Part,
+        ],
+    };
+    assert_eq!(release.check(), Ok(()));
+    let mut all = Removals::default();
+    all.put(Removal {
+        name: "pod out".to_owned(),
+        placement: b.placement,
+        moving: vec![b.cap],
+        steps: steps(),
+        release: Some(release.clone()),
+    })
+    .expect("kept");
+    let bytes = all.write().expect("written");
+    let value: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
+    assert_eq!(value["schema"], "ailuros.removals/2");
+    assert_eq!(value["removals"][0]["release"]["steps"][0]["act"], "tool");
+    assert_eq!(value["removals"][0]["release"]["steps"][1]["at"][2], "10.5");
+    assert_eq!(value["removals"][0]["release"]["play_mm"], "0.2");
+    let read = removals::read(&bytes).expect("read");
+    assert_eq!(read, all);
+    assert_eq!(read.write().expect("again"), bytes, "a no-op round trip is byte-identical");
+    assert_eq!(
+        release.text(),
+        "inserted along (0, 0, -1), play 0.2 mm · fasteners screw-1 M3 × 8 socket cap screw by t10 \
+         · latches tab 2 mm · keys offset tab, one way in · contacts pod foot on base top · tools \
+         t10 6 × 6 × 80 mm · release: 1. undo screw-1 with t10 at (5, 0, 13) along (0, 0, -1) over \
+         50 mm; 2. fingers 20 × 15 × 4 mm reach (-10, 0, 10.5) along (1, 0, 0) over 30 mm and \
+         press tab 2 mm; 3. take the part out"
+    );
+
+    // The part leaving before the screw is undone, the latch never pressed, the part not last,
+    // and a fastener whose tool is not described: each refused by name.
+    let order = |steps: Vec<Act>| Release {
+        steps,
+        ..release.clone()
+    };
+    let early = order(vec![Act::Part, release.steps[0].clone()]).check().expect_err("early");
+    assert!(early.contains("must be the last"), "{early}");
+    let held = order(vec![release.steps[1].clone(), Act::Part]).check().expect_err("held");
+    assert!(held.contains("screw-1 (M3 × 8 socket cap screw) still holds it"), "{held}");
+    let latched = order(vec![release.steps[0].clone(), Act::Part]).check().expect_err("latched");
+    assert!(latched.contains("latch tab still holds it"), "{latched}");
+    let twice = order(vec![
+        release.steps[0].clone(),
+        release.steps[0].clone(),
+        release.steps[1].clone(),
+        Act::Part,
+    ])
+    .check()
+    .expect_err("twice");
+    assert!(twice.contains("a second time"), "{twice}");
+    let no_tool = Release {
+        tools: Vec::new(),
+        ..release.clone()
+    };
+    assert!(no_tool.check().expect_err("no tool").contains("not among the tools"));
+    let mut broken = value.clone();
+    broken["removals"][0]["release"]["steps"] = serde_json::json!([{"act": "part"}, {"act": "part"}]);
+    assert!(removals::read(&serde_json::to_vec(&broken).expect("bytes")).is_err());
 }
 
 /// Removal steps are saved under `assembly/` through one guarded edit and come back after a
@@ -424,6 +533,7 @@ fn removal_steps_are_saved_under_assembly_and_reopen() {
         placement: b.placement,
         moving: vec![b.cap],
         steps: steps(),
+        release: None,
     })
     .expect("kept");
     let preview = session

@@ -33,6 +33,21 @@
 //! the leaving occurrence's slot, and `Load removal` brings them back (`Saved removals`). The
 //! mates themselves travel in `assembly/scene.json`.
 //!
+//! **Release a part** (05, "Describe the fasteners, latch travel, keys, contact surfaces and tools
+//! at each connection. Record insertion direction, allowable play and the ordered steps to release
+//! a part. Check the path of the tool, fingers, plug and leaving part at each step."). The
+//! connection is typed: `Insertion along`, `Allowable play` (mm), `Fasteners` (`screw-1 = M3 × 8
+//! socket cap screw by t10; …`), `Latches` (`tab = 2`: its travel, mm), `Keys` and `Contact
+//! surfaces` (`;`-separated), `Connection tools` (`t10 = 6, 6, 80`: the envelope it sweeps, x, y, z mm). Each
+//! release step is a `Release act` — `tool` (its `Release target` the fastener), `fingers` (the
+//! latch pressed, or none; `Finger size`), `plug` (the plug's occurrence number) or `part` —
+//! reaching `Release at` along `Release along` over `Release distance`; `Add release step` queues
+//! it (`Release steps`), `Clear release` empties them. `Check release` checks the order
+//! ([`removals::Release::check`]: every fastener undone and latch pressed before the part leaves,
+//! last) and then each step's path past what still stands ([`model::release`]); `Release check`
+//! says releasable or the step that is blocked, and why. `Save removal` keeps the connection and
+//! its steps with the removal (`ailuros.removals/2`), `Load removal` brings them back.
+//!
 //! The bench envelope comes first; a board joins once 11 has made one, and the Board editor opens
 //! it here with [`open_beside_board`].
 //!
@@ -162,6 +177,10 @@ struct State {
     steps: Vec<removals::Step>,
     /// The last removal, the turn and the travel it was checked at, and the mover at contact.
     removal: Option<(Removal, u64, Travel, Vec<WorldBox>)>,
+    /// The release steps added so far, in order.
+    acts: Vec<removals::Act>,
+    /// The last release check and the turn it was made at.
+    released: Option<(String, u64)>,
     /// How far the exploded view carries each occurrence out, millimetres; 0: not exploded. The
     /// view's alone: the design, its solve and the STEP export never see it.
     explode_mm: f64,
@@ -178,6 +197,8 @@ impl Default for State {
             drag_joint: false,
             steps: Vec::new(),
             removal: None,
+            acts: Vec::new(),
+            released: None,
             explode_mm: 0.0,
         }
     }
@@ -734,6 +755,112 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
         });
     }
 
+    // The connection the removal undoes and the ordered steps that release the part.
+    let row = look::wrap_row(w, section);
+    let connection = Connection {
+        insertion: field(w, row, "Insertion along", "0, 0, -1", 100.),
+        play: field(w, row, "Allowable play", "0", 60.),
+        fasteners: wide(w, row, "Fasteners", 300.),
+        latches: wide(w, row, "Latches", 140.),
+        keys: wide(w, row, "Keys", 200.),
+        contacts: wide(w, row, "Contact surfaces", 200.),
+        tools: wide(w, row, "Connection tools", 200.),
+    };
+    let row = look::wrap_row(w, section);
+    let act_field = field(w, row, "Release act", "tool", 70.);
+    let target_field = field(w, row, "Release target", "", 100.);
+    let at_field = field(w, row, "Release at", "0, 0, 0", 120.);
+    let along_field = field(w, row, "Release along", "0, 0, -1", 100.);
+    let reach_field = field(w, row, "Release distance", "50", 70.);
+    let size_field = field(w, row, "Finger size", "20, 15, 4", 100.);
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, row, "Add release step", move |w| {
+            let typed = [act_field, target_field, at_field, along_field, reach_field, size_field]
+                .map(|f| look::field_text(w, f));
+            let shared = v.shared(w);
+            let added = (|| -> Result<usize, String> {
+                let act = typed_act(&typed, &|n| {
+                    let shared = shared.as_ref().ok_or("open a project first")?;
+                    let session = shared.session.borrow();
+                    let doc = session.scene();
+                    let placement =
+                        model::assembly(doc)?.ok_or("the project has no assembly yet")?;
+                    model::members(doc, placement)
+                        .into_iter()
+                        .find(|m| m.number == n)
+                        .map(|m| vec![m.slot])
+                        .ok_or_else(|| format!("the assembly has no occurrence {n}"))
+                })?;
+                let mut s = state.borrow_mut();
+                if s.acts.len() >= removals::MAX_RELEASE {
+                    return Err(format!("a release takes at most {} steps", removals::MAX_RELEASE));
+                }
+                s.acts.push(act);
+                s.released = None;
+                Ok(s.acts.len())
+            })();
+            bump(w);
+            match added {
+                Ok(n) => v.say(w, format!("Release step {n} added.")),
+                Err(why) => v.say(w, format!("Add release step: {why}")),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        look::button(w, row, "Clear release", move |w| {
+            {
+                let mut s = state.borrow_mut();
+                s.acts.clear();
+                s.released = None;
+            }
+            bump(w);
+            v.say(w, "No release step.");
+        });
+    }
+    {
+        let v = view.clone();
+        let state = state.clone();
+        let built = built.clone();
+        look::button(w, row, "Check release", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open a project first.");
+            };
+            let typed = [moving, along, distance].map(|f| look::field_text(w, f));
+            let typed_connection = connection.typed(w);
+            let turn = w.peek(shared.turn).unwrap_or(0);
+            let found = built.now(&shared, turn);
+            let checked = (|| -> Result<String, String> {
+                let n = number("Moving occurrence", &typed[0])?;
+                let steps = steps_of(&state.borrow().steps, &typed[1], &typed[2])?;
+                let acts = state.borrow().acts.clone();
+                if acts.is_empty() {
+                    return Err("add the release steps first, the part last".into());
+                }
+                let release = typed_connection.release(acts)?;
+                let travel = state.borrow().travel.clone();
+                let session = shared.session.borrow();
+                let scene = scene_of(&session, &found, &travel)?;
+                let path: Vec<(model::V3, f64)> = steps
+                    .iter()
+                    .map(|s| (s.along.map(Decimal::to_f64), s.distance_mm.to_f64()))
+                    .collect();
+                let number_of = |plug: &[SlotId]| {
+                    scene.members.iter().find(|m| plug == [m.slot]).map(|m| m.number)
+                };
+                let stepped = model::release(&scene.boxes, n, &path, &release, &number_of)?;
+                Ok(model::release_text(&stepped, release.play_mm.to_f64()))
+            })();
+            let said = checked.unwrap_or_else(|why| format!("Refused: {why}"));
+            state.borrow_mut().released = Some((said.clone(), turn));
+            bump(w);
+            v.say(w, format!("Check release: {said}"));
+        });
+    }
+
     // The removal steps saved under assembly/, by name.
     let saved = look::wrap_row(w, section);
     let name = field(w, saved, "Removal name", "out", 120.);
@@ -745,9 +872,18 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                 return v.say(w, "Open a project first.");
             };
             let typed = [name, moving, along, distance].map(|f| look::field_text(w, f));
+            let connection = connection.typed(w);
             let made = (|| {
                 let n = number("Moving occurrence", &typed[1])?;
                 let steps = steps_of(&state.borrow().steps, &typed[2], &typed[3])?;
+                let acts = state.borrow().acts.clone();
+                let release = if acts.is_empty() {
+                    None
+                } else {
+                    let release = connection.release(acts)?;
+                    release.check()?;
+                    Some(release)
+                };
                 let session = shared.session.borrow();
                 let doc = session.scene();
                 let placement = model::assembly(doc)?.ok_or("the project has no assembly yet")?;
@@ -763,6 +899,7 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                     placement,
                     moving: vec![leaving.slot],
                     steps: steps.clone(),
+                    release,
                 })
                 .map_err(|e| e.to_string())?;
                 let bytes = all.write().map_err(|e| e.to_string())?;
@@ -818,15 +955,20 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
                     .ok_or_else(|| {
                         format!("the occurrence removal {label:?} moves is no longer in the assembly")
                     })?;
-                Ok((number, r.steps.clone()))
+                Ok((number, r.steps.clone(), r.release.clone()))
             })();
             match loaded {
-                Ok((number, steps)) => {
+                Ok((number, steps, release)) => {
                     let count = steps.len();
                     {
                         let mut s = state.borrow_mut();
                         s.steps = steps;
                         s.removal = None;
+                        s.acts = release.as_ref().map_or_else(Vec::new, |r| r.steps.clone());
+                        s.released = None;
+                    }
+                    if let Some(r) = &release {
+                        connection.show(w, r);
                     }
                     w.set_field_text(moving, &number.to_string());
                     bump(w);
@@ -1097,6 +1239,14 @@ pub(crate) fn controls(w: &mut World, column: NodeIdx, view: &Rc<Castle>) {
     line(w, "Removal steps", |s, _, _, _| steps_text(&s.steps));
     line(w, "Removal", |s, _, _, turn| removal_status(s, turn));
     line(w, "Saved removals", |_, scene, session, _| saved_text(session, scene));
+    line(w, "Release steps", |s, _, _, _| acts_text(&s.acts));
+    line(w, "Release check", |s, _, _, turn| match &s.released {
+        None => "No release checked: describe the connection, add its steps, then press Check \
+                 release."
+            .to_owned(),
+        Some((said, at)) if *at == turn => said.clone(),
+        Some((said, _)) => format!("{said} · the assembly has changed since: press Check release again"),
+    });
     line(w, "Assembly assumptions", |_, scene, _, _| assumptions_text(scene));
     line(w, "Freedoms", |_, scene, session, _| {
         model::freedoms(session.scene(), scene.placement).unwrap_or_else(|why| why)
@@ -1539,6 +1689,204 @@ fn steps_text(steps: &[removals::Step]) -> String {
                 s.along[2],
                 s.distance_mm
             )
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// A named field for a longer entry: a list.
+fn wide(w: &mut World, row: NodeIdx, name: &str, width: f32) -> NodeIdx {
+    let column = look::column(w, row, 2.);
+    caption(w, column, name);
+    look::input(
+        w,
+        column,
+        LayoutStyle::default().w(Sizing::Fixed(width)),
+        name,
+        "",
+        512,
+    )
+}
+
+/// The connection's fields.
+#[derive(Clone, Copy)]
+struct Connection {
+    insertion: NodeIdx,
+    play: NodeIdx,
+    fasteners: NodeIdx,
+    latches: NodeIdx,
+    keys: NodeIdx,
+    contacts: NodeIdx,
+    tools: NodeIdx,
+}
+
+/// The connection as typed.
+struct TypedConnection {
+    insertion: String,
+    play: String,
+    fasteners: String,
+    latches: String,
+    keys: String,
+    contacts: String,
+    tools: String,
+}
+
+/// Entries separated by `;`, trimmed, empty ones dropped.
+fn entries(text: &str) -> Vec<String> {
+    text.split(';')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+impl Connection {
+    fn typed(&self, w: &World) -> TypedConnection {
+        let t = |f: NodeIdx| look::field_text(w, f);
+        TypedConnection {
+            insertion: t(self.insertion),
+            play: t(self.play),
+            fasteners: t(self.fasteners),
+            latches: t(self.latches),
+            keys: t(self.keys),
+            contacts: t(self.contacts),
+            tools: t(self.tools),
+        }
+    }
+
+    /// Shows a saved connection in its fields.
+    fn show(&self, w: &mut World, r: &removals::Release) {
+        let v = |p: &[Decimal; 3]| format!("{}, {}, {}", p[0], p[1], p[2]);
+        w.set_field_text(self.insertion, &v(&r.insertion));
+        w.set_field_text(self.play, &r.play_mm.to_string());
+        let fasteners: Vec<String> =
+            r.fasteners.iter().map(|f| format!("{} = {} by {}", f.name, f.kind, f.tool)).collect();
+        w.set_field_text(self.fasteners, &fasteners.join("; "));
+        let latches: Vec<String> =
+            r.latches.iter().map(|l| format!("{} = {}", l.name, l.travel_mm)).collect();
+        w.set_field_text(self.latches, &latches.join("; "));
+        w.set_field_text(self.keys, &r.keys.join("; "));
+        w.set_field_text(self.contacts, &r.contacts.join("; "));
+        let tools: Vec<String> =
+            r.tools.iter().map(|t| format!("{} = {}", t.name, v(&t.size_mm))).collect();
+        w.set_field_text(self.tools, &tools.join("; "));
+    }
+}
+
+impl TypedConnection {
+    /// The connection the fields state, with `steps`; malformed entries refused by name.
+    fn release(&self, steps: Vec<removals::Act>) -> Result<removals::Release, String> {
+        let mut fasteners = Vec::new();
+        for e in entries(&self.fasteners) {
+            let refuse = || format!("Fasteners: {e:?} is no fastener: write name = what by tool");
+            let (name, rest) = e.split_once('=').ok_or_else(refuse)?;
+            let (kind, tool) = rest.rsplit_once(" by ").ok_or_else(refuse)?;
+            fasteners.push(removals::Fastener {
+                name: name.trim().to_owned(),
+                kind: kind.trim().to_owned(),
+                tool: tool.trim().to_owned(),
+            });
+        }
+        let mut latches = Vec::new();
+        for e in entries(&self.latches) {
+            let (name, travel) = e
+                .split_once('=')
+                .ok_or_else(|| format!("Latches: {e:?} is no latch: write name = travel mm"))?;
+            latches.push(removals::Latch {
+                name: name.trim().to_owned(),
+                travel_mm: decimal("Latch travel", travel)?,
+            });
+        }
+        let mut tools = Vec::new();
+        for e in entries(&self.tools) {
+            let (name, size) = e
+                .split_once('=')
+                .ok_or_else(|| format!("Connection tools: {e:?} is no tool: write name = x, y, z mm"))?;
+            tools.push(removals::Tool {
+                name: name.trim().to_owned(),
+                size_mm: triple("Tool size", size)?,
+            });
+        }
+        Ok(removals::Release {
+            insertion: triple("Insertion along", &self.insertion)?,
+            play_mm: decimal("Allowable play", &self.play)?,
+            fasteners,
+            latches,
+            keys: entries(&self.keys),
+            contacts: entries(&self.contacts),
+            tools,
+            steps,
+        })
+    }
+}
+
+/// One release step as typed: act, target, at, along, distance and finger size. `plug` finds the
+/// slot of a plug's occurrence number.
+fn typed_act(
+    typed: &[String; 6],
+    plug: &dyn Fn(usize) -> Result<Vec<SlotId>, String>,
+) -> Result<removals::Act, String> {
+    let [act, target, at, along, distance, size] = typed;
+    let target = target.trim();
+    let named = || -> Result<String, String> {
+        if target.is_empty() {
+            return Err(format!("a {act} step names its Release target"));
+        }
+        Ok(target.to_owned())
+    };
+    Ok(match act.trim() {
+        "tool" => removals::Act::Tool {
+            fastener: named()?,
+            at: triple("Release at", at)?,
+            along: triple("Release along", along)?,
+            distance_mm: decimal("Release distance", distance)?,
+        },
+        "fingers" => removals::Act::Fingers {
+            latch: (!target.is_empty()).then(|| target.to_owned()),
+            at: triple("Release at", at)?,
+            along: triple("Release along", along)?,
+            distance_mm: decimal("Release distance", distance)?,
+            size_mm: triple("Finger size", size)?,
+        },
+        "plug" => removals::Act::Plug {
+            plug: plug(number("Release target", &named()?)?)?,
+            along: triple("Release along", along)?,
+            distance_mm: decimal("Release distance", distance)?,
+        },
+        "part" => removals::Act::Part,
+        other => {
+            return Err(format!(
+                "{other:?} is no release act: tool, fingers, plug or part"
+            ));
+        }
+    })
+}
+
+fn acts_text(acts: &[removals::Act]) -> String {
+    if acts.is_empty() {
+        return "No release step added.".to_owned();
+    }
+    let v = |p: &[Decimal; 3]| format!("({}, {}, {})", p[0], p[1], p[2]);
+    acts.iter()
+        .enumerate()
+        .map(|(k, a)| {
+            let what = match a {
+                removals::Act::Tool { fastener, at, along, distance_mm } => {
+                    format!("tool undoes {fastener} at {} along {} over {distance_mm} mm", v(at), v(along))
+                }
+                removals::Act::Fingers { latch, at, along, distance_mm, size_mm } => format!(
+                    "fingers {} reach {} along {} over {distance_mm} mm{}",
+                    v(size_mm),
+                    v(at),
+                    v(along),
+                    latch.as_ref().map_or(String::new(), |l| format!(", pressing {l}"))
+                ),
+                removals::Act::Plug { along, distance_mm, .. } => {
+                    format!("plug pulled along {} {distance_mm} mm", v(along))
+                }
+                removals::Act::Part => "the part leaves".to_owned(),
+            };
+            format!("step {}: {what}", k + 1)
         })
         .collect::<Vec<_>>()
         .join(" · ")

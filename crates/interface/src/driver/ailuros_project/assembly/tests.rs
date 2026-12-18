@@ -943,3 +943,152 @@ fn the_step_placements_are_the_definitions() {
     assert_eq!(text.matches("NEXT_ASSEMBLY_USAGE_OCCURRENCE(").count(), 5);
     assert_eq!(text.matches("=PRODUCT(").count(), 5);
 }
+
+// ---- 05 "Build the assembly", second checkbox: the connection and the ordered release. ----
+//
+// Millimetres, each part centred on its own origin with its base on z = 0:
+//   - base 80 × 40 × 8 at the origin: z 0 to 8;
+//   - pod 20 × 10 × 5 at (0, 0, 8): x −10 to 10, y −5 to 5, z 8 to 13 — the leaving part,
+//     inserted along −z;
+//   - plug 4 × 4 × 4 at (12, 0, 8): x 10 to 14, z 8 to 12, against the pod's right face;
+//   - bridge 30 × 10 × 4 at (5, 0, 40): x −10 to 20, y −5 to 5, z 40 to 44 (a blocked screw).
+// Step 1: the t10 driver, 6 × 6 × 80, its tip reaching screw-1 at (−5, 0, 13) along −z over
+// 50 mm: it ends at z 13 to 93 and starts at z 63 to 143, x −8 to −2. Past the base alone its
+// least clearance is the 13 − 8 = 5 mm to the base's top; under the bridge its tip meets the
+// bridge's top, z 44, after 63 − 44 = 19 mm. Step 2: fingers 20 × 15 × 4 reaching the latch at
+// (−10, 0, 10.5) along +x over 30 mm, then 2 mm of latch travel: z 8.5 to 12.5, 0.5 mm over the
+// base all the way. Step 3: the plug pulled 15 mm along +x, resting on the base and leaving the
+// pod: least clearance 0. Step 4: the pod lifted 60 mm, back along its insertion, resting on the
+// base: least clearance 0; under the bridge its top, z 13, meets it at z 40 after 27 mm.
+
+fn release_designs() -> BTreeMap<String, Design> {
+    [
+        ("mechanical/base.json", [80.0, 40.0, 8.0]),
+        ("mechanical/pod.json", [20.0, 10.0, 5.0]),
+        ("mechanical/plug.json", [4.0, 4.0, 4.0]),
+        ("mechanical/bridge.json", [30.0, 10.0, 4.0]),
+    ]
+    .into_iter()
+    .map(|(key, size)| {
+        (
+            key.to_owned(),
+            Design {
+                key: key.to_owned(),
+                blocks: vec![block(size)],
+                holes: Vec::new(),
+                assumed: Vec::new(),
+            },
+        )
+    })
+    .collect()
+}
+
+fn released() -> lince_ailuros_project::removals::Release {
+    use lince_ailuros_project::removals::{Act, Fastener, Latch, Release, Tool};
+    let p = |x: &str, y: &str, z: &str| [d(x), d(y), d(z)];
+    Release {
+        insertion: p("0", "0", "-1"),
+        play_mm: d("0.2"),
+        fasteners: vec![Fastener {
+            name: "screw-1".into(),
+            kind: "M3 × 8 socket cap screw".into(),
+            tool: "t10".into(),
+        }],
+        latches: vec![Latch {
+            name: "tab".into(),
+            travel_mm: d("2"),
+        }],
+        keys: vec!["offset tab, one way in".into()],
+        contacts: vec!["pod foot on base top".into()],
+        tools: vec![Tool {
+            name: "t10".into(),
+            size_mm: p("6", "6", "80"),
+        }],
+        steps: vec![
+            Act::Tool {
+                fastener: "screw-1".into(),
+                at: p("-5", "0", "13"),
+                along: p("0", "0", "-1"),
+                distance_mm: d("50"),
+            },
+            Act::Fingers {
+                latch: Some("tab".into()),
+                at: p("-10", "0", "10.5"),
+                along: p("1", "0", "0"),
+                distance_mm: d("30"),
+                size_mm: p("20", "15", "4"),
+            },
+            Act::Plug {
+                plug: Vec::new(),
+                along: p("1", "0", "0"),
+                distance_mm: d("15"),
+            },
+            Act::Part,
+        ],
+    }
+}
+
+/// The release's tool, fingers, plug and leaving part are each carried along their own path past
+/// what still stands: clear with the bridge away, blocked at the screw under it.
+#[test]
+fn release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step() {
+    use lince_ailuros_project::removals::Act;
+    let mut doc = Document::new();
+    add(&mut doc, "mechanical/base.json", ["0", "0", "0"], "0");
+    add(&mut doc, "mechanical/pod.json", ["0", "0", "8"], "0");
+    let plug = add(&mut doc, "mechanical/plug.json", ["12", "0", "8"], "0");
+    let mut release = released();
+    release.steps[2] = Act::Plug {
+        plug: vec![plug],
+        along: [d("1"), d("0"), d("0")],
+        distance_mm: d("15"),
+    };
+    let number_of = |p: &[SlotId]| (p == [plug]).then_some(3);
+    let all = |doc: &Document| {
+        let at = placement(doc);
+        let poses = model::poses(doc, at, &Travel::new()).expect("placed");
+        model::world_boxes(&model::members(doc, at), &poses, &release_designs())
+    };
+    let up = [([0.0, 0.0, 1.0], 60.0)];
+
+    let clear = model::release(&all(&doc), 2, &up, &release, &number_of).expect("checked");
+    assert_eq!(clear.len(), 4);
+    let least: Vec<f64> = clear
+        .iter()
+        .map(|s| s.found.as_ref().expect("something stands").minimum_mm)
+        .collect();
+    for (got, want) in least.iter().zip([5.0, 0.5, 0.0, 0.0]) {
+        assert!(near(*got, want, 1e-3), "{least:?}");
+    }
+    assert_eq!(
+        model::release_text(&clear, 0.2),
+        "releasable in 4 step(s), play 0.2 mm · step 1 t10 undoing screw-1: clear, least \
+         clearance 5 mm · step 2 fingers pressing tab 2 mm: clear, least clearance 0.5 mm · step 3 \
+         plug, occurrence 3: clear, least clearance 0 mm · step 4 the part, occurrence 2: clear, \
+         least clearance 0 mm"
+    );
+
+    // The bridge over the screw: the driver meets it after 19 mm, the pod after 27 mm.
+    add(&mut doc, "mechanical/bridge.json", ["5", "0", "40"], "0");
+    let blocked = model::release(&all(&doc), 2, &up, &release, &number_of).expect("checked");
+    let tool = blocked[0].found.as_ref().and_then(|r| r.first.clone()).expect("the driver hits");
+    assert!(near(tool.travel_mm, 19.0, 1e-3), "{tool:?}");
+    assert_eq!((tool.against, tool.against_design.as_str()), (4, "mechanical/bridge.json"));
+    assert!(near(tool.witness_mm[0][2], 44.0, 1e-3) && near(tool.witness_mm[1][2], 44.0, 1e-3));
+    let pod = blocked[3].found.as_ref().and_then(|r| r.first.clone()).expect("the pod hits");
+    assert!(near(pod.travel_mm, 27.0, 1e-3), "{pod:?}");
+    assert!(model::release_text(&blocked, 0.2).starts_with("blocked at step 1 · step 1 t10 undoing screw-1: first collision after 19 mm"));
+
+    // Leaving sideways instead of back along its insertion is a finding of its own.
+    let sideways = model::release(&all(&doc), 2, &[([1.0, 0.0, 0.0], 5.0)], &release, &number_of)
+        .expect("checked");
+    assert_eq!(
+        sideways[3].finding.as_deref(),
+        Some("it leaves along (1, 0, 0), not back along its insertion (0, 0, 1)")
+    );
+    // An order that leaves the screw holding is refused before any path is swept.
+    let mut early = release.clone();
+    early.steps.remove(0);
+    let refused = model::release(&all(&doc), 2, &up, &early, &number_of).unwrap_err();
+    assert!(refused.contains("screw-1"), "{refused}");
+}

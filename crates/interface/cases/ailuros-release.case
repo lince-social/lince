@@ -1,0 +1,312 @@
+# Ailuros 05 · the connection and its ordered release (`05-assembly.lingua`: "Describe the
+# fasteners, latch travel, keys, contact surfaces and tools at each connection. Record insertion
+# direction, allowable play and the ordered steps to release a part. Check the path of the tool,
+# fingers, plug and leaving part at each step."), through the installed controls alone.
+# `assembly/tests.rs` (release_checks_the_tool_fingers_plug_and_leaving_part_at_each_step) checks
+# the same numbers in code, and `crates/ailuros-project/tests/mates.rs` the saved format.
+#
+# Millimetres, each part centred on its own origin with its base on z = 0:
+#   - base 80 × 40 × 8 at the origin: z 0 to 8;
+#   - pod 20 × 10 × 5 at (0, 0, 8): z 8 to 13, the leaving part, inserted along −z;
+#   - plug 4 × 4 × 4 at (12, 0, 8): x 10 to 14, against the pod's right face;
+#   - bridge 30 × 10 × 4 at (5, 0, 40): x −10 to 20, z 40 to 44, over the screw.
+# The t10 driver, 6 × 6 × 80, its tip reaching screw-1 at (−5, 0, 13) along −z over 50 mm, starts
+# at z 63: under the bridge it meets the bridge's top, z 44, after 19 mm; without it, its least
+# clearance is the 13 − 8 = 5 mm to the base's top. Fingers 20 × 15 × 4 reach the latch at
+# (−10, 0, 10.5) along +x over 30 mm and press it 2 mm, 0.5 mm over the base. The plug pulled
+# 15 mm along +x and the pod lifted 60 mm both rest on the base: least clearance 0; under the
+# bridge the pod's top, z 13, meets it at z 40 after 27 mm.
+case ailuros_release
+tags interface ailuros
+timeout 240
+recipient
+data "ailuros-release"
+grant create "ailuros-release/Release.ailuros"
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Release"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Release*"
+wait for group "Assembly" in "Ailuros Project"
+
+# The four parts.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "base"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "base · mechanical/base.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "pod"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "pod · mechanical/pod.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "20 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "5 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 1000 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plug"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plug · mechanical/plug.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "4 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "4 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "4 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 64 within 0.01
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "bridge"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "bridge · mechanical/bridge.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "30 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "4 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 1200 within 0.01
+
+# The occurrences, the bridge last.
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/base.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 0"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 1 (mechanical/base.json)*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/pod.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 8"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 2 (mechanical/pod.json)*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/plug.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "12, 0, 8"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 3 (mechanical/plug.json)*"
+click field "Occurrence design" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/bridge.json"
+click field "Occurrence at" in "Ailuros Project"
+key Ctrl+A
+type "5, 0, 40"
+click field "Occurrence turn" in "Ailuros Project"
+key Ctrl+A
+type "0"
+click button "Add occurrence" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Added occurrence 4 (mechanical/bridge.json)*"
+
+# The connection: the pod went in along −z with 0.2 mm of play.
+click field "Insertion along" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, -1"
+click field "Allowable play" in "Ailuros Project"
+key Ctrl+A
+type "0.2"
+click field "Fasteners" in "Ailuros Project"
+key Ctrl+A
+type "screw-1 = M3 x 8 socket cap screw by t10"
+click field "Latches" in "Ailuros Project"
+key Ctrl+A
+type "tab = 2"
+click field "Keys" in "Ailuros Project"
+key Ctrl+A
+type "offset tab, one way in"
+click field "Contact surfaces" in "Ailuros Project"
+key Ctrl+A
+type "pod foot on base top"
+click field "Connection tools" in "Ailuros Project"
+key Ctrl+A
+type "t10 = 6, 6, 80"
+click field "Moving occurrence" in "Ailuros Project"
+key Ctrl+A
+type "2"
+click field "Removal along" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, 1"
+click field "Removal distance" in "Ailuros Project"
+key Ctrl+A
+type "60"
+
+# An order that takes the pod out while the screw still holds it is refused.
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "fingers"
+click field "Release target" in "Ailuros Project"
+key Ctrl+A
+type "tab"
+click field "Release at" in "Ailuros Project"
+key Ctrl+A
+type "-10, 0, 10.5"
+click field "Release along" in "Ailuros Project"
+key Ctrl+A
+type "1, 0, 0"
+click field "Release distance" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click field "Finger size" in "Ailuros Project"
+key Ctrl+A
+type "20, 15, 4"
+click button "Add release step" in "Ailuros Project"
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "part"
+click button "Add release step" in "Ailuros Project"
+wait for label "Release steps" in "Ailuros Project" value "step 1: fingers (20, 15, 4) reach (-10, 0, 10.5) along (1, 0, 0) over 30 mm, pressing tab · step 2: the part leaves"
+click button "Check release" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "Refused: the part cannot leave while screw-1 (M3 x 8 socket cap screw) still holds it: undo it with t10 first"
+click button "Clear release" in "Ailuros Project"
+wait for label "Release steps" in "Ailuros Project" value "No release step added."
+
+# The order: the screw, the latch, the plug, then the pod.
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "tool"
+click field "Release target" in "Ailuros Project"
+key Ctrl+A
+type "screw-1"
+click field "Release at" in "Ailuros Project"
+key Ctrl+A
+type "-5, 0, 13"
+click field "Release along" in "Ailuros Project"
+key Ctrl+A
+type "0, 0, -1"
+click field "Release distance" in "Ailuros Project"
+key Ctrl+A
+type "50"
+click button "Add release step" in "Ailuros Project"
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "fingers"
+click field "Release target" in "Ailuros Project"
+key Ctrl+A
+type "tab"
+click field "Release at" in "Ailuros Project"
+key Ctrl+A
+type "-10, 0, 10.5"
+click field "Release along" in "Ailuros Project"
+key Ctrl+A
+type "1, 0, 0"
+click field "Release distance" in "Ailuros Project"
+key Ctrl+A
+type "30"
+click button "Add release step" in "Ailuros Project"
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "plug"
+click field "Release target" in "Ailuros Project"
+key Ctrl+A
+type "3"
+click field "Release along" in "Ailuros Project"
+key Ctrl+A
+type "1, 0, 0"
+click field "Release distance" in "Ailuros Project"
+key Ctrl+A
+type "15"
+click button "Add release step" in "Ailuros Project"
+click field "Release act" in "Ailuros Project"
+key Ctrl+A
+type "part"
+click button "Add release step" in "Ailuros Project"
+wait for label "Release steps" in "Ailuros Project" value "step 1: tool undoes screw-1 at (-5, 0, 13) along (0, 0, -1) over 50 mm · step 2: fingers * pressing tab · step 3: plug pulled along (1, 0, 0) 15 mm · step 4: the part leaves"
+
+# Under the bridge the driver cannot reach the screw, nor can the pod leave.
+click button "Check release" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "blocked at step 1 · step 1 t10 undoing screw-1: first collision after 19 mm (± * mm) against occurrence 4 (mechanical/bridge.json) *, witnesses (*, *, 44) and (*, *, 44) mm · step 2 fingers pressing tab 2 mm: clear, least clearance 0.5 mm · step 3 plug, occurrence 3: clear, least clearance 0 mm · step 4 the part, occurrence 2: first collision after 27 mm*"
+
+# Undo takes the bridge away: every step clears.
+click button "Undo" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "*the assembly has changed since: press Check release again"
+click button "Check release" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "releasable in 4 step(s), play 0.2 mm · step 1 t10 undoing screw-1: clear, least clearance 5 mm · step 2 fingers pressing tab 2 mm: clear, least clearance 0.5 mm · step 3 plug, occurrence 3: clear, least clearance 0 mm · step 4 the part, occurrence 2: clear, least clearance 0 mm"
+
+# Saved with the removal, and brought back whole. The reopen is the next case's.
+click field "Removal name" in "Ailuros Project"
+key Ctrl+A
+type "pod out"
+click button "Save removal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Saved removal pod out: occurrence 2, 1 step(s), in assembly/removals.json as one guarded edit."
+click button "Clear release" in "Ailuros Project"
+click field "Fasteners" in "Ailuros Project"
+key Ctrl+A
+key Backspace
+click button "Load removal" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Loaded removal pod out: occurrence 2, 1 step(s). Press Check removal."
+wait for label "Release steps" in "Ailuros Project" value "step 1: tool undoes screw-1 at (-5, 0, 13)*step 4: the part leaves"
+wait for field "Fasteners" in "Ailuros Project" value "screw-1 = M3 x 8 socket cap screw by t10"
+click button "Check release" in "Ailuros Project"
+wait for label "Release check" in "Ailuros Project" value "releasable in 4 step(s), play 0.2 mm*"
+click button "Save revision" in "Ailuros Project"
+wait for field "Name" in "File picker"
+click field "Location" in "File picker"
+type "~/ailuros-release"
+key Enter
+wait for label "Folder shown" in "File picker" value "*ailuros-release"
+click field "Name" in "File picker"
+type "Release.ailuros"
+key Enter
+wait gone group "File picker"
+wait for label "Save receipt" in "Ailuros Project" value "The revision was written and flushed through its grant · project Release · revision * · digest *"
+wait for label "Unpublished changes" in "Ailuros Project" number 0

@@ -745,6 +745,14 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/ailuros-replacement.case"),
     ),
     (
+        "ailuros-release.case",
+        include_str!("../../cases/ailuros-release.case"),
+    ),
+    (
+        "ailuros-release-reopen.case",
+        include_str!("../../cases/ailuros-release-reopen.case"),
+    ),
+    (
         "ailuros-loaded-probe.case",
         include_str!("../../cases/ailuros-loaded-probe.case"),
     ),
@@ -2282,6 +2290,8 @@ mod tests {
             "ailuros_open_example",
             "ailuros_connectors",
             "ailuros_replacement",
+            "ailuros_release",
+            "ailuros_release_reopen",
             "ailuros_loaded_probe",
             "ailuros_loaded_probe_reopen",
             "ailuros_blank_project",
@@ -2433,6 +2443,7 @@ mod tests {
             ("ailuros_component_behavior_reopen", "ailuros_component_behavior"),
             ("ailuros_commodity_reopen", "ailuros_commodity"),
             ("ailuros_material_grade_reopen", "ailuros_material_grade"),
+            ("ailuros_release_reopen", "ailuros_release"),
             ("ailuros_custom", "ailuros_commodity"),
             ("ailuros_parts_library_reopen", "ailuros_parts_library"),
             ("ailuros_draft_recover", "ailuros_draft_crash"),

@@ -205,6 +205,167 @@ pub fn pose_error(
     })
 }
 
+/// The most steps [`fit`] takes.
+pub const FIT_STEPS: usize = 100;
+
+/// A camera-to-base pose fitted to the reference points, and how it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fit {
+    /// The fitted camera-to-base pose.
+    pub camera: Pose,
+    /// How far the fitted pose misses each reference point.
+    pub error: PoseError,
+    /// How far the fit moved the camera from the mounting frame it started from, metres.
+    pub moved_m: f64,
+    /// How far it turned it, degrees.
+    pub turned_deg: f64,
+}
+
+/// The pixel misses of `camera` at `sightings`, two per point (u then v), or `None` when a point
+/// lies behind the camera.
+fn residuals(camera: &Pose, lens: &Intrinsics, sightings: &[Sighting]) -> Option<Vec<f64>> {
+    let mut out = Vec::with_capacity(sightings.len() * 2);
+    for s in sightings {
+        let predicted = lens.scaled_to(s.size).project(in_camera(camera, s.base))?;
+        out.push(predicted[0] - s.pixel[0]);
+        out.push(predicted[1] - s.pixel[1]);
+    }
+    Some(out)
+}
+
+/// `camera` turned by the small rotation vector `step[0..3]` (radians, about the base axes) and
+/// moved by `step[3..6]` (metres).
+fn stepped(camera: &Pose, step: &[f64; 6]) -> Pose {
+    let r = [step[0], step[1], step[2]];
+    let angle = norm(r);
+    let rotation = if angle > 0.0 {
+        let turn = super::model::about(r.map(|v| v / angle), angle.to_degrees());
+        super::model::normalized(super::model::multiply(turn, camera.rotation))
+    } else {
+        camera.rotation
+    };
+    Pose {
+        at: [
+            camera.at[0] + step[3],
+            camera.at[1] + step[4],
+            camera.at[2] + step[5],
+        ],
+        rotation,
+    }
+}
+
+/// Solves the 6 × 6 system `a x = b` by elimination with partial pivoting; `None` when it is
+/// singular.
+fn solve6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
+    for col in 0..6 {
+        let pivot = (col..6).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[pivot][col].abs() < 1e-300 || !a[pivot][col].is_finite() {
+            return None;
+        }
+        a.swap(col, pivot);
+        b.swap(col, pivot);
+        for row in col + 1..6 {
+            let k = a[row][col] / a[col][col];
+            for c in col..6 {
+                a[row][c] -= k * a[col][c];
+            }
+            b[row] -= k * b[col];
+        }
+    }
+    let mut x = [0.0; 6];
+    for row in (0..6).rev() {
+        let rest: f64 = (row + 1..6).map(|c| a[row][c] * x[c]).sum();
+        x[row] = (b[row] - rest) / a[row][row];
+    }
+    x.iter().all(|v| v.is_finite()).then_some(x)
+}
+
+/// Fits the camera-to-base pose to `sightings`, starting from the mounting frame `start`, by
+/// damped least squares (Levenberg–Marquardt) on the pixel misses. The same refusals as
+/// [`pose_error`] apply, and a fit that would carry a point behind the camera is not taken.
+pub fn fit(start: &Pose, lens: &Intrinsics, sightings: &[Sighting]) -> Result<Fit, String> {
+    pose_error(start, lens, sightings)?;
+    let cost = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>();
+    let mut pose = *start;
+    let mut r0 = residuals(&pose, lens, sightings)
+        .ok_or("A reference point lies behind the camera in its mounting frame")?;
+    let mut damping = 1e-3;
+    const H: f64 = 1e-7;
+    for _ in 0..FIT_STEPS {
+        let mut jacobian = vec![[0.0f64; 6]; r0.len()];
+        for k in 0..6 {
+            let mut step = [0.0; 6];
+            step[k] = H;
+            let Some(rk) = residuals(&stepped(&pose, &step), lens, sightings) else {
+                return Err("The fit reached a pose that leaves a reference point behind it".into());
+            };
+            for (row, (a, b)) in jacobian.iter_mut().zip(rk.iter().zip(&r0)) {
+                row[k] = (a - b) / H;
+            }
+        }
+        let mut normal = [[0.0f64; 6]; 6];
+        let mut gradient = [0.0f64; 6];
+        for (row, r) in jacobian.iter().zip(&r0) {
+            for i in 0..6 {
+                gradient[i] -= row[i] * r;
+                for j in 0..6 {
+                    normal[i][j] += row[i] * row[j];
+                }
+            }
+        }
+        let mut taken = false;
+        while damping < 1e12 {
+            let mut damped = normal;
+            for (i, line) in damped.iter_mut().enumerate() {
+                line[i] += damping * (normal[i][i] + 1e-12);
+            }
+            let Some(step) = solve6(damped, gradient) else {
+                damping *= 10.0;
+                continue;
+            };
+            let candidate = stepped(&pose, &step);
+            if let Some(r) = residuals(&candidate, lens, sightings)
+                && cost(&r) < cost(&r0)
+            {
+                pose = candidate;
+                r0 = r;
+                damping = (damping / 10.0).max(1e-12);
+                taken = !(norm([step[0], step[1], step[2]]) < 1e-12
+                    && norm([step[3], step[4], step[5]]) < 1e-12);
+                break;
+            }
+            damping *= 10.0;
+        }
+        if !taken {
+            break;
+        }
+    }
+    let error = pose_error(&pose, lens, sightings)?;
+    let dot: f64 = (0..4).map(|i| pose.rotation[i] * start.rotation[i]).sum();
+    Ok(Fit {
+        camera: pose,
+        error,
+        moved_m: norm(minus(pose.at, start.at)),
+        turned_deg: (2.0 * dot.abs().min(1.0).acos()).to_degrees(),
+    })
+}
+
+/// The pose of `camera` in the frame `frame` places: what, composed after `frame`, gives
+/// `camera`. A fitted camera-to-base pose read in the placement's frame is the installation's
+/// pose calibration.
+pub fn relative(frame: &Pose, camera: &Pose) -> Pose {
+    let back = [
+        -frame.rotation[0],
+        -frame.rotation[1],
+        -frame.rotation[2],
+        frame.rotation[3],
+    ];
+    Pose {
+        at: unrotate(frame.rotation, minus(camera.at, frame.at)),
+        rotation: super::model::normalized(super::model::multiply(back, camera.rotation)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,5 +462,33 @@ mod tests {
         blind.focal[1] = 0.0;
         let refused = pose_error(&overhead(), &blind, &[a, b, a]).unwrap_err();
         assert!(refused.contains("positive focal length"), "{refused}");
+    }
+
+    /// By hand: the true camera stands 10 mm along +X of the mounting frame, still 1 m above the
+    /// base looking down. Each point then shows 800 × 0.01 = 8 px left of where the mounting
+    /// frame puts it: (0, 0, 0) at u = 312, (0.1, 0, 0) at 392, (0, 0.1, 0) at (312, 160) and
+    /// (0.1, 0.1, 0) at (392, 160). The fit finds the 10 mm, misses nothing, and the
+    /// installation's calibration read in the mounting frame is that 10 mm move.
+    #[test]
+    fn the_fit_finds_a_ten_millimetre_shift_from_four_marked_points() {
+        let marks = [
+            seen([0.0, 0.0, 0.0], [312.0, 240.0]),
+            seen([0.1, 0.0, 0.0], [392.0, 240.0]),
+            seen([0.0, 0.1, 0.0], [312.0, 160.0]),
+            seen([0.1, 0.1, 0.0], [392.0, 160.0]),
+        ];
+        let before = pose_error(&overhead(), &lens(), &marks).expect("four points");
+        assert!((before.worst_px - 8.0).abs() < 1e-9);
+        let fitted = fit(&overhead(), &lens(), &marks).expect("a fit");
+        assert!(fitted.error.worst_px < 1e-6, "{fitted:?}");
+        let [x, y, z] = fitted.camera.at;
+        assert!((x - 0.010).abs() < 1e-7 && y.abs() < 1e-7 && (z - 1.0).abs() < 1e-7, "{fitted:?}");
+        assert!((fitted.moved_m - 0.010).abs() < 1e-7 && fitted.turned_deg < 1e-4);
+        // Read in the mounting frame (camera +X is base +X), the calibration is 10 mm along +X.
+        let calibration = relative(&overhead(), &fitted.camera);
+        assert!((calibration.at[0] - 0.010).abs() < 1e-7, "{calibration:?}");
+        assert!(calibration.at[1].abs() < 1e-7 && calibration.at[2].abs() < 1e-7);
+        let back = overhead().compose(&calibration);
+        assert!(norm(minus(back.at, fitted.camera.at)) < 1e-12);
     }
 }

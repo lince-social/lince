@@ -33,6 +33,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::runs::RunState;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
+use lince_hand_input::HandTracker;
 use lince_media_components::{Request, request};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -258,6 +259,7 @@ pub(super) fn usb(
     held: Numbered,
     binding: Binding,
     interface: Interface,
+    hands: Option<super::hand::Input>,
 ) -> Result<mpsc::Sender<()>, String> {
     let Some(name) = binding.camera.clone() else {
         return Err(format!(
@@ -330,6 +332,7 @@ pub(super) fn usb(
                         key,
                         held: held.slot,
                         first: held.first,
+                        hands,
                     };
                     frames(&camera, rx, &into, &binding, &interface);
                 });
@@ -348,6 +351,62 @@ struct Sink {
     key: ImageKey,
     held: Slot,
     first: u64,
+    /// Where hands seen in the camera's frames go, through the view's input gate (Ailuros 16).
+    hands: Option<super::hand::Input>,
+}
+
+/// Where the hand model is kept, as the Hand Camera loads it.
+fn hand_model() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache-lince-hand")
+}
+
+/// Hands read from a camera's frames for the view's input gate, only while a registration is in
+/// place: the tap and the model are opened on the first registered turn and let go after.
+#[derive(Default)]
+struct HandReader {
+    tap: Option<lince_av::camera::Frames>,
+    tracker: Option<HandTracker>,
+    unavailable: Option<String>,
+}
+
+impl HandReader {
+    /// One turn: offers the hands in the newest small frame to `input`'s gate.
+    fn turn(&mut self, camera: &Camera, input: &super::hand::Input) {
+        if !input.registered() {
+            self.tap = None;
+            return;
+        }
+        if self.tap.is_none() {
+            match camera.frames([320, 240], None) {
+                Ok(tap) => self.tap = Some(tap),
+                Err(e) => {
+                    self.unavailable = Some(format!("the camera gave no frames for hands: {e}"));
+                    return;
+                }
+            }
+        }
+        if self.tracker.is_none() && self.unavailable.is_none() {
+            match HandTracker::load(&hand_model()) {
+                Ok(tracker) => self.tracker = Some(tracker),
+                Err(e) => self.unavailable = Some(format!("the hand model is unavailable: {e}")),
+            }
+        }
+        let (Some(tap), Some(tracker)) = (&self.tap, &self.tracker) else {
+            return;
+        };
+        let Some(mut frame) = tap.take() else {
+            return;
+        };
+        let observed = frame.at;
+        let pixels = std::mem::take(&mut frame.rgb);
+        if let Some(rgb) = image::RgbImage::from_raw(frame.size[0], frame.size[1], pixels) {
+            // A frame the model cannot read shows no usable hand: the gate cancels on it.
+            let hands = tracker.observe_hands(&rgb).unwrap_or_default();
+            frame.rgb = rgb.into_raw();
+            input.offer(lince_wire::time::now_ns(), observed, &hands);
+        }
+        tap.give_back(frame);
+    }
 }
 
 /// Takes the camera's newest frame each turn, paints it in the viewer, posts it beside it and
@@ -369,9 +428,13 @@ fn frames(
         Ok(whole) => whole,
         Err(e) => return post.say(format!("The camera could not be opened: {e}"), None),
     };
+    let mut reader = HandReader::default();
     let ended = loop {
         if stopped(&mut rx) {
             break "Capture stopped".to_owned();
+        }
+        if let Some(input) = &into.hands {
+            reader.turn(camera, input);
         }
         let state = camera.state();
         if let CameraState::Failed(why) = &state {
@@ -425,10 +488,15 @@ fn frames(
             post.picture(key, shown, rgba);
             post.say(
                 format!(
-                    "Watching {} · frame {} · {}",
+                    "Watching {} · frame {} · {}{}",
                     binding.unit,
                     into.first.saturating_add(index),
-                    seen.freshness()
+                    seen.freshness(),
+                    reader
+                        .unavailable
+                        .as_deref()
+                        .map(|why| format!(" · hand input unavailable: {why}"))
+                        .unwrap_or_default()
                 ),
                 Some(seen),
             );

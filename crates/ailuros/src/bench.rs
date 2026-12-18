@@ -351,6 +351,23 @@ pub struct Sample<'a> {
     pub age_ns: u64,
     /// Whether a consumer of the placement's interface would have taken it, in words.
     pub verdict: &'a str,
+    /// The calibration revision the unit was observed under (Ailuros 16): its installation and
+    /// the pose calibration recorded for it then, as [`crate::sensing::revision`] names them.
+    pub calibration: Option<&'a str>,
+}
+
+/// The window, on the receiver's monotonic clock, in which an observation captured as `timing`
+/// says is admissible to a consumer taking observations at most `max_age_ms` old: from the
+/// earliest the capture can have happened, for the whole bound on either side and the limit
+/// after it (`lince_av::feed::observation::Validity::for_capture`). A sample with no receiver
+/// timing has no bound, so it states no window at all.
+pub fn validity(timing: &Timing, max_age_ms: u64) -> [u64; 2] {
+    let from = timing.monotonic_ns.saturating_sub(timing.error_ns);
+    let span = timing
+        .error_ns
+        .saturating_mul(2)
+        .saturating_add(max_age_ms.saturating_mul(1_000_000));
+    [from, from.saturating_add(span)]
 }
 
 /// The timing record kept beside a sample.
@@ -380,6 +397,10 @@ struct Record<'a> {
     max_age_ms: u64,
     verdict: &'a str,
     retention: Retention,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calibration: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    validity_ns: Option<[u64; 2]>,
 }
 
 /// The schema of a sample's timing record this build writes.
@@ -418,6 +439,14 @@ pub struct KeptSample {
     pub max_age_ms: u64,
     pub verdict: String,
     pub retention: Retention,
+    /// The calibration revision the unit was observed under; absent from records kept before
+    /// Ailuros 16 named one.
+    #[serde(default)]
+    pub calibration: Option<String>,
+    /// The window on the receiver's monotonic clock in which it was admissible ([`validity`]);
+    /// absent when the receiver placed no capture time.
+    #[serde(default)]
+    pub validity_ns: Option<[u64; 2]>,
 }
 
 impl KeptSample {
@@ -1054,6 +1083,8 @@ impl Bindings {
             max_age_ms: interface.max_age_ms,
             verdict: sample.verdict,
             retention: binding.retention,
+            calibration: sample.calibration,
+            validity_ns: sample.timing.map(|t| validity(&t, interface.max_age_ms)),
         };
         let mut json = serde_json::to_vec_pretty(&record)
             .map_err(|e| format!("The sample's timing record could not be written: {e}"))?;
@@ -1272,6 +1303,7 @@ mod tests {
             timing: Some(timing),
             age_ns: 40_000_000,
             verdict: "admitted",
+            calibration: Some("U installed from 1 · no pose calibration"),
         };
         assert!(bindings.evidence("p1", &sample).unwrap_err().contains("retains nothing"));
         bindings.retain("p1", Retention::Consented).unwrap();
@@ -1289,6 +1321,16 @@ mod tests {
         let back = KeptSample::read(&json).unwrap();
         assert_eq!((back.sequence, back.session, back.unit.as_str()), (7, 1, "A"));
         assert_eq!(back.receiver, Some(timing));
+        // Ailuros 16: the sample names its calibration revision and its validity bounds, by
+        // hand: from 1 900 000 000 250 000 000 − 500 000 ns, for 2 × 0.5 ms + 100 ms.
+        assert_eq!(
+            back.calibration.as_deref(),
+            Some("U installed from 1 · no pose calibration")
+        );
+        assert_eq!(
+            back.validity_ns,
+            Some([1_900_000_000_249_500_000, 1_900_000_000_350_500_000])
+        );
         assert_eq!(KeptSample::folder("p1", 1), "evidence/bench/p1/session-1");
         assert_eq!(kept["schema"], SAMPLE_SCHEMA);
         assert_eq!(kept["unit"], "A");
@@ -1442,6 +1484,7 @@ mod tests {
             timing: None,
             age_ns: 1_500_000_000,
             verdict: "fresh",
+            calibration: None,
         };
         let [(value, bytes), (record, json)] = bindings.evidence("head", &reading).unwrap();
         assert_eq!(value, "evidence/bench/head/session-1/sequence-41.txt");
@@ -1465,6 +1508,7 @@ mod tests {
             timing: None,
             age_ns: 40_000_000,
             verdict: "fresh",
+            calibration: None,
         };
         assert!(bindings.evidence("cam", &frame).unwrap_err().contains("retains nothing"));
         bindings.retain("cam", Retention::Consented).unwrap();

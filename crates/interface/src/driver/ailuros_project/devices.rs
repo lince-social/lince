@@ -100,6 +100,7 @@ use crate::driver::camera_feeds::live;
 
 mod calibrate;
 mod from_karma;
+mod hand;
 mod heads;
 mod observed;
 mod offline;
@@ -157,6 +158,10 @@ struct Live {
     stop: mpsc::Sender<()>,
     /// The newest observation a scalar head's or a USB camera's session holds for `Keep sample`.
     held: heads::Slot,
+    /// The calibration revision the unit is observed under in this session (Ailuros 16).
+    /// Selecting a new transform ends the session, so every observation it takes is of this
+    /// revision.
+    calibration: String,
 }
 
 impl Live {
@@ -605,6 +610,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             // receiver, a scalar head through its accepted readings, a USB camera through the
             // media adapter's camera.
             let held = heads::Slot::default();
+            let calibration = calibrate::revision_of(shared.session.borrow().scene(), &object);
             let started = match (binding.host(), binding.kind) {
                 (Host::Controller, Kind::Camera) => {
                     let target = live::Target {
@@ -614,6 +620,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                             binding: binding.clone(),
                             content_type: interface.content_type.clone(),
                             limit_ns: interface.max_age_ms.saturating_mul(1_000_000),
+                            calibration: calibration.clone(),
                         },
                     };
                     live::start(w, &shown, target)
@@ -630,6 +637,10 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     // Frames are numbered on past the session's kept samples.
                     let first = newest_kept(&shared.session.borrow(), &id, binding.session)
                         .map_or(0, |(_, kept, _)| kept.sequence.saturating_add(1));
+                    // Hands in its frames reach Workspace input only through this view's gate,
+                    // which a new session leaves without a grant (16).
+                    hand::revoke(w, v.item);
+                    let hands = hand::Input::of(w, v.item);
                     heads::usb(
                         w,
                         v.item,
@@ -641,6 +652,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         },
                         binding.clone(),
                         interface.clone(),
+                        hands,
                     )
                 }
             };
@@ -654,6 +666,7 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                         session: binding.session,
                         stop,
                         held,
+                        calibration,
                     });
                     shared.changed(w);
                     v.say(
@@ -686,6 +699,8 @@ pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     {
         let v = view.clone();
         look::button(w, row, "Stop live view", move |w| {
+            // Capture ends, and with it any grant of hand input over its frames.
+            hand::revoke(w, v.item);
             let bench = bench(w);
             let mut stopped = 0usize;
             bench.live.borrow_mut().retain(|l| {
@@ -914,6 +929,13 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
             describe(&object)
         );
     }
+    // The calibration revision the running session observes the unit under.
+    let calibration = bench
+        .live
+        .borrow()
+        .iter()
+        .find(|l| l.item == view.item && l.running())
+        .map(|l| l.calibration.clone());
     if (binding.host(), binding.kind) != (Host::Controller, Kind::Camera) {
         let held = bench
             .live
@@ -924,7 +946,12 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
         let Some(held) = held else {
             return "No observation has arrived yet, so nothing was kept.".into();
         };
-        let kept = keep_held(&mut shared.session.borrow_mut(), &id, &held);
+        let kept = keep_held(
+            &mut shared.session.borrow_mut(),
+            &id,
+            &held,
+            calibration.as_deref(),
+        );
         return match kept {
             Ok((sequence, path)) => {
                 *shared.work.contents.borrow_mut() =
@@ -967,6 +994,12 @@ fn keep(w: &mut World, view: &Castle, shared: &Shared, seen: Option<live::Seen>)
         }),
         age_ns: seen.age_ns,
         verdict: &seen.verdict,
+        // The revision the frame itself was observed under, as the session took it.
+        calibration: seen
+            .observation
+            .as_ref()
+            .map(|o| o.calibration.as_str())
+            .or(calibration.as_deref()),
     };
     let members = match bindings(shared).and_then(|all| all.evidence(&id, &sample)) {
         Ok(members) => members,
@@ -995,6 +1028,7 @@ fn keep_held(
     session: &mut Session,
     placement: &str,
     held: &heads::Held,
+    calibration: Option<&str>,
 ) -> Result<(u64, String), String> {
     let all = Bindings::read(session.bytes_of(file::PATH))?;
     let encoded;
@@ -1016,6 +1050,7 @@ fn keep_held(
             timing: None,
             age_ns: *age_ns,
             verdict: verdict.as_str(),
+            calibration,
         },
         heads::Held::Frame {
             frame,
@@ -1034,6 +1069,7 @@ fn keep_held(
                 timing: None,
                 age_ns: *age_ns,
                 verdict: verdict.as_str(),
+                calibration,
             }
         }
     };
@@ -1850,6 +1886,7 @@ mod tests {
             session,
             stop,
             held: heads::Slot::default(),
+            calibration: "A installed from 1 · no pose calibration".to_owned(),
         };
         bench.live.borrow_mut().push(live(1, 3, running));
         bench.live.borrow_mut().push(live(2, 3, lost));
@@ -2259,6 +2296,7 @@ mod tests {
             }),
             age_ns: 42_000_000,
             verdict: "admitted",
+            calibration: None,
         };
         let refused = all.evidence(&placement, &sample).expect_err("no consent yet");
         assert!(refused.contains("retains nothing"), "{refused}");
@@ -2529,6 +2567,7 @@ mod tests {
                     }),
                     age_ns: 40_000_000,
                     verdict: "fresh",
+                    calibration: None,
                 },
             )
             .expect("a consented sample of the bound unit");
@@ -2607,19 +2646,19 @@ mod tests {
         };
 
         // Nothing is retained until the operator chooses to.
-        let refused = keep_held(&mut session, &c, &frame(7, 5_000, 40)).expect_err("no consent");
+        let refused = keep_held(&mut session, &c, &frame(7, 5_000, 40), None).expect_err("no consent");
         assert!(refused.contains("retains nothing"), "{refused}");
         retain(&mut session, &h);
         retain(&mut session, &c);
-        let (sequence, body) = keep_held(&mut session, &h, &reading(41, "2048", 10_000, 1_500))
+        let (sequence, body) = keep_held(&mut session, &h, &reading(41, "2048", 10_000, 1_500), None)
             .expect("a fresh reading is kept");
         assert_eq!(sequence, 41);
         assert!(body.ends_with("/session-1/sequence-41.txt"), "{body}");
         assert_eq!(session.bytes_of(&body), Some(&b"2048"[..]));
-        keep_held(&mut session, &h, &reading(42, "2050", 12_000, 2_500)).expect("kept stale");
-        keep_held(&mut session, &c, &frame(7, 5_000, 40)).expect("a frame is kept");
-        keep_held(&mut session, &c, &frame(8, 5_100, 150)).expect("a late frame is kept");
-        let again = keep_held(&mut session, &c, &frame(8, 5_100, 150)).expect_err("kept once");
+        keep_held(&mut session, &h, &reading(42, "2050", 12_000, 2_500), None).expect("kept stale");
+        keep_held(&mut session, &c, &frame(7, 5_000, 40), None).expect("a frame is kept");
+        keep_held(&mut session, &c, &frame(8, 5_100, 150), None).expect("a late frame is kept");
+        let again = keep_held(&mut session, &c, &frame(8, 5_100, 150), None).expect_err("kept once");
         assert!(again.contains("already recorded"), "{again}");
         // A camera that reopens numbers its frames on past the kept ones.
         let (_, newest, _) = newest_kept(&session, &c, 1).expect("frames are kept");
@@ -2685,7 +2724,7 @@ mod tests {
         // A rebinding starts session 2: the samples of session 1 no longer qualify.
         bind_in(&mut reopened, &head, Profile::Esp32C3, &t).expect("rebinds");
         retain(&mut reopened, &h);
-        keep_held(&mut reopened, &h, &reading(43, "2047", 14_000, 500)).expect("kept");
+        keep_held(&mut reopened, &h, &reading(43, "2047", 14_000, 500), None).expect("kept");
         let rebound = offline::rehearse(&reopened, &h, "the head").expect("it rehearses");
         assert_eq!(
             decided(&rebound),

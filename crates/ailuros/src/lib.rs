@@ -7,6 +7,7 @@ pub mod configuration;
 pub mod firmware;
 pub mod profile;
 pub mod project;
+pub mod sensing;
 pub mod serial;
 pub mod silicon;
 pub mod transfer;

@@ -179,6 +179,18 @@ impl Validity {
     pub fn holds(&self, lo: u64, hi: u64) -> bool {
         self.from_ns <= lo && hi <= self.to_ns && self.from_ns <= self.to_ns
     }
+
+    /// The window a capture is admissible in for a consumer whose freshness limit is
+    /// `limit_ns`: from the earliest the capture can have happened, for the whole bound on
+    /// either side and the limit after it. The rule [`super::Feeds::observe`] gives a frame, for
+    /// any capture: a capture with no bound gets a window with no end, and is still refused by
+    /// [`admit`] for having none.
+    pub fn for_capture(captured: &Capture, limit_ns: u64) -> Validity {
+        Validity::spanning(
+            captured.earliest_ns(),
+            captured.error_ns.saturating_mul(2).saturating_add(limit_ns),
+        )
+    }
 }
 
 /// Whether a consumer may use an observation, and when it may not, why.

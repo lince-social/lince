@@ -34,7 +34,7 @@ use lince_av::feed::{
     Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
     decode::{Decoder, Pool},
     ingress::{EspWire, MAX_DATA, esp_picture},
-    observation::{Reading, SensorRef},
+    observation::{Capture, Lease, Observation, Origin, Reading, Scope, SensorRef, Validity},
 };
 use lince_content::{
     image::{ImageFit, ImageKey},
@@ -124,6 +124,11 @@ pub(crate) struct Seen {
     pub(crate) refused: Option<String>,
     /// The frame as it arrived, for a sample the operator consents to keep.
     pub(crate) bytes: Arc<[u8]>,
+    /// The frame as an observation of the bound unit (Ailuros 16): its sensor occurrence and
+    /// unit, its installation, the calibration revision it was taken under, its sequence, its
+    /// capture on the receiver's clock with that clock mapping's offset, drift and bound, and
+    /// its validity window. `None` when the receiver placed no capture time.
+    pub(crate) observation: Option<Observation<()>>,
 }
 
 /// What a bound placement's session admits: its binding, resolved on this Cell before the first
@@ -133,6 +138,8 @@ pub(crate) struct Bound {
     pub(crate) binding: lince_ailuros::bench::Binding,
     pub(crate) content_type: String,
     pub(crate) limit_ns: u64,
+    /// The calibration revision the unit is observed under (`lince_ailuros::sensing::revision`).
+    pub(crate) calibration: String,
 }
 pub(crate) const PREVIEW: [u32; 2] = [192, 108];
 const VIEWERS: [Viewer; 3] = [Viewer(1), Viewer(2), Viewer(3)];
@@ -251,11 +258,32 @@ impl Camera {
                 "unusable for control: the receiver placed no capture time".to_owned(),
             ),
         };
+        let observation = source.as_ref().map(|s| {
+            let t = s.received.timing;
+            let captured = Capture {
+                device_ns: t.device_ns,
+                monotonic_ns: t.monotonic_ns,
+                offset_ns: t.offset_ns,
+                drift_ppm: t.drift_ppm,
+                error_ns: t.error_ns,
+            };
+            Observation {
+                sensor: SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
+                installation: self.installation.clone(),
+                calibration: bound.calibration.clone(),
+                sequence: value.metadata.sequence,
+                captured,
+                validity: Validity::for_capture(&captured, bound.limit_ns),
+                origin: Origin::Live,
+                value: (),
+            }
+        });
         Some(Seen {
             sequence: value.metadata.sequence,
             captured_at_ms: value.metadata.captured_at,
             content_type: value.metadata.content_type.clone(),
             source,
+            observation,
             age_ns,
             error_ns,
             verdict,
@@ -312,6 +340,8 @@ impl Camera {
         // A separate local consent is required in the selected Square.
         let publication=crate::geist::media::shared::publish(&ui.poster,input.clone(),DOORWAY);
         let started = Instant::now();
+        // The capture lease on the newest observation of a bound unit, and its sequence.
+        let mut capture: Option<(u64, Lease)> = None;
         let mut recheck = started;
         let mut last_ui = None;
         let mut tick = Instant::now();
@@ -374,8 +404,23 @@ impl Camera {
                         feeds.release_ref(reference);
                     }
                 }
-                // The bound placement's session takes the receiver's own identity and timing.
+                // The bound placement's session takes the receiver's own identity and timing, and
+                // holds one capture lease on the newest observation of the unit while it is the
+                // newest: the lease goes with the next one, with the session, or with a revoked
+                // capture scope.
                 if let Some(observed) = self.seen(&channel, resolved) {
+                    if observed.refused.is_none()
+                        && capture
+                            .as_ref()
+                            .is_none_or(|(sequence, _)| *sequence != observed.sequence)
+                    {
+                        capture = Lease::take(
+                            Scope::Capture,
+                            SensorRef::occurrence(&self.occurrence).with_unit(&self.unit),
+                            Some(Arc::new(observed.bytes.to_vec())),
+                        )
+                        .map(|lease| (observed.sequence, lease));
+                    }
                     ui.seen(Some(observed));
                 }
                 let mut preview = None;
@@ -397,6 +442,7 @@ impl Camera {
             std::thread::sleep(Duration::from_millis(16));
         }
         drop(publication);
+        drop(capture);
         let mut feeds=input.lock().map_err(|_|"The camera session stopped")?;
         revoke(&mut feeds)
     }

@@ -39,11 +39,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lince_ailuros::bench::{Binding, Bindings, Host, Interface, Kind};
+use lince_ailuros::bench::{Binding, Bindings, Host, Interface, Kind, Retention};
+use lince_ailuros::sensing;
 use lince_ailuros_project::ProjectId;
 use lince_ailuros_project::objects::{ObjectKey, ObjectRef};
-use lince_ailuros_project::session::Session;
+use lince_ailuros_project::session::{Edit, Session};
 use lince_av::feed::calibrate::{self as lens_check, PoseError, Sighting};
+use lince_av::feed::observation::SensorRef;
+use lince_av::feed::recording;
 use lince_av::feed::{Intrinsics, Pose as CameraPose};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, ValueHandler, ValueSpec};
@@ -51,12 +54,12 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::look;
-use lince_scene::doc::Document;
+use lince_scene::doc::{Coordinate, Document, Pose};
 use lince_scene::ids::SlotId;
 
-use super::super::{Castle, Shared, caption, describe};
+use super::super::{Castle, Shared, caption, describe, refusal, system};
 use super::observed::{self, Measure, Observed};
-use super::{bench, bindings, placement, watching};
+use super::{bench, bindings, hand, placement, stop_placement, watching};
 use crate::driver::camera_feeds::live;
 
 /// The most reference points one calibration keeps.
@@ -76,6 +79,8 @@ struct Calibration {
     unit: String,
     session: u32,
     points: Vec<Captured>,
+    /// The camera-to-base pose `Fit transform` fitted to the points, with the lens it used.
+    fit: Option<(lens_check::Fit, Intrinsics)>,
 }
 
 fn calibrations(w: &mut World) -> Rc<Calibrations> {
@@ -95,6 +100,174 @@ pub(crate) struct Captured {
     pub(crate) age_ms: u64,
     /// The bound on the frame's capture time, when its source states one.
     pub(crate) bound_ms: Option<u64>,
+    /// The calibration revision the frame was taken under.
+    pub(crate) revision: String,
+}
+
+/// The calibration revision the unit at placement `object` is observed under now: its unit, the
+/// instant its installation began and the pose calibration selected for it
+/// ([`lince_ailuros::sensing::revision`]).
+pub(crate) fn revision_of(doc: &Document, object: &ObjectRef) -> String {
+    let ObjectKey::Placement(slot) = &object.key else {
+        return "no placement · no calibration".to_owned();
+    };
+    match doc.placements.get(slot).and_then(|p| p.installed()) {
+        Some(installed) => sensing::revision(
+            &installed.unit,
+            installed.from,
+            installed.calibration.map(|pose| (pose.metres(), pose.rotation)),
+        ),
+        None => "no unit installed · no calibration".to_owned(),
+    }
+}
+
+/// Whether a transform is selected for the installation standing at placement `object`.
+fn selected(doc: &Document, object: &ObjectRef) -> bool {
+    let ObjectKey::Placement(slot) = &object.key else {
+        return false;
+    };
+    doc.placements
+        .get(slot)
+        .and_then(|p| p.installed())
+        .is_some_and(|installed| installed.calibration.is_some())
+}
+
+/// `Select fitted transform`: records `fitted`, a camera-to-base pose, as the pose calibration
+/// of the installation at placement `object`, read in the placement's own frame, as one guarded
+/// scene edit saved in `assembly/scene.json`. Answers the calibration revision it makes.
+pub(crate) fn select_in(
+    session: &mut Session,
+    object: &ObjectRef,
+    fitted: &CameraPose,
+) -> Result<String, String> {
+    let ObjectKey::Placement(slot) = &object.key else {
+        return Err(format!("{} is not a placement", describe(object)));
+    };
+    let frame = session
+        .scene()
+        .frame(*slot)
+        .map_err(|e| format!("the mounting frame of {} does not resolve: {e}", describe(object)))?;
+    let frame = CameraPose {
+        at: frame.metres(),
+        rotation: frame.rotation,
+    };
+    let local = lens_check::relative(&frame, fitted);
+    let pose = Pose::at(local.at.map(Coordinate::binary)).turned_to(local.rotation);
+    let what = "Select fitted transform";
+    let ops = lince_ailuros_project::units::calibrate(session.scene(), *slot, pose)
+        .map_err(|e| refusal(what, &e))?;
+    let preview = session
+        .preview(&Edit::Scene(ops))
+        .map_err(|e| refusal(what, &e))?;
+    if let Some(conflict) = preview.conflicts.first() {
+        return Err(format!("{what} was not applied: {conflict}"));
+    }
+    session.apply(preview).map_err(|e| refusal(what, &e))?;
+    Ok(revision_of(session.scene(), object))
+}
+
+/// The record `Keep calibration` keeps: the points with their misses against the mounting frame,
+/// the lens, the pose error and the fitted transform when it was fitted with this lens.
+fn record(
+    head: &Head,
+    revision: &str,
+    lens: &Intrinsics,
+    points: &[Captured],
+    fit: Option<&(lens_check::Fit, Intrinsics)>,
+) -> sensing::Calibration {
+    let error = pose_error(&head.mounting, lens, points).ok();
+    let pose = |p: &CameraPose| sensing::Pose {
+        at_m: p.at,
+        rotation: p.rotation,
+    };
+    sensing::Calibration {
+        schema: sensing::SCHEMA.to_owned(),
+        placement: head.placement.clone(),
+        unit: head.binding.unit.clone(),
+        session: head.binding.session,
+        revision: revision.to_owned(),
+        lens: sensing::Lens {
+            focal: lens.focal,
+            centre: lens.centre,
+            at: lens.at,
+            distortion: lens.distortion,
+        },
+        mounting: pose(&head.mounting.camera),
+        points: points
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let miss = error.as_ref().and_then(|e| e.points.get(i));
+                sensing::Point {
+                    base_m: p.sighting.base,
+                    pixel: p.sighting.pixel,
+                    frame: p.sighting.size,
+                    sequence: p.sequence,
+                    age_ms: p.age_ms,
+                    bound_ms: p.bound_ms,
+                    revision: p.revision.clone(),
+                    miss_px: miss.map(|m| m.px),
+                    miss_mm: miss.map(|m| m.m * 1000.0),
+                }
+            })
+            .collect(),
+        worst_px: error.as_ref().map(|e| e.worst_px),
+        worst_mm: error.as_ref().map(|e| e.worst_m * 1000.0),
+        rms_px: error.as_ref().map(|e| e.rms_px),
+        fitted: fit
+            .filter(|(_, used)| used == lens)
+            .map(|(f, _)| pose(&f.camera)),
+        retention: Retention::Nothing,
+    }
+}
+
+/// Whether every point in `points` was captured under `current`, the revision the unit is
+/// observed under now: points of an earlier unit, installation or transform check nothing about
+/// this one.
+pub(crate) fn under(points: &[Captured], current: &str) -> Result<(), String> {
+    match points.iter().find(|p| p.revision != current) {
+        None => Ok(()),
+        Some(p) => Err(format!(
+            "the point from frame {} was captured under {}, and the unit is observed under {} \
+             now. Clear reference points and capture them again",
+            p.sequence, p.revision, current
+        )),
+    }
+}
+
+/// `Keep calibration`: stages the calibration observations of `head` at placement `object` as
+/// evidence of the placement's session, only where its retention permits
+/// ([`sensing::Calibration::evidence`]) and only while every point is of the revision the unit
+/// is observed under now, numbered after the ones kept already. Evidence is never replaced.
+/// Answers the path.
+pub(crate) fn keep_in(
+    session: &mut Session,
+    head: &Head,
+    object: &ObjectRef,
+    lens: &Intrinsics,
+    points: &[Captured],
+    fit: Option<&(lens_check::Fit, Intrinsics)>,
+) -> Result<String, String> {
+    let revision = revision_of(session.scene(), object);
+    under(points, &revision)?;
+    let all = Bindings::read(session.bytes_of(lince_ailuros::bench::PATH))?;
+    let number = (1..=10_000)
+        .find(|n| {
+            session
+                .bytes_of(&sensing::Calibration::path(
+                    &head.placement,
+                    head.binding.session,
+                    *n,
+                ))
+                .is_none()
+        })
+        .ok_or("this session already keeps 10 000 calibrations")?;
+    let kept = record(head, &revision, lens, points, fit);
+    let (path, bytes) = kept.evidence(&all, number)?;
+    session
+        .stage_source(&path, bytes, lince_ailuros_package::Role::Evidence)
+        .map_err(|e| refusal("Keep calibration", &e))?;
+    Ok(path)
 }
 
 /// The camera a calibration is about: its placement, binding, expected interface and mounting
@@ -156,6 +329,7 @@ pub(crate) fn head(
     let Some(interface) = bound.interface(id).cloned() else {
         return Err(format!("{} states no interface it expects", describe(object)));
     };
+    sensing_module(session, id, &binding, object)?;
     let ObjectKey::Placement(slot) = &object.key else {
         return Err(format!("{} is not a placement", describe(object)));
     };
@@ -166,6 +340,45 @@ pub(crate) fn head(
         interface,
         mounting,
     })
+}
+
+/// Whether 15's computing inventory holds the head bound at placement `id` as a sensing module
+/// of this placement: a module there whose binding is this camera unit, in this session. A head
+/// the inventory does not hold, or holds as another unit, session or kind, is refused.
+pub(crate) fn sensing_module(
+    session: &Session,
+    id: &str,
+    binding: &Binding,
+    object: &ObjectRef,
+) -> Result<(), String> {
+    let module = system::module_in(session, id).map_err(|why| {
+        format!(
+            "Calibrate sensor: the computing inventory (15) holds no sensing module at {}: {why}",
+            describe(object)
+        )
+    })?;
+    let Some(held) = &module.binding else {
+        return Err(format!(
+            "Calibrate sensor: the computing inventory (15) holds the module at {} with no \
+             device bound, so it is no sensing module. Bind device there first",
+            describe(object)
+        ));
+    };
+    if held.kind != lince_ailuros_project::bench_devices::Kind::Camera
+        || held.unit != binding.unit
+        || held.session != binding.session
+    {
+        return Err(format!(
+            "Calibrate sensor: the computing inventory (15) holds {} at {} in session {}, not \
+             the camera {} in session {}. Bind the camera there again",
+            held.unit,
+            describe(object),
+            held.session,
+            binding.unit,
+            binding.session
+        ));
+    }
+    Ok(())
 }
 
 /// The mounting frame of the camera `unit` installed at `slot`: the placement's pose in the root
@@ -425,6 +638,7 @@ pub(crate) fn pixel(text: &str) -> Result<[f64; 2], String> {
 pub(crate) fn capture(
     points: &mut Vec<Captured>,
     frame: &Newest,
+    revision: &str,
     base: [f64; 3],
     pixel: [f64; 2],
 ) -> Result<usize, String> {
@@ -460,6 +674,7 @@ pub(crate) fn capture(
         sequence: frame.sequence,
         age_ms: frame.age_ns / 1_000_000,
         bound_ms: frame.bound_ns.map(|b| b.div_ceil(1_000_000)),
+        revision: revision.to_owned(),
     });
     Ok(points.len())
 }
@@ -689,6 +904,7 @@ pub(crate) fn controls(
                     unit: head.binding.unit.clone(),
                     session: head.binding.session,
                     points: Vec::new(),
+                    fit: None,
                 });
             }
             shared.changed(w);
@@ -741,8 +957,16 @@ pub(crate) fn controls(
                 Ok(marked) => marked,
                 Err(why) => return v.say(w, why),
             };
+            // The revision the running session observes the unit under.
+            let revision = bench(w)
+                .live
+                .borrow()
+                .iter()
+                .find(|l| l.item == v.item && l.running())
+                .map(|l| l.calibration.clone())
+                .unwrap_or_else(|| revision_of(shared.session.borrow().scene(), &cal.object));
             let mut points = cal.points.clone();
-            let said = match capture(&mut points, &frame, base, marked) {
+            let said = match capture(&mut points, &frame, &revision, base, marked) {
                 Ok(count) => format!(
                     "Captured reference point {count} from frame {} of {}: {}",
                     frame.sequence,
@@ -758,6 +982,7 @@ pub(crate) fn controls(
                 .find(|c| c.item == v.item && c.project == shared.project)
             {
                 kept.points = points;
+                kept.fit = None;
             }
             shared.changed(w);
             v.say(w, said);
@@ -781,6 +1006,7 @@ pub(crate) fn controls(
                     } else {
                         c.points.pop();
                     }
+                    c.fit = None;
                     before - c.points.len()
                 });
             shared.changed(w);
@@ -797,21 +1023,29 @@ pub(crate) fn controls(
         let v = view.clone();
         look::button(w, row, "Stop calibration capture", move |w| {
             let stopped = stop_capture(w, v.item);
+            let hands = hand::stop(w, v.item);
             if let Some(shared) = v.shared(w) {
                 shared.changed(w);
             }
             v.say(
                 w,
-                if stopped > 0 {
-                    "Stopped calibration capture here, in the ordinary panel: the live session \
-                     ends and its views are revoked. The reference points already captured are \
-                     kept in this view."
-                } else {
-                    "Nothing is capturing in this view."
-                },
+                format!(
+                    "{} Hand input stopped: {} drag cancelled, {} control lease(s) given back; a \
+                     fresh grant is needed.",
+                    if stopped > 0 {
+                        "Stopped calibration capture here, in the ordinary panel: the live \
+                         session ends and its views are revoked. The reference points already \
+                         captured are kept in this view."
+                    } else {
+                        "Nothing is capturing in this view."
+                    },
+                    if hands.drag_cancelled { "a" } else { "no" },
+                    hands.leases_released
+                ),
             );
         });
     }
+    transform_controls(w, section, view, &lens_fields);
     lines(w, section, view, panel, observation, &lens_fields);
     mark_on_preview(w, view, panel, observation, pixel_field);
     let item = view.item;
@@ -820,6 +1054,268 @@ pub(crate) fn controls(
             found.0.borrow_mut().retain(|c| c.item != item);
         }
     });
+}
+
+/// `Fit transform`, `Select fitted transform`, `Keep calibration` and the hand input grant, with
+/// their lines.
+fn transform_controls(
+    w: &mut World,
+    section: NodeIdx,
+    view: &Rc<Castle>,
+    lens_fields: &[NodeIdx; 4],
+) {
+    let row = look::wrap_row(w, section);
+    {
+        let (v, fields) = (view.clone(), *lens_fields);
+        look::button(w, row, "Fit transform", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (cal, head) = match active(w, &v, &shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, format!("Fit transform: {why}")),
+            };
+            let lens = match typed_lens(w, &fields) {
+                Ok(lens) => lens,
+                Err(why) => return v.say(w, format!("Fit transform: {why}")),
+            };
+            let current = revision_of(shared.session.borrow().scene(), &cal.object);
+            if let Err(why) = under(&cal.points, &current) {
+                return v.say(w, format!("Fit transform: {why}"));
+            }
+            let sightings: Vec<Sighting> = cal.points.iter().map(|p| p.sighting).collect();
+            let fitted = match lens_check::fit(&head.mounting.camera, &lens, &sightings) {
+                Ok(fitted) => fitted,
+                Err(why) => return v.say(w, format!("Fit transform: {why}")),
+            };
+            let said = format!("Fitted: {}", fit_line(&fitted));
+            if let Some(kept) = calibrations(w)
+                .0
+                .borrow_mut()
+                .iter_mut()
+                .find(|c| c.item == v.item && c.project == shared.project)
+            {
+                kept.fit = Some((fitted, lens));
+            }
+            shared.changed(w);
+            v.say(w, said);
+        });
+    }
+    {
+        let (v, fields) = (view.clone(), *lens_fields);
+        look::button(w, row, "Select fitted transform", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (cal, head) = match active(w, &v, &shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, format!("Select fitted transform: {why}")),
+            };
+            let lens = typed_lens(w, &fields).ok();
+            let Some((fitted, used)) = cal.fit.clone().filter(|(_, used)| Some(used) == lens.as_ref())
+            else {
+                return v.say(
+                    w,
+                    "Select fitted transform: no transform is fitted to these points with this \
+                     lens. Press Fit transform first",
+                );
+            };
+            // The observations go to evidence first, where the session permits: they are what
+            // the transform was measured from.
+            let kept = keep_in(
+                &mut shared.session.borrow_mut(),
+                &head,
+                &cal.object,
+                &used,
+                &cal.points,
+                Some(&(fitted.clone(), used.clone())),
+            );
+            let made = select_in(&mut shared.session.borrow_mut(), &cal.object, &fitted.camera);
+            let revision = match made {
+                Ok(revision) => revision,
+                Err(why) => return v.say(w, format!("Select fitted transform: {why}")),
+            };
+            // A new revision: the running session observed the old one, and a grant of hand
+            // input named it.
+            stop_placement(&bench(w), &shared.project, &cal.placement);
+            hand::revoke(w, v.item);
+            if let Some(found) = calibrations(w)
+                .0
+                .borrow_mut()
+                .iter_mut()
+                .find(|c| c.item == v.item && c.project == shared.project)
+            {
+                found.points.clear();
+                found.fit = None;
+            }
+            shared.changed(w);
+            v.say(
+                w,
+                format!(
+                    "Selected the fitted transform as the pose calibration of {} at {} in \
+                     assembly/scene.json: {} · revision {revision}. The live session ended; \
+                     Watch live observes the new revision. Observations: {}.",
+                    head.binding.unit,
+                    describe(&cal.object),
+                    fit_line(&fitted),
+                    match kept {
+                        Ok(path) => format!("kept in {path}"),
+                        Err(why) => format!("not kept, {why}"),
+                    }
+                ),
+            );
+        });
+    }
+    {
+        let (v, fields) = (view.clone(), *lens_fields);
+        look::button(w, row, "Keep calibration", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (cal, head) = match active(w, &v, &shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, format!("Keep calibration: {why}")),
+            };
+            let lens = match typed_lens(w, &fields) {
+                Ok(lens) => lens,
+                Err(why) => return v.say(w, format!("Keep calibration: {why}")),
+            };
+            let kept = keep_in(
+                &mut shared.session.borrow_mut(),
+                &head,
+                &cal.object,
+                &lens,
+                &cal.points,
+                cal.fit.as_ref(),
+            );
+            shared.changed(w);
+            v.say(
+                w,
+                match kept {
+                    Ok(path) => format!("Kept the calibration observations as evidence in {path}."),
+                    Err(why) => format!("Keep calibration: nothing was kept. {why}"),
+                },
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Grant hand input", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let (cal, head) = match active(w, &v, &shared) {
+                Ok(found) => found,
+                Err(why) => return v.say(w, format!("Grant hand input: {why}")),
+            };
+            if head.binding.host() != Host::Workspace {
+                return v.say(
+                    w,
+                    format!(
+                        "Grant hand input: {} is a {}, whose frames reach this computer through \
+                         the Cell's receiver; hands are read from a camera of this computer",
+                        head.binding.unit,
+                        head.binding.profile.name()
+                    ),
+                );
+            }
+            let (revision, chosen) = {
+                let session = shared.session.borrow();
+                (
+                    revision_of(session.scene(), &cal.object),
+                    selected(session.scene(), &cal.object),
+                )
+            };
+            let now = lince_wire::time::now_ns();
+            let installation = recording::installation(&cal.placement, cal.session);
+            let granted = hand::registration(&installation, &revision, chosen, now).and_then(
+                |registration| {
+                    hand::grant(
+                        w,
+                        v.item,
+                        registration,
+                        SensorRef::occurrence(&describe(&cal.object)).with_unit(&cal.unit),
+                        now,
+                    )
+                },
+            );
+            shared.changed(w);
+            v.say(
+                w,
+                match granted {
+                    Ok(leases) => format!(
+                        "Granted hand input from {} for {} minutes under {revision}: hands in \
+                         its frames reach Workspace input while Watch live runs · {leases} \
+                         control lease(s) held.",
+                        cal.unit,
+                        hand::GRANT_NS / 60_000_000_000
+                    ),
+                    Err(why) => why,
+                },
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::button(w, row, "Revoke hand input", move |w| {
+            let ended = hand::revoke(w, v.item);
+            if let Some(shared) = v.shared(w) {
+                shared.changed(w);
+            }
+            v.say(
+                w,
+                format!(
+                    "Revoked hand input: {} drag cancelled, {} control lease(s) given back.",
+                    if ended.drag_cancelled { "a" } else { "no" },
+                    ended.leases_released
+                ),
+            );
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Fitted transform", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("none");
+            };
+            let _ = w.get(shared.turn);
+            match active(w, &v, &shared) {
+                Ok((cal, _)) => Arc::from(match &cal.fit {
+                    Some((fitted, _)) => fit_line(fitted),
+                    None => format!(
+                        "none fitted · observed under {}",
+                        revision_of(shared.session.borrow().scene(), &cal.object)
+                    ),
+                }),
+                Err(why) => Arc::from(why),
+            }
+        });
+    }
+    {
+        let v = view.clone();
+        look::status(w, section, "Hand input", move |w| {
+            if let Some(shared) = v.shared(w) {
+                let _ = w.get(shared.turn);
+            }
+            Arc::from(hand::line(w, v.item, lince_wire::time::now_ns()))
+        });
+    }
+}
+
+/// A fitted transform in a builder's words: where it puts the camera, how far it moved and
+/// turned it from the mounting frame, and how far it still misses the points.
+pub(crate) fn fit_line(fitted: &lens_check::Fit) -> String {
+    let [x, y, z] = fitted.camera.at.map(|m| m * 1000.0);
+    format!(
+        "camera at ({x:.1}, {y:.1}, {z:.1}) mm in the base frame · moved {:.1} mm and turned \
+         {:.2}° from the mounting frame · misses its points by at most {:.2} px ({:.2} mm), \
+         {:.2} px rms",
+        fitted.moved_m * 1000.0,
+        fitted.turned_deg,
+        fitted.error.worst_px,
+        fitted.error.worst_m * 1000.0,
+        fitted.error.rms_px
+    )
 }
 
 /// Ends every live session of view `item` through its local stop: what `Stop calibration
@@ -1015,12 +1511,15 @@ fn mark_on_preview(
 #[cfg(test)]
 mod tests {
     use super::super::tests::{install, place};
-    use super::super::{bind_in, observed};
+    use super::super::bind_in;
     use super::*;
     use engine::ailuros::receiver::{Order, Received, Sourced, Timing};
     use lince_ailuros::bench::{Candidate, Device, LocalCamera, PATH, Profile};
-    use lince_ailuros_project::session::{Edit, Seed};
-    use lince_scene::doc::{Coordinate, DocOp, Pose};
+    use lince_ailuros_project::session::Seed;
+    use lince_scene::doc::DocOp;
+
+    /// The revision the bound camera is observed under in these tests.
+    const REV: &str = "U-1 installed from 1 · no pose calibration";
 
     /// Applies one scene edit to `session`, as a view's guarded edit does.
     fn scene_edit(session: &mut Session, ops: Vec<DocOp>) {
@@ -1084,6 +1583,7 @@ mod tests {
             verdict: String::new(),
             refused: None,
             bytes: jpeg_640x480(),
+            observation: None,
         }
     }
 
@@ -1128,6 +1628,14 @@ mod tests {
         assert!(scalar.contains("sees no reference point"), "{scalar}");
         let cam = head(&session, &all, &id(&camera), &camera).expect("the camera head");
         assert_eq!(cam.binding.unit, "U-1");
+        // 15's inventory holds the camera as the sensing module bound there, in this session
+        // only: another session's binding, or a placement with no module, is refused.
+        let mut stale = cam.binding.clone();
+        stale.session += 1;
+        let other = sensing_module(&session, &id(&camera), &stale, &camera).unwrap_err();
+        assert!(other.contains("computing inventory (15) holds U-1"), "{other}");
+        let none = sensing_module(&session, &id(&empty), &cam.binding, &empty).unwrap_err();
+        assert!(none.contains("holds no sensing module"), "{none}");
         let at = cam.mounting.camera.at;
         assert!(at[0].abs() < 1e-12 && at[1].abs() < 1e-12 && (at[2] - 1.0).abs() < 1e-12);
         assert!(cam.mounting.source.contains("as placed in assembly/scene.json"));
@@ -1162,14 +1670,15 @@ mod tests {
             capture(
                 &mut points,
                 &frame,
+                REV,
                 surveyed(base_mm).expect("a place"),
                 super::pixel(pixel).expect("a pixel"),
             )
             .expect("captured");
         }
-        let again = capture(&mut points, &frame, [0.1, 0.0, 0.0], [400.0, 240.0]).unwrap_err();
+        let again = capture(&mut points, &frame, REV, [0.1, 0.0, 0.0], [400.0, 240.0]).unwrap_err();
         assert!(again.contains("captured already"), "{again}");
-        let outside = capture(&mut points, &frame, [0.2, 0.2, 0.0], [700.0, 10.0]).unwrap_err();
+        let outside = capture(&mut points, &frame, REV, [0.2, 0.2, 0.0], [700.0, 10.0]).unwrap_err();
         assert!(outside.contains("outside frame 7"), "{outside}");
 
         let e = pose_error(&cam.mounting, &lens, &points).expect("three points");
@@ -1210,15 +1719,15 @@ mod tests {
             fresh.clock()
         );
         let mut board = Vec::new();
-        capture(&mut board, &fresh, [0.0, 0.0, 0.0], [320.0, 240.0]).expect("captured");
+        capture(&mut board, &fresh, REV, [0.0, 0.0, 0.0], [320.0, 240.0]).expect("captured");
         assert_eq!(board[0].bound_ms, Some(5));
         let late = Newest::from_seen(&seen(42, 98, 5), 100).expect("a frame");
-        let refused = capture(&mut board, &late, [0.1, 0.0, 0.0], [400.0, 240.0]).unwrap_err();
+        let refused = capture(&mut board, &late, REV, [0.1, 0.0, 0.0], [400.0, 240.0]).unwrap_err();
         assert!(refused.contains("stale: up to 103.0 ms old, past the 100 ms limit"), "{refused}");
         let mut foreign = seen(43, 10, 5);
         foreign.refused = Some("signed by device e_b, not the bound e_a".into());
         let foreign = Newest::from_seen(&foreign, 100).expect("a frame");
-        assert!(capture(&mut board, &foreign, [0.1, 0.0, 0.0], [400.0, 240.0]).is_err());
+        assert!(capture(&mut board, &foreign, REV, [0.1, 0.0, 0.0], [400.0, 240.0]).is_err());
         assert_eq!(board.len(), 1);
 
         // A rebind starts session 2: the calibration of session 1 does not carry over.
@@ -1230,6 +1739,7 @@ mod tests {
             unit: "U-1".into(),
             session: 1,
             points,
+            fit: None,
         };
         assert!(carries(&cal, &measured).is_ok());
         bind_in(&mut session, &camera, Profile::UsbCamera, &usb).expect("bound anew");
@@ -1238,5 +1748,102 @@ mod tests {
         assert_eq!(rebound.binding.session, 2);
         let ended = carries(&cal, &rebound).unwrap_err();
         assert!(ended.contains("do not carry over"), "{ended}");
+    }
+
+    /// Ailuros 16, the second box: a calibration's observations are kept under `evidence/` only
+    /// where the session permits, and the selected transform goes to `assembly/scene.json`.
+    ///
+    /// The camera really stands 10 mm along +X from its 05 mounting frame (1 m over the base,
+    /// looking down: base +X is image +u, base +Y is image −v). With fx = fy = 800 px and the
+    /// centre at (320, 240), a point (x, y, 0) is seen at u = 320 + 800 (x − 0.01),
+    /// v = 240 − 800 y, so the four corners of a 100 mm square are at 312 and 392 px across,
+    /// 240 and 160 px down. The fit moves the camera 10 mm; in the placement's own frame (a half
+    /// turn about X, which leaves X alone) the transform is 10 mm along X with no turn.
+    #[test]
+    fn calibration_keeps_evidence_and_selects_the_transform_into_assembly() {
+        let (mut session, _) = Session::new_project("Bench", Seed::Sheet).expect("a project");
+        let [camera] = <[ObjectRef; 1]>::try_from(place(&mut session, 1)).expect("a placement");
+        install(&mut session, &camera, "U-1", 1);
+        overhead(&mut session, &camera);
+        let usb = Candidate::Workspace(LocalCamera {
+            name: "USB Camera".into(),
+        });
+        bind_in(&mut session, &camera, Profile::UsbCamera, &usb).expect("the camera binds");
+        let id = slot_of(&camera).to_string();
+        let all = Bindings::read(session.bytes_of(PATH)).expect("the record");
+        let cam = head(&session, &all, &id, &camera).expect("the camera head");
+        assert_eq!(revision_of(session.scene(), &camera), REV);
+        assert!(!selected(session.scene(), &camera));
+
+        let lens = lens("800, 800", "320, 240", "640×480", "0, 0").expect("the lens");
+        let posted = observed::from_frame(
+            &cam.binding,
+            &cam.interface,
+            [640, 480],
+            7,
+            30_000_000,
+            1_900_000_000_000,
+            "open on this computer",
+        );
+        let frame = Newest::from_observed(&posted).expect("a frame");
+        let mut points = Vec::new();
+        for (base, pixel) in [
+            ([0.0, 0.0, 0.0], [312.0, 240.0]),
+            ([0.1, 0.0, 0.0], [392.0, 240.0]),
+            ([0.0, 0.1, 0.0], [312.0, 160.0]),
+            ([0.1, 0.1, 0.0], [392.0, 160.0]),
+        ] {
+            capture(&mut points, &frame, REV, base, pixel).expect("captured");
+        }
+        let sightings: Vec<Sighting> = points.iter().map(|p| p.sighting).collect();
+        let fitted = lens_check::fit(&cam.mounting.camera, &lens, &sightings).expect("a fit");
+        let [x, y, z] = fitted.camera.at;
+        assert!((x - 0.01).abs() < 1e-6 && y.abs() < 1e-6 && (z - 1.0).abs() < 1e-6, "{fitted:?}");
+        assert!(fitted.error.worst_px < 1e-3, "{fitted:?}");
+        assert!((fitted.moved_m - 0.01).abs() < 1e-6, "{fitted:?}");
+        let fit = (fitted.clone(), lens.clone());
+
+        // Retaining nothing, nothing is kept.
+        let refused = keep_in(&mut session, &cam, &camera, &lens, &points, Some(&fit)).unwrap_err();
+        assert!(refused.contains("retains nothing"), "{refused}");
+        let mut all = Bindings::read(session.bytes_of(PATH)).expect("the record");
+        all.retain(&id, Retention::Consented).expect("bound");
+        super::super::stage(&mut session, &all, "Retain consented samples").expect("staged");
+        let path = keep_in(&mut session, &cam, &camera, &lens, &points, Some(&fit)).expect("kept");
+        assert_eq!(path, format!("evidence/calibration/{id}/session-1/calibration-1.json"));
+        let kept = sensing::Calibration::read(session.bytes_of(&path).expect("staged"))
+            .expect("the record reads");
+        assert_eq!((kept.unit.as_str(), kept.session, kept.revision.as_str()), ("U-1", 1, REV));
+        assert_eq!(kept.points.len(), 4);
+        assert!(kept.points.iter().all(|p| p.revision == REV && p.sequence == 7));
+        // Against the unmoved mounting frame every point misses by 8 px, 10 mm.
+        assert!(kept.points.iter().all(|p| {
+            (p.miss_px.expect("a miss") - 8.0).abs() < 1e-9
+                && (p.miss_mm.expect("a miss") - 10.0).abs() < 1e-9
+        }));
+        let at = kept.fitted.expect("the fitted transform").at_m;
+        assert!((at[0] - 0.01).abs() < 1e-6, "{at:?}");
+        let second = keep_in(&mut session, &cam, &camera, &lens, &points, Some(&fit)).expect("kept");
+        assert!(second.ends_with("calibration-2.json"), "{second}");
+
+        // Selecting the transform records it in assembly/scene.json, in the placement's frame.
+        let revision = select_in(&mut session, &camera, &fitted.camera).expect("selected");
+        assert!(revision.starts_with("U-1 installed from 1 · pose calibration "), "{revision}");
+        assert_ne!(revision, REV);
+        assert!(selected(session.scene(), &camera));
+        let calibration = session.scene().placements[&slot_of(&camera)]
+            .installed()
+            .and_then(|i| i.calibration)
+            .expect("a pose calibration");
+        let [cx, cy, cz] = calibration.metres();
+        assert!((cx - 0.01).abs() < 1e-6 && cy.abs() < 1e-6 && cz.abs() < 1e-6, "{calibration:?}");
+        let [qx, qy, qz, _] = calibration.rotation;
+        assert!(qx.abs() < 1e-6 && qy.abs() < 1e-6 && qz.abs() < 1e-6, "{calibration:?}");
+        let all = Bindings::read(session.bytes_of(PATH)).expect("the record");
+        let moved = head(&session, &all, &id, &camera).expect("the camera head");
+        assert!((moved.mounting.camera.at[0] - 0.01).abs() < 1e-6);
+        // Points of the earlier revision check nothing about the new one.
+        let old = keep_in(&mut session, &moved, &camera, &lens, &points, None).unwrap_err();
+        assert!(old.contains("Clear reference points"), "{old}");
     }
 }

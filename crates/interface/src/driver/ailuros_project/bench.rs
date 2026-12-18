@@ -519,6 +519,8 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "Release light",
         "Replay trace",
         "Stop replay",
+        "Use terminal equivalent",
+        "Use timed light",
     ] {
         let v = view.clone();
         look::button(w, row, label, move |w| {

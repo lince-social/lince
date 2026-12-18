@@ -67,6 +67,29 @@ const TIMED_LIGHT: &str = r#"{
 }
 "#;
 
+/// The lamp's equivalent for its external terminals (Behavior, "an equivalent for its external
+/// terminals"): the same timer, supplying the light and the current at the supply's terminals.
+const TERMINAL_EQUIVALENT: &str = r#"{
+  "schema": "ailuros.fidelity/1",
+  "scope": ["home", "hall", "lamp-01"],
+  "domain": "electrical",
+  "selection": "pin",
+  "alternative": "terminal-equivalent",
+  "basis": "assumed",
+  "source_study": "blink-circuit",
+  "required_outputs": ["light", "current"],
+  "inputs": {"enabled": "hall-power"},
+  "outputs": {"light": "lens-emission", "current": "hall-power"},
+  "settings": {
+    "on_ns": 500000000,
+    "off_ns": 500000000,
+    "starts_on": true,
+    "power_loss": "off-and-reset"
+  },
+  "state_map": "schmitt-rc-phase/1"
+}
+"#;
+
 /// The id of copy `index`'s internal current request.
 fn request_id(index: usize) -> String {
     format!("copy {} internal current", index + 1)
@@ -117,6 +140,12 @@ fn probe_outputs(probes: &[lince_ailuros_project::study::Probe]) -> Vec<String> 
     outputs
 }
 
+/// Whether copy `index` may drop its terminals for the timed light alone: every consumer of the
+/// copy must still be supplied across that boundary.
+pub(crate) fn light_alone_allowed(shared: &super::Shared, index: usize) -> Result<(), String> {
+    may_return(&shared.work.detail.consumers.borrow(), index, false)
+}
+
 /// Removes the consumer `id` of copy `index`, saying what it removed or that there was none.
 fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: usize) -> String {
     let before = consumers.len();
@@ -130,14 +159,19 @@ fn remove_consumer(consumers: &mut Vec<Consumer>, id: &str, what: &str, index: u
 
 /// Whether copy `index` may go back to the timed light: everything its active consumers still
 /// request crosses the substitute's boundary. Refused naming each missing output and who asks.
-fn may_return(consumers: &[Consumer], index: usize) -> Result<(), String> {
+fn may_return(consumers: &[Consumer], index: usize, equivalent: bool) -> Result<(), String> {
     let prefix = format!("copy {} ", index + 1);
     let own: Vec<Consumer> = consumers
         .iter()
         .filter(|c| c.id().starts_with(&prefix))
         .cloned()
         .collect();
-    let (timed, _) = fidelity::Policy::read(TIMED_LIGHT.as_bytes()).map_err(|e| e.to_string())?;
+    let (substitute, name) = if equivalent {
+        (TERMINAL_EQUIVALENT, "the terminal equivalent")
+    } else {
+        (TIMED_LIGHT, "the timed light")
+    };
+    let (timed, _) = fidelity::Policy::read(substitute.as_bytes()).map_err(|e| e.to_string())?;
     fidelity::replaceable(&timed, &fidelity::demand(&own)).map_err(|missing| {
         let askers: Vec<&str> = own
             .iter()
@@ -145,7 +179,7 @@ fn may_return(consumers: &[Consumer], index: usize) -> Result<(), String> {
             .map(Consumer::id)
             .collect();
         format!(
-            "the timed light does not supply {} across its boundary, still requested by {}",
+            "{name} does not supply {} across its boundary, still requested by {}",
             missing.join(", "),
             askers.join(", ")
         )
@@ -647,7 +681,8 @@ fn navigation(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
                     .retain(|c| c.id() != request_id(index));
             }
             let held = entered.and_then(|index| {
-                may_return(&detail.consumers.borrow(), index)
+                let equivalent = shared.work.lamps.borrow().equivalent(index);
+                may_return(&detail.consumers.borrow(), index, equivalent)
                     .err()
                     .map(|why| (index, why))
             });
@@ -954,26 +989,26 @@ mod tests {
             closed: false,
             outputs: vec!["light".to_owned(), "current".to_owned()],
         }];
-        let held = may_return(&consumers, 0).unwrap_err();
+        let held = may_return(&consumers, 0, false).unwrap_err();
         assert!(held.contains("does not supply current"), "{held}");
         assert!(held.contains("copy 1 internal current"), "{held}");
-        assert_eq!(may_return(&consumers, 1), Ok(()), "another copy is not held");
+        assert_eq!(may_return(&consumers, 1, false), Ok(()), "another copy is not held");
         if let Consumer::Meter { closed, .. } = &mut consumers[0] {
             *closed = true;
         }
-        assert_eq!(may_return(&consumers, 0), Ok(()), "a closed display requests nothing");
+        assert_eq!(may_return(&consumers, 0, false), Ok(()), "a closed display requests nothing");
         consumers.push(Consumer::Assertion {
             id: assertion_id(0),
             outputs: vec!["current".to_owned()],
         });
-        let hidden = may_return(&consumers, 0).unwrap_err();
+        let hidden = may_return(&consumers, 0, false).unwrap_err();
         assert!(hidden.contains("copy 1 hidden assertion"), "{hidden}");
         consumers.retain(|c| c.id() != assertion_id(0));
         consumers.push(Consumer::Assertion {
             id: assertion_id(0),
             outputs: vec!["light".to_owned()],
         });
-        assert_eq!(may_return(&consumers, 0), Ok(()), "light crosses the boundary");
+        assert_eq!(may_return(&consumers, 0, false), Ok(()), "light crosses the boundary");
     }
 
     /// Fidelity line 38: demand comes from every active consumer. An offscreen sensor asks only
@@ -988,17 +1023,22 @@ mod tests {
             offscreen: true,
             outputs: vec!["light".to_owned()],
         }];
-        assert_eq!(may_return(&consumers, 0), Ok(()), "a room may need only light");
+        assert_eq!(may_return(&consumers, 0, false), Ok(()), "a room may need only light");
         consumers.push(Consumer::Device {
             id: battery_id(0),
             outputs: vec!["current".to_owned()],
         });
-        let held = may_return(&consumers, 0).unwrap_err();
+        let held = may_return(&consumers, 0, false).unwrap_err();
         assert!(held.contains("current") && held.contains("copy 1 battery study"), "{held}");
-        assert_eq!(may_return(&consumers, 1), Ok(()), "another copy is not held");
+        assert_eq!(
+            may_return(&consumers, 0, true),
+            Ok(()),
+            "the terminal equivalent supplies the battery study's current"
+        );
+        assert_eq!(may_return(&consumers, 1, false), Ok(()), "another copy is not held");
         let removed = remove_consumer(&mut consumers, &battery_id(0), "battery study", 0);
         assert!(removed.starts_with("Removed"), "{removed}");
-        assert_eq!(may_return(&consumers, 0), Ok(()));
+        assert_eq!(may_return(&consumers, 0, false), Ok(()));
 
         let probe = |name: &str, unit: &str| Probe {
             name: name.to_owned(),
@@ -1013,7 +1053,7 @@ mod tests {
             id: experiment_id(0, "drain"),
             outputs,
         });
-        let held = may_return(&consumers, 0).unwrap_err();
+        let held = may_return(&consumers, 0, false).unwrap_err();
         assert!(held.contains("copy 1 experiment drain"), "{held}");
         assert!(held.contains("current") && held.contains("odd"), "{held}");
     }

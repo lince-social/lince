@@ -222,6 +222,9 @@ struct Lamp {
     /// Whether its timed half-period is a builder's rounded assumption rather than its circuit's
     /// compared value: shown as such, editable, and kept apart from the comparison.
     assumed: bool,
+    /// Whether its timer runs as the terminal equivalent: the same light, and the supply current
+    /// at its terminals as a load, in place of its internal elements.
+    equivalent: bool,
 }
 
 /// A copy's own timing part (Blink, "Change the design"): R1 typed in Commodity or resolved from
@@ -457,6 +460,9 @@ pub(crate) struct CopyState {
     /// Whether its half-period was a builder's visible assumption.
     #[serde(default)]
     pub(crate) assumed: bool,
+    /// Whether its timer ran as the terminal equivalent.
+    #[serde(default)]
+    pub(crate) equivalent: bool,
 }
 
 /// A copy's model and phase when saved.
@@ -557,6 +563,7 @@ impl Lamps {
                 transitions: *transitions,
                 overridden: *overridden,
                 assumed: lamp.assumed,
+                equivalent: lamp.equivalent,
             });
         }
         Ok(RoomCheckpoint {
@@ -675,6 +682,7 @@ impl Lamps {
                 comparison: copy.comparison.clone(),
                 previous: None,
                 assumed: copy.assumed,
+                equivalent: copy.equivalent,
             });
             if lamps.inputs(index) != copy.inputs {
                 return Err(format!(
@@ -1035,6 +1043,46 @@ impl Lamps {
         }
     }
 
+    /// The terminal equivalent's supply current for lamp `index`, amperes: while lit, the LED
+    /// branch at `(5 V − 2 V) / R2` and C1's charge through R1 spread over the half-cycle it
+    /// takes; while dark, Q sinks C1's discharge and the supply delivers nothing.
+    fn equivalent_amps(&self, index: usize, on: bool) -> f64 {
+        if !on {
+            return 0.0;
+        }
+        let c = self.circuit_of(index);
+        let half_s = self.half_of(index) as f64 / 1e9;
+        (RAIL - 2.0) / c.r2_ohms + c.c1_farads * (UPPER - LOWER) / half_s
+    }
+
+    /// `Use terminal equivalent` and `Use timed light`: lamp `index`'s timer runs as the terminal
+    /// equivalent, a load drawing its current at the supply's terminals with no internal element,
+    /// or as the light alone. A copy in detail takes the choice when it next goes timed.
+    pub(crate) fn set_equivalent(&mut self, index: usize, on: bool) -> Result<(), String> {
+        let lamp = self
+            .lamps
+            .get_mut(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        if lamp.equivalent == on {
+            return Ok(());
+        }
+        lamp.equivalent = on;
+        if matches!(lamp.behavior, Behavior::Timed { .. }) {
+            if on {
+                self.accounting.release(&Self::object(index), true);
+            } else {
+                self.accounting.release(&Self::object(index), false);
+                self.interval_takes_over(index)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether lamp `index` runs as the terminal equivalent when timed.
+    pub(crate) fn equivalent(&self, index: usize) -> bool {
+        self.lamps.get(index).is_some_and(|l| l.equivalent)
+    }
+
     /// The typed interface of each alternative lamp `index` can run (Fidelity line 37): the
     /// detailed circuit and the timed light, each with its ports, timing, conditions, error
     /// limits, provenance, state maps and measured cost. Neither is ranked above the other.
@@ -1125,10 +1173,35 @@ impl Lamps {
                 .to_owned(),
             cost: self.measured.map(|(_, t)| t),
         };
-        for interface in [&detailed, &timed] {
+        // Behavior line 64: the same revision's equivalent for its external terminals — the
+        // timer, a checked kernel activity, with the current it draws, never a diode model.
+        let equivalent = Interface {
+            alternative: "terminal-equivalent".to_owned(),
+            inputs: timed.inputs.clone(),
+            outputs: vec![
+                timed.outputs[0].clone(),
+                Port::new("supply current", "A", "into the supply's + terminal", Some("RET")),
+            ],
+            timing: timed.timing.clone(),
+            allowed: timed.allowed.clone(),
+            error_limits: limits(&[
+                ("light", "2 ms after 20 edges against the circuit"),
+                (
+                    "supply current",
+                    "the R1 branch's swing about its mean while lit, under 0.1 mA; exact while dark",
+                ),
+            ]),
+            provenance: format!(
+                "the LED branch and C1's charge of {revision}, on the timed light's schedule"
+            ),
+            state_in: timed.state_in.clone(),
+            state_out: timed.state_out.clone(),
+            cost: self.measured.map(|(_, t)| t),
+        };
+        for interface in [&detailed, &timed, &equivalent] {
             interface.check().map_err(|e| e.to_string())?;
         }
-        Ok(vec![detailed, timed])
+        Ok(vec![detailed, timed, equivalent])
     }
 
     /// `Fit from trace`: lamp `index`'s timed light fitted to measured light changes. Only a fit
@@ -1233,6 +1306,12 @@ impl Lamps {
     /// The interval model takes lamp `index` over: its cycle energy counted once, its electrical
     /// load removed.
     fn interval_takes_over(&mut self, index: usize) -> Result<(), String> {
+        // The terminal equivalent is a load at the terminals: its current is drawn, not
+        // estimated, so it stays one electrical load and nothing is counted besides.
+        if self.lamps.get(index).is_some_and(|l| l.equivalent) {
+            self.accounting.release(&Self::object(index), true);
+            return Ok(());
+        }
         // An estimate waiting for its recheck is not replaced silently; the detailed load still
         // leaves, and nothing is counted for the copy until `Recheck estimate`.
         if self.accounting.awaiting(&Self::object(index)).is_some() {
@@ -1264,6 +1343,11 @@ impl Lamps {
             Some(Behavior::Detailed { .. }) => format!(
                 "{object} · detailed circuit, counted as an electrical load · battery {:.3} mA now · \
                  no interval estimate counted",
+                self.supply_amps(index).unwrap_or(f64::NAN) * 1e3
+            ),
+            Some(Behavior::Timed { .. }) if self.equivalent(index) => format!(
+                "{object} · terminal equivalent, counted as an electrical load · battery {:.3} mA \
+                 now · no interval estimate counted",
                 self.supply_amps(index).unwrap_or(f64::NAN) * 1e3
             ),
             Some(Behavior::Timed { .. }) => {
@@ -1310,6 +1394,7 @@ impl Lamps {
             comparison: None,
             previous: None,
             assumed: false,
+            equivalent: false,
         });
         self.mark(index, now, Model::Detailed);
         Ok(index)
@@ -1419,6 +1504,7 @@ impl Lamps {
             comparison: None,
             previous: None,
             assumed: false,
+            equivalent: false,
         });
         self.arm(index, now.saturating_add(self.half_ns));
         self.mark(index, now, Model::Timed);
@@ -1520,8 +1606,10 @@ impl Lamps {
     /// The battery's demand of a lamp in detail, amperes: the trigger's supply is the only
     /// high-side path, so R1's current is counted once beside the LED's.
     pub(crate) fn supply_amps(&self, index: usize) -> Option<f64> {
-        match &self.lamps.get(index)?.behavior {
+        let lamp = self.lamps.get(index)?;
+        match &lamp.behavior {
             Behavior::Detailed { group, .. } => group.amps(BATTERY).ok().map(f64::abs),
+            Behavior::Timed { .. } if lamp.equivalent => Some(self.equivalent_amps(index, lamp.on)),
             Behavior::Timed { .. } | Behavior::Stopped => None,
             // No supply, no demand: the one electrical figure an unpowered lamp states exactly.
             Behavior::Unpowered => Some(0.0),
@@ -2381,6 +2469,9 @@ pub(crate) fn control(
     index: usize,
     action: &str,
 ) -> Result<String, String> {
+    if action == "Use timed light" && shared.work.lamps.borrow().equivalent(index) {
+        super::detail::light_alone_allowed(shared, index)?;
+    }
     let at = now(shared);
     let said = {
         let mut lamps = shared.work.lamps.borrow_mut();
@@ -2398,6 +2489,15 @@ pub(crate) fn control(
             "Release light" => lamps
                 .freeze(index, false)
                 .map(|()| format!("Copy {copy}'s light follows its behavior again.")),
+            "Use terminal equivalent" => lamps.set_equivalent(index, true).map(|()| {
+                format!(
+                    "Copy {copy}'s timer runs as its terminal equivalent: the light and the \
+                     current at its supply's terminals, one load, no internal element."
+                )
+            }),
+            "Use timed light" => lamps.set_equivalent(index, false).map(|()| {
+                format!("Copy {copy}'s timer supplies the light alone; its energy is estimated once.")
+            }),
             "Replay trace" => lamps.replay(index, true).map(|n| {
                 format!("Copy {copy} replays its last {n} recorded interval(s) from its next edge.")
             }),
@@ -3577,7 +3677,9 @@ mod tests {
     fn each_alternative_keeps_a_typed_interface_with_its_own_promises_and_cost() {
         let mut lamps = Lamps::new(Circuit::BLINK);
         let copy = lamps.add_timed(0);
-        let [detailed, timed] = <[_; 2]>::try_from(lamps.interfaces(copy).unwrap()).unwrap();
+        let [detailed, timed, equivalent] =
+            <[_; 3]>::try_from(lamps.interfaces(copy).unwrap()).unwrap();
+        assert!(equivalent.answers("supply current") && !equivalent.answers("SENSE"));
         assert!(detailed.answers("supply current") && detailed.answers("light"));
         assert!(timed.answers("light") && !timed.answers("supply current"));
         assert_eq!(detailed.outputs[1].reference.as_deref(), Some("RET"));
@@ -3600,5 +3702,35 @@ mod tests {
         let mut unmapped = after[0].clone();
         unmapped.state_out.clear();
         assert!(unmapped.check().is_err(), "a state map is needed each way");
+    }
+
+    /// Behavior line 64 and Fidelity line 39: one revision offers its circuit, an equivalent for
+    /// its terminals and the timed light. The equivalent replaces the internal elements: no
+    /// circuit is solved behind it, it is one electrical load and nothing is estimated besides,
+    /// and its current agrees with the solved circuit's lit and dark draw.
+    #[test]
+    fn the_terminal_equivalent_draws_the_circuits_current_with_no_circuit_behind_it() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let copy = lamps.add(0).unwrap();
+        lamps.advance(250 * MS).unwrap();
+        let lit = lamps.supply_amps(copy).unwrap();
+        lamps.advance(750 * MS).unwrap();
+        let dark = lamps.supply_amps(copy).unwrap();
+        lamps.set_equivalent(copy, true).unwrap();
+        lamps.time(copy, 760 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 0, "no circuit is solved behind its substitute");
+        assert!(lamps.accounting().counted().is_empty(), "nothing estimated besides the load");
+        assert_eq!(lamps.accounting().electrical_loads().len(), 1);
+        let off = lamps.supply_amps(copy).unwrap();
+        close(off, dark, 0.5e-3);
+        lamps.advance(1_010 * MS).unwrap();
+        let on = lamps.supply_amps(copy).unwrap();
+        close(on, lit, 0.5e-3);
+        assert!(lamps.power_text(copy).contains("terminal equivalent"));
+        // The light alone: the load leaves and its energy is counted once instead.
+        lamps.set_equivalent(copy, false).unwrap();
+        assert!(lamps.supply_amps(copy).is_none(), "the timed light promises no current");
+        assert!(lamps.accounting().electrical_loads().is_empty());
+        assert_eq!(lamps.accounting().counted().len(), 1);
     }
 }

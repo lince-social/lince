@@ -1,0 +1,64 @@
+# The compact Sand (Fiote.md, The frame and the F2 exit check): … → Place on canvas puts the
+# thread on the canvas as a Sand of 420 × 520 with no sidebar and no drawer: its title, ⤢, …, the
+# transcript and the composer. Its … has no Place on canvas. ⤢ opens the thread in a full Castle,
+# the caret in its message, and the Sand stays.
+case fiote_sand
+tags fiote design
+output 1600x900
+timeout 60
+patience 15
+
+# 1. The new Cell's thread, in the Castle.
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Thread 1" in "Fiote Castle"
+click button "Thread 1" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+
+# 2. Place on canvas: the compact Sand, the newest item titled Fiote.
+click button "Thread menu" in "Fiote Castle"
+wait for button "Place on canvas" in "Thread menu"
+click button "Place on canvas" in "Thread menu"
+wait for button "Open in the Fiote Castle" in "Fiote"
+settle 1
+tree
+expect group "Fiote" width 420 within 1
+expect group "Fiote" height 520 within 1
+expect field "Thread title" in "Fiote" value "Thread 1"
+expect button "Thread menu" in "Fiote" collapsed
+expect list "Messages" in "Fiote" shown
+expect button "To" in "Fiote" shown
+expect field "Message" in "Fiote" shown
+expect button "Message tools" in "Fiote" shown
+expect button "Send message" in "Fiote" shown
+expect field "Search" in "Fiote" absent
+expect button "New thread" in "Fiote" absent
+expect button "Settings" in "Fiote" absent
+expect button "Threads" in "Fiote" absent
+expect list "Threads" in "Fiote" absent
+
+# 3. Its … holds the thread's actions without Place on canvas; Escape closes it and gives the
+#    keyboard back to the ….
+click button "Thread menu" in "Fiote"
+wait for button "Thread details" in "Thread menu"
+expect button "Rename" in "Thread menu" shown
+expect button "Pin" in "Thread menu" shown
+expect button "Delete thread" in "Thread menu" shown
+expect button "Place on canvas" in "Thread menu" absent
+key Escape
+wait gone button "Thread details" in "Thread menu"
+expect button "Thread menu" in "Fiote" focused
+expect button "Thread menu" in "Fiote" collapsed
+
+# 4. ⤢: the thread in a full Castle, the caret in its message; the Sand stays.
+click button "Open in the Fiote Castle" in "Fiote"
+wait for field "Search" in "Fiote"
+wait for button "Settings" in "Fiote"
+expect group "Fiote" width 880 within 1
+expect group "Fiote" height 660 within 1
+expect field "Thread title" #2 in "Fiote" value "Thread 1"
+expect field "Message" #2 in "Fiote" focused
+expect button "Open in the Fiote Castle" in "Fiote" shown
+expect button "Development Fiote" in "Fiote" shown
+settle 1
+tree

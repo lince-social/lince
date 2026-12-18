@@ -1,0 +1,86 @@
+# History (Fiote.md, Conversation, the F2 History box and its exit check): focusing Search opens
+# the filters; an active filter stays visible as one removable line with its count; a search or
+# filter that finds nothing says where, with the way out, and never shows the first-use page.
+# Then empty history: with the new Cell's only thread deleted, the Castle is New thread itself,
+# ready to type, and a search still says it found nothing.
+case fiote_history
+tags fiote design
+output 1600x900
+timeout 60
+patience 15
+
+# 1. The new Cell's one thread, at rest.
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Thread 1" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "1 thread"
+expect button "Open work" in "Fiote Castle" absent
+
+# 2. Focusing Search opens the filters: Open work, Group by Record, Record and participant.
+click field "Search" in "Fiote Castle"
+wait for button "Open work" in "Fiote Castle" unchecked
+expect button "Group by Record" in "Fiote Castle" unchecked
+expect combo "Record" in "Fiote Castle" value "Any Record"
+expect combo "Participant" in "Fiote Castle" value "Anyone"
+
+# 3. A search that finds: one line with its count, removable (its words are drawn text; the list
+#    says the count).
+type "Thread"
+wait for button "Clear filters" in "Fiote Castle"
+expect button "Thread 1" in "Fiote Castle" shown
+expect list "Threads" in "Fiote Castle" value "1 thread"
+
+# 4. Grouped by Record, the thread is still there.
+click button "Group by Record" in "Fiote Castle"
+wait for button "Group by Record" in "Fiote Castle" checked
+expect button "Thread 1" in "Fiote Castle" shown
+click button "Group by Record" in "Fiote Castle"
+wait for button "Group by Record" in "Fiote Castle" unchecked
+
+# 5. A filter that finds nothing: where, with Clear filter, never the first-use page. Clear
+#    filter removes the search too.
+click button "Open work" in "Fiote Castle"
+wait for button "Open work" in "Fiote Castle" checked
+wait for label "Threads found" in "Fiote Castle" value "No threads in Open work"
+expect button "Thread 1" in "Fiote Castle" absent
+expect any "Connect a provider to talk with Fiote" in "Fiote Castle" absent
+click button "Clear filter" in "Fiote Castle"
+wait for button "Thread 1" in "Fiote Castle"
+expect field "Search" in "Fiote Castle" value ""
+expect button "Open work" in "Fiote Castle" unchecked
+expect label "Threads found" in "Fiote Castle" absent
+
+# 6. A search that finds nothing says so.
+click field "Search" in "Fiote Castle"
+type "plan"
+wait for label "Threads found" in "Fiote Castle" value "No threads match “plan”"
+expect button "Thread 1" in "Fiote Castle" absent
+click button "Clear filter" in "Fiote Castle"
+wait for button "Thread 1" in "Fiote Castle"
+expect field "Search" in "Fiote Castle" value ""
+
+# 7. Empty history: the thread deleted (… → Delete thread, then the question), the Castle is
+#    New thread, ready to type, with no row.
+click button "Thread 1" in "Fiote Castle"
+wait for button "Thread menu" in "Fiote Castle"
+click button "Thread menu" in "Fiote Castle"
+wait for button "Delete thread" in "Thread menu"
+click button "Delete thread" in "Thread menu"
+wait for dialog "Delete this thread?"
+expect button "Cancel" in "Delete this thread?" focused
+click button "Delete thread" in "Delete this thread?"
+wait gone dialog "Delete this thread?"
+wait for label "New thread" in "Fiote Castle"
+wait for list "Threads" in "Fiote Castle" value "0 threads"
+expect button "Thread 1" in "Fiote Castle" absent
+expect field "Message" in "Fiote Castle" focused
+expect button "Thread menu" in "Fiote Castle" absent
+
+# 8. In an empty history a search says it found nothing, and Clear filter returns.
+click field "Search" in "Fiote Castle"
+type "plan"
+wait for label "Threads found" in "Fiote Castle" value "No threads match “plan”"
+click button "Clear filter" in "Fiote Castle"
+wait gone label "Threads found" in "Fiote Castle"
+expect list "Threads" in "Fiote Castle" value "0 threads"
+tree

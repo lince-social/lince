@@ -1,0 +1,108 @@
+# Few steps (Fiote.md, F4 and New thread): New thread takes one click, and the normal path is
+# New thread → type → Enter. A Fiote's model is changed from a conversation in at most five steps
+# ending in Saved: Settings, Fiotes, the Fiote, its Model, a model and Save changes. The case's
+# Cell has the Fiotes of a new Cell and no provider, so no model can be chosen: the path is
+# proven up to the Fiote saying it needs a provider, its Connect and Connect a provider. The
+# thread made and pinned here is reopened by fiote-steps-reopen.case.
+case fiote_steps
+tags fiote design
+output 1600x900
+timeout 60
+patience 15
+data "fiote-steps"
+record plain "Organ redesign" "The contacts page"
+
+# 0. The Record, found by its title in the Record Castle.
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Organ redesign"
+wait for button "Organ redesign*" in "Matches"
+click button "Organ redesign*" in "Matches"
+wait for button "Fiote" in "Record Castle"
+
+# 1. New thread from a Record: one click, its Fiote button. The Castle opens at New thread with
+#    the Record in In and the caret in the message; the Record stays an ordinary Record.
+click button "Fiote" in "Record Castle"
+wait for field "Message" in "Fiote" focused
+# The new Castle comes into place on the canvas.
+settle 2
+expect label "New thread" in "Fiote" shown
+expect combo "In" in "Fiote" value "Organ redesign"
+expect button "Automatic" in "Fiote" checked
+expect field "Title" in "Record Castle" value "Organ redesign"
+
+# 2. Type → Enter. With no provider no Fiote answers, so the thread is for people: To without
+#    Automatic says so before sending.
+click button "Automatic" in "Fiote"
+wait for button "Automatic" in "Fiote" unchecked
+expect any "No Fiote will answer" in "Fiote" shown
+click field "Message" in "Fiote"
+type "Where does adding a contact get confusing?"
+key Enter
+wait for button "Thread menu" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
+wait for button "Where does adding a contact get confusing?*" in "Fiote"
+expect field "Message" in "Fiote" focused
+# The header: the source Record under the title, which opens it.
+expect button "Organ redesign" in "Fiote" shown
+# The message's actions (Reply, Copy, Edit, Read aloud, Delete) wait for hover or focus.
+expect button "Edit message" in "Fiote" absent
+expect button "Delete message" in "Fiote" absent
+
+# 3. New thread from the conversation: one click, the caret in its message. Leaving it makes no
+#    thread.
+click button "New thread" in "Fiote"
+wait for label "New thread" in "Fiote"
+expect field "Message" in "Fiote" focused
+expect button "Thread menu" in "Fiote" absent
+
+# 4. Back to the thread: its row, one click, with its source under the title. Pin it from its
+#    menu, for the reopening case.
+click button "Where does adding a contact get confusing?*" in "Fiote"
+wait for button "Thread menu" in "Fiote"
+expect field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
+expect button "Organ redesign" in "Fiote" shown
+click button "Thread menu" in "Fiote"
+wait for button "Pin" in "Thread menu"
+click button "Pin" in "Thread menu"
+wait gone button "Pin" in "Thread menu"
+wait for label "Fiote status" in "Fiote" value "Pinned"
+# The sidebar's list, which the menu reads, asks again every few seconds.
+sleep 4
+click button "Thread menu" in "Fiote"
+wait for button "Unpin" in "Thread menu"
+key Escape
+wait gone button "Unpin" in "Thread menu"
+expect button "Thread menu" in "Fiote" focused
+
+# 5. A Fiote's model from the conversation. Steps 1 to 3: Settings, Fiotes, the Fiote.
+click button "Settings" in "Fiote"
+wait for button "Fiotes" in "Fiote"
+click button "Fiotes" in "Fiote"
+wait for button "Lince Fiote" in "Fiote"
+click button "Lince Fiote" in "Fiote"
+wait for combo "Model" in "Fiote"
+# Without a provider the Fiote says what it needs, with its next step beside it.
+wait for any "Needs a provider" in "Fiote"
+wait for button "Connect" in "Fiote"
+expect button "Save changes" in "Fiote" absent
+
+# 6. Step 4: its Model opens the picker at its search, with nothing to choose from yet; Escape
+#    gives the keyboard back to Model.
+click combo "Model" in "Fiote"
+wait for field "Search Model" in "Model choices" focused
+expect any "Nothing matches" in "Model choices" shown
+key Escape
+wait for combo "Model" in "Fiote" focused
+expect field "Search Model" absent
+
+# 7. Connect: Connect a provider, then back to the thread.
+click button "Connect" in "Fiote"
+wait for label "Connect a provider" in "Fiote"
+wait for button "Continue with ChatGPT" in "Fiote"
+tree
+click button "← Where does adding a contact get confusing?" in "Fiote"
+wait for button "Thread menu" in "Fiote"
+expect field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
+settle 1

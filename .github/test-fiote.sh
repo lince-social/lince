@@ -35,6 +35,8 @@ case "${1:-}" in
         ;;
     castle)
         run cargo test --locked -p lince-fiote --lib
+        # Every Fiote request has a control in the Castle that sends it, or a reason none does.
+        run cargo test --locked -p lince-fiote --test castle_ledger
         run cargo test --locked -p lince-boards --test threads
         run cargo test --locked -p lince-fiote-castle
         run cargo test --locked -p engine --lib presence

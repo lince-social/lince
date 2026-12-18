@@ -1,0 +1,81 @@
+# Back navigation (Fiote.md, Pages and the F2 exit check): Settings changes both columns and
+# its "←" returns to the page it replaced with the draft intact; a thread's details and every
+# Settings page have one way back. The case starts from a Record, as a person does, in a Cell with
+# no provider: the thread it makes is for people only.
+case fiote_back
+tags fiote design
+output 1600x900
+timeout 60
+patience 15
+record plain "Organ redesign" "The contacts page"
+
+# 1. New thread keeps its draft through Settings: "← New thread" returns to it.
+place "Record Castle"
+wait for field "Title" in "Record Castle"
+click field "Title" in "Record Castle"
+type "Organ redesign"
+wait for button "Organ redesign*" in "Matches"
+click button "Organ redesign*" in "Matches"
+wait for button "Fiote" in "Record Castle"
+click button "Fiote" in "Record Castle"
+wait for field "Message" in "Fiote" focused
+# The new Castle comes into place on the canvas.
+settle 2
+type "Where does adding a contact get confusing?"
+click button "Settings" in "Fiote"
+wait for button "← New thread" in "Fiote"
+expect field "Search" in "Fiote" absent
+click button "Threads" in "Fiote"
+wait for button "Threads" in "Fiote" selected
+click button "← New thread" in "Fiote"
+wait for field "Message" in "Fiote" value "Where does adding a contact get confusing?"
+expect field "Message" in "Fiote" focused
+expect field "Search" in "Fiote" shown
+
+# 2. The draft becomes the thread's first message.
+click button "Automatic" in "Fiote"
+wait for button "Automatic" in "Fiote" unchecked
+click field "Message" in "Fiote"
+key End
+key Enter
+wait for button "Thread menu" in "Fiote"
+wait for field "Thread title" in "Fiote" value "Where does adding a contact get confusing?"
+
+# 3. A reply not sent yet survives Settings: "←" names the thread and returns to it.
+click field "Message" in "Fiote"
+type "An unsent reply"
+click button "Settings" in "Fiote"
+wait for button "← Where does adding a contact get confusing?" in "Fiote"
+click button "Fiotes" in "Fiote"
+wait for button "Fiotes" in "Fiote" selected
+click button "← Where does adding a contact get confusing?" in "Fiote"
+wait for button "Thread menu" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent reply"
+
+# 4. Thread details and back: "← Conversation", the reply still there.
+click button "Thread menu" in "Fiote"
+wait for button "Thread details" in "Thread menu"
+click button "Thread details" in "Thread menu"
+wait for label "Thread details" in "Fiote"
+click button "← Conversation" in "Fiote"
+wait for button "Thread menu" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent reply"
+
+# 5. Inside Settings: a Fiote's page goes back to the Fiotes, Connect a provider to Providers.
+click button "Settings" in "Fiote"
+wait for button "Fiotes" in "Fiote"
+click button "Fiotes" in "Fiote"
+wait for button "Lince Fiote" in "Fiote"
+click button "Lince Fiote" in "Fiote"
+wait for button "Back to fiotes" in "Fiote"
+click button "Back to fiotes" in "Fiote"
+wait for button "Development Fiote" in "Fiote"
+click button "Providers" in "Fiote"
+wait for button "Add" in "Fiote"
+click button "Add" in "Fiote"
+wait for label "Connect a provider" in "Fiote"
+click button "Back to providers" in "Fiote"
+wait for button "Add" in "Fiote"
+click button "← Where does adding a contact get confusing?" in "Fiote"
+wait for field "Message" in "Fiote" value "An unsent reply"
+tree

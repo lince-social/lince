@@ -303,6 +303,34 @@ pub const BUNDLED: &[(&str, &str)] = &[
         include_str!("../../cases/fiote-settings.case"),
     ),
     (
+        "fiote-quiet.case",
+        include_str!("../../cases/fiote-quiet.case"),
+    ),
+    (
+        "fiote-history.case",
+        include_str!("../../cases/fiote-history.case"),
+    ),
+    (
+        "fiote-steps.case",
+        include_str!("../../cases/fiote-steps.case"),
+    ),
+    (
+        "fiote-steps-reopen.case",
+        include_str!("../../cases/fiote-steps-reopen.case"),
+    ),
+    (
+        "fiote-back.case",
+        include_str!("../../cases/fiote-back.case"),
+    ),
+    (
+        "fiote-keys.case",
+        include_str!("../../cases/fiote-keys.case"),
+    ),
+    (
+        "fiote-sand.case",
+        include_str!("../../cases/fiote-sand.case"),
+    ),
+    (
         "ailuros-project-round-trip.case",
         include_str!("../../cases/ailuros-project-round-trip.case"),
     ),

@@ -2313,7 +2313,11 @@ async fn stop_marks_reply_interrupted_and_clears_the_message_that_waited() {
         })
         .await
         .unwrap();
-    assert_eq!(status.saved.as_deref(), Some("Saved"));
+    // The reply being written keeps what it started with, and the page says so.
+    assert_eq!(
+        status.saved.as_deref(),
+        Some("Saved. Applies from the next reply.")
+    );
     assert_eq!(status.running, vec![thread.clone()]);
     host.handle(Request::Stop {
         thread: thread.clone(),

@@ -9,7 +9,6 @@
 //! | [`reference`] | The independent ngspice comparison through `lince-worker`'s reviewed adapter, with its availability and its result as two separate pieces of state |
 //! | [`editable`] | [`Editable`]: the whole behaviour of the view with no `World` in it — the plan before anything starts, a loaded meter that changes the circuit once, a changed input that leaves the previous result stale and readable, and a cancelled run that adopts nothing |
 //! | [`view`] | Those controls mounted in the Ailuros Project Castle under the names of its contract |
-//! | [`authoring`] | [`authoring_paths`]: the inventory of Ailuros 01, honest about which paths are fixed examples |
 //! | [`checked`] | The session's own sheet as one [`checked::Checked`] circuit: the map between stable terminals and solver nodes both ways, every model with no equations reported at its pins, the design check on exactly what is solved, and the same parts fed to `lince-mixed-signal` and read back identical. [`circuit`] does the same for the `lince_ecad::Document` of the prepared bench |
 //! | [`worker`] | The isolated ngspice worker behind the reference run: the Tools view's selection resolved through its file grant, a reviewed version, `lince-worker`'s confined `ngspice.batch` on the deck the job froze, and the reply posted back to the experiment that asked |
 //! | [`selected`] | **New experiment** on a terminal of the session's own sheet: a chosen reference, a virtual source and a meter, native runs kept as traces and compared, parasitics only when selected from 12, and a separate reference run |
@@ -23,11 +22,13 @@
 //! verdicts, and a step limit stops the runs early and says what it left unchecked. The divider
 //! built from the selected sources is reported under it.
 
-pub mod authoring;
 pub mod checked;
 pub mod circuit;
+pub mod compiled;
 pub mod editable;
 pub mod equivalent;
+pub mod hierarchy;
+pub mod model;
 pub mod recipe;
 pub mod reference;
 pub mod selected;
@@ -398,7 +399,7 @@ fn experiment_lines() -> Result<(String, Vec<String>), String> {
 /// The divider built from the selected sources, as lines under the prepared case.
 ///
 /// It reports what the selected implementation compiles to, the ideal and loaded readings, the
-/// three roles of the saved study, the inventory of stage 01 and the independent comparison's
+/// three roles of the saved study and the independent comparison's
 /// availability — which, on an installation with no selected ngspice, is an unverified
 /// comparison and not a failure.
 fn divider_lines() -> Result<Vec<String>, String> {
@@ -502,7 +503,6 @@ fn divider_lines() -> Result<Vec<String>, String> {
 
     let availability = reference::availability(None);
     out.push(format!("Independent comparison · {}", availability.words()));
-    out.extend(authoring::inventory_lines());
     Ok(out)
 }
 
@@ -526,7 +526,6 @@ mod tests {
 
     use lince_ecad::Pin;
 
-    use super::authoring::{Level, authoring_paths};
     use super::circuit::{Declared, Mapping, compile, declared, passive_subcircuit, same_circuit};
     use super::editable::{
         DECK, METER, REFERENCE_DECK, SHEET, SUBCIRCUIT, SUPPLY as SUPPLY_LABEL, expected_sense,
@@ -1053,38 +1052,6 @@ mod tests {
             lince_worker::tool::ngspice::BATCH.id
         );
         assert_eq!(circuit.elements.len(), 2);
-    }
-
-    #[test]
-    fn the_authoring_inventory_names_b42_b43_and_the_bracket() {
-        let paths = authoring_paths();
-        let find = |needle: &str| {
-            paths
-                .iter()
-                .find(|p| p.entry.contains(needle))
-                .unwrap_or_else(|| panic!("{needle} is not in the inventory"))
-        };
-        // B42's bench is an editor over a pinned fixture: selections are checked before they are
-        // accepted, but nothing is created, saved and reopened.
-        assert_eq!(find("B42").level, Level::EditableParameters);
-        // B43 is reopened byte for byte by a bench with no input at all.
-        assert_eq!(find("B43").level, Level::FixedExample);
-        // The bracket is created from the store, edited by typed parameters, saved into the
-        // item's settings and decoded again on reopen.
-        assert_eq!(find("bracket").level, Level::FullWorkflow);
-        // A prepared Laboratory bench is a fixed example, never a workflow.
-        for path in paths
-            .iter()
-            .filter(|p| p.entry.starts_with("Laboratory · "))
-        {
-            assert!(
-                path.level < Level::FullWorkflow,
-                "{} is reported as a workflow",
-                path.entry
-            );
-        }
-        assert_eq!(authoring::regressions().len(), 3);
-        assert_eq!(authoring::inventory_lines().len(), paths.len());
     }
 
     #[test]

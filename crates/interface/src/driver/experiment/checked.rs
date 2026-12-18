@@ -35,6 +35,7 @@ use lince_network_instruments::diagnosis::{self, Severity};
 use lince_network_solver::{Element, ElementId, Model, Node};
 
 use super::circuit::{BLOCKED, Declared, declared};
+use super::model::{Modelled, modelled};
 use super::selected::{AUTHORITY, Sheet, Terminal};
 
 /// The passive dialect's own limits, checked before writing so that a circuit it cannot carry is
@@ -48,10 +49,13 @@ pub const SUBCIRCUIT: &str = "LINCE_SHEET";
 /// A placed part the circuit models, as the builder reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Part {
-    /// Its designator, such as `R2`.
+    /// Its designator, such as `R2`, and the sheet it is placed on below the root, such as
+    /// `R3 on Stage B`.
     pub reference: String,
-    /// Its pins in pin-number order; the element's `a` end is the first.
+    /// Its pins: the element's `a` end first, its `b` end second, any other pin after them.
     pub terminals: Vec<Terminal>,
+    /// A lamp's rated power, watts: its brightness is its power against this.
+    pub rated_watts: Option<f64>,
 }
 
 /// The map between the sheet's stable terminals and the solver's nodes and elements.
@@ -171,17 +175,22 @@ pub struct Checked {
     pub map: Map,
     /// Every part with no native model, at its pins.
     pub unsupported: Vec<Unsupported>,
+    /// Every part the builder left out of simulation (`Sim.Enable` `0`).
+    pub excluded: Vec<String>,
     next_node: Node,
     next_element: ElementId,
 }
 
 impl Checked {
-    /// Compile the sheet's parts, the group holding `reference` as node 0.
+    /// Compile the design's parts, the group holding `reference` as node 0.
     ///
-    /// A part's model comes from its symbol and its stated value ([`declared`]): `R_Test` with
-    /// `1k` is 1000 Ω, a connector is terminals alone, and anything else — an unknown symbol, a
-    /// missing or unreadable value, a two-terminal model on another number of pins — is an
-    /// [`Unsupported`] at its pins.
+    /// Every sheet instance of the hierarchy contributes its own occurrences, so a sheet placed
+    /// twice is two sets of elements. A part's model comes from [`modelled`]: KiCad's `Sim.*`
+    /// fields with its parameters resolved and its pins mapped, else its symbol and stated value
+    /// ([`super::circuit::declared`]): `R_Test` with `1k` is 1000 Ω, a connector is terminals
+    /// alone, and anything else — an unknown device, a missing or unreadable value, a parameter
+    /// nothing defines, a pin map that does not name both ends — is an [`Unsupported`] at its
+    /// pins.
     pub fn of(sheet: &Sheet, reference: &Terminal) -> Result<Checked, String> {
         if !sheet.has(reference) {
             return Err(format!(
@@ -189,15 +198,16 @@ impl Checked {
                 sheet.path
             ));
         }
-        let Some(reference_group) = sheet.graph.group_of(&reference.pin_id()) else {
+        let graph = &sheet.hierarchy.graph;
+        let Some(reference_group) = graph.group_of(&reference.pin_id()) else {
             return Err(format!(
                 "{} touches no wire or label, so it cannot be the reference",
                 sheet.display(reference)
             ));
         };
-        let mut group_node: Vec<Node> = Vec::with_capacity(sheet.graph.groups.len());
+        let mut group_node: Vec<Node> = Vec::with_capacity(graph.groups.len());
         let mut next_node: Node = 1;
-        for index in 0..sheet.graph.groups.len() {
+        for index in 0..graph.groups.len() {
             if index == reference_group {
                 group_node.push(0);
             } else {
@@ -206,16 +216,16 @@ impl Checked {
             }
         }
         let mut map = Map::default();
-        for (symbol, numbers) in &sheet.pins {
-            for number in numbers {
+        for ((path, symbol), occurrence) in sheet.hierarchy.occurrences() {
+            for number in &occurrence.pins {
                 let terminal = Terminal {
-                    path: "/".to_owned(),
+                    path: path.clone(),
                     symbol: symbol.clone(),
                     pin: number.clone(),
                 };
                 // A pin that touches nothing keeps a node of its own, so an open end stays
                 // visible rather than joining anything.
-                let node = match sheet.graph.group_of(&terminal.pin_id()) {
+                let node = match graph.group_of(&terminal.pin_id()) {
                     Some(group) => group_node[group],
                     None => {
                         let node = next_node;
@@ -237,62 +247,87 @@ impl Checked {
             elements: Vec::new(),
             map,
             unsupported: Vec::new(),
+            excluded: Vec::new(),
             next_node,
             next_element: 1,
         };
-        let mut instances: Vec<_> = sheet.file.symbols().iter().collect();
-        instances.sort_by(|a, b| a.uuid.cmp(&b.uuid));
-        for instance in instances {
-            let terminals: Vec<Terminal> = sheet
+        let mut occurrences: Vec<_> = sheet.hierarchy.occurrences().collect();
+        // By symbol UUID, then sheet instance, so element ids follow the drawn identities.
+        occurrences.sort_by(|(ka, _), (kb, _)| ka.1.cmp(&kb.1).then_with(|| ka.0.cmp(&kb.0)));
+        for ((path, uuid), occurrence) in occurrences {
+            let Some(instance) = sheet.hierarchy.symbol(path, uuid) else {
+                continue;
+            };
+            let terminals: Vec<Terminal> = occurrence
                 .pins
-                .get(&instance.uuid)
-                .map(|numbers| {
-                    numbers
+                .iter()
+                .map(|number| Terminal {
+                    path: path.clone(),
+                    symbol: uuid.clone(),
+                    pin: number.clone(),
+                })
+                .collect();
+            let part = sheet.hierarchy.part(path, uuid);
+            let mut fields: BTreeMap<String, String> = sheet
+                .hierarchy
+                .library(path, uuid)
+                .map(|definition| {
+                    definition
+                        .properties
                         .iter()
-                        .map(|number| Terminal {
-                            path: "/".to_owned(),
-                            symbol: instance.uuid.clone(),
-                            pin: number.clone(),
-                        })
+                        .map(|p| (p.key.clone(), p.value.clone()))
                         .collect()
                 })
                 .unwrap_or_default();
-            let stated = Some(instance.value.as_str()).filter(|v| !v.trim().is_empty());
-            match declared(&instance.lib_id, stated) {
-                Declared::Terminals => (),
-                Declared::Other { kind } => checked.unsupported.push(Unsupported {
-                    part: instance.reference.clone(),
+            for p in &instance.properties {
+                fields.insert(p.key.clone(), p.value.clone());
+            }
+            fields.insert("Value".to_owned(), instance.value.clone());
+            let resolve = |text: &str| sheet.hierarchy.substitute(path, text);
+            match modelled(&instance.lib_id, &fields, &occurrence.pins, &resolve) {
+                Modelled::Terminals => (),
+                Modelled::Excluded => checked.excluded.push(part),
+                Modelled::Missing { kind } => checked.unsupported.push(Unsupported {
+                    part,
                     kind,
                     at: terminals,
                     analyses: BLOCKED.to_vec(),
                 }),
-                Declared::Native(model) => {
-                    if terminals.len() != 2 {
-                        checked.unsupported.push(Unsupported {
-                            part: instance.reference.clone(),
-                            kind: format!(
-                                "{} {} declares a two-terminal model on {} pins",
-                                instance.lib_id,
-                                instance.value,
-                                terminals.len()
-                            ),
-                            at: terminals,
-                            analyses: BLOCKED.to_vec(),
-                        });
-                        continue;
-                    }
-                    let (Some(a), Some(b)) = (
-                        checked.map.node_of(&terminals[0]),
-                        checked.map.node_of(&terminals[1]),
-                    ) else {
-                        return Err(format!("{} has a pin on no node", instance.reference));
+                Modelled::Native {
+                    model,
+                    a: pin_a,
+                    b: pin_b,
+                    rated_watts,
+                } => {
+                    let end = |pin: &str| {
+                        terminals
+                            .iter()
+                            .find(|t| t.pin == pin)
+                            .and_then(|t| checked.map.node_of(t))
+                    };
+                    let (Some(a), Some(b)) = (end(&pin_a), end(&pin_b)) else {
+                        return Err(format!("{part} has a pin on no node"));
                     };
                     let id = checked.push(a, b, model);
+                    // The element's `a` end first and its `b` end second, as `Part::terminals`
+                    // promises; any other pin after them.
+                    let mut ordered = terminals;
+                    ordered.sort_by_key(|t| {
+                        let rank = if t.pin == pin_a {
+                            0
+                        } else if t.pin == pin_b {
+                            1
+                        } else {
+                            2
+                        };
+                        (rank, t.pin.clone())
+                    });
                     checked.map.parts.insert(
                         id,
                         Part {
-                            reference: instance.reference.clone(),
-                            terminals,
+                            reference: part,
+                            terminals: ordered,
+                            rated_watts,
                         },
                     );
                 }
@@ -452,8 +487,8 @@ impl Checked {
 /// solve. Its nodes are where the outside meets the circuit, so they are the subcircuit's ports.
 fn connector(sheet: &Sheet, terminal: &Terminal) -> bool {
     sheet
-        .file
-        .symbol_by_uuid(&terminal.symbol)
+        .hierarchy
+        .symbol(&terminal.path, &terminal.symbol)
         .is_some_and(|s| declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals)
 }
 

@@ -57,7 +57,7 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::{vocab::ItemId, world::World};
 use lince_controls::look;
 use lince_ecad::kicad::edit::{Change, Edit as KicadEdit, Target};
-use lince_ecad::kicad::sheet::{PinId, SheetFile, SheetGraph};
+use lince_ecad::kicad::sheet::PinId;
 use lince_network_instruments::experiment::{Experiment, Results, Revision};
 use lince_network_instruments::probe::Probe;
 use lince_network_solver::{Element, ElementId, Model, Node};
@@ -66,7 +66,9 @@ use serde::{Deserialize, Serialize};
 
 use super::checked::{self, Checked, Fed, Map};
 use super::circuit::{Declared, declared};
+use super::compiled::Compiled;
 use super::equivalent::Comparison;
+use super::hierarchy::Hierarchy;
 use crate::driver::ailuros_project::Shared;
 
 /// The schema of a saved recipe.
@@ -133,21 +135,22 @@ impl Terminal {
     }
 }
 
-/// The project's root sheet, read and partitioned once.
+/// The project's sheet design, read and partitioned once: the root sheet beside the project file
+/// and every sub-sheet it places, flattened into one partition ([`Hierarchy`]).
 pub struct Sheet {
-    /// Its package path.
+    /// The root sheet's package path.
     pub path: String,
-    /// SHA-256 of its exact bytes: the same digest the session stages it under.
+    /// The design's digest: SHA-256 of the root sheet's exact bytes (the digest the session
+    /// stages it under) when that sheet is the whole design, otherwise of every sheet and project
+    /// variable the design is read from ([`Hierarchy::digest`]).
     pub digest: String,
-    pub(super) file: SheetFile,
-    pub(super) graph: SheetGraph,
-    /// Every pin of every placed symbol, by symbol UUID, in pin-number order.
-    pub(super) pins: BTreeMap<String, Vec<String>>,
+    pub(super) hierarchy: Hierarchy,
 }
 
 impl Sheet {
-    /// The project's root sheet: the `.kicad_sch` beside the project's `.kicad_pro`, or the only
-    /// sheet the project carries.
+    /// The project's sheet design: the `.kicad_sch` beside the project's `.kicad_pro`, or the
+    /// only sheet the project carries, with every sub-sheet it places and the project's text
+    /// variables.
     pub fn of(session: &Session) -> Result<Sheet, String> {
         let sheets: Vec<&String> = session
             .sources()
@@ -176,85 +179,97 @@ impl Sheet {
                 ));
             }
         };
-        let bytes = session
-            .bytes_of(&path)
-            .ok_or_else(|| format!("{path} is not staged in this revision"))?;
-        Sheet::parse(&path, bytes)
+        let project = session
+            .bytes_of(entry)
+            .filter(|_| entry.ends_with(".kicad_pro"))
+            .map(|bytes| (entry, bytes));
+        let hierarchy = Hierarchy::read(&path, |member| session.bytes_of(member), project)?;
+        Ok(Sheet::whole(hierarchy))
     }
 
-    /// One sheet from its bytes.
+    /// One sheet from its bytes, with no sub-sheet and no project variables.
     pub fn parse(path: &str, bytes: &[u8]) -> Result<Sheet, String> {
-        let file = SheetFile::parse(path, bytes)
-            .map_err(|e| format!("{path} could not be read as a sheet: {e}"))?;
-        if !file.sheets().is_empty() {
-            return Err(format!(
-                "{path} places {} sub-sheet(s); this experiment reads one flat sheet and does not \
-                 flatten a hierarchy",
-                file.sheets().len()
-            ));
-        }
-        let graph = file
-            .graph()
-            .map_err(|e| format!("{path} could not be partitioned: {e}"))?;
-        let mut pins = BTreeMap::new();
-        for instance in file.symbols() {
-            let mut numbers: Vec<String> = file
-                .pin_anchors(instance)?
-                .into_iter()
-                .map(|(number, _, _)| number)
-                .collect();
-            numbers.sort();
-            numbers.dedup();
-            pins.insert(instance.uuid.clone(), numbers);
-        }
-        Ok(Sheet {
-            path: path.to_owned(),
-            digest: sha256_hex(bytes),
-            file,
-            graph,
-            pins,
-        })
+        let hierarchy = Hierarchy::read(path, |member| (member == path).then_some(bytes), None)?;
+        Ok(Sheet::whole(hierarchy))
     }
 
-    /// Whether `terminal` is a pin of a symbol placed on this sheet.
+    fn whole(hierarchy: Hierarchy) -> Sheet {
+        Sheet {
+            path: hierarchy.root_path(),
+            digest: hierarchy.digest().to_owned(),
+            hierarchy,
+        }
+    }
+
+    /// Every member the design is read from, the root sheet first.
+    pub fn members(&self) -> Vec<String> {
+        self.hierarchy.members()
+    }
+
+    /// Whether `terminal` is a pin of a symbol placed in this design.
     pub fn has(&self, terminal: &Terminal) -> bool {
-        terminal.path == "/"
-            && self
-                .pins
-                .get(&terminal.symbol)
-                .is_some_and(|numbers| numbers.contains(&terminal.pin))
+        self.hierarchy
+            .occurrence(&terminal.path, &terminal.symbol)
+            .is_some_and(|o| o.pins.contains(&terminal.pin))
     }
 
     /// `J1.2`: the designator and pin alone.
     pub fn short(&self, terminal: &Terminal) -> String {
-        self.file.display(&terminal.pin_id())
+        let reference = self
+            .hierarchy
+            .occurrence(&terminal.path, &terminal.symbol)
+            .map_or(terminal.symbol.as_str(), |o| o.reference.as_str());
+        format!("{reference}.{}", terminal.pin)
     }
 
-    /// `J1.2 (SENSE)`: the designator and pin, with the net name when a label names it.
+    /// `J1.2 (SENSE)`: the designator and pin, the sheet it is placed on when that is not the
+    /// root (`R3.1 on Stage B`), and the net name when a label names it.
     pub fn display(&self, terminal: &Terminal) -> String {
-        let pin = terminal.pin_id();
-        let shown = self.file.display(&pin);
-        match self.graph.name_of(&pin) {
+        let mut shown = self.short(terminal);
+        let place = self.hierarchy.place(&terminal.path);
+        if !place.is_empty() {
+            shown = format!("{shown} on {place}");
+        }
+        match self.hierarchy.graph.name_of(&terminal.pin_id()) {
             Some(net) => format!("{shown} ({net})"),
             None => shown,
         }
     }
 
-    /// The terminal a shared selection names, when it is a pin of this sheet.
+    /// The terminal a shared selection names, when it is a pin of this design.
     ///
-    /// The selection carries the symbol's UUID; a selection made by designator is read too, since
-    /// the sheet resolves either to the same placed symbol.
+    /// The selection carries the sheet instance path and the symbol's UUID; a selection whose
+    /// path the design lacks is read by the UUID's one occurrence, and one made by designator is
+    /// read too, since the design resolves either to the same placed symbol.
     pub fn selected(&self, object: &ObjectRef) -> Option<Terminal> {
-        let ObjectKey::SheetPin { symbol, pin, .. } = &object.key else {
+        let ObjectKey::SheetPin {
+            sheet_path,
+            symbol,
+            pin,
+        } = &object.key
+        else {
             return None;
         };
-        let instance = self
-            .file
-            .symbol_by_uuid(symbol)
-            .or_else(|| self.file.symbol_by_reference(symbol))?;
+        let (path, uuid) = if self.hierarchy.occurrence(sheet_path, symbol).is_some() {
+            (sheet_path.clone(), symbol.clone())
+        } else {
+            let mut found: Vec<(String, String)> = self
+                .hierarchy
+                .paths_of(symbol)
+                .into_iter()
+                .map(|path| (path, symbol.clone()))
+                .collect();
+            if found.is_empty() {
+                found = self.hierarchy.by_reference(symbol);
+            }
+            match found.as_slice() {
+                [one] => one.clone(),
+                _ => return None,
+            }
+        };
         let terminal = Terminal {
-            path: "/".to_owned(),
-            symbol: instance.uuid.clone(),
+            path,
+            symbol: uuid,
             pin: pin.clone(),
         };
         self.has(&terminal).then_some(terminal)
@@ -269,26 +284,44 @@ impl Sheet {
         if text.is_empty() {
             return Err("type a terminal such as J1.2 or a net name such as RET".to_owned());
         }
-        if let Some((reference, pin)) = text.rsplit_once('.')
-            && let Some(instance) = self.file.symbol_by_reference(reference)
-        {
-            let terminal = Terminal {
-                path: "/".to_owned(),
-                symbol: instance.uuid.clone(),
-                pin: pin.to_owned(),
-            };
-            return if self.has(&terminal) {
-                Ok(terminal)
-            } else {
-                Err(format!("{reference} has no pin {pin} on {}", self.path))
-            };
+        if let Some((reference, pin)) = text.rsplit_once('.') {
+            let found = self.hierarchy.by_reference(reference);
+            match found.as_slice() {
+                [] => (),
+                [(path, symbol)] => {
+                    let terminal = Terminal {
+                        path: path.clone(),
+                        symbol: symbol.clone(),
+                        pin: pin.to_owned(),
+                    };
+                    return if self.has(&terminal) {
+                        Ok(terminal)
+                    } else {
+                        Err(format!("{reference} has no pin {pin} on {}", self.path))
+                    };
+                }
+                many => {
+                    return Err(format!(
+                        "{reference} names {} parts of the design ({}); annotate it so each part \
+                         has its own designator",
+                        many.len(),
+                        many.iter()
+                            .map(|(path, symbol)| self.hierarchy.part(path, symbol))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                }
+            }
         }
-        let named: Vec<usize> = self
-            .graph
-            .names
-            .iter()
-            .filter(|(_, name)| name.as_str() == text)
-            .map(|(group, _)| *group)
+        let graph = &self.hierarchy.graph;
+        let named: Vec<usize> = (0..graph.groups.len())
+            .filter(|group| {
+                graph.names.get(group).is_some_and(|name| name == text)
+                    || graph
+                        .net_names
+                        .get(group)
+                        .is_some_and(|names| names.contains(text))
+            })
             .collect();
         match named.as_slice() {
             [group] => self.representative(*group).ok_or_else(|| {
@@ -306,17 +339,19 @@ impl Sheet {
     }
 
     /// One terminal of a connected group: a connector's pin when the group has one, otherwise the
-    /// smallest identity.
+    /// smallest identity. A sub-sheet's port is no placed terminal and is never chosen.
     fn representative(&self, group: usize) -> Option<Terminal> {
-        let members = self.graph.groups.get(group)?;
-        let connector = members.iter().find(|pin| {
-            self.file.symbol_by_uuid(&pin.symbol).is_some_and(|s| {
-                declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals
-            })
+        let members = self.hierarchy.graph.groups.get(group)?;
+        let placed = |pin: &&PinId| self.hierarchy.occurrence(&pin.path, &pin.symbol).is_some();
+        let connector = members.iter().filter(placed).find(|pin| {
+            self.hierarchy
+                .symbol(&pin.path, &pin.symbol)
+                .is_some_and(|s| {
+                    declared(&s.lib_id, Some(s.value.as_str())) == Declared::Terminals
+                })
         });
         connector
-            .or_else(|| members.iter().next())
-            .filter(|pin| self.pins.contains_key(&pin.symbol))
+            .or_else(|| members.iter().find(placed))
             .map(Terminal::of)
     }
 }
@@ -950,7 +985,7 @@ pub fn compare(traces: &[Trace], sheet_digest: &str, conditions: &str) -> Vec<St
 
 /// The id a new experiment on `observed` takes: its terminal, made unique in the project.
 pub fn fresh_id(session: &Session, sheet: &Sheet, observed: &Terminal) -> String {
-    let shown = sheet.file.display(&observed.pin_id());
+    let shown = sheet.short(observed);
     let mut base: String = shown
         .chars()
         .map(|c| {
@@ -1097,8 +1132,11 @@ pub fn land_native(
     results: Result<Results, String>,
 ) -> Result<Trace, String> {
     let digest = |path: &str| session.sources().get(path).map(|staged| staged.digest.clone());
+    // The design as it stands now: its root and every sheet and parameter it is read from.
+    let now = Sheet::of(session).ok();
     if digest(&recipe_path(&run.id)).as_deref() != Some(run.recipe.as_str())
-        || digest(&run.sheet).as_deref() != Some(run.trace.sheet_digest.as_str())
+        || now.as_ref().map(|s| (s.path.as_str(), s.digest.as_str()))
+            != Some((run.sheet.as_str(), run.trace.sheet_digest.as_str()))
     {
         return Err(
             "the recipe or the sheet changed while this run was going: it answers inputs that \
@@ -1113,7 +1151,8 @@ pub fn land_native(
     kept.push(trace.clone());
     let bytes = serde_json::to_vec_pretty(&kept)
         .map_err(|e| format!("the traces could not be written: {e}"))?;
-    let inputs = vec![recipe_path(&id), run.sheet.clone()];
+    let mut inputs = vec![recipe_path(&id)];
+    inputs.extend(now.map_or_else(|| vec![run.sheet.clone()], |s| s.members()));
     // The generated subcircuit is its own derived member, apart from the recipe and the traces.
     if let Fed::Same(feed) = run.fed {
         session
@@ -1308,13 +1347,16 @@ pub fn offer_reference(
         .stage_derived(
             &path,
             deck.clone().into_bytes(),
-            vec![recipe_path(id), sheet.path.clone()],
+            std::iter::once(recipe_path(id))
+                .chain(sheet.members())
+                .collect(),
             PRODUCER.to_owned(),
         )
         .map_err(|e| e.to_string())?;
     session.offer(runner);
-    let read: BTreeMap<String, String> = [recipe_path(id), sheet.path.clone(), path.clone()]
-        .into_iter()
+    let read: BTreeMap<String, String> = std::iter::once(recipe_path(id))
+        .chain(sheet.members())
+        .chain([path.clone()])
         .filter_map(|p| {
             let digest = session.sources().get(&p)?.digest.clone();
             Some((p, digest))
@@ -1445,7 +1487,10 @@ fn keep_reference(session: &mut Session, id: &str, result: &ReferenceResult) -> 
         .stage_derived(
             &reference_result_path(id),
             bytes,
-            vec![recipe_path(id), sheet.path.clone(), deck_path(id)],
+            std::iter::once(recipe_path(id))
+                .chain(sheet.members())
+                .chain([deck_path(id)])
+                .collect(),
             PRODUCER.to_owned(),
         )
         .map_err(|e| e.to_string())
@@ -1530,12 +1575,14 @@ pub fn land(outcome: &Outcome, vectors: &[String; 2], native: &Trace) -> Referen
 ///
 /// Accessible names: the buttons `New experiment`, `Choose reference`, `Add virtual source`, `Add
 /// meter`, `Remove meter`, `Change part value`, `Run native solver`, `Cancel run`, `Run
-/// reference`, `Compare equivalent` and `Request battery current`; the inputs `Experiment
-/// terminal`, `Reference terminal`, `Source terminal`, `Source volts`, `Meter input resistance`,
-/// `Part`, `Part value`, `Equivalent meter`, `Held-out load` and `Lamp copy`; the labels `Experiment setup`, `Checked circuit`, `Physical
-/// parasitics`, `Reference availability`, `Reference result` and `Experiment notice`; and the
-/// values `Experiment reading`, `Equivalent comparison`, `Equivalent coverage` and one `Trace`
-/// per signal of each kept trace ([`signals`]).
+/// reference`, `Compare equivalent`, `Request battery current`, `Compile circuit` and `Run
+/// compiled circuit`; the inputs `Experiment terminal`, `Reference terminal`, `Source terminal`,
+/// `Source volts`, `Meter input resistance`, `Part`, `Part value`, `Equivalent meter`, `Held-out
+/// load`, `Lamp copy`, `Run span`, `Watch terminal` and `Crossing volts`; the labels `Experiment
+/// setup`, `Checked circuit`, `Physical parasitics`, `Reference availability`, `Reference result`
+/// and `Experiment notice`; and the values `Experiment reading`, `Equivalent comparison`,
+/// `Equivalent coverage`, `Solve groups`, `Compile findings`, `Compiled run` and one `Trace` per
+/// signal of each kept trace ([`signals`]).
 ///
 /// `runner` composes the installation's job runner (the Castle's Tools); the reference run is
 /// dispatched through it and nowhere else.
@@ -1557,6 +1604,9 @@ pub(crate) fn view(
     let reference: Rc<RefCell<ReferenceResult>> = Rc::new(RefCell::new(ReferenceResult::NotRun));
     // The last terminal-equivalent comparison, kept with the sheet it was taken from.
     let compared: Rc<RefCell<Option<Comparison>>> = Rc::new(RefCell::new(None));
+    // The design last compiled into solve groups, and the lines of its last run.
+    let compiled: Rc<RefCell<Option<Compiled>>> = Rc::new(RefCell::new(None));
+    let last_run: Rc<RefCell<Option<(String, Vec<String>)>>> = Rc::new(RefCell::new(None));
 
     if !w.is_inert(item) {
         let field = |w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32| {
@@ -1905,6 +1955,67 @@ pub(crate) fn view(
                 finish(w, &shared, notice, said);
             });
         }
+
+        // The design compiled into solve groups at the typed reference, and run: any drawn
+        // network, Small circuit's divider, the filter and the powered lamp among them.
+        let row = look::wrap_row(w, body);
+        {
+            let (shared, compiled) = (shared.clone(), compiled.clone());
+            look::button(w, row, "Compile circuit", move |w| {
+                let typed = look::field_text(w, reference_field);
+                let said = (|| -> Result<String, String> {
+                    let session = shared.session.borrow();
+                    let sheet = Sheet::of(&session)?;
+                    let reference = sheet.resolve(&typed)?;
+                    let c = super::compiled::compile(&sheet, &reference)?;
+                    let line = c.summary();
+                    *compiled.borrow_mut() = Some(c);
+                    Ok(line)
+                })();
+                finish(w, &shared, notice, said);
+            });
+        }
+        let span_field = field(w, row, "Run span", "5 ms", 80.);
+        let watch_field = field(w, row, "Watch terminal", "", 110.);
+        let crossing_field = field(w, row, "Crossing volts", "", 80.);
+        {
+            let (shared, compiled, last_run) = (shared.clone(), compiled.clone(), last_run.clone());
+            look::button(w, row, "Run compiled circuit", move |w| {
+                let span = look::field_text(w, span_field);
+                let watch = look::field_text(w, watch_field);
+                let crossing = look::field_text(w, crossing_field);
+                let said = (|| -> Result<String, String> {
+                    let seconds = quantity(&span, "s")?;
+                    if !(seconds.is_finite() && seconds >= 0.) {
+                        return Err(format!("{span} is not a span of time"));
+                    }
+                    let level = if crossing.trim().is_empty() {
+                        None
+                    } else {
+                        Some(quantity(&crossing, "V")?)
+                    };
+                    let session = shared.session.borrow();
+                    let sheet = Sheet::of(&session)?;
+                    let watched = if watch.trim().is_empty() {
+                        None
+                    } else {
+                        Some(sheet.resolve(&watch)?)
+                    };
+                    if watched.is_none() && level.is_some() {
+                        return Err("a crossing is watched at a terminal; type one".to_owned());
+                    }
+                    let mut slot = compiled.borrow_mut();
+                    let c = slot.as_mut().ok_or("press Compile circuit first")?;
+                    let span_ns = (seconds * 1e9).round() as u64;
+                    let ran = c.run(&sheet, span_ns, watched.as_ref().map(|t| (t, level)))?;
+                    let lines = ran.lines();
+                    let said = format!("ran the compiled circuit · {}", lines.join(" · "));
+                    *last_run.borrow_mut() = Some((c.digest.clone(), lines));
+                    Ok(said)
+                })();
+                finish(w, &shared, notice, said);
+            });
+        }
     }
 
     {
@@ -2045,6 +2156,45 @@ pub(crate) fn view(
             Arc::from(match &*compared.borrow() {
                 None => "not compared · press Compare equivalent".to_owned(),
                 Some(c) => c.coverage_line(),
+            })
+        });
+    }
+    {
+        // The compiled design's solve groups and findings, said stale once the design changed.
+        let stale = |shared: &Rc<Shared>, digest: &str| {
+            !Sheet::of(&shared.session.borrow()).is_ok_and(|sheet| sheet.digest == digest)
+        };
+        let (shared_findings, compiled_findings) = (shared.clone(), compiled.clone());
+        let shared_run = shared.clone();
+        let (shared, compiled) = (shared.clone(), compiled.clone());
+        crate::driver::ailuros_project::value(w, body, "Solve groups", move |w| {
+            let _ = w.get(shared.turn);
+            Arc::from(match &*compiled.borrow() {
+                None => "not compiled · press Compile circuit".to_owned(),
+                Some(c) if stale(&shared, &c.digest) => {
+                    format!("{} · stale for the present design", c.groups_line())
+                }
+                Some(c) => c.groups_line(),
+            })
+        });
+        crate::driver::ailuros_project::value(w, body, "Compile findings", move |w| {
+            let _ = w.get(shared_findings.turn);
+            Arc::from(match &*compiled_findings.borrow() {
+                None => "not compiled · press Compile circuit".to_owned(),
+                Some(c) if stale(&shared_findings, &c.digest) => {
+                    format!("{} · stale for the present design", c.findings_line())
+                }
+                Some(c) => c.findings_line(),
+            })
+        });
+        crate::driver::ailuros_project::value(w, body, "Compiled run", move |w| {
+            let _ = w.get(shared_run.turn);
+            Arc::from(match &*last_run.borrow() {
+                None => "not run · press Run compiled circuit".to_owned(),
+                Some((digest, lines)) if stale(&shared_run, digest) => {
+                    format!("{} · stale for the present design", lines.join("; "))
+                }
+                Some((_, lines)) => lines.join("; "),
             })
         });
     }
@@ -2204,18 +2354,41 @@ pub fn part_value_edit(session: &Session, part: &str, value: &str) -> Result<Edi
         ));
     }
     let sheet = Sheet::of(session)?;
-    let instance = sheet
-        .file
-        .symbol_by_reference(part)
+    let found = sheet.hierarchy.by_reference(part);
+    let (path, uuid) = match found.as_slice() {
+        [one] => one.clone(),
+        [] => return Err(format!("{part} is not placed on {}", sheet.path)),
+        many => {
+            return Err(format!(
+                "{part} names {} parts of the design; annotate it so each part has its own \
+                 designator",
+                many.len()
+            ));
+        }
+    };
+    let drawn = sheet
+        .hierarchy
+        .occurrence(&path, &uuid)
+        .map(|o| o.file.clone())
         .ok_or_else(|| format!("{part} is not placed on {}", sheet.path))?;
-    let file = sheet
-        .path
+    // A sheet placed more than once draws its parts once: their Value is every placement's.
+    let placements = sheet.hierarchy.placements(&drawn);
+    if placements > 1 {
+        return Err(format!(
+            "{} is drawn on {drawn}, which the design places {placements} times, so its value is \
+             every placement's; write it as a parameter such as ${{R}} and give each placement \
+             its own",
+            sheet.hierarchy.part(&path, &uuid)
+        ));
+    }
+    let package = sheet.hierarchy.package(&drawn);
+    let file = package
         .strip_prefix("electronics/")
-        .ok_or_else(|| format!("{} is not a sheet of the project's electronics", sheet.path))?;
+        .ok_or_else(|| format!("{package} is not a sheet of the project's electronics"))?;
     Ok(Edit::Sheet(KicadEdit {
         file: file.to_owned(),
         target: Target::SymbolProperty {
-            uuid: instance.uuid.clone(),
+            uuid,
             key: "Value".to_owned(),
         },
         change: Change::SetProperty {

@@ -301,6 +301,28 @@ pub(crate) fn cancel(id: u64) {
     }
 }
 
+/// One reference run, start to finish, on this thread: the deck `spec` froze, through the same
+/// confined `ngspice.batch` the Castle dispatches, with `program` at `version` confined by `shim`.
+/// For the tests that need a real ngspice; the app always runs it on a waiting thread
+/// ([`dispatch`]).
+#[cfg(test)]
+pub(crate) fn run_now(spec: &JobSpec, program: PathBuf, version: &str, shim: PathBuf) -> Outcome {
+    let installation = Installation {
+        program,
+        version: version.to_owned(),
+        source: "a test's own ngspice".to_owned(),
+        shim,
+    };
+    let deck = match frozen_deck(spec) {
+        Ok(deck) => deck,
+        Err(why) => return Outcome::Unavailable(why),
+    };
+    match Cancel::new() {
+        Ok(cancel) => execute(&installation, deck.as_bytes(), &cancel),
+        Err(e) => Outcome::Unavailable(format!("no cancel channel could be made: {e}")),
+    }
+}
+
 /// One run through `lince-worker`, start to finish, on the waiting thread.
 fn execute(installation: &Installation, deck: &[u8], cancel: &Cancel) -> Outcome {
     let Some(adapter) = tool::adapter(CAPABILITY) else {

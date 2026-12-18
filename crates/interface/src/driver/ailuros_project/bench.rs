@@ -818,6 +818,29 @@ fn readings(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         });
     }
     {
+        // Fidelity: the typed interface of each alternative the acted-on copy can run.
+        let v = view.clone();
+        super::value(w, section, "Alternatives", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return Arc::from("no project opened");
+            };
+            let _ = w.get(shared.turn);
+            let _ = w.get(shared.work.edges);
+            let lamps = shared.work.lamps.borrow();
+            Arc::from(match super::lamps::acted_on(&shared).filter(|i| *i < lamps.len()) {
+                Some(index) => match lamps.interfaces(index) {
+                    Ok(all) => all
+                        .iter()
+                        .map(|i| i.text())
+                        .collect::<Vec<_>>()
+                        .join(" | "),
+                    Err(why) => why,
+                },
+                None => "no copy entered or selected".to_owned(),
+            })
+        });
+    }
+    {
         // Blink: the acted-on copy's timing part, its inputs and what its comparison covers.
         let v = view.clone();
         super::value(w, section, "Copy circuit", move |w| {

@@ -388,6 +388,8 @@ pub(crate) struct Lamps {
     /// Whether this installation can solve a circuit in detail. A room restored without one
     /// runs every copy on its timed light and refuses internal readings.
     solver: bool,
+    /// The last `Measure cost` on this machine: the detailed and the timed run's median work.
+    measured: Option<(lince_ailuros_project::fidelity::Cost, lince_ailuros_project::fidelity::Cost)>,
     /// Each timer event delivered, `(instant, lamp)`, in order: what a bounded run must repeat.
     #[cfg(test)]
     delivered: Vec<(u64, u32)>,
@@ -727,6 +729,7 @@ impl Lamps {
             accounting: Accounting::new(),
             backlog: 0,
             solver: true,
+            measured: None,
             #[cfg(test)]
             delivered: Vec::new(),
         }
@@ -1030,6 +1033,102 @@ impl Lamps {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// The typed interface of each alternative lamp `index` can run (Fidelity line 37): the
+    /// detailed circuit and the timed light, each with its ports, timing, conditions, error
+    /// limits, provenance, state maps and measured cost. Neither is ranked above the other.
+    pub(crate) fn interfaces(
+        &self,
+        index: usize,
+    ) -> Result<Vec<lince_ailuros_project::fidelity::Interface>, String> {
+        use lince_ailuros_project::fidelity::{Interface, Port};
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        let c = self.circuit_of(index);
+        let revision = self.revision_of(index);
+        let values = format!(
+            "R1 {} Ω, C1 {} µF, R2 {} Ω",
+            c.r1_ohms,
+            c.c1_farads * 1e6,
+            c.r2_ohms
+        );
+        let supply = Port::new("supply", "V", "+ terminal above RET", Some("RET"));
+        let light = Port::new("light", "1", "1 when lit", None);
+        let verified = match &lamp.comparison {
+            Some(k) if k.inputs == self.inputs(index) && k.accepted => format!(
+                "verified for light timing by a comparison over {} edge(s), worst {:.3} ms \
+                 (inputs {})",
+                k.edges,
+                k.worst_ns / 1e6,
+                &k.digest[..12.min(k.digest.len())]
+            ),
+            Some(_) => "its comparison does not cover these inputs as accepted".to_owned(),
+            None if lamp.assumed => "a builder's assumption".to_owned(),
+            None => "not compared: an assumption".to_owned(),
+        };
+        let limits = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let detailed = Interface {
+            alternative: "detailed-circuit".to_owned(),
+            inputs: vec![supply.clone()],
+            outputs: vec![
+                light.clone(),
+                Port::new("supply current", "A", "into the supply's + terminal", Some("RET")),
+                Port::new("SENSE", "V", "above RET", Some("RET")),
+            ],
+            timing: format!(
+                "continuous integration, each crossing located by the solver; woken every {} ms",
+                TICK_NS / 1_000_000
+            ),
+            allowed: vec![
+                format!("a {RAIL} V supply"),
+                values.clone(),
+                "this installation's solver present".to_owned(),
+            ],
+            error_limits: limits(&[
+                ("light", "the located crossing, within 1 ms per half-cycle"),
+                ("supply current", "the solver's tolerance"),
+                ("SENSE", "the solver's tolerance"),
+            ]),
+            provenance: format!("the circuit of {revision}"),
+            state_in: "from the timed light: SENSE rebuilt from the time left to the pending \
+                       edge, the output level kept"
+                .to_owned(),
+            state_out: "to the timed light: the time left from SENSE and the output level"
+                .to_owned(),
+            cost: self.measured.map(|(d, _)| d),
+        };
+        let timed = Interface {
+            alternative: "timed-light".to_owned(),
+            inputs: vec![supply],
+            outputs: vec![light],
+            timing: format!(
+                "events on the kernel agenda, half-period {} ms, 1 ns resolution",
+                self.half_of(index) as f64 / 1e6
+            ),
+            allowed: vec![
+                format!("a {RAIL} V supply, present or cut"),
+                values,
+                "steady operation: no startup, interrupted cycle or shared rail".to_owned(),
+            ],
+            error_limits: limits(&[("light", "2 ms after 20 edges against the circuit")]),
+            provenance: format!("the half-period of {revision}, {verified}"),
+            state_in: "from the circuit: the time left from SENSE and the output level".to_owned(),
+            state_out: "to the circuit: SENSE rebuilt from the time left, the output level kept"
+                .to_owned(),
+            cost: self.measured.map(|(_, t)| t),
+        };
+        for interface in [&detailed, &timed] {
+            interface.check().map_err(|e| e.to_string())?;
+        }
+        Ok(vec![detailed, timed])
     }
 
     /// `Fit from trace`: lamp `index`'s timed light fitted to measured light changes. Only a fit
@@ -1895,7 +1994,7 @@ fn cpu_ns() -> u64 {
 }
 
 /// One measured run of one lamp over the compared duration.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Run {
     /// Solver steps integrated.
     pub(crate) steps: u64,
@@ -1936,6 +2035,25 @@ impl Cost {
         let mut cpu: Vec<u64> = runs.iter().map(|r| r.cpu_ns).collect();
         cpu.sort_unstable();
         cpu.get(cpu.len() / 2).copied().unwrap_or(0)
+    }
+
+    /// The median run of each alternative as [`lince_ailuros_project::fidelity::Cost`]: the work
+    /// measured here. Memory was not measured; its fields stay at their default.
+    pub(crate) fn medians(
+        &self,
+    ) -> (lince_ailuros_project::fidelity::Cost, lince_ailuros_project::fidelity::Cost) {
+        let one = |runs: &[Run]| {
+            let mut sorted = runs.to_vec();
+            sorted.sort_by_key(|r| r.cpu_ns);
+            let r = sorted.get(sorted.len() / 2).copied().unwrap_or_default();
+            lince_ailuros_project::fidelity::Cost {
+                solver_steps: r.steps,
+                events: r.events,
+                cpu_ns: r.cpu_ns,
+                ..Default::default()
+            }
+        };
+        (one(&self.detailed), one(&self.timed))
     }
 
     pub(crate) fn median_detailed_ns(&self) -> u64 {
@@ -2091,7 +2209,9 @@ pub(crate) fn cost(
 /// the room, so the room's own lamps are not touched.
 pub(crate) fn measure_cost(shared: &Shared) -> Result<String, String> {
     let circuit = shared.work.lamps.borrow().circuit;
-    cost(circuit, 5, 10_000_000_000, 1_750_000_000, 20).map(|c| c.text())
+    let cost = cost(circuit, 5, 10_000_000_000, 1_750_000_000, 20)?;
+    shared.work.lamps.borrow_mut().measured = Some(cost.medians());
+    Ok(cost.text())
 }
 
 /// How often a lamp in detail is woken to integrate on, ns: a solver integrates continuously,
@@ -3447,5 +3567,38 @@ mod tests {
         let assumed = lamps.fork_text(other);
         assert!(assumed.contains("assumption, not verified"), "{assumed}");
         assert!(!assumed.contains("light timing only"), "{assumed}");
+    }
+
+    /// Fidelity line 37: each alternative keeps its own typed interface — ports with units,
+    /// signs and reference, timing, conditions, error limits, provenance, state maps both ways
+    /// and its measured cost — and the timed light promises no current, so a question for it is
+    /// unavailable rather than zero.
+    #[test]
+    fn each_alternative_keeps_a_typed_interface_with_its_own_promises_and_cost() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let copy = lamps.add_timed(0);
+        let [detailed, timed] = <[_; 2]>::try_from(lamps.interfaces(copy).unwrap()).unwrap();
+        assert!(detailed.answers("supply current") && detailed.answers("light"));
+        assert!(timed.answers("light") && !timed.answers("supply current"));
+        assert_eq!(detailed.outputs[1].reference.as_deref(), Some("RET"));
+        assert!(timed.provenance.contains("not compared"), "{}", timed.provenance);
+        assert!(timed.cost.is_none() && timed.text().contains("cost not measured"));
+        assert!(timed.timing.contains("half-period 500 ms"), "{}", timed.timing);
+
+        lamps.compare(copy).unwrap();
+        lamps.accept_comparison(copy).unwrap();
+        let cost = cost(Circuit::BLINK, 3, 3_000 * MS, 500 * MS, 4).unwrap();
+        lamps.measured = Some(cost.medians());
+        let after = lamps.interfaces(copy).unwrap();
+        assert!(after[1].provenance.contains("verified for light timing"), "{}", after[1].provenance);
+        assert_eq!(after[1].cost.unwrap().solver_steps, 0, "the timer integrates nothing");
+        assert!(after[0].cost.unwrap().solver_steps > 0);
+
+        let mut broken = after[1].clone();
+        broken.error_limits.clear();
+        assert!(broken.check().is_err(), "a promised output needs an error limit");
+        let mut unmapped = after[0].clone();
+        unmapped.state_out.clear();
+        assert!(unmapped.check().is_err(), "a state map is needed each way");
     }
 }

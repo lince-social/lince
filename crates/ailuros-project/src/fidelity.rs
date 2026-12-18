@@ -614,6 +614,140 @@ pub struct Cost {
     pub transition_peak_bytes: u64,
 }
 
+/// One quantity crossing an alternative's boundary, typed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Port {
+    pub name: String,
+    /// Its unit, `1` for a dimensionless ratio or a logic level.
+    pub unit: String,
+    /// Its sign convention: which direction counts as positive.
+    pub sign: String,
+    /// The node it is measured against, for an electrical quantity.
+    pub reference: Option<String>,
+}
+
+impl Port {
+    pub fn new(name: &str, unit: &str, sign: &str, reference: Option<&str>) -> Port {
+        Port {
+            name: name.to_owned(),
+            unit: unit.to_owned(),
+            sign: sign.to_owned(),
+            reference: reference.map(str::to_owned),
+        }
+    }
+}
+
+/// The typed interface of one alternative (Fidelity, "Keep a typed interface for each
+/// alternative"): what it reads and promises, in which units, signs and references, how it
+/// advances, where it holds, how far its outputs may be off, where it came from, how state crosses
+/// into and out of it, and what it was measured to cost. An object can offer several; nothing
+/// here reduces them to one quality number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Interface {
+    /// The alternative's local identifier.
+    pub alternative: String,
+    pub inputs: Vec<Port>,
+    /// The outputs it promises. Anything else asked of it is unavailable, never zero.
+    pub outputs: Vec<Port>,
+    /// How it advances: continuous integration, events, a sample rate, with its resolution.
+    pub timing: String,
+    /// The conditions it holds under.
+    pub allowed: Vec<String>,
+    /// Each promised output's error limit, by output name.
+    pub error_limits: BTreeMap<String, String>,
+    /// Where it came from: its revision and what verified it.
+    pub provenance: String,
+    /// How state enters it from the other alternative, and leaves it back.
+    pub state_in: String,
+    pub state_out: String,
+    /// What it was measured to cost here; `None` until measured, never an assumed zero.
+    pub cost: Option<Cost>,
+}
+
+impl Interface {
+    /// Every port typed, every promised output with an error limit, both state maps stated.
+    pub fn check(&self) -> Result<(), Error> {
+        let what = &self.alternative;
+        for port in self.inputs.iter().chain(&self.outputs) {
+            if port.name.trim().is_empty() || port.unit.trim().is_empty() || port.sign.trim().is_empty() {
+                return Err(Error::Refused(format!(
+                    "{what}: port {:?} needs a name, a unit and a sign convention",
+                    port.name
+                )));
+            }
+        }
+        if let Some(port) = self
+            .outputs
+            .iter()
+            .find(|p| !self.error_limits.contains_key(&p.name))
+        {
+            return Err(Error::Refused(format!(
+                "{what}: output {} promises no error limit",
+                port.name
+            )));
+        }
+        if self.state_in.trim().is_empty() || self.state_out.trim().is_empty() {
+            return Err(Error::Refused(format!(
+                "{what}: a state map is needed in each direction"
+            )));
+        }
+        if self.timing.trim().is_empty() || self.provenance.trim().is_empty() {
+            return Err(Error::Refused(format!(
+                "{what}: its timing and provenance must be stated"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether it promises `output`.
+    pub fn answers(&self, output: &str) -> bool {
+        self.outputs.iter().any(|p| p.name == output)
+    }
+
+    /// The interface as a reader reads it.
+    pub fn text(&self) -> String {
+        let ports = |ports: &[Port]| {
+            ports
+                .iter()
+                .map(|p| {
+                    let reference = p
+                        .reference
+                        .as_ref()
+                        .map(|r| format!(" against {r}"))
+                        .unwrap_or_default();
+                    let limit = self
+                        .error_limits
+                        .get(&p.name)
+                        .map(|l| format!(" ±{l}"))
+                        .unwrap_or_default();
+                    format!("{} [{}, {}{reference}]{limit}", p.name, p.unit, p.sign)
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let cost = match &self.cost {
+            None => "cost not measured".to_owned(),
+            Some(c) => format!(
+                "measured {} solver step(s), {} event(s), {:.3} ms CPU",
+                c.solver_steps,
+                c.events,
+                c.cpu_ns as f64 / 1e6
+            ),
+        };
+        format!(
+            "{} · in: {} · out: {} · {} · holds for {} · {} · state in: {} · state out: {} · {cost}",
+            self.alternative,
+            ports(&self.inputs),
+            ports(&self.outputs),
+            self.timing,
+            self.allowed.join("; "),
+            self.provenance,
+            self.state_in,
+            self.state_out
+        )
+    }
+}
+
 /// One recorded change of the model that owns an object.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Switch {

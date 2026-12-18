@@ -26,6 +26,7 @@ use lince_laboratory::bracket::{
 use lince_worker::child::{Method, main_with};
 use std::{error::Error, process::ExitCode};
 
+mod exchange;
 mod solids;
 
 fn main() -> ExitCode {
@@ -46,6 +47,30 @@ fn main() -> ExitCode {
                 lince_laboratory::bracket::solids::solids_method(
                     &mut solids::Brepkit::default(),
                     program,
+                    parameters,
+                )
+            },
+        },
+        // Exchange (Ailuros 04): a STEP file read as a foreign solid, and a part written as AP242
+        // and as a 3MF build, each read back in this confined worker.
+        Method {
+            name: lince_laboratory::bracket::solids::IMPORT_METHOD,
+            run: |step, request| {
+                one_core()?;
+                lince_laboratory::bracket::solids::import_method(
+                    &mut solids::Brepkit::default(),
+                    step,
+                    request,
+                )
+            },
+        },
+        Method {
+            name: lince_laboratory::bracket::solids::EXPORT_METHOD,
+            run: |request, parameters| {
+                one_core()?;
+                lince_laboratory::bracket::solids::export_method(
+                    &mut solids::Brepkit::default(),
+                    request,
                     parameters,
                 )
             },

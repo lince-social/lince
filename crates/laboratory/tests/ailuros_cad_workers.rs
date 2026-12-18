@@ -517,3 +517,307 @@ fn the_released_kernel_reports_a_split_face_and_the_chosen_descendant() {
     let e = solids::evaluate_in(&workers, &built.program, &cancel).expect("evaluated again");
     assert_eq!(e.face("3/face:top").expect("answered").chosen, Some(1));
 }
+
+/// The worker directory CI names in `LINCE_CAD_WORKERS`.
+fn released_workers() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("LINCE_CAD_WORKERS")
+            .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
+    )
+}
+
+/// The carrier plate of 04 through the Part editor, centred on the part's origin: a drawing of
+/// the 80 × 40 mm outline, extruded 8 mm as `plate`, and a Ø`bore` hole through its top at the
+/// origin.
+fn centred_carrier(bore: f64) -> lince_world::cad::history::History {
+    use lince_world::cad::edit::{self, Change};
+    use lince_world::cad::history::FeatureId;
+    use lince_world::cad::sketch;
+
+    let mut part = edit::new_part("carrier").expect("a blank part");
+    let add = |part: &mut lince_world::cad::history::History, change: Change| {
+        let preview = edit::preview(part, &change).expect("a change the part can take");
+        assert!(preview.acceptable(), "{preview}");
+        *part = preview.candidate;
+    };
+    let outline = part.next_id();
+    add(&mut part, Change::Drawing { plane: FeatureId(1) });
+    for op in ["line -40,-20 40,-20", "line 40,-20 40,20", "line 40,20 -40,20", "line -40,20 -40,-20"] {
+        add(
+            &mut part,
+            Change::Draw {
+                drawing: outline,
+                op: sketch::parse_op(op).expect(op),
+                suppress: Vec::new(),
+            },
+        );
+    }
+    for command in [
+        format!("extrude {} 8 as plate", outline.0),
+        format!("drill plate/face:top {bore} at 0,0"),
+    ] {
+        let change = edit::parse_solid(&part, &command).expect(&command);
+        add(&mut part, change);
+    }
+    part
+}
+
+/// The numbers of a STEP instance's text, in order, outside its strings and references.
+fn numbers(text: &str) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut quoted = false;
+    let mut word = String::new();
+    let mut after_hash = false;
+    for c in text.chars().chain(std::iter::once(',')) {
+        if c == '\'' {
+            quoted = !quoted;
+            continue;
+        }
+        if quoted {
+            continue;
+        }
+        if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'E' {
+            word.push(c);
+        } else {
+            if !word.is_empty() && !after_hash {
+                if let Ok(v) = word.parse::<f64>() {
+                    out.push(v);
+                }
+            }
+            word.clear();
+            after_hash = c == '#';
+        }
+    }
+    out
+}
+
+/// Ailuros 04 "Exchange accepted solids as STEP AP242 files (`.step`) with precise boundary
+/// representation… Give 05 and 07 the geometry, frames, tolerances, volume and centroid for the
+/// selected revision. For additive jobs derive a 3MF build with explicit units, orientation,
+/// tessellation tolerance and the extensions the receiving slicer supports. Recheck the sliced
+/// dimensions. Editing the original bore must invalidate both exports."
+///
+/// The carrier plate is exported by the released kernel and every answer is decided against the
+/// plate's closed form: (3200 − 25π) × 8 mm³ with its centroid at z = 4 mm, within 04's 0.01 mm³
+/// and 0.001 mm. The AP242 file is read by this test as text for its precise cylinder, read
+/// back by brepkit, and read by Open CASCADE (the OCCT worker's STEP processor, an independent
+/// reader). The 3MF build stands on its end (+x up), and its three slices are compared with the
+/// plate's cross-sections at x = −19.896, 0.104 and 20.104 mm, worked by hand: 40 × 8 mm², less
+/// the bore's chord 8 × 2√(25 − x²) where the plane crosses it.
+#[test]
+#[ignore = "needs the released CI CAD worker and the OCCT reference in LINCE_CAD_WORKERS"]
+fn the_released_kernel_exports_the_carrier_plate_as_ap242_and_a_rechecked_3mf() {
+    use lince_laboratory::bracket::solids;
+    use lince_world::cad::exchange::{self as x, BuildSettings, ExportRequest};
+    use lince_world::cad::history as cad;
+    use std::f64::consts::PI;
+
+    let workers = released_workers();
+    let cancel = Cancel::new().expect("a cancel handle");
+    let exact = (3_200. - 25. * PI) * 8.;
+    let part = centred_carrier(10.);
+    let revision = part.revision();
+    let built = cad::rebuild(&part).expect("the plate rebuilds");
+    let request = ExportRequest {
+        schema: x::SCHEMA.into(),
+        part: "carrier".into(),
+        revision: revision.clone(),
+        program: built.program.clone(),
+        step: true,
+        build: Some(BuildSettings::parse("0.01", "+x", "production, materials").expect("settings")),
+    };
+    let answer = solids::export_in(&workers, &request, &cancel).expect("the plate exports");
+    assert_eq!(answer.kernel, RELEASED_DRIVER);
+    let [body] = answer.bodies.as_slice() else {
+        panic!("one body: {:?}", answer.bodies);
+    };
+    assert!((body.volume_mm3 - exact).abs() <= VOLUME_MM3, "{} mm³", body.volume_mm3);
+    for (k, want) in [0., 0., 4.].into_iter().enumerate() {
+        assert!((body.centroid_mm[k] - want).abs() <= 0.001, "{:?}", body.centroid_mm);
+    }
+    assert!(answer.model_precision_mm <= 0.001);
+
+    // The AP242 file: its schema and revision, no tessellation, and one precise cylinder of
+    // radius 5 along z, read from the text.
+    let step = answer.step.as_ref().expect("the STEP export");
+    assert_eq!(x::file_schema(&step.text), x::AP242_SCHEMA);
+    assert_eq!(x::revision_of(&step.text).as_deref(), Some(revision.as_str()));
+    assert!(!step.text.contains("TRIANGULATED") && !step.text.contains("TESSELLATED"));
+    let all = x::entities(&step.text).expect("instances");
+    let by_id: std::collections::BTreeMap<u64, &x::Entity> = all.iter().map(|e| (e.id, e)).collect();
+    let cylinders: Vec<&x::Entity> = all.iter().filter(|e| e.kind == "CYLINDRICAL_SURFACE").collect();
+    let [cylinder] = cylinders.as_slice() else {
+        panic!("one cylindrical surface, the bore: {} found", cylinders.len());
+    };
+    let radius = *numbers(&cylinder.text).last().expect("a radius");
+    assert!((2. * radius - 10.).abs() <= 0.001, "bore Ø{} mm", 2. * radius);
+    let placement = by_id[&cylinder.refs()[0]];
+    let direction = numbers(&by_id[&placement.refs()[1]].text);
+    assert!(
+        direction.len() == 3 && direction[0].abs() < 1e-9 && direction[1].abs() < 1e-9
+            && (direction[2].abs() - 1.).abs() < 1e-9,
+        "the bore's axis {direction:?}"
+    );
+    assert_eq!(step.surfaces.get("CYLINDRICAL_SURFACE"), Some(&1));
+    answer.step_faithful().expect("brepkit reads its export back as the plate");
+    let back: f64 = step.readback.iter().map(|b| b.volume_mm3).sum();
+    assert!((back - exact).abs() <= VOLUME_MM3, "read back {back} mm³");
+
+    // Open CASCADE reads the same file back as the plate.
+    let comparison = compare_shapes_in(
+        &workers,
+        &[Shape {
+            name: "exported",
+            step: step.text.as_bytes(),
+            plate: BRACKET,
+        }],
+        &cancel,
+    )
+    .expect("the comparison runs");
+    let occt = comparison
+        .records
+        .get("exported/occt")
+        .and_then(|r| r.readback_mm3)
+        .expect("OCCT reads the AP242 file");
+    assert!((occt - exact).abs() <= VOLUME_MM3, "OCCT read {occt} mm³");
+
+    // The 3MF build: millimetres, standing on its end from z = 0, faithful to the solid.
+    let build = answer.build.as_ref().expect("the 3MF build");
+    let bytes = x::unhex(&build.hex).expect("the build's bytes");
+    assert!(bytes.starts_with(b"PK"), "a 3MF package is a ZIP");
+    assert_eq!(build.extensions, ["production"]);
+    let r = &build.recheck;
+    println!("{}", r.summary());
+    assert!(r.passed(), "{}", r.summary());
+    assert_eq!(r.unit, "millimeter");
+    let slack = 0.01 + 0.001;
+    for (k, want) in [[-4., 4.], [-20., 20.], [0., 80.]].into_iter().enumerate() {
+        for s in 0..2 {
+            assert!((r.extent_mm[k][s] - want[s]).abs() <= slack, "{:?}", r.extent_mm);
+        }
+    }
+    assert!((r.volume_mm3 - exact).abs() <= r.volume_bound_mm3, "{}", r.summary());
+    let cut = |x: f64| 320. - if x.abs() < 5. { 16. * (25. - x * x).sqrt() } else { 0. };
+    for (layer, x) in r.layers.iter().zip([-19.896, 0.104, 20.104]) {
+        assert!((layer.exact_area_mm2 - cut(x)).abs() <= 0.001, "{layer:?} against {}", cut(x));
+        assert!((layer.mesh_area_mm2 - cut(x)).abs() <= layer.bound_mm2 + 0.001, "{layer:?}");
+    }
+
+    // Editing the original bore: a new revision, so both stamped exports are stale; the new
+    // export carries the new bore.
+    let wider = centred_carrier(12.);
+    assert_ne!(wider.revision(), revision);
+    let again = ExportRequest {
+        revision: wider.revision(),
+        program: cad::rebuild(&wider).expect("rebuilds").program,
+        build: None,
+        ..request
+    };
+    let answer = solids::export_in(&workers, &again, &cancel).expect("the wider bore exports");
+    let text = &answer.step.as_ref().expect("STEP").text;
+    assert_eq!(x::revision_of(text), Some(wider.revision()));
+    let wider_exact = (3_200. - 36. * PI) * 8.;
+    assert!((answer.volume_mm3().0 - wider_exact).abs() <= VOLUME_MM3);
+}
+
+/// Ailuros 04 "Import a foreign solid as a versioned base feature and allow new operations on it.
+/// Report missing or unsupported geometry. Reserve display tessellations for visualization."
+///
+/// The foreign solid is `data/carrier-plate.step`, written by Open CASCADE. It is imported with
+/// its measures, its planar faces with their frames and its one cylinder; a Ø6 hole drilled on
+/// its top at (20, 10) leaves (3200 − 25π − 9π) × 8 mm³. A file whose face lies on an offset
+/// surface is reported by that entity and imported not; a file of display tessellation alone
+/// imports nothing and says a closed solid is missing.
+#[test]
+#[ignore = "needs the released CI CAD worker in LINCE_CAD_WORKERS"]
+fn the_released_kernel_imports_a_foreign_solid_and_builds_on_it() {
+    use lince_laboratory::bracket::solids;
+    use lince_world::cad::edit::{self, Change};
+    use lince_world::cad::exchange as x;
+    use lince_world::cad::history::{self as cad, FeatureId};
+    use sha2::{Digest, Sha256};
+    use std::f64::consts::PI;
+
+    let workers = released_workers();
+    let cancel = Cancel::new().expect("a cancel handle");
+    let exact = (3_200. - 25. * PI) * 8.;
+    let file = "mechanical/imports/carrier-occt.step";
+    let report = solids::import_in(&workers, file, STEP, &cancel).expect("the import runs");
+    println!("{}", report.summary());
+    let imported = report.imported.clone().expect("the plate imports");
+    assert!(report.unsupported.is_empty() && report.missing.is_empty());
+    assert_eq!(imported.sha256, x::hex(&Sha256::digest(STEP)));
+    assert!((imported.volume_mm3 - exact).abs() <= VOLUME_MM3, "{}", imported.summary());
+    for (k, want) in [0., 0., 4.].into_iter().enumerate() {
+        assert!((imported.centroid_mm[k] - want).abs() <= 0.001, "{:?}", imported.centroid_mm);
+    }
+    let [bore] = imported.cylinders.as_slice() else {
+        panic!("one cylinder: {:?}", imported.cylinders);
+    };
+    assert!((2. * bore.radius_mm - 10.).abs() <= 0.001 && (bore.direction[2].abs() - 1.).abs() < 1e-9);
+    assert_eq!(imported.faces.len(), 6, "{}", imported.faces_text());
+    let top = imported
+        .faces
+        .iter()
+        .find(|f| (f.frame.normal[2] - 1.).abs() < 1e-9 && (f.frame.origin[2] - 8.).abs() < 1e-6)
+        .expect("the top face, facing up at z = 8");
+    assert!(top.outline.is_some(), "the top's outline is exact");
+
+    // A base feature of a new part, drilled.
+    let mut part = edit::new_part("adapter").expect("a blank part");
+    for change in [
+        Change::Import {
+            name: "foreign".into(),
+            imported: imported.clone(),
+        },
+        edit::parse_solid(&part_after_import(&imported), &format!("drill foreign/face:{} 6 at 20,10", top.tag))
+            .expect("a drill"),
+    ] {
+        let preview = edit::preview(&part, &change).expect("a change the part can take");
+        assert!(preview.acceptable(), "{preview}");
+        part = preview.candidate;
+    }
+    let built = cad::rebuild(&part).expect("the adapter rebuilds");
+    let mut program = built.program.clone();
+    program
+        .attach(&|f: &str| (f == file).then(|| (STEP.to_vec(), x::hex(&Sha256::digest(STEP)))))
+        .expect("the recorded version attaches");
+    let e = solids::evaluate_in(&workers, &program, &cancel).expect("the kernel builds on the import");
+    let drilled = e.body(&cad::body_key(FeatureId(2))).expect("the imported body").volume_mm3;
+    assert!(
+        (drilled - (exact - 9. * PI * 8.)).abs() <= VOLUME_MM3,
+        "{drilled} mm³ against {}",
+        exact - 9. * PI * 8.
+    );
+
+    // Unsupported geometry is named, and nothing is imported.
+    let text = std::str::from_utf8(STEP).expect("text");
+    assert!(text.contains("#32 = PLANE('',#33);"));
+    let offset = text.replace("#32 = PLANE('',#33);", "#32 = OFFSET_SURFACE('',#33,1.,.F.);");
+    let report = solids::import_in(&workers, file, offset.as_bytes(), &cancel).expect("it runs");
+    assert!(report.imported.is_none());
+    assert!(report.unsupported.iter().any(|u| u.starts_with("OFFSET_SURFACE")), "{}", report.summary());
+
+    // Display tessellation alone is no solid: the closed solid is reported missing.
+    let mesh_only = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\nDATA;\n\
+        #1=COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n\
+        #2=TRIANGULATED_FACE('',#1,0,(),$,(1,2,3),((1,2,3)));\n\
+        #3=TESSELLATED_SHELL('',(#2),$);\nENDSEC;\nEND-ISO-10303-21;\n";
+    let report = solids::import_in(&workers, file, mesh_only.as_bytes(), &cancel).expect("it runs");
+    assert!(report.imported.is_none());
+    assert!(report.missing.iter().any(|m| m.contains("closed solid")), "{}", report.summary());
+}
+
+/// A part holding only `imported`, named `foreign`: what the drill command is read against.
+fn part_after_import(imported: &lince_world::cad::exchange::Imported) -> lince_world::cad::history::History {
+    use lince_world::cad::edit::{self, Change};
+    let part = edit::new_part("adapter").expect("a blank part");
+    edit::propose(
+        &part,
+        &Change::Import {
+            name: "foreign".into(),
+            imported: imported.clone(),
+        },
+    )
+    .expect("the import is taken")
+}

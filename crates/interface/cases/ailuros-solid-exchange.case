@@ -1,0 +1,153 @@
+# Ailuros 04 · solid exchange (`04-solids.lingua`: "Exchange accepted solids as STEP AP242 files
+# (`.step`) with precise boundary representation. Import a foreign solid as a versioned base
+# feature and allow new operations on it. Report missing or unsupported geometry. Reserve display
+# tessellations for visualization. Give 05 and 07 the geometry, frames, tolerances, volume and
+# centroid for the selected revision. For additive jobs derive a 3MF build with explicit units,
+# orientation, tessellation tolerance and the extensions the receiving slicer supports. Recheck
+# the sliced dimensions. Editing the original bore must invalidate both exports."), through the
+# installed controls alone, exported and read by `lince-cad-brepkit` beside the installed `lince`.
+#
+# Tagged `ailuros-installed` only: `.github/ailuros-installed.sh` runs it on the packaged archive
+# (`--suite ailuros-installed`). `crates/laboratory/tests/ailuros_cad_workers.rs` checks the same
+# exports in code against OCCT, an independent STEP reader, and against the 3MF's own bytes.
+#
+# The plate, 80 × 40 × 8 mm centred on its origin, a Ø10 bore through its middle. By hand:
+#   - volume (80 × 40 − π 5²) × 8 = 25,600 − 200π = 24,971.6815 mm³; centroid (0, 0, 4) mm.
+#   - with the bore at Ø12: 25,600 − 288π = 24,695.2213 mm³.
+#   - the exported Ø10 plate imported into a new part and drilled Ø6 through its 8 mm at (20, 10):
+#     24,971.6815 − 72π = 24,745.4868 mm³.
+# The imported faces are tagged by position: f1 the left side (x = −40); then, at x = 0, the
+# front (y = −20) f2, the top f3 (its inside point at y = −7.956, clear of the bore), the bottom
+# f4, the back f5; f6 the right side. A drill on a side face at (20, 10) would leave the 8 mm
+# face, so the drill below is refused unless f3 is the top or the bottom.
+case ailuros_solid_exchange
+tags ailuros-installed
+timeout 300
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Exchange"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Exchange*"
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+click field "Hole face" in "Ailuros Project"
+key Ctrl+A
+type "top"
+click field "Hole diameter" in "Ailuros Project"
+key Ctrl+A
+type "10 mm"
+click field "Hole x" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click field "Hole y" in "Ailuros Project"
+key Ctrl+A
+type "0 mm"
+click button "Cut hole" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24971.6815 within 0.01
+
+# Nothing exported yet: the record 05 and 07 read is refused by name.
+wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: not exported · mechanical/plate.3mf: not exported"
+wait for label "Solid record" in "Ailuros Project" value "mechanical/plate.solid.json is not derived yet: press Export STEP"
+
+# The STEP export: AP242 on precise surfaces (a cylinder for the bore), read back before it is
+# kept, and the record of this revision with its frames, volume and centroid.
+click button "Export STEP" in "Ailuros Project"
+wait for label "Exchange result" in "Ailuros Project" value "mechanical/plate.json · mechanical/plate.step kept as AP242 (* CYLINDRICAL_SURFACE*PLANE), read back as 24971.6* mm³ · mechanical/plate.solid.json · *"
+wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: current · mechanical/plate.3mf: not exported"
+wait for label "Solid record" in "Ailuros Project" value "mechanical/plate.solid.json · revision * · brepkit 4.12.9 · 1 body(ies) · 24971.6* mm³ ± * · centroid (0, 0, 4) mm in the part frame*"
+
+# The 3MF build: a tolerance out of range is refused before anything runs.
+click field "3MF tolerance" in "Ailuros Project"
+key Ctrl+A
+type "5"
+click button "Export 3MF" in "Ailuros Project"
+wait for label "Exchange result" in "Ailuros Project" value "Refused: the tessellation tolerance is from 0.001 to 1 mm, not 5*"
+click field "3MF tolerance" in "Ailuros Project"
+key Ctrl+A
+type "0.01"
+click field "Print orientation" in "Ailuros Project"
+key Ctrl+A
+type "+z"
+click field "Slicer extensions" in "Ailuros Project"
+key Ctrl+A
+type "production"
+click button "Export 3MF" in "Ailuros Project"
+wait for label "Exchange result" in "Ailuros Project" value "mechanical/plate.json · mechanical/plate.3mf kept · millimetres · +z up · tessellation tolerance 0.01 mm · slicer extensions production · used core, production · * triangles · 80 × 40 × 8 mm on the plate · * · recheck passed · mechanical/plate.solid.json · *"
+wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: current · mechanical/plate.3mf: current"
+
+# Editing the original bore invalidates both exports, and the record is refused to 05 and 07.
+click field "Feature" in "Ailuros Project"
+key Ctrl+A
+type "4"
+click field "Dimension" in "Ailuros Project"
+key Ctrl+A
+type "diameter_mm"
+click field "Dimension value" in "Ailuros Project"
+key Ctrl+A
+type "12 mm"
+click button "Edit dimension" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 24695.2213 within 0.01
+wait for label "Exchange" in "Ailuros Project" value "revision * · mechanical/plate.step: stale: made from revision *, the part is now * · mechanical/plate.3mf: stale: made from revision *, the part is now *"
+wait for label "Solid record" in "Ailuros Project" value "mechanical/plate.solid.json measures revision * but the part is now *: export it again"
+
+# A foreign solid: the Ø10 export, still in the project, imported into a new part.
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "adapter"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "adapter · mechanical/adapter.json*"
+click field "STEP file" in "Ailuros Project"
+key Ctrl+A
+type "~/no-such-solid.step"
+click button "Import STEP" in "Ailuros Project"
+wait for label "STEP import" in "Ailuros Project" value "Refused: ~/no-such-solid.step cannot be read*"
+click field "STEP file" in "Ailuros Project"
+key Ctrl+A
+type "mechanical/plate.step"
+click field "Import name" in "Ailuros Project"
+key Ctrl+A
+type "foreign"
+click button "Import STEP" in "Ailuros Project"
+wait for label "STEP import" in "Ailuros Project" value "mechanical/imports/foreign.step · 1 solid(s) in a AP242* file · imports mechanical/imports/foreign.step (version *) read by brepkit 4.12.9: 24971.6* mm³ ± * · centroid (0, 0, 4) mm · 6 planar face(s), * cylinder(s), * edge(s)"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+wait for label "Imported faces" in "Ailuros Project" value "foreign (2) · mechanical/imports/foreign.step (version *f3 normal (0, 0, *1) through (0, *7.956*"
+
+# A new operation on the imported base feature, evaluated by the released kernel.
+click field "Solid command" in "Ailuros Project"
+key Ctrl+A
+type "drill foreign/face:f3 6 at 20,10"
+click button "Add solid feature" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "Acceptable*"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part preview" in "Ailuros Project" value "no change previewed"
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/adapter.json · kernel brepkit 4.12.9 | *: 24745.4* mm³ ± *"
+
+# Undo takes the drill back, then the import and its file together.
+click button "Undo" in "Ailuros Project"
+click button "Undo" in "Ailuros Project"
+wait for label "Imported faces" in "Ailuros Project" value "the part imports no solid"

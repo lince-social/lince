@@ -750,6 +750,17 @@ pub enum Step {
         face_normal: [f64; 3],
         thickness_mm: f64,
     },
+    /// A new body: the one solid of the STEP file `file` (`mechanical/imports/<name>.step`)
+    /// whose SHA-256 is `sha256`, read in the part's frame. The history keeps only the file's
+    /// name and version; the text travels in `step`, attached from the project just before a
+    /// kernel runs ([`Program::attach`]) and never saved in the part.
+    Import {
+        body: String,
+        file: String,
+        sha256: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<String>,
+    },
 }
 
 impl Step {
@@ -762,7 +773,8 @@ impl Step {
             | Step::Hole { body, .. }
             | Step::Fillet { body, .. }
             | Step::Chamfer { body, .. }
-            | Step::Shell { body, .. } => body,
+            | Step::Shell { body, .. }
+            | Step::Import { body, .. } => body,
         }
     }
 
@@ -787,6 +799,7 @@ impl Step {
             Step::Fillet { .. } => "round",
             Step::Chamfer { .. } => "chamfer",
             Step::Shell { .. } => "shell",
+            Step::Import { .. } => "import",
         }
     }
 }
@@ -901,7 +914,9 @@ impl Program {
         for (i, step) in self.steps.iter().enumerate() {
             let at = |why: String| format!("step {} ({}): {why}", i + 1, step.word());
             match step {
-                Step::Extrude { body, .. } | Step::Revolve { body, .. } => {
+                Step::Extrude { body, .. }
+                | Step::Revolve { body, .. }
+                | Step::Import { body, .. } => {
                     if !live.insert(body.clone()) {
                         return Err(at(format!("body {body} already exists")));
                     }
@@ -1063,6 +1078,22 @@ impl Program {
                         ));
                     }
                 }
+                Step::Import {
+                    file, sha256, step, ..
+                } => {
+                    if crate::cad::exchange::import_name(file).is_none() {
+                        return Err(at("an import is mechanical/imports/<name>.step"));
+                    }
+                    if !crate::cad::exchange::is_digest(sha256) {
+                        return Err(at("an import names its file's SHA-256"));
+                    }
+                    if step
+                        .as_ref()
+                        .is_some_and(|t| t.len() > crate::cad::exchange::MAX_STEP_BYTES)
+                    {
+                        return Err(at("the imported file is above the size an import reads"));
+                    }
+                }
             }
         }
         self.live_bodies()?;
@@ -1079,6 +1110,55 @@ impl Program {
             }
         }
         Ok(())
+    }
+
+    /// Attaches the text of every imported file: `read(file)` gives the bytes the project holds
+    /// for it now and their SHA-256. A file that is gone, or whose bytes are no longer the version
+    /// the part was built on, is refused by name: the builder imports it again to accept it.
+    pub fn attach(
+        &mut self,
+        read: &dyn Fn(&str) -> Option<(Vec<u8>, String)>,
+    ) -> Result<(), String> {
+        for step in &mut self.steps {
+            if let Step::Import {
+                file, sha256, step, ..
+            } = step
+            {
+                let (bytes, digest) =
+                    read(file).ok_or_else(|| format!("{file} is not in the project"))?;
+                if digest != *sha256 {
+                    return Err(format!(
+                        "{file} changed since the part imported it (version {} is now {}): \
+                         import it again to accept the new version",
+                        &sha256[..12.min(sha256.len())],
+                        &digest[..12.min(digest.len())]
+                    ));
+                }
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| format!("{file} is not a STEP text file"))?;
+                *step = Some(text);
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a program with an import whose text is not attached: what a kernel checks before
+    /// running it.
+    pub fn attached(&self) -> Result<(), String> {
+        for step in &self.steps {
+            if let Step::Import {
+                file, step: None, ..
+            } = step
+            {
+                return Err(format!("{file} is not attached to the program"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the program builds on an imported solid.
+    pub fn imports(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s, Step::Import { .. }))
     }
 }
 

@@ -13,6 +13,9 @@
 //!   is the volume's change from 0.001 to 0.01 mm plus area × the model precision, as the
 //!   comparison trials report it. A section's area is the sum of its cut faces.
 //!
+//! - **Imports.** An imported solid is read from the STEP text its program carries, healed and
+//!   checked as one closed solid ([`crate::exchange::read_one`]).
+//!
 //! A step brepkit cannot do is refused by its number and kind; nothing is skipped or guessed.
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -39,12 +42,12 @@ use lince_world::cad::solid::{
     Region, SCHEMA, SectionMeasure, Segment, Step,
 };
 
-type Attempt<T> = Result<T, Box<dyn Error>>;
+pub(crate) type Attempt<T> = Result<T, Box<dyn Error>>;
 
 /// brepkit's own model precision, mm.
-const TOL: f64 = brepkit_math::tolerance::Tolerance::new().linear;
+pub(crate) const TOL: f64 = brepkit_math::tolerance::Tolerance::new().linear;
 /// The fine and coarse deflections a volume is measured at, mm.
-const FINE: f64 = 0.001;
+pub(crate) const FINE: f64 = 0.001;
 const COARSE: f64 = 0.01;
 /// How far a named edge or face point may stand from the geometry it names, mm.
 const PICK_MM: f64 = 0.01;
@@ -58,7 +61,7 @@ pub const VERSION: &str = "4.12.9";
 
 #[derive(Default)]
 pub struct Brepkit {
-    topo: Topology,
+    pub(crate) topo: Topology,
 }
 
 impl SolidKernel for Brepkit {
@@ -67,11 +70,7 @@ impl SolidKernel for Brepkit {
     }
 
     fn run(&mut self, program: &Program) -> Result<Evaluation, String> {
-        let mut bodies: BTreeMap<String, SolidId> = BTreeMap::new();
-        for (i, step) in program.steps.iter().enumerate() {
-            self.step(step, &mut bodies)
-                .map_err(|e| format!("step {} ({}): {e}", i + 1, step.word()))?;
-        }
+        let bodies = self.build(program)?;
         let m = &mut self.topo;
         let mut measures = Vec::with_capacity(bodies.len());
         for (key, &solid) in &bodies {
@@ -113,6 +112,16 @@ impl SolidKernel for Brepkit {
 }
 
 impl Brepkit {
+    /// Every step of `program` in order: the bodies it leaves, by key.
+    pub(crate) fn build(&mut self, program: &Program) -> Result<BTreeMap<String, SolidId>, String> {
+        let mut bodies: BTreeMap<String, SolidId> = BTreeMap::new();
+        for (i, step) in program.steps.iter().enumerate() {
+            self.step(step, &mut bodies)
+                .map_err(|e| format!("step {} ({}): {e}", i + 1, step.word()))?;
+        }
+        Ok(bodies)
+    }
+
     fn step(&mut self, step: &Step, bodies: &mut BTreeMap<String, SolidId>) -> Attempt<()> {
         let m = &mut self.topo;
         match step {
@@ -246,6 +255,15 @@ impl Brepkit {
                 validated(m, out)?;
                 bodies.insert(body.clone(), out);
             }
+            Step::Import {
+                body, file, step, ..
+            } => {
+                let text = step
+                    .as_deref()
+                    .ok_or_else(|| format!("{file} is not attached to the program"))?;
+                let solid = crate::exchange::read_one(m, text).map_err(|e| format!("{file}: {e}"))?;
+                bodies.insert(body.clone(), solid);
+            }
         }
         Ok(())
     }
@@ -259,23 +277,23 @@ fn live(bodies: &BTreeMap<String, SolidId>, key: &str) -> Result<SolidId, String
         .ok_or_else(|| format!("body {key} does not exist here"))
 }
 
-fn point(p: [f64; 3]) -> Point3 {
+pub(crate) fn point(p: [f64; 3]) -> Point3 {
     Point3::new(p[0], p[1], p[2])
 }
 
-fn vector(v: [f64; 3]) -> Vec3 {
+pub(crate) fn vector(v: [f64; 3]) -> Vec3 {
     Vec3::new(v[0], v[1], v[2])
 }
 
-fn array(p: Point3) -> [f64; 3] {
+pub(crate) fn array(p: Point3) -> [f64; 3] {
     [p.x(), p.y(), p.z()]
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
 }
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -283,11 +301,11 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
+pub(crate) fn validated(m: &Topology, body: SolidId) -> Attempt<()> {
     if !ops::validate::validate_solid(m, body)?.is_valid() {
         return Err("the solid failed brepkit's topology validation".into());
     }
@@ -423,7 +441,7 @@ fn wire_of(
 }
 
 /// Points along an edge from its start to its end.
-fn edge_samples(m: &Topology, edge: EdgeId, count: usize) -> Attempt<Vec<Point3>> {
+pub(crate) fn edge_samples(m: &Topology, edge: EdgeId, count: usize) -> Attempt<Vec<Point3>> {
     let e = m.edge(edge)?;
     let a = m.vertex(e.start())?.point();
     let b = m.vertex(e.end())?.point();
@@ -600,7 +618,7 @@ fn descendants(m: &mut Topology, solid: SolidId, w: &FaceWatch) -> Attempt<FaceM
 }
 
 /// One wire as a closed polyline, its edges in the wire's own direction.
-fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attempt<Vec<Point3>> {
+pub(crate) fn ring(m: &Topology, wire: brepkit_topology::wire::WireId) -> Attempt<Vec<Point3>> {
     let mut points: Vec<Point3> = Vec::new();
     for oe in m.wire(wire)?.edges() {
         let mut s = edge_samples(m, oe.edge(), 64)?;
@@ -632,7 +650,7 @@ fn within(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
 /// A point inside the face bounded by `outer` with holes `inner`: on a horizontal line part way
 /// up its extent, the middle of the widest span between crossings, counted even–odd. Several
 /// heights are tried so a line through a vertex or a sliver is not the only answer.
-fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
+pub(crate) fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
     let low = outer.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
     let high = outer.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
     if !(high - low > 1e-9) {
@@ -662,7 +680,7 @@ fn interior(outer: &[[f64; 2]], inner: &[Vec<[f64; 2]>]) -> Option<[f64; 2]> {
 }
 
 /// What brepkit measures of one live body.
-fn measured(m: &mut Topology, key: &str, solid: SolidId) -> Attempt<BodyMeasure> {
+pub(crate) fn measured(m: &mut Topology, key: &str, solid: SolidId) -> Attempt<BodyMeasure> {
     let volume = measure::solid_volume(m, solid, FINE)?;
     let coarse = measure::solid_volume(m, solid, COARSE)?;
     let area = measure::solid_surface_area(m, solid, FINE)?;

@@ -132,6 +132,18 @@ pub enum Change {
         reference: Reference,
         at_mm: Option<[f64; 3]>,
     },
+    /// A foreign solid read from a STEP file, added as a new base body named `name`
+    /// ([`FeatureKind::Import`]) that later features build on.
+    Import {
+        name: String,
+        imported: super::exchange::Imported,
+    },
+    /// A new version of the file the import `feature` read: its record replaced under the same
+    /// identity, so every later feature stays on it and is rebuilt against the new solid.
+    Reimport {
+        feature: FeatureId,
+        imported: super::exchange::Imported,
+    },
 }
 
 impl fmt::Display for Change {
@@ -157,6 +169,18 @@ impl fmt::Display for Change {
                 Ok(())
             }
             Change::Name { feature, name } => write!(f, "name {feature} {name}"),
+            Change::Import { name, imported } => write!(
+                f,
+                "import {} (version {}) as the body {name}",
+                imported.file,
+                &imported.sha256[..12.min(imported.sha256.len())]
+            ),
+            Change::Reimport { feature, imported } => write!(
+                f,
+                "import version {} of {} into {feature}",
+                &imported.sha256[..12.min(imported.sha256.len())],
+                imported.file
+            ),
             Change::Suppress {
                 feature,
                 suppressed: true,
@@ -479,6 +503,42 @@ pub fn propose(history: &History, change: &Change) -> Result<History, Error> {
             }
             check_name(history, Some(*feature), name)?;
             next.names.insert(*feature, name.clone());
+        }
+        Change::Import { name, imported } => {
+            imported
+                .check()
+                .map_err(|reason| Error::Refused { reason })?;
+            check_name(history, None, name)?;
+            let id = next.push(FeatureKind::Import, Vec::new(), Default::default())?;
+            next.names.insert(id, name.clone());
+            next.imports.insert(id, imported.clone());
+        }
+        Change::Reimport { feature, imported } => {
+            imported
+                .check()
+                .map_err(|reason| Error::Refused { reason })?;
+            if history.feature(*feature).map(|f| f.kind) != Some(FeatureKind::Import) {
+                return Err(Error::Refused {
+                    reason: format!("{feature} is not an import"),
+                });
+            }
+            match history.imports.get(feature) {
+                Some(old) if old.file != imported.file => {
+                    return Err(Error::Refused {
+                        reason: format!(
+                            "{feature} imports {}, not {}: import another file as a new body",
+                            old.file, imported.file
+                        ),
+                    });
+                }
+                Some(old) if old == imported => {
+                    return Err(Error::Refused {
+                        reason: format!("{feature} already holds this version of {}", old.file),
+                    });
+                }
+                _ => {}
+            }
+            next.imports.insert(*feature, imported.clone());
         }
         Change::Plane { offset } => {
             unit_of(FeatureKind::Plane, "offset_mm", offset)?;

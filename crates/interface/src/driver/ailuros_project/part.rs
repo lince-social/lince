@@ -55,6 +55,10 @@
 //! ([`bracket::history::bracket_of`]) its rebuilt volume is compared with the bracket's closed
 //! form; once an edit takes it out of the family, the line says so.
 //!
+//! **Exchange.** `Import STEP`, `Export STEP` and `Export 3MF` move accepted solids in and out
+//! as STEP AP242 and a rechecked 3MF build, each stamped with the part's revision so an edit marks
+//! both stale, and keep the record 05 and 07 read ([`exchange`]).
+//!
 //! **One owner of the bytes.** The source is the session's staged `mechanical/` document; this
 //! editor keeps only which part is open, the chosen plane and the pending preview. [`writer`] is
 //! the Mechanical discipline's writer the session calls: it re-reads the history, evaluates it and
@@ -87,6 +91,7 @@ use lince_world::cad::sketch;
 
 use super::{Castle, Shared, caption, group, object_row, value};
 
+mod exchange;
 mod solids;
 
 /// The package directory parts live in.
@@ -123,6 +128,9 @@ struct Proposal {
     path: String,
     base: Vec<u8>,
     preview: Preview,
+    /// Whole files published with the part in the same guarded edit: an imported solid under
+    /// `mechanical/imports/` that the change's import feature reads ([`exchange`]).
+    sources: Vec<(String, Vec<u8>)>,
 }
 
 impl Editor {
@@ -966,6 +974,9 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     // Solids beyond the plate: datums, drawings extruded and revolved, Booleans, holes, rounds,
     // shells, patterns, sections and sheet metal, evaluated by the released kernel.
     solids::controls(w, section, view, &editor);
+
+    // Exchange: STEP AP242 in and out, the 3MF build and the solid record 05 and 07 read.
+    exchange::controls(w, section, view, &editor);
 }
 
 /// `Compare kernels`: the open part's plate and closed form, the STEP named in `Part STEP`, and
@@ -1353,6 +1364,7 @@ fn propose(
                 path,
                 base,
                 preview,
+                sources: Vec::new(),
             });
             editor.bump(w);
             view.say(w, format!("Previewed, not accepted: {text}"));
@@ -1398,15 +1410,31 @@ fn accept(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>) {
         );
     }
     let bytes = proposal.preview.candidate.to_json();
+    let part = Edit::Part {
+        path: proposal.path.clone(),
+        features: bytes.clone(),
+    };
+    // An import publishes its file with the feature that reads it, so one Undo takes both back.
+    let edit = if proposal.sources.is_empty() {
+        part
+    } else {
+        let mut edits: Vec<Edit> = proposal
+            .sources
+            .iter()
+            .map(|(path, bytes)| Edit::Source {
+                path: path.clone(),
+                bytes: bytes.clone(),
+            })
+            .collect();
+        edits.push(part);
+        Edit::Batch(edits)
+    };
     super::apply_edit(
         w,
         view,
         &shared,
         &format!("Accept {}", proposal.preview.change),
-        Edit::Part {
-            path: proposal.path.clone(),
-            features: bytes.clone(),
-        },
+        edit,
     );
     let landed = shared.session.borrow().bytes_of(&proposal.path) == Some(bytes.as_slice());
     if landed {

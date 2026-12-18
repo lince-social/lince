@@ -12,13 +12,24 @@
 //! [`SolidKernel`] and checks its answer the same way. Changing the kernel is implementing that
 //! trait in another worker and naming it in [`kernels::RELEASED_DRIVER`]; the part, the program
 //! and the answer stay as they are.
+//!
+//! Exchange (Ailuros 04, "Exchange accepted solids as STEP AP242 files…") runs in the same worker
+//! under two more methods, the same way: [`import`] reads a STEP file under [`IMPORT_METHOD`] and
+//! [`export`] writes a part's AP242 file and 3MF build under [`EXPORT_METHOD`]. Their worker sides
+//! ([`import_method`], [`export_method`]) check what goes in and what comes out exactly as
+//! [`solids_method`] does, around an [`ExchangeKernel`].
 use std::path::Path;
 
 use lince_worker::{Cancel, Launcher};
+use lince_world::cad::exchange::{
+    ExportAnswer, ExportRequest, ImportReport, ImportRequest, MAX_STEP_BYTES, hex,
+};
 use lince_world::cad::solid::{Evaluation, Program};
+use sha2::{Digest, Sha256};
 
 use super::kernels;
 
+pub use lince_world::cad::exchange::{EXPORT_METHOD, IMPORT_METHOD};
 pub use lince_world::cad::solid::METHOD;
 
 /// The largest program a worker accepts, bytes.
@@ -39,6 +50,7 @@ pub fn evaluate_in(
     cancel: &Cancel,
 ) -> Result<Evaluation, String> {
     program.check()?;
+    program.attached()?;
     if program.steps.is_empty() {
         return Err("the part has no solid to evaluate".into());
     }
@@ -49,6 +61,19 @@ pub fn evaluate_in(
             input.len()
         ));
     }
+    let answer = run_released(workers, METHOD, &input, &[], cancel)?;
+    Evaluation::from_json(&answer, program)
+}
+
+/// Runs `method` in the released kernel's worker found in `workers`, confined and bounded as
+/// every kernel trial runs.
+fn run_released(
+    workers: &Path,
+    method: &str,
+    input: &[u8],
+    parameters: &[u8],
+    cancel: &Cancel,
+) -> Result<Vec<u8>, String> {
     let path = kernels::worker_path(workers, kernels::RELEASED_DRIVER);
     if !path.is_file() {
         return Err(format!(
@@ -58,8 +83,141 @@ pub fn evaluate_in(
     }
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let launcher = Launcher::new(&path, vec![lince_worker::CHILD_COMMAND.into()], scratch.path());
-    let answer = kernels::dispatch(&launcher, METHOD, &input, &[], cancel)?;
-    Evaluation::from_json(&answer, program)
+    kernels::dispatch(&launcher, method, input, parameters, cancel)
+}
+
+/// The directory the running application is installed in, where its workers stand.
+fn installed() -> Result<std::path::PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    exe.parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "application directory unavailable".to_owned())
+}
+
+/// Reads the STEP file kept at `file` (`mechanical/imports/<name>.step`) whose bytes are `bytes`
+/// with the released kernel installed beside the running application: what it imports, or why
+/// it imports nothing.
+pub fn import(file: &str, bytes: &[u8], cancel: &Cancel) -> Result<ImportReport, String> {
+    import_in(&installed()?, file, bytes, cancel)
+}
+
+/// [`import`] with the released kernel's worker looked for in `workers`.
+pub fn import_in(
+    workers: &Path,
+    file: &str,
+    bytes: &[u8],
+    cancel: &Cancel,
+) -> Result<ImportReport, String> {
+    if bytes.len() > MAX_STEP_BYTES {
+        return Err(format!(
+            "{file} is {} bytes, above the {MAX_STEP_BYTES} an import reads",
+            bytes.len()
+        ));
+    }
+    let request = ImportRequest::new(file, &hex(&Sha256::digest(bytes)))?;
+    let answer = run_released(workers, IMPORT_METHOD, bytes, &request.to_json(), cancel)?;
+    let report: ImportReport = serde_json::from_slice(&answer)
+        .map_err(|e| format!("unreadable import report: {e}"))?;
+    report.check(&request)?;
+    Ok(report)
+}
+
+/// Exports a part with the released kernel installed beside the running application. Every
+/// import of its program must be attached ([`Program::attach`]).
+pub fn export(request: &ExportRequest, cancel: &Cancel) -> Result<ExportAnswer, String> {
+    export_in(&installed()?, request, cancel)
+}
+
+/// [`export`] with the released kernel's worker looked for in `workers`.
+pub fn export_in(
+    workers: &Path,
+    request: &ExportRequest,
+    cancel: &Cancel,
+) -> Result<ExportAnswer, String> {
+    request.check()?;
+    let input = request.to_json();
+    if input.len() > MAX_PROGRAM_BYTES {
+        return Err(format!(
+            "the part's export request is {} bytes, above the {MAX_PROGRAM_BYTES} a worker reads",
+            input.len()
+        ));
+    }
+    let answer = run_released(workers, EXPORT_METHOD, &input, &[], cancel)?;
+    ExportAnswer::from_json(&answer, request)
+}
+
+/// A kernel that reads and writes exchange files inside a worker.
+pub trait ExchangeKernel {
+    /// The kernel's name and version, as its answers state them.
+    fn identity(&self) -> (String, String);
+    /// Reads `text`, the STEP file `request` names: the solid it imports, or every unsupported
+    /// and missing piece of geometry by name.
+    fn import(&mut self, request: &ImportRequest, text: &str) -> Result<ImportReport, String>;
+    /// Builds the request's program and writes what it asks for, each file read back.
+    fn export(&mut self, request: &ExportRequest) -> Result<ExportAnswer, String>;
+}
+
+/// The worker side of [`IMPORT_METHOD`]: `input` is the file's bytes and `parameters` an
+/// [`ImportRequest`]. The bytes must be the version the request names, and the report is checked
+/// against the request before it leaves the worker.
+pub fn import_method(
+    kernel: &mut dyn ExchangeKernel,
+    input: &[u8],
+    parameters: &[u8],
+) -> Result<Vec<u8>, String> {
+    if input.len() > MAX_STEP_BYTES {
+        return Err("a STEP file comes within its size bound".into());
+    }
+    let request: ImportRequest = serde_json::from_slice(parameters)
+        .map_err(|e| format!("unreadable import request: {e}"))?;
+    request.check()?;
+    if hex(&Sha256::digest(input)) != request.sha256 {
+        return Err(format!("the bytes sent are not the version of {} named", request.file));
+    }
+    let text = std::str::from_utf8(input)
+        .map_err(|_| format!("{} is not a STEP text file", request.file))?;
+    if !text.trim_start().starts_with("ISO-10303-21;") {
+        return Err(format!(
+            "{} is not a STEP exchange file (ISO 10303-21)",
+            request.file
+        ));
+    }
+    let report = kernel.import(&request, text)?;
+    let (name, version) = kernel.identity();
+    if report.kernel != name || report.version != version {
+        return Err("the kernel's report names another kernel".into());
+    }
+    report.check(&request)?;
+    Ok(report.to_json())
+}
+
+/// The worker side of [`EXPORT_METHOD`]: `input` is an [`ExportRequest`] and `parameters` must be
+/// empty. The answer is checked against the request, and refused by its size when it would not
+/// fit one answer.
+pub fn export_method(
+    kernel: &mut dyn ExchangeKernel,
+    input: &[u8],
+    parameters: &[u8],
+) -> Result<Vec<u8>, String> {
+    if !parameters.is_empty() || input.len() > MAX_PROGRAM_BYTES {
+        return Err("an export request comes alone, within its size bound".into());
+    }
+    let request = ExportRequest::from_json(input)?;
+    let answer = kernel.export(&request)?;
+    let (name, version) = kernel.identity();
+    if answer.kernel != name || answer.version != version {
+        return Err("the kernel's export names another kernel".into());
+    }
+    answer.check(&request)?;
+    let bytes = answer.to_json();
+    if bytes.len() > lince_worker::child::MAX_ANSWER {
+        return Err(format!(
+            "the export is {} bytes, more than one answer carries: choose a coarser tessellation \
+             tolerance, or export the STEP and the 3MF build apart",
+            bytes.len()
+        ));
+    }
+    Ok(bytes)
 }
 
 /// A kernel that evaluates a [`Program`] inside a worker.
@@ -83,6 +241,7 @@ pub fn solids_method(
         return Err("a solid program comes alone, within its size bound".into());
     }
     let program = Program::from_json(input)?;
+    program.attached()?;
     let evaluation = kernel.run(&program)?;
     let (name, version) = kernel.identity();
     if evaluation.kernel != name || evaluation.version != version {

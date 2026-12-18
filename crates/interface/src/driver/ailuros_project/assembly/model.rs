@@ -157,7 +157,9 @@ pub(crate) fn design(
              {SUBASSEMBLY}<name>"
         )
     };
-    let part = key.starts_with(MECHANICAL) && key.ends_with(".json");
+    let part = key.starts_with(MECHANICAL)
+        && key.ends_with(".json")
+        && !lince_world::cad::exchange::is_record(key);
     let board = key.starts_with(ELECTRONICS) && key.ends_with(".kicad_pcb");
     if !part && !board {
         return Err(what());
@@ -168,7 +170,12 @@ pub(crate) fn design(
         .map(|staged| staged.bytes.clone())
         .ok_or_else(|| format!("the project holds no {key}"))?;
     if part {
-        part_design(key, &bytes)
+        // The kernel's record of the part, when one was exported: what places a part that has
+        // no closed form, at the revision the project holds now.
+        let record = lince_world::cad::exchange::part_of(key)
+            .map(lince_world::cad::exchange::record_path)
+            .and_then(|path| session.sources().get(&path).map(|s| s.bytes.clone()));
+        part_design_with(key, &bytes, record.as_deref())
     } else {
         board_design(key, &bytes)
     }
@@ -186,7 +193,9 @@ pub(crate) fn designs(
             .sources()
             .keys()
             .filter(|p| {
-                (p.starts_with(MECHANICAL) && p.ends_with(".json"))
+                (p.starts_with(MECHANICAL)
+                    && p.ends_with(".json")
+                    && !lince_world::cad::exchange::is_record(p))
                     || (p.starts_with(ELECTRONICS) && p.ends_with(".kicad_pcb"))
             })
             .cloned(),
@@ -243,18 +252,36 @@ fn bench_design(project: &str, turn: u64, session: &Session) -> Result<Design, S
 
 /// A part, by the extent of its closed form, in its assembly frame.
 pub(crate) fn part_design(key: &str, bytes: &[u8]) -> Result<Design, String> {
+    part_design_with(key, bytes, None)
+}
+
+/// [`part_design`], or, for a part with no closed form, by the extent the solid kernel measured
+/// in its record (`mechanical/<part>.solid.json`, 04's exchange) when that record is of the
+/// revision the project holds now. A record of an earlier revision is refused by name.
+pub(crate) fn part_design_with(
+    key: &str,
+    bytes: &[u8],
+    record: Option<&[u8]>,
+) -> Result<Design, String> {
     let history =
         cad::from_json(bytes).map_err(|e| format!("{key} is not a part's feature history: {e}"))?;
     let built = cad::rebuild(&history)
         .map_err(|failures| format!("{key} does not rebuild: {}", cad::describe(&failures)))?;
-    if built.solid.volume_mm3.is_nan() || built.solid.volume_mm3 <= 0.0 {
-        return Err(format!(
-            "{key} has no closed form here: only a plain plate is measured without the solid \
-             kernel (04)"
-        ));
-    }
+    let closed = !(built.solid.volume_mm3.is_nan() || built.solid.volume_mm3 <= 0.0);
+    let e = match (closed, record) {
+        (true, _) => built.solid.extent_mm,
+        (false, Some(record)) => {
+            let record = lince_world::cad::exchange::Record::from_json(record)?;
+            record.at(&history.revision())?.extent()
+        }
+        (false, None) => {
+            return Err(format!(
+                "{key} has no closed form here: only a plain plate is measured without the solid \
+                 kernel (04); export its STEP to record the kernel's measures"
+            ));
+        }
+    };
     // In the part's assembly frame: its datum placement applied, as every other view places it.
-    let e = built.solid.extent_mm;
     let centre = [0, 1, 2].map(|k| (e[k][0] + e[k][1]) / 2.0 + built.offset_mm[k]);
     let half = [0, 1, 2].map(|k| (e[k][1] - e[k][0]) / 2.0);
     let mut assumed = Vec::new();

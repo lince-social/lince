@@ -577,12 +577,16 @@ fn evaluate(w: &mut World, view: &Rc<Castle>, editor: &Rc<Editor>, solids: &Rc<S
             );
         }
     };
+    // An imported solid travels as the file the part recorded, read from the project now.
+    let mut program = built.program.clone();
+    if let Err(why) = super::exchange::attach(&shared.session.borrow(), &mut program) {
+        return refuse(w, format!("Refused for {path}: {why}."));
+    }
     let cancel = match Cancel::new() {
         Ok(cancel) => Arc::new(cancel),
         Err(e) => return refuse(w, format!("Refused: no cancel handle ({e}).")),
     };
     *solids.running.borrow_mut() = Some(cancel.clone());
-    let program = built.program.clone();
     let labels = labels(&history, &built);
     w.set(
         solids.result,

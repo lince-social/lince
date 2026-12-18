@@ -18,3 +18,5 @@ brepkit-operations = "=4.12.9"
 brepkit-io = "=4.12.9"
 brepkit-algo = "=4.12.9"
 rayon = "1.12"
+# The 3MF build's package; already in the tree through brepkit-io, with the same features.
+zip = { version = "9", default-features = false, features = ["deflate"] }

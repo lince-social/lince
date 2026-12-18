@@ -303,10 +303,17 @@ pub enum FeatureKind {
     /// its flanges ([`crate::sheet_metal::Sheet`]). Publishes `face:bend`, `face:flange` and
     /// `edge:end`.
     Flange,
+    /// A foreign solid read from a STEP file under `mechanical/imports/`, held in
+    /// [`History::imports`] under this feature's identity with the file's SHA-256: a base body
+    /// later features drill, round, shell and combine like any other. No inputs and no parameters.
+    /// Publishes `body:solid`, `face:f1`, `face:f2`, … for its planar faces (each with a frame:
+    /// the part's x axis laid on the plane, the normal out of the solid), `face:c1`, … and
+    /// `axis:c1`, … for its cylinders, and `edge:e1`, … for its edges.
+    Import,
 }
 
 /// Every kind a part may hold, in the order the editor lists them.
-pub const KINDS: [FeatureKind; 20] = [
+pub const KINDS: [FeatureKind; 21] = [
     FeatureKind::Plane,
     FeatureKind::DatumPlane,
     FeatureKind::DatumAxis,
@@ -327,6 +334,7 @@ pub const KINDS: [FeatureKind; 20] = [
     FeatureKind::Section,
     FeatureKind::Sheet,
     FeatureKind::Flange,
+    FeatureKind::Import,
 ];
 
 impl FeatureKind {
@@ -352,6 +360,7 @@ impl FeatureKind {
             Self::Section => "section",
             Self::Sheet => "sheet",
             Self::Flange => "flange",
+            Self::Import => "import",
         }
     }
 
@@ -402,6 +411,7 @@ impl FeatureKind {
                 ("k_factor", "1"),
             ],
             Self::Flange => &[("length_mm", "mm"), ("radius_mm", "mm"), ("angle_deg", "deg")],
+            Self::Import => &[],
         }
     }
 
@@ -462,6 +472,10 @@ pub struct History {
     /// frame, on the descendant chosen. While the point still lies on the face as made, the
     /// reference's anchor is that point and the kernel reports which descendant holds it.
     pub choices: BTreeMap<Reference, [f64; 3]>,
+    /// The solid each import feature read, by its identity: the file, its version and every
+    /// face, axis and edge it publishes ([`super::exchange::Imported`]). Importing a new version
+    /// of the file replaces the record under the same identity, so later features stay on it.
+    pub imports: BTreeMap<FeatureId, super::exchange::Imported>,
 }
 
 /// Whether `name` may name a feature: 1 to 32 lower-case letters, digits and dashes, starting with
@@ -610,8 +624,19 @@ impl History {
                     at_mm: *at,
                 })
                 .collect(),
+            imports: self
+                .imports
+                .iter()
+                .map(|(id, i)| (id.0, i.clone()))
+                .collect(),
         };
         serde_json::to_vec(&wire).unwrap_or_else(|_| Vec::new())
+    }
+
+    /// The revision of this history: the BLAKE3 of its encoding, in hexadecimal. Every accepted
+    /// edit changes it, so an export stamped with it stands only for the part it was made from.
+    pub fn revision(&self) -> String {
+        super::exchange::hex(blake3::hash(&self.to_json()).as_bytes())
     }
 }
 
@@ -757,6 +782,16 @@ pub fn from_json(bytes: &[u8]) -> Result<History, Error> {
                 reason: format!("the choice for {reference} is malformed or repeated"),
             });
         }
+    }
+    for (id, imported) in &wire.imports {
+        let id = FeatureId(*id);
+        if history.feature(id).map(|f| f.kind) != Some(FeatureKind::Import) {
+            return Err(Error::Decode {
+                reason: format!("the imported solid {} belongs to no import ({id})", imported.file),
+            });
+        }
+        imported.check().map_err(|reason| Error::Decode { reason })?;
+        history.imports.insert(id, imported.clone());
     }
     Ok(history)
 }
@@ -1334,6 +1369,9 @@ fn feature_key(history: &History, index: usize, feature: &Feature) -> Vec<u8> {
             history.drawings.get(&feature.id),
             history.parameters
         ));
+    }
+    if feature.kind == FeatureKind::Import {
+        text.push_str(&format!("\u{1f}{:?}", history.imports.get(&feature.id)));
     }
     let mut bytes = u32::try_from(index).unwrap_or(u32::MAX).to_le_bytes().to_vec();
     bytes.extend(text.into_bytes());
@@ -2153,6 +2191,7 @@ fn step(
             Ok(())
         }
         FeatureKind::Revolve => revolve(history, state, feature, built),
+        FeatureKind::Import => import_body(history, feature, built),
         FeatureKind::Union => combine(state, feature, built, BooleanOp::Union),
         FeatureKind::Subtract => combine(state, feature, built, BooleanOp::Subtract),
         FeatureKind::Intersect => combine(state, feature, built, BooleanOp::Intersect),
@@ -2270,6 +2309,53 @@ fn step(
             Ok(())
         }
     }
+}
+
+/// A foreign solid as a base body: published from the record its import kept, and lowered as an
+/// import step whose file a kernel reads at the version recorded.
+fn import_body(history: &History, feature: &Feature, built: &mut Built) -> Result<(), String> {
+    if !feature.inputs.is_empty() || !feature.parameters.is_empty() {
+        return Err("an import takes no inputs and no parameters: its solid is the file's".into());
+    }
+    let imported = history.imports.get(&feature.id).ok_or_else(|| {
+        format!(
+            "{} holds no imported solid: import the file again",
+            feature.id
+        )
+    })?;
+    imported.check()?;
+    emit(built, feature, "body", "solid", imported.centroid_mm);
+    for f in &imported.faces {
+        emit(built, feature, "face", &f.tag, f.point_mm);
+        let reference = Reference::new(feature.id, "face", &f.tag);
+        built.frames.insert(reference.clone(), f.frame);
+        if let Some(outline) = &f.outline {
+            built.outlines.insert(reference, outline.clone());
+        }
+    }
+    for c in &imported.cylinders {
+        emit(built, feature, "face", &c.tag, c.point_mm);
+        emit(built, feature, "axis", &c.tag, c.origin_mm);
+        built.axes.insert(
+            Reference::new(feature.id, "axis", &c.tag),
+            Axis {
+                origin: c.origin_mm,
+                direction: c.direction,
+            },
+        );
+    }
+    for e in &imported.edges {
+        emit(built, feature, "edge", &e.tag, e.point_mm);
+    }
+    built.bodies.insert(feature.id);
+    built.body_of.insert(feature.id, feature.id);
+    built.program.steps.push(Step::Import {
+        body: body_key(feature.id),
+        file: imported.file.clone(),
+        sha256: imported.sha256.clone(),
+        step: None,
+    });
+    Ok(())
 }
 
 /// The plane `reference` publishes, with its axes.
@@ -3372,6 +3458,9 @@ struct WireHistory {
     /// Absent when no split face was chosen, so a part without choices keeps its bytes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     choices: Vec<WireChoice>,
+    /// Absent when nothing was imported, so a part without imports keeps its bytes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    imports: BTreeMap<u32, super::exchange::Imported>,
 }
 
 /// One journaled choice among a split face's descendants.

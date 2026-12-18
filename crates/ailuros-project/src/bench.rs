@@ -141,6 +141,10 @@ pub struct LayoutDoc {
     pub holes: BTreeMap<String, HoleDoc>,
     /// Every jumper's bends and colour, by jumper ID.
     pub jumpers: BTreeMap<u64, JumperDoc>,
+    /// Solder bridges between adjacent perfboard lands, each pair in name order. Omitted when
+    /// there is none, so a layout written before bridges were kept reads and writes unchanged.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub bridges: BTreeSet<[String; 2]>,
 }
 
 impl LayoutDoc {
@@ -152,6 +156,7 @@ impl LayoutDoc {
             pitch_nm,
             holes: BTreeMap::new(),
             jumpers: BTreeMap::new(),
+            bridges: BTreeSet::new(),
         }
     }
 
@@ -333,6 +338,7 @@ impl LayoutDoc {
                 })
                 .collect(),
             jumpers: BTreeMap::new(),
+            bridges: BTreeSet::new(),
         }
     }
 
@@ -2252,9 +2258,17 @@ pub const DEFAULT_PITCH_NM: i64 = 2_540_000;
 /// [`crate::session::Edit::Bench`] command that changes the project's own bench sources, written
 /// through [`Contacts`] and [`LayoutDoc`].
 ///
-/// A seating, jumper geometry or solder command acts on placement state the ECAD prototype
-/// editor holds, so it is refused here by name rather than written as something else. A layout
-/// an earlier build seeded with no holes is replaced by a typed one.
+/// **Seat, Attach, Reconnect, Reshape and Solder run through the ECAD prototype.** Each derives
+/// the [`lince_ecad::prototype::Prototype`] the two bench files state over the project's sheet
+/// ([`derive_prototype`]), accepts the command on it with `Prototype::accept`, which is the guard
+/// (an occupied hole, a lead with no hole under it, a bridge between lands that are not adjacent
+/// perfboard, an unknown jumper), and writes what changed back to `bench/contacts.csv` and
+/// `bench/layout.json` in the same edit. A refusal by the prototype, or by the contact table (a
+/// hole a row the prototype cannot seat still holds), writes nothing. The commands of one batch
+/// apply in order, each over what the ones before it left. Unseat and Detach are refused by name:
+/// Vacate frees a part's or a jumper's rows.
+///
+/// A layout an earlier build seeded with no holes is replaced by a typed one.
 pub fn writer(
     edit: &crate::session::Edit,
     staged: &BTreeMap<String, crate::session::Staged>,
@@ -2294,6 +2308,8 @@ pub fn writer(
         _ => Contacts::new(),
     };
     let (mut layout_changed, mut contacts_changed) = (false, false);
+    // The sheet's projection, read once and only when a command needs the prototype.
+    let mut projection: Option<lince_ecad::kicad::circuit::Projection> = None;
     for command in commands {
         match command {
             Command::Occupy { part, pin, socket } => {
@@ -2317,12 +2333,25 @@ pub fn writer(
                 layout.define_jumper(*id, jumper.clone())?;
                 layout_changed = true;
             }
-            other => {
+            Command::Seat { .. }
+            | Command::Attach { .. }
+            | Command::Reconnect { .. }
+            | Command::Reshape { .. }
+            | Command::Solder { .. } => {
+                let projected = match projection.take() {
+                    Some(one) => one,
+                    None => project_sheet(staged)?,
+                };
+                accept(&projected, &mut layout, &mut contacts, command)?;
+                projection = Some(projected);
+                layout_changed = true;
+                contacts_changed = true;
+            }
+            Command::Unseat { .. } | Command::Detach { .. } => {
                 return Err(Error::Unsupported {
-                    what: format!("{other:?}"),
-                    reason: "a seating, jumper geometry or solder command is written by the ECAD \
-                             prototype editor, which holds the placement state it acts on; the \
-                             bench writer writes the contact table and the layout document"
+                    what: format!("{command:?}"),
+                    reason: "lifting a part or removing a jumper is not written by the bench \
+                             writer; Vacate frees its contact rows"
                         .to_owned(),
                 });
             }
@@ -2339,4 +2368,300 @@ pub fn writer(
         );
     }
     Ok(out)
+}
+
+/// The projected document's identity in the bench writer. It is never saved.
+const PROJECTED: lince_ecad::Id = 1;
+
+/// The project's KiCad sheet, projected as the ECAD document a prototype is built over.
+fn project_sheet(
+    staged: &BTreeMap<String, crate::session::Staged>,
+) -> Result<lince_ecad::kicad::circuit::Projection, Error> {
+    let prefix = crate::objects::directory(crate::objects::Discipline::Electronics);
+    let files: BTreeMap<String, Vec<u8>> = staged
+        .iter()
+        .filter_map(|(path, one)| {
+            path.strip_prefix(prefix)
+                .map(|name| (name.to_owned(), one.bytes.clone()))
+        })
+        .collect();
+    let refuse = |why: String| Error::Unsupported {
+        what: "a bench seat, jumper or bridge".to_owned(),
+        reason: format!("it is checked against the project's sheet, which {why}"),
+    };
+    if !files.keys().any(|name| name.ends_with(".kicad_sch")) {
+        return Err(refuse("this project does not have yet".to_owned()));
+    }
+    let sheet = lince_ecad::kicad::circuit::ProjectSheet::read(&files)
+        .map_err(|why| refuse(format!("does not read: {why}")))?;
+    sheet
+        .project(&files, PROJECTED)
+        .map_err(|why| refuse(format!("does not project: {why}")))
+}
+
+/// The jumpers the bench states: each declared jumper whose ends the contact table holds. A
+/// declared jumper with no row is not attached yet; one with one end or three is refused, naming
+/// it.
+fn attached_jumpers(
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+) -> Result<BTreeMap<u64, lince_ecad::prototype::Jumper>, Error> {
+    let mut out = BTreeMap::new();
+    for (&id, jumper) in &layout.jumpers {
+        if contacts.rows.iter().all(|row| row.part != jumper.part) {
+            continue;
+        }
+        out.insert(
+            id,
+            lince_ecad::prototype::Jumper {
+                ends: contacts.ends_of(&jumper.part)?,
+                bends: jumper.bends.clone(),
+                rgb: jumper.rgb,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// The [`lince_ecad::prototype::Prototype`] the two bench files state over `projection`: the
+/// layout's holes, every attached jumper, every kept solder bridge, and every part whose leads
+/// sit as one rigid seat (an anchor lead in its hole and the rest where the footprint puts them,
+/// in one of four quarter turns). A part whose leads are bent to other holes, or not all in the
+/// contact table, is not seated and is named in the second value: its rows stay the contact
+/// table's, and a hole they hold is still refused to anything else when a result is written.
+pub fn derive_prototype(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &LayoutDoc,
+    contacts: &Contacts,
+) -> Result<(lince_ecad::prototype::Prototype, Vec<String>), Error> {
+    use lince_ecad::prototype::{Command as P, Layout, Prototype, Seat};
+    let refuse = |why: String| Error::Refused(format!("the bench does not hold together: {why}"));
+    let document = &projection.document;
+    let holes = Layout::from_groups(layout.to_holes(), layout.pitch_nm).map_err(refuse)?;
+    let mut built = Prototype::on(PROJECTED, document, holes);
+    for (id, wire) in attached_jumpers(layout, contacts)? {
+        let revision = built.revision();
+        built
+            .accept(document, revision, &P::Attach { id, wire })
+            .map_err(|why| refuse(format!("jumper {id}: {why}")))?;
+    }
+    for ends in &layout.bridges {
+        let revision = built.revision();
+        let solder = P::Solder {
+            ends: ends.clone(),
+            connected: true,
+        };
+        built
+            .accept(document, revision, &solder)
+            .map_err(|why| refuse(format!("bridge {} to {}: {why}", ends[0], ends[1])))?;
+    }
+    let mut bent = Vec::new();
+    for (&instance, placed) in &document.design().instances {
+        let Some(part) = document.design().parts.get(&placed.part) else {
+            continue;
+        };
+        let wanted: BTreeMap<lince_ecad::Id, &str> = part
+            .terminals
+            .iter()
+            .filter_map(|(&terminal, t)| {
+                contacts
+                    .socket_of(&placed.label, &t.pin)
+                    .map(|socket| (terminal, socket))
+            })
+            .collect();
+        let Some((&anchor, &hole)) = wanted.iter().next() else {
+            continue;
+        };
+        let mut seated = false;
+        for quarter_turns in 0..4 {
+            let mut trial = built.clone();
+            let pose = Seat {
+                anchor_terminal: anchor,
+                anchor_hole: hole.to_owned(),
+                quarter_turns,
+            };
+            let revision = trial.revision();
+            if trial
+                .accept(document, revision, &P::Seat { instance, pose })
+                .is_err()
+            {
+                continue;
+            }
+            let Ok(topology) = trial.topology(document) else {
+                continue;
+            };
+            let agrees = part.terminals.keys().all(|&terminal| {
+                topology
+                    .pin_hole
+                    .get(&lince_ecad::Pin { instance, terminal })
+                    .map(String::as_str)
+                    == wanted.get(&terminal).copied()
+            });
+            if agrees {
+                built = trial;
+                seated = true;
+                break;
+            }
+        }
+        if !seated {
+            bent.push(placed.label.clone());
+        }
+    }
+    Ok((built, bent))
+}
+
+/// Accept one geometry command on the prototype the bench files state, then write what it
+/// changed back to them: a seated part's contact rows, a jumper's end rows, bends and colour, a
+/// bridge. A row keeps the sheet identity it was resolved to when only its hole moves.
+fn accept(
+    projection: &lince_ecad::kicad::circuit::Projection,
+    layout: &mut LayoutDoc,
+    contacts: &mut Contacts,
+    command: &Command,
+) -> Result<(), Error> {
+    let (mut built, _) = derive_prototype(projection, layout, contacts)?;
+    let document = &projection.document;
+    let Some(ecad) = command.to_prototype() else {
+        return Err(Error::Refused(format!("{command:?} is not a prototype command")));
+    };
+    let revision = built.revision();
+    built
+        .accept(document, revision, &ecad)
+        .map_err(|why| Error::Refused(format!("the bench refuses {}: {why}", describe(command))))?;
+    let declared = |id: &lince_ecad::Id| -> Result<String, Error> {
+        layout
+            .jumpers
+            .get(id)
+            .map(|jumper| jumper.part.clone())
+            .ok_or_else(|| {
+                Error::Refused(format!(
+                    "jumper {id} is not declared in {LAYOUT_PATH}: declare it with the reference \
+                     its contact rows use (DefineJumper) first"
+                ))
+            })
+    };
+    match command {
+        Command::Seat { instance, .. } => {
+            let design = document.design();
+            let placed = design
+                .instances
+                .get(instance)
+                .ok_or_else(|| Error::Refused(format!("instance {instance} is not on the sheet")))?;
+            let part = design
+                .parts
+                .get(&placed.part)
+                .ok_or_else(|| Error::Refused(format!("{} has no part", placed.label)))?;
+            let topology = built
+                .topology(document)
+                .map_err(|why| Error::Refused(format!("the bench refuses the seat: {why}")))?;
+            // The part's rows leave together, so a turn may move one lead into another's hole.
+            let mut kept: BTreeMap<String, Option<ObjectRef>> = BTreeMap::new();
+            contacts.rows.retain(|row| {
+                if row.part == placed.label {
+                    kept.insert(row.pin.clone(), row.object.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+            for (&terminal, t) in &part.terminals {
+                let pin = lince_ecad::Pin {
+                    instance: *instance,
+                    terminal,
+                };
+                let Some(hole) = topology.pin_hole.get(&pin) else {
+                    continue;
+                };
+                contacts.occupy(&placed.label, &t.pin, hole)?;
+                if let Some(Some(object)) = kept.remove(&t.pin)
+                    && let Some(row) = contacts.rows.last_mut()
+                {
+                    row.object = Some(object);
+                }
+            }
+        }
+        Command::Attach {
+            id,
+            ends,
+            bends,
+            rgb,
+        } => {
+            let part = declared(id)?;
+            if contacts.rows.iter().any(|row| row.part == part) {
+                return Err(Error::Refused(format!(
+                    "{part} already has contact rows; Reconnect moves an end of it"
+                )));
+            }
+            contacts.occupy(&part, "1", &ends[0])?;
+            contacts.occupy(&part, "2", &ends[1])?;
+            let jumper = layout
+                .jumpers
+                .get_mut(id)
+                .ok_or_else(|| Error::Refused(format!("jumper {id} is not declared")))?;
+            jumper.bends.clone_from(bends);
+            jumper.rgb = *rgb;
+        }
+        Command::Reconnect { id, tip, hole } => {
+            let part = declared(id)?;
+            let mut pins: Vec<String> = contacts
+                .rows
+                .iter()
+                .filter(|row| row.part == part)
+                .map(|row| row.pin.clone())
+                .collect();
+            pins.sort();
+            let pin = match tip {
+                Tip::Start => pins.first(),
+                Tip::End => pins.get(1),
+            }
+            .cloned()
+            .ok_or_else(|| Error::Refused(format!("{part}: a jumper has two ends")))?;
+            contacts.reconnect(&part, &pin, hole)?;
+        }
+        Command::Reshape { id, bends, rgb } => {
+            let jumper = layout.jumpers.get_mut(id).ok_or_else(|| {
+                Error::Refused(format!("jumper {id} is not declared in {LAYOUT_PATH}"))
+            })?;
+            jumper.bends.clone_from(bends);
+            jumper.rgb = *rgb;
+        }
+        Command::Solder { ends, connected } => {
+            let mut pair = ends.clone();
+            pair.sort();
+            if *connected {
+                layout.bridges.insert(pair);
+            } else {
+                layout.bridges.remove(&pair);
+            }
+        }
+        other => {
+            return Err(Error::Refused(format!(
+                "{other:?} is not written through the prototype"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A command as a refusal names it.
+fn describe(command: &Command) -> String {
+    match command {
+        Command::Seat {
+            instance,
+            anchor_hole,
+            ..
+        } => format!("seating instance {instance} at {anchor_hole}"),
+        Command::Attach { id, ends, .. } => {
+            format!("jumper {id} from {} to {}", ends[0], ends[1])
+        }
+        Command::Reconnect { id, hole, .. } => format!("moving jumper {id} to {hole}"),
+        Command::Reshape { id, .. } => format!("reshaping jumper {id}"),
+        Command::Solder { ends, connected } => format!(
+            "{} the bridge {} to {}",
+            if *connected { "soldering" } else { "removing" },
+            ends[0],
+            ends[1]
+        ),
+        other => format!("{other:?}"),
+    }
 }

@@ -1,6 +1,8 @@
 //! Optional CAD kernel comparison protocol. Drivers are owner-installed M8
 //! programs beside the application. File content cannot select a program.
-//! No candidate is selected automatically, including the OCCT reference.
+//! A comparison never changes the kernel Lince runs: [`select`] applies the release rule to what
+//! ran and reports it, [`RELEASED_DRIVER`] is the one kernel the release packages, and the OCCT
+//! reference is never a candidate.
 //!
 //! The comparison is not tied to the bracket: [`compare_shapes`] runs the same protocol over any
 //! set of [`Shape`]s — a STEP payload and the plate it is meant to be — and [`compare_approved`] is
@@ -550,6 +552,213 @@ impl Comparison {
     }
 }
 
+/// The kernel Lince releases as its solid evaluator (Ailuros 04, "Use the kernel trials … to
+/// compare supported operations, precision, dependencies and losses … Package the selected
+/// evaluator with release builds"). It ships as `lince-cad-brepkit` beside the application and
+/// runs only confined, through [`dispatch`] with [`Limits::CAD_KERNEL`].
+///
+/// Chosen on the adapters' own evidence in `cad-workers/`, since no recorded trial results exist:
+///
+/// - **Rounding and shelling decide it.** brepkit is the only candidate whose adapter rounds edges
+///   natively (`blend_ops::fillet_v2`) *and* shells natively (`shell_op::shell`). The truck family
+///   (truck, monstertruck, SolidCraft) has no edge-rounding adapter and only imitates a shell by
+///   two Boolean differences; arris has no constraint solver, so the sketch and over-constraint
+///   trials are unavailable.
+/// - **Precision.** brepkit reports the bored plate's volume at two deflections, 0.001 and
+///   0.01 mm, with their difference as its error estimate, which [`Evidence::qualify`] holds to
+///   04's 0.01 mm³ against the closed form. The truck family's volume is a mesh volume at a chord
+///   tolerance.
+/// - **Losses.** brepkit's Booleans keep explicit face origins (`boolean_with_face_origins`), so
+///   no face reference is guessed; it also runs every readback trial (heal, section, hidden
+///   lines).
+/// - **Dependencies.** crates.io packages pinned to one version ([`DEPENDENCIES`]); OCCT needs
+///   the system's C++ libraries and is the reference, never a candidate.
+///
+/// [`select`] applies the same rule to a comparison that ran: every verdict release-ready on every
+/// shape, rounding and shelling supported, then the most supported operations and the fewest
+/// losses. The `cad-workers` CI job reruns it over all six workers and requires it to name this
+/// driver; nothing else selects a kernel.
+pub const RELEASED_DRIVER: &str = "brepkit";
+
+/// What each worker links, as its manifest under `cad-workers/` pins it: what a release carrying
+/// it would carry.
+pub const DEPENDENCIES: [(&str, &str); 6] = [
+    (
+        "occt",
+        "the system's Open CASCADE data-exchange and modelling libraries (C++), linked by its \
+         build script",
+    ),
+    (
+        "truck",
+        "crates.io truck-modeling 0.6.0, truck-meshalgo 0.4.0, truck-shapeops 0.4.0, \
+         truck-stepio 0.3.0, rayon",
+    ),
+    (
+        "monstertruck",
+        "crates.io monstertruck-modeling, -meshing, -solid, -io and -healing 0.4.3, rayon",
+    ),
+    (
+        "solidcraft",
+        "the truck crates patched from SolidCraft v0.18.2 at a pinned git revision, rayon",
+    ),
+    ("arris", "crates.io arris 0.14.0 with its paranoid checks"),
+    (
+        "brepkit",
+        "crates.io brepkit-math, -topology, -operations, -io and -algo 4.12.9, rayon",
+    ),
+];
+
+/// The worker program of `driver`: `lince-cad-<slug>` in `root`, the application's own directory
+/// in an installed build.
+pub fn worker_path(root: &Path, driver: &str) -> std::path::PathBuf {
+    root.join(format!("lince-cad-{driver}"))
+}
+
+impl Evidence {
+    /// What a trial lost: every operation that did not run as supported, a Boolean, resize or
+    /// split that kept no face history (its references would have to be guessed), and a missing
+    /// volume estimate or readback volume.
+    pub fn losses(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for op in OPERATIONS {
+            match self.outcome(op) {
+                None => out.push(format!("{op:?} never ran")),
+                Some(ResultKind::Supported) => {}
+                Some(ResultKind::Refused(e)) => out.push(format!("{op:?} refused · {e}")),
+                Some(ResultKind::Failed(e)) => out.push(format!("{op:?} failed · {e}")),
+                Some(ResultKind::Unavailable(e)) => out.push(format!("{op:?} unavailable · {e}")),
+            }
+        }
+        for op in [Operation::BoreBoolean, Operation::Resize, Operation::SplitTop] {
+            if let Some(m) = self.results.get(&op)
+                && matches!(m.outcome, ResultKind::Supported)
+                && m.history.is_none()
+            {
+                out.push(format!("{op:?} kept no face history"));
+            }
+        }
+        if self.volume_error_mm3.is_none() {
+            out.push("no volume with an error estimate".into());
+        }
+        if self.readback_mm3.is_none() {
+            out.push("no volume for the STEP solid read back".into());
+        }
+        out
+    }
+
+    /// How many of the trial's operations ran as supported.
+    pub fn supported_count(&self) -> usize {
+        OPERATIONS
+            .iter()
+            .filter(|op| matches!(self.outcome(**op), Some(ResultKind::Supported)))
+            .count()
+    }
+}
+
+/// The outcome of [`select`]: the chosen driver, why, and why each other candidate was not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selection {
+    pub selected: Option<String>,
+    pub reasons: Vec<String>,
+    pub rejected: BTreeMap<String, String>,
+}
+
+impl std::fmt::Display for Selection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.selected {
+            Some(driver) => write!(f, "selected {driver}: {}", self.reasons.join("; "))?,
+            None => f.write_str("no kernel selected")?,
+        }
+        for (driver, why) in &self.rejected {
+            write!(f, " · {driver} not selected: {why}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The release rule over a comparison that ran. A candidate (never the reference) must be
+/// release-ready ([`Qualification::release_ready`]) on every shape it was compared on, and its
+/// rounding and shelling trials must run as supported on every shape: 04's 0.01 mm³ limit is
+/// inside the precision verdict. Among those left, the most supported operations win, then the
+/// fewest [`Evidence::losses`], then the driver name, so the rule never depends on map order.
+pub fn select(comparison: &Comparison) -> Selection {
+    // Keyed by slug: `<slug>` for one shape, `<shape>/<slug>` for several.
+    let mut by_driver: BTreeMap<String, Vec<(&String, &Evidence)>> = BTreeMap::new();
+    for (key, record) in &comparison.records {
+        if key.ends_with(REFERENCE_DRIVER) {
+            continue;
+        }
+        let slug = key.rsplit('/').next().unwrap_or(key);
+        by_driver
+            .entry(slug.to_owned())
+            .or_default()
+            .push((key, record));
+    }
+    let mut rejected = BTreeMap::new();
+    let mut eligible: Vec<(usize, usize, String)> = Vec::new();
+    'drivers: for (driver, records) in &by_driver {
+        for (key, record) in records {
+            let Some(q) = comparison.qualifications.get(*key) else {
+                rejected.insert(driver.clone(), format!("{key} was not qualified"));
+                continue 'drivers;
+            };
+            if !q.release_ready() {
+                let why = [
+                    ("topology", &q.topology),
+                    ("precision", &q.precision),
+                    ("STEP readback", &q.step_readback),
+                    ("redistribution", &q.redistribution),
+                ]
+                .into_iter()
+                .find(|(_, v)| !v.passed())
+                .map_or(String::new(), |(name, v)| format!("{name} {v:?}"));
+                rejected.insert(driver.clone(), format!("{key} is not release-ready: {why}"));
+                continue 'drivers;
+            }
+            let why = match record.supported(&[Operation::Fillet, Operation::Shell]) {
+                Verdict::Passed => continue,
+                Verdict::Failed(why) => why,
+                Verdict::Untested => "rounding or shelling never ran".to_owned(),
+            };
+            rejected.insert(driver.clone(), format!("{key} cannot round and shell: {why}"));
+            continue 'drivers;
+        }
+        let supported = records.iter().map(|(_, r)| r.supported_count()).min().unwrap_or(0);
+        let losses = records.iter().map(|(_, r)| r.losses().len()).max().unwrap_or(0);
+        eligible.push((supported, losses, driver.clone()));
+    }
+    eligible.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let Some((supported, losses, driver)) = eligible.first().cloned() else {
+        return Selection {
+            selected: None,
+            reasons: Vec::new(),
+            rejected,
+        };
+    };
+    for (s, l, other) in eligible.iter().skip(1) {
+        rejected.insert(
+            other.clone(),
+            format!("{s} supported operations and {l} losses, against {supported} and {losses}"),
+        );
+    }
+    let dependencies = DEPENDENCIES
+        .iter()
+        .find(|(slug, _)| *slug == driver)
+        .map_or("dependencies not recorded", |(_, d)| *d);
+    Selection {
+        reasons: vec![
+            "release-ready on every shape (topology, precision within 0.01 mm³ of the closed \
+             form, STEP readback, redistribution)"
+                .to_owned(),
+            "rounds and shells natively".to_owned(),
+            format!("{supported} of {} operations supported, {losses} losses", OPERATIONS.len()),
+            format!("links {dependencies}"),
+        ],
+        selected: Some(driver),
+        rejected,
+    }
+}
+
 /// One shape to compare: the STEP every adapter reads back, under the caller's name, and the plain
 /// plate it is meant to be, which every adapter also builds natively and whose closed form
 /// ([`analytic_of`]) decides the precision and readback verdicts.
@@ -636,7 +845,7 @@ pub fn compare_shapes_in(
             if cancel.is_cancelled() {
                 return Err("Comparison cancelled".into());
             }
-            let path = root.join(format!("lince-cad-{slug}"));
+            let path = worker_path(root, slug);
             if !path.is_file() {
                 lines.push(format!(
                     "{driver} · adapter absent · unavailable {OPERATIONS:?}"
@@ -1168,6 +1377,84 @@ mod tests {
             evidence.qualify(Some(&bracket_form), None, None).precision,
             Verdict::Failed(_)
         ));
+    }
+
+    /// Ailuros 04: "compare supported operations, precision, dependencies and losses … Package
+    /// the selected evaluator". A candidate must be release-ready on every shape and round and
+    /// shell; the most supported operations then win; the reference is never selected.
+    #[test]
+    fn the_release_rule_selects_on_verdicts_rounding_shelling_and_losses() {
+        let ready = || Qualification {
+            topology: Verdict::Passed,
+            precision: Verdict::Passed,
+            step_readback: Verdict::Passed,
+            redistribution: Verdict::Passed,
+        };
+        let complete = || {
+            let mut e = probe_evidence("probe");
+            for m in e.results.values_mut() {
+                m.outcome = ResultKind::Supported;
+            }
+            e.readback_mm3 = Some(1.);
+            e
+        };
+        let mut records = BTreeMap::new();
+        let mut qualifications = BTreeMap::new();
+        for shape in ["plate", "wide"] {
+            // brepkit: every operation supported, release-ready.
+            records.insert(format!("{shape}/brepkit"), complete());
+            // truck: no rounding.
+            let mut truck = complete();
+            truck.results.get_mut(&Operation::Fillet).unwrap().outcome =
+                ResultKind::Unavailable("No edge-rounding adapter".into());
+            records.insert(format!("{shape}/truck"), truck);
+            // monstertruck: rounds and shells, but loses the loft.
+            let mut monster = complete();
+            monster.results.get_mut(&Operation::Loft).unwrap().outcome =
+                ResultKind::Refused("no loft".into());
+            records.insert(format!("{shape}/monstertruck"), monster);
+            // arris: everything supported, but over the volume limit on the wide plate.
+            records.insert(format!("{shape}/arris"), complete());
+            // The reference is complete too, and never selected.
+            records.insert(format!("{shape}/occt"), complete());
+            for slug in ["brepkit", "truck", "monstertruck", "arris", "occt"] {
+                qualifications.insert(format!("{shape}/{slug}"), ready());
+            }
+        }
+        qualifications.get_mut("wide/arris").unwrap().precision =
+            Verdict::Failed("over the 0.01 mm³ limit".into());
+        let comparison = Comparison {
+            lines: Vec::new(),
+            records,
+            qualifications,
+        };
+        let selection = select(&comparison);
+        assert_eq!(selection.selected.as_deref(), Some(RELEASED_DRIVER));
+        assert_eq!(
+            selection.rejected.keys().map(String::as_str).collect::<Vec<_>>(),
+            vec!["arris", "monstertruck", "truck"]
+        );
+        assert!(selection.rejected["truck"].contains("cannot round and shell"));
+        assert!(selection.rejected["arris"].contains("precision"));
+        assert!(selection.rejected["monstertruck"].starts_with("14 supported operations"));
+        assert!(!selection.rejected.contains_key("occt"));
+        assert!(selection.to_string().starts_with("selected brepkit: release-ready"));
+        assert!(
+            comparison.records["plate/monstertruck"]
+                .losses()
+                .contains(&"Loft refused · no loft".to_owned())
+        );
+        // Nothing release-ready: nothing selected.
+        let mut none = comparison;
+        for q in none.qualifications.values_mut() {
+            q.topology = Verdict::Untested;
+        }
+        assert_eq!(select(&none).selected, None);
+        assert_eq!(
+            DEPENDENCIES.map(|(slug, _)| slug),
+            DRIVERS.map(|(_, slug)| slug),
+            "every driver states its dependencies"
+        );
     }
 
     /// The OCCT reference is recorded under its own slug and is never offered as a candidate.

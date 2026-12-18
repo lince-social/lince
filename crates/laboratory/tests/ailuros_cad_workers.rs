@@ -32,7 +32,8 @@ use std::path::PathBuf;
 use lince_laboratory::bracket::Sketch;
 use lince_laboratory::bracket::history::BRACKET;
 use lince_laboratory::bracket::kernels::{
-    BRACKET_SHAPE, Shape, Verdict, analytic_of, analytic_plate, compare_shapes_in,
+    BRACKET_SHAPE, DEPENDENCIES, DRIVERS, RELEASED_DRIVER, Shape, Verdict, analytic_of,
+    analytic_plate, compare_shapes_in, select, worker_path,
 };
 use lince_worker::Cancel;
 
@@ -175,5 +176,249 @@ fn brepkit_is_qualified_against_the_closed_form_and_the_occt_reference() {
         matches!(&wide_q.step_readback, Verdict::Failed(_)),
         "a STEP of another plate must not pass the readback: {:?}",
         wide_q.step_readback
+    );
+}
+
+/// Ailuros 04: "Use the kernel trials in `crates/laboratory/src/bracket/kernels.rs` to compare
+/// supported operations, precision, dependencies and losses … Package the selected evaluator with
+/// release builds." All six workers run the carrier plate's trials; the release rule, applied to
+/// what they measured, must name the kernel Lince packages. Each candidate's supported
+/// operations, losses and dependencies are printed for the record.
+#[test]
+#[ignore = "needs all six CI CAD workers in LINCE_CAD_WORKERS (and OCCT 7.9 libraries)"]
+fn the_released_kernel_is_selected_on_the_trials_of_all_six_workers() {
+    let workers = PathBuf::from(
+        std::env::var_os("LINCE_CAD_WORKERS")
+            .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
+    );
+    for (_, slug) in DRIVERS {
+        assert!(
+            worker_path(&workers, slug).is_file(),
+            "lince-cad-{slug} is missing from {}",
+            workers.display()
+        );
+    }
+    let cancel = Cancel::new().expect("a cancel handle");
+    let comparison = compare_shapes_in(
+        &workers,
+        &[Shape {
+            name: BRACKET_SHAPE,
+            step: STEP,
+            plate: BRACKET,
+        }],
+        &cancel,
+    )
+    .expect("the comparison runs");
+    for line in &comparison.lines {
+        println!("{line}");
+    }
+    for (slug, record) in comparison.candidates() {
+        let dependencies = DEPENDENCIES
+            .iter()
+            .find(|(s, _)| *s == slug)
+            .map_or("unrecorded", |(_, d)| *d);
+        println!(
+            "{slug}: {} supported · losses {:?} · links {dependencies} · {:?}",
+            record.supported_count(),
+            record.losses(),
+            comparison.qualifications.get(slug)
+        );
+    }
+    for (_, slug) in DRIVERS {
+        assert!(
+            comparison.records.contains_key(slug),
+            "{slug} produced no record: every worker must run"
+        );
+    }
+    let selection = select(&comparison);
+    println!("{selection}");
+    assert_eq!(
+        selection.selected.as_deref(),
+        Some(RELEASED_DRIVER),
+        "the trials do not support releasing {RELEASED_DRIVER}: {selection}"
+    );
+}
+
+/// Ailuros 04 "Build solids by extrusion, revolution, Boolean operations, drilling, rounding,
+/// shelling and patterns. Support several bodies, named datums and sections. Extend the sheet
+/// metal tools…": a part built through the Part editor's own commands, lowered by its feature
+/// history and evaluated by the released kernel's `cad.solids/1` worker method, each body and
+/// section against its closed form worked by hand:
+///
+/// - the carrier: an 80 × 40 × 8 mm plate drawn and extruded (25,600 mm³), one vertical corner
+///   rounded at R 2 (−8 × 4 (1 − π/4)), a boss turned from a 6 × 12 mm rectangle about a vertical
+///   axis on its top (Pappus: 2π × 3 × 72 = 432π), the two united, then two Ø10 through holes
+///   (−2 × 25π × 8); its section along y = 20 is 80 × 8 − 2 × 10 × 8 + 12 × 12 = 624 mm²;
+/// - the pin: a Ø10 × 10 mm cylinder (250π) shelled open at the top to a 1 mm wall
+///   (−π 4² 9 = −144π); its section through its axis is 10 × 10 − 8 × 9 = 28 mm²;
+/// - the strip: 2 mm stock 40 mm wide, flanges 60 and 30 mm about one 90° bend of inside R 3,
+///   whose folded section is 2 (90 + (3 + 1) π/2) mm², extruded 40 mm away from the section.
+///
+/// 04's limits: 0.01 mm³ for prisms and cylinders, 1e-6 relative where an arc is turned or bent.
+#[test]
+#[ignore = "needs the released CI CAD worker, with its cad.solids/1 method, in LINCE_CAD_WORKERS"]
+fn the_released_kernel_builds_the_solid_features_to_their_closed_forms() {
+    use lince_laboratory::bracket::solids;
+    use lince_world::cad::edit::{self, Change};
+    use lince_world::cad::history::{self as cad, FeatureId, History};
+    use lince_world::cad::sketch;
+    use std::f64::consts::PI;
+
+    fn add(history: &mut History, change: Change) -> FeatureId {
+        let id = history.next_id();
+        let preview = edit::preview(history, &change).expect("a change the part can take");
+        assert!(preview.acceptable(), "{preview}");
+        *history = preview.candidate;
+        id
+    }
+    fn solid(history: &mut History, command: &str) -> FeatureId {
+        let change = edit::parse_solid(history, command).expect(command);
+        add(history, change)
+    }
+    fn draw(history: &mut History, plane: FeatureId, ops: &[&str]) -> FeatureId {
+        let drawing = add(history, Change::Drawing { plane });
+        for op in ops {
+            let op = sketch::parse_op(op).expect(op);
+            add(
+                history,
+                Change::Draw {
+                    drawing,
+                    op,
+                    suppress: Vec::new(),
+                },
+            );
+        }
+        drawing
+    }
+
+    let workers = PathBuf::from(
+        std::env::var_os("LINCE_CAD_WORKERS")
+            .expect("LINCE_CAD_WORKERS names the directory holding the CI's lince-cad-* programs"),
+    );
+    let mut part = edit::new_part("carrier").expect("a blank part");
+    let base = part.features[0].id;
+    let outline = draw(
+        &mut part,
+        base,
+        &["line 0,0 80,0", "line 80,0 80,40", "line 80,40 0,40", "line 0,40 0,0"],
+    );
+    solid(&mut part, &format!("extrude {} 8 as plate", outline.0));
+    solid(&mut part, "round plate/edge:p1 2");
+    let side = solid(&mut part, "datum plane side at 0,20,0 tilt 90");
+    let profile = draw(
+        &mut part,
+        side,
+        &["line 40,8 46,8", "line 46,8 46,20", "line 46,20 40,20", "line 40,20 40,8"],
+    );
+    solid(&mut part, &format!("revolve {} about e4 as boss", profile.0));
+    let carrier = solid(&mut part, "union plate boss as carrier");
+    let hole = solid(&mut part, "drill plate/face:top 10 at 20,20");
+    solid(&mut part, &format!("pattern {}/face:bore 2 40", hole.0));
+    let circle = draw(&mut part, base, &["circle 120,20 r 5"]);
+    let pin = solid(&mut part, &format!("extrude {} 10 as pin", circle.0));
+    solid(&mut part, "shell pin/face:top 1");
+    solid(&mut part, "datum plane far at 0,100,0 tilt 90");
+    let strip = solid(
+        &mut part,
+        "sheet far thickness 2 width 40 length 60 k 0.44 as strip",
+    );
+    solid(&mut part, "flange strip length 30 radius 3 angle 90");
+    let section = solid(&mut part, "section side as mid");
+    let built = cad::rebuild(&part).expect("the part rebuilds");
+
+    let cancel = Cancel::new().expect("a cancel handle");
+    let e = solids::evaluate_in(&workers, &built.program, &cancel)
+        .expect("the released kernel evaluates every step");
+    assert_eq!(e.kernel, RELEASED_DRIVER);
+
+    let corner = 4. * (1. - PI / 4.);
+    let expected = [
+        (
+            carrier,
+            25_600. - 8. * corner + 432. * PI - 400. * PI,
+            624.,
+            1e-6,
+        ),
+        (pin, 250. * PI - 144. * PI, 28., 0.),
+        (strip, 40. * 2. * (90. + 4. * PI / 2.), 0., 1e-6),
+    ];
+    let key = cad::body_key;
+    for (body, volume, area, relative) in expected {
+        let measured = e.body(&key(body)).expect("every body is measured");
+        let limit = (relative * volume).max(VOLUME_MM3);
+        assert!(
+            (measured.volume_mm3 - volume).abs() <= limit,
+            "body {body}: {} mm³ against {volume} mm³ (limit {limit})",
+            measured.volume_mm3
+        );
+        let cut = e.section(&key(section), &key(body)).expect("every section is measured");
+        assert!(
+            (cut - area).abs() <= (relative * area).max(1e-3),
+            "section through {body}: {cut} mm² against {area} mm²"
+        );
+    }
+}
+
+/// Ailuros 04 "Package the selected evaluator with release builds", with the user's licence
+/// decision: `lince-cad-brepkit` links brepkit (AGPL-3.0-only), so a release that packages it
+/// ships the AGPL text and a source offer, and says so in its notes. This checks those files
+/// against the worker's own manifest. It needs no worker and runs in every test run, so a version
+/// bump, a renamed program or a dropped offer fails here before a release drifts from what it
+/// links.
+#[test]
+fn the_released_evaluator_ships_its_agpl_licence_and_source_offer() {
+    let manifest = include_str!("../cad-workers/brepkit/Cargo.toml");
+    let licence = include_str!("../cad-workers/brepkit/licenses/brepkit-AGPL-3.0-only.txt");
+    let offer = include_str!("../cad-workers/brepkit/licenses/SOURCE.txt");
+    let note = include_str!("../cad-workers/brepkit/licenses/RELEASE-NOTE.md");
+    let workflow = include_str!("../../../.github/workflows/build.yml");
+    let program = format!("lince-cad-{RELEASED_DRIVER}");
+    assert!(manifest.contains(&format!("name = \"{program}\"")), "{manifest}");
+    assert!(manifest.contains("license = \"AGPL-3.0-only\""), "{manifest}");
+    // The one pinned brepkit version, as every brepkit crate in the manifest names it.
+    let pins: Vec<&str> = manifest
+        .lines()
+        .filter(|l| l.starts_with("brepkit-"))
+        .filter_map(|l| l.split("\"=").nth(1)?.split('"').next())
+        .collect();
+    assert_eq!(pins.len(), 5, "{manifest}");
+    assert!(pins.iter().all(|v| *v == pins[0]), "{pins:?}");
+    let version = pins[0];
+    assert!(
+        licence.contains("GNU AFFERO GENERAL PUBLIC LICENSE") && licence.contains("Version 3, 19 November 2007"),
+        "the licence file is the AGPL version 3 text"
+    );
+    for (name, text) in [("SOURCE.txt", offer), ("RELEASE-NOTE.md", note)] {
+        for needed in [
+            program.as_str(),
+            "AGPL-3.0-only",
+            &format!("brepkit {version}"),
+            "crates/laboratory/cad-workers/brepkit",
+            "revision",
+        ] {
+            assert!(text.contains(needed), "{name} does not state {needed:?}");
+        }
+    }
+    assert!(note.contains("share/licenses/brepkit/SOURCE.txt"));
+    assert!(note.contains("share/licenses/brepkit/LICENSE.txt"));
+    // The packaging step ships both files beside the program, and every release's notes carry the
+    // note: the rolling release, the main binaries and a tagged release.
+    for needed in [
+        "brepkit-AGPL-3.0-only.txt:share/licenses/brepkit/LICENSE.txt",
+        "licenses/SOURCE.txt:share/licenses/brepkit/SOURCE.txt",
+        &format!("$root/bin/{program}"),
+    ] {
+        assert!(workflow.contains(needed), "build.yml does not package {needed:?}");
+    }
+    assert_eq!(
+        workflow.matches("cad-workers/brepkit/licenses/RELEASE-NOTE.md").count(),
+        3,
+        "each of the three releases carries the licence note"
+    );
+    assert!(
+        DEPENDENCIES
+            .iter()
+            .any(|(slug, links)| *slug == RELEASED_DRIVER && links.contains(version)),
+        "kernels::DEPENDENCIES names the pinned version"
     );
 }

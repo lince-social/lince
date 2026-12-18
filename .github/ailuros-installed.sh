@@ -123,6 +123,8 @@ run() {
 }
 # Ailuros through the installed controls, on the bundled evaluators.
 run --suite ailuros
+# The released solid evaluator, packaged beside lince, answering a part (Ailuros 04).
+run --suite ailuros-installed
 # The existing Edit cases and the component store, as regressions.
 run --suite edit
 run --suite components

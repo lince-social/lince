@@ -26,20 +26,41 @@ use lince_laboratory::bracket::{
 use lince_worker::child::{Method, main_with};
 use std::{error::Error, process::ExitCode};
 
+mod solids;
+
 fn main() -> ExitCode {
-    main_with(&[Method {
-        name: METHOD,
-        run: |step, args| {
-            // The CAD worker gets one core. Keep parallel iterators on that same thread
-            // instead of letting the kernel create one thread per logical CPU.
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(1)
-                .use_current_thread()
-                .build_global()
-                .map_err(|e| e.to_string())?;
-            adapter_method(&mut Brepkit::default(), step, args)
+    main_with(&[
+        Method {
+            name: METHOD,
+            run: |step, args| {
+                one_core()?;
+                adapter_method(&mut Brepkit::default(), step, args)
+            },
         },
-    }])
+        // Lince's released solid evaluator (Ailuros 04): a part's solid program, evaluated and
+        // measured in this confined worker.
+        Method {
+            name: lince_laboratory::bracket::solids::METHOD,
+            run: |program, parameters| {
+                one_core()?;
+                lince_laboratory::bracket::solids::solids_method(
+                    &mut solids::Brepkit::default(),
+                    program,
+                    parameters,
+                )
+            },
+        },
+    ])
+}
+
+/// The CAD worker gets one core. Keep parallel iterators on that same thread instead of letting
+/// the kernel create one thread per logical CPU.
+fn one_core() -> Result<(), String> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
+        .build_global()
+        .map_err(|e| e.to_string())
 }
 
 const TOL: f64 = Tolerance::new().linear;

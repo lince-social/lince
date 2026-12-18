@@ -1,0 +1,49 @@
+# Ailuros 04 · the released solid evaluator (`04-solids.lingua`: "Use the kernel trials in
+# `crates/laboratory/src/bracket/kernels.rs` to compare supported operations, precision,
+# dependencies and losses against Workspace's parametric CAD goals. Package the selected evaluator
+# with release builds."), from the installed archive alone.
+#
+# Tagged `ailuros-installed` only: it needs `lince-cad-brepkit` beside `lince`, as `build.yml`
+# packages them and `.github/ailuros-installed.sh` mounts them, so it runs there (`--suite
+# ailuros-installed`) and in no build without the worker.
+#
+# A plate drawn in the Part editor, 80 × 40 × 8 mm centred on its own origin, worked by hand:
+#   - volume 80 × 40 × 8 = 25,600 mm³;
+#   - area 2 (80 × 40 + 80 × 8 + 40 × 8) = 8,320 mm²;
+#   - centroid (0, 0, 4) mm.
+# Every face is planar, so brepkit measures them exactly; the answer names the kernel it came
+# from, `brepkit 4.12.9`, the version the archive's source offer states.
+case ailuros_solid_evaluator
+tags ailuros-installed
+timeout 120
+
+place "Ailuros Project"
+wait for field "Project name" in "Ailuros Project"
+click field "Project name" in "Ailuros Project"
+type "Evaluator"
+click button "Open example" in "Ailuros Project"
+wait for label "Ailuros Project notice" in "Ailuros Project" value "Opened a deliberate copy of the published * example as the new project Evaluator*"
+
+click field "Part name" in "Ailuros Project"
+key Ctrl+A
+type "plate"
+click button "New part" in "Ailuros Project"
+wait for label "Part" in "Ailuros Project" value "plate · mechanical/plate.json*"
+click field "Sketch width" in "Ailuros Project"
+key Ctrl+A
+type "80 mm"
+click field "Sketch depth" in "Ailuros Project"
+key Ctrl+A
+type "40 mm"
+click button "Constrain sketch" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+click field "Extrusion height" in "Ailuros Project"
+key Ctrl+A
+type "8 mm"
+click button "Extrude" in "Ailuros Project"
+click button "Accept change" in "Ailuros Project"
+wait for label "Part volume" in "Ailuros Project" number 25600 within 0.01
+
+# The packaged evaluator, run confined beside the installed application.
+click button "Evaluate solids" in "Ailuros Project"
+wait for label "Solid evaluation" in "Ailuros Project" value "mechanical/plate.json · kernel brepkit 4.12.9 | *: 25600 mm³ ± * · area 8320 mm² · centroid (0, 0, 4) mm"

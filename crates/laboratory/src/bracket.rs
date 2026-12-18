@@ -4,6 +4,7 @@
 pub mod exchange;
 pub mod history;
 pub mod kernels;
+pub mod solids;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 pub const METHOD: &str = "cad.bracket/1";

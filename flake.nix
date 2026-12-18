@@ -200,6 +200,13 @@
           installPhase = ''
             runHook preInstall
             install -Dm755 bin/lince "$out/bin/lince"
+            # The released solid evaluator beside the application (Ailuros 04), in releases
+            # packaged since it ships; bin/lince looks for lince-cad-<slug> in its own directory.
+            if [ -f bin/lince-cad-brepkit ]; then
+              install -Dm755 bin/lince-cad-brepkit "$out/bin/lince-cad-brepkit"
+              mkdir -p "$out/share/licenses"
+              cp -r share/licenses/brepkit "$out/share/licenses/"
+            fi
             install -Dm644 LICENSE "$out/share/licenses/lince/LICENSE"
             install -Dm644 revision "$out/share/lince/revision"
             install -Dm644 build-info.json "$out/share/lince/build-info.json"

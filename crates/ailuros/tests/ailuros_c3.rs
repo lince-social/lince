@@ -1211,7 +1211,9 @@ fn revision_record() -> Revision {
         chip: "esp32c3".into(),
         evidence: "Checked against the board's silkscreen and its v1.0 schematic by the builder"
             .into(),
+        evidence_revision: 1,
         crystal_hz: 40_000_000,
+        cpu_hz: 160_000_000,
         flash_bytes: 4 * 1024 * 1024,
         psram_bytes: 0,
         domains: BTreeMap::from([("VDD3P3_CPU".into(), 3.3), ("VDD_SPI".into(), 1.8)]),
@@ -1226,6 +1228,9 @@ fn revision_record() -> Revision {
             pad(8, 14, "GPIO8", "VDD3P3_CPU", Some("J3.6")),
             boot,
         ],
+        firmware_buses: Vec::new(),
+        symbol: None,
+        connector: None,
     }
 }
 

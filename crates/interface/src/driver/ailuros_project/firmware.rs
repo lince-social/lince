@@ -38,6 +38,7 @@ use lince_controls::look;
 
 use super::{Castle, Shared, caption, describe, group, row_button};
 
+mod board;
 mod knob;
 mod on_circuit;
 
@@ -264,6 +265,7 @@ pub(crate) fn controls(w: &mut World, body: NodeIdx, view: &Rc<Castle>) {
     targets(w, section, view);
     pin_map(w, section, view);
     results(w, section, view);
+    board::controls(w, body, view);
     knob::controls(w, body, view);
     on_circuit::controls(w, body, view);
 }

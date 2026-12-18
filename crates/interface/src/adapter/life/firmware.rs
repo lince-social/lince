@@ -395,6 +395,30 @@ pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
                 json!({ "pins": profile_pins(&profile), "status": format!("Board profile: {}. Confirm camera wiring only after checking the selected hardware. {}", profile.name, profile.reference) }),
             )
         }
+        "binding" => {
+            // Ailuros 14: the verified board revision beside board.json, and every conflict it
+            // has with the target, the board profile and the pin map.
+            if project.as_os_str().is_empty() {
+                return Err("Create or select an existing firmware project".into());
+            }
+            let checked = local(move |_| project::revision::check(&project)).await?;
+            let status = match checked {
+                None => format!(
+                    "No board revision yet: record the board in hand in {} (Ailuros 14, Board \
+                     binding in the project's Inspector writes it).",
+                    project::revision::REVISION
+                ),
+                Some((record, found)) if found.is_empty() => {
+                    format!("Board revision: {}. No conflict.", record.line())
+                }
+                Some((record, found)) => format!(
+                    "Board revision: {}. Conflicts before compiling: {}",
+                    record.line(),
+                    found.join(" ")
+                ),
+            };
+            Ok(json!({ "status": status }))
+        }
         "inspect" => {
             let identity = local(move |cancel| Session::open(&port)?.identity(cancel)).await?;
             Ok(json!({ "status": identity_status(&identity), "identity": identity }))

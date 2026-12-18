@@ -28,8 +28,9 @@ use std::sync::Arc;
 /// "device": {"revision", "data"} (the selected device's row), "confirmed_pins": bool}`, and for
 /// "export" its `"board"`; `"password"` only for "provision".
 ///
-/// `op` is one of "boards", "ports", "probe", "profile", "inspect", "usb-setup", "export",
-/// "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision" (which
+/// `op` is one of "boards", "ports", "probe", "profile", "binding" (the verified board revision
+/// of a C3 Rust project and its conflicts, explained before compiling), "inspect", "usb-setup",
+/// "export", "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision" (which
 /// also enables the device's access), "status", "confirm-pins".
 ///
 /// The answer is an object of what the form learns, each key optional: `"status"` (the status
@@ -43,6 +44,12 @@ pub const FIRMWARE: &str = "karma.firmware";
 pub const OPEN_FILE: &str = "open-file";
 /// "Open Video Castle" (K131 changed): a named event with the selected device's Signal (`u64`).
 pub const OPEN_SIGNAL_VIDEO: &str = "open-signal-video";
+/// "New Ailuros project" (Ailuros 01): a named event with the castle's item (`u64`); the Program
+/// places a blank Ailuros Project beside it.
+pub const NEW_AILUROS_PROJECT: &str = "new-ailuros-project";
+/// "Open .ailuros" (Ailuros 01): a named event with the castle's item (`u64`); the Program asks
+/// for one `.ailuros` file to read and opens it as a project, as a Files drop does.
+pub const OPEN_AILUROS_PROJECT: &str = "open-ailuros-project";
 /// "Choose project folder" (K120 changed): a named event with the castle's item (`u64`); the
 /// Program's folder chooser answers with [`FOLDER_CHOSEN`].
 pub const CHOOSE_FOLDER: &str = "choose-folder";
@@ -418,6 +425,21 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
         let c = cx.clone();
         look::button(w, row, label, move |w| run(w, &c, op, None));
     };
+    {
+        // Ailuros 01: an Ailuros project is started or opened from here as from the Store and
+        // Files; the Program places the Castle.
+        let row = look::wrap_row(w, frame);
+        let (scope, item) = (w.current_scope(), cx.item);
+        for (label, event) in [
+            ("New Ailuros project", NEW_AILUROS_PROJECT),
+            ("Open .ailuros", OPEN_AILUROS_PROJECT),
+        ] {
+            let event = w.rt.event_name(event);
+            look::button(w, row, label, move |w| {
+                w.emit(scope, event, Rc::new(u64::from(item)))
+            });
+        }
+    }
     let row = look::wrap_row(w, frame);
     step(w, row, "Find USB devices", "ports");
     step(w, row, "Probe selected ESP", "probe");
@@ -527,6 +549,22 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
             w.emit(scope, open_file, Rc::new(path));
         });
     }
+    {
+        // The C3's Rust firmware is a Cargo project (Ailuros 14): its manifest and entry point
+        // open as IDE tabs.
+        let k3 = k.clone();
+        look::button(w, row, "Open Cargo project", move |w| {
+            let project = k3.firmware.texts.trimmed(PROJECT);
+            if project.is_empty() {
+                return status(w, &k3, "Create or select an existing firmware project");
+            }
+            for file in ["Cargo.toml", "src/main.rs"] {
+                let path: Arc<str> = format!("{}/{file}", project.trim_end_matches('/')).into();
+                w.emit(scope, open_file, Rc::new(path));
+            }
+        });
+    }
+    step(w, row, "Check board binding", "binding");
     step(w, row, "Compile firmware", "compile");
     step(w, row, "Install compiled firmware", "flash");
     let row = look::wrap_row(w, frame);

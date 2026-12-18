@@ -16,8 +16,9 @@
 //! - *Unique writers.* One writer per signal input, and **one owner per inertia**: two models
 //!   both integrating the same mass is caught here, before dispatch, not discovered in a
 //!   disagreeing trace.
-//! - *One clock authority.* Exactly one device holds the clock. Every other device is scheduled
-//!   by it, so step, batch and checkpoint replay agree on the order of events.
+//! - *One clock authority.* No device holds a clock of its own: the run's one master, through
+//!   [`Compiled::launch`], schedules every device, so step, batch and checkpoint replay agree on
+//!   the order of events.
 //!
 //! A failed connection is reported at **both** ends ([`Refusal::ends`]), never at one.
 //!
@@ -102,8 +103,6 @@ pub struct NodeSpec {
     pub interface: Arc<Interface>,
     /// The digest of the model this device runs. A change invalidates checkpoints.
     pub model_hash: String,
-    /// Exactly one device of a graph holds the clock.
-    pub clock_authority: bool,
     /// The inertias this device integrates, by name. Each has exactly one owner.
     pub owns_inertia: BTreeSet<String>,
     /// `true` when this device imposes a motion rather than producing one. A prescribed study is
@@ -112,23 +111,16 @@ pub struct NodeSpec {
 }
 
 impl NodeSpec {
-    /// A device that produces its own motion and holds no clock.
+    /// A device that produces its own motion.
     pub fn new(device: DeviceId, name: &str, interface: Arc<Interface>, model_hash: &str) -> NodeSpec {
         NodeSpec {
             device,
             name: name.to_string(),
             interface,
             model_hash: model_hash.to_string(),
-            clock_authority: false,
             owns_inertia: BTreeSet::new(),
             prescribed: false,
         }
-    }
-
-    /// The same device, holding the clock.
-    pub fn with_clock(mut self) -> NodeSpec {
-        self.clock_authority = true;
-        self
     }
 
     /// The same device, imposing its motion.
@@ -283,8 +275,6 @@ pub enum Refusal {
     },
     /// A zero-delay loop of directed signals, port by port.
     Cycle { path: Vec<String> },
-    /// Not exactly one clock authority.
-    Clock { authorities: Vec<String> },
     /// A physical node with no return path.
     OpenReturn { domain: &'static str, node: Vec<String> },
     /// A checkpoint whose model or assembly hash no longer matches.
@@ -317,7 +307,6 @@ impl Refusal {
                 second,
             } => vec![inertia.clone(), owner.clone(), second.clone()],
             Refusal::Cycle { path } | Refusal::OpenReturn { node: path, .. } => path.clone(),
-            Refusal::Clock { authorities } => authorities.clone(),
             Refusal::StaleCheckpoint { .. } => Vec::new(),
             Refusal::Launch { ends, .. } => ends.clone(),
         }
@@ -361,8 +350,6 @@ pub struct Compiled {
     pub writers: BTreeMap<End, End>,
     /// Inertia to the one device that integrates it.
     pub inertia_owners: BTreeMap<String, DeviceId>,
-    /// The one clock authority.
-    pub clock: DeviceId,
     /// Digest over every device's model hash, in device order.
     pub model_hash: String,
     /// Digest over the assembly the graph came from.
@@ -446,18 +433,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
             why: "one device identity appears twice".to_string(),
         });
     }
-
-    // Exactly one clock authority.
-    let authorities: Vec<&NodeSpec> = graph.nodes.iter().filter(|n| n.clock_authority).collect();
-    let clock = match authorities.as_slice() {
-        [one] => Some(one.device),
-        other => {
-            refusals.push(Refusal::Clock {
-                authorities: other.iter().map(|n| n.name.clone()).collect(),
-            });
-            None
-        }
-    };
 
     // One owner per inertia, before dispatch.
     let mut inertia_owners: BTreeMap<String, DeviceId> = BTreeMap::new();
@@ -603,13 +578,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
     if !refusals.is_empty() {
         return Err(refusals);
     }
-    // Established above: a graph with none or several clock authorities already returned.
-    let Some(clock) = clock else {
-        return Err(vec![Refusal::Clock {
-            authorities: Vec::new(),
-        }]);
-    };
-
     // Causal order: a writer before every reader it reaches with no delay. The port check already
     // refused a zero-delay cycle, so this terminates.
     let order = causal_order(graph, &names);
@@ -629,7 +597,6 @@ pub fn compile(graph: &Graph) -> Result<Compiled, Vec<Refusal>> {
         order,
         writers,
         inertia_owners,
-        clock,
         model_hash: model_digest(graph),
         assembly_hash: assembly_digest(graph),
         edges: graph.edges.len(),

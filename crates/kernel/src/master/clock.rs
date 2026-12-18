@@ -466,10 +466,17 @@ impl Authority {
                     }
                 })
                 .collect();
-            let settled = self
-                .master
-                .batch(&inputs)
-                .map_err(|error| ClockError::Settle { at: stamp, error })?;
+            // A refused stamp is dropped from the schedule: the master is back at its last
+            // complete point, and the same inputs would only be refused again.
+            let settled = match self.master.batch(&inputs) {
+                Ok(settled) => settled,
+                Err(error) => {
+                    for key in &keys {
+                        self.pending.remove(key);
+                    }
+                    return Err(ClockError::Settle { at: stamp, error });
+                }
+            };
             reached.work = reached.work.saturating_add(settled.work);
             for key in keys {
                 let Some(s) = self.pending.remove(&key) else {

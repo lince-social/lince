@@ -78,7 +78,7 @@ fn end(device: DeviceId, port: u16) -> End {
 fn graph(model: &str, assembly: &str) -> Graph {
     Graph {
         nodes: vec![
-            NodeSpec::new(TIMER, "mechanics", timer_interface(), "timer-1").with_clock(),
+            NodeSpec::new(TIMER, "mechanics", timer_interface(), "timer-1"),
             NodeSpec::new(DRIVEN, "driven", counter_interface(), model),
             NodeSpec::new(PULSED, "pulsed", counter_interface(), "counter-1"),
         ],
@@ -220,7 +220,7 @@ fn launch_refuses_what_the_master_cannot_carry_at_both_ends() {
     };
     let split = Graph {
         nodes: vec![
-            NodeSpec::new(DeviceId(1), "left", wire("Left"), "l").with_clock(),
+            NodeSpec::new(DeviceId(1), "left", wire("Left"), "l"),
             NodeSpec::new(DeviceId(2), "right", wire("Right"), "r"),
         ],
         edges: vec![

@@ -35,7 +35,7 @@ pub mod probe;
 pub mod spectrum;
 pub mod watch;
 
-pub use bench::{Bench, Fault};
+pub use bench::{Bench, Drive, Fault, Setting};
 pub use capture::{
     Capture, CaptureCheckpoint, Drawn, Edge, Event, EventKind, MAX_VALUES, Measurement, Phase,
     Point, Readout, Reduction, Sample, Setup, SetupError, Trigger, circuit_fingerprint,

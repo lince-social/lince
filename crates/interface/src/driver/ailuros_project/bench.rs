@@ -597,6 +597,32 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
         "10 mm, 1 mm, 10 µm, 20 °C",
         48,
     );
+    // Behavior: a timed light fitted to measured light changes, half of them held out.
+    caption(w, row, "Measured edges");
+    let measured = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(240.)),
+        "Measured edges",
+        "",
+        400,
+    );
+    {
+        let v = view.clone();
+        look::button(w, row, "Fit from trace", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(index) = super::lamps::acted_on(&shared) else {
+                return v.say(w, "Select or enter a copy first.");
+            };
+            let typed = look::field_text(w, measured);
+            match super::lamps::fit_trace(w, &shared, index, &typed) {
+                Ok(said) => v.say(w, said),
+                Err(why) => v.say(w, format!("Fit from trace refused: {why}")),
+            }
+        });
+    }
     caption(w, row, "Assumed half-period");
     let assumed_half = look::input(
         w,

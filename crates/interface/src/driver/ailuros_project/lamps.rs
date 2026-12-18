@@ -258,6 +258,67 @@ pub(crate) struct Comparison {
     pub(crate) accepted: bool,
 }
 
+/// A timed light fitted to a measured trace (Behavior, "reserve separate observations for
+/// validation"): the half-period from the first half of the measured intervals, checked against
+/// the second half, which the fit never saw.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fit {
+    pub(crate) half_ns: u64,
+    /// Intervals the half-period was fitted on.
+    pub(crate) fitted_on: usize,
+    /// Held-out intervals it was validated on.
+    pub(crate) validated_on: usize,
+    /// The worst held-out interval's distance from the fit, ns.
+    pub(crate) worst_ns: f64,
+    pub(crate) passed: bool,
+}
+
+/// The error a held-out interval may show, ns: 1 ms per half-cycle (Blink, `blink_circuit`).
+const FIT_TOLERANCE_NS: f64 = 1e6;
+
+/// Fits a half-period to measured light changes `edges_ns` (strictly increasing): the mean of the
+/// first half of the intervals, validated on the rest. At least four intervals are needed, so two
+/// are held out.
+pub(crate) fn fit_half(edges_ns: &[u64]) -> Result<Fit, String> {
+    if edges_ns.windows(2).any(|p| p[1] <= p[0]) {
+        return Err("measured light changes must strictly increase".to_owned());
+    }
+    let intervals: Vec<f64> = edges_ns.windows(2).map(|p| (p[1] - p[0]) as f64).collect();
+    if intervals.len() < 4 {
+        return Err(format!(
+            "{} measured interval(s): fitting needs at least four, half of them held out",
+            intervals.len()
+        ));
+    }
+    let (fit, held) = intervals.split_at(intervals.len() / 2);
+    let half = fit.iter().sum::<f64>() / fit.len() as f64;
+    let worst_ns = held.iter().map(|i| (i - half).abs()).fold(0.0_f64, f64::max);
+    Ok(Fit {
+        half_ns: half.round() as u64,
+        fitted_on: fit.len(),
+        validated_on: held.len(),
+        worst_ns,
+        passed: worst_ns <= FIT_TOLERANCE_NS,
+    })
+}
+
+/// Measured light changes as typed: instants in ms, separated by commas or spaces.
+pub(crate) fn measured_edges(text: &str) -> Result<Vec<u64>, String> {
+    text.split([',', ' '])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            t.trim_end_matches("ms")
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| (v * 1e6).round() as u64)
+                .ok_or_else(|| format!("{t:?} is no instant in ms"))
+        })
+        .collect()
+}
+
 /// Light changes a comparison follows, and the error allowed after them (Blink, `blink_circuit`).
 const COMPARE_EDGES: usize = 20;
 const COMPARE_TOLERANCE_NS: f64 = 2e6;
@@ -969,6 +1030,39 @@ impl Lamps {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// `Fit from trace`: lamp `index`'s timed light fitted to measured light changes. Only a fit
+    /// that holds on the held-out intervals is adopted, as an equivalent verified for light timing
+    /// alone; a failed fit changes nothing, and every other copy is left as it is.
+    pub(crate) fn fit(&mut self, index: usize, now: u64, edges_ns: &[u64]) -> Result<Fit, String> {
+        if index >= self.lamps.len() {
+            return Err(format!("there is no lamp {}", index + 1));
+        }
+        let fit = fit_half(edges_ns)?;
+        if fit.passed {
+            let fork = Fork {
+                circuit: self.circuit_of(index),
+                half_ns: fit.half_ns,
+                source: format!(
+                    "half-period {} ms fitted on {} measured interval(s), validated on {} held \
+                     out within {:.3} ms: an equivalent for light timing only",
+                    fit.half_ns as f64 / 1e6,
+                    fit.fitted_on,
+                    fit.validated_on,
+                    fit.worst_ns / 1e6
+                ),
+                revision: format!(
+                    "fitted {} ms from {} measured edges",
+                    fit.half_ns as f64 / 1e6,
+                    edges_ns.len()
+                ),
+                range_c: None,
+                strip: None,
+            };
+            self.fork(index, now, fork)?;
+        }
+        Ok(fit)
     }
 
     /// `Keep old revision`: lamp `index` goes back to the timing part it ran on before its last
@@ -2562,6 +2656,38 @@ pub(crate) fn reset_room(w: &mut World, shared: &Rc<Shared>) -> Result<String, S
     ))
 }
 
+/// `Fit from trace` on lamp `index` with the typed measured light changes.
+pub(crate) fn fit_trace(
+    w: &mut World,
+    shared: &Rc<Shared>,
+    index: usize,
+    typed: &str,
+) -> Result<String, String> {
+    let edges = measured_edges(typed)?;
+    let at = now(shared);
+    let fit = shared.work.lamps.borrow_mut().fit(index, at, &edges)?;
+    run(w, shared);
+    shared.changed(w);
+    let copy = index + 1;
+    Ok(if fit.passed {
+        format!(
+            "Copy {copy} runs a timed light fitted from measurement: half-period {} ms on {} \
+             interval(s), within {:.3} ms on {} held out. Verified for light timing only.",
+            fit.half_ns as f64 / 1e6,
+            fit.fitted_on,
+            fit.worst_ns / 1e6,
+            fit.validated_on
+        )
+    } else {
+        format!(
+            "The fit failed: {:.3} ms off on the {} held-out interval(s), past 1 ms. Copy {copy} \
+             keeps its model, and nothing else changed.",
+            fit.worst_ns / 1e6,
+            fit.validated_on
+        )
+    })
+}
+
 /// The copy the one selection names, by its place in the room.
 pub(crate) fn selected_copy(shared: &Shared) -> Option<usize> {
     let selected = shared.selected()?;
@@ -3281,5 +3407,45 @@ mod tests {
         assert!(text.contains("the room's timing part") && text.contains("accepted"), "{text}");
         assert!(lamps.recheck(copy).is_ok());
         assert!(lamps.keep_old(copy, 600 * MS).is_err(), "nothing earlier is left to keep");
+    }
+
+    /// Behavior line 65: a timed light fitted on half of a measured trace and validated on the
+    /// held-out half is adopted as an equivalent for light timing; one that fails on the held-out
+    /// intervals leaves the copy's model and every other copy as they were. The builder's
+    /// assumption and the verified equivalent read apart.
+    #[test]
+    fn a_fit_is_validated_on_held_out_intervals_and_a_failed_one_changes_nothing() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        let (copy, other) = (lamps.add_timed(0), lamps.add_timed(0));
+        let steady: Vec<u64> = (0..9).map(|k| k * 1_001 * MS).collect();
+        let fit = lamps.fit(copy, 10 * MS, &steady).unwrap();
+        assert_eq!((fit.half_ns, fit.fitted_on, fit.validated_on), (1_001 * MS, 4, 4));
+        assert!(fit.passed);
+        assert_eq!(lamps.half_of(copy), 1_001 * MS);
+        assert!(lamps.fork_text(copy).contains("light timing only"), "{}", lamps.fork_text(copy));
+        assert_eq!(lamps.half_of(other), 500 * MS);
+
+        // The held-out half drifts 3 ms per interval: refused, the fitted model stays.
+        let mut drifting = steady[..5].to_vec();
+        for k in 1..=4 {
+            drifting.push(drifting[4] + k * 1_004 * MS);
+        }
+        let failed = lamps.fit(copy, 20 * MS, &drifting).unwrap();
+        assert!(!failed.passed && failed.worst_ns > 2.0 * MS as f64, "{failed:?}");
+        assert_eq!(lamps.half_of(copy), 1_001 * MS);
+        assert!(lamps.fit(copy, 30 * MS, &steady[..4]).is_err(), "three intervals are too few");
+        assert_eq!(
+            measured_edges("0, 1001 ms 2002").unwrap(),
+            vec![0, 1_001 * MS, 2_002 * MS]
+        );
+
+        // A builder's assumption reads as one; the comparison is a separate verdict.
+        let doubled = typed_fork("144269.504 Ω", Circuit::BLINK).unwrap();
+        lamps.compare(other).unwrap();
+        lamps.fork(other, 40 * MS, doubled).unwrap();
+        lamps.assume(other, 50 * MS, 1_000.0).unwrap();
+        let assumed = lamps.fork_text(other);
+        assert!(assumed.contains("assumption, not verified"), "{assumed}");
+        assert!(!assumed.contains("light timing only"), "{assumed}");
     }
 }

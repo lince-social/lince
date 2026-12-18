@@ -986,6 +986,33 @@ fn field(w: &mut World, row: NodeIdx, name: &str, initial: &str, width: f32) -> 
 pub(crate) fn controls(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
     caption(w, section, "Power");
 
+    // The drive on its stand, fed through the traced loop.
+    {
+        let row = look::wrap_row(w, section);
+        let speed = field(w, row, "Imposed speed (rad/s)", "50", 70.);
+        let ohms = field(w, row, "Drive loop (Ω)", "", 60.);
+        let v = view.clone();
+        look::button(w, row, "Drive stand", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let typed = look::field_text(w, ohms);
+            let said = number(&look::field_text(w, speed), "Imposed speed (rad/s)").and_then(
+                |speed| {
+                    let typed = if typed.trim().is_empty() {
+                        None
+                    } else {
+                        Some(number(&typed, "Drive loop (Ω)")?)
+                    };
+                    drive_stand_text(speed, typed, traced_loop(w, &shared))
+                },
+            );
+            match said {
+                Ok(said) | Err(said) => v.say(w, said),
+            }
+        });
+    }
+
     // The supply.
     let row = look::wrap_row(w, section);
     let plus = field(w, row, "Supply lead", "J1.1", 70.);
@@ -1565,11 +1592,98 @@ fn done(w: &mut World, view: &Castle, shared: &Shared, said: Result<String, Stri
     }
 }
 
+/// The synthetic availability threshold of the drive's ideal terminal observer (17).
+const DRIVE_THRESHOLD_V: f64 = 4.65;
+
+/// `Drive stand` (17, "Repeat the slower case with the replacement conductor of 0.10 Ω"): the
+/// Record's synthetic DC motor held at `radians_per_s` on a speed-controlled stand, its winding
+/// solved in the same electrical group as the supply and return loop. The loop is `typed` when
+/// given, else the traced round trip's loop when it is closed and fresh — so a replaced conductor
+/// reaches the motor — else the Record's 0.20 Ω. The current is solved again from the whole loop,
+/// never reused from a constant-load prediction.
+pub(crate) fn drive_stand_text(
+    radians_per_s: f64,
+    typed: Option<f64>,
+    traced: Option<f64>,
+) -> Result<String, String> {
+    use lince_network_solver::motor::{Availability, Boundary, Drive, Wiring};
+    let record = Drive::default();
+    let (loop_ohms, basis) = match (typed, traced) {
+        (Some(ohms), _) => (ohms, "typed"),
+        (None, Some(ohms)) => (ohms, "the traced round trip"),
+        (None, None) => (record.loop_ohms, "the Record's loop"),
+    };
+    let drive = Drive {
+        loop_ohms,
+        ..record
+    };
+    let stand = drive
+        .on_stand(Wiring::bench(), Boundary::ImposedSpeed { radians_per_s })
+        .map_err(|e| format!("Drive stand refused: {e:?}"))?;
+    let r = stand.reading().map_err(|e| format!("Drive stand refused: {e:?}"))?;
+    let (availability, warning) = stand
+        .observe(DRIVE_THRESHOLD_V)
+        .map_err(|e| format!("Drive stand refused: {e:?}"))?;
+    let observer = match (availability, warning) {
+        (Availability::Available, _) => format!("available at or above {DRIVE_THRESHOLD_V} V"),
+        (Availability::Unavailable, Some(w)) => format!(
+            "unavailable: rail {:.5} V below {} V at {:.4} A through a {} Ω loop, shaft held at \
+             {radians_per_s} rad/s",
+            w.rail_volts, w.threshold_volts, w.amps, w.loop_ohms
+        ),
+        (Availability::Unavailable, None) => "unavailable".to_owned(),
+    };
+    Ok(format!(
+        "{radians_per_s} rad/s · back EMF {:.4} V · {:.5} A · rail {:.5} V · loop {loop_ohms} Ω \
+         ({basis}) {:.4} W · winding {:.4} W · shaft {:.4} W · source {:.4} W · residual {:.6} W \
+         · observer {observer}",
+        r.back_emf_v,
+        r.amps,
+        r.rail_volts,
+        r.loop_watts,
+        r.winding_watts,
+        r.mechanical_watts,
+        r.source_watts,
+        r.residual_watts
+    ))
+}
+
+/// The loop resistance of `project`'s traced round trip, when it is closed and nothing it read
+/// has changed since.
+fn traced_loop(w: &mut World, shared: &Shared) -> Option<f64> {
+    let traces = traces(w);
+    let all = traces.0.borrow();
+    let traced = all.iter().find(|t| t.project == shared.project)?;
+    if traced.open.is_some() || !traced.changed(&shared.session.borrow()).is_empty() {
+        return None;
+    }
+    traced.path.prior().map(|trip| trip.loop_ohms)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use lince_ailuros_project::bench::{JumperDoc, LayoutDoc};
     use lince_ailuros_project::session::Seed;
+
+    /// 17 line 52: at 50 rad/s the Record's 0.20 Ω loop leaves the observer unavailable at
+    /// 4.60 V; the 0.10 Ω replacement, from the trace or typed, gives `4 / 1.90` A, about
+    /// 4.78947 V and restored availability — not the 4.80 V a constant 2 A load would predict.
+    #[test]
+    fn the_replacement_conductor_reaches_the_drive_and_restores_availability() {
+        let before = drive_stand_text(50., None, None).unwrap();
+        assert!(before.contains("2.00000 A") && before.contains("rail 4.60000 V"), "{before}");
+        assert!(before.contains("observer unavailable"), "{before}");
+        let after = drive_stand_text(50., None, Some(0.10)).unwrap();
+        assert!(after.contains(&format!("{:.5} A", 4. / 1.90)), "{after}");
+        assert!(after.contains("rail 4.78947 V"), "{after}");
+        assert!(after.contains("(the traced round trip)"), "{after}");
+        assert!(after.contains("observer available"), "{after}");
+        assert!(!after.contains("rail 4.80000 V"));
+        let typed = drive_stand_text(50., Some(0.10), Some(0.30)).unwrap();
+        assert!(typed.contains("(typed)") && typed.contains("rail 4.78947 V"), "{typed}");
+        assert!(drive_stand_text(50., Some(-1.), None).is_err());
+    }
 
     /// J1 supplies 5 V from A1 and takes its return at A6; W1 joins strip 1 to strip 3 and W2
     /// strip 5 to strip 6; the load U1 sits across strips 3 and 5.

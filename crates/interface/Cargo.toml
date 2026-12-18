@@ -167,7 +167,7 @@ wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
 lince-host-drm = { path = "../host-drm" }
 # Thread priorities (P-28): nice values per thread, without unsafe code.
-rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event"] }
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event", "time"] }
 # `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
 libc = "=0.2.191"
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.

@@ -503,6 +503,19 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             }
         });
     }
+    // Cost (Blink): detailed against timed on lamps apart from the room, on this machine.
+    {
+        let v = view.clone();
+        look::button(w, row, "Measure cost", move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            match super::lamps::measure_cost(&shared) {
+                Ok(report) => v.say(w, format!("Cost: {report}")),
+                Err(why) => v.say(w, format!("Measure cost refused: {why}")),
+            }
+        });
+    }
     caption(w, row, "Copy number");
     let copy = look::input(
         w,

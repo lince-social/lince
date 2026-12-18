@@ -711,6 +711,212 @@ impl Lamps {
     }
 }
 
+/// This thread's CPU time, ns: what simulating took, whatever else the machine was doing.
+fn cpu_ns() -> u64 {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    (t.tv_sec as u64).saturating_mul(1_000_000_000) + t.tv_nsec as u64
+}
+
+/// One measured run of one lamp over the compared duration.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Run {
+    /// Solver steps integrated.
+    pub(crate) steps: u64,
+    /// Timer events processed.
+    pub(crate) events: u64,
+    /// Light changes delivered.
+    pub(crate) edges: u64,
+    /// Observer ticks on which nothing was due and nothing changed.
+    pub(crate) idle_ticks: u64,
+    /// Simulation CPU time on this thread, ns. Rendering is not in it.
+    pub(crate) cpu_ns: u64,
+    /// The greatest number of solved circuits held at once.
+    pub(crate) peak_solvers: usize,
+    /// How far the next edge, handed back to the timer at the end, is from the ideal schedule,
+    /// ns.
+    pub(crate) edge_error_ns: f64,
+}
+
+/// Blink, "Cost": repeated detailed and timed runs of one lamp over the same simulated duration,
+/// observed on the same fixed tick (the bench's own detail wake-up), and what stays behind after
+/// repeated entry and return.
+#[derive(Clone, Debug)]
+pub(crate) struct Cost {
+    pub(crate) detailed: Vec<Run>,
+    pub(crate) timed: Vec<Run>,
+    /// After `returns` entries into detail and returns to the timer on one lamp: solved circuits,
+    /// live timers, queued agenda entries, counted estimates and electrical loads left behind.
+    pub(crate) at_rest: (usize, u64, usize, usize, usize),
+    pub(crate) returns: usize,
+    /// The simulated duration of each run, ns, the last `idle_ns` of it with the lamp cut, so
+    /// nothing is due.
+    pub(crate) duration_ns: u64,
+    pub(crate) idle_ns: u64,
+}
+
+impl Cost {
+    fn median(runs: &[Run]) -> u64 {
+        let mut cpu: Vec<u64> = runs.iter().map(|r| r.cpu_ns).collect();
+        cpu.sort_unstable();
+        cpu.get(cpu.len() / 2).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn median_detailed_ns(&self) -> u64 {
+        Self::median(&self.detailed)
+    }
+
+    pub(crate) fn median_timed_ns(&self) -> u64 {
+        Self::median(&self.timed)
+    }
+
+    /// What the comparison found, for a reader, with the machine it ran on.
+    pub(crate) fn text(&self) -> String {
+        let line = |name: &str, runs: &[Run], median: u64| {
+            let worst = runs.iter().map(|r| r.edge_error_ns).fold(0.0_f64, f64::max);
+            let first = runs.first().copied();
+            first.map_or_else(String::new, |r| {
+                format!(
+                    "{name}: median CPU {:.3} ms over {} run(s) · {} solver step(s) · {} event(s) \
+                     · {} edge(s) · {} idle tick(s) · peak {} solved circuit(s) · worst edge \
+                     error {:.3} ms",
+                    median as f64 / 1e6,
+                    runs.len(),
+                    r.steps,
+                    r.events,
+                    r.edges,
+                    r.idle_ticks,
+                    r.peak_solvers,
+                    worst / 1e6
+                )
+            })
+        };
+        let (solvers, live, queued, counted, loads) = self.at_rest;
+        let cheaper = if self.median_timed_ns() < self.median_detailed_ns() {
+            "timed is cheaper"
+        } else {
+            "timed is NOT cheaper"
+        };
+        format!(
+            "{} s simulated, the last {} s unpowered with nothing due · {} · {} · {cheaper} · at \
+             rest after {} entries and returns: {solvers} solved circuit(s), {live} live \
+             timer(s), {queued} queued, {counted} estimate(s), {loads} load(s), no worker \
+             threads · rendering not counted · machine {} {}, {} core(s)",
+            self.duration_ns as f64 / 1e9,
+            self.idle_ns as f64 / 1e9,
+            line("detailed", &self.detailed, self.median_detailed_ns()),
+            line("timed", &self.timed, self.median_timed_ns()),
+            self.returns,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            std::thread::available_parallelism().map_or(0, |n| n.get()),
+        )
+    }
+}
+
+/// One lamp of `circuit`, detailed or timed from 0, ticked every [`TICK_NS`] to `duration_ns`;
+/// its supply cut `idle_ns` before the end so that stretch has nothing due.
+fn one_run(circuit: Circuit, timed: bool, duration_ns: u64, idle_ns: u64) -> Result<Run, String> {
+    let mut lamps = Lamps::new(circuit);
+    let lamp = lamps.add(0)?;
+    if timed {
+        lamps.time(lamp, 0)?;
+    }
+    let cut_at = duration_ns.saturating_sub(idle_ns);
+    let (mut idle_ticks, mut peak_solvers) = (0, lamps.solvers());
+    let start = cpu_ns();
+    let mut now = 0;
+    let mut cut = false;
+    while now < duration_ns {
+        now = (now + TICK_NS).min(duration_ns);
+        if !cut && now > cut_at {
+            lamps.advance(cut_at)?;
+            lamps.time(lamp, cut_at)?;
+            peak_solvers = peak_solvers.max(lamps.solvers());
+            lamps.cut(lamp, cut_at)?;
+            cut = true;
+        }
+        let events = lamps.events();
+        if lamps.advance(now)? == 0 && lamps.events() == events {
+            idle_ticks += 1;
+        }
+        peak_solvers = peak_solvers.max(lamps.solvers());
+    }
+    let cpu = cpu_ns().saturating_sub(start);
+    // The edge error: the last edge before the cut, handed to the timer, against the schedule.
+    let mut check = Lamps::new(circuit);
+    let index = check.add(0)?;
+    if timed {
+        check.time(index, 0)?;
+    }
+    check.advance(cut_at)?;
+    check.time(index, cut_at)?;
+    Ok(Run {
+        steps: lamps.steps(),
+        events: lamps.events(),
+        edges: lamps.total_edges(),
+        idle_ticks,
+        cpu_ns: cpu,
+        peak_solvers,
+        edge_error_ns: check.phase_error_ns(index).unwrap_or(f64::NAN),
+    })
+}
+
+/// [`Cost`] over `repeats` runs of each behavior and `returns` entries and returns.
+pub(crate) fn cost(
+    circuit: Circuit,
+    repeats: usize,
+    duration_ns: u64,
+    idle_ns: u64,
+    returns: usize,
+) -> Result<Cost, String> {
+    let mut detailed = Vec::with_capacity(repeats);
+    let mut timed = Vec::with_capacity(repeats);
+    // Alternated, so neither behavior always runs on a warmer cache.
+    for _ in 0..repeats {
+        detailed.push(one_run(circuit, false, duration_ns, idle_ns)?);
+        timed.push(one_run(circuit, true, duration_ns, idle_ns)?);
+    }
+    let mut lamps = Lamps::new(circuit);
+    let lamp = lamps.add(0)?;
+    let mut now = 0;
+    for _ in 0..returns {
+        now += 100 * 1_000_000;
+        lamps.advance(now)?;
+        lamps.time(lamp, now)?;
+        now += 100 * 1_000_000;
+        lamps.advance(now)?;
+        lamps.detail(lamp, now)?;
+    }
+    now += 100 * 1_000_000;
+    lamps.advance(now)?;
+    lamps.time(lamp, now)?;
+    // A retired edge leaves the queue when its instant passes; a period later none is left.
+    now += 2 * lamps.half_ns;
+    lamps.advance(now)?;
+    let at_rest = (
+        lamps.solvers(),
+        lamps.live_timers(),
+        lamps.agenda.len(),
+        lamps.accounting.counted().len(),
+        lamps.accounting.electrical_loads().len(),
+    );
+    Ok(Cost {
+        detailed,
+        timed,
+        at_rest,
+        returns,
+        duration_ns,
+        idle_ns,
+    })
+}
+
+/// `Measure cost`: the comparison on this machine, run on lamps of the room's circuit apart from
+/// the room, so the room's own lamps are not touched.
+pub(crate) fn measure_cost(shared: &Shared) -> Result<String, String> {
+    let circuit = shared.work.lamps.borrow().circuit;
+    cost(circuit, 5, 10_000_000_000, 1_750_000_000, 20).map(|c| c.text())
+}
+
 /// How often a lamp in detail is woken to integrate on, ns: a solver integrates continuously,
 /// so it cannot sleep until its next edge the way a timer does.
 const TICK_NS: u64 = 50_000_000;
@@ -1121,5 +1327,23 @@ mod tests {
         assert!(lamps.accounting().counted().is_empty(), "the estimate left");
         assert!(lamps.accounting().electrical_loads().contains("copy 1"), "the load returned");
         assert!(lamps.power_text(lamp).contains("counted as an electrical load"));
+    }
+
+    /// Blink line 80: the same 6 s with a 0.75 s unpowered stretch, five times each way. The timed
+    /// run integrates nothing, changes the light as often, costs less CPU at the median, and its
+    /// edges keep the schedule; twenty entries and returns leave one live timer and nothing else.
+    #[test]
+    fn a_timed_lamp_costs_less_and_repeated_entry_leaves_nothing_behind() {
+        let cost = cost(Circuit::BLINK, 5, 6_000 * MS, 750 * MS, 20).unwrap();
+        let (d, t) = (cost.detailed[0], cost.timed[0]);
+        assert_eq!(t.steps, 0, "the timer integrates nothing");
+        assert!(d.steps > 0 && d.peak_solvers == 1 && t.peak_solvers == 0);
+        assert_eq!(d.edges, t.edges, "the same light changes, one of them the cut");
+        assert!(t.idle_ticks > d.idle_ticks, "{} vs {}", t.idle_ticks, d.idle_ticks);
+        assert!(cost.median_timed_ns() < cost.median_detailed_ns(), "{}", cost.text());
+        assert!(t.edge_error_ns < 1.0, "{}", t.edge_error_ns);
+        assert!(d.edge_error_ns < 2.0 * MS as f64, "{}", d.edge_error_ns);
+        assert_eq!(cost.at_rest, (0, 1, 1, 1, 0), "{}", cost.text());
+        assert!(cost.text().contains("timed is cheaper"), "{}", cost.text());
     }
 }

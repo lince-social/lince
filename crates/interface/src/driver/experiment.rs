@@ -10,6 +10,9 @@
 //! | [`editable`] | [`Editable`]: the whole behaviour of the view with no `World` in it — the plan before anything starts, a loaded meter that changes the circuit once, a changed input that leaves the previous result stale and readable, and a cancelled run that adopts nothing |
 //! | [`view`] | Those controls mounted in the Ailuros Project Castle under the names of its contract |
 //! | [`authoring`] | [`authoring_paths`]: the inventory of Ailuros 01, honest about which paths are fixed examples |
+//! | [`checked`] | The session's own sheet as one [`checked::Checked`] circuit: the map between stable terminals and solver nodes both ways, every model with no equations reported at its pins, the design check on exactly what is solved, and the same parts fed to `lince-mixed-signal` and read back identical. [`circuit`] does the same for the `lince_ecad::Document` of the prepared bench |
+//! | [`worker`] | The isolated ngspice worker behind the reference run: the Tools view's selection resolved through its file grant, a reviewed version, `lince-worker`'s confined `ngspice.batch` on the deck the job froze, and the reply posted back to the experiment that asked |
+//! | [`selected`] | **New experiment** on a terminal of the session's own sheet: a chosen reference, a virtual source and a meter, native runs kept as traces and compared, parasitics only when selected from 12, and a separate reference run |
 //!
 //! **The prepared RC case stays a regression.** [`bench`]'s status line is unchanged: revision 1
 //! of an RC low-pass (5 V supply, 2.2 kΩ, 1 µF) carries an experiment whose supply is held at 0 V,
@@ -21,11 +24,14 @@
 //! built from the selected sources is reported under it.
 
 pub mod authoring;
+pub mod checked;
 pub mod circuit;
 pub mod editable;
 pub mod recipe;
 pub mod reference;
+pub mod selected;
 pub mod view;
+pub mod worker;
 
 pub use circuit::Which;
 pub use editable::Editable;

@@ -483,6 +483,26 @@ fn instruments(w: &mut World, section: NodeIdx, view: &Rc<Castle>) {
             );
         });
     }
+    // Isolation (Blink): the acted-on copy loses its supply, or has it back; no other copy moves.
+    for (label, on) in [("Cut power", false), ("Restore power", true)] {
+        let v = view.clone();
+        look::button(w, row, label, move |w| {
+            let Some(shared) = v.shared(w) else {
+                return v.say(w, "Open or start a project first.");
+            };
+            let Some(index) = super::lamps::acted_on(&shared) else {
+                return v.say(w, "Select or enter a copy first.");
+            };
+            match super::lamps::power(w, &shared, index, on) {
+                Ok(()) if on => v.say(w, format!("Copy {} has its supply again.", index + 1)),
+                Ok(()) => v.say(
+                    w,
+                    format!("Copy {} lost its supply: dark, nothing pending.", index + 1),
+                ),
+                Err(why) => v.say(w, format!("{label} refused: {why}")),
+            }
+        });
+    }
     caption(w, row, "Copy number");
     let copy = look::input(
         w,

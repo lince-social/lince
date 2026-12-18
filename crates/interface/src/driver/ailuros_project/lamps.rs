@@ -182,6 +182,8 @@ enum Behavior {
     },
     /// The timed light: the instant of its next edge and the agenda generation that edge carries.
     Timed { due_ns: u64, generation: u32 },
+    /// Its supply is cut: dark, no circuit, no timer, nothing pending (Blink, Isolation).
+    Unpowered,
 }
 
 /// One copy's lamp.
@@ -343,7 +345,7 @@ impl Lamps {
     pub(crate) fn sense(&self, index: usize) -> Option<f64> {
         match &self.lamps.get(index)?.behavior {
             Behavior::Detailed { group, .. } => group.volts(SENSE).ok(),
-            Behavior::Timed { .. } => None,
+            Behavior::Timed { .. } | Behavior::Unpowered => None,
         }
     }
 
@@ -353,6 +355,8 @@ impl Lamps {
         match &self.lamps.get(index)?.behavior {
             Behavior::Detailed { group, .. } => group.amps(BATTERY).ok().map(f64::abs),
             Behavior::Timed { .. } => None,
+            // No supply, no demand: the one electrical figure an unpowered lamp states exactly.
+            Behavior::Unpowered => Some(0.0),
         }
     }
 
@@ -371,6 +375,7 @@ impl Lamps {
                 .amps(BATTERY)
                 .map(f64::abs)
                 .map_err(|e| format!("the lamp circuit cannot be read: {e:?}")),
+            Behavior::Unpowered => Ok(0.0),
             Behavior::Timed { .. } => Err(format!(
                 "copy {} runs as a timed light, which holds its light, phase and next edge but no \
                  current: the internal current is refused until its circuit is active (Run in \
@@ -384,7 +389,7 @@ impl Lamps {
     pub(crate) fn due(&self, index: usize) -> Option<u64> {
         match self.lamps.get(index)?.behavior {
             Behavior::Timed { due_ns, .. } => Some(due_ns),
-            Behavior::Detailed { .. } => None,
+            Behavior::Detailed { .. } | Behavior::Unpowered => None,
         }
     }
 
@@ -406,7 +411,7 @@ impl Lamps {
             .iter()
             .filter_map(|l| match l.behavior {
                 Behavior::Timed { due_ns, .. } => Some(due_ns),
-                Behavior::Detailed { .. } => None,
+                Behavior::Detailed { .. } | Behavior::Unpowered => None,
             })
             .min()
     }
@@ -523,7 +528,7 @@ impl Lamps {
                     .map_err(|e| format!("the capacitor cannot be read: {e:?}"))?,
                 trigger.output() == Some(Level::High),
             ),
-            Some(Behavior::Timed { .. }) => return Ok(()),
+            Some(Behavior::Timed { .. } | Behavior::Unpowered) => return Ok(()),
             None => return Err(format!("there is no lamp {}", index + 1)),
         };
         let remaining = self.circuit.remaining_ns(sense, high);
@@ -543,6 +548,15 @@ impl Lamps {
                 on,
                 ..
             }) => (*due_ns, *generation, *on),
+            Some(Lamp {
+                behavior: Behavior::Unpowered,
+                ..
+            }) => {
+                return Err(format!(
+                    "copy {} has no power: restore its supply before running it in detail",
+                    index + 1
+                ));
+            }
             Some(_) => {
                 return self
                     .sense(index)
@@ -561,6 +575,54 @@ impl Lamps {
             origin_ns: now,
         };
         Ok(sense)
+    }
+
+    /// Lamp `index` loses its supply at `now`: it goes dark at once, its circuit is released or its
+    /// pending edge retired, and nothing of it stays scheduled. Going dark is a light change.
+    /// Every other lamp keeps its own state and schedule. An unpowered lamp stays as it is.
+    pub(crate) fn cut(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.advance(now)?;
+        let lamp = self
+            .lamps
+            .get(index)
+            .ok_or_else(|| format!("there is no lamp {}", index + 1))?;
+        if let Behavior::Timed { generation, .. } = lamp.behavior {
+            self.agenda.retire_timer(index as u32, TIMER, generation);
+        }
+        if matches!(lamp.behavior, Behavior::Unpowered) {
+            return Ok(());
+        }
+        let lamp = &mut self.lamps[index];
+        if lamp.on {
+            lamp.edges += 1;
+        }
+        lamp.on = false;
+        lamp.behavior = Behavior::Unpowered;
+        Ok(())
+    }
+
+    /// Lamp `index`'s supply returns at `now`: like a lamp just powered, it comes on with its
+    /// capacitor discharged to the lower threshold, on the timed light, its next edge one
+    /// half-period later. A lamp that has power is left as it is.
+    pub(crate) fn restore(&mut self, index: usize, now: u64) -> Result<(), String> {
+        self.advance(now)?;
+        match self.lamps.get(index).map(|l| &l.behavior) {
+            Some(Behavior::Unpowered) => (),
+            Some(_) => return Ok(()),
+            None => return Err(format!("there is no lamp {}", index + 1)),
+        }
+        let lamp = &mut self.lamps[index];
+        lamp.on = true;
+        lamp.edges += 1;
+        self.arm(index, now.saturating_add(self.half_ns));
+        Ok(())
+    }
+
+    /// Whether lamp `index` has its supply.
+    pub(crate) fn powered(&self, index: usize) -> Option<bool> {
+        self.lamps
+            .get(index)
+            .map(|l| !matches!(l.behavior, Behavior::Unpowered))
     }
 }
 
@@ -709,6 +771,17 @@ pub(crate) fn detail(w: &mut World, shared: &Rc<Shared>, index: usize) -> Result
     done
 }
 
+/// Copy `index` loses its supply now ([`Lamps::cut`]), or has it back ([`Lamps::restore`]).
+pub(crate) fn power(w: &mut World, shared: &Rc<Shared>, index: usize, on: bool) -> Result<(), String> {
+    let at = now(shared);
+    let done = {
+        let mut lamps = shared.work.lamps.borrow_mut();
+        if on { lamps.restore(index, at) } else { lamps.cut(index, at) }
+    };
+    run(w, shared);
+    done
+}
+
 /// The copy the one selection names, by its place in the room.
 pub(crate) fn selected_copy(shared: &Shared) -> Option<usize> {
     let selected = shared.selected()?;
@@ -748,6 +821,12 @@ pub(crate) fn phase_text(shared: &Shared) -> Arc<str> {
     };
     let edges = lamps.edges(index).unwrap_or(0);
     let at = lamps.at_ns();
+    if lamps.powered(index) == Some(false) {
+        return Arc::from(format!(
+            "copy {} · light off · {edges} change(s) · unpowered · nothing pending · 0 mA",
+            index + 1
+        ));
+    }
     Arc::from(match lamps.detailed(index) {
         Some(true) => format!(
             "copy {} · light {light} · {edges} change(s) · detailed circuit · capacitor {:.6} V · \
@@ -884,5 +963,47 @@ mod tests {
         assert_eq!(lamps.edges(late), Some(1));
         assert_eq!(lamps.on(late), Some(false));
         assert_eq!(lamps.phase_error_ns(late), Some(0.));
+    }
+
+    /// Blink, Isolation: in a room of 256 timed lamps, copy 1 loses power at 1.25 s and goes dark at
+    /// once with no pending 1.5 s edge; its supply returns at 2.1 s and its next off edge is at
+    /// 2.6 s. Another copy entered in detail is then the one lamp that owns a circuit while 255
+    /// continue on events, and returning it to the timed light releases that circuit. The other
+    /// copies' schedules never move.
+    #[test]
+    fn a_cut_lamp_goes_dark_alone_and_resumes_on_its_own_schedule() {
+        let mut lamps = Lamps::new(Circuit::BLINK);
+        for _ in 0..256 {
+            lamps.add_timed(0);
+        }
+        assert_eq!(lamps.live_timers(), 256);
+        lamps.advance(1_250 * MS).unwrap();
+        assert_eq!(lamps.on(0), Some(true), "on again after the 1.0 s edge");
+        lamps.cut(0, 1_250 * MS).unwrap();
+        assert_eq!(lamps.on(0), Some(false), "dark at once");
+        assert_eq!(lamps.powered(0), Some(false));
+        assert_eq!(lamps.due(0), None, "nothing pending for it");
+        assert_eq!(lamps.live_timers(), 255, "its 1.5 s edge is retired");
+        assert_eq!(lamps.supply_amps(0), Some(0.0));
+        assert!(lamps.detail(0, 1_250 * MS).is_err(), "no circuit without a supply");
+        let edges = lamps.edges(0);
+        lamps.advance(2_000 * MS).unwrap();
+        assert_eq!(lamps.edges(0), edges, "no edge while unpowered");
+        assert_eq!(lamps.on(0), Some(false));
+        assert_eq!(lamps.edges(1), Some(4), "the others keep their own schedule");
+
+        lamps.restore(0, 2_100 * MS).unwrap();
+        assert_eq!(lamps.on(0), Some(true));
+        assert_eq!(lamps.due(0), Some(2_600 * MS), "the next off edge is at 2.6 s");
+        lamps.advance(2_600 * MS).unwrap();
+        assert_eq!(lamps.on(0), Some(false));
+
+        lamps.detail(5, 2_600 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 1, "exactly one lamp owns a circuit");
+        assert_eq!(lamps.live_timers(), 255, "the other 255 continue on events");
+        lamps.time(5, 2_700 * MS).unwrap();
+        assert_eq!(lamps.solvers(), 0, "returning releases the circuit");
+        assert_eq!(lamps.live_timers(), 256);
+        assert_eq!(lamps.edges(1), Some(5));
     }
 }
